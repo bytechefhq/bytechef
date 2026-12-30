@@ -73,7 +73,55 @@ class ChartSpecificationTest {
 
         ChartSpecification chartSpecification = series(List.of("revenue"), List.of(ROWS.getFirst(), row));
 
-        assertThat(chartSpecification.toJson()).contains("Mar");
+        Map<String, Object> chart = JsonUtils.readMap(chartSpecification.toJson(), Object.class);
+
+        assertThat(chart).containsEntry("data", List.of(Map.of("month", "Jan", "revenue", 10), row));
+    }
+
+    @Test
+    void testToJsonKeepsOnlyTheColumnsOfTheChart() {
+        List<Map<String, Object>> rows = List.of(
+            Map.of("month", "Jan", "revenue", 10, "unused", Map.of("nested", List.of(1))));
+
+        assertThat(readData(series(List.of("revenue"), rows))).isEqualTo(
+            List.of(Map.of("month", "Jan", "revenue", 10)));
+        assertThat(readData(pie(rows))).isEqualTo(List.of(Map.of("month", "Jan", "revenue", 10)));
+    }
+
+    @Test
+    void testToJsonAcceptsTheLimits() {
+        Map<String, Object> row = new HashMap<>();
+        List<String> yKeys = IntStream.range(0, 8)
+            .mapToObj(index -> "series" + index)
+            .toList();
+
+        row.put("month", "Jan");
+        row.put("revenue", 1);
+
+        for (String yKey : yKeys) {
+            row.put(yKey, 1);
+        }
+
+        assertThat(readData(series(yKeys, Collections.nCopies(1000, row)))).hasSize(1000);
+        assertThat(readData(pie(Collections.nCopies(50, row)))).hasSize(50);
+    }
+
+    @Test
+    void testToJsonRejectsAPieThatCannotBeDrawn() {
+        Map<String, Object> row = new HashMap<>();
+
+        row.put("month", "Feb");
+        row.put("revenue", null);
+
+        assertRejected(
+            pie(List.of(Map.of("month", "Jan", "revenue", 10), row)),
+            "A pie chart needs a number in 'revenue' of every row");
+        assertRejected(
+            pie(List.of(Map.of("month", "Jan", "revenue", 0))),
+            "The values of 'revenue' must add up to a finite number above 0");
+        assertRejected(
+            pie(Collections.nCopies(2, Map.of("month", "Jan", "revenue", Double.MAX_VALUE))),
+            "The values of 'revenue' must add up to a finite number above 0");
     }
 
     @Test
@@ -147,6 +195,16 @@ class ChartSpecificationTest {
         assertThatThrownBy(chartSpecification::toJson)
             .isInstanceOf(InvalidArtifactException.class)
             .hasMessage(message);
+    }
+
+    private static ChartSpecification pie(List<Map<String, Object>> rows) {
+        return new ChartSpecification("pie", null, null, null, "month", "revenue", rows);
+    }
+
+    private static List<?> readData(ChartSpecification chartSpecification) {
+        Map<String, Object> chart = JsonUtils.readMap(chartSpecification.toJson(), Object.class);
+
+        return (List<?>) chart.get("data");
     }
 
     private static ChartSpecification series(List<String> yKeys, List<Map<String, Object>> rows) {

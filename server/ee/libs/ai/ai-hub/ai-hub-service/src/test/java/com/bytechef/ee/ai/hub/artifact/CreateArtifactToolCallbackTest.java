@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -25,10 +26,15 @@ import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.exception.AssetFileQuotaExceededException;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.ai.hub.artifact.CreateChartToolCallback.CreateChartInput;
+import com.bytechef.ee.ai.hub.artifact.CreatePresentationToolCallback.CreatePresentationInput;
+import com.bytechef.ee.ai.hub.artifact.CreateWordDocumentToolCallback.CreateWordDocumentInput;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.apache.poi.xslf.usermodel.XMLSlideShow;
@@ -43,6 +49,7 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.security.access.AccessDeniedException;
+import tools.jackson.databind.JsonNode;
 
 /**
  * @version ee
@@ -135,6 +142,33 @@ class CreateArtifactToolCallbackTest {
         verifyStored(expectedFileName, CreateWordDocumentToolCallback.MIME_TYPE, "BINARY_FILE");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "sales, sales.chart.json", "sales.json, sales.chart.json", "sales.chart, sales.chart.json",
+        "sales.chart.json, sales.chart.json", "sales.CHART-2.json, sales.chart.json",
+        "sales.chart-2-2.json, sales.chart.json", "sales.v2, sales.v2.chart.json"
+    })
+    void testChartFileNameHasOneExtension(String fileName, String expectedFileName) {
+        createChartToolCallback.call(CHART_INPUT.replace("\"sales\"", "\"" + fileName + "\""), toolContext());
+
+        verifyStored(expectedFileName, CreateChartToolCallback.MIME_TYPE, "FILE");
+    }
+
+    @Test
+    void testTextUnderAWrongFieldNameIsRejected() {
+        assertError(
+            createWordDocumentToolCallback.call(
+                "{\"filename\": \"a\", \"sections\": [{\"heading\": \"Summary\", \"content\": [\"Text\"]}]}",
+                toolContext()),
+            "Section 1 has no paragraphs, use an empty list for a heading alone");
+        assertError(
+            createPresentationToolCallback.call(
+                "{\"filename\": \"a\", \"slides\": [{\"title\": \"Problem\", \"points\": [\"Slow\"]}]}", toolContext()),
+            "Slide 1 has no bullets, use an empty list for a title alone");
+
+        verifyNoInteractions(assetFileFacade, toolArtifactRecorder);
+    }
+
     @Test
     void testLongFileNameKeepsItsExtension() {
         createWordDocumentToolCallback.call(wordDocumentInput("a".repeat(300)), toolContext());
@@ -177,6 +211,34 @@ class CreateArtifactToolCallbackTest {
             "The input is too large, the limit is 1048576 bytes");
 
         verifyNoInteractions(assetFileFacade, toolArtifactRecorder);
+    }
+
+    @Test
+    void testInputOfTheMaximumSizeIsAccepted() {
+        String padding = " ".repeat(AbstractCreateArtifactToolCallback.MAX_INPUT_BYTES - WORD_DOCUMENT_INPUT.length());
+
+        createWordDocumentToolCallback.call(WORD_DOCUMENT_INPUT + padding, toolContext());
+
+        verifyStored("report.docx", CreateWordDocumentToolCallback.MIME_TYPE, "BINARY_FILE");
+    }
+
+    @Test
+    void testMissingUserOrConversationIsNotRecorded() {
+        AgentToolInvocationContext withoutUser = AgentToolInvocationContext.builder()
+            .workspaceId(7L)
+            .conversationId("thread")
+            .build();
+        AgentToolInvocationContext withoutConversation = AgentToolInvocationContext.builder()
+            .workspaceId(7L)
+            .userId(3L)
+            .build();
+
+        createChartToolCallback.call(CHART_INPUT, new ToolContext(withoutUser.toToolContext()));
+        createChartToolCallback.call(CHART_INPUT, new ToolContext(withoutConversation.toToolContext()));
+
+        verify(assetFileFacade, times(2)).createBinaryFromAi(
+            eq(7L), eq(0), eq("sales.chart.json"), eq("application/json"), any());
+        verifyNoInteractions(toolArtifactRecorder);
     }
 
     @Test
@@ -238,8 +300,38 @@ class CreateArtifactToolCallbackTest {
         }
     }
 
+    @Test
+    void testInputSchemasNameTheFieldsOfTheRecords() {
+        assertThat(getPropertyNames(createChartToolCallback, "/properties"))
+            .containsExactlyInAnyOrderElementsOf(getComponentNames(CreateChartInput.class));
+        assertThat(getPropertyNames(createPresentationToolCallback, "/properties"))
+            .containsExactlyInAnyOrderElementsOf(getComponentNames(CreatePresentationInput.class));
+        assertThat(getPropertyNames(createPresentationToolCallback, "/properties/slides/items/properties"))
+            .containsExactlyInAnyOrderElementsOf(getComponentNames(Presentation.Slide.class));
+        assertThat(getPropertyNames(createWordDocumentToolCallback, "/properties"))
+            .containsExactlyInAnyOrderElementsOf(getComponentNames(CreateWordDocumentInput.class));
+        assertThat(getPropertyNames(createWordDocumentToolCallback, "/properties/sections/items/properties"))
+            .containsExactlyInAnyOrderElementsOf(getComponentNames(WordDocument.Section.class));
+    }
+
     private static void assertError(String result, String message) {
         assertThat(JsonUtils.readMap(result)).isEqualTo(Map.of("error", message));
+    }
+
+    private static List<String> getComponentNames(Class<? extends Record> recordClass) {
+        return Arrays.stream(recordClass.getRecordComponents())
+            .map(RecordComponent::getName)
+            .toList();
+    }
+
+    private static List<String> getPropertyNames(ToolCallback toolCallback, String pointer) {
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        JsonNode jsonNode = JsonUtils.readTree(toolDefinition.inputSchema());
+
+        JsonNode propertiesJsonNode = jsonNode.at(pointer);
+
+        return List.copyOf(propertiesJsonNode.propertyNames());
     }
 
     private static ToolContext toolContext() {

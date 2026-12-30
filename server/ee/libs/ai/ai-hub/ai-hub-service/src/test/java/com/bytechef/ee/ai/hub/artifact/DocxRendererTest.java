@@ -17,6 +17,8 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
+import java.util.stream.IntStream;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
 import org.junit.jupiter.api.Test;
@@ -45,7 +47,7 @@ class DocxRendererTest {
 
     @Test
     void testRenderDefinesTheHeadingStyles() throws IOException {
-        byte[] content = DocxRenderer.render(new WordDocument(null, List.of(new Section("Summary", null))));
+        byte[] content = DocxRenderer.render(new WordDocument(null, List.of(new Section("Summary", List.of()))));
 
         try (XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(content))) {
             assertThat(document.getStyles()
@@ -62,7 +64,7 @@ class DocxRendererTest {
         List<XWPFParagraph> paragraphs = render(
             new WordDocument(
                 " ", Arrays.asList(
-                    null, new Section(null, null), new Section("", Arrays.asList(null, " ", "Text")))));
+                    null, new Section(null, List.of()), new Section("", Arrays.asList(null, " ", "Text")))));
 
         assertThat(paragraphs).extracting(XWPFParagraph::getText)
             .containsExactly("Text");
@@ -107,10 +109,52 @@ class DocxRendererTest {
             "A document can have at most 2000 paragraphs");
     }
 
+    @Test
+    void testRenderAcceptsTheLimits() throws IOException {
+        List<Section> sections = differentTexts(200).stream()
+            .map(heading -> new Section(heading, List.of()))
+            .toList();
+
+        assertThat(render(new WordDocument(null, sections))).hasSize(200);
+        assertThat(render(new WordDocument(null, List.of(new Section(null, differentTexts(2000)))))).hasSize(2000);
+    }
+
+    @Test
+    void testRenderSplitsALongParagraphIntoRuns() throws IOException {
+        String text = String.join("\n", differentTexts(10_000));
+
+        List<XWPFParagraph> paragraphs = render(new WordDocument(null, List.of(new Section(null, List.of(text)))));
+
+        assertThat(paragraphs).extracting(XWPFParagraph::getText)
+            .containsExactly(text);
+        assertThat(paragraphs.getFirst()
+            .getRuns()).hasSize(100)
+                .allSatisfy(
+                    run -> assertThat(run.getCTR()
+                        .sizeOfTArray()).isEqualTo(100));
+    }
+
+    @Test
+    void testRenderRejectsTooManyLines() {
+        String text = String.join("\n", Collections.nCopies(5_001, "Line"));
+
+        assertRejected(
+            new WordDocument(null, List.of(new Section(null, List.of(text)), new Section(null, List.of(text)))),
+            "A document can have at most 10000 lines");
+    }
+
     private static void assertRejected(WordDocument wordDocument, String message) {
         assertThatThrownBy(() -> DocxRenderer.render(wordDocument))
             .isInstanceOf(InvalidArtifactException.class)
             .hasMessage(message);
+    }
+
+    private static List<String> differentTexts(int count) {
+        return IntStream.range(0, count)
+            .mapToObj(index -> String.valueOf(UUID.nameUUIDFromBytes(new byte[] {
+                (byte) index, (byte) (index >> 8)
+            })))
+            .toList();
     }
 
     private static List<XWPFParagraph> render(WordDocument wordDocument) throws IOException {

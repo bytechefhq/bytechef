@@ -13,6 +13,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.ai.hub.artifact.Presentation.Slide;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
@@ -28,6 +29,8 @@ public final class CreatePresentationToolCallback extends AbstractCreateArtifact
     private static final String DESCRIPTION = """
         Create a PowerPoint presentation (.pptx) in the user's workspace files. Each slide has a title and up to 20 \
         plain text bullets, no pictures or tables. A title adds a title slide in front. A change needs a new file.""";
+
+    private static final Pattern EXTENSION_PATTERN = Pattern.compile("\\.pptx$", Pattern.CASE_INSENSITIVE);
 
     private static final String INPUT_SCHEMA = """
         {
@@ -59,7 +62,8 @@ public final class CreatePresentationToolCallback extends AbstractCreateArtifact
                 .description(DESCRIPTION)
                 .inputSchema(INPUT_SCHEMA)
                 .build(),
-            ".pptx", MIME_TYPE, AiHubChatArtifactType.BINARY_FILE, assetFileFacade, toolArtifactRecorder);
+            ".pptx", EXTENSION_PATTERN, MIME_TYPE, AiHubChatArtifactType.BINARY_FILE, assetFileFacade,
+            toolArtifactRecorder);
     }
 
     @Override

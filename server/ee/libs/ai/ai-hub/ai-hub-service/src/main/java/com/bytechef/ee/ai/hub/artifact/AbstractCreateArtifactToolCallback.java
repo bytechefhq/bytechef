@@ -22,7 +22,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -45,18 +44,21 @@ abstract class AbstractCreateArtifactToolCallback implements ToolCallback {
     private final AssetFileFacade assetFileFacade;
     private final AiHubChatArtifactType artifactType;
     private final String extension;
+    private final Pattern extensionPattern;
     private final String mimeType;
     private final @Nullable ToolArtifactRecorder toolArtifactRecorder;
     private final ToolDefinition toolDefinition;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     AbstractCreateArtifactToolCallback(
-        ToolDefinition toolDefinition, String extension, String mimeType, AiHubChatArtifactType artifactType,
+        ToolDefinition toolDefinition, String extension, Pattern extensionPattern, String mimeType,
+        AiHubChatArtifactType artifactType,
         AssetFileFacade assetFileFacade, @Nullable ToolArtifactRecorder toolArtifactRecorder) {
 
         this.assetFileFacade = assetFileFacade;
         this.artifactType = artifactType;
         this.extension = extension;
+        this.extensionPattern = extensionPattern;
         this.mimeType = mimeType;
         this.toolArtifactRecorder = toolArtifactRecorder;
         this.toolDefinition = toolDefinition;
@@ -142,7 +144,9 @@ abstract class AbstractCreateArtifactToolCallback implements ToolCallback {
 
         String baseName = StringUtils.strip(matcher.replaceAll(""));
 
-        baseName = Strings.CI.removeEnd(baseName, extension);
+        Matcher extensionMatcher = extensionPattern.matcher(baseName);
+
+        baseName = extensionMatcher.replaceFirst("");
         baseName = StringUtils.truncate(baseName, MAX_NAME_LENGTH - extension.length());
         baseName = StringUtils.stripEnd(baseName, ". ");
 

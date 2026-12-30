@@ -56,7 +56,7 @@ class PptxRendererTest {
                 new Presentation(
                     null,
                     Arrays.asList(
-                        null, new Slide(null, null), new Slide("Only a title", null),
+                        null, new Slide(null, List.of()), new Slide("Only a title", List.of()),
                         new Slide("", Arrays.asList(null, " ", "Only a bullet"))))))
                             .containsExactly(List.of("Only a title"), List.of("Only a bullet"));
     }
@@ -76,7 +76,7 @@ class PptxRendererTest {
         double longFontSize = getBulletFontSize(Collections.nCopies(20, "A bullet that is about as long as a line"));
 
         assertThat(shortFontSize).isEqualTo(28);
-        assertThat(longFontSize).isBetween(10.0, 16.0);
+        assertThat(longFontSize).isEqualTo(12);
     }
 
     @Test
@@ -93,6 +93,24 @@ class PptxRendererTest {
         assertRejected(
             new Presentation(null, List.of(new Slide("Slide", Collections.nCopies(21, "Bullet")))),
             "A slide can have at most 20 bullets");
+    }
+
+    @Test
+    void testRenderAcceptsTheLimits() throws IOException {
+        assertThat(render(new Presentation(null, Collections.nCopies(100, new Slide("Slide", List.of())))))
+            .hasSize(100);
+        assertThat(render(new Presentation(null, List.of(new Slide(null, Collections.nCopies(20, "Bullet"))))))
+            .containsExactly(Collections.nCopies(20, "Bullet"));
+    }
+
+    @Test
+    void testRenderRejectsASlideWhoseTextDoesNotFit() {
+        assertRejected(
+            new Presentation(
+                "Pitch",
+                Arrays.asList(null, new Slide("Fits", List.of("Short")),
+                    new Slide("Full", List.of("a".repeat(10_000))))),
+            "Slide 3 has too much text, split it into several slides");
     }
 
     private static void assertRejected(Presentation presentation, String message) {

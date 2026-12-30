@@ -10,7 +10,9 @@ package com.bytechef.ee.ai.hub.artifact;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.ai.hub.artifact.exception.InvalidArtifactException;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -56,14 +58,36 @@ record ChartSpecification(
         if (pie) {
             validatePie(data);
 
-            chartSpecification = new ChartSpecification(type, title, null, null, labelKey, valueKey, data);
+            chartSpecification = new ChartSpecification(type, title, null, null, labelKey, valueKey,
+                keepColumns(data, List.of(labelKey, valueKey)));
         } else {
             validateSeries(data);
 
-            chartSpecification = new ChartSpecification(type, title, xKey, yKeys, null, null, data);
+            List<String> columns = new ArrayList<>(yKeys);
+
+            columns.add(xKey);
+
+            chartSpecification = new ChartSpecification(
+                type, title, xKey, yKeys, null, null, keepColumns(data, columns));
         }
 
         return JsonUtils.writeWithDefaultPrettyPrinter(chartSpecification);
+    }
+
+    private static List<Map<String, Object>> keepColumns(List<Map<String, Object>> rows, List<String> columns) {
+        List<Map<String, Object>> keptRows = new ArrayList<>();
+
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> keptRow = new LinkedHashMap<>(row);
+
+            Set<String> keptColumns = keptRow.keySet();
+
+            keptColumns.retainAll(columns);
+
+            keptRows.add(keptRow);
+        }
+
+        return keptRows;
     }
 
     private static void requireColumn(List<Map<String, Object>> rows, String propertyName, @Nullable String key) {
@@ -90,7 +114,7 @@ record ChartSpecification(
         }
     }
 
-    private static void requireNumbers(List<Map<String, Object>> rows, String key, boolean negativeAllowed) {
+    private static void requireNumbers(List<Map<String, Object>> rows, String key) {
         for (Map<String, Object> row : rows) {
             Object value = row.get(key);
 
@@ -101,10 +125,6 @@ record ChartSpecification(
             if (!(value instanceof Number number) || !Double.isFinite(number.doubleValue())) {
                 throw new InvalidArtifactException(
                     "Every value of '" + key + "' must be a number or null, not a text");
-            }
-
-            if (!negativeAllowed && number.doubleValue() < 0) {
-                throw new InvalidArtifactException("A pie chart cannot show the negative values of '" + key + "'");
             }
         }
     }
@@ -117,7 +137,27 @@ record ChartSpecification(
         requireColumn(rows, "labelKey", labelKey);
         requireColumn(rows, "valueKey", valueKey);
         requireLabels(rows, labelKey);
-        requireNumbers(rows, valueKey, false);
+        requireNumbers(rows, valueKey);
+
+        double sum = 0;
+
+        for (Map<String, Object> row : rows) {
+            if (!(row.get(valueKey) instanceof Number number)) {
+                throw new InvalidArtifactException("A pie chart needs a number in '" + valueKey + "' of every row");
+            }
+
+            if (number.doubleValue() < 0) {
+                throw new InvalidArtifactException(
+                    "A pie chart cannot show the negative values of '" + valueKey + "'");
+            }
+
+            sum += number.doubleValue();
+        }
+
+        if (sum <= 0 || !Double.isFinite(sum)) {
+            throw new InvalidArtifactException(
+                "The values of '" + valueKey + "' must add up to a finite number above 0");
+        }
     }
 
     private void validateSeries(List<Map<String, Object>> rows) {
@@ -140,7 +180,7 @@ record ChartSpecification(
 
         for (String yKey : yKeys) {
             requireColumn(rows, "yKeys", yKey);
-            requireNumbers(rows, yKey, true);
+            requireNumbers(rows, yKey);
 
             if (!uniqueKeys.add(yKey)) {
                 throw new InvalidArtifactException("yKeys contains '" + yKey + "' twice");

@@ -14,7 +14,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
-import java.util.Objects;
 import org.apache.poi.sl.usermodel.Placeholder;
 import org.apache.poi.xslf.usermodel.SlideLayout;
 import org.apache.poi.xslf.usermodel.XMLSlideShow;
@@ -25,6 +24,7 @@ import org.apache.poi.xslf.usermodel.XSLFSlideMaster;
 import org.apache.poi.xslf.usermodel.XSLFTextParagraph;
 import org.apache.poi.xslf.usermodel.XSLFTextRun;
 import org.apache.poi.xslf.usermodel.XSLFTextShape;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @version ee
@@ -58,8 +58,12 @@ final class PptxRenderer {
                 removePlaceholder(titleSlide, Placeholder.SUBTITLE);
             }
 
-            for (Slide slide : slides) {
-                addSlide(slideShow, slide);
+            for (int index = 0; index < slides.size(); index++) {
+                Slide slide = slides.get(index);
+
+                if (!isEmpty(slide)) {
+                    addSlide(slideShow, slide, index + 1);
+                }
             }
 
             slideShow.write(output);
@@ -70,7 +74,7 @@ final class PptxRenderer {
         }
     }
 
-    private static void addSlide(XMLSlideShow slideShow, Slide slide) {
+    private static void addSlide(XMLSlideShow slideShow, Slide slide, int slideNumber) {
         List<String> bullets = getBullets(slide);
 
         XSLFSlide xslfSlide = createSlide(slideShow, SlideLayout.TITLE_AND_CONTENT);
@@ -85,7 +89,7 @@ final class PptxRenderer {
 
         XSLFTextShape contentShape = getPlaceholder(xslfSlide, Placeholder.CONTENT);
 
-        double fontSize = getFontSize(bullets, contentShape.getAnchor());
+        double fontSize = getFontSize(bullets, contentShape.getAnchor(), slideNumber);
 
         contentShape.clearText();
 
@@ -114,19 +118,14 @@ final class PptxRenderer {
     }
 
     private static List<String> getBullets(Slide slide) {
-        List<String> bullets = slide.bullets();
-
-        if (bullets == null) {
-            return List.of();
-        }
-
-        return bullets.stream()
+        return slide.bullets()
+            .stream()
             .map(XmlTextUtils::toLine)
             .filter(bullet -> !bullet.isEmpty())
             .toList();
     }
 
-    private static double getFontSize(List<String> bullets, Rectangle2D anchor) {
+    private static double getFontSize(List<String> bullets, Rectangle2D anchor, int slideNumber) {
         for (double fontSize : FONT_SIZES) {
             double charactersPerLine = anchor.getWidth() * 0.9 / (fontSize * AVERAGE_CHARACTER_WIDTH);
 
@@ -139,7 +138,8 @@ final class PptxRenderer {
             }
         }
 
-        return FONT_SIZES[FONT_SIZES.length - 1];
+        throw new InvalidArtifactException(
+            "Slide " + slideNumber + " has too much text, split it into several slides");
     }
 
     private static XSLFTextShape getPlaceholder(XSLFSlide slide, Placeholder placeholder) {
@@ -163,21 +163,18 @@ final class PptxRenderer {
             throw new InvalidArtifactException("A presentation can have at most " + MAX_SLIDES + " slides");
         }
 
-        List<Slide> filledSlides = slides.stream()
-            .filter(Objects::nonNull)
-            .filter(slide -> {
-                List<String> bullets = getBullets(slide);
+        for (int index = 0; index < slides.size(); index++) {
+            Slide slide = slides.get(index);
 
-                return !bullets.isEmpty() || !XmlTextUtils.toLine(slide.title())
-                    .isEmpty();
-            })
-            .toList();
+            if (slide == null) {
+                continue;
+            }
 
-        if (filledSlides.isEmpty()) {
-            throw new InvalidArtifactException("slides must contain at least one title or bullet");
-        }
+            if (slide.bullets() == null) {
+                throw new InvalidArtifactException(
+                    "Slide " + (index + 1) + " has no bullets, use an empty list for a title alone");
+            }
 
-        for (Slide slide : filledSlides) {
             List<String> bullets = getBullets(slide);
 
             if (bullets.size() > MAX_BULLETS) {
@@ -185,7 +182,24 @@ final class PptxRenderer {
             }
         }
 
-        return filledSlides;
+        if (slides.stream()
+            .allMatch(PptxRenderer::isEmpty)) {
+
+            throw new InvalidArtifactException("slides must contain at least one title or bullet");
+        }
+
+        return slides;
+    }
+
+    private static boolean isEmpty(@Nullable Slide slide) {
+        if (slide == null) {
+            return true;
+        }
+
+        List<String> bullets = getBullets(slide);
+        String title = XmlTextUtils.toLine(slide.title());
+
+        return bullets.isEmpty() && title.isEmpty();
     }
 
     private static void removePlaceholder(XSLFSlide slide, Placeholder placeholder) {

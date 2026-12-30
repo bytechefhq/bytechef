@@ -34,6 +34,8 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.STStyleType;
 final class DocxRenderer {
 
     static final String HEADING_STYLE_ID = "Heading1";
+    static final int MAX_LINES = 10_000;
+    static final int MAX_LINES_PER_RUN = 100;
     static final int MAX_PARAGRAPHS = 2000;
     static final int MAX_SECTIONS = 200;
     static final String TITLE_STYLE_ID = "Title";
@@ -69,13 +71,21 @@ final class DocxRenderer {
 
         paragraph.setSpacingAfter(160);
 
-        XWPFRun run = paragraph.createRun();
-
         List<String> lines = text.lines()
             .toList();
 
+        for (int startIndex = 0; startIndex < lines.size(); startIndex += MAX_LINES_PER_RUN) {
+            int endIndex = Math.min(startIndex + MAX_LINES_PER_RUN, lines.size());
+
+            addRun(paragraph, lines.subList(startIndex, endIndex), startIndex > 0);
+        }
+    }
+
+    private static void addRun(XWPFParagraph paragraph, List<String> lines, boolean breakFirst) {
+        XWPFRun run = paragraph.createRun();
+
         for (int index = 0; index < lines.size(); index++) {
-            if (index > 0) {
+            if (breakFirst || index > 0) {
                 run.addBreak();
             }
 
@@ -135,13 +145,8 @@ final class DocxRenderer {
     }
 
     private static List<String> getParagraphs(Section section) {
-        List<String> paragraphs = section.paragraphs();
-
-        if (paragraphs == null) {
-            return List.of();
-        }
-
-        return paragraphs.stream()
+        return section.paragraphs()
+            .stream()
             .map(XmlTextUtils::toValidText)
             .filter(paragraph -> !paragraph.isBlank())
             .toList();
@@ -156,6 +161,15 @@ final class DocxRenderer {
 
         if (sections.size() > MAX_SECTIONS) {
             throw new InvalidArtifactException("A document can have at most " + MAX_SECTIONS + " sections");
+        }
+
+        for (int index = 0; index < sections.size(); index++) {
+            Section section = sections.get(index);
+
+            if (section != null && section.paragraphs() == null) {
+                throw new InvalidArtifactException(
+                    "Section " + (index + 1) + " has no paragraphs, use an empty list for a heading alone");
+            }
         }
 
         List<Section> filledSections = sections.stream()
@@ -178,6 +192,16 @@ final class DocxRenderer {
 
         if (paragraphCount > MAX_PARAGRAPHS) {
             throw new InvalidArtifactException("A document can have at most " + MAX_PARAGRAPHS + " paragraphs");
+        }
+
+        long lineCount = filledSections.stream()
+            .flatMap(section -> getParagraphs(section).stream())
+            .mapToLong(paragraph -> paragraph.lines()
+                .count())
+            .sum();
+
+        if (lineCount > MAX_LINES) {
+            throw new InvalidArtifactException("A document can have at most " + MAX_LINES + " lines");
         }
 
         return filledSections;

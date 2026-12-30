@@ -14,6 +14,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
@@ -30,6 +31,9 @@ public final class CreateChartToolCallback extends AbstractCreateArtifactToolCal
         Create a chart file (.chart.json) in the user's workspace files; ByteChef draws it in the file's tab. Give \
         data as rows. A bar, line or area chart needs xKey and yKeys, a pie chart needs labelKey and valueKey. \
         Values must be numbers, not formatted text. Limits: 1000 rows, 8 yKeys, 50 pie rows.""";
+
+    private static final Pattern EXTENSION_PATTERN =
+        Pattern.compile("(\\.chart(-\\d+)*)?\\.json$|\\.chart$", Pattern.CASE_INSENSITIVE);
 
     private static final String INPUT_SCHEMA = """
         {
@@ -62,7 +66,8 @@ public final class CreateChartToolCallback extends AbstractCreateArtifactToolCal
                 .description(DESCRIPTION)
                 .inputSchema(INPUT_SCHEMA)
                 .build(),
-            ".chart.json", MIME_TYPE, AiHubChatArtifactType.FILE, assetFileFacade, toolArtifactRecorder);
+            ".chart.json", EXTENSION_PATTERN, MIME_TYPE, AiHubChatArtifactType.FILE, assetFileFacade,
+            toolArtifactRecorder);
     }
 
     @Override
