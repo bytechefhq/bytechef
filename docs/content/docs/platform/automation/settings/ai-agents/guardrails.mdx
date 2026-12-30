@@ -48,7 +48,8 @@ that a tool needs in the connection of the tool.
 AI Hub and Copilot use a numbered label, such as `[REDACTED_SECRET_1_a1b2c3d4]`. They put the real secret back in one
 case only: when a tool saves a workflow, a code workflow, a custom component, an API connector, or the settings of an
 agent or a data sync. A definition that you ask them to change therefore keeps its secrets. Every other tool that gets such
-a label is not run, and a reply shows the label instead of the secret.
+a label is not run, and a reply shows the label instead of the secret. The tool calls that you see in the chat and an
+approval request show the label too, also when the approved tool then gets the secret.
 
 ### Chat memory
 
@@ -62,7 +63,8 @@ in a file or a data table, is stored unchanged.
 
 AI Hub and Copilot conversations are different. They keep the real values, because the stored messages are the chat that
 you see, edit and send again. The values are hidden each time the conversation goes to the provider. Facts that the AI Hub
-remembers about you, and its approval requests, also keep the real values.
+remembers about you also keep the real values. An approval request stores the real secret, because the approved tool needs
+it, but shows the label.
 
 ### Check replies
 
@@ -90,7 +92,8 @@ checked. For an AI Agent used as a tool, that is the message the other agent sen
 and knowledge base documents are not checked.
 
 In AI Hub, Copilot and the AI help for a property, only the message that you just sent can stop the run. A stopped message
-is not stored. With **Hide the term and continue**, the chat stores the message with `[BLOCKED]`. In a Copilot chat,
+is not stored, and the approvals that wait in the chat stay open. With **Hide the term and continue**, the chat and its
+preview in the list store the message with `[BLOCKED]`. In a Copilot chat,
 blocked terms in your earlier messages are replaced with `[BLOCKED]`. If a term is added later, sending an earlier AI Hub
 message again stores it a second time, with the term hidden.
 
@@ -135,8 +138,8 @@ that owns the workflow applies. When it is not, the policy of the workspace that
 several workspaces can choose the one with fewer checks.
 
 <Callout type="warn">
-The policy protects data from model providers, not from people who can use ByteChef. Run logs, tool call records and
-approval requests still show the real values. If you set the log level of the Spring AI `SimpleLoggerAdvisor` to `DEBUG`,
+The policy protects data from model providers, not from people who can use ByteChef. Run logs, tool call records and the
+approval requests of agent steps still show the real values. If you set the log level of the Spring AI `SimpleLoggerAdvisor` to `DEBUG`,
 the server log contains prompts with real values.
 </Callout>
 
@@ -148,7 +151,8 @@ an agent used as a tool, or the Smart Web Fetch tool. If a sub-agent runs in the
 agent next uses the Task tool or asks for the result.
 
 An AI Hub or Copilot turn ends with an error in the same cases, also when the failure happens in a helper. A model call
-without a workspace fails when the installation or any workspace has a check switched on.
+or an agent step whose workspace is unknown fails when the installation or any workspace has a check switched on. If a
+check stops a tool that you approved in the AI Hub, the chat says why and does not continue on its own.
 
 Detection is based on patterns and can miss a value, so treat the policy as an extra layer and not as a guarantee.
 
@@ -168,7 +172,8 @@ Detection is based on patterns and can miss a value, so treat the policy as an e
 | `bytechef.ai.guardrails.scan-responses` | `false` | Checks replies in every workspace. |
 | `bytechef.ai.guardrails.blocked-terms` | empty | Terms that are blocked in every workspace. |
 
-A run without a workspace also gets these defaults. ByteChef writes a warning to the server log when that happens.
+Embedded workflows and work that belongs to no workspace, such as API connectors, get only these defaults. A run that
+should have a workspace but has none is refused when a check is switched on anywhere.
 
 ## Metrics
 
@@ -182,7 +187,7 @@ The `bytechef_ai_guardrails` counter has an `event` tag:
 | `blocked_term` | A message contained a blocked term. |
 | `token_unresolved` | The model returned a token that does not belong to a value. |
 | `tool_call_refused` | A tool was not run because its input contained a hidden secret. |
-| `workspace_unresolved` | A run had no workspace. |
+| `workspace_unresolved` | The workspace of a run was not known. |
 | `detector_failed`, `detector_timed_out`, `detector_skipped_oversize` | A check could not run on a text. |
 
 ## Audit
