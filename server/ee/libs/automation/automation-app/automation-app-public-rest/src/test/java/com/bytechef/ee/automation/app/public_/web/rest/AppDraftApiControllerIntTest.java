@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.public_.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
@@ -123,6 +124,7 @@ class AppDraftApiControllerIntTest {
         mockMvc.perform(get("/v1/apps/1/draft").header("X-Environment", "DEVELOPMENT"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.appId").value(1))
+            .andExpect(jsonPath("$.keptAgents").value(nullValue()))
             .andExpect(jsonPath("$.kind").value("STANDALONE"))
             .andExpect(jsonPath("$.needsAccepted").value(true))
             .andExpect(jsonPath("$.needs.connections.crm.componentName").value("hubspot"))
@@ -346,8 +348,8 @@ class AppDraftApiControllerIntTest {
             .thenReturn(updateDto(draftDto(AppNeeds.empty())));
 
         updateNeeds("{\"agents\": {}}")
-            .andExpect(jsonPath("$.keptAgents").isEmpty())
-            .andExpect(jsonPath("$.needs.agents").doesNotExist());
+            .andExpect(jsonPath("$.keptAgents.length()").value(0))
+            .andExpect(jsonPath("$.needs.agents").doesNotHaveJsonPath());
     }
 
     @Test
@@ -358,7 +360,7 @@ class AppDraftApiControllerIntTest {
         updateNeeds("""
             {"agents": {"helper": {"projectUuid": "%s", "workflowUuid": "agent-1", "label": "ignored"}}} \
             """.formatted(PROJECT_UUID))
-            .andExpect(jsonPath("$.keptAgents").isEmpty())
+            .andExpect(jsonPath("$.keptAgents.length()").value(0))
             .andExpect(jsonPath("$.needs.agents.helper.label").value("Order helper"));
     }
 

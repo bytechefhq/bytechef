@@ -137,7 +137,8 @@ final class AppNeedsModels {
             .gitRef(appDraft.gitRef())
             .gitCommitSha(appDraft.gitCommitSha())
             .acceptedGitRef(appDraft.acceptedGitRef())
-            .acceptedGitCommitSha(appDraft.acceptedGitCommitSha());
+            .acceptedGitCommitSha(appDraft.acceptedGitCommitSha())
+            .keptAgents(null);
     }
 
     static AppConfirmedNeedsModel toModel(ConfirmedNeedsDTO confirmedNeeds) {
