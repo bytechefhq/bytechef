@@ -11,6 +11,8 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.ee.automation.app.dto.AppAgentDTO;
 import com.bytechef.ee.automation.app.dto.AppBindableAgentDTO;
 import com.bytechef.ee.automation.app.facade.AppAgentFacade;
+import com.bytechef.ee.automation.app.needs.AppNeedChoices;
+import com.bytechef.ee.automation.app.web.graphql.AppConfirmedNeedsGraphQlController.AppNeedChoicesInput;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -42,8 +44,17 @@ class AppAgentGraphQlController {
     }
 
     @QueryMapping
-    public List<AppAgentDTO> appInstanceAgents(@Argument long appInstanceId) {
-        return appAgentFacade.getAppInstanceAgents(appInstanceId);
+    public List<AppAgentDTO> appInstanceAgents(
+        @Argument long appInstanceId, @Argument @Nullable Integer projectVersion,
+        @Argument @Nullable AppNeedChoicesInput choices) {
+
+        if (projectVersion == null) {
+            return appAgentFacade.getAppInstanceAgents(appInstanceId);
+        }
+
+        return appAgentFacade.getAppInstanceAgents(
+            appInstanceId, projectVersion,
+            choices == null ? AppNeedChoices.empty() : AppConfirmedNeedsGraphQlController.toNeedChoices(choices));
     }
 
     @QueryMapping

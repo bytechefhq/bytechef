@@ -28,6 +28,8 @@ import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO;
 import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.Source;
 import com.bytechef.ee.automation.app.dto.AppAgentDTO;
 import com.bytechef.ee.automation.app.dto.AppBindableAgentDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
@@ -38,10 +40,12 @@ import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppAgentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.BindableWorkflow;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -79,6 +83,7 @@ public class AppAgentFacadeImpl implements AppAgentFacade {
     private final AppLiveVersions appLiveVersions;
     private final AppProjectAccess appProjectAccess;
     private final AppService appService;
+    private final AppVersionService appVersionService;
     private final AppWorkflowService appWorkflowService;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
@@ -89,7 +94,7 @@ public class AppAgentFacadeImpl implements AppAgentFacade {
         AppAgentResolver appAgentResolver, AppAgentService appAgentService,
         AppCallableWorkflowResolver appCallableWorkflowResolver, AppInstanceService appInstanceService,
         AppLiveVersions appLiveVersions, AppProjectAccess appProjectAccess, AppService appService,
-        AppWorkflowService appWorkflowService, ProjectService projectService,
+        AppVersionService appVersionService, AppWorkflowService appWorkflowService, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService) {
 
         this.aiAgentService = aiAgentService;
@@ -101,6 +106,7 @@ public class AppAgentFacadeImpl implements AppAgentFacade {
         this.appLiveVersions = appLiveVersions;
         this.appProjectAccess = appProjectAccess;
         this.appService = appService;
+        this.appVersionService = appVersionService;
         this.appWorkflowService = appWorkflowService;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
@@ -115,13 +121,12 @@ public class AppAgentFacadeImpl implements AppAgentFacade {
 
         List<AppAgentDTO> appAgents = new ArrayList<>();
 
-        for (NeededAgent neededAgent : getNeededAgents(app.getNeeds())) {
+        for (NeededAgent neededAgent : getNeededAgents(app.getNeeds(), null)) {
             appAgents.add(
                 toAppAgentDTO(
                     neededAgent, null, workspaceId,
                     project -> readUndeployed(
-                        workspaceId, project, Objects.equals(project.getId(), app.getProjectId()),
-                        neededAgent.need())));
+                        workspaceId, project, Objects.equals(project.getId(), app.getProjectId()), neededAgent)));
         }
 
         return appAgents;
@@ -136,10 +141,8 @@ public class AppAgentFacadeImpl implements AppAgentFacade {
 
         Map<List<Object>, NeededAgent> neededAgents = new LinkedHashMap<>();
 
-        for (AppNeeds needs : getLiveNeeds(appInstance)) {
-            for (NeededAgent neededAgent : getNeededAgents(needs)) {
-                neededAgents.putIfAbsent(neededAgent.getIdentity(), neededAgent);
-            }
+        for (NeededAgent neededAgent : getLiveNeededAgents(appInstance)) {
+            neededAgents.putIfAbsent(neededAgent.getIdentity(), neededAgent);
         }
 
         if (neededAgents.isEmpty()) {
@@ -148,22 +151,39 @@ public class AppAgentFacadeImpl implements AppAgentFacade {
 
         List<AppAgent> agentRows = appAgentService.getConfirmedRows(appInstanceId);
         List<AppWorkflow> workflowRows = appWorkflowService.getConfirmedRows(appInstanceId);
-        long workspaceId = appInstance.getWorkspaceId();
 
         List<AppAgentDTO> appAgents = new ArrayList<>();
 
         for (NeededAgent neededAgent : neededAgents.values()) {
-            Long projectDeploymentId = getProjectDeploymentId(appInstance, neededAgent, agentRows, workflowRows);
-
             appAgents.add(
                 toAppAgentDTO(
-                    neededAgent, projectDeploymentId, workspaceId,
-                    project -> projectDeploymentId == null
-                        ? readUndeployed(
-                            workspaceId, project,
-                            Objects.equals(project.getUuid(), appInstance.getProjectUuid()), neededAgent.need())
-                        : readDeployed(
-                            workspaceId, appInstance.getEnvironment(), projectDeploymentId, neededAgent.need())));
+                    appInstance, neededAgent,
+                    getProjectDeploymentId(appInstance, neededAgent, agentRows, workflowRows)));
+        }
+
+        return appAgents;
+    }
+
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and hasPermission(#appInstanceId, " +
+        "'AppInstance', 'APP_VIEW')")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<AppAgentDTO> getAppInstanceAgents(long appInstanceId, int projectVersion, AppNeedChoices choices) {
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        AppInstanceStatusChecks.checkNotPreview(appInstance);
+
+        AppVersion appVersion = appVersionService.fetchAppVersion(appInstance.getAppId(), projectVersion)
+            .orElseThrow(() -> new ConfigurationException(
+                "Project version %s has no version of the app".formatted(projectVersion),
+                AppErrorType.APP_VERSION_NOT_FOUND));
+
+        List<AppAgentDTO> appAgents = new ArrayList<>();
+
+        for (NeededAgent neededAgent : getNeededAgents(appVersion.getNeeds(), projectVersion)) {
+            appAgents.add(
+                toAppAgentDTO(appInstance, neededAgent,
+                    getChosenProjectDeploymentId(appInstance, neededAgent, choices)));
         }
 
         return appAgents;
@@ -271,28 +291,43 @@ public class AppAgentFacadeImpl implements AppAgentFacade {
             .toList();
     }
 
-    private List<AppNeeds> getLiveNeeds(AppInstance appInstance) {
+    private static @Nullable Long getChosenProjectDeploymentId(
+        AppInstance appInstance, NeededAgent neededAgent, AppNeedChoices choices) {
+
+        AgentNeed need = neededAgent.need();
+
+        if (Objects.equals(String.valueOf(need.projectUuid()), appInstance.getProjectUuid())) {
+            return null;
+        }
+
+        Map<String, Long> projectDeploymentIds = neededAgent.workflowNeed() == null
+            ? choices.agentProjectDeploymentIds() : choices.projectDeploymentIds();
+
+        return projectDeploymentIds.get(neededAgent.key());
+    }
+
+    private List<NeededAgent> getLiveNeededAgents(AppInstance appInstance) {
         if (appInstance.isPreview()) {
             App app = appService.getApp(appInstance.getAppId());
 
             AppNeeds acceptedNeeds = app.getAcceptedNeeds();
 
-            return acceptedNeeds == null ? List.of() : List.of(acceptedNeeds);
+            return acceptedNeeds == null ? List.of() : getNeededAgents(acceptedNeeds, null);
         }
 
         return appLiveVersions.getLiveAppVersions(appInstance)
             .stream()
-            .map(AppVersion::getNeeds)
+            .flatMap(appVersion -> getNeededAgents(appVersion.getNeeds(), appVersion.getProjectVersion()).stream())
             .toList();
     }
 
-    private List<NeededAgent> getNeededAgents(AppNeeds needs) {
+    private List<NeededAgent> getNeededAgents(AppNeeds needs, @Nullable Integer projectVersion) {
         List<NeededAgent> neededAgents = new ArrayList<>();
 
         Map<String, AgentNeed> agentNeeds = needs.agents();
 
         for (Map.Entry<String, AgentNeed> entry : agentNeeds.entrySet()) {
-            neededAgents.add(new NeededAgent(entry.getKey(), entry.getValue(), null));
+            neededAgents.add(new NeededAgent(entry.getKey(), entry.getValue(), null, projectVersion));
         }
 
         Map<String, WorkflowNeed> workflowNeeds = needs.workflows();
@@ -304,7 +339,7 @@ public class AppAgentFacadeImpl implements AppAgentFacade {
                 neededAgents.add(
                     new NeededAgent(
                         entry.getKey(), new AgentNeed(workflowNeed.projectUuid(), workflowNeed.workflowUuid(), null),
-                        workflowNeed));
+                        workflowNeed, projectVersion));
             }
         }
 
@@ -380,23 +415,42 @@ public class AppAgentFacadeImpl implements AppAgentFacade {
     }
 
     private AppAgentAbilitiesDTO readUndeployed(
-        long workspaceId, Project project, boolean appProject, AgentNeed need) {
+        long workspaceId, Project project, boolean appProject, NeededAgent neededAgent) {
 
+        AgentNeed need = neededAgent.need();
+        Integer projectVersion = neededAgent.projectVersion();
+        Source source = Source.PUBLISHED;
         Optional<String> workflowId;
 
         if (appProject) {
+            if (projectVersion == null) {
+                projectVersion = project.getLastProjectVersion();
+                source = Source.DRAFT;
+            }
+
             workflowId = projectWorkflowService
-                .fetchProjectWorkflow(project.getId(), project.getLastProjectVersion(), need.workflowUuid())
+                .fetchProjectWorkflow(project.getId(), projectVersion, need.workflowUuid())
                 .filter(AppAgentFacadeImpl::isAgent)
                 .map(ProjectWorkflow::getWorkflowId);
         } else {
             workflowId = appAgentAbilitiesReader.fetchPublishedWorkflowId(project, need.workflowUuid());
         }
 
-        return workflowId
-            .map(agentWorkflowId -> read(
-                workspaceId, agentWorkflowId, appProject ? Source.DRAFT : Source.PUBLISHED))
-            .orElseGet(() -> AppAgentAbilitiesDTO.unavailable(need.label()));
+        return workflowId.isPresent()
+            ? read(workspaceId, workflowId.get(), source) : AppAgentAbilitiesDTO.unavailable(need.label());
+    }
+
+    private AppAgentDTO toAppAgentDTO(
+        AppInstance appInstance, NeededAgent neededAgent, @Nullable Long projectDeploymentId) {
+
+        long workspaceId = appInstance.getWorkspaceId();
+
+        return toAppAgentDTO(
+            neededAgent, projectDeploymentId, workspaceId,
+            project -> projectDeploymentId == null
+                ? readUndeployed(
+                    workspaceId, project, Objects.equals(project.getUuid(), appInstance.getProjectUuid()), neededAgent)
+                : readDeployed(workspaceId, appInstance.getEnvironment(), projectDeploymentId, neededAgent.need()));
     }
 
     private AppAgentDTO toAppAgentDTO(
@@ -436,7 +490,8 @@ public class AppAgentFacadeImpl implements AppAgentFacade {
             project.getName(), workflowUuid, label);
     }
 
-    private record NeededAgent(String key, AgentNeed need, @Nullable WorkflowNeed workflowNeed) {
+    private record NeededAgent(
+        String key, AgentNeed need, @Nullable WorkflowNeed workflowNeed, @Nullable Integer projectVersion) {
 
         List<Object> getIdentity() {
             return List.of(

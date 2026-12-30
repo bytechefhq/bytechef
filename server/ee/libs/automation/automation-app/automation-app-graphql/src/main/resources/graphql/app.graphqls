@@ -12,7 +12,7 @@ extend type Query {
     appDataTables(appInstanceId: ID!): [AppDataTableBinding!]!
     appDraft(appId: ID!): AppDraft!
     appInstance(id: ID!): AppInstance!
-    appInstanceAgents(appInstanceId: ID!): [AppAgent!]!
+    appInstanceAgents(appInstanceId: ID!, projectVersion: Int, choices: AppNeedChoicesInput): [AppAgent!]!
     appInstanceGrants(workspaceId: ID!, appInstanceId: ID!): [Long!]!
     appMissingNeeds(appInstanceId: ID!, projectVersion: Int!): [AppMissingNeed!]!
     appPreview(appId: ID!): AppPreview!

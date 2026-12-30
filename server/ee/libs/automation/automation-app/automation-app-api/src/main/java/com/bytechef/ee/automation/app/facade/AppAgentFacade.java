@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.ee.automation.app.dto.AppAgentDTO;
 import com.bytechef.ee.automation.app.dto.AppBindableAgentDTO;
+import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -22,6 +23,8 @@ public interface AppAgentFacade {
     List<AppAgentDTO> getAppAgents(long appId);
 
     List<AppAgentDTO> getAppInstanceAgents(long appInstanceId);
+
+    List<AppAgentDTO> getAppInstanceAgents(long appInstanceId, int projectVersion, AppNeedChoices choices);
 
     List<AppBindableAgentDTO> getBindableAgents(long appInstanceId);
 

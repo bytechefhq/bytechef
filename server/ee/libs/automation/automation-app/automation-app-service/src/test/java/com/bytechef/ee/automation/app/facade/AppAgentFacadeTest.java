@@ -8,12 +8,16 @@
 package com.bytechef.ee.automation.app.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.bytechef.automation.ai.agent.domain.AiAgent;
@@ -42,6 +46,7 @@ import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.State;
 import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.Tool;
 import com.bytechef.ee.automation.app.dto.AppAgentDTO;
 import com.bytechef.ee.automation.app.dto.AppBindableAgentDTO;
+import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
@@ -51,10 +56,12 @@ import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppAgentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.BindableWorkflow;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
@@ -88,6 +95,7 @@ class AppAgentFacadeTest {
     private static final long OWN_PROJECT_ID = 3L;
     private static final UUID OWN_PROJECT_UUID = UUID.fromString("33333333-3333-4333-8333-333333333333");
     private static final String OWN_UUID = "0b0f3a3e-0000-4000-8000-000000000001";
+    private static final int PROJECT_VERSION = 5;
     private static final long WORKSPACE_ID = 7L;
 
     @Mock
@@ -118,6 +126,9 @@ class AppAgentFacadeTest {
     private AppService appService;
 
     @Mock
+    private AppVersionService appVersionService;
+
+    @Mock
     private AppWorkflowService appWorkflowService;
 
     @Mock
@@ -135,8 +146,8 @@ class AppAgentFacadeTest {
     void beforeEach() {
         appAgentFacade = new AppAgentFacadeImpl(
             aiAgentService, appAgentAbilitiesReader, appAgentResolver, appAgentService, appCallableWorkflowResolver,
-            appInstanceService, appLiveVersions, appProjectAccess, appService, appWorkflowService, projectService,
-            projectWorkflowService);
+            appInstanceService, appLiveVersions, appProjectAccess, appService, appVersionService, appWorkflowService,
+            projectService, projectWorkflowService);
 
         appInstance = new AppInstance();
 
@@ -163,6 +174,7 @@ class AppAgentFacadeTest {
             .thenReturn(Optional.of("other-published"));
 
         stubAbilities("own-draft", Source.DRAFT, "draftTool");
+        stubAbilities("own-version-5", Source.PUBLISHED, "deleteRows");
         stubAbilities("own-deployed", Source.DEPLOYED, "deployedTool");
         stubAbilities("other-deployed", Source.DEPLOYED, "deployedTool");
         stubAbilities("other-published", Source.PUBLISHED, "publishedTool");
@@ -324,6 +336,112 @@ class AppAgentFacadeTest {
     }
 
     @Test
+    void testOwnAgentThatIsNotConfirmedIsReadFromTheLiveVersion() {
+        stubLiveNeeds(needs(Map.of(), Map.of("helper", new AgentNeed(OWN_PROJECT_UUID, OWN_UUID, "Helper"))));
+        stubOwnAgentOfTheVersion();
+
+        assertThat(getToolNames()).containsExactly("deleteRows");
+    }
+
+    @Test
+    void testOwnAgentOfAVersionIsReadFromThatVersion() {
+        stubVersionNeeds(needs(Map.of(), Map.of("helper", new AgentNeed(OWN_PROJECT_UUID, OWN_UUID, "Helper"))));
+        stubOwnAgentOfTheVersion();
+
+        assertThat(
+            appAgentFacade.getAppInstanceAgents(APP_INSTANCE_ID, PROJECT_VERSION, AppNeedChoices.empty()))
+                .containsExactly(
+                    new AppAgentDTO(
+                        "helper", OWN_PROJECT_UUID, "Shop", OWN_UUID, null, false,
+                        abilities(Source.PUBLISHED, "deleteRows")));
+
+        verifyNoInteractions(appLiveVersions);
+        verify(appService, never()).getApp(anyLong());
+    }
+
+    @Test
+    void testOwnAgentThatTheVersionDoesNotHave() {
+        stubVersionNeeds(needs(Map.of(), Map.of("helper", new AgentNeed(OWN_PROJECT_UUID, OWN_UUID, "Helper"))));
+
+        assertThat(
+            appAgentFacade.getAppInstanceAgents(APP_INSTANCE_ID, PROJECT_VERSION, AppNeedChoices.empty()))
+                .extracting(AppAgentDTO::abilities)
+                .containsExactly(AppAgentAbilitiesDTO.unavailable("Helper"));
+    }
+
+    @Test
+    void testAgentOfAnotherProjectIsReadFromTheChosenDeployment() {
+        stubVersionNeeds(
+            needs(
+                Map.of("ask", new WorkflowNeed(OTHER_PROJECT_UUID, OTHER_UUID, null, null)),
+                Map.of("other", new AgentNeed(OTHER_PROJECT_UUID, OTHER_UUID, "Other"))));
+        stubAbilities("other-deployed-again", Source.DEPLOYED, "otherTool");
+        stubResolved(OTHER_DEPLOYMENT_ID, OTHER_UUID, "other-deployed");
+        stubResolved(12L, OTHER_UUID, "other-deployed-again");
+
+        assertThat(
+            appAgentFacade.getAppInstanceAgents(
+                APP_INSTANCE_ID, PROJECT_VERSION,
+                new AppNeedChoices(
+                    Map.of(), Map.of(), Map.of("ask", OTHER_DEPLOYMENT_ID), Map.of(), Map.of("other", 12L))))
+                        .containsExactlyInAnyOrder(
+                            new AppAgentDTO(
+                                "ask", OTHER_PROJECT_UUID, "Support", OTHER_UUID, OTHER_DEPLOYMENT_ID, true,
+                                abilities(Source.DEPLOYED, "deployedTool")),
+                            new AppAgentDTO(
+                                "other", OTHER_PROJECT_UUID, "Support", OTHER_UUID, 12L, false,
+                                abilities(Source.DEPLOYED, "otherTool")));
+    }
+
+    @Test
+    void testAgentOfAnotherProjectWithoutAChosenDeploymentIsReadAsPublished() {
+        stubVersionNeeds(needs(Map.of(), Map.of("other", new AgentNeed(OTHER_PROJECT_UUID, OTHER_UUID, "Other"))));
+
+        assertThat(
+            appAgentFacade.getAppInstanceAgents(APP_INSTANCE_ID, PROJECT_VERSION, AppNeedChoices.empty()))
+                .extracting(AppAgentDTO::projectDeploymentId, AppAgentDTO::abilities)
+                .containsExactly(tuple(null, abilities(Source.PUBLISHED, "publishedTool")));
+    }
+
+    @Test
+    void testChosenDeploymentThatDoesNotRunTheAgent() {
+        stubVersionNeeds(needs(Map.of(), Map.of("other", new AgentNeed(OTHER_PROJECT_UUID, OTHER_UUID, "Other"))));
+
+        assertThat(
+            appAgentFacade.getAppInstanceAgents(
+                APP_INSTANCE_ID, PROJECT_VERSION,
+                new AppNeedChoices(Map.of(), Map.of(), Map.of(), Map.of(), Map.of("other", 99L))))
+                    .extracting(AppAgentDTO::abilities)
+                    .containsExactly(AppAgentAbilitiesDTO.unavailable("Other"));
+    }
+
+    @Test
+    void testAgentOfTheChosenDeploymentIsHiddenWithoutAgentView() {
+        lenient()
+            .when(appProjectAccess.isAgentVisible(otherProject))
+            .thenReturn(false);
+        stubVersionNeeds(needs(Map.of(), Map.of("other", new AgentNeed(OTHER_PROJECT_UUID, OTHER_UUID, "Other"))));
+        stubResolved(12L, OTHER_UUID, "other-deployed");
+
+        assertThat(
+            appAgentFacade.getAppInstanceAgents(
+                APP_INSTANCE_ID, PROJECT_VERSION,
+                new AppNeedChoices(Map.of(), Map.of(), Map.of(), Map.of(), Map.of("other", 12L))))
+                    .extracting(AppAgentDTO::abilities)
+                    .containsExactly(AppAgentAbilitiesDTO.hidden("Other"));
+
+        verifyNoInteractions(appAgentAbilitiesReader, appAgentResolver);
+    }
+
+    @Test
+    void testVersionThatIsNotOneOfTheApp() {
+        assertThatThrownBy(
+            () -> appAgentFacade.getAppInstanceAgents(APP_INSTANCE_ID, 99, AppNeedChoices.empty()))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("Project version 99 has no version of the app");
+    }
+
+    @Test
     void testConfirmedAgentUsedAsWorkflow() {
         WorkflowNeed need = new WorkflowNeed(OTHER_PROJECT_UUID, OTHER_UUID, null, null);
         AppWorkflow appWorkflow = new AppWorkflow();
@@ -456,6 +574,19 @@ class AppAgentFacadeTest {
         return appAgent;
     }
 
+    private static AppVersion appVersion(AppNeeds needs) {
+        AppVersion appVersion = mock(AppVersion.class);
+
+        lenient()
+            .when(appVersion.getNeeds())
+            .thenReturn(needs);
+        lenient()
+            .when(appVersion.getProjectVersion())
+            .thenReturn(PROJECT_VERSION);
+
+        return appVersion;
+    }
+
     private static BindableWorkflow bindable(
         long projectDeploymentId, String projectDeploymentName, Project project, String workflowUuid, String label,
         boolean agent) {
@@ -507,6 +638,23 @@ class AppAgentFacadeTest {
             .thenReturn(List.of(projectWorkflow));
     }
 
+    private void stubOwnAgentOfTheVersion() {
+        lenient()
+            .when(projectWorkflowService.fetchProjectWorkflow(OWN_PROJECT_ID, PROJECT_VERSION, OWN_UUID))
+            .thenReturn(
+                Optional.of(
+                    new ProjectWorkflow(
+                        OWN_PROJECT_ID, PROJECT_VERSION, "own-version-5", ProjectWorkflowType.AI_AGENT)));
+    }
+
+    private void stubVersionNeeds(AppNeeds needs) {
+        AppVersion appVersion = appVersion(needs);
+
+        lenient()
+            .when(appVersionService.fetchAppVersion(APP_ID, PROJECT_VERSION))
+            .thenReturn(Optional.of(appVersion));
+    }
+
     private void stubApp(AppNeeds needs) {
         App app = new App();
 
@@ -522,15 +670,7 @@ class AppAgentFacadeTest {
     private void stubLiveNeeds(AppNeeds... liveNeeds) {
         List<AppVersion> appVersions = List.of(liveNeeds)
             .stream()
-            .map(needs -> {
-                AppVersion appVersion = mock(AppVersion.class);
-
-                lenient()
-                    .when(appVersion.getNeeds())
-                    .thenReturn(needs);
-
-                return appVersion;
-            })
+            .map(AppAgentFacadeTest::appVersion)
             .toList();
 
         lenient()

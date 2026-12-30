@@ -122,6 +122,27 @@ class AppAgentGraphQlControllerIntTest {
     }
 
     @Test
+    void testAppInstanceAgentsOfAVersionWithChosenDeployments() {
+        AppNeedChoices choices = new AppNeedChoices(
+            Map.of(), Map.of(), Map.of("ask", 12L), Map.of(), Map.of("helper", 11L));
+
+        when(appAgentFacade.getAppInstanceAgents(30L, 5, choices)).thenReturn(List.of(newAppAgent()));
+
+        assertAgent(
+            execute("""
+                query {
+                    appInstanceAgents(
+                        appInstanceId: "30", projectVersion: 5,
+                        choices: {projectDeployments: [{key: "ask", id: "12"}], agents: [{key: "helper", id: "11"}]}) {
+                """ + AGENT_FIELDS + " } }"),
+            "appInstanceAgents[0]");
+
+        execute("query { appInstanceAgents(appInstanceId: \"30\", projectVersion: 5) { key } }");
+
+        verify(appAgentFacade).getAppInstanceAgents(30L, 5, AppNeedChoices.empty());
+    }
+
+    @Test
     void testAHiddenAgentHasOnlyItsLabel() {
         when(appAgentFacade.getAppAgents(10L)).thenReturn(
             List.of(

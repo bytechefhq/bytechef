@@ -28,6 +28,7 @@ import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
@@ -129,6 +130,28 @@ class AppAgentFacadeIntTest {
 
             assertErrorType(() -> appAgentFacade.getAppInstanceAgents(APP_INSTANCE),
                 AppErrorType.APP_INSTANCE_NOT_FOUND);
+        }
+    }
+
+    @Nested
+    class AppViewOfAVersion {
+
+        @Test
+        void testMemberOfAnotherWorkspaceIsDeniedGetAppInstanceAgents() {
+            authenticate(OUTSIDER);
+
+            assertErrorType(
+                () -> appAgentFacade.getAppInstanceAgents(APP_INSTANCE, 5, AppNeedChoices.empty()),
+                AppErrorType.APP_INSTANCE_NOT_FOUND);
+        }
+
+        @Test
+        void testViewerIsAnsweredForAVersionOfTheAppOnly() {
+            authenticate(VIEWER);
+
+            assertErrorType(
+                () -> appAgentFacade.getAppInstanceAgents(APP_INSTANCE, 5, AppNeedChoices.empty()),
+                AppErrorType.APP_VERSION_NOT_FOUND);
         }
     }
 
