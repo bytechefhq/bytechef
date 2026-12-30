@@ -16,12 +16,14 @@ import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORK
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_ADMIN;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.assertErrorType;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticate;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.userId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.agent.service.AiAgentService;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
@@ -32,10 +34,15 @@ import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
+import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
+import com.bytechef.ee.automation.configuration.service.CustomRoleScopeResolver;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.user.service.UserService;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -72,6 +79,9 @@ class AppAgentFacadeIntTest {
 
     @Autowired
     private ConnectionService connectionService;
+
+    @Autowired
+    private CustomRoleScopeResolver customRoleScopeResolver;
 
     @Autowired
     private ProjectRepository projectRepository;
@@ -134,6 +144,44 @@ class AppAgentFacadeIntTest {
     }
 
     @Nested
+    class CustomRole {
+
+        private static final long CUSTOM_ROLE = 9L;
+
+        @Test
+        void testAppViewIsEnoughToGetWorkspaceAgents() {
+            authenticateWithScopes("APP_VIEW");
+
+            assertThat(appAgentFacade.getWorkspaceAgents(WORKSPACE_A, null)).isEmpty();
+        }
+
+        @Test
+        void testAppUseAloneIsDenied() {
+            authenticateWithScopes("APP_USE");
+
+            assertThatThrownBy(() -> appAgentFacade.getAppAgents(APP)).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> appAgentFacade.getAppAgents(APP, Map.of()))
+                .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> appAgentFacade.getAppInstanceAgents(APP_INSTANCE))
+                .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> appAgentFacade.getAppInstanceAgents(APP_INSTANCE, 5, AppNeedChoices.empty()))
+                .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> appAgentFacade.getBindableAgents(APP_INSTANCE))
+                .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> appAgentFacade.getWorkspaceAgents(WORKSPACE_A, null))
+                .isInstanceOf(AccessDeniedException.class);
+        }
+
+        private void authenticateWithScopes(String... scopes) {
+            when(workspaceUserRepository.findByUserIdAndWorkspaceIdAndEnvironmentIsNull(userId(VIEWER), WORKSPACE_A))
+                .thenReturn(Optional.of(WorkspaceUser.forCustomRole(userId(VIEWER), WORKSPACE_A, CUSTOM_ROLE)));
+            when(customRoleScopeResolver.resolveScopes(CUSTOM_ROLE)).thenReturn(Optional.of(Set.of(scopes)));
+
+            authenticate(VIEWER);
+        }
+    }
+
+    @Nested
     class AppViewOfAVersion {
 
         @Test
@@ -179,7 +227,7 @@ class AppAgentFacadeIntTest {
     }
 
     @Nested
-    class DeploymentView {
+    class AppViewInDevelopment {
 
         @Test
         void testViewerCanGetWorkspaceAgents() {

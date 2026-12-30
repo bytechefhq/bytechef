@@ -116,6 +116,12 @@ class AppDraftGraphQlController {
             .toList();
     }
 
+    static Map<String, AgentNeed> toAgentNeeds(List<AppAgentNeedInput> agents) {
+        return toMap(
+            agents, AppAgentNeedInput::key,
+            agent -> new AgentNeed(toProjectUuid(agent.projectUuid()), agent.workflowUuid(), null));
+    }
+
     private static AppNeeds toNeeds(AppNeedsInput needs) {
         return new AppNeeds(
             toMap(
@@ -131,9 +137,7 @@ class AppDraftGraphQlController {
             toMap(
                 needs.apiCollections(), AppApiCollectionNeed::key,
                 need -> new ApiCollectionNeed(need.name(), need.endpoints())),
-            toMap(
-                needs.agents(), AppAgentNeedInput::key,
-                need -> new AgentNeed(toProjectUuid(need.projectUuid()), need.workflowUuid(), null)));
+            toAgentNeeds(needs.agents()));
     }
 
     private static UUID toProjectUuid(String projectUuid) {

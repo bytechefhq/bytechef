@@ -165,22 +165,57 @@ class AppAgentGraphQlControllerIntTest {
     }
 
     @Test
-    void testWorkspaceAppAgents() {
-        when(appAgentFacade.getWorkspaceAgents(1L, 3L)).thenReturn(
+    void testAppAgentsThatAreNotSavedYet() {
+        when(appAgentFacade.getAppAgents(
+            10L, Map.of("helper", new AgentNeed(PROJECT_UUID, WORKFLOW_UUID, null)))).thenReturn(
+                List.of(newAppAgent()));
+
+        assertAgent(
+            execute(
+                "query { appAgents(appId: \"10\", agents: [{key: \"helper\", projectUuid: \"" + PROJECT_UUID +
+                    "\", workflowUuid: \"" + WORKFLOW_UUID + "\"}]) { " + AGENT_FIELDS + " } }"),
+            "appAgents[0]");
+    }
+
+    @Test
+    void testAppBindableAgents() {
+        when(appAgentFacade.getBindableAgents(30L)).thenReturn(
             List.of(
                 new AppBindableAgentDTO(
                     11L, "Shop live", 3L, PROJECT_UUID.toString(), "Shop", WORKFLOW_UUID, "Order helper")));
 
         GraphQlTester.Response response = execute("""
             query {
-                workspaceAppAgents(workspaceId: "1", projectId: "3") {
+                appBindableAgents(appInstanceId: "30") {
                     projectDeploymentId projectDeploymentName projectId projectUuid projectName workflowUuid label
                 }
             }
             """);
 
-        assertValue(response, "workspaceAppAgents[0].projectDeploymentId", "11");
-        assertValue(response, "workspaceAppAgents[0].projectDeploymentName", "Shop live");
+        assertValue(response, "appBindableAgents[0].projectDeploymentId", "11");
+        assertValue(response, "appBindableAgents[0].projectDeploymentName", "Shop live");
+        assertValue(response, "appBindableAgents[0].projectId", "3");
+        assertValue(response, "appBindableAgents[0].projectUuid", PROJECT_UUID.toString());
+        assertValue(response, "appBindableAgents[0].projectName", "Shop");
+        assertValue(response, "appBindableAgents[0].workflowUuid", WORKFLOW_UUID);
+        assertValue(response, "appBindableAgents[0].label", "Order helper");
+    }
+
+    @Test
+    void testWorkspaceAppAgents() {
+        when(appAgentFacade.getWorkspaceAgents(1L, 3L)).thenReturn(
+            List.of(
+                new AppBindableAgentDTO(
+                    null, null, 3L, PROJECT_UUID.toString(), "Shop", WORKFLOW_UUID, "Order helper")));
+
+        GraphQlTester.Response response = execute("""
+            query {
+                workspaceAppAgents(workspaceId: "1", projectId: "3") {
+                    projectId projectUuid projectName workflowUuid label
+                }
+            }
+            """);
+
         assertValue(response, "workspaceAppAgents[0].projectId", "3");
         assertValue(response, "workspaceAppAgents[0].projectUuid", PROJECT_UUID.toString());
         assertValue(response, "workspaceAppAgents[0].projectName", "Shop");

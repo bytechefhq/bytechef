@@ -13,6 +13,7 @@ import com.bytechef.ee.automation.app.dto.AppBindableAgentDTO;
 import com.bytechef.ee.automation.app.facade.AppAgentFacade;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.web.graphql.AppConfirmedNeedsGraphQlController.AppNeedChoicesInput;
+import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppAgentNeedInput;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -39,8 +40,15 @@ class AppAgentGraphQlController {
     }
 
     @QueryMapping
-    public List<AppAgentDTO> appAgents(@Argument long appId) {
-        return appAgentFacade.getAppAgents(appId);
+    public List<AppAgentDTO> appAgents(@Argument long appId, @Argument @Nullable List<AppAgentNeedInput> agents) {
+        return agents == null
+            ? appAgentFacade.getAppAgents(appId)
+            : appAgentFacade.getAppAgents(appId, AppDraftGraphQlController.toAgentNeeds(agents));
+    }
+
+    @QueryMapping
+    public List<AppBindableAgentDTO> appBindableAgents(@Argument long appInstanceId) {
+        return appAgentFacade.getBindableAgents(appInstanceId);
     }
 
     @QueryMapping

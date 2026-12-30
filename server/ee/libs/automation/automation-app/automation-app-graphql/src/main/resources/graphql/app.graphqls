@@ -1,9 +1,10 @@
 extend type Query {
     app(id: ID!): App!
-    appAgents(appId: ID!): [AppAgent!]!
+    appAgents(appId: ID!, agents: [AppAgentNeedInput!]): [AppAgent!]!
     appCategories(workspaceId: ID!): [Category!]!
     appConfirmedNeeds(appInstanceId: ID!): AppConfirmedNeeds!
     appApiCollections(appInstanceId: ID!): [AppApiCollectionBinding!]!
+    appBindableAgents(appInstanceId: ID!): [AppBindableAgent!]!
     appBindableApiCollections(appInstanceId: ID!): [AppBindableApiCollection!]!
     appBindableConnections(appInstanceId: ID!): [AppBindableConnection!]!
     appBindableWorkflows(appInstanceId: ID!): [AppBindableWorkflow!]!
@@ -34,7 +35,7 @@ extend type Query {
     projectAppPublishReview(projectId: ID!): [AppPublishReview!]!
     projectApps(projectId: ID!): [App!]!
     projectDeploymentApps(projectDeploymentId: ID!): [AppInstance!]!
-    workspaceAppAgents(workspaceId: ID!, projectId: ID): [AppBindableAgent!]!
+    workspaceAppAgents(workspaceId: ID!, projectId: ID): [AppWorkspaceAgent!]!
 }
 
 extend type Mutation {
@@ -574,8 +575,16 @@ type AppAgentTool {
     state: AppAgentState!
 }
 
+type AppWorkspaceAgent {
+    projectId: ID!
+    projectUuid: ID!
+    projectName: String!
+    workflowUuid: String!
+    label: String!
+}
+
 type AppBindableAgent {
-    projectDeploymentId: ID
+    projectDeploymentId: ID!
     projectDeploymentName: String
     projectId: ID!
     projectUuid: ID!

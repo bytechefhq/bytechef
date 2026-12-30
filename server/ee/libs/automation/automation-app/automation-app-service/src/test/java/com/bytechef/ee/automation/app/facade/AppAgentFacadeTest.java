@@ -64,6 +64,7 @@ import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.Calla
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -225,7 +226,58 @@ class AppAgentFacadeTest {
     }
 
     @Test
+    void testAgentsThatAreNotSavedYet() {
+        Project hiddenProject = stubProject(5L, UUID.randomUUID(), "Secret");
+        UUID hiddenProjectUuid = UUID.fromString(hiddenProject.getUuid());
+
+        lenient()
+            .when(appProjectAccess.isAgentVisible(hiddenProject))
+            .thenReturn(false);
+        lenient()
+            .when(appProjectAccess.isProjectAccessible(hiddenProject))
+            .thenReturn(false);
+        stubApp(AppNeeds.empty());
+
+        Map<String, AgentNeed> agentNeeds = new LinkedHashMap<>();
+
+        agentNeeds.put("helper", new AgentNeed(OWN_PROJECT_UUID, OWN_UUID, null));
+        agentNeeds.put("other", new AgentNeed(OTHER_PROJECT_UUID, OTHER_UUID, null));
+        agentNeeds.put("secret", new AgentNeed(hiddenProjectUuid, OTHER_UUID, null));
+
+        assertThat(appAgentFacade.getAppAgents(APP_ID, agentNeeds)).containsExactly(
+            new AppAgentDTO(
+                "helper", OWN_PROJECT_UUID, "Shop", OWN_UUID, null, false, abilities(Source.DRAFT, "draftTool")),
+            new AppAgentDTO(
+                "other", OTHER_PROJECT_UUID, "Support", OTHER_UUID, null, false,
+                abilities(Source.PUBLISHED, "publishedTool")),
+            new AppAgentDTO(
+                "secret", hiddenProjectUuid, null, OTHER_UUID, null, false, AppAgentAbilitiesDTO.hidden(null)));
+    }
+
+    @Test
+    void testWorkflowOfAnotherProjectIsNoAgent() {
+        String workflowUuid = "0b0f3a3e-0000-4000-8000-000000000009";
+
+        lenient()
+            .when(projectWorkflowService.getLastProjectWorkflow(OTHER_PROJECT_ID, workflowUuid))
+            .thenReturn(new ProjectWorkflow(OTHER_PROJECT_ID, 2, "workflow", ProjectWorkflowType.WORKFLOW));
+        lenient()
+            .when(appAgentAbilitiesReader.fetchPublishedWorkflowId(otherProject, workflowUuid))
+            .thenReturn(Optional.of("other-published"));
+        stubApp(AppNeeds.empty());
+
+        assertThat(
+            appAgentFacade.getAppAgents(
+                APP_ID, Map.of("other", new AgentNeed(OTHER_PROJECT_UUID, workflowUuid, "Other"))))
+                    .extracting(AppAgentDTO::abilities)
+                    .containsExactly(AppAgentAbilitiesDTO.unavailable("Other"));
+    }
+
+    @Test
     void testAgentUsedAsWorkflowIsListed() {
+        lenient()
+            .when(projectWorkflowService.getLastProjectWorkflow(OWN_PROJECT_ID, "0b0f3a3e-0000-4000-8000-000000000009"))
+            .thenReturn(new ProjectWorkflow(OWN_PROJECT_ID, 2, "refund", ProjectWorkflowType.WORKFLOW));
         stubApp(needs(
             Map.of(
                 "ask", new WorkflowNeed(OWN_PROJECT_UUID, OWN_UUID, null, null),
@@ -539,12 +591,9 @@ class AppAgentFacadeTest {
             new AppBindableAgentDTO(
                 null, null, OWN_PROJECT_ID, OWN_PROJECT_UUID.toString(), "Shop", OWN_UUID, "Helper"),
             new AppBindableAgentDTO(
-                11L, "Support one", OTHER_PROJECT_ID, OTHER_PROJECT_UUID.toString(), "Support", OTHER_UUID, "Other"),
-            new AppBindableAgentDTO(
-                12L, "Support two", OTHER_PROJECT_ID, OTHER_PROJECT_UUID.toString(), "Support", OTHER_UUID,
-                "Other"));
+                null, null, OTHER_PROJECT_ID, OTHER_PROJECT_UUID.toString(), "Support", OTHER_UUID, "Other"));
 
-        verifyNoInteractions(appAgentAbilitiesReader);
+        verifyNoInteractions(appAgentAbilitiesReader, appCallableWorkflowResolver);
     }
 
     @Test
@@ -634,8 +683,8 @@ class AppAgentFacadeTest {
             .when(projectWorkflowService.fetchProjectWorkflow(projectId, 2, workflowUuid))
             .thenReturn(Optional.of(projectWorkflow));
         lenient()
-            .when(projectWorkflowService.getWorkflowUuidProjectWorkflows(workflowUuid))
-            .thenReturn(List.of(projectWorkflow));
+            .when(projectWorkflowService.getLastProjectWorkflow(projectId, workflowUuid))
+            .thenReturn(projectWorkflow);
     }
 
     private void stubOwnAgentOfTheVersion() {
@@ -735,13 +784,6 @@ class AppAgentFacadeTest {
         lenient()
             .when(projectService.getProjects(any()))
             .thenReturn(List.of(ownProject, otherProject, thirdProject));
-        lenient()
-            .when(appCallableWorkflowResolver.getBindableWorkflows(WORKSPACE_ID, Environment.DEVELOPMENT))
-            .thenReturn(
-                List.of(
-                    bindable(11L, "Support one", otherProject, OTHER_UUID, "Other", true),
-                    bindable(12L, "Support two", otherProject, OTHER_UUID, "Other", true),
-                    bindable(12L, "Support two", otherProject, "workflow-uuid", "Refund", false)));
     }
 
     private static AiAgent aiAgent(long id, String workflowUuid, String title) {
