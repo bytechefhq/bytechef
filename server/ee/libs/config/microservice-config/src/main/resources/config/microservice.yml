@@ -411,6 +411,9 @@ bytechef:
     # Cloud provider (AWS(EE) | NONE)
     provider: NONE
   component:
+    bash:
+      # Register the Bash component, which runs scripts on the server as the server's OS user
+      enabled: false
     claude-code:
       # Register the Claude Code component, which runs a Claude agent with full tool permissions on the server
       enabled: false
@@ -431,6 +434,9 @@ bytechef:
         # sandbox. While disabled, stored ones are not loaded either. Disabled by default; enable it only if you trust
         # every workflow author with the server.
         enabled: false
+    filesystem:
+      # Register the Filesystem component, which reads and writes files on the server
+      enabled: false
   coordinator:
     # Whether this instance runs the coordinator (orchestrates job and trigger execution)
     enabled: true
