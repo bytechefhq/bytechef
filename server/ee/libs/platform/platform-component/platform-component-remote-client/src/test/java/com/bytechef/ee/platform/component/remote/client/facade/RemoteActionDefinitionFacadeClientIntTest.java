@@ -230,6 +230,30 @@ class RemoteActionDefinitionFacadeClientIntTest {
                     .hasMessageContaining("Connection does not exist for id=" + Long.MAX_VALUE);
     }
 
+    @Test
+    void testExecutePerformNamesTheElementAnAdministratorDisabled() throws IOException {
+        componentWorker.close();
+
+        componentWorker = componentWorkerFactory.start(
+            "worker-1", List.of(componentName -> !componentName.equals("mysql")));
+
+        remoteActionDefinitionFacadeClient = new RemoteActionDefinitionFacadeClient(
+            applicationProperties, ComponentWorker.grpcChannels(componentWorker),
+            ComponentWorker.discoveryClient(componentWorker), objectMapper);
+
+        Map<String, ?> source = Map.of("name", "mysql_1", "type", "mysql/v1/source", "parameters", Map.of());
+
+        assertThatThrownBy(
+            () -> remoteActionDefinitionFacadeClient.executePerform(
+                "dataStream", 1, "stream", null, null, null, null, null, Map.of(), Map.of(),
+                Map.of("clusterElements", Map.of("source", source)), null, null, false, null, null, null))
+                    .isInstanceOf(StatusRuntimeException.class)
+                    .hasMessageContaining(
+                        "The Source element 'mysql_1' of this step uses the component 'mysql', which is disabled by an "
+                            +
+                            "administrator.");
+    }
+
     private long createConnection(String region) {
         Connection connection = connectionService.create(
             Connection.builder()

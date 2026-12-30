@@ -111,7 +111,7 @@ public class ComponentWorkerFactory {
         List<ComponentVisibilityProvider> componentVisibilityProviders) {
 
         ActionDefinitionServiceImpl actionDefinitionService = new ActionDefinitionServiceImpl(
-            registry, contextFactory, List.of());
+            registry, contextFactory, componentVisibilityProviders);
         ClusterElementDefinitionServiceImpl clusterElementDefinitionService = new ClusterElementDefinitionServiceImpl(
             registry, contextFactory, componentVisibilityProviders,
             new DefaultListableBeanFactory().getBeanProvider(MeterRegistry.class));

@@ -9,6 +9,7 @@ package com.bytechef.ee.component.codeworkflow.task;
 
 import static com.bytechef.component.definition.ComponentDsl.component;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.automation.project.ProjectHandler;
 import com.bytechef.component.ComponentHandler;
@@ -28,6 +29,8 @@ import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.test.config.ComponentTestIntConfiguration;
+import com.bytechef.platform.component.visibility.ComponentVisibilityProvider;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.workflow.definition.TaskDefinition;
 import com.bytechef.workflow.definition.TaskDefinition.PerformFunction;
@@ -37,6 +40,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -93,6 +99,8 @@ class CodeWorkflowTaskContextIntTest {
             })
             """;
 
+    private static final Set<String> DISABLED_COMPONENT_NAMES = ConcurrentHashMap.newKeySet();
+
     @Autowired
     private ActionDefinitionService actionDefinitionService;
 
@@ -108,8 +116,31 @@ class CodeWorkflowTaskContextIntTest {
     @TempDir
     private Path directory;
 
+    @AfterEach
+    void afterEach() {
+        DISABLED_COMPONENT_NAMES.clear();
+    }
+
     @Test
     void testATaskCallsTwoAiAgents() throws Exception {
+        assertThat(performTask()).isEqualTo("good editor(Edit cheap planner(autumn))");
+    }
+
+    @Test
+    void testATaskCannotCallAnAiAgentWithADisabledModel() {
+        DISABLED_COMPONENT_NAMES.add("testModel");
+
+        assertThatThrownBy(this::performTask)
+            .hasStackTraceContaining(ComponentDisabledException.class.getName())
+            .hasMessageContaining(
+                "of this step uses the component 'testModel', which is disabled by an administrator.");
+    }
+
+    private static ComponentConnection createConnection(long id, String token) {
+        return new ComponentConnection("testModel", 1, id, Map.of("token", token), null);
+    }
+
+    private Object performTask() throws Exception {
         ActionContext actionContext = contextFactory.createActionContext(
             "codeWorkflow", 1, "perform", 1L, 1L, 1L, 1L, "workflow", null, 0L, PlatformType.AUTOMATION, false);
 
@@ -120,13 +151,7 @@ class CodeWorkflowTaskContextIntTest {
 
         PerformFunction performFunction = loadTask().getPerform();
 
-        Object result = performFunction.apply(Map.of("topic", "autumn"), Map.of(), taskContext);
-
-        assertThat(result).isEqualTo("good editor(Edit cheap planner(autumn))");
-    }
-
-    private static ComponentConnection createConnection(long id, String token) {
-        return new ComponentConnection("testModel", 1, id, Map.of("token", token), null);
+        return performFunction.apply(Map.of("topic", "autumn"), Map.of(), taskContext);
     }
 
     private TaskDefinition loadTask() throws IOException {
@@ -170,6 +195,11 @@ class CodeWorkflowTaskContextIntTest {
 
             return new AiAgentComponentHandler(
                 aiAgentToolFacade, clusterElementDefinitionService, _ -> toolCallingManager, List.of());
+        }
+
+        @Bean
+        ComponentVisibilityProvider componentVisibilityProvider() {
+            return componentName -> !DISABLED_COMPONENT_NAMES.contains(componentName);
         }
 
         @Bean
