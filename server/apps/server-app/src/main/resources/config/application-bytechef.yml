@@ -135,6 +135,27 @@ bytechef:
     bytechef-hosting:
       calls-per-minute: 600
       max-request-bytes: 1048576
+    chat:
+      # Maximum time an agent may work on one answer in the chat of an app.
+      answer-time-limit: 10m
+      # Longest answer that is stored, in characters; a longer one is cut.
+      max-answer-length: 200000
+      # Longest message a person can send, in characters.
+      max-message-length: 8000
+      # Answers of one person that can run at the same time.
+      max-running-answers: 3
+      # Messages of one person in one app per day (UTC).
+      messages-per-day: 200
+      # Messages of all people in one app per day (UTC).
+      messages-per-day-of-app: 2000
+      # Messages of one person in one app per minute, on each server.
+      messages-per-minute: 10
+      # Cron expression of the daily deletion of old conversations.
+      retention-cron: "0 45 2 * * *"
+      # How many days a conversation is kept after its last message.
+      retention-days: 90
+      # Cron expression of the check of running answers and of conversations without an owner.
+      sweep-cron: "20 * * * * *"
     data-table:
       # Maximum time a summary of a data table requested by an app may run.
       summary-timeout: 10s

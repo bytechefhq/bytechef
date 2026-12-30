@@ -965,6 +965,8 @@ public class ApplicationProperties implements InitializingBean {
 
         private BytechefHosting bytechefHosting = new BytechefHosting();
 
+        private Chat chat = new Chat();
+
         private DataTable dataTable = new DataTable();
 
         /**
@@ -991,6 +993,10 @@ public class ApplicationProperties implements InitializingBean {
             return bytechefHosting;
         }
 
+        public Chat getChat() {
+            return chat;
+        }
+
         public DataTable getDataTable() {
             return dataTable;
         }
@@ -1013,6 +1019,10 @@ public class ApplicationProperties implements InitializingBean {
 
         public void setBytechefHosting(BytechefHosting bytechefHosting) {
             this.bytechefHosting = bytechefHosting;
+        }
+
+        public void setChat(Chat chat) {
+            this.chat = chat;
         }
 
         public void setDataTable(DataTable dataTable) {
@@ -1055,6 +1065,109 @@ public class ApplicationProperties implements InitializingBean {
 
             public void setMaxRequestBytes(long maxRequestBytes) {
                 this.maxRequestBytes = maxRequestBytes;
+            }
+        }
+
+        public static class Chat {
+
+            private Duration answerTimeLimit;
+
+            private int maxAnswerLength;
+
+            private int maxMessageLength;
+
+            private int maxRunningAnswers;
+
+            private int messagesPerDay;
+
+            private int messagesPerDayOfApp;
+
+            private int messagesPerMinute;
+
+            private String retentionCron;
+
+            private int retentionDays;
+
+            private String sweepCron;
+
+            public Duration getAnswerTimeLimit() {
+                return answerTimeLimit;
+            }
+
+            public int getMaxAnswerLength() {
+                return maxAnswerLength;
+            }
+
+            public int getMaxMessageLength() {
+                return maxMessageLength;
+            }
+
+            public int getMaxRunningAnswers() {
+                return maxRunningAnswers;
+            }
+
+            public int getMessagesPerDay() {
+                return messagesPerDay;
+            }
+
+            public int getMessagesPerDayOfApp() {
+                return messagesPerDayOfApp;
+            }
+
+            public int getMessagesPerMinute() {
+                return messagesPerMinute;
+            }
+
+            public String getRetentionCron() {
+                return retentionCron;
+            }
+
+            public int getRetentionDays() {
+                return retentionDays;
+            }
+
+            public String getSweepCron() {
+                return sweepCron;
+            }
+
+            public void setAnswerTimeLimit(Duration answerTimeLimit) {
+                this.answerTimeLimit = answerTimeLimit;
+            }
+
+            public void setMaxAnswerLength(int maxAnswerLength) {
+                this.maxAnswerLength = maxAnswerLength;
+            }
+
+            public void setMaxMessageLength(int maxMessageLength) {
+                this.maxMessageLength = maxMessageLength;
+            }
+
+            public void setMaxRunningAnswers(int maxRunningAnswers) {
+                this.maxRunningAnswers = maxRunningAnswers;
+            }
+
+            public void setMessagesPerDay(int messagesPerDay) {
+                this.messagesPerDay = messagesPerDay;
+            }
+
+            public void setMessagesPerDayOfApp(int messagesPerDayOfApp) {
+                this.messagesPerDayOfApp = messagesPerDayOfApp;
+            }
+
+            public void setMessagesPerMinute(int messagesPerMinute) {
+                this.messagesPerMinute = messagesPerMinute;
+            }
+
+            public void setRetentionCron(String retentionCron) {
+                this.retentionCron = retentionCron;
+            }
+
+            public void setRetentionDays(int retentionDays) {
+                this.retentionDays = retentionDays;
+            }
+
+            public void setSweepCron(String sweepCron) {
+                this.sweepCron = sweepCron;
             }
         }
 
