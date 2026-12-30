@@ -164,4 +164,55 @@ class UrlValidatorUtilsTest {
         assertThat(UrlValidatorUtils.resolvesToPrivateAddress("1.1.1.1")).isFalse();
         assertThat(UrlValidatorUtils.resolvesToPrivateAddress("nonexistent.invalid")).isFalse();
     }
+
+    @Test
+    void testAllowedRange() {
+        Set<String> allowedHosts = Set.of("10.1.0.0/16", "192.168.1.7/32", "fd00::/8");
+
+        assertThat(UrlValidatorUtils.isValid("http://10.1.255.3", allowedHosts)).isTrue();
+        assertThat(UrlValidatorUtils.isValid("http://192.168.1.7", allowedHosts)).isTrue();
+        assertThat(UrlValidatorUtils.isValid("http://[fd12::1]", allowedHosts)).isTrue();
+        assertThat(UrlValidatorUtils.isValid("https://1.1.1.1", allowedHosts)).isTrue();
+
+        assertThat(UrlValidatorUtils.isValid("http://10.2.0.1", allowedHosts)).isFalse();
+        assertThat(UrlValidatorUtils.isValid("http://192.168.1.8", allowedHosts)).isFalse();
+        assertThat(UrlValidatorUtils.isValid("http://[fc00::1]", allowedHosts)).isFalse();
+        assertThat(UrlValidatorUtils.isValid("http://169.254.169.254", allowedHosts)).isFalse();
+        assertThat(UrlValidatorUtils.isValid("http://[64:ff9b::a01:1]", allowedHosts)).isFalse();
+    }
+
+    @Test
+    void testAllowedRangeWithUnalignedPrefix() {
+        Set<String> allowedHosts = Set.of("172.16.0.0/12");
+
+        assertThat(UrlValidatorUtils.isValid("http://172.31.255.255", allowedHosts)).isTrue();
+        assertThat(UrlValidatorUtils.isValid("http://127.0.0.1", allowedHosts)).isFalse();
+    }
+
+    @Test
+    void testAllowedRangeAppliesToResolvedNames() {
+        assertThat(UrlValidatorUtils.isValid("http://localhost", Set.of("127.0.0.0/8", "::1/128"))).isTrue();
+        assertThat(UrlValidatorUtils.isValid("http://localhost", Set.of("10.0.0.0/8"))).isFalse();
+    }
+
+    @Test
+    void testInvalidAllowedRangeIsReported() {
+        for (String range : Set.of("10.0.0.0/33", "10.0.0.0/-1", "10.0.0.0/x", "corp.local/8")) {
+            assertThatThrownBy(() -> UrlValidatorUtils.validate("http://10.0.0.1", Set.of(range)))
+                .isInstanceOf(UrlValidationException.class)
+                .hasMessageContaining(range);
+        }
+    }
+
+    @Test
+    void testAllowedWildcard() {
+        Set<String> allowedHosts = Set.of("*.corp.invalid");
+
+        assertThat(UrlValidatorUtils.isValid("http://jira.corp.invalid", allowedHosts)).isTrue();
+        assertThat(UrlValidatorUtils.isValid("http://API.Jira.Corp.invalid:8080", allowedHosts)).isTrue();
+
+        assertThat(UrlValidatorUtils.isValid("http://corp.invalid", allowedHosts)).isFalse();
+        assertThat(UrlValidatorUtils.isValid("http://evilcorp.invalid", allowedHosts)).isFalse();
+        assertThat(UrlValidatorUtils.isValid("http://127.0.0.1", Set.of("*"))).isFalse();
+    }
 }

@@ -244,7 +244,8 @@ templates:
 bytechef:
   ai:
     agent-utils:
-      # Hosts the web fetch and A2A agent tools may reach although they resolve to a private or loopback address
+      # Hosts the web fetch and A2A agent tools and the API connector documentation fetch may reach although they
+      # resolve to a private or loopback address
       allowed-private-hosts: []
       file-system:
         # Offer the File System, Glob, Grep and List Directory tools, which read and write files on the server's disk
@@ -554,7 +555,7 @@ bytechef:
     client-metadata-document:
       mode: auto
     discovery:
-      allowed-hosts: []
+      allowed-private-hosts: []
   observability:
     logging:
       aws:
@@ -630,9 +631,9 @@ bytechef:
     mode: SINGLE
   webhook-delivery:
     # Hosts that job status, task started and notification webhook, Slack and trigger subscription URLs may use even
-    # when they resolve to a private or loopback address (comma-separated, matched exactly). Empty blocks every
+    # when they resolve to a private or loopback address (comma-separated names, wildcards or ranges). Empty blocks every
     # private address.
-    allowed-hosts:
+    allowed-private-hosts:
     # Outbound webhook POSTs (job status and task started webhooks, notification webhooks, Slack)
     # in flight at once across all endpoints; each endpoint receives one delivery at a time.
     concurrency-limit: 10

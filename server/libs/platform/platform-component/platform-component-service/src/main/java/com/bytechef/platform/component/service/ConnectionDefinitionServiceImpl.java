@@ -109,7 +109,7 @@ public class ConnectionDefinitionServiceImpl implements ConnectionDefinitionServ
     private static final Logger log = LoggerFactory.getLogger(ConnectionDefinitionServiceImpl.class);
     private static final String OAUTH2_ALLOWED_HOSTS_HINT =
         ". If this is a trusted internal server, an administrator can add its host to the " +
-            "bytechef.oauth2.discovery.allowed-hosts setting (BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_HOSTS).";
+            "bytechef.oauth2.discovery.allowed-private-hosts setting (BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_PRIVATE_HOSTS).";
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final ComponentDefinitionRegistry componentDefinitionRegistry;
@@ -133,7 +133,7 @@ public class ConnectionDefinitionServiceImpl implements ConnectionDefinitionServ
         this.contextFactory = contextFactory;
         this.oAuth2AuthorizationContextServiceProvider = oAuth2AuthorizationContextServiceProvider;
         this.oAuth2DiscoveryServiceProvider = oAuth2DiscoveryServiceProvider;
-        this.oAuth2AllowedHosts = Set.copyOf(discovery.getAllowedHosts());
+        this.oAuth2AllowedHosts = Set.copyOf(discovery.getAllowedPrivateHosts());
         this.tokenRefreshHandler = tokenRefreshHandler;
     }
 

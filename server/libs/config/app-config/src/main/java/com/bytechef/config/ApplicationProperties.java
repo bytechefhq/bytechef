@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
@@ -1041,8 +1042,8 @@ public class ApplicationProperties implements InitializingBean {
         public static class AgentUtils {
 
             /**
-             * Hosts the web fetch and A2A agent tools may reach even though they resolve to a private or loopback
-             * address.
+             * Hosts the web fetch and A2A agent tools and the API connector documentation fetch may reach even though
+             * they resolve to a private or loopback address.
              */
             private List<String> allowedPrivateHosts;
 
@@ -5897,16 +5898,28 @@ public class ApplicationProperties implements InitializingBean {
 
             /**
              * Hosts that MCP Client OAuth2 discovery, registration, token and refresh requests may use even when they
-             * resolve to a private or loopback address or use http, matched exactly and ignoring case
+             * resolve to a private or loopback address or use http, given as names, wildcards or ranges
+             */
+            private List<String> allowedPrivateHosts = List.of();
+
+            /**
+             * Former name of allowedPrivateHosts, still accepted; its hosts are added to that list
              */
             private List<String> allowedHosts = List.of();
 
-            public List<String> getAllowedHosts() {
-                return allowedHosts;
+            public List<String> getAllowedPrivateHosts() {
+                return Stream.concat(allowedPrivateHosts.stream(), allowedHosts.stream())
+                    .distinct()
+                    .toList();
             }
 
+            @Deprecated
             public void setAllowedHosts(List<String> allowedHosts) {
                 this.allowedHosts = allowedHosts == null ? List.of() : List.copyOf(allowedHosts);
+            }
+
+            public void setAllowedPrivateHosts(List<String> allowedPrivateHosts) {
+                this.allowedPrivateHosts = allowedPrivateHosts == null ? List.of() : List.copyOf(allowedPrivateHosts);
             }
         }
 
@@ -7190,7 +7203,12 @@ public class ApplicationProperties implements InitializingBean {
 
         /**
          * Hosts that job status, task started and notification webhook, Slack and trigger subscription URLs may use
-         * even when they resolve to a private or loopback address, matched exactly and ignoring case
+         * even when they resolve to a private or loopback address, given as names, wildcards or ranges
+         */
+        private List<String> allowedPrivateHosts = List.of();
+
+        /**
+         * Former name of allowedPrivateHosts, still accepted; its hosts are added to that list
          */
         private List<String> allowedHosts = List.of();
 
@@ -7206,8 +7224,10 @@ public class ApplicationProperties implements InitializingBean {
          */
         private int maxPendingDeliveries;
 
-        public List<String> getAllowedHosts() {
-            return allowedHosts;
+        public List<String> getAllowedPrivateHosts() {
+            return Stream.concat(allowedPrivateHosts.stream(), allowedHosts.stream())
+                .distinct()
+                .toList();
         }
 
         public int getConcurrencyLimit() {
@@ -7218,8 +7238,13 @@ public class ApplicationProperties implements InitializingBean {
             return maxPendingDeliveries;
         }
 
+        @Deprecated
         public void setAllowedHosts(List<String> allowedHosts) {
             this.allowedHosts = allowedHosts == null ? List.of() : List.copyOf(allowedHosts);
+        }
+
+        public void setAllowedPrivateHosts(List<String> allowedPrivateHosts) {
+            this.allowedPrivateHosts = allowedPrivateHosts == null ? List.of() : List.copyOf(allowedPrivateHosts);
         }
 
         public void setConcurrencyLimit(int concurrencyLimit) {
