@@ -133,6 +133,7 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
         JobResumeId jobResumeId = resolveJobResumeId(approvalTask);
 
         approvalTask.setEnvironment(getEnvironment(jobResumeId.getJobId()));
+        approvalTask.setJobId(jobResumeId.getJobId());
 
         return approvalTaskService.create(approvalTask);
     }
@@ -184,6 +185,7 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
                 ApprovalTask.builder()
                     .name(approvalTask.getName())
                     .description(approvalTask.getDescription())
+                    .jobId(jobId)
                     .jobResumeId(approvalTask.getJobResumeId())
                     .environment(environment)
                     .status(approvalTask.getStatus())
@@ -451,7 +453,7 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     private Set<Long> getAskedUserIds(JobResumeId jobResumeId, Set<Long> userIds) {
         Set<Long> askedUserIds = new HashSet<>();
 
-        for (ApprovalTask approvalTask : approvalTaskService.getUnresolvedApprovalTasks()) {
+        for (ApprovalTask approvalTask : approvalTaskService.getUnresolvedApprovalTasks(jobResumeId.getJobId())) {
             Long assigneeId = approvalTask.getAssigneeId();
             String jobResumeIdString = approvalTask.getJobResumeId();
 

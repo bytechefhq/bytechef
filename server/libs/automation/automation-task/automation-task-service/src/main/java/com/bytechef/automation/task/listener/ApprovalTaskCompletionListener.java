@@ -22,7 +22,7 @@ import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.jspecify.annotations.Nullable;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -54,10 +54,17 @@ public class ApprovalTaskCompletionListener {
     public void onJobResumed(JobResumedEvent event) {
         String token = event.jobResumeId();
 
-        JobResumeId jobResumeId = approvalTokens.resolveJobResumeId(token)
-            .orElse(null);
+        Optional<JobResumeId> jobResumeIdOptional = approvalTokens.resolveJobResumeIdForComparison(token);
 
-        for (ApprovalTask approvalTask : approvalTaskService.getUnresolvedApprovalTasks()) {
+        if (jobResumeIdOptional.isEmpty()) {
+            log.warn("Could not read the resume id of a resumed job, its approval tasks stay open");
+
+            return;
+        }
+
+        JobResumeId jobResumeId = jobResumeIdOptional.get();
+
+        for (ApprovalTask approvalTask : approvalTaskService.getUnresolvedApprovalTasks(jobResumeId.getJobId())) {
             if (!isAnswered(approvalTask, token, jobResumeId)) {
                 continue;
             }
@@ -78,7 +85,7 @@ public class ApprovalTaskCompletionListener {
         }
     }
 
-    private boolean isAnswered(ApprovalTask approvalTask, String token, @Nullable JobResumeId jobResumeId) {
+    private boolean isAnswered(ApprovalTask approvalTask, String token, JobResumeId jobResumeId) {
         String approvalTaskToken = approvalTask.getJobResumeId();
 
         if (approvalTaskToken == null) {
@@ -89,7 +96,7 @@ public class ApprovalTaskCompletionListener {
             return true;
         }
 
-        return jobResumeId != null && approvalTokens.resolveJobResumeId(approvalTaskToken)
+        return approvalTokens.resolveJobResumeId(approvalTaskToken)
             .filter(jobResumeId::equals)
             .isPresent();
     }

@@ -75,6 +75,11 @@ public class RemoteApprovalTaskServiceClient implements ApprovalTaskService {
     }
 
     @Override
+    public List<ApprovalTask> getUnresolvedApprovalTasks(long jobId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public ApprovalTask resolve(ApprovalTask approvalTask) {
         throw new UnsupportedOperationException();
     }

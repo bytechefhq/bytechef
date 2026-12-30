@@ -180,7 +180,7 @@ class ApprovalTaskTest {
     }
 
     private static ApprovalTask persistedApprovalTask(int status, int priority) {
-        return new ApprovalTask(1L, "name", null, "jobResumeId", 0, status, priority, null, null, 0);
+        return new ApprovalTask(1L, "name", null, 7L, "jobResumeId", 0, status, priority, null, null, 0);
     }
 
     private static String createRequestName(String title) {

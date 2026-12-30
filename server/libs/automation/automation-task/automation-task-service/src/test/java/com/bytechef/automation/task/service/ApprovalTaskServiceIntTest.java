@@ -26,6 +26,7 @@ import com.bytechef.automation.task.domain.ApprovalTaskStatusException;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -148,6 +149,23 @@ class ApprovalTaskServiceIntTest {
     }
 
     @Test
+    void testTheUnresolvedTasksOfAJobIncludeThoseWithoutAJobId() {
+        ApprovalTask jobApprovalTask = createJobApprovalTask(7L, "request", Status.OPEN);
+        ApprovalTask inProgressApprovalTask = createJobApprovalTask(7L, "request", Status.IN_PROGRESS);
+        ApprovalTask olderApprovalTask = createJobApprovalTask(null, "request", Status.OPEN);
+
+        createJobApprovalTask(7L, "request", Status.COMPLETED);
+        createJobApprovalTask(8L, "request", Status.OPEN);
+        createJobApprovalTask(null, "request", Status.EXPIRED);
+        createJobApprovalTask(null, null, Status.OPEN);
+
+        assertThat(approvalTaskService.getUnresolvedApprovalTasks(7L))
+            .extracting(ApprovalTask::getId)
+            .containsExactlyInAnyOrder(
+                jobApprovalTask.getId(), inProgressApprovalTask.getId(), olderApprovalTask.getId());
+    }
+
+    @Test
     void testOnlyTheTasksOfTheAssigneeAreRead() {
         insertUser(21L);
         insertUser(22L);
@@ -204,6 +222,19 @@ class ApprovalTaskServiceIntTest {
         ApprovalTask approvalTask = new ApprovalTask();
 
         approvalTask.setJobResumeId("jobResumeId-" + System.nanoTime());
+        approvalTask.setName("name");
+        approvalTask.setStatus(status);
+
+        return approvalTaskService.create(approvalTask);
+    }
+
+    private ApprovalTask createJobApprovalTask(
+        @Nullable Long jobId, @Nullable String jobResumeId, Status status) {
+
+        ApprovalTask approvalTask = new ApprovalTask();
+
+        approvalTask.setJobId(jobId);
+        approvalTask.setJobResumeId(jobResumeId);
         approvalTask.setName("name");
         approvalTask.setStatus(status);
 

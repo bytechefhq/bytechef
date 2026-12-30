@@ -129,6 +129,9 @@ class LiquibaseH2MigrationIntTest {
         assertThat(
             jdbcTemplate.queryForList("SELECT name FROM approval_task WHERE assignee_id IS NULL", String.class))
                 .containsExactlyInAnyOrder("open", "finished");
+        assertThat(
+            jdbcTemplate.queryForObject("SELECT COUNT(*) FROM approval_task WHERE job_id IS NULL", Integer.class))
+                .isEqualTo(2);
     }
 
     @Test

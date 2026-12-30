@@ -50,6 +50,8 @@ class ApprovalTaskAssigneeForeignKeyIntTest {
         "config/liquibase/changelog/automation/task/20260425120000_automation_task_add_status_assignee_priority.xml";
     private static final String DELETE_RULE_CHANGELOG =
         "config/liquibase/changelog/automation/task/20261230120000_automation_task_clear_assignee_on_user_delete.xml";
+    private static final String JOB_ID_CHANGELOG =
+        "config/liquibase/changelog/automation/task/20261230130000_automation_task_add_job_id.xml";
     private static final String FOREIGN_KEY = "fk_approval_task_assignee";
 
     @Container
@@ -140,7 +142,9 @@ class ApprovalTaskAssigneeForeignKeyIntTest {
             "INSERT INTO approval_task (id, status, assignee_id) VALUES (1, 0, 21), (2, 2, 21), (3, 0, 22), (4, 0, NULL)");
 
         update(DELETE_RULE_CHANGELOG, "mono");
+        update(JOB_ID_CHANGELOG, "mono");
 
+        assertThat(columnExists("approval_task", "job_id")).isTrue();
         assertThat(foreignKeyExists()).isTrue();
 
         execute("DELETE FROM \"user\" WHERE id = 21");

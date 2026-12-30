@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import com.bytechef.automation.task.config.AutomationTaskIntTestConfiguration;
 import com.bytechef.automation.task.domain.ApprovalTask;
@@ -32,6 +34,7 @@ import com.bytechef.tenant.TenantContext;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.AdditionalAnswers;
@@ -126,6 +129,41 @@ class ApprovalTaskCompletionListenerIntTest {
     }
 
     @Test
+    void testOnlyTheTokensOfTheResumedJobAreRead() {
+        String token = signedToken(7L);
+        String otherToken = signedToken(8L);
+
+        long approvalTaskId = createApprovalTask(7L, token, Status.OPEN);
+        long otherApprovalTaskId = createApprovalTask(8L, otherToken, Status.OPEN);
+
+        ApprovalTokens watchedApprovalTokens = mock(
+            ApprovalTokens.class, AdditionalAnswers.delegatesTo(approvalTokens));
+
+        ApprovalTaskCompletionListener watchedApprovalTaskCompletionListener = new ApprovalTaskCompletionListener(
+            approvalTaskService, watchedApprovalTokens);
+
+        watchedApprovalTaskCompletionListener.onJobResumed(new JobResumedEvent(token));
+
+        assertThat(getStatus(approvalTaskId)).isEqualTo(Status.COMPLETED);
+        assertThat(getStatus(otherApprovalTaskId)).isEqualTo(Status.OPEN);
+
+        verify(watchedApprovalTokens, never()).resolveJobResumeId(otherToken);
+    }
+
+    @Test
+    void testATaskIsCompletedWhenTheTokenExpiredSinceTheResume() {
+        String jobResumeId = jobResumeId(7L);
+
+        String expiredToken = approvalTokens.toSignedToken(jobResumeId, Duration.ofHours(-1));
+
+        long approvalTaskId = createApprovalTask(7L, expiredToken, Status.OPEN);
+
+        approvalTaskCompletionListener.onJobResumed(new JobResumedEvent(expiredToken));
+
+        assertThat(getStatus(approvalTaskId)).isEqualTo(Status.COMPLETED);
+    }
+
+    @Test
     void testATaskOfAnotherRequestStaysOpen() {
         String token = signedToken(7L);
 
@@ -165,8 +203,13 @@ class ApprovalTaskCompletionListenerIntTest {
     }
 
     private long createApprovalTask(String jobResumeId, Status status) {
+        return createApprovalTask(null, jobResumeId, status);
+    }
+
+    private long createApprovalTask(@Nullable Long jobId, String jobResumeId, Status status) {
         ApprovalTask approvalTask = new ApprovalTask();
 
+        approvalTask.setJobId(jobId);
         approvalTask.setJobResumeId(jobResumeId);
         approvalTask.setName("Approve the order");
         approvalTask.setStatus(status);

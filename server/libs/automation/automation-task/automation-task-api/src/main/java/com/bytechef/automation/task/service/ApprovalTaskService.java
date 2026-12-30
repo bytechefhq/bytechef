@@ -47,6 +47,15 @@ public interface ApprovalTaskService {
     List<ApprovalTask> getUnresolvedApprovalTasks();
 
     /**
+     * Returns the unresolved tasks of a job and those that name a request but no job, because they were created before
+     * the job id was stored. The caller still has to compare the request of each task.
+     *
+     * @param jobId the job id
+     * @return the unresolved approval tasks that can belong to the job
+     */
+    List<ApprovalTask> getUnresolvedApprovalTasks(long jobId);
+
+    /**
      * Persists the resolution the caller applied with {@link ApprovalTask#complete()} or {@link ApprovalTask#expire()}.
      *
      * @param approvalTask the resolved approval task
