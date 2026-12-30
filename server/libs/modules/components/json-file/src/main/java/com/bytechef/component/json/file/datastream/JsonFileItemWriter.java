@@ -76,6 +76,7 @@ public class JsonFileItemWriter implements ItemWriter {
                     .required(false));
 
     private static final int BUFFER_SIZE = 8192;
+    private static final char BYTE_ORDER_MARK = '\uFEFF';
 
     private BufferedWriter bufferedWriter;
     private Context context;
@@ -234,19 +235,32 @@ public class JsonFileItemWriter implements ItemWriter {
     }
 
     private static boolean isLineBreakMissing(FileEntry fileEntry, Context context) {
-        try (InputStream inputStream = context.file(file -> file.getInputStream(fileEntry))) {
-            byte[] buffer = new byte[BUFFER_SIZE];
-            byte lastByte = '\n';
-            int length = inputStream.read(buffer);
+        try (BufferedReader reader = new BufferedReader(
+            new InputStreamReader(
+                context.file(file -> file.getInputStream(fileEntry)), StandardCharsets.UTF_8))) {
+
+            skipByteOrderMark(reader);
+
+            char[] buffer = new char[BUFFER_SIZE];
+            char lastCharacter = '\n';
+            int length = reader.read(buffer);
 
             while (length != -1) {
-                lastByte = buffer[length - 1];
-                length = inputStream.read(buffer);
+                lastCharacter = buffer[length - 1];
+                length = reader.read(buffer);
             }
 
-            return lastByte != '\n' && lastByte != '\r';
+            return lastCharacter != '\n' && lastCharacter != '\r';
         } catch (IOException exception) {
             throw new UncheckedIOException("Failed to read the end of the JSON file", exception);
+        }
+    }
+
+    private static void skipByteOrderMark(BufferedReader reader) throws IOException {
+        reader.mark(1);
+
+        if (reader.read() != BYTE_ORDER_MARK) {
+            reader.reset();
         }
     }
 }

@@ -223,7 +223,7 @@ class JsonFileItemWriterTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "{\"id\":0}", "{\"id\":0}\r\n{\"id\":0}", "{\"name\":\"\u017d\"}"
+        "{\"id\":0}", "\uFEFF{\"id\":0}", "{\"id\":0}\r\n{\"id\":0}", "{\"name\":\"\u017d\"}"
     })
     void testWriteJsonlStartsANewLineWhenTheLastLineIsNotEnded(String content) throws Exception {
         assertThat(writeJsonl(content)).isEqualTo(content + "\n{\"id\":1}\n{\"id\":2}\n");
@@ -231,7 +231,7 @@ class JsonFileItemWriterTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "", "{\"id\":0}\n", "{\"id\":0}\r\n", "\n"
+        "", "{\"id\":0}\n", "{\"id\":0}\r\n", "\n", "\uFEFF", "\uFEFF{\"id\":0}\n"
     })
     void testWriteJsonlAddsNoEmptyLineWhenTheLastLineIsEnded(String content) throws Exception {
         assertThat(writeJsonl(content)).isEqualTo(content + "{\"id\":1}\n{\"id\":2}\n");
