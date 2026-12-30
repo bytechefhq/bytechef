@@ -2209,12 +2209,13 @@ components:
         - "PUBLISHED"
     AppAgentState:
       description: "HIDDEN means that the caller may not see what the agent can do, UNAVAILABLE that it is deleted,\
-        \ switched off or not published."
+        \ switched off or not published, UNREADABLE that its definition could not be read."
       type: "string"
       enum:
         - "AVAILABLE"
         - "HIDDEN"
         - "UNAVAILABLE"
+        - "UNREADABLE"
     AppAgentToolKind:
       type: "string"
       enum:
