@@ -1,0 +1,3 @@
+mutation revokeIdentityProviderScimKey($id: ID!) {
+    revokeIdentityProviderScimKey(id: $id)
+}

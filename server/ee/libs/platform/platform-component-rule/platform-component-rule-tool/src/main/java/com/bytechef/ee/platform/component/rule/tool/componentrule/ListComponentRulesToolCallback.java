@@ -38,7 +38,7 @@ public class ListComponentRulesToolCallback implements ToolCallback {
             Returns observeMode and componentRules. While observeMode is true, a BLOCK or REQUIRE_APPROVAL rule only
             records the call in the audit log and the call still runs, so never say such a rule is enforced.
             componentRules holds each rule's id, component, tool (null means every tool of that component), phase, enforcement
-            action, condition, enabled and strict flags, the components of its approval channels and workspaceId
+            action, condition, enabled and strict flags, its approval channels as component/channel and workspaceId
             (null means the rule applies to every workspace). Read-only.""";
 
     private static final String INPUT_SCHEMA = """
@@ -116,9 +116,13 @@ public class ListComponentRulesToolCallback implements ToolCallback {
             componentRule.isStrict(),
             componentRule.getApprovalChannels()
                 .stream()
-                .map(ComponentRuleApprovalChannel::componentName)
+                .map(ListComponentRulesToolCallback::toChannelName)
                 .toList(),
             componentRule.getWorkspaceId());
+    }
+
+    private static String toChannelName(ComponentRuleApprovalChannel approvalChannel) {
+        return approvalChannel.componentName() + "/" + approvalChannel.clusterElementName();
     }
 
     public record ListComponentRulesInput(@Nullable String componentName) {

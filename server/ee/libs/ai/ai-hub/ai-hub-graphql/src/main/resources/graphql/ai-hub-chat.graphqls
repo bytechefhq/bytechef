@@ -60,6 +60,19 @@ type AiHubChatMessage {
     referencedResourcesJson: String
 }
 
+"""
+What a look at the open requests of a workflow chat found, as the chat is after it. A request is named by the resume id
+its card holds; one that was stored without a run is in no list.
+"""
+type AiHubWorkflowChatRequestUpdate {
+    "Requests that hold a decision or were closed."
+    closedResumeIds: [String!]!
+    "Requests that still wait for an answer."
+    openResumeIds: [String!]!
+    "Requests that were answered elsewhere and whose run goes on."
+    workingResumeIds: [String!]!
+}
+
 input AiHubChatPatchInput {
     id: ID!
     workspaceId: ID!
@@ -129,6 +142,12 @@ extend type Mutation {
     decideAiHubWorkflowChatApproval(
         workspaceId: ID!, id: ID!, resumeId: String!, approved: Boolean, data: Map
     ): String!
+
+    """
+    Compares the open requests of a workflow chat with their runs. A request that was answered elsewhere, or whose run
+    ended, is closed, and the run's answer or its next request is added to the chat.
+    """
+    followAiHubWorkflowChatRequests(workspaceId: ID!, id: ID!): AiHubWorkflowChatRequestUpdate!
 
     """
     Partial update of a chat by primary key. At least one of {@code title}, {@code lastPreview}, {@code status}

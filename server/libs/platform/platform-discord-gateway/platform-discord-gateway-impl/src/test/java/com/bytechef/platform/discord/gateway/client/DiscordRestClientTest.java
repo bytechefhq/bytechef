@@ -24,6 +24,7 @@ import com.bytechef.platform.discord.gateway.exception.DiscordRestException;
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import okhttp3.HttpUrl;
 import okhttp3.mockwebserver.MockResponse;
@@ -59,6 +60,33 @@ class DiscordRestClientTest {
     void beforeEach() throws IOException {
         fakeDiscord = new FakeDiscord(jsonMapper);
         discordRestClient = new DiscordRestClient(fakeDiscord.getBaseUri(), httpClient, jsonMapper);
+    }
+
+    @Test
+    void testAnswerInteraction() throws Exception {
+        fakeDiscord.respond("POST /api/interactions/i1/interaction-token/callback", 204, "");
+
+        discordRestClient.answerInteraction("i1", "interaction-token", Map.of("type", 6));
+
+        MockWebServer mockWebServer = fakeDiscord.getMockWebServer();
+
+        RecordedRequest recordedRequest = mockWebServer.takeRequest();
+
+        assertThat(recordedRequest.getHeader("Authorization")).isNull();
+        assertThat(recordedRequest.getHeader("Content-Type")).isEqualTo("application/json");
+        assertThat(jsonMapper.readValue(recordedRequest.getBody()
+            .readUtf8(), Map.class)).isEqualTo(Map.of("type", 6));
+    }
+
+    @Test
+    void testAFailedInteractionAnswerDoesNotNameTheToken() {
+        fakeDiscord.respond("POST /api/interactions/i1/interaction-token/callback", 404, "{\"code\": 10062}");
+
+        assertThatThrownBy(() -> discordRestClient.answerInteraction("i1", "interaction-token", Map.of("type", 6)))
+            .isInstanceOfSatisfying(DiscordRestException.class, exception -> {
+                assertThat(exception.getCode()).isEqualTo(10062);
+                assertThat(DiscordRestException.describe(exception)).doesNotContain("interaction-token");
+            });
     }
 
     @ParameterizedTest
@@ -179,5 +207,14 @@ class DiscordRestClientTest {
 
         assertThat(discordRestClient.getOwnerId("token-1", "t1")).isEqualTo("42");
         assertThat(discordRestClient.getOwnerId("token-1", "t2")).isNull();
+    }
+
+    @Test
+    void testGetsTheTypeOfAChannel() {
+        fakeDiscord.respond("GET /api/channels/t1", 200, "{\"id\":\"t1\",\"type\":11}");
+        fakeDiscord.respond("GET /api/channels/t2", 200, "{\"id\":\"t2\"}");
+
+        assertThat(discordRestClient.getChannelType("token-1", "t1")).isEqualTo(11);
+        assertThat(discordRestClient.getChannelType("token-1", "t2")).isEqualTo(-1);
     }
 }

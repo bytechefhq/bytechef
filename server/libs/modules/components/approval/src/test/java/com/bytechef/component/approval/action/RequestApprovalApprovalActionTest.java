@@ -205,6 +205,26 @@ class RequestApprovalApprovalActionTest {
     }
 
     @Test
+    void testTheChannelsThatDeliveredAreStoredWithThePausedRun() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
+
+        when(clusterElementDefinitionService.executeApprovalChannel(
+            eq("slack"), anyInt(), anyString(), any(), anyString(), any(), any()))
+                .thenThrow(new RuntimeException("channel_not_found"));
+
+        perform(
+            Map.of(),
+            List.of(
+                Map.of("name", "slack_1", "parameters", Map.of(), "type", "slack/v1/slack"),
+                Map.of("name", "chat_1", "parameters", Map.of(), "type", "chat/v1/chat")),
+            clusterElementDefinitionService, context);
+
+        assertThat(captureContinueParameters(context).get(MetadataConstants.DELIVERED_CHANNELS))
+            .isEqualTo(List.of("chat"));
+    }
+
+    @Test
     void testPerformFailsWithoutChannels() {
         ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
         ActionContextAware context = createContext();

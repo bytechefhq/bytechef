@@ -24,6 +24,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.definition.AgentRequestDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerDefinition.HttpHeaders;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
@@ -68,9 +69,25 @@ class MicrosoftTeamsBotNewMessageTriggerTest {
             List.of(
                 Map.of(
                     "conversationId", "19:abc@thread.tacv2;messageid=1", "message", "hello", "attachments", List.of(),
-                    "serviceUrl", SERVICE_URL, "activityId", "A", "fromAadObjectId", "aad-1", "fromName", "Ana",
+                    "serviceUrl", SERVICE_URL, "activityId", "A", "fromId", "29:ana", "fromAadObjectId", "aad-1",
+                    "fromName", "Ana",
                     "conversationType", "channel", "channelId", "19:abc@thread.tacv2")),
             request(activity));
+    }
+
+    @Test
+    void testTheSenderIsThePersonOfTheConversation() {
+        AgentRequestDefinition agentRequestDefinition = MicrosoftTeamsBotNewMessageTrigger.TRIGGER_DEFINITION
+            .getAgentRequestDefinition()
+            .orElseThrow();
+
+        assertEquals(Optional.of("fromId"), agentRequestDefinition.getPersonIdPath());
+        assertEquals(Optional.of("serviceUrl"), agentRequestDefinition.getThreadIdPath());
+    }
+
+    @Test
+    void testQuoteMarkerIsStripped() {
+        assertEquals("hello", getMessage(createActivity("<quoted messageId=\"1\"/> hello")));
     }
 
     @Test

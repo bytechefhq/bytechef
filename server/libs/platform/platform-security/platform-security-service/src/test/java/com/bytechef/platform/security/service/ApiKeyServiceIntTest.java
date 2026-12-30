@@ -88,6 +88,15 @@ class ApiKeyServiceIntTest {
     }
 
     @Test
+    void testGetUserApiKeysReturnsOnlyTheKeysOfThatUser() {
+        ApiKey apiKey = apiKeyService.create(newApiKey("owned key"));
+
+        assertThat(apiKeyService.getUserApiKeys(user.getId())).extracting(ApiKey::getId)
+            .containsExactly(apiKey.getId());
+        assertThat(apiKeyService.getUserApiKeys(user.getId() + 1)).isEmpty();
+    }
+
+    @Test
     void testUpdateLastUsedDateSetsTheDateOnFirstUse() {
         ApiKey apiKey = apiKeyService.create(newApiKey("first use key"));
 

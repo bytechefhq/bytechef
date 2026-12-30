@@ -67,6 +67,10 @@ class TypedAnswerRetry {
 
         while (result == Result.RETRY && waitUntil.isAfter(Instant.now())) {
             if (!pause()) {
+                if (maxResendAge.isZero()) {
+                    releaseWhenInterrupted(failedOpenQuestionReference.get(), messageId);
+                }
+
                 return Result.RETRY;
             }
 
@@ -90,11 +94,7 @@ class TypedAnswerRetry {
             return Result.PASSED_ON;
         }
 
-        log.warn(
-            "This was the last attempt, so the open question {} of job {} did not get the message typed in {}",
-            failedOpenQuestion.getId(), failedOpenQuestion.getJobId(), messengerName);
-
-        release(failedOpenQuestion, messageId);
+        releaseAfterLastAttempt(failedOpenQuestion, messageId);
 
         return Result.ANSWERED;
     }
@@ -128,6 +128,32 @@ class TypedAnswerRetry {
             log.warn(
                 "Could not release the open question {} of job {}: {}", openQuestion.getId(), openQuestion.getJobId(),
                 exceptionClass.getName());
+        }
+    }
+
+    private void releaseAfterLastAttempt(OpenQuestion openQuestion, String messageId) {
+        log.warn(
+            "This was the last attempt, so the open question {} of job {} did not get the message typed in {}",
+            openQuestion.getId(), openQuestion.getJobId(), messengerName);
+
+        release(openQuestion, messageId);
+    }
+
+    private void releaseWhenInterrupted(@Nullable OpenQuestion openQuestion, String messageId) {
+        if (openQuestion == null) {
+            return;
+        }
+
+        boolean interrupted = Thread.interrupted();
+
+        try {
+            releaseAfterLastAttempt(openQuestion, messageId);
+        } finally {
+            if (interrupted) {
+                Thread thread = Thread.currentThread();
+
+                thread.interrupt();
+            }
         }
     }
 

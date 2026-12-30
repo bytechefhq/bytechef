@@ -26,13 +26,19 @@ public interface IdentityProviderService {
 
     Optional<IdentityProvider> fetchByName(String name);
 
-    Optional<IdentityProvider> fetchByScimApiKey(String scimApiKey);
+    Optional<IdentityProvider> fetchByScimKey(String scimKey);
+
+    Optional<IdentityProvider> fetchIdentityProvider(long id);
+
+    String generateScimKey(long id);
 
     IdentityProvider getIdentityProvider(long id);
 
     List<IdentityProvider> getIdentityProviders();
 
     String getDecryptedClientSecret(IdentityProvider identityProvider);
+
+    void revokeScimKey(long id);
 
     IdentityProvider update(IdentityProvider identityProvider);
 }

@@ -29,6 +29,7 @@ public class MicrosoftTeamsBotConstants {
     public static final String DESTINATION_CHANNEL = "CHANNEL";
     public static final String DESTINATION_PERSON = "PERSON";
     public static final String FROM_AAD_OBJECT_ID = "fromAadObjectId";
+    public static final String FROM_ID = "fromId";
     public static final String FROM_NAME = "fromName";
     public static final String ID = "id";
     public static final String MICROSOFT_TEAMS_BOT = "microsoftTeamsBot";

@@ -89,6 +89,51 @@ describe('ApprovalRequestMessage', () => {
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
 
+    it.each([
+        ['that a closed request is closed', {closed: true}, 'This request is closed.'],
+        [
+            'that the run ended without an answer',
+            {closed: true, closedRun: 'ENDED'},
+            'This request is closed. The run ended without an answer.',
+        ],
+        ['that the run finished', {closed: true, closedRun: 'FINISHED'}, 'This request is closed. The run finished.'],
+        ['that the agent is working', {working: true}, 'This request is closed. The agent is working.'],
+        [
+            'that a request is closed after the agent worked on it',
+            {closed: true, working: true},
+            'This request is closed.',
+        ],
+    ])('says %s and offers no answer', (_name, closing, text) => {
+        for (const hasInputs of [false, true]) {
+            const {unmount} = render(
+                <ApprovalRequestMessage
+                    {...({
+                        data: {
+                            expiresAt: '2099-01-01T00:00:00Z',
+                            formTitle: 'Send the report?',
+                            formUrl: 'https://bytechef.example.com/resume/abc123',
+                            hasInputs,
+                            kind: 'approval-request',
+                            resumeId: 'abc123',
+                            ...closing,
+                        },
+                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    } as any)}
+                />
+            );
+
+            expect(screen.getByRole('status').textContent).toBe(text);
+            expect(screen.getByText('Send the report?')).toBeInTheDocument();
+            expect(screen.queryByRole('button')).not.toBeInTheDocument();
+            expect(screen.queryByRole('link')).not.toBeInTheDocument();
+            expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+            expect(screen.queryByTestId('approval-form')).not.toBeInTheDocument();
+            expect(screen.queryByText(/Expires/)).not.toBeInTheDocument();
+
+            unmount();
+        }
+    });
+
     it('can be decided again once its submitted decision turns out not to have arrived', async () => {
         const resolveApproval = vi.fn().mockResolvedValue(undefined);
 

@@ -210,6 +210,22 @@ class ToolApprovalRequestUtilsTest {
         assertThat(suspendReference.get()).isNull();
     }
 
+    @Test
+    void testTheChannelsThatDeliveredAreStoredWithThePausedRun() {
+        givenDeployedRun();
+
+        assertDeliveredChannels(createRequest(null, List.of()), "chat");
+        assertDeliveredChannels(createRequest(null, List.of(SLACK_APPROVAL_CHANNEL)), "slack");
+        assertDeliveredChannels(createRequest(SLACK_APPROVAL_CHANNEL, List.of()), "slack");
+        assertDeliveredChannels(
+            createRequest(SLACK_APPROVAL_CHANNEL, List.of(CHAT_APPROVAL_CHANNEL)), "slack", "chat");
+
+        refuse("chat", new IllegalStateException("not started from a chat conversation"));
+
+        assertDeliveredChannels(
+            createRequest(null, List.of(CHAT_APPROVAL_CHANNEL, SLACK_APPROVAL_CHANNEL)), "slack");
+    }
+
     private void givenDeployedRun() {
         when(actionContext.isEditorEnvironment()).thenReturn(false);
         when(actionContext.isPausableTestRun()).thenReturn(false);
@@ -232,6 +248,18 @@ class ToolApprovalRequestUtilsTest {
 
     private static String getDisabledMessage(String componentName) {
         return "Component '" + componentName + "' is disabled by an administrator and cannot be executed.";
+    }
+
+    private void assertDeliveredChannels(ToolApprovalRequestUtils.Request request, String... componentNames) {
+        suspendReference.set(null);
+
+        ToolApprovalRequestUtils.raise(request);
+
+        ActionContext.Suspend suspend = Objects.requireNonNull(suspendReference.get());
+
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        assertThat(continueParameters.get(MetadataConstants.DELIVERED_CHANNELS)).isEqualTo(List.of(componentNames));
     }
 
     private void assertEditorResult(ToolApprovalRequestUtils.Request request) {

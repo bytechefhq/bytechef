@@ -18,8 +18,10 @@ package com.bytechef.component.microsoft.teams.bot.cluster;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_SELF;
@@ -41,6 +43,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.component.microsoft.teams.bot.MicrosoftTeamsBotComponentHandler;
 import com.bytechef.component.test.definition.MockParametersFactory;
@@ -70,6 +73,8 @@ class MicrosoftTeamsBotApprovalChannelTest {
     private static final String CHAT_URL = "https://smba.trafficmanager.net/teams/v3/conversations/a%3Achat/activities";
     private static final String CONVERSATIONS_URL = "https://smba.trafficmanager.net/teams/v3/conversations";
     private static final String FORM_URL = "https://bytechef.example/resume/signed-id";
+    private static final String HINT =
+        "You can also type your answer. In a channel or a group chat, mention me.";
     private static final String USER_ID = "00000000-0000-0000-0000-00000000000a";
 
     private final ApprovalChannelFunction approvalChannelFunction =
@@ -363,7 +368,7 @@ class MicrosoftTeamsBotApprovalChannelTest {
         assertEquals(Optional.of("conversationId"), agentReplyDefinition.getConversationIdProperty());
         assertEquals(Optional.of("serviceUrl"), agentReplyDefinition.getThreadIdProperty());
         assertEquals(
-            List.of("conversationId", "serviceUrl"),
+            List.of("conversationId", "serviceUrl", "questionPersonId"),
             MicrosoftTeamsBotApprovalChannel.CLUSTER_ELEMENT_DEFINITION.getProperties()
                 .stream()
                 .filter(Property::getHidden)
@@ -477,6 +482,74 @@ class MicrosoftTeamsBotApprovalChannelTest {
     }
 
     @Test
+    void testQuestionForAPersonHasAHintAndReturnsAReceipt() throws Exception {
+        when(response.getBody(any(TypeReference.class))).thenReturn(Map.of("id", "card-1"));
+
+        Object result = apply(createPersonQuestion(Map.of("inputs", createQuestion())));
+
+        assertEquals(new DeliveryReceipt("a:chat", null, "card-1"), result);
+
+        Map<String, Object> activity = getBodies(1).getFirst();
+
+        assertEquals(List.of("Send", "Answer on a page"), getActionTitles(activity));
+        assertTrue(getCardTexts(activity).contains(HINT));
+    }
+
+    @Test
+    void testQuestionThatIsALinkCanStillBeTyped() throws Exception {
+        List<Map<String, ?>> inputs = List.of(Map.of("fieldName", "file", "fieldLabel", "File", "fieldType", 99));
+
+        assertInstanceOf(DeliveryReceipt.class, apply(createPersonQuestion(Map.of("inputs", inputs))));
+
+        Map<String, Object> activity = getBodies(1).getFirst();
+
+        assertEquals(List.of("Answer"), getActionTitles(activity));
+        assertTrue(getCardTexts(activity).contains(HINT));
+    }
+
+    @Test
+    void testRestrictedQuestionForAListedTeamsPersonCanBeTyped() throws Exception {
+        List<Map<String, ?>> inputs = List.of(Map.of("fieldName", "file", "fieldLabel", "File", "fieldType", 99));
+
+        Object result = apply(
+            createPersonQuestion(
+                Map.of(
+                    "inputs", inputs, "respondentsRestricted", true, "respondentPlaces",
+                    List.of("MICROSOFT_TEAMS_BOT"))));
+
+        assertInstanceOf(DeliveryReceipt.class, result);
+    }
+
+    @Test
+    void testOnlyAQuestionForAPersonWhoMayAnswerInTeamsCanBeTyped() throws Exception {
+        List<Object> results = List.of(
+            apply(Map.of("conversationId", "a:chat", "requestKind", "QUESTION", "inputs", createQuestion())),
+            apply(createPersonQuestion(Map.of("inputs", createQuestion(), "questionPersonId", " "))),
+            apply(createPersonQuestion(Map.of("inputs", createQuestion(), "requestKind", "FORM"))),
+            apply(Map.of("conversationId", "a:chat", "questionPersonId", "29:ana")),
+            apply(
+                createPersonQuestion(
+                    Map.of(
+                        "inputs", createQuestion(), "respondentsRestricted", true, "respondentPlaces",
+                        List.of("SLACK")))));
+
+        for (Object result : results) {
+            assertEquals(Map.of("id", "a:chat"), result);
+        }
+
+        for (Map<String, Object> activity : getBodies(5)) {
+            assertFalse(getCardTexts(activity).contains(HINT));
+        }
+    }
+
+    @Test
+    void testQuestionThatTeamsAcceptsWithoutAnIdHasNoReceipt() throws Exception {
+        when(response.getBody(any(TypeReference.class))).thenReturn(Map.of());
+
+        assertEquals(Map.of(), apply(createPersonQuestion(Map.of("inputs", createQuestion()))));
+    }
+
+    @Test
     void testSummaryHoldsNoTextOfTheRequest() throws Exception {
         apply(Map.of("channelLink", CHANNEL_LINK, "formTitle", "<at>everyone</at>"));
 
@@ -507,6 +580,15 @@ class MicrosoftTeamsBotApprovalChannelTest {
         assertSame(cause, exception.getCause());
     }
 
+    private static Map<String, Object> createPersonQuestion(Map<String, ?> inputParameters) {
+        Map<String, Object> parameters = new HashMap<>(
+            Map.of("conversationId", "a:chat", "questionPersonId", "29:ana", "requestKind", "QUESTION"));
+
+        parameters.putAll(inputParameters);
+
+        return parameters;
+    }
+
     private static List<Map<String, ?>> createQuestion() {
         return List.of(
             Map.of(
@@ -532,6 +614,19 @@ class MicrosoftTeamsBotApprovalChannelTest {
         return actions.stream()
             .map(action -> (Object) ((Map<?, ?>) action).get("title"))
             .toList();
+    }
+
+    private static List<Object> getCardTexts(Map<String, Object> activity) {
+        List<?> attachments = (List<?>) activity.get("attachments");
+        Map<?, ?> attachment = (Map<?, ?>) attachments.getFirst();
+        Map<?, ?> card = (Map<?, ?>) attachment.get("content");
+        List<Object> texts = new ArrayList<>();
+
+        for (Object element : (List<?>) card.get("body")) {
+            texts.add(((Map<?, ?>) element).get("text"));
+        }
+
+        return texts;
     }
 
     @SuppressWarnings("unchecked")
