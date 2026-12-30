@@ -1111,10 +1111,11 @@ class AiAgentChatToolTest {
         private final CountDownLatch completed = new CountDownLatch(1);
         private final List<Object> events = new CopyOnWriteArrayList<>();
         private final AtomicReference<Throwable> failure = new AtomicReference<>();
+        private final List<Runnable> timeoutListeners = new ArrayList<>();
 
         @Override
         public void addTimeoutListener(Runnable timeoutListener) {
-            events.size();
+            timeoutListeners.add(timeoutListener);
         }
 
         @Override
