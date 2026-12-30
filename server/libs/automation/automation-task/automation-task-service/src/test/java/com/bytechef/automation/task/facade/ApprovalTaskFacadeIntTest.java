@@ -525,6 +525,7 @@ class ApprovalTaskFacadeIntTest {
             assertThat(createdApprovalTask.getDescription()).isEqualTo("It goes to all customers.");
             assertThat(createdApprovalTask.getDueDate()).isEqualTo(Instant.parse("2099-01-01T00:00:00Z"));
             assertThat(createdApprovalTask.getEnvironment()).isEqualTo(Environment.STAGING);
+            assertThat(createdApprovalTask.getJobId()).isEqualTo(jobId);
             assertThat(createdApprovalTask.getJobResumeId()).isEqualTo(approvalTask.getJobResumeId());
             assertThat(createdApprovalTask.getPriority()).isEqualTo(approvalTask.getPriority());
             assertThat(createdApprovalTask.getStatus()).isEqualTo(ApprovalTask.Status.OPEN);
@@ -845,6 +846,35 @@ class ApprovalTaskFacadeIntTest {
         user.setEmail(email);
 
         return user;
+    }
+
+    @Test
+    void testATaskFromBeforeTheJobIdWasStoredIsNotCreatedAgain() {
+        long jobId = saveJob(Job.Status.STARTED, null);
+
+        deploy(jobId, 7L, Environment.PRODUCTION);
+        saveAccount(21L, "ana@example.com", true);
+
+        String token = signedToken(jobId);
+
+        createRespondentApprovalTasks(approvalTask(token), "ana@example.com");
+
+        assertThat(jdbcTemplate.update("UPDATE approval_task SET job_id = NULL")).isEqualTo(1);
+
+        createRespondentApprovalTasks(approvalTask(token), "ana@example.com");
+
+        assertThat(approvalTaskService.getApprovalTasks()).hasSize(1);
+    }
+
+    @Test
+    void testTheTaskOfARunNamesItsJob() {
+        long jobId = saveJob(Job.Status.STARTED, null);
+
+        approvalTaskFacade.createApprovalTask(approvalTask(signedToken(jobId)));
+
+        assertThat(approvalTaskService.getApprovalTasks())
+            .extracting(ApprovalTask::getJobId)
+            .containsExactly(jobId);
     }
 
     private void saveAccount(long id, String email, boolean activated) {

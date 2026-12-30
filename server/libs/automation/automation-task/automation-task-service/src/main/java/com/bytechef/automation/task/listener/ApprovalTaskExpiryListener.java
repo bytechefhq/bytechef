@@ -51,7 +51,7 @@ public class ApprovalTaskExpiryListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onJobApprovalClosed(JobApprovalClosedEvent event) {
-        for (ApprovalTask approvalTask : approvalTaskService.getUnresolvedApprovalTasks()) {
+        for (ApprovalTask approvalTask : approvalTaskService.getUnresolvedApprovalTasks(event.jobId())) {
             if (!isClosed(approvalTask, event)) {
                 continue;
             }

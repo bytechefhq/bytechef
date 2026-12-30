@@ -35,6 +35,9 @@ import org.springframework.util.Assert;
 @Transactional
 public class ApprovalTaskServiceImpl implements ApprovalTaskService {
 
+    private static final List<Integer> UNRESOLVED_STATUSES = List.of(
+        ApprovalTask.Status.OPEN.ordinal(), ApprovalTask.Status.IN_PROGRESS.ordinal());
+
     private final ApprovalTaskRepository approvalTaskRepository;
 
     @SuppressFBWarnings("EI")
@@ -108,8 +111,13 @@ public class ApprovalTaskServiceImpl implements ApprovalTaskService {
     @Override
     @Transactional(readOnly = true)
     public List<ApprovalTask> getUnresolvedApprovalTasks() {
-        return approvalTaskRepository.findAllByStatusIn(
-            List.of(ApprovalTask.Status.OPEN.ordinal(), ApprovalTask.Status.IN_PROGRESS.ordinal()));
+        return approvalTaskRepository.findAllByStatusIn(UNRESOLVED_STATUSES);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ApprovalTask> getUnresolvedApprovalTasks(long jobId) {
+        return approvalTaskRepository.findAllByStatusInAndPossibleJobId(UNRESOLVED_STATUSES, jobId);
     }
 
     @Override
