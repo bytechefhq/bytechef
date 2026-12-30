@@ -321,7 +321,8 @@ public class ByteChefAppTools {
             "updateByteChefAppPlan for an existing app.")
     public ByteChefAppPlanReviewDTO reviewByteChefAppPlan(
         @ToolParam(
-            description = "{name, description?, projectId?, screens, tables, workflows}. projectId puts the app in " +
+            description = "{name, description?, projectId?, screens, tables, workflows, agents?}. projectId puts the app in "
+                +
                 "an existing project; without it the app gets a new one. screens: one sentence per screen. tables: " +
                 "{key, dataTableId, columns} for an existing table, where columns are those the app may read, or " +
                 "{key, newTableName, newColumns: [{name, type}]} for a new one, with type STRING, NUMBER, INTEGER, " +
@@ -337,8 +338,12 @@ public class ByteChefAppTools {
                 "(linksTo of listDataTables; not in a new table) and only those of its columns that the screens " +
                 "show. workflows: {key, " +
                 "purpose} for one to build, {key, purpose, workflowUuid} for one in the project, with " +
-                "projectDeploymentId for one in another project. Keys are lower case and unique among the tables and " +
-                "among the workflows.") Map<String, Object> plan,
+                "projectDeploymentId for one in another project. agents: {key, workflowUuid} for an agent of the " +
+                "app's project, {key, workflowUuid, projectDeploymentId} for one of another project. An agent answers "
+                +
+                "people in a chat; a workflow does one job and returns a result. The app cannot show a chat yet. Keys "
+                +
+                "are lower case and unique among the tables, among the workflows and among the agents.") Map<String, Object> plan,
         @ToolParam(required = false, description = "The id of the app whose plan changes") @Nullable Long appId,
         @ToolParam(
             required = false, description = EXPECTED_PLAN_SHA_256_DESCRIPTION +

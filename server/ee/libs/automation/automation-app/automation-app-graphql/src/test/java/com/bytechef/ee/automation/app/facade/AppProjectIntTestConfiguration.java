@@ -14,6 +14,7 @@ import com.bytechef.automation.configuration.service.DefaultResourceVisibilityRe
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
+import com.bytechef.ee.automation.app.agent.AppAgentAbilitiesReader;
 import com.bytechef.ee.automation.app.agent.AppAgentResolverImpl;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisherImpl;
@@ -103,7 +104,8 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
     AppProjectVersionDeleteEventListener.class, AppProjectVisibilityImpl.class, AppPublishReviewFacadeImpl.class,
     AppRemover.class, ByteChefAppAssetFileDeletedListener.class, ByteChefAppBuilderFacadeImpl.class,
     ByteChefAppCallAuthorizerImpl.class,
-    ByteChefAppPlanReviewer.class, ByteChefAppPublishFacadeImpl.class, ByteChefAppSourceFacadeImpl.class,
+    ByteChefAppPlanAgents.class, ByteChefAppPlanReviewer.class, ByteChefAppPublishFacadeImpl.class,
+    ByteChefAppSourceFacadeImpl.class,
     ByteChefAppWorkflowDeployer.class,
     ProjectGitFacadeImpl.class,
     ProjectGitSyncEventListenerImpl.class
@@ -113,6 +115,11 @@ public class AppProjectIntTestConfiguration {
     @Bean
     ActionDefinitionService actionDefinitionService() {
         return mock(ActionDefinitionService.class);
+    }
+
+    @Bean
+    AppAgentAbilitiesReader appAgentAbilitiesReader() {
+        return mock(AppAgentAbilitiesReader.class);
     }
 
     @Bean

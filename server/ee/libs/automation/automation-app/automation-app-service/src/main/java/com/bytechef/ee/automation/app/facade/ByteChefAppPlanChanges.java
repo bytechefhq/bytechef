@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPlanLinks.ResolvedLink;
@@ -49,7 +50,7 @@ final class ByteChefAppPlanChanges {
     static List<String> getChanges(
         ByteChefAppCurrentPlan currentPlan, ByteChefAppPlanDTO plan, Map<String, TableNeed> tableNeeds,
         Map<String, Map<String, ResolvedLink>> links, Function<PlannedTable, String> toTableName,
-        Function<PlannedWorkflow, String> toWorkflowName) {
+        Function<PlannedWorkflow, String> toWorkflowName, Function<PlannedAgent, String> toAgentName) {
 
         ByteChefAppPlanDTO currentPlanDTO = currentPlan.plan();
         Set<String> changes = new LinkedHashSet<>();
@@ -66,8 +67,36 @@ final class ByteChefAppPlanChanges {
         }
 
         addWorkflowChanges(currentPlanDTO.workflows(), plan.workflows(), toWorkflowName, changes);
+        addAgentChanges(currentPlanDTO.agents(), plan.agents(), toAgentName, changes);
 
         return List.copyOf(changes);
+    }
+
+    private static void addAgentChanges(
+        List<PlannedAgent> currentAgents, List<PlannedAgent> agents, Function<PlannedAgent, String> toAgentName,
+        Set<String> changes) {
+
+        Map<String, PlannedAgent> agentsByKey = new HashMap<>();
+
+        for (PlannedAgent agent : agents) {
+            agentsByKey.put(agent.key(), agent);
+        }
+
+        for (PlannedAgent currentAgent : currentAgents) {
+            String key = currentAgent.key();
+            PlannedAgent agent = agentsByKey.get(key);
+
+            String currentWorkflowUuid = currentAgent.workflowUuid();
+
+            if (agent == null || !currentWorkflowUuid.equalsIgnoreCase(agent.workflowUuid())) {
+                changes.add(
+                    "The app no longer uses the agent '%s' as '%s'".formatted(toAgentName.apply(currentAgent), key));
+            } else if (!Objects.equals(currentAgent.projectDeploymentId(), agent.projectDeploymentId())) {
+                changes.add(
+                    "The app uses the agent '%s' as '%s' through another deployment".formatted(
+                        toAgentName.apply(currentAgent), key));
+            }
+        }
     }
 
     private static void addColumnDifferences(

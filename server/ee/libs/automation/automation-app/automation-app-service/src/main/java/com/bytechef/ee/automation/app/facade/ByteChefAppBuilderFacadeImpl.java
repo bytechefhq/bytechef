@@ -12,6 +12,7 @@ import com.bytechef.automation.assetfile.facade.AssetFileSystemFacade;
 import com.bytechef.automation.assetfile.service.AssetFileService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -30,9 +31,11 @@ import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
 import com.bytechef.ee.automation.app.dto.AppPreviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLinkTarget;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
@@ -50,6 +53,7 @@ import com.bytechef.ee.automation.app.facade.ByteChefAppWorkflowDeployer.Workflo
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
@@ -120,6 +124,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
     private final AppProjectAccess appProjectAccess;
     private final AppService appService;
     private final ByteChefAppDraftFiles byteChefAppDraftFiles;
+    private final ByteChefAppPlanAgents byteChefAppPlanAgents;
     private final ByteChefAppPlanLinks byteChefAppPlanLinks;
     private final ByteChefAppPlanNeeds byteChefAppPlanNeeds;
     private final ByteChefAppPlanReviewer byteChefAppPlanReviewer;
@@ -138,7 +143,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         AppNeedFillings appNeedFillings, AppPreviewFacade appPreviewFacade, AppProjectAccess appProjectAccess,
         AppService appService, ObjectProvider<AssetFileService> assetFileServiceProvider,
         ObjectProvider<AssetFileSystemFacade> assetFileSystemFacadeProvider,
-        ByteChefAppPlanReviewer byteChefAppPlanReviewer, ByteChefAppWorkflowDeployer byteChefAppWorkflowDeployer,
+        ByteChefAppPlanAgents byteChefAppPlanAgents, ByteChefAppPlanReviewer byteChefAppPlanReviewer,
+        ByteChefAppWorkflowDeployer byteChefAppWorkflowDeployer,
         CallableWorkflowChecker callableWorkflowChecker, ObjectProvider<DataTableService> dataTableServiceProvider,
         ProjectDeploymentService projectDeploymentService, ObjectProvider<ProjectFacade> projectFacadeProvider,
         ProjectService projectService, ProjectWorkflowService projectWorkflowService,
@@ -159,6 +165,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         this.appService = appService;
         this.byteChefAppDraftFiles = new ByteChefAppDraftFiles(
             assetFileServiceProvider, assetFileSystemFacadeProvider);
+        this.byteChefAppPlanAgents = byteChefAppPlanAgents;
         this.byteChefAppPlanLinks = new ByteChefAppPlanLinks(dataTableServiceProvider);
         this.byteChefAppPlanNeeds = new ByteChefAppPlanNeeds(projectDeploymentService, projectService);
         this.byteChefAppPlanReviewer = byteChefAppPlanReviewer;
@@ -310,7 +317,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         if (!isStartedFrom(currentPlan, expectedPlanSha256)) {
             return new ByteChefAppPlanReviewDTO(
                 List.of(PLAN_CHANGED_MESSAGE), null, Map.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of(),
-                false, false, List.of());
+                false, false, List.of(), List.of());
         }
 
         ByteChefAppPlanDTO changedPlan = currentPlan.withBuiltWorkflows(plan);
@@ -468,6 +475,33 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             .flatMap(appCallableWorkflowResolver::fetchCallableWorkflow);
     }
 
+    private Map<String, AgentNeed> getAgentNeeds(
+        Project project, ByteChefAppCurrentPlan currentPlan, ByteChefAppPlanDTO plan) {
+
+        AppNeeds acceptedNeeds = currentPlan.acceptedNeeds();
+
+        Map<String, AgentNeed> acceptedAgentNeeds = acceptedNeeds.agents();
+        Map<String, AgentNeed> agentNeeds = new LinkedHashMap<>();
+
+        for (PlannedAgent agent : plan.agents()) {
+            AgentNeed acceptedAgentNeed = acceptedAgentNeeds.get(agent.key());
+
+            if (acceptedAgentNeed != null && currentPlan.isUnchangedAgent(agent)) {
+                agentNeeds.put(agent.key(), acceptedAgentNeed);
+
+                continue;
+            }
+
+            AgentNeed agentNeed = byteChefAppPlanNeeds.toAgentNeed(project, agent);
+
+            boolean unchanged = acceptedAgentNeed != null && AppNeedRules.isWithin(agentNeed, acceptedAgentNeed);
+
+            agentNeeds.put(agent.key(), unchanged ? acceptedAgentNeed : agentNeed);
+        }
+
+        return agentNeeds;
+    }
+
     private App getByteChefApp(long appId) {
         App app = appService.getApp(appId);
 
@@ -502,7 +536,15 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             }
         }
 
-        return new AppNeedChoices(tableIds, Map.of(), projectDeploymentIds, Map.of(), Map.of());
+        Map<String, Long> agentProjectDeploymentIds = new HashMap<>(choices.agentProjectDeploymentIds());
+
+        for (PlannedAgent agent : plan.agents()) {
+            if (currentPlan.isUnchangedAgent(agent)) {
+                agentProjectDeploymentIds.remove(agent.key());
+            }
+        }
+
+        return new AppNeedChoices(tableIds, Map.of(), projectDeploymentIds, Map.of(), agentProjectDeploymentIds);
     }
 
     private AppNeeds getChangedNeeds(
@@ -512,13 +554,14 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         AppNeeds plannedNeeds = getNeeds(project, currentPlan, plan);
         Map<String, TableNeed> tableNeeds = new LinkedHashMap<>(currentPlan.hiddenTableNeeds());
         Map<String, WorkflowNeed> workflowNeeds = new LinkedHashMap<>(currentPlan.hiddenWorkflowNeeds());
+        Map<String, AgentNeed> agentNeeds = new LinkedHashMap<>(currentPlan.hiddenAgentNeeds());
 
         tableNeeds.putAll(plannedNeeds.tables());
         workflowNeeds.putAll(plannedNeeds.workflows());
+        agentNeeds.putAll(plannedNeeds.agents());
 
         return new AppNeeds(
-            workflowNeeds, tableNeeds, acceptedNeeds.connections(), acceptedNeeds.apiCollections(),
-            acceptedNeeds.agents());
+            workflowNeeds, tableNeeds, acceptedNeeds.connections(), acceptedNeeds.apiCollections(), agentNeeds);
     }
 
     private static AppNeedChoices getChoices(ByteChefAppPlanDTO plan) {
@@ -538,7 +581,18 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             }
         }
 
-        return new AppNeedChoices(dataTableIds, Map.of(), projectDeploymentIds, Map.of(), Map.of());
+        Map<String, Long> agentProjectDeploymentIds = new HashMap<>();
+
+        for (PlannedAgent agent : plan.agents()) {
+            Long projectDeploymentId = agent.projectDeploymentId();
+
+            if (projectDeploymentId != null) {
+                agentProjectDeploymentIds.put(agent.key(), projectDeploymentId);
+            }
+        }
+
+        return new AppNeedChoices(
+            dataTableIds, Map.of(), projectDeploymentIds, Map.of(), agentProjectDeploymentIds);
     }
 
     private ByteChefAppCurrentPlan getCurrentPlan(App app, @Nullable AppBuilderPlan appBuilderPlan) {
@@ -640,7 +694,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             workflowNeeds.put(workflow.key(), unchanged ? acceptedWorkflowNeed : workflowNeed);
         }
 
-        return new AppNeeds(workflowNeeds, tableNeeds, Map.of(), Map.of(), Map.of());
+        return new AppNeeds(
+            workflowNeeds, tableNeeds, Map.of(), Map.of(), getAgentNeeds(project, currentPlan, plan));
     }
 
     private List<String> getMissingNeeds(App app, AppInstance preview, AppNeeds acceptedNeeds) {
@@ -663,7 +718,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         return appNeedFillings.getMissingNeeds(
             new ConfirmedNeeds(
                 availableWorkflows, confirmedNeeds.tables(), confirmedNeeds.connections(),
-                confirmedNeeds.apiCollections(), confirmedNeeds.agents()),
+                confirmedNeeds.apiCollections(),
+                byteChefAppPlanAgents.getAvailableAgents(project, preview, acceptedNeeds, confirmedNeeds)),
             acceptedNeeds, UUID.fromString(project.getUuid()), preview.getWorkspaceId(), preview.getEnvironmentId());
     }
 
@@ -684,6 +740,18 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             .filter(missingNeed -> AppNeedFillings.TABLE.equals(missingNeed.kind()))
             .map(MissingNeedDTO::key)
             .collect(Collectors.toSet());
+    }
+
+    private List<NeededAgent> getNeededAgents(App app, AppInstance preview, AppNeeds acceptedNeeds) {
+        Map<String, AgentNeed> agentNeeds = acceptedNeeds.agents();
+
+        if (agentNeeds.isEmpty()) {
+            return List.of();
+        }
+
+        return byteChefAppPlanAgents.getNeededAgents(
+            projectService.getProject(app.getProjectId()), preview, acceptedNeeds,
+            appNeedFillings.getConfirmedNeeds(preview.getId()));
     }
 
     private static List<NeededTable> getNeededTables(AppNeeds acceptedNeeds) {
@@ -755,6 +823,12 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             } else if (workflowNeed != null && !knownWorkflowUuids.contains(workflowNeed.workflowUuid())) {
                 plannedWorkflowUuids.add(workflowNeed.workflowUuid());
             }
+        }
+
+        for (PlannedAgent agent : plan.agents()) {
+            String workflowUuid = agent.workflowUuid();
+
+            plannedWorkflowUuids.add(workflowUuid.toLowerCase(Locale.ROOT));
         }
 
         return plannedWorkflowUuids;
@@ -831,6 +905,16 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             }
         }
 
+        for (PlannedAgent agent : changedPlan.agents()) {
+            String workflowUuid = agent.workflowUuid();
+
+            plannedWorkflowUuids.add(workflowUuid.toLowerCase(Locale.ROOT));
+
+            if (agent.projectDeploymentId() == null) {
+                neededWorkflowUuids.add(workflowUuid.toLowerCase(Locale.ROOT));
+            }
+        }
+
         return getOpenPlanSteps(
             app, appBuilderPlan, project, plannedWorkflowUuids, neededWorkflowUuids,
             getKnownWorkflowUuids(project, appBuilderPlan, currentPlan, changedPlan), pendingWorkflowCount);
@@ -863,6 +947,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
     private List<String> getWorkflowUuids(Project project) {
         return projectWorkflowService.getProjectWorkflows(project.getId(), project.getLastProjectVersion())
             .stream()
+            .filter(projectWorkflow -> projectWorkflow.getType() != ProjectWorkflowType.AI_AGENT)
             .map(ProjectWorkflow::getUuidAsString)
             .toList();
     }
@@ -950,6 +1035,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             }
         }
 
+        byteChefAppPlanAgents.checkProjectAgents(project, acceptedNeeds, problems);
+
         for (String key : pendingWorkflowKeys) {
             try {
                 workflowNeeds.put(
@@ -1023,6 +1110,10 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             throw newPlanException("'%s' is not a workflowUuid".formatted(givenWorkflowUuid));
         }
 
+        if (byteChefAppPlanAgents.isProjectAgent(project, workflowUuid)) {
+            throw newPlanException("the workflow %s is an agent. Plan it under agents".formatted(workflowUuid));
+        }
+
         List<String> knownWorkflowUuids = appBuilderPlan.getKnownWorkflowUuids();
 
         if (knownWorkflowUuids.contains(workflowUuid)) {
@@ -1073,7 +1164,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             getNeededWorkflows(app, preview, acceptedNeeds),
             getMissingNeeds(app, preview, acceptedNeeds), draftAccepted, app.areNeedsAccepted(),
             app.getAcceptedSourceHash(), app.isSourceUnread(), sourceUndoable, workflowsDeployed,
-            openPlanSteps.publishOpen(), openPlanSteps.deploymentOpen());
+            openPlanSteps.publishOpen(), openPlanSteps.deploymentOpen(),
+            getNeededAgents(app, preview, acceptedNeeds));
     }
 
     private static @Nullable LinkSpec toLinkSpec(
@@ -1114,7 +1206,9 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         Map<String, Long> tableIds = choices.tableIds();
         Map<String, Long> projectDeploymentIds = choices.projectDeploymentIds();
 
-        if (!tableIds.isEmpty() || !projectDeploymentIds.isEmpty()) {
+        Map<String, Long> agentProjectDeploymentIds = choices.agentProjectDeploymentIds();
+
+        if (!tableIds.isEmpty() || !projectDeploymentIds.isEmpty() || !agentProjectDeploymentIds.isEmpty()) {
             appPreviewFacade.setChoices(appId, choices, preview.getWorkflowProjectDeploymentId());
         }
     }

@@ -8,16 +8,16 @@
 package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.commons.util.JsonUtils;
-
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppBuilderPlan;
-
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
@@ -54,13 +54,14 @@ import org.jspecify.annotations.Nullable;
 @SuppressFBWarnings("EI")
 record ByteChefAppCurrentPlan(
     ByteChefAppPlanDTO plan, AppNeeds acceptedNeeds, Map<String, TableNeed> hiddenTableNeeds,
-    Map<String, WorkflowNeed> hiddenWorkflowNeeds, Set<String> pendingWorkflowKeys, Set<String> builtWorkflowKeys,
+    Map<String, WorkflowNeed> hiddenWorkflowNeeds, Map<String, AgentNeed> hiddenAgentNeeds,
+    Set<String> pendingWorkflowKeys, Set<String> builtWorkflowKeys,
     Map<String, Map<String, Long>> linkedDataTableIds) {
 
     static ByteChefAppCurrentPlan empty() {
         return new ByteChefAppCurrentPlan(
-            new ByteChefAppPlanDTO(null, null, null, null, null, null), AppNeeds.empty(), Map.of(), Map.of(), Set.of(),
-            Set.of(), Map.of());
+            new ByteChefAppPlanDTO(null, null, null, null, null, null), AppNeeds.empty(), Map.of(), Map.of(),
+            Map.of(), Set.of(), Set.of(), Map.of());
     }
 
     static ByteChefAppCurrentPlan of(
@@ -72,6 +73,7 @@ record ByteChefAppCurrentPlan(
 
         Map<String, TableNeed> hiddenTableNeeds = new LinkedHashMap<>();
         Map<String, WorkflowNeed> hiddenWorkflowNeeds = new LinkedHashMap<>();
+        Map<String, AgentNeed> hiddenAgentNeeds = new LinkedHashMap<>();
         Set<String> pendingWorkflowKeys = new LinkedHashSet<>(getPendingWorkflowKeys(app, appBuilderPlan));
 
         Map<String, Map<String, Long>> linkedDataTableIds = new LinkedHashMap<>();
@@ -80,16 +82,19 @@ record ByteChefAppCurrentPlan(
             acceptedNeeds, confirmedNeeds, storedPlan, hiddenTableNeeds, linkedDataTableIds);
         List<PlannedWorkflow> workflows = getWorkflows(
             acceptedNeeds, projectUuid, confirmedNeeds, storedPlan, pendingWorkflowKeys, hiddenWorkflowNeeds);
+        List<PlannedAgent> agents = getAgents(
+            acceptedNeeds, projectUuid, confirmedNeeds, storedPlan, hiddenAgentNeeds);
 
         String description = app.getDescription();
 
         ByteChefAppPlanDTO plan = new ByteChefAppPlanDTO(
             app.getName(), StringUtils.isEmpty(description) ? null : description, app.getProjectId(),
-            storedPlan.screens(), tables, workflows);
+            storedPlan.screens(), tables, workflows, agents);
 
         return new ByteChefAppCurrentPlan(
-            plan, acceptedNeeds, hiddenTableNeeds, hiddenWorkflowNeeds, pendingWorkflowKeys,
-            getBuiltWorkflowKeys(acceptedNeeds, projectUuid, appBuilderPlan, storedPlan), linkedDataTableIds);
+            plan, acceptedNeeds, hiddenTableNeeds, hiddenWorkflowNeeds, hiddenAgentNeeds,
+            pendingWorkflowKeys, getBuiltWorkflowKeys(acceptedNeeds, projectUuid, appBuilderPlan, storedPlan),
+            linkedDataTableIds);
     }
 
     static AppNeeds getAcceptedNeeds(App app) {
@@ -138,7 +143,7 @@ record ByteChefAppCurrentPlan(
         }
 
         return new ByteChefAppPlanDTO(
-            plan.name(), plan.description(), plan.projectId(), plan.screens(), plan.tables(), workflows);
+            plan.name(), plan.description(), plan.projectId(), plan.screens(), plan.tables(), workflows, plan.agents());
     }
 
     Optional<PlannedTable> fetchTable(@Nullable String key) {
@@ -198,6 +203,15 @@ record ByteChefAppCurrentPlan(
         return workflowUuid.equalsIgnoreCase(workflow.workflowUuid());
     }
 
+    boolean isUnchangedAgent(PlannedAgent agent) {
+        return plan.agents()
+            .stream()
+            .anyMatch(
+                currentAgent -> Objects.equals(currentAgent.key(), agent.key()) &&
+                    Strings.CI.equals(currentAgent.workflowUuid(), agent.workflowUuid()) &&
+                    Objects.equals(currentAgent.projectDeploymentId(), agent.projectDeploymentId()));
+    }
+
     boolean isUnchangedWorkflow(PlannedWorkflow workflow) {
         return plan.workflows()
             .stream()
@@ -224,7 +238,17 @@ record ByteChefAppCurrentPlan(
                 Arrays.asList(workflow.purpose(), workflow.workflowUuid(), workflow.projectDeploymentId()));
         }
 
+        Map<String, Object> agents = new TreeMap<>();
+
+        for (PlannedAgent agent : plan.agents()) {
+            agents.put(agent.key(), Arrays.asList(agent.workflowUuid(), agent.projectDeploymentId()));
+        }
+
         Map<String, Object> canonicalPlan = new TreeMap<>();
+
+        if (!agents.isEmpty()) {
+            canonicalPlan.put("agents", agents);
+        }
 
         canonicalPlan.put("description", plan.description());
         canonicalPlan.put("name", plan.name());
@@ -240,6 +264,50 @@ record ByteChefAppCurrentPlan(
 
     ByteChefAppPlanDTO withBuiltWorkflows(ByteChefAppPlanDTO changedPlan) {
         return withWorkflowUuids(changedPlan, builtWorkflowKeys, acceptedNeeds);
+    }
+
+    private static List<PlannedAgent> getAgents(
+        AppNeeds acceptedNeeds, UUID projectUuid, ConfirmedNeeds confirmedNeeds, ByteChefAppPlanDTO storedPlan,
+        Map<String, AgentNeed> hiddenAgentNeeds) {
+
+        Map<String, AgentNeed> agentNeeds = acceptedNeeds.agents();
+        Map<String, List<Confirmed<AgentNeed>>> confirmedAgents = confirmedNeeds.agents();
+
+        List<String> storedKeys = storedPlan.agents()
+            .stream()
+            .map(PlannedAgent::key)
+            .toList();
+
+        List<PlannedAgent> agents = new ArrayList<>();
+
+        for (String key : getOrderedKeys(storedKeys, agentNeeds.keySet())) {
+            AgentNeed agentNeed = agentNeeds.get(key);
+
+            if (agentNeed == null) {
+                continue;
+            }
+
+            Long projectDeploymentId = null;
+
+            if (!Objects.equals(agentNeed.projectUuid(), projectUuid)) {
+                Optional<Confirmed<AgentNeed>> confirmedAgent = AppNeedRules.match(
+                    agentNeed, confirmedAgents.getOrDefault(key, List.of()), projectUuid);
+
+                if (confirmedAgent.isEmpty()) {
+                    hiddenAgentNeeds.put(key, agentNeed);
+
+                    continue;
+                }
+
+                Confirmed<AgentNeed> confirmed = confirmedAgent.get();
+
+                projectDeploymentId = confirmed.fillingId();
+            }
+
+            agents.add(new PlannedAgent(key, agentNeed.workflowUuid(), projectDeploymentId));
+        }
+
+        return agents;
     }
 
     private static Set<String> getBuiltWorkflowKeys(

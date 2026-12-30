@@ -470,6 +470,12 @@ type ByteChefAppBuilderState {
     workflowsDeployed: Boolean
     planPublishOpen: Boolean!
     planDeploymentOpen: Boolean!
+    neededAgents: [ByteChefAppNeededAgent!]!
+}
+
+type ByteChefAppNeededAgent {
+    key: String!
+    abilities: AppAgentAbilities!
 }
 
 type ByteChefAppNeededTable {
@@ -502,6 +508,13 @@ type ByteChefAppPlanReview {
     planPublishOpen: Boolean!
     planDeploymentOpen: Boolean!
     links: [ByteChefAppPlanLink!]!
+    agents: [ByteChefAppPlanAgent!]!
+}
+
+type ByteChefAppPlanAgent {
+    key: String!
+    projectName: String
+    abilities: AppAgentAbilities!
 }
 
 type ByteChefAppPlanLink {

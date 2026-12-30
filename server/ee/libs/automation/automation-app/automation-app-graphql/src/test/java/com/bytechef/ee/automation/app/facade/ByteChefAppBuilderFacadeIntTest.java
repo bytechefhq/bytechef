@@ -32,19 +32,15 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
-import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
-import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.AddedWorkflow;
-import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerReference;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier.CodeWorkflowInfo;
-import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacadeImpl;
@@ -76,7 +72,6 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
-import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -88,7 +83,6 @@ import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
-import com.bytechef.ee.automation.app.service.AppBuilderPlanService;
 import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.automation.configuration.security.scope.AppPermissionScopeProvider;
@@ -139,7 +133,6 @@ import com.bytechef.platform.data.table.file.storage.DataTableFileStorageImpl;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.security.constant.AuthorityConstants;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
@@ -184,12 +177,9 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -201,30 +191,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import({
     ByteChefAppBuilderFacadeIntTest.DataTableConfiguration.class, PostgreSQLContainerConfiguration.class
 })
-class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
-
-    private static final String APP_NAME = "Equipment \"requests\"";
-    private static final String CLOSED_OUTPUT_SCHEMA = """
-        {"type": "object", "properties": {"requestId": {"type": "string"}}}""";
-    private static final long DEVELOPMENT = Environment.DEVELOPMENT.ordinal();
-    private static final Set<AppDataTableOperation> READ = Set.of(AppDataTableOperation.READ);
-    private static final Set<AppDataTableOperation> READ_AND_CREATE = Set.of(
-        AppDataTableOperation.READ, AppDataTableOperation.CREATE);
-
-    @MockitoSpyBean
-    private AppBuilderPlanService appBuilderPlanService;
-
-    @Autowired
-    private AppNeedFillings appNeedFillings;
-
-    @Autowired
-    private AppPreviewFacade appPreviewFacade;
+class ByteChefAppBuilderFacadeIntTest extends AbstractByteChefAppIntTest {
 
     @Autowired
     private AppTableExecutionFacade appTableExecutionFacade;
-
-    @Autowired
-    private ByteChefAppBuilderFacade byteChefAppBuilderFacade;
 
     @Autowired
     private DataTableService dataTableService;
@@ -240,12 +210,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
     @Autowired
     private ConnectionDefinitionService connectionDefinitionService;
-
-    @Autowired
-    private ProjectDeploymentFacade projectDeploymentFacade;
-
-    @MockitoSpyBean
-    private ProjectOwnershipService projectOwnershipService;
 
     @Autowired
     private ProjectWorkflowService projectWorkflowService;
@@ -3348,19 +3312,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return projectWorkflow.getUuidAsString();
     }
 
-    private void assertDeployRefused(long appId, Map<String, String> workflowUuids, String... messageParts) {
-        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
-
-        ConfigurationException configurationException = catchThrowableOfType(
-            ConfigurationException.class, () -> byteChefAppBuilderFacade.deployWorkflows(appId, workflowUuids));
-
-        assertThat(configurationException.getErrorKey()).isEqualTo(AppErrorType.APP_PLAN_INVALID.getErrorKey());
-        assertThat(configurationException.getMessage()).contains(messageParts);
-        assertThat(byteChefAppBuilderFacade.getState(appId)).isEqualTo(state);
-        assertThat(getPublishedVersionCount(state.projectId())).isEqualTo(
-            getAppBuilderPlan(appId).isPlanDeploymentDone() ? 1 : 0);
-    }
-
     private static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {
         assertThatThrownBy(throwingCallable)
             .isInstanceOfSatisfying(
@@ -3374,21 +3325,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         assertThat(deployment.outcome()).isEqualTo(outcome);
         assertThat(deployment.message()).contains(messageParts);
-    }
-
-    private void assertOpenPlanSteps(long appId, boolean planPublishOpen, boolean planDeploymentOpen) {
-        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
-
-        assertThat(state.planPublishOpen()).isEqualTo(planPublishOpen);
-        assertThat(state.planDeploymentOpen()).isEqualTo(planDeploymentOpen);
-        assertOpenPlanSteps(reviewChangedPlan(appId, state.plan()), planPublishOpen, planDeploymentOpen);
-    }
-
-    private static void assertOpenPlanSteps(
-        ByteChefAppPlanReviewDTO review, boolean planPublishOpen, boolean planDeploymentOpen) {
-
-        assertThat(review.planPublishOpen()).isEqualTo(planPublishOpen);
-        assertThat(review.planDeploymentOpen()).isEqualTo(planDeploymentOpen);
     }
 
     private void assertPlanStepsStayOpenWithDraft(String definition) {
@@ -3427,10 +3363,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(configurationException.getErrorKey()).isEqualTo(AppErrorType.APP_PLAN_INVALID.getErrorKey());
         assertThat(configurationException.getMessage()).contains(messageParts);
         assertThat(getCounts()).isEqualTo(counts);
-    }
-
-    private void assertProblem(ByteChefAppPlanDTO plan, String... problemParts) {
-        assertThat(getProblem(plan)).contains(problemParts);
     }
 
     private void assertPlanChanged(ThrowingCallable throwingCallable) {
@@ -3493,44 +3425,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             .workflowsDeployed()).isEqualTo(workflowsDeployed);
     }
 
-    private void assertUnchangedPlanChangesNothing(long appId) {
-        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
-        App app = appService.getApp(appId);
-        ConfirmedNeeds confirmedNeeds = appNeedFillings.getConfirmedNeeds(state.previewInstanceId());
-        AppInstance preview = getPreview(appId);
-        long dataTableCount = getCount("data_table");
-        Set<String> knownWorkflowUuids = getKnownWorkflowUuids(state);
-        List<AppPublishReviewDTO> publishReviews = appPublishReviewFacade.review(state.projectId());
-
-        ByteChefAppPlanDTO plan = JsonUtils.read(JsonUtils.write(state.plan()), ByteChefAppPlanDTO.class);
-
-        ByteChefAppPlanReviewDTO review = reviewChangedPlan(appId, plan);
-
-        assertThat(review.problems()).isEmpty();
-        assertThat(review.changes()).isEmpty();
-        assertThat(updatePlan(appId, plan)).isEqualTo(state);
-
-        ByteChefAppBuilderStateDTO unchangedState = byteChefAppBuilderFacade.getState(appId);
-
-        assertThat(unchangedState).isEqualTo(state);
-
-        App unchangedApp = appService.getApp(appId);
-
-        assertThat(AppNeedRules.hashWithSchemas(unchangedApp.getAcceptedNeeds()))
-            .isEqualTo(AppNeedRules.hashWithSchemas(app.getAcceptedNeeds()));
-        assertThat(unchangedApp.getAcceptedNeeds()).isEqualTo(app.getAcceptedNeeds());
-        assertThat(unchangedApp.areNeedsAccepted()).isTrue();
-        assertThat(unchangedApp.getName()).isEqualTo(app.getName());
-        assertThat(unchangedApp.getDescription()).isEqualTo(app.getDescription());
-        assertThat(unchangedApp.getAcceptedSourceHash()).isEqualTo(app.getAcceptedSourceHash());
-        assertThat(appNeedFillings.getConfirmedNeeds(state.previewInstanceId())).isEqualTo(confirmedNeeds);
-        assertThat(getPreview(appId).getWorkflowProjectDeploymentId())
-            .isEqualTo(preview.getWorkflowProjectDeploymentId());
-        assertThat(getCount("data_table")).isEqualTo(dataTableCount);
-        assertThat(getKnownWorkflowUuids(unchangedState)).isEqualTo(knownWorkflowUuids);
-        assertThat(appPublishReviewFacade.review(state.projectId())).isEqualTo(publishReviews);
-    }
-
     private void assertWorkspaceMethodsDenied(ByteChefAppPlanDTO plan) {
         List<ThrowingCallable> calls = List.of(
             () -> byteChefAppBuilderFacade.createApp(workspaceId, plan),
@@ -3544,11 +3438,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
     private void changeWorkflow(long workflowProjectId, String workflowUuid, String label) {
         updateWorkflow(workflowProjectId, workflowUuid, callableDefinition(label, CLOSED_SCHEMA));
-    }
-
-    private ByteChefAppBuilderStateDTO createAppWithNewWorkflow() {
-        return byteChefAppBuilderFacade.createApp(
-            workspaceId, newPlan(null, List.of(), List.of(newWorkflow("approve"))));
     }
 
     private ByteChefAppBuilderStateDTO createAppWithOpenRequests() {
@@ -3699,24 +3588,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         projectWorkflowFacade.deleteWorkflow(workflowId);
     }
 
-    private long deployProject(long deployedProjectId) {
-        return deployVersion(deployedProjectId, projectFacade.publishProject(deployedProjectId, null, false) - 1);
-    }
-
-    private long deployVersion(long deployedProjectId, int projectVersion) {
-        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
-            deployedProjectId, projectVersion, Environment.DEVELOPMENT, "Development", null);
-
-        long projectDeploymentId = deployedProject.projectDeploymentId();
-
-        jdbcTemplate.update("UPDATE project_deployment SET enabled = TRUE WHERE id = ?", projectDeploymentId);
-        jdbcTemplate.update(
-            "UPDATE project_deployment_workflow SET enabled = TRUE WHERE project_deployment_id = ?",
-            projectDeploymentId);
-
-        return projectDeploymentId;
-    }
-
     private <T> T callAsVisitor(AppInstance appInstance, Supplier<T> step) {
         SecurityContext previousSecurityContext = SecurityContextHolder.getContext();
 
@@ -3788,15 +3659,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return new DeployedWorkflow(workflowProjectId, projectDeploymentId, projectWorkflow.getUuidAsString());
     }
 
-    private void fillNeeds(long appId, AppNeeds needs, AppNeedChoices choices) {
-        appDraftFacade.updateNeeds(appId, needs);
-        appPreviewFacade.getPreview(appId);
-
-        AppInstance preview = getPreview(appId);
-
-        appPreviewFacade.setChoices(appId, choices, preview.getWorkflowProjectDeploymentId());
-    }
-
     private TableNeed getAcceptedTableNeed(long appId) {
         App app = appService.getApp(appId);
 
@@ -3817,19 +3679,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             .forEach((key, workflowNeed) -> workflowUuids.put(key, workflowNeed.workflowUuid()));
 
         return workflowUuids;
-    }
-
-    private AppBuilderPlan getAppBuilderPlan(long appId) {
-        Optional<AppBuilderPlan> appBuilderPlan = appBuilderPlanService.fetchAppBuilderPlan(appId);
-
-        return appBuilderPlan.orElseThrow();
-    }
-
-    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
-    private long getCount(String tableName) {
-        Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + tableName, Long.class);
-
-        return count == null ? 0 : count;
     }
 
     private Map<String, Long> getCounts() {
@@ -3853,23 +3702,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return dataTable.orElseThrow();
     }
 
-    private Set<String> getKnownWorkflowUuids(ByteChefAppBuilderStateDTO state) {
-        Optional<AppBuilderPlan> appBuilderPlan = appBuilderPlanService.fetchAppBuilderPlan(state.appId());
-
-        if (appBuilderPlan.isPresent()) {
-            return Set.copyOf(
-                appBuilderPlan.get()
-                    .getKnownWorkflowUuids());
-        }
-
-        return state.plan()
-            .workflows()
-            .stream()
-            .filter(workflow -> workflow.projectDeploymentId() == null)
-            .map(PlannedWorkflow::workflowUuid)
-            .collect(Collectors.toSet());
-    }
-
     private ProjectDeployment getOnlyProjectDeployment(long deployedProjectId) {
         List<ProjectDeployment> projectDeployments = projectDeploymentService.getProjectDeployments(
             deployedProjectId);
@@ -3877,22 +3709,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(projectDeployments).hasSize(1);
 
         return projectDeployments.getFirst();
-    }
-
-    private AppInstance getPreview(long appId) {
-        Optional<AppInstance> preview = appInstanceService.fetchPreview(appId);
-
-        return preview.orElseThrow();
-    }
-
-    private String getProblem(ByteChefAppPlanDTO plan) {
-        ByteChefAppPlanReviewDTO review = byteChefAppBuilderFacade.reviewNewPlan(workspaceId, plan);
-
-        List<String> problems = review.problems();
-
-        assertThat(problems).hasSize(1);
-
-        return problems.getFirst();
     }
 
     private Map<String, Long> getLinkedDataTableIds(ByteChefAppBuilderStateDTO state) {
@@ -3906,15 +3722,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         Confirmed<TableNeed> confirmed = confirmedOrders.getFirst();
 
         return confirmed.linkedDataTableIds();
-    }
-
-    private long getPublishedVersionCount(long publishedProjectId) {
-        Project project = projectService.getProject(publishedProjectId);
-
-        return project.getProjectVersions()
-            .stream()
-            .filter(projectVersion -> projectVersion.getStatus() == ProjectVersion.Status.PUBLISHED)
-            .count();
     }
 
     private List<String> getChanges(long appId, ByteChefAppPlanDTO plan) {
@@ -3953,12 +3760,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return review.triggeredWorkflowNames();
     }
 
-    private void hideProject(long hiddenProjectId) {
-        jdbcTemplate.update(
-            "UPDATE project SET visibility = ?, created_by = 'owner' WHERE id = ?",
-            ResourceVisibility.PRIVATE.ordinal(), hiddenProjectId);
-    }
-
     private void publishAndMoveDevelopment(long publishedProjectId, long projectDeploymentId, int projectVersion) {
         List<String> unreadKeys = appPublishReviewFacade.review(publishedProjectId)
             .stream()
@@ -3986,18 +3787,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     private void publishWithApps(long publishedProjectId, List<String> unreadKeys) {
         projectFacade.publishProjectWithDraftWorkflows(
             publishedProjectId, null, false, ProjectPublishOptions.of(List.of(), unreadKeys));
-    }
-
-    private ByteChefAppPlanReviewDTO reviewChangedPlan(long appId, ByteChefAppPlanDTO plan) {
-        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
-
-        return byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, appId, plan, state.planSha256());
-    }
-
-    private ByteChefAppBuilderStateDTO updatePlan(long appId, ByteChefAppPlanDTO plan) {
-        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
-
-        return byteChefAppBuilderFacade.updatePlan(appId, plan, state.planSha256());
     }
 
     private void updateWorkflow(long workflowProjectId, String workflowUuid, String definition) {
@@ -4128,13 +3917,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return new ByteChefAppPlanDTO(name, description, null, null, null, null);
     }
 
-    private static ByteChefAppPlanDTO newPlan(
-        @Nullable Long projectId, List<PlannedTable> tables, List<PlannedWorkflow> workflows) {
-
-        return new ByteChefAppPlanDTO(
-            APP_NAME, "Ask for equipment", projectId, List.of("My requests"), tables, workflows);
-    }
-
     private static PlannedTable newRequestsTable() {
         return new PlannedTable(
             "requests", null, "equipment_requests",
@@ -4158,10 +3940,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         @Nullable String key, @Nullable String newTableName, List<PlannedColumn> newColumns) {
 
         return new PlannedTable(key, null, newTableName, newColumns, null, READ, null, null, null);
-    }
-
-    private static PlannedWorkflow newWorkflow(String key) {
-        return new PlannedWorkflow(key, "Approves a request and tells the requester", null, null);
     }
 
     private static String respondingDefinition(String inputSchema) {
@@ -4207,24 +3985,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             appId, new AppNeeds(Map.of(), Map.of("requests", tableNeed), Map.of(), Map.of()));
     }
 
-    private static void runAsUser(String login, Runnable runnable) {
-        SecurityContext previousSecurityContext = SecurityContextHolder.getContext();
-
-        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
-
-        securityContext.setAuthentication(
-            new UsernamePasswordAuthenticationToken(
-                login, "n/a", List.of(new SimpleGrantedAuthority(AuthorityConstants.USER))));
-
-        SecurityContextHolder.setContext(securityContext);
-
-        try {
-            runnable.run();
-        } finally {
-            SecurityContextHolder.setContext(previousSecurityContext);
-        }
-    }
-
     private void setMaxFileSizeBytes(long maxFileSizeBytes) {
         ApplicationProperties.DataTable dataTableProperties = applicationProperties.getDataTable();
 
@@ -4254,7 +4014,8 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
     private static ByteChefAppPlanDTO withScreens(ByteChefAppPlanDTO plan, List<String> screens) {
         return new ByteChefAppPlanDTO(
-            plan.name(), plan.description(), plan.projectId(), screens, plan.tables(), plan.workflows());
+            plan.name(), plan.description(), plan.projectId(), screens, plan.tables(), plan.workflows(),
+            plan.agents());
     }
 
     private static PlannedTable withCustomerLink(PlannedTable orders, @Nullable Long dataTableId) {
@@ -4266,7 +4027,8 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
     private static ByteChefAppPlanDTO withTables(ByteChefAppPlanDTO plan, List<PlannedTable> tables) {
         return new ByteChefAppPlanDTO(
-            plan.name(), plan.description(), plan.projectId(), plan.screens(), tables, plan.workflows());
+            plan.name(), plan.description(), plan.projectId(), plan.screens(), tables, plan.workflows(),
+            plan.agents());
     }
 
     private enum ReviewedLink {
@@ -4315,13 +4077,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
     private record StudioApp(
         long appId, PlannedTable table, String workflowUuid, DeployedWorkflow deployedWorkflow) {
-    }
-
-    private record DeployedWorkflow(long projectId, long projectDeploymentId, String workflowUuid) {
-
-        PlannedWorkflow toPlannedWorkflow(String key) {
-            return new PlannedWorkflow(key, "Tells the warehouse", workflowUuid, projectDeploymentId);
-        }
     }
 
     @Configuration

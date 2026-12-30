@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLinkTarget;
@@ -49,6 +50,17 @@ class ByteChefAppPlansTest {
                     Set.of(AppDataTableOperation.READ), "requester", List.of("item"),
                     Map.of("status", new AppServerSetValue(AppServerSetValueType.CONSTANT, "Waiting")))),
             List.of(new PlannedWorkflow("approve", "Approves a request", "uuid", 9L)));
+
+        Map<String, Object> writtenPlan = JsonUtils.read(JsonUtils.write(plan), new TypeReference<>() {});
+
+        assertThat(ByteChefAppPlans.parse(writtenPlan)).isEqualTo(plan);
+    }
+
+    @Test
+    void testParseReadsTheAgentsOfAWrittenPlan() {
+        ByteChefAppPlanDTO plan = new ByteChefAppPlanDTO(
+            "Requests", null, 7L, List.of(), List.of(), List.of(),
+            List.of(new PlannedAgent("helper", "uuid", null), new PlannedAgent("sales", "other-uuid", 9L)));
 
         Map<String, Object> writtenPlan = JsonUtils.read(JsonUtils.write(plan), new TypeReference<>() {});
 
@@ -102,7 +114,8 @@ class ByteChefAppPlansTest {
 
         assertThat(table.links()).isEmpty();
         assertThat(table.newColumns()).containsExactly(new PlannedColumn("item", ColumnType.STRING));
-        assertThat(JsonUtils.write(plan)).doesNotContain("links", "linkTo");
+        assertThat(JsonUtils.write(plan)).doesNotContain("links", "linkTo", "agents");
+        assertThat(plan.agents()).isEmpty();
     }
 
     @Test
@@ -126,6 +139,9 @@ class ByteChefAppPlansTest {
         assertRefused(
             Map.of("workflows", List.of(Map.of("uuid", "one"))),
             "The plan has an unknown field at workflows[0].uuid");
+        assertRefused(
+            Map.of("agents", List.of(Map.of("key", "helper"), Map.of("purpose", "Helps"))),
+            "The plan has an unknown field at agents[1].purpose");
     }
 
     @Test
@@ -147,6 +163,8 @@ class ByteChefAppPlansTest {
         }
 
         assertRefused(Map.of("tables", "[]"), "The plan is not valid at tables: it must be a JSON array");
+        assertRefused(
+            Map.of("agents", Map.of("helper", "uuid")), "The plan is not valid at agents: it must be a JSON array");
     }
 
     @Test

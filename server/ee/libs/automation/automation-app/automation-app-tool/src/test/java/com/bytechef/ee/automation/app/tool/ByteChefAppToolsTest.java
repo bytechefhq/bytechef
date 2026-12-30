@@ -227,7 +227,7 @@ class ByteChefAppToolsTest {
     void testReviewByteChefAppPlanReviewsNewPlan() {
         ByteChefAppPlanReviewDTO review = new ByteChefAppPlanReviewDTO(
             List.of("The app needs a name"), null, Map.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of(),
-            false, false, List.of());
+            false, false, List.of(), List.of());
 
         when(byteChefAppBuilderFacade.reviewNewPlan(anyLong(), any())).thenReturn(review);
 
@@ -255,7 +255,7 @@ class ByteChefAppToolsTest {
     void testReviewByteChefAppPlanReviewsChangedPlanInTheWorkspaceOfTheChat() {
         ByteChefAppPlanReviewDTO review = new ByteChefAppPlanReviewDTO(
             List.of(), "Requests", Map.of(), Map.of(), Map.of(), Map.of(), List.of("The app loses its description"),
-            List.of(), false, false, List.of());
+            List.of(), false, false, List.of(), List.of());
 
         when(
             byteChefAppBuilderFacade.reviewChangedPlan(
@@ -366,7 +366,7 @@ class ByteChefAppToolsTest {
         for (Class<?> type : List.of(
             ByteChefAppPlanDTO.class, PlannedTable.class, ByteChefAppPlanDTO.PlannedColumn.class,
             ByteChefAppPlanDTO.PlannedLink.class, ByteChefAppPlanDTO.PlannedLinkTarget.class,
-            ByteChefAppPlanDTO.PlannedWorkflow.class)) {
+            ByteChefAppPlanDTO.PlannedWorkflow.class, ByteChefAppPlanDTO.PlannedAgent.class)) {
 
             for (var recordComponent : type.getRecordComponents()) {
                 assertThat(inputSchema).contains(recordComponent.getName());
@@ -1219,7 +1219,7 @@ class ByteChefAppToolsTest {
             new ByteChefAppPlanDTO("Requests", null, PROJECT_ID, null, null, null), PLAN_SHA_256, List.of(), List.of(),
             List.of(),
             List.of(), true, true, null, false, false,
-            null, false, false);
+            null, false, false, List.of());
     }
 
     private static ToolContext newToolContext() {

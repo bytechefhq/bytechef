@@ -26,16 +26,22 @@ import static org.mockito.Mockito.verify;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.Source;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlanLink;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlannedAgentReview;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPublishSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
@@ -85,6 +91,12 @@ import org.springframework.test.util.AopTestUtils;
 @SpringBootTest(classes = AppGraphQlTestConfiguration.class, properties = "bytechef.edition=ee")
 class ByteChefAppBuilderGraphQlControllerIntTest {
 
+    private static final AppAgentAbilitiesDTO ABILITIES = new AppAgentAbilitiesDTO(
+        State.AVAILABLE, Source.DRAFT, "Order helper", true, false, false, true, List.of());
+
+    private static final Map<String, Object> ABILITIES_DATA = Map.of(
+        "state", "AVAILABLE", "source", "DRAFT", "label", "Order helper", "tools", List.of());
+
     private static final ByteChefAppPlanDTO PLAN = new ByteChefAppPlanDTO(
         "Requests", "Asks for equipment", null, List.of("List of requests"),
         List.of(
@@ -92,7 +104,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                 "requests", null, "requests", List.of(new PlannedColumn("title", ColumnType.STRING)), List.of(),
                 Set.of(AppDataTableOperation.READ), null, List.of(), Map.of(),
                 Map.of("customer", new PlannedLink(5L, List.of("name"), null)))),
-        List.of(new PlannedWorkflow("notify", "Tells the manager", null, null)));
+        List.of(new PlannedWorkflow("notify", "Tells the manager", null, null)),
+        List.of(new PlannedAgent("helper", "agent-uuid", 9L)));
 
     private static final Map<String, Object> PLAN_INPUT = Map.of(
         "name", "Requests", "description", "Asks for equipment", "screens", List.of("List of requests"), "tables",
@@ -101,7 +114,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                 "key", "requests", "newTableName", "requests", "newColumns",
                 List.of(Map.of("name", "title", "type", "STRING")), "operations", List.of("READ"), "links",
                 Map.of("customer", Map.of("dataTableId", "5", "columns", List.of("name"))))),
-        "workflows", List.of(Map.of("key", "notify", "purpose", "Tells the manager")));
+        "workflows", List.of(Map.of("key", "notify", "purpose", "Tells the manager")), "agents",
+        List.of(Map.of("key", "helper", "workflowUuid", "agent-uuid", "projectDeploymentId", "9")));
 
     private static final String REVIEW_DOCUMENT = """
         query($workspaceId: ID!, $appId: ID, $plan: Map!, $expectedPlanSha256: String) {
@@ -111,6 +125,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                 problems projectName tableNames fileColumnNames workflowNames triggeredWorkflowNames changes
                 builtWorkflowKeys planPublishOpen planDeploymentOpen
                 links { key column tableName columns labelColumn writable blocksDeletes }
+                agents { key projectName abilities { state source label tools { label } } }
             }
         }""";
 
@@ -136,6 +151,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                 workflows { key name inputSchema outputSchema }
                 missingNeeds draftAccepted needsAccepted acceptedSourceSha256 sourceUnread sourceUndoable
                 workflowsDeployed planPublishOpen planDeploymentOpen
+                neededAgents { key abilities { state source label tools { label } } }
             }
         }""";
 
@@ -204,7 +220,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             Map.of("requests", List.of("photo")), Map.of("notify", "Notify"), Map.of("requests", List.of("Audit")),
             List.of(), List.of(), false, false,
             List.of(
-                new PlanLink("requests", "customer", "customers", List.of("name"), "name", true, false)));
+                new PlanLink("requests", "customer", "customers", List.of("name"), "name", true, false)),
+            List.of(new PlannedAgentReview("helper", "Office", ABILITIES)));
 
         doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
             .reviewNewPlan(anyLong(), any());
@@ -226,7 +243,9 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                 List.of(
                     Map.of(
                         "key", "requests", "column", "customer", "tableName", "customers", "columns", List.of("name"),
-                        "labelColumn", "name", "writable", true, "blocksDeletes", false)));
+                        "labelColumn", "name", "writable", true, "blocksDeletes", false)))
+            .containsEntry(
+                "agents", List.of(Map.of("key", "helper", "projectName", "Office", "abilities", ABILITIES_DATA)));
 
         verify(getTarget(byteChefAppBuilderFacade)).reviewNewPlan(WORKSPACE_A, PLAN);
     }
@@ -235,7 +254,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     void testPlanReviewOfAnExistingApp() {
         ByteChefAppPlanReviewDTO planReview = new ByteChefAppPlanReviewDTO(
             List.of(), "Equipment", Map.of(), Map.of(), Map.of(), Map.of(), List.of("The app loses its description"),
-            List.of("notify"), true, false, List.of());
+            List.of("notify"), true, false, List.of(), List.of());
 
         doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
             .reviewChangedPlan(anyLong(), anyLong(), any(), any());
@@ -349,7 +368,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                             "customer",
                             new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name")))),
                 List.of(new NeededWorkflow("approve", "Approve", "{}", null)), List.of("requests"), true, false,
-                "abc", true, true, false, true, false)).when(getTarget(byteChefAppBuilderFacade))
+                "abc", true, true, false, true, false, List.of(new NeededAgent("helper", ABILITIES))))
+                    .when(getTarget(byteChefAppBuilderFacade))
                     .getState(APP);
 
         Map<String, Object> data = execute(STATE_DOCUMENT, Map.of("appId", APP)).path("byteChefAppBuilderState")
@@ -382,7 +402,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             .containsEntry("sourceUndoable", true)
             .containsEntry("workflowsDeployed", false)
             .containsEntry("planPublishOpen", true)
-            .containsEntry("planDeploymentOpen", false);
+            .containsEntry("planDeploymentOpen", false)
+            .containsEntry("neededAgents", List.of(Map.of("key", "helper", "abilities", ABILITIES_DATA)));
         assertThat(data.get("plan"))
             .asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
             .containsEntry("name", "Requests")

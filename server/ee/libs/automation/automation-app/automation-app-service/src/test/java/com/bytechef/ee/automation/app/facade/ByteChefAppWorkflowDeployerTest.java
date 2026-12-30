@@ -37,23 +37,29 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowSe
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppBuilderPlan;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO.Outcome;
 import com.bytechef.ee.automation.app.facade.ByteChefAppWorkflowDeployer.WorkflowDeployment;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
+import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.ObjectProvider;
 
 /**
@@ -61,12 +67,15 @@ import org.springframework.beans.factory.ObjectProvider;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class ByteChefAppWorkflowDeployerTest {
 
+    private static final String AGENT_UUID = "5f3f8e0a-51c5-4a34-9a44-3f1f2c6d7e88";
     private static final long PROJECT_ID = 6L;
     private static final UUID PROJECT_UUID = UUID.randomUUID();
     private static final String WORKFLOW_UUID = "0b5e5a3e-7c3c-4a51-8a0f-2f8d7a4f6f01";
 
+    private final ComponentConnectionFacade componentConnectionFacade = mock(ComponentConnectionFacade.class);
     private final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
     private final ProjectDeploymentService projectDeploymentService = mock(ProjectDeploymentService.class);
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService = mock(
@@ -214,6 +223,73 @@ class ByteChefAppWorkflowDeployerTest {
             "createProjectDeployment");
     }
 
+    @Test
+    void testAppWithoutAnythingOfItsProjectDeploysNothing() {
+        Project project = newProject(1, null);
+
+        when(projectService.getProject(PROJECT_ID)).thenReturn(project);
+
+        App app = newApp(
+            new AppNeeds(
+                Map.of(), Map.of(), Map.of(), Map.of(),
+                Map.of("helper", new AgentNeed(UUID.randomUUID(), AGENT_UUID, "Order helper"))));
+
+        WorkflowDeployment workflowDeployment = newDeployer().deploy(app, mock(AppInstance.class), null, Set.of());
+
+        assertThat(workflowDeployment.outcome()).isEqualTo(Outcome.NOTHING_TO_DEPLOY);
+        assertThat(workflowDeployment.message()).isEqualTo(
+            "The app needs no workflow and no agent of its own project, so nothing was deployed");
+    }
+
+    @Test
+    void testAgentThatOnlyChatsIsDeployedWithoutAPerson() {
+        WorkflowDeployment workflowDeployment = deployAgent("chat/v1/newChatRequest", "workflow/v1/newWorkflowCall");
+
+        assertThat(workflowDeployment.message()).isNull();
+        assertThat(workflowDeployment.outcome()).isEqualTo(Outcome.DEPLOYED);
+        verify(projectDeploymentFacade).deployProject(PROJECT_ID, null, List.of(AGENT_UUID), List.of(), Map.of());
+    }
+
+    @Test
+    void testAgentThatAlsoAnswersInSlackNeedsApproval() {
+        WorkflowDeployment workflowDeployment = deployAgent("chat/v1/newChatRequest", "slack/v1/newMessage");
+
+        assertThat(workflowDeployment.outcome()).isEqualTo(Outcome.DEPLOYMENT_NEEDS_APPROVAL);
+        assertThat(workflowDeployment.message())
+            .contains(
+                "the agent 'Order helper' also starts by itself through the trigger 'trigger_2' (slack/v1/newMessage)")
+            .doesNotContain("newChatRequest");
+        verify(projectDeploymentFacade, never()).deployProject(anyLong(), any(), any(), any(), anyMap());
+    }
+
+    @Test
+    void testAgentOnAScheduleNeedsApproval() {
+        WorkflowDeployment workflowDeployment = deployAgent("schedule/v1/everyDay");
+
+        assertThat(workflowDeployment.outcome()).isEqualTo(Outcome.DEPLOYMENT_NEEDS_APPROVAL);
+        assertThat(workflowDeployment.message()).contains("schedule/v1/everyDay");
+    }
+
+    @Test
+    void testAgentWhoseModelNeedsAConnectionNeedsApproval() {
+        when(componentConnectionFacade.getWorkflowComponentConnections(AGENT_UUID))
+            .thenReturn(List.of(ComponentConnection.of("aiAgent_1", "openAi", 1, true)));
+
+        WorkflowDeployment workflowDeployment = deployAgent("chat/v1/newChatRequest");
+
+        assertThat(workflowDeployment.outcome()).isEqualTo(Outcome.DEPLOYMENT_NEEDS_APPROVAL);
+        assertThat(workflowDeployment.message()).contains(
+            "the agent 'Order helper' uses a openAi connection in the step 'aiAgent_1'");
+    }
+
+    @Test
+    void testChatTriggerOfAWorkflowNeedsApproval() {
+        WorkflowDeployment workflowDeployment = deploy(ProjectWorkflowType.WORKFLOW, "chat/v1/newChatRequest");
+
+        assertThat(workflowDeployment.outcome()).isEqualTo(Outcome.DEPLOYMENT_NEEDS_APPROVAL);
+        assertThat(workflowDeployment.message()).contains("chat/v1/newChatRequest");
+    }
+
     private void assertMessage(
         boolean draftChanged, Outcome outcome, String message, ProjectDeployment... projectDeployments) {
 
@@ -239,6 +315,50 @@ class ByteChefAppWorkflowDeployerTest {
         verifyNoInteractions(projectDeploymentFacade, projectFacade);
     }
 
+    private WorkflowDeployment deployAgent(String... triggerTypes) {
+        return deploy(ProjectWorkflowType.AI_AGENT, triggerTypes);
+    }
+
+    private WorkflowDeployment deploy(ProjectWorkflowType projectWorkflowType, String... triggerTypes) {
+        Project draftProject = newProject(1, null);
+        Project publishedProject = newProject(2, 1);
+
+        when(projectService.getProject(PROJECT_ID)).thenReturn(draftProject, publishedProject);
+
+        ProjectWorkflow projectWorkflow = newProjectWorkflow(AGENT_UUID, "Order helper");
+
+        when(projectWorkflow.getType()).thenReturn(projectWorkflowType);
+        when(projectWorkflowService.getProjectWorkflows(anyLong(), anyInt())).thenReturn(List.of(projectWorkflow));
+
+        List<Map<String, Object>> triggers = new ArrayList<>();
+
+        for (String triggerType : triggerTypes) {
+            triggers.add(Map.of("name", "trigger_" + (triggers.size() + 1), "type", triggerType));
+        }
+
+        Workflow workflow = new Workflow(
+            AGENT_UUID, JsonUtils.write(Map.of("label", "Order helper", "tasks", List.of(), "triggers", triggers)),
+            Workflow.Format.JSON);
+
+        when(workflowService.getWorkflow(AGENT_UUID)).thenReturn(workflow);
+        when(projectDeploymentFacade.deployProject(anyLong(), any(), any(), any(), anyMap()))
+            .thenReturn(new DeployProjectResultDTO(11L, 1, List.of(), List.of(), List.of(), List.of()));
+
+        AppBuilderPlan appBuilderPlan = mock(AppBuilderPlan.class);
+
+        when(appBuilderPlan.isProjectCreated()).thenReturn(true);
+
+        AppNeeds needs = projectWorkflowType == ProjectWorkflowType.AI_AGENT
+            ? new AppNeeds(
+                Map.of(), Map.of(), Map.of(), Map.of(),
+                Map.of("helper", new AgentNeed(PROJECT_UUID, AGENT_UUID, "Order helper")))
+            : new AppNeeds(
+                Map.of("approve", new WorkflowNeed(PROJECT_UUID, AGENT_UUID, null, null)), Map.of(), Map.of(),
+                Map.of());
+
+        return newDeployer().deploy(newApp(needs), mock(AppInstance.class), appBuilderPlan, Set.of(AGENT_UUID));
+    }
+
     private void givenDeployedWorkflow(boolean enabled) {
         ProjectDeploymentWorkflow projectDeploymentWorkflow = mock(ProjectDeploymentWorkflow.class);
 
@@ -251,11 +371,15 @@ class ByteChefAppWorkflowDeployerTest {
     }
 
     private static App newApp() {
-        App app = mock(App.class);
         WorkflowNeed workflowNeed = new WorkflowNeed(PROJECT_UUID, WORKFLOW_UUID, null, null);
 
-        when(app.getAcceptedNeeds()).thenReturn(
-            new AppNeeds(Map.of("approve", workflowNeed), Map.of(), Map.of(), Map.of()));
+        return newApp(new AppNeeds(Map.of("approve", workflowNeed), Map.of(), Map.of(), Map.of()));
+    }
+
+    private static App newApp(AppNeeds acceptedNeeds) {
+        App app = mock(App.class);
+
+        when(app.getAcceptedNeeds()).thenReturn(acceptedNeeds);
         when(app.getProjectId()).thenReturn(PROJECT_ID);
 
         return app;
@@ -263,7 +387,7 @@ class ByteChefAppWorkflowDeployerTest {
 
     private ByteChefAppWorkflowDeployer newDeployer() {
         return new ByteChefAppWorkflowDeployer(
-            mock(AppService.class), mock(AppVersionService.class), newProvider(mock(ComponentConnectionFacade.class)),
+            mock(AppService.class), mock(AppVersionService.class), newProvider(componentConnectionFacade),
             newProvider(mock(ProjectContentChangeChecker.class)), newProvider(projectDeploymentFacade),
             projectDeploymentService, projectDeploymentWorkflowService, newProvider(projectFacade),
             mock(ProjectOwnershipService.class), projectService, projectWorkflowService, workflowService);

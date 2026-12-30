@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
@@ -315,7 +316,7 @@ class ByteChefAppPlanChangesTest {
         ByteChefAppCurrentPlan currentPlan = new ByteChefAppCurrentPlan(
             newPlan(List.of(), List.of()), new AppNeeds(Map.of(), toTableNeeds(List.of(hiddenEntry)), Map.of(),
                 Map.of()),
-            toTableNeeds(List.of(hiddenEntry)), Map.of(), Set.of(), Set.of(), Map.of());
+            toTableNeeds(List.of(hiddenEntry)), Map.of(), Map.of(), Set.of(), Set.of(), Map.of());
 
         assertThat(getChanges(currentPlan, List.of(newEntry("all", 5L, READ_AND_DELETE, null, List.of(), 1))))
             .containsExactly(
@@ -339,6 +340,32 @@ class ByteChefAppPlanChangesTest {
         assertThat(getChanges(workflow, new PlannedWorkflow("notify", null, "UUID", 7L))).isEmpty();
         assertThat(getChanges(workflow, new PlannedWorkflow("notify", null, "uuid", 8L))).containsExactly(
             "The app calls the workflow 'name of notify' as 'notify' through another deployment");
+    }
+
+    @Test
+    void testRemovedAgentIsNamed() {
+        PlannedAgent agent = new PlannedAgent("helper", "uuid", null);
+
+        assertThat(getAgentChanges(List.of(agent), List.of())).containsExactly(
+            "The app no longer uses the agent 'name of helper' as 'helper'");
+        assertThat(getAgentChanges(List.of(agent), List.of(new PlannedAgent("helper", "other-uuid", null))))
+            .containsExactly("The app no longer uses the agent 'name of helper' as 'helper'");
+        assertThat(getAgentChanges(List.of(agent), List.of(new PlannedAgent("sales", "uuid", null))))
+            .containsExactly("The app no longer uses the agent 'name of helper' as 'helper'");
+    }
+
+    @Test
+    void testAnotherDeploymentOfTheSameAgentIsListed() {
+        PlannedAgent agent = new PlannedAgent("helper", "uuid", 7L);
+
+        assertThat(getAgentChanges(List.of(agent), List.of(new PlannedAgent("helper", "UUID", 7L)))).isEmpty();
+        assertThat(getAgentChanges(List.of(agent), List.of(new PlannedAgent("helper", "uuid", 8L)))).containsExactly(
+            "The app uses the agent 'name of helper' as 'helper' through another deployment");
+    }
+
+    @Test
+    void testNewAgentIsNoChange() {
+        assertThat(getAgentChanges(List.of(), List.of(new PlannedAgent("helper", "uuid", null)))).isEmpty();
     }
 
     @Test
@@ -465,7 +492,17 @@ class ByteChefAppPlanChangesTest {
         return ByteChefAppPlanChanges.getChanges(
             currentPlan, newPlan(entries, List.of()), toTableNeeds(entries), Map.of(),
             table -> "name of " + table.key(),
-            workflow -> "name of " + workflow.key());
+            workflow -> "name of " + workflow.key(), agent -> "name of " + agent.key());
+    }
+
+    private static List<String> getAgentChanges(List<PlannedAgent> currentAgents, List<PlannedAgent> agents) {
+        ByteChefAppCurrentPlan currentPlan = new ByteChefAppCurrentPlan(
+            new ByteChefAppPlanDTO("Requests", null, null, null, null, null, currentAgents), AppNeeds.empty(),
+            Map.of(), Map.of(), Map.of(), Set.of(), Set.of(), Map.of());
+
+        return ByteChefAppPlanChanges.getChanges(
+            currentPlan, new ByteChefAppPlanDTO("Requests", null, null, null, null, null, agents), Map.of(), Map.of(),
+            PlannedTable::key, PlannedWorkflow::key, agent -> "name of " + agent.key());
     }
 
     private static List<String> getChanges(Entry currentEntry, Entry entry) {
@@ -474,12 +511,13 @@ class ByteChefAppPlanChangesTest {
 
     private static List<String> getChanges(PlannedWorkflow currentWorkflow, PlannedWorkflow workflow) {
         ByteChefAppCurrentPlan currentPlan = new ByteChefAppCurrentPlan(
-            newPlan(List.of(), List.of(currentWorkflow)), AppNeeds.empty(), Map.of(), Map.of(), Set.of(), Set.of(),
+            newPlan(List.of(), List.of(currentWorkflow)), AppNeeds.empty(), Map.of(), Map.of(), Map.of(), Set.of(),
+            Set.of(),
             Map.of());
 
         return ByteChefAppPlanChanges.getChanges(
             currentPlan, newPlan(List.of(), List.of(workflow)), Map.of(), Map.of(), PlannedTable::key,
-            plannedWorkflow -> "name of " + plannedWorkflow.key());
+            plannedWorkflow -> "name of " + plannedWorkflow.key(), PlannedAgent::key);
     }
 
     private static List<String> getCreatedValues(TableNeed tableNeed, String column) {
@@ -699,7 +737,7 @@ class ByteChefAppPlanChangesTest {
     private static ByteChefAppCurrentPlan newCurrentPlan(List<Entry> entries) {
         return new ByteChefAppCurrentPlan(
             newPlan(entries, List.of()), new AppNeeds(Map.of(), toTableNeeds(entries), Map.of(), Map.of()), Map.of(),
-            Map.of(), Set.of(), Set.of(), Map.of());
+            Map.of(), Map.of(), Set.of(), Set.of(), Map.of());
     }
 
     private static Entry newEntry(

@@ -108,7 +108,8 @@ class ByteChefAppPlanLinksTest {
         byteChefAppPlanLinks = new ByteChefAppPlanLinks(dataTableServiceProvider);
         byteChefAppPlanReviewer = new ByteChefAppPlanReviewer(
             mock(AppCallableWorkflowResolver.class), mock(AppNeedFillings.class), mock(AppProjectAccess.class),
-            mock(AppService.class), mock(CallableWorkflowChecker.class), dataTableServiceProvider, mock(),
+            mock(AppService.class), mock(ByteChefAppPlanAgents.class), mock(CallableWorkflowChecker.class),
+            dataTableServiceProvider, mock(),
             permissionService, mock(), mock(ProjectDeploymentService.class), mock(ProjectOwnershipService.class),
             mock(ProjectService.class), mock(ProjectWorkflowService.class), mock(WorkflowService.class));
 

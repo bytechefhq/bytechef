@@ -15,6 +15,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.dto.DeployProjectResultDTO;
 import com.bytechef.automation.configuration.dto.DeployProjectResultDTO.MissingInput;
 import com.bytechef.automation.configuration.dto.DeployProjectResultDTO.UnresolvedConnection;
@@ -32,6 +33,7 @@ import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO.Outcome;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
@@ -39,6 +41,7 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.constant.WorkflowConstants;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.domain.HostedChatTriggers;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.definition.WorkflowNodeType;
@@ -137,8 +140,8 @@ class ByteChefAppWorkflowDeployer {
 
         if (neededWorkflowUuids.isEmpty()) {
             return new WorkflowDeployment(
-                Outcome.NOTHING_TO_DEPLOY, "The app needs no workflow of its own project, so nothing was deployed",
-                null, false);
+                Outcome.NOTHING_TO_DEPLOY,
+                "The app needs no workflow and no agent of its own project, so nothing was deployed", null, false);
         }
 
         Map<String, String> draftDefinitions = getDefinitions(project, project.getLastProjectVersion());
@@ -242,6 +245,14 @@ class ByteChefAppWorkflowDeployer {
         for (WorkflowNeed workflowNeed : workflowNeeds.values()) {
             if (Objects.equals(project.getUuid(), String.valueOf(workflowNeed.projectUuid()))) {
                 workflowUuids.add(workflowNeed.workflowUuid());
+            }
+        }
+
+        Map<String, AgentNeed> agentNeeds = acceptedNeeds.agents();
+
+        for (AgentNeed agentNeed : agentNeeds.values()) {
+            if (Objects.equals(project.getUuid(), String.valueOf(agentNeed.projectUuid()))) {
+                workflowUuids.add(agentNeed.workflowUuid());
             }
         }
 
@@ -403,7 +414,7 @@ class ByteChefAppWorkflowDeployer {
             }
 
             for (WorkflowTrigger workflowTrigger : WorkflowTrigger.ofEnabled(workflow)) {
-                if (!isCallTrigger(workflowTrigger)) {
+                if (!isCallTrigger(workflowTrigger) && !isAgentChatTrigger(projectWorkflow, workflowTrigger)) {
                     openChoices.add(
                         "%s also starts by itself through the trigger '%s' (%s)".formatted(
                             label, workflowTrigger.getName(), workflowTrigger.getType()));
@@ -500,6 +511,11 @@ class ByteChefAppWorkflowDeployer {
         };
 
         return "the %s '%s'".formatted(kind, workflow.getLabel());
+    }
+
+    private static boolean isAgentChatTrigger(ProjectWorkflow projectWorkflow, WorkflowTrigger workflowTrigger) {
+        return projectWorkflow.getType() == ProjectWorkflowType.AI_AGENT &&
+            HostedChatTriggers.isChatTriggerType(workflowTrigger.getType());
     }
 
     private static boolean isCallTrigger(WorkflowTrigger workflowTrigger) {

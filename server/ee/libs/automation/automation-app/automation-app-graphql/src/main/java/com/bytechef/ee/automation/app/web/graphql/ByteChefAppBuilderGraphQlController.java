@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.web.graphql;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
@@ -106,7 +107,7 @@ class ByteChefAppBuilderGraphQlController {
                 .toList(),
             state.workflows(), state.missingNeeds(), state.draftAccepted(), state.needsAccepted(),
             state.acceptedSourceSha256(), state.sourceUnread(), state.sourceUndoable(), state.workflowsDeployed(),
-            state.planPublishOpen(), state.planDeploymentOpen());
+            state.planPublishOpen(), state.planDeploymentOpen(), state.neededAgents());
     }
 
     private static ByteChefAppNeededTableResponse toResponse(NeededTable table) {
@@ -135,7 +136,8 @@ class ByteChefAppBuilderGraphQlController {
         String planSha256, List<String> pendingWorkflowKeys, List<ByteChefAppNeededTableResponse> tables,
         List<NeededWorkflow> workflows, List<String> missingNeeds, boolean draftAccepted, boolean needsAccepted,
         @Nullable String acceptedSourceSha256, boolean sourceUnread, boolean sourceUndoable,
-        @Nullable Boolean workflowsDeployed, boolean planPublishOpen, boolean planDeploymentOpen) {
+        @Nullable Boolean workflowsDeployed, boolean planPublishOpen, boolean planDeploymentOpen,
+        List<NeededAgent> neededAgents) {
     }
 
     @SuppressFBWarnings("EI")
