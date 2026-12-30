@@ -205,7 +205,7 @@ class AiAgentUtilsTaskToolTest {
 
         assertThat(result)
             .contains("\"blocked\":true")
-            .contains("subagent cannot pause for an approval");
+            .contains("an agent that another agent calls cannot pause for an approval");
 
         verify(actionContext, never()).suspend(any());
         verify(actionContext, never()).getApprovalLinks(any());

@@ -255,14 +255,17 @@ public class ClusterElementToolCallbacks {
             .findFirst();
     }
 
-    private ActionContext toToolContext(ClusterElement clusterElement, ActionContext context) {
-        if (componentRuleEnforcers.isEmpty() || !AI_AGENT.equals(clusterElement.getComponentName()) ||
+    private static ActionContext toToolContext(ClusterElement clusterElement, ActionContext context) {
+        if (!AI_AGENT.equals(clusterElement.getComponentName()) ||
             !AI_AGENT.equals(clusterElement.getClusterElementName())) {
 
             return context;
         }
 
-        return RuleEnforcingToolCallback.toRunContext(context, clusterElement);
+        Optional<ActionContextAware> runContextOptional = RuleEnforcingToolCallback.fetchRunContext(
+            context, clusterElement);
+
+        return runContextOptional.isPresent() ? runContextOptional.get() : context;
     }
 
     private Function<Map<String, Object>, Map<String, ?>> getInputParametersResolver(

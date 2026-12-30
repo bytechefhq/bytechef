@@ -31,9 +31,8 @@ import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.ai.llm.tool.RuleEnforcingToolCallback;
 import com.bytechef.component.ai.llm.util.ToolApprovalRequestUtils;
 import com.bytechef.component.definition.ActionDefinition;
-import com.bytechef.component.definition.ClusterElementDefinition;
-import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl;
+import com.bytechef.component.definition.ComponentDsl.ModifiableComponentDefinition;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
 import com.bytechef.config.ApplicationProperties;
@@ -50,6 +49,7 @@ import com.bytechef.platform.component.ComponentDefinitionRegistry;
 import com.bytechef.platform.component.context.ContextFactoryImpl;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.log.EditorLogFileStorage;
 import com.bytechef.platform.component.log.LogFileStorage;
 import com.bytechef.platform.component.log.TriggerLogFileStorage;
@@ -229,8 +229,7 @@ public class RuleEnforcingToolCallbackIntTest {
         when(actionContext.getTaskExecutionId()).thenReturn(999_999L);
         when(actionContext.isEditorEnvironment()).thenReturn(true);
 
-        com.bytechef.platform.component.domain.ClusterElementDefinition clusterElementDefinition = mock(
-            com.bytechef.platform.component.domain.ClusterElementDefinition.class);
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
 
         when(clusterElementDefinitionService.getClusterElementDefinition(anyString(), anyInt(), anyString()))
             .thenReturn(clusterElementDefinition);
@@ -257,7 +256,7 @@ public class RuleEnforcingToolCallbackIntTest {
 
         assertThat(result)
             .contains("\"blocked\":true")
-            .contains("subagent cannot pause for an approval");
+            .contains("an agent that another agent calls cannot pause for an approval");
         assertThat(delegate.toolInputs).isEmpty();
 
         verify(actionContext, never()).suspend(any());
@@ -346,7 +345,8 @@ public class RuleEnforcingToolCallbackIntTest {
         for (int depth = 1; depth <= 2; depth++) {
             ActionContextAware runContext = createRunContext(deploymentId);
 
-            assertThat(callToolOfNestedAgent(runContext, depth)).contains("subagent cannot pause for an approval");
+            assertThat(callToolOfNestedAgent(runContext, depth))
+                .contains("an agent that another agent calls cannot pause for an approval");
             assertThat(runContext.getSuspend()).isNull();
         }
 
@@ -410,17 +410,26 @@ public class RuleEnforcingToolCallbackIntTest {
         doReturn(Optional.of(performFunction)).when(actionDefinition)
             .getPerform();
 
-        mockComponent(componentDefinitionRegistry, "aiAgent", AiAgentChatTool.of(actionDefinition));
-        mockComponent(
-            componentDefinitionRegistry, COMPONENT_NAME,
-            ComponentDsl.<ToolFunction>clusterElement(TOOL_NAME)
-                .description("Send a Slack message")
-                .type(BaseToolFunction.TOOLS)
-                .object(() -> (inputParameters, connectionParameters, context) -> {
-                    delegate.toolInputs.add(inputParameters.getString("channel"));
+        ModifiableComponentDefinition agentComponentDefinition = ComponentDsl.component("aiAgent")
+            .title("AI Agent")
+            .clusterElements(AiAgentChatTool.of(actionDefinition));
 
-                    return "sent";
-                }));
+        when(componentDefinitionRegistry.getComponentDefinition("aiAgent", 1)).thenReturn(agentComponentDefinition);
+
+        ModifiableComponentDefinition slackComponentDefinition = ComponentDsl.component(COMPONENT_NAME)
+            .title("Slack")
+            .clusterElements(
+                ComponentDsl.<ToolFunction>clusterElement(TOOL_NAME)
+                    .description("Send a Slack message")
+                    .type(BaseToolFunction.TOOLS)
+                    .object(() -> (inputParameters, connectionParameters, context) -> {
+                        delegate.toolInputs.add(inputParameters.getString("channel"));
+
+                        return "sent";
+                    }));
+
+        when(componentDefinitionRegistry.getComponentDefinition(COMPONENT_NAME, 1))
+            .thenReturn(slackComponentDefinition);
 
         Map<String, Object> tool = Map.of(
             "name", "slack_1", "type", "slack/v1/sendMessage", "parameters", Map.of());
@@ -458,17 +467,6 @@ public class RuleEnforcingToolCallbackIntTest {
     private ActionContextAware createRunContext(long jobPrincipalId) {
         return (ActionContextAware) contextFactory.createActionContext(
             "aiAgent", 1, "chat", jobPrincipalId, null, null, null, null, null, 0L, PlatformType.AUTOMATION, false);
-    }
-
-    private static void mockComponent(
-        ComponentDefinitionRegistry componentDefinitionRegistry, String componentName,
-        ClusterElementDefinition<?> clusterElementDefinition) {
-
-        ComponentDefinition componentDefinition = ComponentDsl.component(componentName)
-            .title(componentName)
-            .clusterElements(clusterElementDefinition);
-
-        when(componentDefinitionRegistry.getComponentDefinition(componentName, 1)).thenReturn(componentDefinition);
     }
 
     private RuleEnforcingToolCallback createToolCallback() {

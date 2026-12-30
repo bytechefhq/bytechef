@@ -56,7 +56,8 @@ public final class RuleEnforcingToolCallback implements ToolCallback {
             "pending approval is resolved.\"}";
 
     private static final String NON_SUSPENDABLE_APPROVAL_REASON =
-        "a subagent cannot pause for an approval. Ask the user to run it from the main agent instead.";
+        "an agent that another agent calls cannot pause for an approval. Ask the user to run it from the main agent " +
+            "instead.";
 
     private static final ApprovalChannel INBOX_APPROVAL_CHANNEL = new ApprovalChannel(
         "approvalTask", 1, "approvalTask", Map.of(), null);
@@ -98,14 +99,17 @@ public final class RuleEnforcingToolCallback implements ToolCallback {
         this.componentRuleEnforcers = List.copyOf(componentRuleEnforcers);
         this.connectionId = connectionId;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
-        this.runContext = toRunContext(actionContext, clusterElement);
+        this.runContext = fetchRunContext(actionContext, clusterElement).orElseThrow(
+            () -> new IllegalStateException(
+                "The rules of tool '%s/%s' cannot be checked: its context does not lead to the run".formatted(
+                    clusterElement.getComponentName(), clusterElement.getClusterElementName())));
         this.suspendableContext =
             suspendable && actionContext instanceof ActionContextAware actionContextAware ? actionContextAware : null;
     }
 
-    static ActionContextAware toRunContext(ActionContext context, ClusterElement clusterElement) {
+    static Optional<ActionContextAware> fetchRunContext(ActionContext context, ClusterElement clusterElement) {
         if (context instanceof ActionContextAware actionContextAware) {
-            return actionContextAware;
+            return Optional.of(actionContextAware);
         }
 
         if (context instanceof JobContextAware jobContextAware) {
@@ -114,13 +118,11 @@ public final class RuleEnforcingToolCallback implements ToolCallback {
                 clusterElement.getClusterElementName(), null);
 
             if (runContext instanceof ActionContextAware actionContextAware) {
-                return actionContextAware;
+                return Optional.of(actionContextAware);
             }
         }
 
-        throw new IllegalStateException(
-            "The rules of tool '%s/%s' cannot be checked: its context does not lead to the run".formatted(
-                clusterElement.getComponentName(), clusterElement.getClusterElementName()));
+        return Optional.empty();
     }
 
     @Override

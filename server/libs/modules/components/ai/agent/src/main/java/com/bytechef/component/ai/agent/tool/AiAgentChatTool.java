@@ -31,6 +31,7 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
@@ -202,7 +203,11 @@ public class AiAgentChatTool {
             String componentName, int componentVersion, String actionName,
             @Nullable ComponentConnection componentConnection) {
 
-            return context.toActionContext(componentName, componentVersion, actionName, componentConnection);
+            ActionContext actionContext = context.toActionContext(
+                componentName, componentVersion, actionName, componentConnection);
+
+            return actionContext instanceof ActionContextAware actionContextAware
+                ? actionContextAware.withoutRunControl() : actionContext;
         }
 
         @Override

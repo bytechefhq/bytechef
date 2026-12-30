@@ -126,10 +126,16 @@ public class AiAgentUtilsApprovalToolGate {
         Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
         Map<String, ComponentConnection> componentConnections, Context context) {
 
+        if (!(context instanceof ActionContextAware actionContextAware)) {
+            throw new IllegalStateException(
+                "An approval gate cannot be used by an agent that another agent calls, because that agent cannot " +
+                    "pause for an approval. Attach the gate to the main agent instead.");
+        }
+
         return ToolCallbackProvider.from(
             buildGatedToolCallbacks(
                 inputParameters.getString(NAME), ClusterElementMap.of(extensions), componentConnections,
-                (ActionContextAware) context, getApprovalExpiry(inputParameters),
+                actionContextAware, getApprovalExpiry(inputParameters),
                 Respondents.read(inputParameters)
                     .orElse(null)));
     }
