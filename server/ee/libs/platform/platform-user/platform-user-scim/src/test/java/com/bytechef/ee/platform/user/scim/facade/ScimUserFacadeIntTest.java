@@ -717,6 +717,15 @@ class ScimUserFacadeIntTest {
             new ScimPatchOperation("replace", "name", Map.of("givenName", "g".repeat(51))));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "@example.com", "john doe@example.com", "john@@example.com"
+    })
+    void testPatchUserRejectsAUserNameThatIsNotAnEmailWithInvalidValue(String userName) {
+        assertPatchRejected(
+            ScimBadRequestException.INVALID_VALUE, new ScimPatchOperation("replace", "userName", userName));
+    }
+
     @Test
     void testPatchUserRejectsAMissingUserNameAndANonBooleanActiveWithInvalidValue() {
         assertPatchRejected(ScimBadRequestException.INVALID_VALUE, new ScimPatchOperation("replace", "userName", " "));
@@ -1488,6 +1497,8 @@ class ScimUserFacadeIntTest {
                 null, null, null, "john.doe@example.com", new ScimName(null, "f".repeat(51), null), null, emails, true,
                 null,
                 null),
+            new ScimUser(null, null, null, "john@@example.com", null, null, emails, true, null, null),
+            new ScimUser(null, null, null, "john doe@example.com", null, null, emails, true, null, null),
             new ScimUser(null, null, null, null, null, null, emails, true, null, null));
     }
 

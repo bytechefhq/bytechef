@@ -87,6 +87,10 @@ final class ScimValues {
         checkMaxLength(USER_NAME, userName, USER_NAME_MAX_LENGTH);
         checkMaxLength(USER_NAME, userName.toLowerCase(Locale.ROOT), USER_NAME_MAX_LENGTH);
 
+        if (!EMAIL_VALIDATOR.isValid(userName)) {
+            throw ScimBadRequestException.invalidValue(USER_NAME + " must be a valid email");
+        }
+
         return userName;
     }
 
