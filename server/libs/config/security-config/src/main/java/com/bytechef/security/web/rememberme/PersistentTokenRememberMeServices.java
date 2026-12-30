@@ -340,24 +340,21 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
         token.setTwoFactorVerified(twoFactorVerified);
         token.setUserAgent(request.getHeader("User-Agent"));
 
+        if (multiTenantEnabled) {
+            TenantContext.runWithTenantId(tenantId, () -> issueToken(token, request, response));
+        } else {
+            issueToken(token, request, response);
+        }
+    }
+
+    private void issueToken(PersistentToken token, HttpServletRequest request, HttpServletResponse response) {
         try {
-            if (multiTenantEnabled) {
-                TenantContext.runWithTenantId(tenantId, () -> {
-                    persistentTokenService.save(token);
+            persistentTokenService.save(token);
 
-                    addCookie(token, TenantContext.getCurrentTenantId(), request, response);
+            addCookie(token, TenantContext.getCurrentTenantId(), request, response);
 
-                    request.setAttribute(
-                        ISSUED_TOKEN_ATTRIBUTE, new IssuedToken(token.getSeries(), TenantContext.getCurrentTenantId()));
-                });
-            } else {
-                persistentTokenService.save(token);
-
-                addCookie(token, TenantContext.getCurrentTenantId(), request, response);
-
-                request.setAttribute(
-                    ISSUED_TOKEN_ATTRIBUTE, new IssuedToken(token.getSeries(), TenantContext.getCurrentTenantId()));
-            }
+            request.setAttribute(
+                ISSUED_TOKEN_ATTRIBUTE, new IssuedToken(token.getSeries(), TenantContext.getCurrentTenantId()));
         } catch (DataAccessException e) {
             log.error("Failed to save persistent token ", e);
         }

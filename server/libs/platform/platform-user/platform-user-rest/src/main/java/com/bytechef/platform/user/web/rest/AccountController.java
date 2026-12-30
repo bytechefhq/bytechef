@@ -23,7 +23,6 @@ import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.dto.LinkedAccountDTO;
 import com.bytechef.platform.user.dto.MfaSetupDTO;
 import com.bytechef.platform.user.dto.PasswordChangeDTO;
-import com.bytechef.platform.user.exception.InvalidEmailException;
 import com.bytechef.platform.user.facade.UserAccountFacade;
 import com.bytechef.platform.user.facade.UserMfaFacade;
 import com.bytechef.platform.user.facade.UserPasswordFacade;

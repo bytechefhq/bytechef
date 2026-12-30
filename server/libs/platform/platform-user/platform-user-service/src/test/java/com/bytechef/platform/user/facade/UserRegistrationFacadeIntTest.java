@@ -47,6 +47,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -134,6 +135,20 @@ class UserRegistrationFacadeIntTest {
         userRegistrationFacade.signInSocialUser(createSocialUserDTO("GOOGLE", EMAIL), false);
 
         assertThat(countActiveAdministrators()).isEqualTo(1);
+        assertThat(userRepository.count()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = OTHER_EMAIL)
+    void testLinkedPersonSignsInWithoutTheStoredEmail(String email) {
+        userRegistrationFacade.signInSocialUser(createSocialUserDTO("GOOGLE", EMAIL), true);
+
+        TenantUserDTO tenantUserDTO = userRegistrationFacade.signInSocialUser(
+            createSocialUserDTO("GOOGLE", email), false);
+
+        assertThat(tenantUserDTO.user()
+            .getEmail()).isEqualTo(EMAIL);
         assertThat(userRepository.count()).isEqualTo(1);
     }
 

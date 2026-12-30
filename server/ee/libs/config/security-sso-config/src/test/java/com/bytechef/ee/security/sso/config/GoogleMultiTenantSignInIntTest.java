@@ -141,7 +141,7 @@ class GoogleMultiTenantSignInIntTest {
         private UserDetailsService userDetailsService;
 
         @Autowired
-        private UserRepository userRepository;
+        protected UserRepository userRepository;
 
         @BeforeEach
         void beforeEach() {
@@ -256,6 +256,13 @@ class GoogleMultiTenantSignInIntTest {
         protected ResultActions signIn(
             MockHttpSession session, String registrationId, String email, boolean registration) throws Exception {
 
+            return signIn(session, registrationId, "subject", email, registration);
+        }
+
+        protected ResultActions signIn(
+            MockHttpSession session, String registrationId, String subject, String email, boolean registration)
+            throws Exception {
+
             MvcResult mvcResult = mockMvc.perform(
                 get("/oauth2/authorization/" + registrationId + (registration ? "?registration=true" : ""))
                     .session(session))
@@ -263,7 +270,7 @@ class GoogleMultiTenantSignInIntTest {
                 .andReturn();
 
             testIdentityProviderServer.issueIdToken(
-                getQueryParam(mvcResult, "nonce"), "subject", email, Map.of("email_verified", true));
+                getQueryParam(mvcResult, "nonce"), subject, email, Map.of("email_verified", true));
 
             return mockMvc.perform(
                 get("/login/oauth2/code/" + registrationId).session(session)
@@ -413,11 +420,24 @@ class GoogleMultiTenantSignInIntTest {
 
             String registrationId = "sso-" + tenantId + "-" + createdIdentityProvider.getId();
 
-            signIn(new MockHttpSession(), registrationId, EMAIL, true)
+            User user = new User();
+
+            user.setActivated(true);
+            user.setEmail("member@example.com");
+            user.setLogin("member@example.com");
+            user.setPassword("x".repeat(60));
+
+            TenantContext.runWithTenantId(tenantId, () -> userRepository.save(user));
+
+            signIn(new MockHttpSession(), registrationId, "member@example.com", true)
+                .andExpect(redirectedUrl("/oauth2/redirect"));
+
+            signIn(new MockHttpSession(), registrationId, "subject-2", EMAIL, true)
                 .andExpect(redirectedUrl("/login?error=oauth2"));
 
             assertThat(tenantService.getTenantIds()).containsExactly(tenantId);
-            assertThat(getUsers(tenantId)).isEmpty();
+            assertThat(getUsers(tenantId)).extracting(User::getEmail)
+                .containsExactly("member@example.com");
         }
     }
 }

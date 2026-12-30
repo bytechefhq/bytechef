@@ -23,6 +23,7 @@ import com.bytechef.platform.user.exception.AccountErrorType;
 import com.bytechef.platform.user.exception.AccountResourceException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -87,6 +88,20 @@ class UserRegistrationLockIntTest {
         })).isSameAs(exception);
 
         assertThat(secondUserRegistrationLock.<String>callLocked(() -> "called")).isEqualTo("called");
+    }
+
+    @Test
+    void testFailedReleaseKeepsTheResult() {
+        UserRegistrationLock userRegistrationLock = new UserRegistrationLock(
+            lockConfiguration -> Optional.of(() -> {
+                throw new IllegalStateException("Connection lost");
+            }));
+
+        try {
+            assertThat(userRegistrationLock.<String>callLocked(() -> "called")).isEqualTo("called");
+        } finally {
+            userRegistrationLock.destroy();
+        }
     }
 
     @Test

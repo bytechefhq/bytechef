@@ -48,6 +48,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -123,6 +124,24 @@ class MultiTenantSocialRegistrationIntTest {
         assertThat(signIn("GOOGLE", null).tenantId()).isEqualTo(tenantId);
         assertThat(signIn("GITHUB", EMAIL).tenantId()).isEqualTo(tenantId);
         assertThat(tenantService.getTenantIds()).containsExactly(tenantId);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        OTHER_EMAIL + ",false", OTHER_EMAIL + ",true", "unknown@example.com,false", "unknown@example.com,true"
+    })
+    void testLinkedPersonWithAnotherEmailReachesTheirOwnTenant(String email, boolean registration) {
+        String tenantId = register("GOOGLE", EMAIL).tenantId();
+
+        register("GITHUB", OTHER_EMAIL);
+
+        TenantUserDTO tenantUserDTO = userRegistrationFacade.signInSocialUser(
+            createSocialUserDTO("GOOGLE", email), registration);
+
+        assertThat(tenantUserDTO.tenantId()).isEqualTo(tenantId);
+        assertThat(tenantUserDTO.user()
+            .getEmail()).isEqualTo(EMAIL);
+        assertThat(tenantService.getTenantIds()).hasSize(2);
     }
 
     @ParameterizedTest
@@ -322,6 +341,7 @@ class MultiTenantSocialRegistrationIntTest {
         user.setActivated(false);
         user.setActivationKey(activationKey);
         user.setEmail(email);
+        user.setInvited(true);
         user.setLogin(email);
         user.setPassword("x".repeat(60));
 

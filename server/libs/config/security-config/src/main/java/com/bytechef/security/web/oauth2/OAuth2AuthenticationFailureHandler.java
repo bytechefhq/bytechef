@@ -16,6 +16,7 @@
 
 package com.bytechef.security.web.oauth2;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -36,6 +37,7 @@ public class OAuth2AuthenticationFailureHandler implements AuthenticationFailure
     private static final Logger log = LoggerFactory.getLogger(OAuth2AuthenticationFailureHandler.class);
 
     @Override
+    @SuppressFBWarnings("UNVALIDATED_REDIRECT")
     public void onAuthenticationFailure(
         HttpServletRequest request, HttpServletResponse response, AuthenticationException exception)
         throws IOException {

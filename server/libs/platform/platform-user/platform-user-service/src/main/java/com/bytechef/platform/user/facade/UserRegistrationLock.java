@@ -30,6 +30,8 @@ import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockProvider;
 import net.javacrumbs.shedlock.core.SimpleLock;
 import net.javacrumbs.shedlock.support.KeepAliveLockProvider;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -41,6 +43,8 @@ import org.springframework.stereotype.Component;
 public class UserRegistrationLock implements DisposableBean {
 
     static final String LOCK_NAME = "user-registration";
+
+    private static final Logger log = LoggerFactory.getLogger(UserRegistrationLock.class);
 
     private static final Duration LOCK_AT_MOST_FOR = Duration.ofMinutes(1);
     private static final Duration RETRY_INTERVAL = Duration.ofMillis(200);
@@ -79,7 +83,7 @@ public class UserRegistrationLock implements DisposableBean {
         try {
             return supplier.get();
         } finally {
-            simpleLock.unlock();
+            unlock(simpleLock);
         }
     }
 
@@ -107,6 +111,8 @@ public class UserRegistrationLock implements DisposableBean {
             if (Instant.now()
                 .isAfter(deadline)) {
 
+                log.warn("Giving up on a registration: the lock {} was not free within {}", LOCK_NAME, waitAtMostFor);
+
                 throw createRegistrationBusyException();
             }
 
@@ -118,6 +124,14 @@ public class UserRegistrationLock implements DisposableBean {
 
                 throw createRegistrationBusyException();
             }
+        }
+    }
+
+    private static void unlock(SimpleLock simpleLock) {
+        try {
+            simpleLock.unlock();
+        } catch (RuntimeException exception) {
+            log.error("Failed to release the lock {}", LOCK_NAME, exception);
         }
     }
 }

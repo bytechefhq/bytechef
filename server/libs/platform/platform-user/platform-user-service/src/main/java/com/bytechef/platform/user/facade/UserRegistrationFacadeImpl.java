@@ -235,7 +235,7 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
         }
 
         if (tenantIds.size() > 1) {
-            throw new IllegalStateException("The identity matches users in " + tenantIds.size() + " tenants");
+            throw new IllegalStateException("The identity matches users in the tenants " + tenantIds);
         }
 
         return tenantIds.stream()

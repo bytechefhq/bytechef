@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -53,10 +54,13 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -330,6 +334,25 @@ class PersistentTokenRememberMeServicesTest {
             createRememberMeRequest(), new MockHttpServletResponse(), createAuthentication(createPlainUser()));
 
         assertThat(savedTokens).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testLoginSuccessSurvivesAFailureToSaveTheToken(boolean multiTenantEnabled) {
+        when(tenantService.isMultiTenantEnabled()).thenReturn(multiTenantEnabled);
+
+        doThrow(new DataAccessResourceFailureException("Connection lost")).when(persistentTokenService)
+            .save(any(PersistentToken.class));
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        persistentTokenRememberMeServices.loginSuccess(
+            createRememberMeRequest(), response,
+            createAuthentication(new TenantUser(LOGIN, "", List.of(), FIRST_TENANT_ID)));
+
+        assertThat(getRememberMeCookies(response)).isEmpty();
     }
 
     @Test

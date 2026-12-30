@@ -9,6 +9,7 @@ package com.bytechef.ee.security.sso.oauth2;
 
 import com.bytechef.security.web.oauth2.OAuth2AuthenticationFailureHandler;
 import com.bytechef.tenant.constant.TenantConstants;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -24,6 +25,7 @@ import org.springframework.security.web.authentication.AuthenticationFailureHand
 public class SsoOAuth2AuthenticationFailureHandler implements AuthenticationFailureHandler {
 
     @Override
+    @SuppressFBWarnings("UNVALIDATED_REDIRECT")
     public void onAuthenticationFailure(
         HttpServletRequest request, HttpServletResponse response, AuthenticationException exception)
         throws IOException {

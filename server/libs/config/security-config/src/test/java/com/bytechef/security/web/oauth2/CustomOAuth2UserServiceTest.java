@@ -29,8 +29,10 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withForbiddenRequest;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.bytechef.platform.security.web.authentication.TenantPrincipal;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.SocialUserDTO;
 import com.bytechef.platform.user.dto.TenantUserDTO;
@@ -105,6 +107,9 @@ class CustomOAuth2UserServiceTest {
 
         assertThat(oAuth2User.getName()).isEqualTo("someone");
         assertThat(oAuth2User.<String>getAttribute("email")).isEqualTo(VERIFIED_EMAIL);
+        assertThat(oAuth2User).isInstanceOfSatisfying(
+            TenantPrincipal.class,
+            tenantPrincipal -> assertThat(tenantPrincipal.getTenantId()).isEqualTo("000001"));
     }
 
     @ParameterizedTest
@@ -133,6 +138,34 @@ class CustomOAuth2UserServiceTest {
 
         assertThat(oAuth2User.getName()).isEqualTo("someone");
         assertThat(oAuth2User.getAttributes()).doesNotContainKey("email");
+    }
+
+    @Test
+    void testUnavailableGitHubEmailsAreNotReportedAsUnverified() {
+        mockUserInfo(GITHUB_USER);
+        mockGitHubEmails(withServerError());
+        mockRefusal();
+
+        assertThatThrownBy(() -> customOAuth2UserService.loadUser(createUserRequest("github", "id")))
+            .isInstanceOfSatisfying(
+                OAuth2AuthenticationException.class,
+                exception -> assertThat(exception.getError()
+                    .getErrorCode()).isEqualTo("email_unavailable"));
+    }
+
+    @Test
+    void testUnexpectedFailureIsLogged(CapturedOutput capturedOutput) {
+        mockUserInfo("{\"sub\": \"subject\", \"email\": \"" + VERIFIED_EMAIL + "\", \"email_verified\": true}");
+
+        when(userRegistrationFacade.signInSocialUser(any(), eq(false)))
+            .thenThrow(new UnsupportedOperationException("Tenant creation failed"));
+
+        assertThatThrownBy(() -> customOAuth2UserService.loadUser(createUserRequest("google", "sub")))
+            .isInstanceOf(OAuth2AuthenticationException.class);
+
+        assertThat(capturedOutput.getAll()).contains("ERROR")
+            .contains("Tenant creation failed")
+            .doesNotContain(VERIFIED_EMAIL);
     }
 
     @Test
