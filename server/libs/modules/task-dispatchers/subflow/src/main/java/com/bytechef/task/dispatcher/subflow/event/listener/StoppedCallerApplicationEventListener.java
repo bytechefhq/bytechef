@@ -64,10 +64,10 @@ public class StoppedCallerApplicationEventListener implements ApplicationEventLi
         Job.Status status = jobStatusApplicationEvent.getStatus();
 
         try {
-            if (status == Job.Status.STOPPED) {
+            if (isStoppedOrFailed(status)) {
                 stopCalledJobs(jobId);
             } else if (status == Job.Status.CREATED) {
-                stopIfCallerStopped(jobId);
+                stopIfCallerEnded(jobId);
             }
         } catch (RuntimeException exception) {
             log.error("Failed to pass the stop to or from the workflow calls of job {}", jobId, exception);
@@ -89,22 +89,18 @@ public class StoppedCallerApplicationEventListener implements ApplicationEventLi
 
         Job callerJob = callerJobOptional.get();
 
-        if (callerJob.getStatus() == Job.Status.FAILED) {
-            return;
-        }
-
         for (long childJobId : childJobIds) {
             Optional<Job> childJobOptional = jobService.fetchJob(childJobId);
 
             if (childJobOptional.isPresent() && isUnfinished(childJobOptional.get()) &&
-                (isStopped(callerJob) || isCallCancelled(childJobOptional.get()))) {
+                (isStoppedOrFailed(callerJob.getStatus()) || isCallCancelled(childJobOptional.get()))) {
 
                 subflowJobStopper.stop(callerJobId, childJobId);
             }
         }
     }
 
-    private void stopIfCallerStopped(long childJobId) {
+    private void stopIfCallerEnded(long childJobId) {
         Optional<Job> childJobOptional = jobService.fetchJob(childJobId);
 
         if (childJobOptional.isEmpty() || !isUnfinished(childJobOptional.get())) {
@@ -133,9 +129,7 @@ public class StoppedCallerApplicationEventListener implements ApplicationEventLi
 
         Job callerJob = callerJobOptional.get();
 
-        if (isStopped(callerJob) ||
-            (callerJob.getStatus() != Job.Status.FAILED && isCancelled(parentTaskExecution))) {
-
+        if (isStoppedOrFailed(callerJob.getStatus()) || isCancelled(parentTaskExecution)) {
             subflowJobStopper.stop(callerJobId, childJobId);
         }
     }
@@ -160,8 +154,8 @@ public class StoppedCallerApplicationEventListener implements ApplicationEventLi
         return taskExecution.getStatus() == TaskExecution.Status.CANCELLED;
     }
 
-    private static boolean isStopped(Job job) {
-        return job.getStatus() == Job.Status.STOPPED;
+    private static boolean isStoppedOrFailed(Job.Status status) {
+        return status == Job.Status.STOPPED || status == Job.Status.FAILED;
     }
 
     private static boolean isUnfinished(Job job) {

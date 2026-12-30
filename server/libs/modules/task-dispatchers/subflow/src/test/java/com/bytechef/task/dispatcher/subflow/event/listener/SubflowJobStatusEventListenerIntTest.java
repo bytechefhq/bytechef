@@ -97,7 +97,10 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.test.annotation.TaskDispatcherIntTest;
 import com.bytechef.task.dispatcher.graph.GraphTaskDispatcher;
 import com.bytechef.task.dispatcher.loop.LoopTaskDispatcher;
+import com.bytechef.task.dispatcher.on.error.OnErrorTaskDispatcher;
+import com.bytechef.task.dispatcher.on.error.completition.OnErrorTaskCompletionHandler;
 import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcher;
+import com.bytechef.task.dispatcher.parallel.completion.ParallelTaskCompletionHandler;
 import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcher;
 import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcessor;
 import com.bytechef.task.dispatcher.suspend.completion.SuspendTaskCompletionHandler;
@@ -141,6 +144,9 @@ class SubflowJobStatusEventListenerIntTest {
     private static final String CALLING_PARENT_WORKFLOW = "subflow-calling-parent";
     private static final String CHILD_WORKFLOW = "subflow-resumable-child";
     private static final String DECISION = "decision";
+    private static final String ERROR_HANDLING_PARENT_WORKFLOW = "subflow-error-handling-parent";
+    private static final String FAILING_CALLING_PARENT_WORKFLOW = "subflow-failing-calling-parent";
+    private static final String FAILING_PARENT_OF_SLOW_CHILD_WORKFLOW = "subflow-failing-parent-of-slow-child";
     private static final String FAILING_PARENT_WORKFLOW = "subflow-failing-parent";
     private static final String FAILURE = "failure";
     private static final Duration CHILD_LAUNCH_TIMEOUT = Duration.ofSeconds(10);
@@ -148,7 +154,9 @@ class SubflowJobStatusEventListenerIntTest {
     private static final String NESTED_CALLS_PARENT_WORKFLOW = "subflow-nested-calls-parent";
     private static final String PARENT_WORKFLOW = "subflow-parent-of-suspending-child";
     private static final Duration PARENT_MUST_STAY_STARTED_FOR = Duration.ofSeconds(2);
+    private static final String RETRYING_PARENT_WORKFLOW = "subflow-retrying-parent";
     private static final String SLOW_PARENT_WORKFLOW = "subflow-parent-of-slow-child";
+    private static final String STEP_FAILURE = "The step failed on purpose";
     private static final String SUSPENDING_CHILD_UUID = "suspending-child-uuid";
     private static final String TERMINATING_PARENT_WORKFLOW = "subflow-terminating-parent";
 
@@ -525,16 +533,271 @@ class SubflowJobStatusEventListenerIntTest {
     }
 
     @Test
-    void testFailedParentLeavesItsChildWaiting() throws InterruptedException {
+    void testFailedParentStopsAChildThatWaitsForAnApproval() throws InterruptedException {
+        assertFailedParentStopsAWaitingChild(Map.of(MetadataConstants.APPROVAL_RESUME, true), true);
+    }
+
+    @Test
+    void testFailedParentStopsAChildThatWaitsForAnAnswer() throws InterruptedException {
+        assertFailedParentStopsAWaitingChild(Map.of(MetadataConstants.QUESTION_RESUME, true), true);
+    }
+
+    @Test
+    void testFailedParentStopsAChildThatWaitsForATime() throws InterruptedException {
+        assertFailedParentStopsAWaitingChild(Map.of(), false);
+    }
+
+    @Test
+    void testFailedParentStopsARunningChild() throws InterruptedException {
         Rig rig = new Rig();
+
+        CountDownLatch failureLatch = rig.holdFailureOf("fail");
+
+        long parentJobId = rig.startParent(FAILING_PARENT_OF_SLOW_CHILD_WORKFLOW, Map.of());
+        long childJobId = rig.awaitChildLaunched();
+
+        await(rig.slowStepStartedLatch);
+
+        failureLatch.countDown();
+
+        rig.awaitJobStatus(parentJobId, Job.Status.FAILED);
+        rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+
+        await(rig.slowStepInterruptedLatch);
+
+        rig.awaitStatusEventHandled(childJobId, Job.Status.STOPPED);
+
+        assertEquals(Job.Status.FAILED, rig.getJobStatus(parentJobId));
+        assertEquals(List.of("slowStep"), rig.getTaskNames(childJobId));
+    }
+
+    @Test
+    void testFailedParentStopsChildrenAtAnyDepth() throws InterruptedException {
+        Rig rig = new Rig();
+
+        CountDownLatch failureLatch = rig.holdFailureOf("fail");
+
+        long parentJobId = rig.startParent(FAILING_CALLING_PARENT_WORKFLOW, Map.of());
+        long childJobId = rig.awaitChildLaunched();
+        long grandchildJobId = rig.awaitChildLaunched(1);
+
+        rig.awaitJobStatus(grandchildJobId, Job.Status.WAITING);
+
+        failureLatch.countDown();
+
+        rig.awaitJobStatus(parentJobId, Job.Status.FAILED);
+        rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        rig.awaitJobStatus(grandchildJobId, Job.Status.STOPPED);
+        rig.awaitStatusEventHandled(grandchildJobId, Job.Status.STOPPED);
+        rig.awaitStatusEventHandled(childJobId, Job.Status.STOPPED);
+
+        assertEquals(Job.Status.FAILED, rig.getJobStatus(parentJobId));
+    }
+
+    @Test
+    void testChildThatFailsItsParentStopsItsSiblings() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long parentJobId = rig.startNestedCallsParent();
+
+        long failingChildJobId = rig.childJobIds.getFirst();
+
+        rig.resumeThroughCoordinator(failingChildJobId, Map.of(FAILURE, "the child failed"));
+
+        Job parentJob = rig.awaitJobStatus(parentJobId, Job.Status.FAILED);
+
+        List<String> parentErrorMessages = rig.getFailedTaskErrorMessages(parentJobId);
+
+        for (long siblingJobId : rig.childJobIds.subList(1, 3)) {
+            rig.awaitJobStatus(siblingJobId, Job.Status.STOPPED);
+            rig.awaitStatusEventHandled(siblingJobId, Job.Status.STOPPED);
+
+            assertEquals(1, rig.countStatusEventsHandled(siblingJobId, Job.Status.STOPPED));
+        }
+
+        rig.awaitStatusEventHandled(parentJobId, Job.Status.FAILED);
+
+        Job endedParentJob = rig.jobService.getJob(parentJobId);
+
+        assertEquals(Job.Status.FAILED, endedParentJob.getStatus());
+        assertEquals(parentJob.getEndDate(), endedParentJob.getEndDate());
+        assertEquals(1, parentErrorMessages.size());
+        assertEquals(parentErrorMessages, rig.getFailedTaskErrorMessages(parentJobId));
+        assertEquals(1, rig.countStatusEventsHandled(parentJobId, Job.Status.FAILED));
+        assertEquals(Job.Status.FAILED, rig.getJobStatus(failingChildJobId));
+        assertEquals(3, rig.childJobIds.size());
+    }
+
+    @Test
+    void testFailureThatTheParentHandlesLeavesItsChildWaiting() throws InterruptedException {
+        Rig rig = new Rig();
+
+        CountDownLatch failureLatch = rig.holdFailureOf("fail");
+
+        long parentJobId = rig.startParent(ERROR_HANDLING_PARENT_WORKFLOW, Map.of());
+        long childJobId = rig.awaitChildLaunched();
+
+        rig.awaitJobStatus(childJobId, Job.Status.WAITING);
+
+        failureLatch.countDown();
+
+        rig.awaitTaskCompletedHandled("recover");
+
+        assertEquals(Job.Status.WAITING, rig.getJobStatus(childJobId));
+        assertEquals(0, rig.countStatusEventsHandled(parentJobId, Job.Status.FAILED));
+    }
+
+    @Test
+    void testFailureThatIsRetriedLeavesTheChildWaiting() throws InterruptedException {
+        Rig rig = new Rig();
+
+        CountDownLatch failureLatch = rig.holdFailureOf("failOnce");
+
+        long parentJobId = rig.startParent(RETRYING_PARENT_WORKFLOW, Map.of());
+        long childJobId = rig.awaitChildLaunched();
+
+        rig.awaitJobStatus(childJobId, Job.Status.WAITING);
+
+        failureLatch.countDown();
+
+        rig.awaitTaskCompletedHandled("failOnce");
+
+        assertEquals(Job.Status.WAITING, rig.getJobStatus(childJobId));
+        assertEquals(Job.Status.STARTED, rig.getJobStatus(parentJobId));
+
+        rig.resumeThroughCoordinator(childJobId, Map.of(DECISION, APPROVAL_DECISION));
+
+        rig.awaitJobStatus(parentJobId, Job.Status.COMPLETED);
+    }
+
+    @Test
+    void testChildLaunchedWhileItsParentFailsIsStopped() throws InterruptedException {
+        Rig rig = new Rig();
+
+        rig.beforeChildCreatedReference.set(parentJobId -> {
+            rig.failJob(parentJobId);
+
+            rig.awaitStatusEventHandled(parentJobId, Job.Status.FAILED);
+        });
+
+        long parentJobId = rig.startParent();
+        long childJobId = rig.awaitChildLaunched();
+
+        rig.awaitJobEnded(childJobId);
+        rig.awaitStatusEventHandled(childJobId, rig.getJobStatus(childJobId));
+
+        assertEquals(Job.Status.FAILED, rig.getJobStatus(parentJobId));
+    }
+
+    @Test
+    void testParentThatFailedWithoutAFailedStepStopsItsChildAndKeepsItsError() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long parentJobId = rig.startParent();
+        long childJobId = rig.awaitChildLaunched();
+
+        rig.awaitJobStatus(childJobId, Job.Status.WAITING);
+
+        Job failedParentJob = rig.failJob(parentJobId);
+
+        rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        rig.awaitStatusEventHandled(childJobId, Job.Status.STOPPED);
+        rig.awaitStatusEventHandled(parentJobId, Job.Status.FAILED);
+
+        Job parentJob = rig.jobService.getJob(parentJobId);
+        ExecutionError parentError = Objects.requireNonNull(parentJob.getError());
+
+        assertEquals(Job.Status.FAILED, parentJob.getStatus());
+        assertEquals(STEP_FAILURE, parentError.getMessage());
+        assertEquals(failedParentJob.getEndDate(), parentJob.getEndDate());
+        assertEquals(List.of(TaskExecution.Status.CANCELLED), rig.getTaskStatuses(parentJobId));
+    }
+
+    @Test
+    void testRestartedFailedParentCallsNewChildrenAndIsNotStoppedByTheOldOnes() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long parentJobId = rig.startNestedCallsParent();
+
+        List<Long> oldChildJobIds = List.copyOf(rig.childJobIds);
+
+        rig.resumeThroughCoordinator(oldChildJobIds.getFirst(), Map.of(FAILURE, "the child failed"));
+
+        rig.awaitStatusEventHandled(parentJobId, Job.Status.FAILED);
+
+        List<Long> stoppedChildJobIds = oldChildJobIds.subList(1, 3);
+
+        for (long childJobId : stoppedChildJobIds) {
+            rig.awaitStatusEventHandled(childJobId, Job.Status.STOPPED);
+        }
+
+        rig.jobFacade.restartJob(parentJobId);
+
+        rig.awaitChildLaunched(5);
+
+        List<Long> newChildJobIds = List.copyOf(rig.childJobIds.subList(3, 6));
+
+        for (long childJobId : newChildJobIds) {
+            rig.awaitJobStatus(childJobId, Job.Status.WAITING);
+        }
+
+        for (long childJobId : stoppedChildJobIds) {
+            rig.taskCoordinator.onApplicationEvent(new JobStatusApplicationEvent(childJobId, Job.Status.STOPPED));
+        }
+
+        rig.taskCoordinator.onApplicationEvent(new JobStatusApplicationEvent(parentJobId, Job.Status.FAILED));
+
+        rig.assertParentStaysStarted(parentJobId);
+
+        for (long childJobId : newChildJobIds) {
+            assertEquals(Job.Status.WAITING, rig.getJobStatus(childJobId));
+        }
+
+        for (long childJobId : stoppedChildJobIds) {
+            assertEquals(Job.Status.STOPPED, rig.getJobStatus(childJobId));
+        }
+    }
+
+    private void assertFailedParentStopsAWaitingChild(Map<String, ?> suspendParameters, boolean closesARequest)
+        throws InterruptedException {
+
+        Rig rig = new Rig();
+
+        rig.suspendParametersReference.set(suspendParameters);
+
+        CountDownLatch failureLatch = rig.holdFailureOf("fail");
 
         long parentJobId = rig.startParent(FAILING_PARENT_WORKFLOW, Map.of());
         long childJobId = rig.awaitChildLaunched();
 
-        rig.awaitStatusEventHandled(parentJobId, Job.Status.FAILED);
         rig.awaitJobStatus(childJobId, Job.Status.WAITING);
 
-        assertEquals(Job.Status.FAILED, rig.getJobStatus(parentJobId));
+        long taskExecutionResumeId = rig.getTaskExecutionResumeId(childJobId);
+
+        failureLatch.countDown();
+
+        Job failedParentJob = rig.awaitJobStatus(parentJobId, Job.Status.FAILED);
+        Job childJob = rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+
+        rig.awaitStatusEventHandled(childJobId, Job.Status.STOPPED);
+
+        assertFalse(rig.jobService.tryClaimResume(childJob));
+
+        rig.taskCoordinator.onResumeJobEvent(
+            new ResumeJobEvent(childJobId, taskExecutionResumeId, Map.of(DECISION, APPROVAL_DECISION)));
+
+        Job parentJob = rig.jobService.getJob(parentJobId);
+
+        assertEquals(Job.Status.STOPPED, rig.getJobStatus(childJobId));
+        assertEquals(List.of("beforeSuspend", "requestApproval"), rig.getTaskNames(childJobId));
+        assertEquals(Job.Status.FAILED, parentJob.getStatus());
+        assertEquals(failedParentJob.getEndDate(), parentJob.getEndDate());
+        assertEquals(List.of(STEP_FAILURE), rig.getFailedTaskErrorMessages(parentJobId));
+        assertEquals(
+            closesARequest ? List.of(childJobId) : List.of(),
+            rig.jobApprovalClosedEvents.stream()
+                .map(JobApprovalClosedEvent::jobId)
+                .toList());
     }
 
     private void assertStoppedParentStopsAWaitingChild(Map<String, ?> suspendParameters, boolean closesARequest)
@@ -650,7 +913,14 @@ class SubflowJobStatusEventListenerIntTest {
 
             Map<String, TaskHandler<?>> taskHandlerMap = Map.of(
                 "fail/v1", taskExecution -> {
-                    throw new IllegalStateException("The step failed on purpose");
+                    throw new IllegalStateException(STEP_FAILURE);
+                },
+                "failOnce/v1", taskExecution -> {
+                    if (taskExecution.getRetryAttempts() == 0) {
+                        throw new IllegalStateException(STEP_FAILURE);
+                    }
+
+                    return "the retry passed";
                 },
                 "slow/v1", taskExecution -> runSlowStep(),
                 "suspend/v1", taskExecution -> suspendUntilResumed(taskExecution, suspendParametersReference.get()),
@@ -679,6 +949,9 @@ class SubflowJobStatusEventListenerIntTest {
                     new LoopTaskDispatcher(
                         contextService, SpelEvaluator.create(), eventPublisher, taskDispatcherChain,
                         taskExecutionService, taskFileStorage),
+                    new OnErrorTaskDispatcher(
+                        contextService, SpelEvaluator.create(), eventPublisher, taskDispatcherChain,
+                        taskExecutionService, taskFileStorage),
                     new ParallelTaskDispatcher(
                         contextService, counterService, eventPublisher, taskDispatcherChain, taskExecutionService,
                         taskFileStorage),
@@ -701,6 +974,11 @@ class SubflowJobStatusEventListenerIntTest {
                     new SuspendTaskCompletionHandler(
                         contextService, eventPublisher, jobService, taskExecutionService, taskFileStorage,
                         taskStateFacade),
+                    new OnErrorTaskCompletionHandler(
+                        contextService, SpelEvaluator.create(), taskCompletionHandlerChain, taskDispatcherChain,
+                        taskExecutionService, taskFileStorage),
+                    new ParallelTaskCompletionHandler(
+                        counterService, taskCompletionHandlerChain, taskExecutionService),
                     new DefaultTaskCompletionHandler(
                         contextService, jobExecutor, jobService, taskExecutionService, taskFileStorage,
                         workflowService)));
@@ -758,6 +1036,50 @@ class SubflowJobStatusEventListenerIntTest {
 
         long startParent(String workflowName, Map<String, ?> metadata) {
             return jobFacade.createJob(new JobParametersDTO(encodeWorkflowId(workflowName), Map.of(), metadata));
+        }
+
+        long startNestedCallsParent() throws InterruptedException {
+            long parentJobId = startParent(NESTED_CALLS_PARENT_WORKFLOW, Map.of());
+
+            awaitChildLaunched(2);
+
+            for (long childJobId : childJobIds) {
+                awaitJobStatus(childJobId, Job.Status.WAITING);
+            }
+
+            return parentJobId;
+        }
+
+        CountDownLatch holdFailureOf(String taskName) {
+            CountDownLatch failureLatch = new CountDownLatch(1);
+
+            beforeTaskFailedReference.set(taskExecution -> {
+                if (taskName.equals(taskExecution.getName())) {
+                    await(failureLatch);
+                }
+            });
+
+            return failureLatch;
+        }
+
+        Job failJob(long jobId) {
+            Job job = jobService.getJob(jobId);
+
+            job.setEndDate(Instant.now());
+            job.setError(new ExecutionError(STEP_FAILURE, List.of()));
+            job.setStatus(Job.Status.FAILED);
+
+            Job failedJob = jobService.update(job);
+
+            JobStatusApplicationEvent jobStatusApplicationEvent = new JobStatusApplicationEvent(
+                jobId, Job.Status.FAILED);
+
+            jobStatusApplicationEvent.putMetadata(
+                TenantConstants.CURRENT_TENANT_ID, TenantContext.getCurrentTenantId());
+
+            messageBroker.send(jobStatusApplicationEvent.getRoute(), jobStatusApplicationEvent);
+
+            return failedJob;
         }
 
         long awaitChildLaunched() throws InterruptedException {
@@ -965,6 +1287,13 @@ class SubflowJobStatusEventListenerIntTest {
             return taskExecutionService.getJobTaskExecutions(jobId)
                 .stream()
                 .map(TaskExecution::getName)
+                .toList();
+        }
+
+        List<TaskExecution.Status> getTaskStatuses(long jobId) {
+            return taskExecutionService.getJobTaskExecutions(jobId)
+                .stream()
+                .map(TaskExecution::getStatus)
                 .toList();
         }
 

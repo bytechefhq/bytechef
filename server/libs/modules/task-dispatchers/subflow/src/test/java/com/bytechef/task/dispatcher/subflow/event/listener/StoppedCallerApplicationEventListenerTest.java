@@ -122,24 +122,49 @@ class StoppedCallerApplicationEventListenerTest {
     }
 
     @Test
-    void testAStopHandledAfterTheCallerFailedLeavesItsWorkflow() {
-        mockCaller(Job.Status.FAILED, TaskExecution.Status.CANCELLED);
+    void testFailedCallerStopsItsRunningWorkflow() {
+        mockCaller(Job.Status.FAILED, TaskExecution.Status.STARTED);
         mockChildren(CHILD_JOB_ID);
         mockChild(CHILD_JOB_ID, Job.Status.STARTED);
 
-        publish(CALLER_JOB_ID, Job.Status.STOPPED);
+        publish(CALLER_JOB_ID, Job.Status.FAILED);
+
+        verify(jobFacade).stopJob(CHILD_JOB_ID);
+    }
+
+    @Test
+    void testFailedCallerCancelsTheWaitOfItsWorkflow() {
+        mockCaller(Job.Status.FAILED, TaskExecution.Status.CANCELLED);
+        mockChildren(CHILD_JOB_ID);
+        mockChild(CHILD_JOB_ID, Job.Status.WAITING);
+
+        when(jobResumeFacade.cancelSuspendedJob(CHILD_JOB_ID)).thenReturn(true);
+
+        publish(CALLER_JOB_ID, Job.Status.FAILED);
+
+        verify(jobResumeFacade).cancelSuspendedJob(CHILD_JOB_ID);
+        verify(jobFacade, never()).stopJob(anyLong());
+    }
+
+    @Test
+    void testFailedCallerLeavesTheWorkflowThatFailedIt() {
+        mockCaller(Job.Status.FAILED, TaskExecution.Status.FAILED);
+        mockChildren(CHILD_JOB_ID);
+        mockChild(CHILD_JOB_ID, Job.Status.FAILED);
+
+        publish(CALLER_JOB_ID, Job.Status.FAILED);
 
         verifyNoInteractions(jobFacade, jobResumeFacade);
     }
 
     @Test
-    void testWorkflowCreatedByACallerThatFailedSinceRuns() {
-        mockCaller(Job.Status.FAILED, TaskExecution.Status.CANCELLED);
+    void testWorkflowCreatedAfterItsCallerFailedIsStopped() {
+        mockCaller(Job.Status.FAILED, TaskExecution.Status.STARTED);
         mockChild(CHILD_JOB_ID, Job.Status.CREATED);
 
         publish(CHILD_JOB_ID, Job.Status.CREATED);
 
-        verifyNoInteractions(jobFacade, jobResumeFacade);
+        verify(jobFacade).stopJob(CHILD_JOB_ID);
     }
 
     @Test
@@ -156,24 +181,30 @@ class StoppedCallerApplicationEventListenerTest {
         verify(jobFacade).stopJob(OTHER_CHILD_JOB_ID);
     }
 
-    @Test
-    void testWorkflowOfACallerRestartedSinceIsStoppedWhenItsCallWasCancelled() {
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = {
+        "FAILED", "STOPPED"
+    })
+    void testWorkflowOfACallerRestartedSinceIsStoppedWhenItsCallWasCancelled(Job.Status endedStatus) {
         mockCaller(Job.Status.STARTED, TaskExecution.Status.CANCELLED);
         mockChildren(CHILD_JOB_ID);
         mockChild(CHILD_JOB_ID, Job.Status.STARTED);
 
-        publish(CALLER_JOB_ID, Job.Status.STOPPED);
+        publish(CALLER_JOB_ID, endedStatus);
 
         verify(jobFacade).stopJob(CHILD_JOB_ID);
     }
 
-    @Test
-    void testWorkflowCalledByARestartedCallerIsNotStopped() {
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = {
+        "FAILED", "STOPPED"
+    })
+    void testWorkflowCalledByARestartedCallerIsNotStopped(Job.Status endedStatus) {
         mockCaller(Job.Status.STARTED, TaskExecution.Status.STARTED);
         mockChildren(CHILD_JOB_ID);
         mockChild(CHILD_JOB_ID, Job.Status.STARTED);
 
-        publish(CALLER_JOB_ID, Job.Status.STOPPED);
+        publish(CALLER_JOB_ID, endedStatus);
 
         verify(jobFacade, never()).stopJob(anyLong());
     }
@@ -190,9 +221,9 @@ class StoppedCallerApplicationEventListenerTest {
 
     @ParameterizedTest
     @EnumSource(value = Job.Status.class, names = {
-        "FAILED", "STARTED", "WAITING"
+        "STARTED", "WAITING"
     })
-    void testWorkflowCreatedByACallerThatWasNotStoppedRuns(Job.Status callerJobStatus) {
+    void testWorkflowCreatedByAnUnfinishedCallerRuns(Job.Status callerJobStatus) {
         mockCaller(callerJobStatus, TaskExecution.Status.STARTED);
         mockChild(CHILD_JOB_ID, Job.Status.CREATED);
 
@@ -203,7 +234,7 @@ class StoppedCallerApplicationEventListenerTest {
 
     @ParameterizedTest
     @EnumSource(value = Job.Status.class, names = {
-        "CREATED", "STOPPED"
+        "CREATED", "FAILED", "STOPPED"
     }, mode = EnumSource.Mode.EXCLUDE)
     void testOtherStatusesAreIgnored(Job.Status status) {
         publish(CALLER_JOB_ID, status);
