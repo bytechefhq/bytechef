@@ -29,7 +29,6 @@ import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
@@ -46,8 +45,8 @@ import java.util.stream.Collectors;
  */
 public class CsvFileWriteUtils {
 
+    private static final int BUFFER_SIZE = 8192;
     private static final char BYTE_ORDER_MARK = '\uFEFF';
-    private static final int FILE_END_LENGTH = 4;
 
     public static void checkFieldNames(Set<String> fieldNames, CsvSchema csvSchema) {
         List<String> unknownFieldNames = fieldNames.stream()
@@ -56,8 +55,10 @@ public class CsvFileWriteUtils {
 
         if (!unknownFieldNames.isEmpty()) {
             throw new IllegalArgumentException(
-                ("The CSV file has no column for the fields %s of a row, its columns are %s. Map the fields to these " +
-                    "columns, or write to a file whose header has a column for every field.")
+                ("The CSV file has no column for the fields %s. The columns read from its first line are %s. The fields "
+                    +
+                    "of the rows must have the same names as these columns. A file without a header line needs as " +
+                    "many fields as it has columns.")
                         .formatted(unknownFieldNames, csvSchema.getColumnNames()));
         }
     }
@@ -88,10 +89,6 @@ public class CsvFileWriteUtils {
     }
 
     public static List<String> getHeaderNames(FileEntry fileEntry, Context context) {
-        if (context.file(file -> file.getContentLength(fileEntry)) == 0) {
-            return List.of();
-        }
-
         ObjectReader objectReader = CSV_MAPPER.readerFor(String[].class);
 
         objectReader = objectReader.withFeatures(
@@ -102,11 +99,7 @@ public class CsvFileWriteUtils {
                 context.file(file -> file.getInputStream(fileEntry)),
                 StandardCharsets.UTF_8))) {
 
-            reader.mark(1);
-
-            if (reader.read() != BYTE_ORDER_MARK) {
-                reader.reset();
-            }
+            skipByteOrderMark(reader);
 
             try (MappingIterator<String[]> iterator = objectReader.readValues(reader)) {
                 if (!iterator.hasNext()) {
@@ -121,19 +114,23 @@ public class CsvFileWriteUtils {
     }
 
     public static boolean isLineBreakMissing(FileEntry fileEntry, Context context) {
-        long contentLength = context.file(file -> file.getContentLength(fileEntry));
+        try (BufferedReader reader = new BufferedReader(
+            new InputStreamReader(
+                context.file(file -> file.getInputStream(fileEntry)),
+                StandardCharsets.UTF_8))) {
 
-        if (contentLength == 0) {
-            return false;
-        }
+            skipByteOrderMark(reader);
 
-        try (InputStream inputStream = context.file(file -> file.getInputStream(fileEntry))) {
-            inputStream.skipNBytes(Math.max(0, contentLength - FILE_END_LENGTH));
+            char[] buffer = new char[BUFFER_SIZE];
+            char lastCharacter = '\n';
+            int length = reader.read(buffer);
 
-            String fileEnd = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+            while (length != -1) {
+                lastCharacter = buffer[length - 1];
+                length = reader.read(buffer);
+            }
 
-            return !fileEnd.endsWith("\n") && !fileEnd.endsWith("\r") &&
-                !fileEnd.equals(String.valueOf(BYTE_ORDER_MARK));
+            return lastCharacter != '\n' && lastCharacter != '\r';
         } catch (IOException e) {
             throw new RuntimeException("Failed to read the end of the CSV file", e);
         }
@@ -173,5 +170,13 @@ public class CsvFileWriteUtils {
         }
 
         return simplifiedName.toLowerCase(Locale.ROOT);
+    }
+
+    private static void skipByteOrderMark(BufferedReader reader) throws IOException {
+        reader.mark(1);
+
+        if (reader.read() != BYTE_ORDER_MARK) {
+            reader.reset();
+        }
     }
 }
