@@ -124,7 +124,9 @@ public class ChatApprovalChannel {
         try {
             return approvalTaskFacade.createRespondentApprovalTasks(approvalTask, emails, true);
         } catch (RuntimeException runtimeException) {
-            if (isStartedByAKnownPerson(job) && !isStartedByOneOf(job, emails)) {
+            if (isStartedByAKnownPerson(job) && !isStartedByOneOf(job, emails) &&
+                !isListed(approvalTask.getJobResumeId(), jobId, emails, approvalTaskFacade)) {
+
                 throw runtimeException;
             }
 
@@ -138,6 +140,21 @@ public class ChatApprovalChannel {
     private static boolean isApprovalWithAList(Parameters inputParameters) {
         return inputParameters.getBoolean(ApprovalChannelFunction.RESPONDENTS_RESTRICTED, false) &&
             !ApprovalChannelFunction.isAnswerRequest(inputParameters.getString(ApprovalChannelFunction.REQUEST_KIND));
+    }
+
+    private static boolean isListed(
+        String jobResumeId, long jobId, List<String> emails, ApprovalTaskFacade approvalTaskFacade) {
+
+        try {
+            RespondentApprovalTasks respondentApprovalTasks = approvalTaskFacade.fetchRespondentApprovalTasks(
+                jobResumeId, emails);
+
+            return respondentApprovalTasks == RespondentApprovalTasks.NOT_NEEDED;
+        } catch (RuntimeException runtimeException) {
+            log.warn("Could not check whether the person who started run {} can answer", jobId, runtimeException);
+
+            return false;
+        }
     }
 
     private static boolean isStartedByAKnownPerson(Job job) {
