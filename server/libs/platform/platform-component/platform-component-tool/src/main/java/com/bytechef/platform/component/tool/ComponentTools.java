@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.component.tool;
 
+import com.bytechef.ai.tool.SubAgentAiUsageContext;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.component.definition.ComponentCategory;
 import com.bytechef.exception.ExecutionException;
@@ -176,15 +177,17 @@ public class ComponentTools {
             new Filter.Expression(Filter.ExpressionType.EQ, new Filter.Key("category"), new Filter.Value("readme")),
             new Filter.Expression(Filter.ExpressionType.EQ, new Filter.Key("name"), new Filter.Value(componentName)));
 
+        SearchRequest searchRequest = SearchRequest.builder()
+            .query(componentName)
+            .filterExpression(filterExpression)
+            .topK(1)
+            .build();
+
         List<Document> documents;
 
         try {
-            documents = vectorStore.similaritySearch(
-                SearchRequest.builder()
-                    .query(componentName)
-                    .filterExpression(filterExpression)
-                    .topK(1)
-                    .build());
+            documents = SubAgentAiUsageContext.callInInstallation(
+                "getComponent", () -> vectorStore.similaritySearch(searchRequest));
         } catch (RuntimeException exception) {
             if (log.isDebugEnabled()) {
                 log.debug("getComponent({}): readme lookup failed; returning the component without it", componentName,

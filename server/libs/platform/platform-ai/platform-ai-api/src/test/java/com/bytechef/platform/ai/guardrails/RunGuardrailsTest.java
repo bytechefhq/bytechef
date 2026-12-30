@@ -44,12 +44,61 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
 class RunGuardrailsTest {
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void testUnreadablePolicyIsLoggedWithItsCause(CapturedOutput capturedOutput) {
+        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders = List.of(
+            new TargetedGuardrailsProvider(guardrailsTarget -> {
+                throw new IllegalStateException("database error");
+            }));
+
+        assertThatThrownBy(() -> RunGuardrails.resolve(workspaceGuardrailsProviders, createContext()))
+            .isInstanceOf(GuardrailsException.class);
+        assertThat(capturedOutput.getAll()).contains("The workspace guardrails could not be read")
+            .contains("IllegalStateException: database error");
+    }
+
+    @Test
+    void testQueryWithoutAWorkspaceIsRefusedAndStopsTheRun() {
+        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders = List.of(
+            new TargetedGuardrailsProvider(guardrailsTarget -> {
+                if (guardrailsTarget.isUnresolved()) {
+                    throw new GuardrailsException("no workspace");
+                }
+
+                return Optional.empty();
+            }));
+
+        assertThatThrownBy(() -> RunGuardrails.redactQuery(workspaceGuardrailsProviders, "query"))
+            .isInstanceOf(GuardrailsException.class);
+
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.COPILOT);
+
+        AiUsageContext aiUsageContext = builder.build();
+
+        assertThatThrownBy(
+            () -> AiUsageContextHolder.callWith(
+                aiUsageContext, () -> RunGuardrails.redactQuery(workspaceGuardrailsProviders, "query")))
+                    .isInstanceOf(GuardrailsException.class);
+
+        GuardrailsRun guardrailsRun = aiUsageContext.guardrailsRun();
+
+        assertThatThrownBy(guardrailsRun::throwIfFailed).hasMessage("no workspace");
+
+        assertThat(
+            AiUsageContextHolder.callWith(
+                createContext(), () -> RunGuardrails.redactQuery(workspaceGuardrailsProviders, "query")))
+                    .isEqualTo("query");
+    }
 
     @Test
     void testFailedLookupIsTriedAgain() {

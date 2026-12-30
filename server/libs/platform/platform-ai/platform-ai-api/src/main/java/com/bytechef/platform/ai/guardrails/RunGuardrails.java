@@ -108,11 +108,19 @@ public final class RunGuardrails {
 
         AiUsageContext aiUsageContext = AiUsageContextHolder.fetchCurrent();
 
-        GuardrailsTarget guardrailsTarget = GuardrailsTarget.of(aiUsageContext);
+        List<WorkspaceGuardrails> queryWorkspaceGuardrails;
 
-        List<WorkspaceGuardrails> queryWorkspaceGuardrails = guardrailsTarget.isUnresolved()
-            ? resolve(workspaceGuardrailsProviders, GuardrailsTarget.ofInstallation())
-            : resolve(workspaceGuardrailsProviders, aiUsageContext);
+        try {
+            queryWorkspaceGuardrails = resolve(workspaceGuardrailsProviders, aiUsageContext);
+        } catch (GuardrailsException exception) {
+            if (aiUsageContext != null) {
+                GuardrailsRun guardrailsRun = aiUsageContext.guardrailsRun();
+
+                guardrailsRun.recordFailure(exception);
+            }
+
+            throw exception;
+        }
 
         List<Message> messages = List.of(new UserMessage(query));
 

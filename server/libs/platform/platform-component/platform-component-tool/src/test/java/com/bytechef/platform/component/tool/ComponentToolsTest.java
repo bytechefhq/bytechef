@@ -38,7 +38,9 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.ai.guardrails.GuardrailsTarget;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.component.domain.ActionDefinition;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
@@ -584,6 +586,22 @@ class ComponentToolsTest {
         ComponentInfo componentInfo = componentTools.getComponent("slack", null, null);
 
         assertEquals("Slack readme", componentInfo.readme());
+    }
+
+    @Test
+    void testReadmeLookupWithoutAContextRunsForTheInstallation() {
+        ComponentDefinition slackComponentDefinition = mockComponentDefinition("slack", "sendMessage");
+
+        when(componentDefinitionFacade.getComponentDefinition("slack", null)).thenReturn(slackComponentDefinition);
+        when(vectorStore.similaritySearch(any(SearchRequest.class))).thenAnswer(_ -> {
+            GuardrailsTarget guardrailsTarget = GuardrailsTarget.of(AiUsageContextHolder.fetchCurrent());
+
+            return List.of(new Document("Installation: " + guardrailsTarget.installationScoped()));
+        });
+
+        ComponentInfo componentInfo = componentTools.getComponent("slack", null, null);
+
+        assertEquals("Installation: true", componentInfo.readme());
     }
 
     @Test

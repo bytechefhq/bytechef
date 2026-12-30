@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.tool.SubAgentAiUsageContext;
 import com.bytechef.platform.ai.guardrails.GuardrailsTarget;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
@@ -139,10 +140,23 @@ class CopilotQueryEmbeddingModelTest {
     void testQueryWithoutAWorkspaceGetsTheGuardrailsOfTheInstallation() {
         List<GuardrailsTarget> guardrailsTargets = givenGuardrails();
 
-        queryEmbeddingModel().embed("mail Jane");
+        CopilotQueryEmbeddingModel queryEmbeddingModel = queryEmbeddingModel();
+
+        SubAgentAiUsageContext.callInInstallation("searchDocs", () -> queryEmbeddingModel.embed("mail Jane"));
 
         assertThat(embeddedTexts).containsExactly("mail [NAME]");
-        assertThat(guardrailsTargets).containsExactly(GuardrailsTarget.ofInstallation());
+        assertThat(guardrailsTargets).singleElement()
+            .satisfies(guardrailsTarget -> assertThat(guardrailsTarget.installationScoped()).isTrue());
+    }
+
+    @Test
+    void testQueryWithoutAContextIsNotTakenForAQueryOfTheInstallation() {
+        List<GuardrailsTarget> guardrailsTargets = givenGuardrails();
+
+        queryEmbeddingModel().embed("mail Jane");
+
+        assertThat(guardrailsTargets).singleElement()
+            .satisfies(guardrailsTarget -> assertThat(guardrailsTarget.isUnresolved()).isTrue());
     }
 
     @Test
