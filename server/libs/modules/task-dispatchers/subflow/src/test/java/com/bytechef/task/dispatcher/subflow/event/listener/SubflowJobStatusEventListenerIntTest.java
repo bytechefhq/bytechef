@@ -911,21 +911,7 @@ class SubflowJobStatusEventListenerIntTest {
                     encodeWorkflowId(SUSPENDING_CHILD_UUID.equals(workflowUuid) ? CHILD_WORKFLOW : workflowUuid),
                     "newWorkflowCall");
 
-            Map<String, TaskHandler<?>> taskHandlerMap = Map.of(
-                "fail/v1", taskExecution -> {
-                    throw new IllegalStateException(STEP_FAILURE);
-                },
-                "failOnce/v1", taskExecution -> {
-                    if (taskExecution.getRetryAttempts() == 0) {
-                        throw new IllegalStateException(STEP_FAILURE);
-                    }
-
-                    return "the retry passed";
-                },
-                "slow/v1", taskExecution -> runSlowStep(),
-                "suspend/v1", taskExecution -> suspendUntilResumed(taskExecution, suspendParametersReference.get()),
-                "var/v1/set", taskExecution -> taskExecution.getParameters()
-                    .get("value"));
+            Map<String, TaskHandler<?>> taskHandlerMap = createTaskHandlerMap();
 
             TaskHandlerResolverChain taskHandlerResolverChain = new TaskHandlerResolverChain();
 
@@ -1024,6 +1010,24 @@ class SubflowJobStatusEventListenerIntTest {
             receive(
                 TaskCoordinatorMessageRoute.TASK_EXECUTION_COMPLETE_EVENTS,
                 event -> handleTaskExecutionCompleteEvent((TaskExecutionCompleteEvent) event));
+        }
+
+        private Map<String, TaskHandler<?>> createTaskHandlerMap() {
+            return Map.of(
+                "fail/v1", taskExecution -> {
+                    throw new IllegalStateException(STEP_FAILURE);
+                },
+                "failOnce/v1", taskExecution -> {
+                    if (taskExecution.getRetryAttempts() == 0) {
+                        throw new IllegalStateException(STEP_FAILURE);
+                    }
+
+                    return "the retry passed";
+                },
+                "slow/v1", taskExecution -> runSlowStep(),
+                "suspend/v1", taskExecution -> suspendUntilResumed(taskExecution, suspendParametersReference.get()),
+                "var/v1/set", taskExecution -> taskExecution.getParameters()
+                    .get("value"));
         }
 
         long startParent() {
