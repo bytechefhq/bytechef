@@ -29,14 +29,18 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongConsumer;
+import java.util.function.LongFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 
@@ -57,6 +61,7 @@ class AgUiStreamBridgeTest {
     private AtomicInteger streamErrorCount;
     private AtomicInteger finalizeCount;
     private AgUiStreamBridge agUiStreamBridge;
+    private LongFunction<Optional<Map<String, Object>>> waitingRequestLookup = jobId -> Optional.empty();
 
     @BeforeEach
     void setUp() {
@@ -264,6 +269,62 @@ class AgUiStreamBridgeTest {
         verify(subscriber).onRunFinishedEvent(any(RunFinishedEvent.class));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testOnSuspendTellsWhereARequestThatDidNotComeToTheChatWasAsked(boolean textStreamed) {
+        Map<String, Object> waitingRequest = Map.of("askedIn", "APPROVAL_TASKS", "resumeId", "notice-1");
+
+        waitingRequestLookup = jobId -> jobId == 5 ? Optional.of(waitingRequest) : Optional.empty();
+
+        agUiStreamBridge.onEvent(Map.of("event", "start", "payload", Map.of("jobId", 5L)));
+
+        if (textStreamed) {
+            agUiStreamBridge.onEvent("I need an approval first.");
+        }
+
+        agUiStreamBridge.onSuspend();
+
+        ArgumentCaptor<CustomEvent> customCaptor = ArgumentCaptor.forClass(CustomEvent.class);
+
+        verify(subscriber).onCustomEvent(customCaptor.capture());
+
+        CustomEvent customEvent = customCaptor.getValue();
+
+        assertThat(customEvent.getName()).isEqualTo("approval_request");
+        assertThat(customEvent.getValue()).isEqualTo(waitingRequest);
+        assertThat(agUiStreamBridge.getApprovalRequests()).containsExactly(waitingRequest);
+        verify(subscriber, times(textStreamed ? 1 : 0)).onTextMessageContentEvent(any());
+        verify(subscriber).onRunFinishedEvent(any());
+    }
+
+    @Test
+    void testOnSuspendAfterAnApprovalRequestLooksUpNothing() {
+        waitingRequestLookup = jobId -> {
+            throw new AssertionError("No lookup expected");
+        };
+
+        agUiStreamBridge.onEvent(Map.of("event", "start", "payload", Map.of("jobId", 5L)));
+        agUiStreamBridge.onEvent(Map.of("__eventType", "approval_request", "resumeId", "resume-token"));
+        agUiStreamBridge.onSuspend();
+
+        assertThat(agUiStreamBridge.getApprovalRequests()).hasSize(1);
+    }
+
+    @Test
+    void testOnSuspendStillEndsTheTurnWhenTheLookupFails() {
+        waitingRequestLookup = jobId -> {
+            throw new IllegalStateException("DB down");
+        };
+
+        agUiStreamBridge.onEvent(Map.of("event", "start", "payload", Map.of("jobId", 5L)));
+        agUiStreamBridge.onSuspend();
+
+        assertThat(agUiStreamBridge.getAccumulatedAssistantText()).isEqualTo(WAITING_MESSAGE);
+        verify(subscriber).onRunFinishedEvent(any());
+    }
+
     @Test
     void testOnSuspendAfterTextAddsNoWaitingMessage() {
         agUiStreamBridge.onEvent("I need an approval first.");
@@ -335,7 +396,7 @@ class AgUiStreamBridgeTest {
             streamErrorCount::incrementAndGet,
             () -> {
                 throw new IllegalStateException("finalize failed");
-            });
+            }, jobId -> Optional.empty());
 
         agUiStreamBridge.onComplete();
 
@@ -361,8 +422,7 @@ class AgUiStreamBridgeTest {
 
         AgUiStreamBridge agUiStreamBridge = new AgUiStreamBridge(
             subscriber, MESSAGE_ID, THREAD_ID, RUN_ID, webhookResumeRegistry, jobId -> {},
-            () -> calls.add("streamError"),
-            () -> {});
+            () -> calls.add("streamError"), () -> {}, jobId -> Optional.empty());
 
         agUiStreamBridge.onError(new RuntimeException("workflow failed"));
         agUiStreamBridge.onError(new RuntimeException("again"));
@@ -375,7 +435,7 @@ class AgUiStreamBridgeTest {
         AgUiStreamBridge agUiStreamBridge = new AgUiStreamBridge(
             subscriber, MESSAGE_ID, THREAD_ID, RUN_ID, webhookResumeRegistry, jobId -> {}, () -> {
                 throw new IllegalStateException("coordinator down");
-            }, finalizeCount::incrementAndGet);
+            }, finalizeCount::incrementAndGet, jobId -> Optional.empty());
 
         agUiStreamBridge.onError(new RuntimeException("workflow failed"));
 
@@ -559,6 +619,6 @@ class AgUiStreamBridgeTest {
         return new AgUiStreamBridge(
             subscriber, MESSAGE_ID, THREAD_ID, RUN_ID, webhookResumeRegistry, onJobId,
             streamErrorCount::incrementAndGet,
-            finalizeCount::incrementAndGet);
+            finalizeCount::incrementAndGet, jobId -> waitingRequestLookup.apply(jobId));
     }
 }

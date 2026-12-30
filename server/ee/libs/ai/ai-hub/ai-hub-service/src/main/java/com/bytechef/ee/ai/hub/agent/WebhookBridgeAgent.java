@@ -48,6 +48,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongConsumer;
+import java.util.function.LongFunction;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -88,13 +89,15 @@ public class WebhookBridgeAgent extends LocalAgent {
     private final JobFacade jobFacade;
     private final InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
     private final WorkflowChatHistory workflowChatHistory;
+    private final WorkflowChatRequestFollower workflowChatRequestFollower;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public WebhookBridgeAgent(
         WebhookWorkflowExecutor webhookWorkflowExecutor, AiHubChatService aiHubChatService,
         WebhookResumeRegistry webhookResumeRegistry, JsonMapper jsonMapper,
         AiHubSessionMemory aiHubSessionMemory, WorkflowChatGuard workflowChatGuard,
-        @Nullable JobFacade jobFacade, InFlightAiHubRunRegistry inFlightAiHubRunRegistry) throws AGUIException {
+        @Nullable JobFacade jobFacade, InFlightAiHubRunRegistry inFlightAiHubRunRegistry,
+        WorkflowChatRequestFollower workflowChatRequestFollower) throws AGUIException {
 
         super("webhook-bridge-agent", null, null, "(unused, the webhook bridge bypasses the LLM)", List.of());
 
@@ -106,6 +109,7 @@ public class WebhookBridgeAgent extends LocalAgent {
         this.jobFacade = jobFacade;
         this.inFlightAiHubRunRegistry = inFlightAiHubRunRegistry;
         this.workflowChatHistory = new WorkflowChatHistory(aiHubSessionMemory, jsonMapper);
+        this.workflowChatRequestFollower = workflowChatRequestFollower;
     }
 
     public LocalAgent decideApproval(
@@ -312,7 +316,7 @@ public class WebhookBridgeAgent extends LocalAgent {
         AgUiStreamBridge agUiStreamBridge = new AgUiStreamBridge(
             subscriber, messageId, input.threadId(), input.runId(), webhookResumeRegistry,
             workflowChatTurnStopper::onJobId,
-            workflowChatTurnStopper::onStopRequested, onFinalize);
+            workflowChatTurnStopper::onStopRequested, onFinalize, createWaitingRequestLookup(threadId));
 
         bridgeReference[0] = agUiStreamBridge;
 
@@ -461,6 +465,13 @@ public class WebhookBridgeAgent extends LocalAgent {
             + "deployment removed. Archive this chat, or restore the workflow to resume.";
     }
 
+    private LongFunction<Optional<Map<String, Object>>> createWaitingRequestLookup(String threadId) {
+        String tenantId = TenantContext.getCurrentTenantId();
+
+        return jobId -> TenantContext.callWithTenantId(
+            tenantId, () -> workflowChatRequestFollower.fetchWaitingRequest(threadId, jobId));
+    }
+
     private void handleResume(
         RunAgentInput input, WebhookResumeRegistry.PendingResume pendingResume, String userMessage,
         @Nullable String userMessageId, AiHubChat aiHubChat, AgentSubscriber subscriber, String messageId,
@@ -496,7 +507,8 @@ public class WebhookBridgeAgent extends LocalAgent {
                 } finally {
                     finalizeRun(input, subscriber);
                 }
-            });
+            },
+            createWaitingRequestLookup(aiHubChat.getThreadId()));
 
         bridgeReference[0] = agUiStreamBridge;
 
@@ -938,7 +950,8 @@ public class WebhookBridgeAgent extends LocalAgent {
                     } finally {
                         finalizeRun(input, subscriber);
                     }
-                });
+                },
+                createWaitingRequestLookup(aiHubChat.getThreadId()));
 
             bridgeReference[0] = agUiStreamBridge;
 

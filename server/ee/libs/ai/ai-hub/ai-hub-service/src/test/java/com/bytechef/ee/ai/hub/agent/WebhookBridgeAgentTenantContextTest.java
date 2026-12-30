@@ -110,6 +110,7 @@ class WebhookBridgeAgentTenantContextTest {
                 InMemorySessionRepository.builder()
                     .build(),
                 null),
-            workflowChatGuard, null, new InFlightAiHubRunRegistry());
+            workflowChatGuard, null, new InFlightAiHubRunRegistry(),
+            mock(WorkflowChatRequestFollower.class));
     }
 }
