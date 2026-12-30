@@ -216,7 +216,8 @@ bytechef:
     custom-component:
       java:
         # Lets admins upload Java (jar) custom components, which run on the server JVM with full host access and no
-        # sandbox. Disabled by default; enable it only if you trust every workflow author with the server.
+        # sandbox. While disabled, stored ones are not loaded either. Disabled by default; enable it only if you trust
+        # every workflow author with the server.
         enabled: false
   coordinator:
     # Whether this instance runs the coordinator (orchestrates job and trigger execution)
