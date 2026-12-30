@@ -21,6 +21,13 @@ describe('toApprovalRequestData', () => {
         expect(toApprovalRequestData({requestKind: 7, resumeId: 'abc123'})?.requestKind).toBeUndefined();
     });
 
+    it('keeps whether the others were asked', () => {
+        expect(toApprovalRequestData({respondentsAsked: true, resumeId: 'abc123'})?.respondentsAsked).toBe(true);
+        expect(toApprovalRequestData({respondentsAsked: false, resumeId: 'abc123'})?.respondentsAsked).toBe(false);
+        expect(toApprovalRequestData({resumeId: 'abc123'})?.respondentsAsked).toBeUndefined();
+        expect(toApprovalRequestData({respondentsAsked: 'true', resumeId: 'abc123'})?.respondentsAsked).toBeUndefined();
+    });
+
     it('still refuses a request without a resume id', () => {
         expect(toApprovalRequestData({requestKind: 'FORM'})).toBeNull();
     });
