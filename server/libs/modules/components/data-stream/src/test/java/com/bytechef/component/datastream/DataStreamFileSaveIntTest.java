@@ -79,7 +79,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
-import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -328,7 +328,6 @@ class DataStreamFileSaveIntTest {
             .getElement();
     }
 
-    @SuppressWarnings("removal")
     private void stream(
         String sourceContent, String componentName, String fileType, FileEntry destinationFileEntry) throws Exception {
 
@@ -359,7 +358,7 @@ class DataStreamFileSaveIntTest {
             .runJob(any());
 
         DataStreamStreamActionDefinition actionDefinition = DataStreamStreamAction.of(
-            mock(Job.class), mock(JobLauncher.class), inMemoryBatchJobFactory);
+            mock(Job.class), mock(JobOperator.class), inMemoryBatchJobFactory);
 
         ActionContextAware actionContext = mock(ActionContextAware.class);
 

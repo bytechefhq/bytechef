@@ -59,7 +59,7 @@ import org.springframework.batch.core.job.JobInstance;
 import org.springframework.batch.core.job.parameters.JobParameter;
 import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
-import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -174,9 +174,9 @@ class DataStreamConfigurationIntTest {
                 new JobParameter<>(TENANT_ID, "public", String.class),
                 new JobParameter<>(MetadataConstants.EDITOR_ENVIRONMENT, false, Boolean.class)));
 
-        JobLauncher jobLauncher = applicationContext.getBean(JobLauncher.class);
+        JobOperator jobOperator = applicationContext.getBean(JobOperator.class);
 
-        JobExecution jobExecution = jobLauncher.run(applicationContext.getBean(Job.class), jobParameters);
+        JobExecution jobExecution = jobOperator.start(applicationContext.getBean(Job.class), jobParameters);
 
         assertThat(jobExecution.getAllFailureExceptions()).extracting(Throwable::getMessage)
             .containsExactly(
@@ -187,6 +187,25 @@ class DataStreamConfigurationIntTest {
             .containsExactly("FAILED");
 
         verify(itemWriter).close();
+    }
+
+    @Test
+    void testStartedJobKeepsItsParameters() throws Exception {
+        JobOperator jobOperator = applicationContext.getBean(JobOperator.class);
+        Job job = applicationContext.getBean(JOB_NAME, Job.class);
+
+        for (long jobId = 1; jobId <= 2; jobId++) {
+            JobParameters jobParameters = new JobParametersBuilder()
+                .addLong("jobId", jobId)
+                .toJobParameters();
+
+            JobExecution jobExecution = jobOperator.start(job, jobParameters);
+
+            assertThat(jobExecution.getJobParameters()).isEqualTo(jobParameters);
+            assertThat(jobExecution.getStepExecutions()).hasSize(1);
+        }
+
+        assertThat(countJobInstances()).isEqualTo(2);
     }
 
     private static Map<String, Object> createClusterElementMap(String clusterElementName) {

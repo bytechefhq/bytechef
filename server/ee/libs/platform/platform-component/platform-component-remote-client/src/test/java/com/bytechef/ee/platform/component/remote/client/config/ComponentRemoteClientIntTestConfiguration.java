@@ -57,7 +57,7 @@ import java.util.List;
 import org.mockito.Mockito;
 import org.quartz.Scheduler;
 import org.springframework.batch.core.job.Job;
-import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -115,7 +115,7 @@ public class ComponentRemoteClientIntTestConfiguration {
             applicationProperties,
             List.of(
                 new DataStreamComponentHandler(
-                    Mockito.mock(Job.class), Mockito.mock(JobLauncher.class),
+                    Mockito.mock(Job.class), Mockito.mock(JobOperator.class),
                     Mockito.mock(InMemoryBatchJobFactory.class)),
                 new GrpcTestComponentHandler(1, "gRPC Test"), new JsonFileComponentHandler(),
                 new ScheduleComponentHandler(triggerScheduler), new WebhookComponentHandler()));
