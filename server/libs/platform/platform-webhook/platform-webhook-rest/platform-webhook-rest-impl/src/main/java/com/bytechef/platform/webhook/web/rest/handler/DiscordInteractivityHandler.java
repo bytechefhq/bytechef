@@ -453,8 +453,10 @@ public class DiscordInteractivityHandler {
         }
 
         try {
-            if (!isAllowedToAnswer(payload, rows, requiredTenantId)) {
-                return questionNote(JobResumeFacade.NOT_ALLOWED_TEXT);
+            String refusal = findMenuRefusal(payload, rows, requiredTenantId);
+
+            if (refusal != null) {
+                return questionNote(refusal);
             }
         } catch (RuntimeException runtimeException) {
             log.warn("Could not check who may answer through Discord: {}", getFailureName(runtimeException));
@@ -479,7 +481,7 @@ public class DiscordInteractivityHandler {
         return failureClass.getName();
     }
 
-    private boolean isAllowedToAnswer(
+    private @Nullable String findMenuRefusal(
         Map<String, ?> payload, List<?> rows, @Nullable String requiredTenantId) {
 
         String shortId = findSendShortId(rows);
@@ -488,8 +490,12 @@ public class DiscordInteractivityHandler {
 
         String tenantId = resumeId == null ? null : resolveTenantId(resumeId);
 
-        if (resumeId == null || tenantId == null || isOfAnotherTenant(tenantId, requiredTenantId)) {
-            return true;
+        if (resumeId == null || tenantId == null) {
+            return null;
+        }
+
+        if (isOfAnotherTenant(tenantId, requiredTenantId)) {
+            return NOT_ANSWERABLE_HERE_TEXT;
         }
 
         Responder responder = toResponder(payload);
@@ -497,7 +503,7 @@ public class DiscordInteractivityHandler {
         JobResumeOutcome outcome = TenantContext.callWithTenantId(
             tenantId, () -> jobResumeFacade.checkResponder(resumeId, responder));
 
-        return outcome != JobResumeOutcome.NOT_ALLOWED;
+        return outcome == JobResumeOutcome.NOT_ALLOWED ? JobResumeFacade.NOT_ALLOWED_TEXT : null;
     }
 
     private static Object redrawRow(Object row, String customId, List<?> values) {

@@ -1091,6 +1091,21 @@ class DiscordInteractivityHandlerTest {
         verifyNoInteractions(jobResumeFacade);
     }
 
+    @Test
+    void testAMenuOfAnotherTenantIsNotChanged() throws Exception {
+        DiscordInteractivityHandler interactivityHandler = handler(null);
+
+        for (boolean form : List.of(false, true)) {
+            DiscordInteractivityHandler.Response response = interactivityHandler.handleVerified(
+                JsonUtils.readMap(componentBody("m0", List.of("1"), menuMessage(form, select("m0", 3, 0)))), "tenant1");
+
+            assertThat(response.body()).isEqualTo(
+                privateNote("This cannot be answered here. Use the \"Answer on a page\" link."));
+        }
+
+        verifyNoInteractions(jobResumeFacade);
+    }
+
     private DiscordInteractivityHandler handler(String publicKey) {
         return new DiscordInteractivityHandler(
             approvalResolutionLookup, jobResumeFacade, defaultApprovalTokens, publicKey);
