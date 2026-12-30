@@ -246,7 +246,7 @@ bytechef:
   ai:
     agent-utils:
       # Hosts the web fetch and A2A agent tools and the API connector documentation fetch may reach although they
-      # resolve to a private or loopback address
+      # resolve to a private or loopback address (names, wildcards or ranges)
       allowed-private-hosts: []
       file-system:
         # Offer the File System, Glob, Grep and List Directory tools, which read and write files on the server's disk
