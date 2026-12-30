@@ -197,7 +197,7 @@ class AppPreviews {
             }
         }
 
-        appNeedFillings.fill(app, preview, acceptedNeeds, AppNeedChoices.empty(), false);
+        appNeedFillings.fill(app, preview, acceptedNeeds, AppNeedChoices.empty(), null);
     }
 
     private static <T> T readNeed(String need, Class<T> needClass) {

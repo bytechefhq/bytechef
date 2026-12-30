@@ -51,6 +51,7 @@ import org.jspecify.annotations.Nullable;
 final class AppNeedNormalizer {
 
     private static final int MAX_LABEL_LENGTH = 255;
+    private static final String NO_SUCH_AGENT = "there is no such agent in the project";
 
     private final AppProjectAccess appProjectAccess;
     private final CallableWorkflowChecker callableWorkflowChecker;
@@ -74,24 +75,24 @@ final class AppNeedNormalizer {
         checkKeys(kind, needs.keySet());
     }
 
-    AgentNeed checkAgent(App app, AgentNeed need) {
+    AgentNeed checkAgent(App app, String key, AgentNeed need) {
         UUID projectUuid = need.projectUuid();
-        String workflowUuid = normalizeAgentUuid(need.workflowUuid());
+        String workflowUuid = normalizeAgentUuid(key, need);
 
         Project project = getProject(app, projectUuid);
 
-        if (!appProjectAccess.isAgentVisible(project)) {
+        if (!appProjectAccess.isProjectAccessible(project)) {
             throw newProjectNotFoundException(projectUuid);
         }
 
-        ProjectWorkflow projectWorkflow = fetchAgentProjectWorkflow(app, project, workflowUuid)
-            .orElseThrow(() -> newAgentNotBindableException(workflowUuid));
+        if (!appProjectAccess.isAgentVisible(project)) {
+            throw newAgentNotBindableException(
+                key, need, "you do not have the right to see the agents of its project (AGENT_VIEW)");
+        }
 
-        String label = workflowService.fetchWorkflow(projectWorkflow.getWorkflowId())
-            .map(Workflow::getLabel)
-            .orElse(null);
-
-        return new AgentNeed(projectUuid, workflowUuid, StringUtils.left(label, MAX_LABEL_LENGTH));
+        return fetchAgentProjectWorkflow(app, project, workflowUuid)
+            .map(projectWorkflow -> withCurrentLabel(new AgentNeed(projectUuid, workflowUuid, null), projectWorkflow))
+            .orElseThrow(() -> newAgentNotBindableException(key, need, NO_SUCH_AGENT));
     }
 
     void checkWorkflow(App app, WorkflowNeed need) {
@@ -189,15 +190,13 @@ final class AppNeedNormalizer {
         }
     }
 
-    private void checkStoredAgent(Project appProject, AgentNeed storedNeed) {
+    private void checkStoredAgent(Project appProject, String key, AgentNeed storedNeed) {
         if (!Objects.equals(String.valueOf(storedNeed.projectUuid()), appProject.getUuid())) {
             return;
         }
 
-        String workflowUuid = storedNeed.workflowUuid();
-
-        if (fetchDraftAgent(appProject, workflowUuid).isEmpty()) {
-            throw newAgentNotBindableException(workflowUuid);
+        if (fetchDraftAgent(appProject, storedNeed.workflowUuid()).isEmpty()) {
+            throw newAgentNotBindableException(key, storedNeed, NO_SUCH_AGENT);
         }
     }
 
@@ -261,9 +260,9 @@ final class AppNeedNormalizer {
         return needAsStored.equals(storedNeed);
     }
 
-    private static ConfigurationException newAgentNotBindableException(String workflowUuid) {
+    static ConfigurationException newAgentNotBindableException(String key, AgentNeed need, String reason) {
         return new ConfigurationException(
-            "Agent %s cannot be used by an app: there is no such agent in the project".formatted(workflowUuid),
+            "Agent %s cannot be used by an app: %s".formatted(toAgentName(key, need), reason),
             AppErrorType.APP_AGENT_NOT_BINDABLE);
     }
 
@@ -300,15 +299,17 @@ final class AppNeedNormalizer {
             AgentNeed storedNeed = storedAgentNeeds.get(entry.getKey());
 
             AgentNeed normalizedNeed = new AgentNeed(
-                need.projectUuid(), normalizeAgentUuid(need.workflowUuid()),
+                need.projectUuid(), normalizeAgentUuid(entry.getKey(), need),
                 StringUtils.left(need.label(), MAX_LABEL_LENGTH));
 
-            if (removalCheck != RemovalCheck.NONE) {
+            if (removalCheck == RemovalCheck.NONE) {
+                normalizedNeed = withLabelOfAnotherProject(app, normalizedNeed);
+            } else {
                 if (storedNeed == null || !AppNeedRules.isWithin(normalizedNeed, storedNeed)) {
-                    normalizedNeed = checkAgent(app, normalizedNeed);
+                    normalizedNeed = checkAgent(app, entry.getKey(), normalizedNeed);
                 } else {
                     if (removalCheck == RemovalCheck.ALL) {
-                        checkStoredAgent(appProject, storedNeed);
+                        checkStoredAgent(appProject, entry.getKey(), storedNeed);
                     }
 
                     normalizedNeed = storedNeed;
@@ -424,9 +425,9 @@ final class AppNeedNormalizer {
         return normalizedNeeds;
     }
 
-    private static String normalizeAgentUuid(String workflowUuid) {
-        return parseUuid(workflowUuid)
-            .orElseThrow(() -> newAgentNotBindableException(workflowUuid));
+    private static String normalizeAgentUuid(String key, AgentNeed need) {
+        return parseUuid(need.workflowUuid())
+            .orElseThrow(() -> newAgentNotBindableException(key, need, NO_SUCH_AGENT));
     }
 
     private static String normalizeWorkflowUuid(String workflowUuid) {
@@ -448,6 +449,36 @@ final class AppNeedNormalizer {
         } catch (IllegalArgumentException illegalArgumentException) {
             return Optional.empty();
         }
+    }
+
+    static String toAgentName(String key, AgentNeed need) {
+        return need.label() == null ? "'%s'".formatted(key) : "'%s' (%s)".formatted(key, need.label());
+    }
+
+    private AgentNeed withCurrentLabel(AgentNeed need, ProjectWorkflow projectWorkflow) {
+        String label = workflowService.fetchWorkflow(projectWorkflow.getWorkflowId())
+            .map(Workflow::getLabel)
+            .orElse(null);
+
+        return new AgentNeed(need.projectUuid(), need.workflowUuid(), StringUtils.left(label, MAX_LABEL_LENGTH));
+    }
+
+    private AgentNeed withLabelOfAnotherProject(App app, AgentNeed need) {
+        Project project;
+
+        try {
+            project = getProject(app, need.projectUuid());
+        } catch (ConfigurationException configurationException) {
+            return need;
+        }
+
+        if (Objects.equals(project.getId(), app.getProjectId()) || !appProjectAccess.isAgentVisible(project)) {
+            return need;
+        }
+
+        return fetchAgentProjectWorkflow(app, project, need.workflowUuid())
+            .map(projectWorkflow -> withCurrentLabel(need, projectWorkflow))
+            .orElse(need);
     }
 
     private enum RemovalCheck {

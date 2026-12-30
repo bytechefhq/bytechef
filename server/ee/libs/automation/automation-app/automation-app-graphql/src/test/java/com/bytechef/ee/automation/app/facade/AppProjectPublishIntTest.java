@@ -826,15 +826,15 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
             .satisfies(appPublishReview -> {
                 assertThat(appPublishReview.state()).isEqualTo(State.AGENT_MISSING);
                 assertThat(appPublishReview.details()).isEqualTo(
-                    "Agent 'helper' (%s) is not in the draft of the project".formatted(agentUuid));
+                    "Agent 'helper' (Order helper) is not in the draft of the project");
             });
-        assertThatPublishIsRefused(this::publishProject, AppErrorType.APP_AGENT_UNAVAILABLE, agentUuid);
+        assertThatPublishIsRefused(this::publishProject, AppErrorType.APP_AGENT_UNAVAILABLE, "(Order helper)");
 
         projectWorkflowFacade.deleteWorkflow(projectWorkflow.getWorkflowId());
 
         assertThat(appPublishReviewFacade.review(projectId)).extracting(AppPublishReviewDTO::state)
             .containsExactly(State.WORKFLOW_MISSING, State.AGENT_MISSING);
-        assertThatPublishIsRefused(this::publishProject, AppErrorType.APP_WORKFLOW_UNAVAILABLE, agentUuid);
+        assertThatPublishIsRefused(this::publishProject, AppErrorType.APP_WORKFLOW_UNAVAILABLE, "(Order helper)");
         assertThatPublishIsRefused(
             this::publishProject, AppErrorType.APP_WORKFLOW_UNAVAILABLE, projectWorkflow.getUuidAsString());
 

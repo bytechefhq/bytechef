@@ -1266,6 +1266,35 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
     }
 
     @Test
+    void testAnOwnAgentThatTheVersionDoesNotHaveIsNotConfirmed() {
+        ProjectWorkflow projectWorkflow = addAgent(projectId, "Order helper");
+        long appId = createStandaloneApp("Chat");
+
+        appDraftFacade.updateNeeds(
+            appId, agentNeeds(getProjectUuid(projectId), projectWorkflow.getUuidAsString()));
+
+        int projectVersion = publishProject();
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+
+        ProjectWorkflow versionProjectWorkflow = projectWorkflowService
+            .fetchProjectWorkflow(projectId, projectVersion, projectWorkflow.getUuidAsString())
+            .orElseThrow();
+
+        projectWorkflowService.delete(projectId, projectVersion, versionProjectWorkflow.getWorkflowId());
+
+        assertThatThrownBy(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, AppNeedChoices.empty()))
+                .hasMessage(
+                    "Agent 'helper' (Order helper) cannot be used by an app: there is no such agent in version " +
+                        projectVersion + " of the project");
+        assertErrorType(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, AppNeedChoices.empty()),
+            AppErrorType.APP_AGENT_NOT_BINDABLE);
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, projectVersion)).hasSize(1);
+    }
+
+    @Test
     void testAnAgentOfAnotherProjectNeedsADeploymentThatRunsIt() {
         OtherAgent otherAgent = publishOtherAgent();
         long otherProjectId = otherAgent.projectId();
@@ -1288,7 +1317,7 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
             deploy(projectVersion, Environment.PRODUCTION), 987654L);
 
         for (long projectDeploymentId : refusedProjectDeploymentIds) {
-            assertAgentDeploymentRefused(appInstanceId, projectVersion, projectDeploymentId, otherAgent);
+            assertAgentDeploymentRefused(appInstanceId, projectVersion, projectDeploymentId);
         }
 
         long projectDeploymentId = deployOtherProject(otherProjectId, Environment.PRODUCTION, true);
@@ -1315,8 +1344,8 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
 
         when(permissionService.hasWorkspaceScopeForProject(anyLong(), eq("AGENT_VIEW"))).thenReturn(false);
 
-        assertAgentDeploymentRefused(appInstanceId, projectVersion, projectDeploymentId, otherAgent);
-        assertAgentDeploymentRefused(appInstanceId, projectVersion, 987654L, otherAgent);
+        assertAgentDeploymentRefused(appInstanceId, projectVersion, projectDeploymentId);
+        assertAgentDeploymentRefused(appInstanceId, projectVersion, 987654L);
     }
 
     @Test
@@ -1461,7 +1490,7 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
     }
 
     private void assertAgentDeploymentRefused(
-        long appInstanceId, int projectVersion, long projectDeploymentId, OtherAgent otherAgent) {
+        long appInstanceId, int projectVersion, long projectDeploymentId) {
 
         AppNeedChoices choices = agentChoice(projectDeploymentId);
 
@@ -1470,9 +1499,9 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
             AppErrorType.APP_AGENT_NOT_BINDABLE);
         assertThatThrownBy(() -> appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, choices))
             .hasMessage(
-                ("Deployment %s cannot run the agent %s for the app: it must be a switched-on PRODUCTION deployment "
-                    + "that runs this agent, of a project whose agents you can see").formatted(
-                        projectDeploymentId, otherAgent.workflowUuid()));
+                ("Deployment %s cannot run the agent 'helper' (Order helper) for the app: it must be a switched-on "
+                    + "PRODUCTION deployment that runs this agent, of a project whose agents you can see").formatted(
+                        projectDeploymentId));
     }
 
     private OtherAgent publishOtherAgent() {

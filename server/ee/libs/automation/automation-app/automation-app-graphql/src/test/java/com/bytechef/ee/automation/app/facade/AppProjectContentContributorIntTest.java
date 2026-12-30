@@ -1303,6 +1303,26 @@ class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
     }
 
     @Test
+    void testImportTakesTheLabelOfAnAgentOfAnotherProjectFromTheAgent() {
+        long otherProjectId = createProject("Support");
+        ProjectWorkflow agentWorkflow = addAgent(otherProjectId, "Order helper");
+
+        createStandaloneAppWithAgent(otherProjectId, agentWorkflow);
+
+        byte[] projectFile = projectFacade.exportProject(projectId, null);
+
+        renameAgent(otherProjectId, agentWorkflow.getUuidAsString(), "Refund helper");
+
+        assertThat(getDraftAgentNeed(projectFacade.importProject(projectFile, workspaceId))).isEqualTo(
+            new AgentNeed(getProjectUuid(otherProjectId), agentWorkflow.getUuidAsString(), "Refund helper"));
+
+        when(permissionService.hasWorkspaceScopeForProject(anyLong(), eq("AGENT_VIEW"))).thenReturn(false);
+
+        assertThat(getDraftAgentNeed(projectFacade.importProject(projectFile, workspaceId))).isEqualTo(
+            new AgentNeed(getProjectUuid(otherProjectId), agentWorkflow.getUuidAsString(), "Order helper"));
+    }
+
+    @Test
     void testImportMapsTheAgent() {
         ProjectWorkflow agentWorkflow = addAgent(projectId, "Order helper");
 
