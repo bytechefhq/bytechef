@@ -21,6 +21,7 @@ import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.util.StreamJobUtils;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
 import java.util.HashMap;
@@ -74,6 +75,9 @@ public final class SubflowChildJobLauncher {
             childMetadata.putIfAbsent(
                 MetadataConstants.TEST_RUN_ROOT_JOB_ID, Objects.requireNonNull(job.getId()));
         }
+
+        StreamJobUtils.fetchStreamJobId(Objects.requireNonNull(job.getId()), childMetadata)
+            .ifPresent(streamJobId -> childMetadata.put(MetadataConstants.STREAM_JOB_ID, streamJobId));
 
         JobParametersDTO jobParametersDTO = new JobParametersDTO(
             workflowId, taskExecution.getId(), inputs, null, null, List.of(), childMetadata);
