@@ -359,6 +359,11 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
         Language language = codeWorkflowContainer.getLanguage();
 
         if (language == Language.JAVA) {
+            if (!javaEnabled) {
+                throw new ConfigurationException(
+                    "Java code workflows are disabled", CodeWorkflowErrorType.JAVA_CODE_WORKFLOW_DISABLED);
+            }
+
             byte[] bytes = readCodeWorkflowFileBytes(codeWorkflowContainer);
 
             projectCodeWorkflowDraftFacade.saveDraft(

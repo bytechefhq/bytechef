@@ -19,15 +19,23 @@ package com.bytechef.component.mergehelper.action;
 import static com.bytechef.component.mergehelper.constant.MergeHelperConstants.INPUTS;
 import static com.bytechef.component.mergehelper.constant.MergeHelperConstants.SQL_QUERY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * @author Ivona Pavela
@@ -123,5 +131,64 @@ class MergeHelperSQLQueryActionTest {
         assertThrows(
             RuntimeException.class,
             () -> MergeHelperSQLQueryAction.perform(mockedParameters, mockedParameters, context));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "SELECT content FROM read_text('%s')",
+            "SELECT content FROM read_blob('%s')",
+            "SELECT * FROM read_csv('%s')",
+            "SELECT * FROM read_csv_auto('%s')",
+            "SELECT * FROM sniff_csv('%s')",
+            "SELECT * FROM '%s'",
+            "SELECT * FROM glob('%s')",
+            "SELECT 1; SELECT content FROM read_text('%s')",
+            "SELECT 1; SET enable_external_access = true; SELECT content FROM read_text('%s')"
+        })
+    void testPerformQueryCannotReadFiles(String query, @TempDir Path directory) throws IOException {
+        Path path = directory.resolve("secret.csv");
+
+        Files.writeString(path, "id,name\n1,secret\n");
+
+        assertExternalAccessDenied(query.formatted(path));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "SELECT 1; COPY (SELECT 1) TO '%s'",
+            "SELECT 1; ATTACH '%s' AS other",
+            "SELECT 1; EXPORT DATABASE '%s'"
+        })
+    void testPerformQueryCannotWriteFiles(String query, @TempDir Path directory) {
+        Path path = directory.resolve("output");
+
+        assertExternalAccessDenied(query.formatted(path));
+
+        assertFalse(Files.exists(path));
+    }
+
+    @Test
+    void testPerformQueryCannotChangeConfiguration() {
+        assertExternalAccessDenied("SELECT 1; SET threads = 1");
+    }
+
+    private void assertExternalAccessDenied(String query) {
+        Parameters mockedParameters = MockParametersFactory.create(
+            Map.of(
+                INPUTS, List.of(Map.of("tableName", "input1", "value", List.of(Map.of("id", 1)))),
+                SQL_QUERY, query));
+
+        RuntimeException runtimeException = assertThrows(
+            RuntimeException.class,
+            () -> MergeHelperSQLQueryAction.perform(mockedParameters, mockedParameters, context));
+
+        String message = runtimeException.getMessage();
+
+        assertTrue(
+            message.contains("disabled") || message.contains("Cannot access") || message.contains("Cannot change") ||
+                message.contains("locked"),
+            message);
     }
 }

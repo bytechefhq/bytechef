@@ -1,6 +1,12 @@
 ### Deprecated
 
-The Bash component is deprecated. Use the **Bash** action of the [Script](/reference/components/script_v1#bash) component instead, and see [Migrating from the Bash component](/platform/automation/build/workflows/task-runners#migrating-from-the-bash-component) for a step-by-step move. Workflows that already use the Bash component keep running, and its **Execute** action is labelled as deprecated in the workflow editor.
+The Bash component is deprecated. Use the **Bash** action of the [Script](/reference/components/script_v1#bash) component instead, and see [Migrating from the Bash component](/platform/automation/build/workflows/task-runners#migrating-from-the-bash-component) for a step-by-step move. Its **Execute** action is labelled as deprecated in the workflow editor.
+
+### Turning The Component On
+
+The component is off by default, because its scripts can read the server's environment and files. While it is off, it is not offered in the workflow editor, and a workflow that already uses it fails at that step with an error that names the setting.
+
+To keep such workflows running, set `bytechef.component.bash.enabled` to `true` (environment variable `BYTECHEF_COMPONENT_BASH_ENABLED=true`) and restart ByteChef. Do this only where every workflow author is trusted with the server itself.
 
 ### How Execute Runs
 
@@ -9,7 +15,7 @@ The Bash component is deprecated. Use the **Bash** action of the [Script](/refer
 - the script sees the server process's whole environment, including its datasource password and cloud credentials;
 - it runs in the server's working directory, with the server's files in reach;
 - it has no timeout;
-- it is not governed by any task runner setting, so an operator cannot switch it off with `bytechef.script.runners.*`.
+- it is not governed by any task runner setting, so `bytechef.script.runners.*` does not affect it.
 
 The action returns the script's output as a single string.
 

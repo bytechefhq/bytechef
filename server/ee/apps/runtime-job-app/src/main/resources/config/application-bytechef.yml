@@ -50,6 +50,9 @@ bytechef:
     # Cache provider (CAFFEINE) default: CAFFEINE
     provider: CAFFEINE
   component:
+    bash:
+      # Register the Bash component, which runs scripts on the server as the server's OS user
+      enabled: false
     claude-code:
       # Register the Claude Code component, which runs a Claude agent with full tool permissions on the server
       enabled: false
@@ -64,6 +67,9 @@ bytechef:
         test-retention: 24h
         # Largest size of one Claude Code workspace; 0 means no limit
         max-size: 1GB
+    filesystem:
+      # Register the Filesystem component, which reads and writes files on the server
+      enabled: false
   coordinator:
     # Whether this instance runs the coordinator (orchestrates job execution)
     enabled: true

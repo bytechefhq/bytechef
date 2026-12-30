@@ -20,6 +20,7 @@ import static com.bytechef.component.json.file.constant.JsonFileConstants.FILE_E
 import static com.bytechef.component.json.file.constant.JsonFileConstants.FILE_TYPE;
 import static com.bytechef.component.json.file.constant.JsonFileConstants.PATH;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -33,13 +34,18 @@ import com.bytechef.component.definition.datastream.FieldDefinition;
 import com.bytechef.component.json.file.constant.FileType;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -215,6 +221,106 @@ class JsonFileItemWriterTest {
         assertThat(writtenContent(existingContentOutputStream)).isEqualTo("{\"id\":0}\n{\"id\":1}\n");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"id\":0}", "\uFEFF{\"id\":0}", "{\"id\":0}\r\n{\"id\":0}", "{\"name\":\"\u017d\"}"
+    })
+    void testWriteJsonlStartsANewLineWhenTheLastLineIsNotEnded(String content) throws Exception {
+        assertThat(writeJsonl(content)).isEqualTo(content + "\n{\"id\":1}\n{\"id\":2}\n");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", "{\"id\":0}\n", "{\"id\":0}\r\n", "\n", "\uFEFF", "\uFEFF{\"id\":0}\n"
+    })
+    void testWriteJsonlAddsNoEmptyLineWhenTheLastLineIsEnded(String content) throws Exception {
+        assertThat(writeJsonl(content)).isEqualTo(content + "{\"id\":1}\n{\"id\":2}\n");
+    }
+
+    @Test
+    void testWriteJsonlWithoutItemsLeavesTheFileUnchanged() throws Exception {
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+
+        outputStream.write("{\"id\":0}".getBytes(StandardCharsets.UTF_8));
+
+        setupWriteMocks(FileType.JSONL.name(), outputStream);
+
+        jsonFileItemWriter.open(inputParameters, connectionParameters, context, null);
+        jsonFileItemWriter.write(List.of());
+        jsonFileItemWriter.close();
+
+        assertThat(writtenContent(outputStream)).isEqualTo("{\"id\":0}");
+    }
+
+    @ParameterizedTest
+    @EnumSource(FileType.class)
+    void testCloseReportsThatTheFileIsNotSaved(FileType fileType) throws Exception {
+        AtomicInteger closeCount = new AtomicInteger();
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream() {
+
+            @Override
+            public void close() throws IOException {
+                closeCount.incrementAndGet();
+
+                throw new IOException("Upload rejected");
+            }
+        };
+
+        setupWriteMocks(fileType.name(), outputStream);
+
+        jsonFileItemWriter.open(inputParameters, connectionParameters, context, null);
+        jsonFileItemWriter.write(List.of(Map.of("id", 1)));
+
+        assertThatThrownBy(() -> jsonFileItemWriter.close()).hasRootCauseMessage("Upload rejected");
+
+        jsonFileItemWriter.close();
+
+        assertThat(closeCount).hasValue(1);
+    }
+
+    @ParameterizedTest
+    @EnumSource(FileType.class)
+    void testWriteReportsThatItemsAreNotWritten(FileType fileType) {
+        AtomicInteger closeCount = new AtomicInteger();
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream() {
+
+            @Override
+            public void close() {
+                closeCount.incrementAndGet();
+            }
+
+            @Override
+            public void flush() throws IOException {
+                throw new IOException("No space left on device");
+            }
+        };
+
+        setupWriteMocks(fileType.name(), outputStream);
+
+        jsonFileItemWriter.open(inputParameters, connectionParameters, context, null);
+
+        assertThatThrownBy(() -> jsonFileItemWriter.write(List.of(Map.of("id", 1))))
+            .hasMessage("No space left on device");
+        assertThatThrownBy(() -> jsonFileItemWriter.close()).hasRootCauseMessage("No space left on device");
+
+        assertThat(closeCount).hasValue(1);
+    }
+
+    private String writeJsonl(String content) throws Exception {
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+
+        outputStream.write(content.getBytes(StandardCharsets.UTF_8));
+
+        setupWriteMocks(FileType.JSONL.name(), outputStream);
+
+        jsonFileItemWriter.open(inputParameters, connectionParameters, context, null);
+        jsonFileItemWriter.write(List.of(Map.of("id", 1)));
+        jsonFileItemWriter.write(List.of(Map.of("id", 2)));
+        jsonFileItemWriter.close();
+
+        return writtenContent(outputStream);
+    }
+
     @SuppressWarnings("unchecked")
     private void setupWriteMocks(String fileType, ByteArrayOutputStream appendingOutputStream) {
         Context.File file = mock(Context.File.class);
@@ -222,7 +328,13 @@ class JsonFileItemWriterTest {
 
         when(inputParameters.getString(FILE_TYPE, FileType.JSON.name())).thenReturn(fileType);
         when(inputParameters.getString(PATH)).thenReturn(null);
-        when(file.getOutputStream(any(FileEntry.class))).thenReturn(appendingOutputStream);
+        when(file.getInputStream(any(FileEntry.class))).thenAnswer(
+            invocation -> new ByteArrayInputStream(appendingOutputStream.toByteArray()));
+        when(file.getOutputStream(any(FileEntry.class))).thenAnswer(invocation -> {
+            appendingOutputStream.reset();
+
+            return appendingOutputStream;
+        });
         when(file.getOutputStream(any(FileEntry.class), eq(true))).thenReturn(appendingOutputStream);
         when(file.getOutputStream(any(FileEntry.class), eq(false))).thenAnswer(invocation -> {
             appendingOutputStream.reset();

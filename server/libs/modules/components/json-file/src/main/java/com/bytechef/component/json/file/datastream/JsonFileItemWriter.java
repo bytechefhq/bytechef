@@ -34,11 +34,12 @@ import com.bytechef.component.definition.datastream.FieldDefinition;
 import com.bytechef.component.definition.datastream.ItemWriter;
 import com.bytechef.component.json.file.constant.FileType;
 import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.io.PrintWriter;
+import java.io.OutputStreamWriter;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -74,40 +75,30 @@ public class JsonFileItemWriter implements ItemWriter {
                         "The path where the array should be placed e.g 'data'. Leave blank to use the top level.")
                     .required(false));
 
+    private static final int BUFFER_SIZE = 8192;
+    private static final char BYTE_ORDER_MARK = '\uFEFF';
+
+    private BufferedWriter bufferedWriter;
     private Context context;
     private FileType fileType;
     private boolean firstItemWritten;
-    private OutputStream outputStream;
+    private boolean lineBreakMissing;
     private String path;
-    private PrintWriter printWriter;
 
     @Override
-    @SuppressWarnings("PMD.EmptyCatchBlock")
     public void close() {
-        if (printWriter != null) {
-            if (fileType == FileType.JSON) {
-                if (path != null && !path.isEmpty()) {
-                    printWriter.print("]}");
-                } else {
-                    printWriter.print("]");
-                }
-            }
-
-            printWriter.flush();
-
-            try {
-                printWriter.close();
-            } catch (Exception exception) {
-                // Ignore
-            }
+        if (bufferedWriter == null) {
+            return;
         }
 
-        if (outputStream != null) {
-            try {
-                outputStream.close();
-            } catch (Exception exception) {
-                // Ignore
+        try (BufferedWriter openBufferedWriter = bufferedWriter) {
+            bufferedWriter = null;
+
+            if (fileType == FileType.JSON) {
+                openBufferedWriter.write(path == null || path.isEmpty() ? "]" : "]}");
             }
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Failed to save the JSON file", exception);
         }
     }
 
@@ -122,47 +113,54 @@ public class JsonFileItemWriter implements ItemWriter {
 
         FileEntry fileEntry = inputParameters.getRequiredFileEntry(FILE_ENTRY);
 
-        if (fileType == FileType.JSON) {
-            this.outputStream = context.file(file -> file.getOutputStream(fileEntry, false));
-        } else {
-            this.outputStream = context.file(file -> file.getOutputStream(fileEntry));
-        }
+        boolean append = fileType == FileType.JSONL;
 
-        this.printWriter = new PrintWriter(outputStream, false, StandardCharsets.UTF_8);
         this.firstItemWritten = false;
+        this.lineBreakMissing = append && isLineBreakMissing(fileEntry, context);
+
+        this.bufferedWriter = new BufferedWriter(
+            new OutputStreamWriter(
+                context.file(file -> file.getOutputStream(fileEntry, append)), StandardCharsets.UTF_8));
 
         if (fileType == FileType.JSON) {
-            if (path != null && !path.isEmpty()) {
-                printWriter.print("{\"" + path + "\":[");
-            } else {
-                printWriter.print("[");
+            try {
+                bufferedWriter.write(path == null || path.isEmpty() ? "[" : "{\"" + path + "\":[");
+            } catch (IOException exception) {
+                throw new UncheckedIOException("Failed to write to the JSON file", exception);
             }
         }
     }
 
     @Override
-    public void write(List<? extends Map<String, Object>> items) {
+    public void write(List<? extends Map<String, Object>> items) throws IOException {
         if (items == null || items.isEmpty()) {
             return;
+        }
+
+        if (lineBreakMissing) {
+            bufferedWriter.write("\n");
+
+            lineBreakMissing = false;
         }
 
         for (Map<String, ?> item : items) {
             String jsonItem = context.json(json -> json.write(item));
 
             if (fileType == FileType.JSONL) {
-                printWriter.println(jsonItem);
+                bufferedWriter.write(jsonItem);
+                bufferedWriter.newLine();
             } else {
                 if (firstItemWritten) {
-                    printWriter.print(",");
+                    bufferedWriter.write(",");
                 }
 
-                printWriter.print(jsonItem);
+                bufferedWriter.write(jsonItem);
 
                 firstItemWritten = true;
             }
         }
 
-        printWriter.flush();
+        bufferedWriter.flush();
     }
 
     @Override
@@ -234,5 +232,35 @@ public class JsonFileItemWriter implements ItemWriter {
         String fileType = inputParameters.getString(FILE_TYPE, FileType.JSON.name());
 
         return FileType.valueOf(fileType.toUpperCase());
+    }
+
+    private static boolean isLineBreakMissing(FileEntry fileEntry, Context context) {
+        try (BufferedReader reader = new BufferedReader(
+            new InputStreamReader(
+                context.file(file -> file.getInputStream(fileEntry)), StandardCharsets.UTF_8))) {
+
+            skipByteOrderMark(reader);
+
+            char[] buffer = new char[BUFFER_SIZE];
+            char lastCharacter = '\n';
+            int length = reader.read(buffer);
+
+            while (length != -1) {
+                lastCharacter = buffer[length - 1];
+                length = reader.read(buffer);
+            }
+
+            return lastCharacter != '\n' && lastCharacter != '\r';
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Failed to read the end of the JSON file", exception);
+        }
+    }
+
+    private static void skipByteOrderMark(BufferedReader reader) throws IOException {
+        reader.mark(1);
+
+        if (reader.read() != BYTE_ORDER_MARK) {
+            reader.reset();
+        }
     }
 }

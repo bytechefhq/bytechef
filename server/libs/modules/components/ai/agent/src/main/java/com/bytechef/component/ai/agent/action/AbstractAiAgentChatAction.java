@@ -92,6 +92,7 @@ import com.bytechef.platform.component.definition.ai.agent.RagFunction;
 import com.bytechef.platform.component.definition.ai.agent.rag.QueryAugmenterFunction;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.util.ComponentRuleEnforcerUtils;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -136,6 +137,10 @@ import tools.jackson.core.type.TypeReference;
 public abstract class AbstractAiAgentChatAction {
 
     private static final Logger log = LoggerFactory.getLogger(AbstractAiAgentChatAction.class);
+
+    private static final String NESTED_AGENT_APPROVAL_REASON =
+        "Nothing was approved, because an agent that another agent calls cannot pause for an approval. Do not " +
+            "perform the action that needed approval. Ask the user to run it from the main agent instead.";
 
     private static final String ANONYMOUS_RULE_APPROVAL_REASON =
         "Not approved: a component rule requires this approval, and it was resolved without an identified reviewer. " +
@@ -1505,7 +1510,7 @@ public abstract class AbstractAiAgentChatAction {
 
         if (toolExecutionListener == null) {
             return toolCallbacks.stream()
-                .map(toolCallback -> createWorkflowNodeToolCallback(toolCallback, toolWorkflowNodeNames))
+                .map(toolCallback -> createWorkflowNodeToolCallback(toolCallback, toolWorkflowNodeNames, context))
                 .toList();
         }
 
@@ -1518,7 +1523,7 @@ public abstract class AbstractAiAgentChatAction {
                 .build();
 
         return Arrays.stream(augmentedToolCallbackProvider.getToolCallbacks())
-            .map(toolCallback -> createWorkflowNodeToolCallback(toolCallback, toolWorkflowNodeNames))
+            .map(toolCallback -> createWorkflowNodeToolCallback(toolCallback, toolWorkflowNodeNames, context))
             .toList();
     }
 
@@ -1545,7 +1550,7 @@ public abstract class AbstractAiAgentChatAction {
     }
 
     private static ToolCallback createWorkflowNodeToolCallback(
-        ToolCallback delegate, Map<String, String> toolWorkflowNodeNames) {
+        ToolCallback delegate, Map<String, String> toolWorkflowNodeNames, ActionContext context) {
 
         String workflowNodeName = Objects.requireNonNull(toolWorkflowNodeNames.get(getToolName(delegate)));
 
@@ -1568,12 +1573,12 @@ public abstract class AbstractAiAgentChatAction {
 
             @Override
             public String call(String toolInput) {
-                return propagateToolSuspensionFailure(() -> delegate.call(toolInput));
+                return handleToolSuspensionFailure(delegate, () -> delegate.call(toolInput), context);
             }
 
             @Override
             public String call(String toolInput, @Nullable ToolContext toolContext) {
-                return propagateToolSuspensionFailure(() -> delegate.call(toolInput, toolContext));
+                return handleToolSuspensionFailure(delegate, () -> delegate.call(toolInput, toolContext), context);
             }
         };
     }
@@ -1590,7 +1595,9 @@ public abstract class AbstractAiAgentChatAction {
         context.log(log -> log.error(JsonUtils.write(toolFailureLogEntry), exception));
     }
 
-    private static String propagateToolSuspensionFailure(Supplier<String> toolCall) {
+    private static String handleToolSuspensionFailure(
+        ToolCallback delegate, Supplier<String> toolCall, ActionContext context) {
+
         try {
             return toolCall.get();
         } catch (RuntimeException exception) {
@@ -1598,7 +1605,11 @@ public abstract class AbstractAiAgentChatAction {
 
             while (cause != null) {
                 if (cause instanceof ToolSuspensionException toolSuspensionException) {
-                    throw toolSuspensionException;
+                    if (context instanceof ActionContextAware) {
+                        throw toolSuspensionException;
+                    }
+
+                    return refuseApproval(delegate, toolSuspensionException, context);
                 }
 
                 cause = cause.getCause();
@@ -1606,6 +1617,25 @@ public abstract class AbstractAiAgentChatAction {
 
             throw exception;
         }
+    }
+
+    private static String refuseApproval(
+        ToolCallback toolCallback, ToolSuspensionException toolSuspensionException, ActionContext context) {
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        String toolName = toolDefinition.name();
+
+        log.warn("Tool '{}' of a nested agent could not ask for an approval", toolName, toolSuspensionException);
+
+        Map<String, String> toolFailureLogEntry = new LinkedHashMap<>();
+
+        toolFailureLogEntry.put("error", NESTED_AGENT_APPROVAL_REASON);
+        toolFailureLogEntry.put("toolName", toolName);
+
+        context.log(contextLog -> contextLog.error(JsonUtils.write(toolFailureLogEntry)));
+
+        return JsonUtils.write(ComponentRuleEnforcerUtils.toDenial(NESTED_AGENT_APPROVAL_REASON));
     }
 
     private static List<Message> loadConversationHistory(

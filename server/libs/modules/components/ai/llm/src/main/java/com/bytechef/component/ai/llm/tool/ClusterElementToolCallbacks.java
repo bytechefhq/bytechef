@@ -55,6 +55,8 @@ import org.springframework.ai.tool.metadata.ToolMetadata;
  */
 public class ClusterElementToolCallbacks {
 
+    private static final String AI_AGENT = "aiAgent";
+
     private final AiAgentToolFacade aiAgentToolFacade;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final List<ComponentRuleEnforcer> componentRuleEnforcers;
@@ -228,7 +230,8 @@ public class ClusterElementToolCallbacks {
         } else if (clusterElementFunction instanceof MultipleConnectionsToolFunction) {
             return List.of(
                 aiAgentToolFacade.getFunctionToolCallback(
-                    clusterElement, componentConnections, subagentConversationId, context));
+                    clusterElement, componentConnections, subagentConversationId,
+                    toToolContext(clusterElement, context)));
         } else {
             ComponentConnection componentConnection = componentConnections.get(clusterElement.getWorkflowNodeName());
 
@@ -250,6 +253,19 @@ public class ClusterElementToolCallbacks {
             .stream()
             .filter(clusterElement -> workflowNodeName.equals(clusterElement.getWorkflowNodeName()))
             .findFirst();
+    }
+
+    private static ActionContext toToolContext(ClusterElement clusterElement, ActionContext context) {
+        if (!AI_AGENT.equals(clusterElement.getComponentName()) ||
+            !AI_AGENT.equals(clusterElement.getClusterElementName())) {
+
+            return context;
+        }
+
+        Optional<ActionContextAware> runContextOptional = RuleEnforcingToolCallback.fetchRunContext(
+            context, clusterElement);
+
+        return runContextOptional.isPresent() ? runContextOptional.get() : context;
     }
 
     private Function<Map<String, Object>, Map<String, ?>> getInputParametersResolver(

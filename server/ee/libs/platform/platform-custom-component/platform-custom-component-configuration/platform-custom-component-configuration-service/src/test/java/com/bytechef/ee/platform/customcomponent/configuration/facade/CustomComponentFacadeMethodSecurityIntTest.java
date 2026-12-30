@@ -61,6 +61,7 @@ class CustomComponentFacadeMethodSecurityIntTest {
         authenticate(AuthorityConstants.USER);
 
         assertDenied(() -> customComponentFacade.getCustomComponent(id));
+        assertDenied(() -> customComponentFacade.getCustomComponentDefinition(id));
         assertDenied(() -> customComponentFacade.getCustomComponentSource(id));
         assertDenied(() -> customComponentFacade.createEmptyCustomComponent("other", Language.JAVASCRIPT));
         assertDenied(() -> customComponentFacade.save(new byte[0], Language.JAVASCRIPT));

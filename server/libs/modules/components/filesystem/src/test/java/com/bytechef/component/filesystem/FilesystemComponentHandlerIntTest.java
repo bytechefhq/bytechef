@@ -21,10 +21,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.atlas.worker.task.handler.TaskHandler;
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.component.task.handler.ComponentTaskHandler;
 import com.bytechef.platform.component.test.ComponentJobTestExecutor;
-import com.bytechef.platform.component.test.annotation.ComponentIntTest;
+import com.bytechef.platform.component.test.config.ComponentTestIntConfiguration;
 import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.workflow.worker.security.JobPrincipalAuthenticationRunner;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -32,20 +36,38 @@ import java.util.Map;
 import org.assertj.core.util.Files;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.ComponentScan;
 
 /**
  * @author Ivica Cardic
  */
-@ComponentIntTest
+@SpringBootTest(
+    classes = {
+        ComponentTestIntConfiguration.class,
+        FilesystemComponentHandlerIntTest.FilesystemComponentHandlerIntTestConfiguration.class
+    },
+    properties = {
+        "bytechef.component.filesystem.enabled=true",
+        "bytechef.file-storage.provider=jdbc",
+        "bytechef.workflow.repository.classpath.enabled=true"
+    })
 public class FilesystemComponentHandlerIntTest {
 
     private static final Base64.Encoder ENCODER = Base64.getEncoder();
+
+    @Autowired
+    private ActionDefinitionFacade actionDefinitionFacade;
 
     @Autowired
     private TempFileStorage tempFileStorage;
 
     @Autowired
     private ComponentJobTestExecutor componentJobTestExecutor;
+
+    @Autowired
+    private JobPrincipalAuthenticationRunner jobPrincipalAuthenticationRunner;
 
     @Autowired
     private TaskFileStorage taskFileStorage;
@@ -56,7 +78,7 @@ public class FilesystemComponentHandlerIntTest {
 
         Job job = componentJobTestExecutor.execute(
             ENCODER.encodeToString("filesystem_v1_readFile".getBytes(StandardCharsets.UTF_8)),
-            Map.of("filename", sampleFile.getAbsolutePath()));
+            Map.of("filename", sampleFile.getAbsolutePath()), getTaskHandlerMap("readFile"));
 
         assertThat(job.getStatus()).isEqualTo(Job.Status.COMPLETED);
 
@@ -83,7 +105,8 @@ public class FilesystemComponentHandlerIntTest {
                 FILE_ENTRY,
                 tempFileStorage.storeFileContent(
                     sampleFile.getAbsolutePath(), Files.contentOf(getFile(), StandardCharsets.UTF_8)),
-                "filename", tempFile.getAbsolutePath()));
+                "filename", tempFile.getAbsolutePath()),
+            getTaskHandlerMap("writeFile"));
 
         assertThat(job.getStatus()).isEqualTo(Job.Status.COMPLETED);
 
@@ -92,11 +115,23 @@ public class FilesystemComponentHandlerIntTest {
         assertThat((Map<?, ?>) outputs.get("writeLocalFile")).hasFieldOrPropertyWithValue("bytes", 5L);
     }
 
+    private Map<String, TaskHandler<?>> getTaskHandlerMap(String actionName) {
+        return Map.of(
+            "filesystem/v1/" + actionName,
+            new ComponentTaskHandler(
+                "filesystem", 1, actionName, actionDefinitionFacade, jobPrincipalAuthenticationRunner));
+    }
+
     private File getFile() {
         return new File(
             FilesystemComponentHandlerIntTest.class
                 .getClassLoader()
                 .getResource("dependencies/filesystem/sample.txt")
                 .getFile());
+    }
+
+    @ComponentScan(basePackages = "com.bytechef.component.filesystem")
+    @TestConfiguration
+    public static class FilesystemComponentHandlerIntTestConfiguration {
     }
 }

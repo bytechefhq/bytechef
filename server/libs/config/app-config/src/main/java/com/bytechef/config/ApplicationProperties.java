@@ -4265,6 +4265,11 @@ public class ApplicationProperties implements InitializingBean {
     public static class Component {
 
         /**
+         * Bash component configuration
+         */
+        private Bash bash = new Bash();
+
+        /**
          * Claude Code component configuration
          */
         private ClaudeCode claudeCode = new ClaudeCode();
@@ -4275,9 +4280,18 @@ public class ApplicationProperties implements InitializingBean {
         private CustomComponent customComponent = new CustomComponent();
 
         /**
+         * Filesystem component configuration
+         */
+        private Filesystem filesystem = new Filesystem();
+
+        /**
          * Component registry configuration
          */
         private Registry registry = new Registry();
+
+        public Bash getBash() {
+            return bash;
+        }
 
         public ClaudeCode getClaudeCode() {
             return claudeCode;
@@ -4287,8 +4301,16 @@ public class ApplicationProperties implements InitializingBean {
             return customComponent;
         }
 
+        public Filesystem getFilesystem() {
+            return filesystem;
+        }
+
         public Registry getRegistry() {
             return registry;
+        }
+
+        public void setBash(Bash bash) {
+            this.bash = bash;
         }
 
         public void setClaudeCode(ClaudeCode claudeCode) {
@@ -4299,8 +4321,31 @@ public class ApplicationProperties implements InitializingBean {
             this.customComponent = customComponent;
         }
 
+        public void setFilesystem(Filesystem filesystem) {
+            this.filesystem = filesystem;
+        }
+
         public void setRegistry(Registry registry) {
             this.registry = registry;
+        }
+
+        /**
+         * Bash component settings.
+         */
+        public static class Bash {
+
+            /**
+             * Whether the Bash component is registered
+             */
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
         }
 
         /**
@@ -4411,9 +4456,9 @@ public class ApplicationProperties implements InitializingBean {
             public static class Java {
 
                 /**
-                 * Whether uploading of Java (jar) custom components is enabled. When disabled, Java custom component
-                 * upload requests are rejected while other languages and previously uploaded Java custom components
-                 * keep working.
+                 * Whether Java (jar) custom components are enabled. When disabled, Java custom component upload
+                 * requests are rejected and stored Java custom components are not loaded, while other languages keep
+                 * working.
                  */
                 private boolean enabled;
 
@@ -4424,6 +4469,25 @@ public class ApplicationProperties implements InitializingBean {
                 public void setEnabled(boolean enabled) {
                     this.enabled = enabled;
                 }
+            }
+        }
+
+        /**
+         * Filesystem component settings.
+         */
+        public static class Filesystem {
+
+            /**
+             * Whether the Filesystem component is registered
+             */
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
             }
         }
 
@@ -7382,7 +7446,8 @@ public class ApplicationProperties implements InitializingBean {
             public static class Java {
 
                 /**
-                 * Whether uploading of Java (jar) code workflows is enabled
+                 * Whether Java (jar) code workflows are enabled. When disabled, Java code workflow uploads are rejected
+                 * and stored Java code workflows are not loaded, while other languages keep working.
                  */
                 private boolean enabled;
 

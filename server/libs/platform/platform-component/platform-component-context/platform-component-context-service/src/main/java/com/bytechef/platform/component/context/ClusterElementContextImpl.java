@@ -55,6 +55,7 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
     private final @Nullable LogFileStorageWriter logFileStorageWriter;
     private final Nested nested;
     private final @Nullable String publicUrl;
+    private final boolean runControlDisabled;
     private final @Nullable ActionContextAware suspendTarget;
     private final long taskExecutionId;
     private final TempFileStorage tempFileStorage;
@@ -82,6 +83,7 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
         this.logFileStorageWriter = builder.logFileStorageWriter;
         this.nested = new NestedImpl();
         this.publicUrl = builder.publicUrl;
+        this.runControlDisabled = builder.runControlDisabled;
         this.suspendTarget = builder.suspendTarget;
         this.taskExecutionId = builder.taskExecutionId;
         this.tempFileStorage = builder.tempFileStorage;
@@ -123,6 +125,7 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
             .jobPrincipalWorkflowId(jobPrincipalWorkflowId)
             .logFileStorageWriter(logFileStorageWriter)
             .publicUrl(publicUrl)
+            .runControlDisabled(runControlDisabled)
             .suspendTarget(suspendTarget)
             .taskExecutionId(taskExecutionId)
             .type(type)
@@ -146,6 +149,7 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
                 .jobPrincipalWorkflowId(jobPrincipalWorkflowId)
                 .logFileStorageWriter(logFileStorageWriter)
                 .publicUrl(publicUrl)
+                .runControlDisabled(runControlDisabled)
                 .suspendTarget(suspendTarget)
                 .taskExecutionId(taskExecutionId)
                 .type(type)
@@ -327,6 +331,7 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
         private @Nullable Long jobPrincipalWorkflowId;
         private @Nullable LogFileStorageWriter logFileStorageWriter;
         private @Nullable String publicUrl;
+        private boolean runControlDisabled;
         private @Nullable ActionContextAware suspendTarget;
         private long taskExecutionId;
         private final TempFileStorage tempFileStorage;
@@ -399,6 +404,12 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
 
         Builder publicUrl(@Nullable String publicUrl) {
             this.publicUrl = publicUrl;
+
+            return this;
+        }
+
+        Builder runControlDisabled(boolean runControlDisabled) {
+            this.runControlDisabled = runControlDisabled;
 
             return this;
         }

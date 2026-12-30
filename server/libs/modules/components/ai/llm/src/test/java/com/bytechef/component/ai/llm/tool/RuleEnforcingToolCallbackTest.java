@@ -51,6 +51,7 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
+import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
@@ -181,7 +182,7 @@ class RuleEnforcingToolCallbackTest {
         assertThat(result)
             .contains("\"blocked\":true")
             .contains("Approve tool call")
-            .contains("subagent cannot pause for an approval");
+            .contains("an agent that another agent calls cannot pause for an approval");
 
         verify(actionContext, never()).suspend(any());
         verify(actionContext, never()).getApprovalLinks(any());
@@ -205,6 +206,52 @@ class RuleEnforcingToolCallbackTest {
         verifyNoInteractions(componentRuleEnforcer);
         verify(actionContext, never()).suspend(any());
         verify(delegate, never()).call(anyString(), any());
+    }
+
+    @Test
+    void testRequireApprovalInANestedContextBlocksWithoutSuspendingTheRun() {
+        when(actionContext.getSuspend()).thenReturn(new ActionContext.Suspend(Map.of(), null));
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
+
+        String result = createToolCallback(createNestedContext(actionContext)).call("{}", null);
+
+        assertThat(result)
+            .contains("\"blocked\":true")
+            .contains("an agent that another agent calls cannot pause for an approval");
+
+        verify(actionContext, never()).suspend(any());
+        verify(actionContext, never()).getApprovalLinks(any());
+        verify(delegate, never()).call(anyString(), any());
+    }
+
+    @Test
+    void testTheToolCallOfANestedContextCarriesTheFactsOfTheRun() {
+        when(actionContext.getJobId()).thenReturn(11L);
+        when(actionContext.getJobPrincipalId()).thenReturn(5L);
+        when(actionContext.getPlatformType()).thenReturn(PlatformType.AUTOMATION);
+        when(actionContext.getTaskExecutionId()).thenReturn(7L);
+        when(actionContext.getWorkflowId()).thenReturn("workflow-1");
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new Decision.Allow());
+
+        createToolCallback(createNestedContext(actionContext)).call("{}", null);
+
+        ToolCall toolCall = captureToolCall();
+
+        assertThat(toolCall.jobId()).isEqualTo(11L);
+        assertThat(toolCall.taskExecutionId()).isEqualTo(7L);
+        assertThat(toolCall.jobPrincipalId()).isEqualTo(5L);
+        assertThat(toolCall.platformType()).isEqualTo(PlatformType.AUTOMATION);
+        assertThat(toolCall.workflowId()).isEqualTo("workflow-1");
+    }
+
+    @Test
+    void testAContextThatDoesNotLeadToTheRunIsRefused() {
+        assertThatThrownBy(() -> createToolCallback(mock(ActionContext.class)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("sendMessage");
+        assertThatThrownBy(() -> createToolCallback(createNestedContext(mock(ActionContext.class))))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("sendMessage");
     }
 
     @Test
@@ -708,6 +755,22 @@ class RuleEnforcingToolCallbackTest {
         return new Decision.RequireApproval(
             ruleIds, "Approve tool call", "because the rule says so", now.plusSeconds(3600), List.of(),
             List.of(SLACK_APPROVAL_CHANNEL), 42L, "jane");
+    }
+
+    private static ActionContext createNestedContext(ActionContext runContext) {
+        ActionContext nestedContext = mock(
+            ActionContext.class, withSettings().extraInterfaces(JobContextAware.class));
+
+        when(((JobContextAware) nestedContext).toActionContext("slack", 1, "sendMessage", null))
+            .thenReturn(runContext);
+
+        return nestedContext;
+    }
+
+    private RuleEnforcingToolCallback createToolCallback(ActionContext context) {
+        return new RuleEnforcingToolCallback(
+            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, context,
+            clusterElementDefinitionService, true, inputParameters -> inputParameters);
     }
 
     private RuleEnforcingToolCallback createToolCallback() {

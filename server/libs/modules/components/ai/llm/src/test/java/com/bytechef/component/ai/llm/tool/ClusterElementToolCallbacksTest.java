@@ -20,8 +20,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
@@ -39,9 +41,11 @@ import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.tool.FromAiResult;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
 import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
+import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
@@ -881,6 +885,45 @@ class ClusterElementToolCallbacksTest {
     }
 
     @Test
+    void testAnAgentCalledByANestedAgentGetsTheFactsOfTheRun() {
+        ActionContext nestedContext = mock(
+            ActionContext.class, withSettings().extraInterfaces(JobContextAware.class));
+        ActionContextAware runContext = mock(ActionContextAware.class);
+
+        when(((JobContextAware) nestedContext).toActionContext(anyString(), anyInt(), anyString(), isNull()))
+            .thenReturn(runContext);
+
+        for (ClusterElementToolCallbacks currentToolCallbacks : createWithAndWithoutEnforcers()) {
+            assertThat(getMultipleConnectionsToolContext(currentToolCallbacks, "aiAgent/v1/aiAgent", nestedContext))
+                .isSameAs(runContext);
+        }
+    }
+
+    @Test
+    void testAnAgentWhoseContextDoesNotLeadToARunKeepsItsContextWithoutRules() {
+        ActionContext contextWithoutRun = mock(ActionContext.class);
+
+        assertThat(getMultipleConnectionsToolContext(
+            clusterElementToolCallbacks, "aiAgent/v1/aiAgent", contextWithoutRun)).isSameAs(contextWithoutRun);
+    }
+
+    @Test
+    void testOtherToolsOfANestedAgentKeepTheNestedContext() {
+        ActionContext nestedContext = mock(
+            ActionContext.class, withSettings().extraInterfaces(JobContextAware.class));
+
+        when(((JobContextAware) nestedContext).toActionContext(anyString(), anyInt(), anyString(), isNull()))
+            .thenReturn(mock(ActionContextAware.class));
+
+        for (String type : List.of("approval/v1/requestApproval", "knowledgeBase/v1/search", "script/v1/javaScript")) {
+            for (ClusterElementToolCallbacks currentToolCallbacks : createWithAndWithoutEnforcers()) {
+                assertThat(getMultipleConnectionsToolContext(currentToolCallbacks, type, nestedContext))
+                    .isSameAs(nestedContext);
+            }
+        }
+    }
+
+    @Test
     void testRecordRuleApprovalResolutionForwardsTheDecisionToTheEnforcers() {
         ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
         ClusterElementToolCallbacks enforcedClusterElementToolCallbacks = new ClusterElementToolCallbacks(
@@ -959,6 +1002,28 @@ class ClusterElementToolCallbacksTest {
             .buildNonSuspending(
                 clusterElement("slack/v1/sendMessage", "slack_1"), Map.of(), mock(ActionContextAware.class))
             .getFirst();
+    }
+
+    private ActionContext getMultipleConnectionsToolContext(
+        ClusterElementToolCallbacks currentToolCallbacks, String type, ActionContext context) {
+
+        clearInvocations(aiAgentToolFacade);
+
+        ToolCallback facadeToolCallback = createToolCallback(UnaryOperator.identity());
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(mock(MultipleConnectionsToolFunction.class));
+        when(aiAgentToolFacade.getFunctionToolCallback(any(ClusterElement.class), anyMap(), isNull(), any()))
+            .thenReturn(facadeToolCallback);
+
+        currentToolCallbacks.build(clusterElement(type, "tool_1"), Map.of(), context);
+
+        ArgumentCaptor<ActionContext> contextCaptor = ArgumentCaptor.forClass(ActionContext.class);
+
+        verify(aiAgentToolFacade).getFunctionToolCallback(
+            any(ClusterElement.class), anyMap(), isNull(), contextCaptor.capture());
+
+        return contextCaptor.getValue();
     }
 
     private static ClusterElement clusterElement(String type, String workflowNodeName) {

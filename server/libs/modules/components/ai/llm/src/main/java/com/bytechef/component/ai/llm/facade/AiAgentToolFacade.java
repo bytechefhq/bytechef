@@ -24,6 +24,7 @@ import com.bytechef.component.ai.llm.util.ToolInputDescriptionUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.FromAiResult;
+import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.ai.tool.facade.AbstractToolFacade;
 import com.bytechef.platform.ai.tool.util.FromAiInputSchemaUtils;
 import com.bytechef.platform.component.ComponentConnection;
@@ -195,6 +196,16 @@ public class AiAgentToolFacade extends AbstractToolFacade {
                 return clusterElementDefinitionService.executeTool(
                     componentName, componentVersion, clusterElementName, toolParameters, extensions,
                     componentConnections, actionContextAware);
+            }
+
+            if (context.isEditorEnvironment() && APPROVAL.equals(componentName) &&
+                REQUEST_APPROVAL.equals(clusterElementName)) {
+
+                clusterElementDefinitionService.checkToolEnabled(componentName, componentVersion, clusterElementName);
+
+                String message = "An agent that another agent calls cannot pause for an approval";
+
+                throw new ToolSuspensionException(message, new IllegalStateException(message));
             }
 
             return clusterElementDefinitionService.executeTool(

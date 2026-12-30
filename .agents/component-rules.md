@@ -38,7 +38,29 @@ the `ClusterElementToolCallbacks` it builds, and `build()` wraps every callback 
 
 - the agent's own TOOLS (`AbstractAiAgentChatAction`, chat and streaming chat),
 - tools nested in the approval gate (`AiAgentUtilsApprovalToolGate`),
-- a subagent's tools (`AiAgentUtilsTaskTool`).
+- a subagent's tools (`AiAgentUtilsTaskTool`),
+- the tools of a nested agent, an `aiAgent` element used as a tool of another agent, at any depth.
+
+**Nested agents: the facts of the run, not its powers.** `AiAgentChatTool` gives a nested agent a context that
+deliberately is not `ActionContextAware`, so its tools cannot suspend, raise an approval or publish events. That
+context is still `JobContextAware`, and its `toActionContext` leads to `ActionContextAware.withoutRunControl()`: a
+context with the facts of the run (job, task execution, principal, platform, workflow, environment, editor run) whose
+`suspend` and `approval` throw, whose resume and approval links are null and whose events go nowhere. Every context
+derived from it has the same limits. Use it wherever a nested agent or its tools need the run; never hand them the full
+context, because a script of a skill, for example, could then leave a suspend on the run that nothing answers.
+
+`RuleEnforcingToolCallback` reads the facts of the `ToolCall` from that context. A nested context makes the callback
+non-suspendable whatever `suspendable` says: a `REQUIRE_APPROVAL` rule returns the same denial as for a subagent,
+before the tool runs. A context that is not connected to a run at all throws when the callback is built. That check is
+about the context, not about its values: a run without a principal and without a workflow is legitimate (an Embedded
+action run through the API, or the test of a single script tool in the editor), and only the rules of the whole tenant
+apply to it.
+
+For deeper nesting, `ClusterElementToolCallbacks` hands this context to `AiAgentToolFacade` for the `aiAgent` element,
+in both editions, with or without rules. Without it the facade builds a context without any facts: the rules of a
+workspace would not apply two levels down, and the agent there would lose its log, its Auto Memory and its own
+workspace. All other tools of a nested agent keep the nested context. `AiAgentChatToolTest` pins one to three levels,
+`RuleEnforcingToolCallbackIntTest` one and two.
 
 Two more paths execute a component tool directly through `ClusterElementDefinitionFacade` instead of building
 callbacks, and each takes the same `List<ComponentRuleEnforcer>`:
@@ -76,6 +98,9 @@ checks it first through `ToolEnabledUtils`, so no rule is evaluated, no approval
 a disabled tool; the model gets the documented message as the tool's result. The gate
 (`ApprovalGateToolCallback`), the AI Hub gate (`AiHubApprovalGateToolCallback`) and the AI Hub tool
 (`ClusterElementToolCallback`) check it first too. A check that fails for another reason refuses the tool.
+The same holds for the tools of a nested agent: a disabled tool is refused with that message and never as a denied
+approval. A disabled gate is not opened there, so it does not keep the nested agent from starting. `AiAgentChatToolTest`
+pins it.
 
 - `RuleEnforcingToolCallback` is the only check for the single tools of a provider (`mcpClient`, `aiAgentUtils`), because
   they never reach `ClusterElementDefinitionService.executeTool`. This relies on `platform-component-rule-enforcer` and
@@ -114,6 +139,7 @@ the agent can explain and replan.
 `REQUIRE_APPROVAL` reuses the gate's suspend flow through `ToolApprovalRequestUtils.raise(...)`, the helper
 `ApprovalGateToolCallback` now delegates to as well, so both share the suspend flow. For a rule:
 
+- For a tool of a subagent or a nested agent it returns a denial, in the editor too, because neither can pause.
 - In the editor environment it returns `EDITOR_ENVIRONMENT_RESULT` and does not suspend.
 - Delivery goes to the rule's own channels plus the Approval Tasks inbox, never to the agent node's
   `APPROVAL_CHANNELS` or the chat. See "The approval route".
