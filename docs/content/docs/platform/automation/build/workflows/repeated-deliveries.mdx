@@ -1,10 +1,11 @@
 ---
 title: Repeated Deliveries
-description: A service can send the same webhook twice. How ByteChef recognizes the repeat and starts the workflow only once.
+description: A service can send the same webhook twice. How ByteChef recognizes the repeat, starts the workflow only once and continues a failed run.
 ---
 
 A service that sends a webhook and gets no answer in time sends the same delivery again. For the triggers
-listed below, ByteChef recognizes the repeat and does not start the workflow a second time.
+listed below, ByteChef recognizes the repeat and does not start the workflow a second time. If the run of
+the first delivery failed, the repeat continues that run.
 
 ## Which triggers recognize a repeat
 
@@ -52,19 +53,44 @@ A trigger that answers with the result of the workflow does not recognize repeat
 Respond**, API Platform, chats and forms. If a service repeats its deliveries, use **Auto Respond** and not
 a trigger that waits.
 
-## Sending a delivery again
+## When the first run failed
 
-Some services have a button such as **Send again** for a delivery. When the first delivery already created
-its runs, sending it again starts nothing, also when one of those runs failed. The answer to the service is
-the same as for the first call. To run a failed or stopped run again,
-[restart it](/platform/automation/monitor/workflow-executions#actions-on-a-run). In Embedded, your backend
-can [restart a failed run](/platform/embedded/monitor/failures-and-retries#restart-a-failed-run).
+A repeat of a delivery whose run failed restarts that run from the failed step, the same as
+[Restart](/platform/automation/monitor/workflow-executions#actions-on-a-run) does. It does not matter whether
+the service repeats the delivery by itself or you use a button such as **Send again**. The answer to the
+service is the same as for the first call.
 
-Sending it again does work when the first delivery did not create its runs, for example because the trigger
+| The first run | What a repeat does |
+|---|---|
+| Failed | Continues from the failed step. If it fails again, the next repeat continues it again |
+| Completed, or still running | Nothing |
+| Stopped, waiting for an answer, or waiting for payment | Nothing |
+
+- **The run keeps its data and its workflow version.** It uses the data of the first delivery and the version
+  of the workflow it started with. If you fixed the workflow, send a new event to use the fix.
+- **A step can write twice.** A step can fail after the other service already saved the data. The restart
+  sends that write again, which can create a duplicate if the service does not recognize repeated writes.
+- **A failure inside a loop, a branch or another flow control reruns all of it**, including the steps inside
+  it that had succeeded.
+- **The workflow must be enabled.** A repeat for a disabled workflow restarts nothing.
+- **In Embedded, a repeat follows the rules of the restart API.** It restarts nothing in the cases listed in
+  [When a restart is refused](/platform/embedded/monitor/failures-and-retries#when-a-restart-is-refused), for
+  example when a connection is no longer valid. The service gets the same answer as for the first call, so it
+  does not learn about it.
+- **A restart counts as a new start for billing.**
+
+A service repeats a delivery by itself only when it got no successful answer. A run that fails later does not
+make the service send the delivery again. To run a stopped run again, or a failed run that nobody sends
+again, [restart it](/platform/automation/monitor/workflow-executions#actions-on-a-run). In Embedded, your
+backend can [restart a failed run](/platform/embedded/monitor/failures-and-retries#restart-a-failed-run).
+
+## When the first delivery created no run
+
+A repeat starts the workflow when the first delivery did not create its runs, for example because the trigger
 failed.
 
 When one delivery holds a list and starts a run for each item, ByteChef creates all of these runs or none of
-them.
+them. When only some of these runs failed, a repeat continues only those.
 
 ## What counts as the same delivery
 

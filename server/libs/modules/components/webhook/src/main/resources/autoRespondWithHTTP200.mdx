@@ -26,7 +26,7 @@ Example: a "Rate this ticket" link in an email points to `<static workflow webho
 
 A service that gets no answer in time can send the same request again. To stop the repeat from starting the workflow a second time, set **Delivery ID Header** to the name of the header that carries the id of a delivery, for example `webhook-id` or `Idempotency-Key`. The property is an advanced option.
 
-- The first request with an id starts the workflow. A later request with the same id gets the same response and does not start it.
+- The first request with an id starts the workflow. A later request with the same id gets the same response and does not start it. If the first run failed, the later request [continues it from the failed step](/platform/automation/build/workflows/repeated-deliveries#when-the-first-run-failed).
 - ByteChef remembers an id for 7 days by default.
 - The id must be 1 to 255 characters long. A request without the header, or with an empty or longer value, starts the workflow as usual.
 - Leave the property empty to start the workflow for every request.
@@ -56,7 +56,7 @@ ByteChef sends the response **before** the workflow runs. The response does not 
 |:---|:---|:---|
 | The request is received | `200 OK`, or the configured response | Empty, or the configured response. The workflow starts. |
 | The configured response can't be built | `500 Internal Server Error` | Empty. The workflow does not run. |
-| The request repeats a delivery id | `200 OK`, or the configured response | Empty, or the configured response. The workflow does not run again. See [Repeated Deliveries](#repeated-deliveries). |
+| The request repeats a delivery id | `200 OK`, or the configured response | Empty, or the configured response. No new run starts; a failed run continues. See [Repeated Deliveries](#repeated-deliveries). |
 | The request uses `HEAD` | `200 OK` | Empty. The workflow does not run. |
 | The workflow is disabled | `410 Gone` | `{"detail": "Workflow is disabled."}`. The workflow does not run. |
 | A step of the workflow fails | The response above | The response was sent before the step ran. |
