@@ -41,6 +41,8 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClient.CallResponseSpec;
 import org.springframework.ai.chat.client.ChatClient.ChatClientRequestSpec;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -95,6 +97,28 @@ class ProjectWorkflowAgentToolCallbackTest {
         assertThat(result)
             .contains("error")
             .contains("Invalid input: not valid JSON");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void testFailuresAreLoggedWithoutTheRequest(CapturedOutput capturedOutput) {
+        ChatClient chatClient = mock(ChatClient.class);
+        ChatClientRequestSpec requestSpec = mock(ChatClientRequestSpec.class);
+        CallResponseSpec responseSpec = mock(CallResponseSpec.class);
+
+        when(chatClient.prompt(anyString())).thenReturn(requestSpec);
+        stubToolContext(requestSpec);
+        when(requestSpec.call()).thenReturn(responseSpec);
+        when(responseSpec.content()).thenReturn(null);
+
+        ProjectWorkflowAgentToolCallback callback = new ProjectWorkflowAgentToolCallback(chatModel -> chatClient, null);
+
+        callback.call("{\"request\":\"Mail jane.doe@example.com\"}");
+        callback.call("{\"request\": jane.doe@example.com");
+
+        assertThat(capturedOutput.getAll()).contains("for a request of 25 characters")
+            .contains("rejected malformed tool input of 32 characters")
+            .doesNotContain("jane");
     }
 
     @Test

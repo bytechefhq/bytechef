@@ -146,7 +146,7 @@ public class CustomComponentAgentToolCallback implements ToolCallback {
                     .content());
 
             if (result == null) {
-                log.warn("custom_component subagent returned null for request='{}'", request);
+                log.warn("custom_component subagent returned null for a request of {} characters", request.length());
 
                 return ToolErrors.toolError("custom_component subagent returned null");
             }
@@ -154,9 +154,8 @@ public class CustomComponentAgentToolCallback implements ToolCallback {
             return result;
         } catch (JacksonException exception) {
             log.warn(
-                "{} rejected malformed tool input: {} — first 200 chars of input: {}", toolName,
-                exception.getMessage(),
-                toolInput == null ? "<null>" : toolInput.substring(0, Math.min(toolInput.length(), 200)));
+                "{} rejected malformed tool input of {} characters: {}", toolName,
+                toolInput == null ? 0 : toolInput.length(), exception.getClass());
 
             return toolError("Invalid tool input: " + exception.getMessage());
         } catch (SelectedChatModelUnavailableException exception) {

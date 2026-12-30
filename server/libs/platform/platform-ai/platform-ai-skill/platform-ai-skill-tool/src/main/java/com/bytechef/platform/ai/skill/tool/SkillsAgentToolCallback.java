@@ -118,7 +118,7 @@ public class SkillsAgentToolCallback implements ToolCallback {
                     .content());
 
             if (result == null) {
-                log.warn("skills subagent returned null for request='{}'", request);
+                log.warn("skills subagent returned null for a request of {} characters", request.length());
 
                 return ToolErrors.toolError("skills subagent returned null");
             }
@@ -126,9 +126,8 @@ public class SkillsAgentToolCallback implements ToolCallback {
             return result;
         } catch (JacksonException exception) {
             log.warn(
-                "authorSkill rejected malformed tool input: {} — first 200 chars of input: {}",
-                exception.getMessage(),
-                toolInput == null ? "<null>" : toolInput.substring(0, Math.min(toolInput.length(), 200)));
+                "authorSkill rejected malformed tool input of {} characters: {}",
+                toolInput == null ? 0 : toolInput.length(), exception.getClass());
 
             return ToolErrors.invalidInput(exception);
         } catch (ChatModelUnavailableException exception) {

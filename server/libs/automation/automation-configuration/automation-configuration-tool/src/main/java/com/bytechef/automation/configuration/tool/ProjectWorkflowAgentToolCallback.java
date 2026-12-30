@@ -173,7 +173,7 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
                     .content());
 
             if (result == null) {
-                log.warn("workflow_editor subagent returned null for request='{}'", request);
+                log.warn("workflow_editor subagent returned null for a request of {} characters", request.length());
 
                 return ToolErrors.toolError("workflow_editor subagent returned null");
             }
@@ -186,9 +186,8 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
             return (trailer == null ? result : result + trailer) + checkReport;
         } catch (JacksonException exception) {
             log.warn(
-                "buildWorkflow rejected malformed tool input: {} — first 200 chars of input: {}",
-                exception.getMessage(),
-                toolInput == null ? "<null>" : toolInput.substring(0, Math.min(toolInput.length(), 200)));
+                "buildWorkflow rejected malformed tool input of {} characters: {}",
+                toolInput == null ? 0 : toolInput.length(), exception.getClass());
 
             return ToolErrors.invalidInput(exception);
         } catch (ChatModelUnavailableException exception) {

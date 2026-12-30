@@ -183,9 +183,8 @@ public class ConverterAgentToolCallback implements ToolCallback {
                 "\" but has no converted definition yet. Call importWorkflow again with this workflowId to continue.";
         } catch (JacksonException exception) {
             log.warn(
-                "importWorkflow rejected malformed tool input: {} — first 200 chars of input: {}",
-                exception.getMessage(),
-                toolInput == null ? "<null>" : toolInput.substring(0, Math.min(toolInput.length(), 200)));
+                "importWorkflow rejected malformed tool input of {} characters: {}",
+                toolInput == null ? 0 : toolInput.length(), exception.getClass());
 
             return ToolErrors.invalidInput(exception);
         } catch (ChatModelUnavailableException exception) {
@@ -219,7 +218,7 @@ public class ConverterAgentToolCallback implements ToolCallback {
         String trailer = WorkflowPersistCaptureUtils.renderTrailer(forwardedContext);
 
         if (trailer == null && content.isBlank()) {
-            log.warn("converter subagent finished without an answer for request='{}'", request);
+            log.warn("converter subagent finished without an answer for a request of {} characters", request.length());
 
             return ToolErrors.toolError("importWorkflow finished without an answer and without saving a workflow");
         }
@@ -228,7 +227,7 @@ public class ConverterAgentToolCallback implements ToolCallback {
     }
 
     private static String nullResultError(String request) {
-        log.warn("converter subagent returned null for request='{}'", request);
+        log.warn("converter subagent returned null for a request of {} characters", request.length());
 
         return ToolErrors.toolError("converter subagent returned null");
     }

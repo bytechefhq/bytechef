@@ -28,6 +28,8 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * @version ee
@@ -69,7 +71,8 @@ class AiHubChatTitleGeneratorTest {
     }
 
     @Test
-    void testGenerateTitleTruncatesOverlyLongResponses() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void testGenerateTitleTruncatesOverlyLongResponses(CapturedOutput capturedOutput) {
         String longResponse = "This is a very long title that exceeds the sixty character limit set by the service";
 
         assertThat(longResponse.length()).isGreaterThan(60);
@@ -83,6 +86,8 @@ class AiHubChatTitleGeneratorTest {
         String title = aiHubChatTitleGenerator.generateTitle(messages);
 
         assertThat(title).isEmpty();
+        assertThat(capturedOutput.getAll()).contains("over-length response")
+            .doesNotContain("very long title");
     }
 
     @Test

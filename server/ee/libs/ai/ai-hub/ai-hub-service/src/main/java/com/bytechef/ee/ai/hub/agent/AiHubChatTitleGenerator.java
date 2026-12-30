@@ -107,9 +107,8 @@ public class AiHubChatTitleGenerator {
 
         if (trimmed.length() > MAX_TITLE_LENGTH) {
             log.warn(
-                "Title generation returned over-length response ({} chars; max {}): '{}'",
-                trimmed.length(), MAX_TITLE_LENGTH,
-                trimmed.substring(0, Math.min(MAX_TITLE_LENGTH * 2, trimmed.length())));
+                "Title generation returned over-length response ({} chars; max {})", trimmed.length(),
+                MAX_TITLE_LENGTH);
 
             return "";
         }
