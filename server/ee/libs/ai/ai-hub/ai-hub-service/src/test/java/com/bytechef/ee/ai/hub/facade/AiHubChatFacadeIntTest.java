@@ -41,11 +41,13 @@ import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
 import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
+import com.bytechef.ee.ai.hub.agent.WorkflowChatRequestFollower;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.domain.WorkflowChatRequestUpdate;
 import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.repository.AiHubChatArtifactRepository;
@@ -72,6 +74,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -142,6 +146,7 @@ public class AiHubChatFacadeIntTest {
     private UserService userService;
     private ProjectDeploymentFacade projectDeploymentFacade;
     private WebhookBridgeAgent webhookBridgeAgent;
+    private WorkflowChatRequestFollower workflowChatRequestFollower;
 
     @BeforeEach
     public void beforeEach() {
@@ -155,6 +160,7 @@ public class AiHubChatFacadeIntTest {
         userService = mock(UserService.class);
         projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
         webhookBridgeAgent = mock(WebhookBridgeAgent.class);
+        workflowChatRequestFollower = mock(WorkflowChatRequestFollower.class);
 
         when(askAgent.getMode()).thenReturn(Mode.ASK);
         when(buildAgent.getMode()).thenReturn(Mode.BUILD);
@@ -390,6 +396,23 @@ public class AiHubChatFacadeIntTest {
         assertThat(stateMap.get(AiHubStateKeys.VERIFIED_THREAD_ID)).isEqualTo(THREAD_ID);
         assertThat(stateMap.get(AiHubStateKeys.VERIFIED_WORKSPACE_ID)).isEqualTo(WORKSPACE_ID);
         assertThat(stateMap.get(AiHubStateKeys.AUTHENTICATED_USER_ID)).isEqualTo(OWNER_USER_ID);
+    }
+
+    @Test
+    public void testStartTurnPassesTheLoginOfTheSignedInPerson() {
+        saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+
+        AgUiParameters agUiParameters = agUiParameters("run-1");
+
+        State state = agUiParameters.getState();
+
+        state.set(AiHubStateKeys.AUTHENTICATED_LOGIN, "forged");
+
+        startTurn(Mode.ASK, agUiParameters);
+
+        State runState = capturedParameters(askAgent).getState();
+
+        assertThat(runState.get(AiHubStateKeys.AUTHENTICATED_LOGIN)).isEqualTo("user-" + OWNER_USER_ID);
     }
 
     @Test
@@ -869,6 +892,63 @@ public class AiHubChatFacadeIntTest {
         authenticate(UsernamePasswordAuthenticationToken.authenticated(login, null, List.of()));
     }
 
+    @Test
+    public void testFollowWorkflowChatRequestsLooksAtTheChat() {
+        AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
+
+        WorkflowChatRequestUpdate workflowChatRequestUpdate = new WorkflowChatRequestUpdate(
+            List.of("closed"), List.of("open"), List.of("working"));
+
+        when(workflowChatRequestFollower.follow(aiHubChat.getThreadId())).thenReturn(workflowChatRequestUpdate);
+
+        assertThat(aiHubChatFacade.followWorkflowChatRequests(WORKSPACE_ID, aiHubChat.getId()))
+            .isEqualTo(workflowChatRequestUpdate);
+    }
+
+    @Test
+    public void testAMessageSentWhileAnAnswerIsStoredStartsAfterwards() {
+        AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
+
+        String threadId = aiHubChat.getThreadId();
+
+        holdThreadBriefly(threadId);
+
+        aiHubChatFacade.startTurn(WORKSPACE_ID, Mode.ASK, threadId, null, agUiParameters("run-1"));
+
+        assertThat(inFlightAiHubRunRegistry.fetchActiveRunId(threadId)).contains("run-1");
+    }
+
+    @Test
+    public void testAnEditWhileAnAnswerIsStoredIsMadeAfterwards() {
+        AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
+
+        String threadId = aiHubChat.getThreadId();
+
+        holdThreadBriefly(threadId);
+
+        assertThat(aiHubChatFacade.truncateChatMessages(WORKSPACE_ID, aiHubChat.getId(), "event-1", false)).isEmpty();
+    }
+
+    @Test
+    public void testFollowWorkflowChatRequestsIsNotFoundInAnAssistantChat() {
+        AiHubChat aiHubChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+
+        assertThatThrownBy(() -> aiHubChatFacade.followWorkflowChatRequests(WORKSPACE_ID, aiHubChat.getId()))
+            .isInstanceOf(NotFoundException.class);
+
+        verify(workflowChatRequestFollower, never()).follow(anyString());
+    }
+
+    @Test
+    public void testFollowWorkflowChatRequestsIsNotFoundInAnotherWorkspace() {
+        AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
+
+        assertThatThrownBy(() -> aiHubChatFacade.followWorkflowChatRequests(WORKSPACE_ID + 1, aiHubChat.getId()))
+            .isInstanceOf(NotFoundException.class);
+
+        verify(workflowChatRequestFollower, never()).follow(anyString());
+    }
+
     private AiHubChatFacade chatFacade(
         AiHubChatServiceImpl aiHubChatService, AiHubToolApprovalServiceImpl aiHubToolApprovalService,
         List<AiHubSpringAIAgent> agents) {
@@ -883,7 +963,16 @@ public class AiHubChatFacadeIntTest {
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()),
             aiHubChatTitleGenerator, inFlightAiHubRunRegistry, new AiHubAgents(agents), aiHubToolApprovalService,
             userService,
-            projectDeploymentFacade, mock(PropertyService.class), webhookBridgeAgent);
+            projectDeploymentFacade, mock(PropertyService.class), webhookBridgeAgent,
+            workflowChatRequestFollower);
+    }
+
+    private void holdThreadBriefly(String threadId) {
+        InFlightAiHubRunRegistry.InFlightRun hold = inFlightAiHubRunRegistry.tryStart(threadId, null)
+            .orElseThrow();
+
+        CompletableFuture.delayedExecutor(200, TimeUnit.MILLISECONDS)
+            .execute(hold::complete);
     }
 
     private void startTurn(Mode mode, AgUiParameters agUiParameters) {

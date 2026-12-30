@@ -90,6 +90,7 @@ class AiHubContinuationStarterTest {
         assertThat(stateMap.get(AiHubStateKeys.VERIFIED_THREAD_ID)).isEqualTo(THREAD_ID);
         assertThat(stateMap.get(AiHubStateKeys.VERIFIED_WORKSPACE_ID)).isEqualTo(WORKSPACE_ID);
         assertThat(stateMap.get(AiHubStateKeys.AUTHENTICATED_USER_ID)).isEqualTo(REQUESTER_USER_ID);
+        assertThat(stateMap.get(AiHubStateKeys.AUTHENTICATED_LOGIN)).isNull();
 
         List<BaseMessage> messages = parameters.getMessages();
 

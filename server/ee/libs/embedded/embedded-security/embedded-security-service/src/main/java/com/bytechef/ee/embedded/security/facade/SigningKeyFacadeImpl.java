@@ -71,14 +71,6 @@ public class SigningKeyFacadeImpl implements SigningKeyFacade {
     }
 
     @Override
-    @Audited(event = SigningKeyAuditEvents.SIGNING_KEY_DELETED, data = {
-        @AuditData(key = "signingKeyId", value = "#id")
-    })
-    public void deleteDeletedUserSigningKey(long id) {
-        signingKeyService.delete(id);
-    }
-
-    @Override
     @PreAuthorize("hasPermission(#id, 'SigningKey', 'EMBEDDED_SETTINGS_MANAGE')")
     public SigningKey getSigningKey(long id) {
         return signingKeyService.getSigningKey(id);

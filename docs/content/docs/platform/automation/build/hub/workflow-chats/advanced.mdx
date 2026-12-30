@@ -14,8 +14,9 @@ and resume after the user responds, inside the same conversation:
   user approves or rejects it in the chat. ByteChef records the login of the user as the approver,
   except when the user signed in through SAML. If the step has a
   [Who Can Answer](/platform/automation/build/workflows/human-in-the-loop#who-can-answer) list, only
-  a user whose email is on the list can answer. Others read a message that they cannot, and the
-  request stays open. An approval that an agent rule asks for cannot be approved in the chat.
+  a user whose email is on the list can answer. For others the request stays open. What they
+  see is described under [Requests for someone else](#requests-for-someone-else). An approval that an
+  agent rule asks for cannot be approved in the chat.
 
 This uses the suspend and resume mechanism described in
 [Human in the Loop](/platform/automation/build/workflows/human-in-the-loop).
@@ -23,6 +24,64 @@ This uses the suspend and resume mechanism described in
 A chat can pause a run only when the reply is streamed. If the workflow has no streaming step
 after the pausing step, the chat shows an error that says the chat cannot pause the run for an
 approval or wait step. Add a streaming step, such as an AI Agent, after it.
+
+### Requests for someone else
+
+An approval can have a
+[Who Can Answer](/platform/automation/build/workflows/human-in-the-loop#who-can-answer) list. When you
+chat in the AI Hub and are on the list, the card works as usual. When you are not on it, the card has
+no buttons:
+
+- "Someone else has to approve this. The people who can were asked on their Approval Tasks page."
+  Each person on the list who has an active account got a task on the
+  [Approval Tasks](/platform/automation/build/workflows/human-in-the-loop#approval-tasks-inbox) page.
+- "Someone else has to approve this. Send this link to someone who can approve:" Nobody
+  got a task, although someone on the list has an active ByteChef account. Copy the link from the
+  card and send it to that person.
+- "Someone else has to approve this." Nobody on the list has an active ByteChef account, so a link
+  would not help. People of other places, such as Slack, answer in their channel. If there are none,
+  [nobody can answer](/platform/automation/build/workflows/human-in-the-loop#when-nobody-on-the-list-has-an-active-account).
+
+After someone answers, the card changes as described below.
+
+### Requests answered outside the chat
+
+This applies to workflow chats in the AI Hub. The **Chats** page keeps its conversation in the
+browser and does not follow answers from elsewhere.
+
+An approval or a form can also be answered outside the chat, for example on the approval page or
+in Slack. While the chat is open, the AI Hub notices this within about ten seconds, or within about
+a minute when the chat has been open for more than five minutes. The card then changes:
+
+- While the run continues, the card says that the request is closed and the agent is working.
+- When the run finishes, the card closes and the whole answer appears at the end of the chat. Text
+  that an AI Agent wrote before its last tool call is not part of it.
+- When the run finishes without a text, the card says that the run finished.
+- When the run fails or is stopped, or an approval expires, the card says that the run ended without
+  an answer. An expired form or question does not end the run, so its card changes as it does after
+  an answer.
+- When the run asks for something else and sends that to the chat, a new card appears. After that card
+  closes, its title is "The workflow needs another answer".
+- When the run asks for something else but does not send it to the chat, for example only to a
+  manager in Slack or as an approval task for an administrator, the chat gets no card. It shows the text "The workflow is waiting for a response
+  before it can continue." From then on the chat does not follow this run, so the answer of the run
+  does not appear in it.
+
+The card does not say whether the request was approved or rejected.
+
+When a card closes, the chat loads its messages again. Text that you typed into another open card
+can be lost.
+
+Older chats are checked when you open them. A card whose approval expired or whose run was stopped
+closes and says that the run ended without an answer, and no message is added. If the run finished,
+its answer is added once, at the end of the chat.
+
+Some requests are not followed:
+
+- A question that an AI Agent asks in the chat as a message.
+- Cards from before the AI Hub stored which run a request belongs to. They do not change.
+- A request that was answered elsewhere, when the next request of the run was answered too before the
+  chat noticed the first answer. Its card stays open until the run ends.
 
 ## Embedded chat
 

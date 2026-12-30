@@ -1,4 +1,7 @@
-import {type ApprovalRequestDataI} from '@/shared/components/ai-chat/messages/ApprovalRequestMessage';
+import {
+    type ApprovalRequestDataI,
+    type ClosedRunType,
+} from '@/shared/components/ai-chat/messages/ApprovalRequestMessage';
 import {type ThreadMessageLike} from '@assistant-ui/react';
 
 export const WORKFLOW_APPROVAL_DECISION_TOOL_NAME = 'decideWorkflowApproval';
@@ -10,8 +13,13 @@ const APPROVAL_REQUEST_PART_TYPE = 'data-approval-request';
 export interface WorkflowApprovalDecisionI {
     answered?: boolean;
     approved?: boolean | null;
+    closed?: boolean;
+    closedRun?: ClosedRunType;
     resumeId: string;
+    working?: boolean;
 }
+
+const isClosedRun = (value: unknown): value is ClosedRunType => value === 'ENDED' || value === 'FINISHED';
 
 const toOptionalString = (value: unknown) => (typeof value === 'string' ? value : undefined);
 
@@ -36,6 +44,8 @@ export function toApprovalRequestData(value: unknown): ApprovalRequestDataI | nu
             (Array.isArray(approvalRequest.inputs) && approvalRequest.inputs.length > 0),
         kind: 'approval-request',
         requestKind: toOptionalString(approvalRequest.requestKind),
+        respondentsAsked:
+            typeof approvalRequest.respondentsAsked === 'boolean' ? approvalRequest.respondentsAsked : undefined,
         resumeId: approvalRequest.resumeId,
     };
 }
@@ -45,7 +55,7 @@ export function toWorkflowApprovalDecision(value: unknown): WorkflowApprovalDeci
         return null;
     }
 
-    const {answered, approved, resumeId} = value as {answered?: unknown; approved?: unknown; resumeId?: unknown};
+    const {answered, approved, closed, closedRun, resumeId} = value as Record<string, unknown>;
 
     if (typeof resumeId !== 'string') {
         return null;
@@ -55,6 +65,10 @@ export function toWorkflowApprovalDecision(value: unknown): WorkflowApprovalDeci
         return {approved, resumeId};
     }
 
+    if (closed === true) {
+        return isClosedRun(closedRun) ? {closed, closedRun, resumeId} : {closed, resumeId};
+    }
+
     return answered === true ? {answered, resumeId} : null;
 }
 
@@ -62,20 +76,29 @@ export function toApprovalRequestPart(data: ApprovalRequestDataI) {
     return {data, type: APPROVAL_REQUEST_PART_TYPE} as const;
 }
 
-const isOpenApprovalRequest = ({answered, approved, expiresAt}: ApprovalRequestDataI, now: number) =>
-    !answered && approved == null && !(expiresAt !== undefined && Date.parse(expiresAt) <= now);
+const getApprovalRequests = (messages: ThreadMessageLike[]): ApprovalRequestDataI[] =>
+    messages
+        .flatMap((message) =>
+            message.role === 'assistant' && Array.isArray(message.content) ? [...message.content] : []
+        )
+        .flatMap((part) =>
+            part.type === APPROVAL_REQUEST_PART_TYPE && 'data' in part ? [part.data as ApprovalRequestDataI] : []
+        );
+
+const getUndecidedApprovalRequests = (messages: ThreadMessageLike[]): ApprovalRequestDataI[] =>
+    getApprovalRequests(messages).filter(({answered, approved, closed}) => !answered && approved == null && !closed);
+
+export function getUndecidedWorkflowApprovalIds(messages: ThreadMessageLike[]): string[] {
+    return getUndecidedApprovalRequests(messages).map(({resumeId}) => resumeId);
+}
+
+export function hasWorkflowApproval(messages: ThreadMessageLike[], resumeId: string): boolean {
+    return getApprovalRequests(messages).some((approvalRequest) => approvalRequest.resumeId === resumeId);
+}
 
 export function hasOpenWorkflowApproval(messages: ThreadMessageLike[], now: number): boolean {
-    return messages.some(
-        (message) =>
-            message.role === 'assistant' &&
-            Array.isArray(message.content) &&
-            message.content.some(
-                (part) =>
-                    part.type === APPROVAL_REQUEST_PART_TYPE &&
-                    'data' in part &&
-                    isOpenApprovalRequest(part.data as ApprovalRequestDataI, now)
-            )
+    return getUndecidedApprovalRequests(messages).some(
+        ({expiresAt, working}) => !working && !(expiresAt !== undefined && Date.parse(expiresAt) <= now)
     );
 }
 

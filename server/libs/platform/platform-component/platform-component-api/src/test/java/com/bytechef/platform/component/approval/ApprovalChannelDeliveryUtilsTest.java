@@ -224,6 +224,38 @@ class ApprovalChannelDeliveryUtilsTest {
     }
 
     @Test
+    void testOnlyTheChatAndTheApprovalTaskChannelGetTheEmails() {
+        List<ApprovalChannel> channels = List.of(
+            channel("chat", false), channel("approvalTask", false), channel("slack", false),
+            channel("myApprovals", false));
+
+        ApprovalChannelDeliveryUtils.deliverAll(
+            channels, Map.of("respondentEmails", List.of("ana@example.com"), "respondentsRestricted", true), FORM_URL,
+            0, service, actionContext);
+
+        for (String componentName : List.of("chat", "approvalTask")) {
+            assertThat(deliveredParameters(componentName))
+                .containsEntry("respondentEmails", List.of("ana@example.com"));
+        }
+
+        for (String componentName : List.of("slack", "myApprovals")) {
+            assertThat(deliveredParameters(componentName))
+                .containsEntry("respondentsRestricted", true)
+                .doesNotContainKey("respondentEmails");
+        }
+    }
+
+    @Test
+    void testAnEmailInTheParametersOfAChannelIsNotUsed() {
+        ApprovalChannel channel = new ApprovalChannel(
+            "chat", 1, "chat", Map.of("respondentEmails", List.of("eve@example.com")), null);
+
+        ApprovalChannelDeliveryUtils.deliver(channel, Map.of(), FORM_URL, service, actionContext);
+
+        assertThat(deliveredParameters()).doesNotContainKey("respondentEmails");
+    }
+
+    @Test
     void testEmptyListDeliversNothing() {
         DeliveryResult result = ApprovalChannelDeliveryUtils.deliverAll(
             List.of(), Map.of(), FORM_URL, 0, service, actionContext);
@@ -274,6 +306,16 @@ class ApprovalChannelDeliveryUtilsTest {
 
         verify(service).executeApprovalChannel(
             anyString(), anyInt(), anyString(), captor.capture(), anyString(), any(), any());
+
+        return captor.getValue();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> deliveredParameters(String componentName) {
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+
+        verify(service).executeApprovalChannel(
+            eq(componentName), anyInt(), anyString(), captor.capture(), anyString(), any(), any());
 
         return captor.getValue();
     }

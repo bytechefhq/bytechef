@@ -23,12 +23,14 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.task.audit.ApprovalTaskAuditEvents;
 import com.bytechef.automation.task.domain.ApprovalTask;
 import com.bytechef.automation.task.domain.ApprovalTaskDecisionRoute;
 import com.bytechef.automation.task.domain.ApprovalTaskStatusException;
 import com.bytechef.automation.task.domain.PendingApproval;
+import com.bytechef.automation.task.domain.RespondentApprovalTasks;
 import com.bytechef.automation.task.security.ApprovalTaskRuleApprovalResolver;
 import com.bytechef.automation.task.service.ApprovalTaskService;
 import com.bytechef.commons.util.MapUtils;
@@ -57,9 +59,12 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -91,6 +96,7 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     private final JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
     private final JobResumeFacade jobResumeFacade;
     private final JobService jobService;
+    private final PermissionService permissionService;
     private final PrincipalJobService principalJobService;
     private final ProjectDeploymentService projectDeploymentService;
     private final @Nullable String publicUrl;
@@ -102,8 +108,8 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     public ApprovalTaskFacadeImpl(
         ApprovalTaskRuleApprovalResolver approvalTaskRuleApprovalResolver, ApprovalTaskService approvalTaskService,
         ApprovalTokens approvalTokens, JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
-        JobResumeFacade jobResumeFacade, JobService jobService, PrincipalJobService principalJobService,
-        ProjectDeploymentService projectDeploymentService,
+        JobResumeFacade jobResumeFacade, JobService jobService, PermissionService permissionService,
+        PrincipalJobService principalJobService, ProjectDeploymentService projectDeploymentService,
         @Value("${bytechef.public-url:#{null}}") @Nullable String publicUrl,
         TaskExecutionService taskExecutionService, UserService userService, WorkflowService workflowService) {
 
@@ -113,6 +119,7 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
         this.jobPrincipalAccessorRegistry = jobPrincipalAccessorRegistry;
         this.jobResumeFacade = jobResumeFacade;
         this.jobService = jobService;
+        this.permissionService = permissionService;
         this.principalJobService = principalJobService;
         this.projectDeploymentService = projectDeploymentService;
         this.publicUrl = publicUrl;
@@ -125,20 +132,10 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     @PreAuthorize("isTenantAdmin() or " +
         "hasPermission(@approvalTaskJobResolver.getJobId(#approvalTask.jobResumeId), 'Job', 'DEPLOYMENT_EDIT')")
     public ApprovalTask createApprovalTask(ApprovalTask approvalTask) {
-        String jobResumeIdString = approvalTask.getJobResumeId();
-
-        Assert.notNull(jobResumeIdString, "'jobResumeId' must not be null");
-
-        JobResumeId jobResumeId = approvalTokens.resolveJobResumeId(jobResumeIdString)
-            .orElse(null);
-
-        if (jobResumeId == null) {
-            log.warn("Rejected approval task '{}': its resume token is invalid or expired", approvalTask.getName());
-
-            throw new IllegalArgumentException("Invalid or expired approval token");
-        }
+        JobResumeId jobResumeId = resolveJobResumeId(approvalTask);
 
         approvalTask.setEnvironment(getEnvironment(jobResumeId.getJobId()));
+        approvalTask.setJobId(jobResumeId.getJobId());
 
         return approvalTaskService.create(approvalTask);
     }
@@ -151,6 +148,88 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     @PreAuthorize("isTenantAdmin()")
     public ApprovalTask createManualApprovalTask(ApprovalTask approvalTask) {
         return approvalTaskService.create(approvalTask);
+    }
+
+    @Override
+    @PreAuthorize("isTenantAdmin() or " +
+        "hasPermission(@approvalTaskJobResolver.getJobId(#approvalTask.jobResumeId), 'Job', 'DEPLOYMENT_EDIT')")
+    public RespondentApprovalTasks createRespondentApprovalTasks(
+        ApprovalTask approvalTask, List<String> emails, boolean onlyForOthers) {
+
+        JobResumeId jobResumeId = resolveJobResumeId(approvalTask);
+
+        long jobId = jobResumeId.getJobId();
+
+        if (onlyForOthers && isStartedByOneOf(jobService.getJob(jobId), emails)) {
+            return RespondentApprovalTasks.NOT_NEEDED;
+        }
+
+        Set<Long> userIds = getActivatedUserIds(jobId, emails);
+
+        if (userIds.isEmpty()) {
+            return RespondentApprovalTasks.NO_ACCOUNT;
+        }
+
+        Optional<Long> projectDeploymentIdOptional = principalJobService.fetchJobPrincipalId(
+            jobId, PlatformType.AUTOMATION);
+
+        if (projectDeploymentIdOptional.isEmpty()) {
+            return RespondentApprovalTasks.NOT_SUPPORTED;
+        }
+
+        Environment environment = getEnvironment(jobId);
+        Set<Long> askedUserIds = getAskedUserIds(jobResumeId, userIds);
+
+        for (Long userId : userIds) {
+            if (askedUserIds.contains(userId)) {
+                continue;
+            }
+
+            approvalTaskService.create(
+                ApprovalTask.builder()
+                    .name(approvalTask.getName())
+                    .description(approvalTask.getDescription())
+                    .jobId(jobId)
+                    .jobResumeId(approvalTask.getJobResumeId())
+                    .environment(environment)
+                    .status(approvalTask.getStatus())
+                    .priority(approvalTask.getPriority())
+                    .assigneeId(userId)
+                    .dueDate(approvalTask.getDueDate())
+                    .build());
+        }
+
+        return RespondentApprovalTasks.CREATED;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RespondentApprovalTasks fetchRespondentApprovalTasks(String jobResumeId, List<String> emails) {
+        Optional<JobResumeId> jobResumeIdOptional = approvalTokens.resolveJobResumeId(jobResumeId);
+
+        if (jobResumeIdOptional.isEmpty()) {
+            return RespondentApprovalTasks.NOT_NEEDED;
+        }
+
+        JobResumeId resolvedJobResumeId = jobResumeIdOptional.get();
+
+        long jobId = resolvedJobResumeId.getJobId();
+
+        Job job = jobService.getJob(jobId);
+
+        if (!isStartedByAKnownPerson(job) || isStartedByOneOf(job, emails)) {
+            return RespondentApprovalTasks.NOT_NEEDED;
+        }
+
+        Set<Long> userIds = getActivatedUserIds(jobId, emails);
+
+        if (userIds.isEmpty()) {
+            return RespondentApprovalTasks.NO_ACCOUNT;
+        }
+
+        Set<Long> askedUserIds = getAskedUserIds(resolvedJobResumeId, userIds);
+
+        return askedUserIds.isEmpty() ? RespondentApprovalTasks.NOT_SUPPORTED : RespondentApprovalTasks.CREATED;
     }
 
     @Override
@@ -226,14 +305,16 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'ApprovalTask', 'DEPLOYMENT_VIEW') or isResourceOwner(#id, 'ApprovalTask')")
+    @PreAuthorize("hasPermission(#id, 'ApprovalTask', 'DEPLOYMENT_VIEW') or " +
+        "isCurrentUser(@approvalTaskRuleApprovalResolver.getAssigneeId(#id))")
     @Transactional(readOnly = true)
     public ApprovalTask getApprovalTask(long id) {
         return approvalTaskService.getApprovalTask(id);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'ApprovalTask', 'DEPLOYMENT_VIEW') or isResourceOwner(#id, 'ApprovalTask')")
+    @PreAuthorize("hasPermission(#id, 'ApprovalTask', 'DEPLOYMENT_VIEW') or " +
+        "isCurrentUser(@approvalTaskRuleApprovalResolver.getAssigneeId(#id))")
     @Transactional(readOnly = true)
     public ApprovalTaskDecisionRoute getApprovalTaskDecisionRoute(long id) {
         return approvalTaskRuleApprovalResolver.resolveDecisionRoute(id, SecurityUtils.getCurrentUserLogin());
@@ -243,7 +324,14 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     @PostFilter("isTenantAdmin() or (filterObject.assigneeId != null and isCurrentUser(filterObject.assigneeId))")
     @Transactional(readOnly = true)
     public List<ApprovalTask> getApprovalTasks(@Nullable Integer environmentId) {
-        return approvalTaskService.getApprovalTasks(environmentId);
+        if (permissionService.isTenantAdmin()) {
+            return new ArrayList<>(approvalTaskService.getApprovalTasks(environmentId));
+        }
+
+        return userService.fetchCurrentUser()
+            .map(user -> approvalTaskService.getAssignedApprovalTasks(user.getId(), environmentId))
+            .map(ArrayList::new)
+            .orElseGet(ArrayList::new);
     }
 
     @Override
@@ -306,10 +394,88 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
         @AuditData(key = "name", value = "#approvalTask.name"),
         @AuditData(key = "status", value = "#approvalTask.status")
     })
-    @PreAuthorize("hasPermission(#approvalTask.id, 'ApprovalTask', 'DEPLOYMENT_EDIT') or " +
-        "isResourceOwner(#approvalTask.id, 'ApprovalTask')")
+    @PreAuthorize("hasPermission(#approvalTask.id, 'ApprovalTask', 'DEPLOYMENT_EDIT')")
     public ApprovalTask updateApprovalTask(ApprovalTask approvalTask) {
         return approvalTaskService.update(approvalTask);
+    }
+
+    private JobResumeId resolveJobResumeId(ApprovalTask approvalTask) {
+        String jobResumeIdString = approvalTask.getJobResumeId();
+
+        Assert.notNull(jobResumeIdString, "'jobResumeId' must not be null");
+
+        JobResumeId jobResumeId = approvalTokens.resolveJobResumeId(jobResumeIdString)
+            .orElse(null);
+
+        if (jobResumeId == null) {
+            log.warn("Rejected approval task '{}': its resume token is invalid or expired", approvalTask.getName());
+
+            throw new IllegalArgumentException("Invalid or expired approval token");
+        }
+
+        return jobResumeId;
+    }
+
+    private static boolean isStartedByAKnownPerson(Job job) {
+        return job.getMetadata(MetadataConstants.RESTARTED_BY) == null &&
+            job.getMetadata(MetadataConstants.STARTED_BY) instanceof String;
+    }
+
+    private boolean isStartedByOneOf(Job job, List<String> emails) {
+        if (!isStartedByAKnownPerson(job)) {
+            return false;
+        }
+
+        String accountEmail = getAccountEmail((String) job.getMetadata(MetadataConstants.STARTED_BY));
+
+        return emails.stream()
+            .anyMatch(accountEmail::equalsIgnoreCase);
+    }
+
+    private Set<Long> getActivatedUserIds(long jobId, List<String> emails) {
+        Set<Long> userIds = new LinkedHashSet<>();
+        int missingAccountCount = 0;
+
+        for (String email : emails) {
+            Optional<Long> userIdOptional = userService.fetchUserByEmail(email)
+                .filter(User::isActivated)
+                .map(User::getId);
+
+            if (userIdOptional.isPresent()) {
+                userIds.add(userIdOptional.get());
+            } else {
+                missingAccountCount++;
+            }
+        }
+
+        if (missingAccountCount > 0) {
+            log.warn(
+                "{} of {} people who can answer a request of run {} have no active account and get no task",
+                missingAccountCount, emails.size(), jobId);
+        }
+
+        return userIds;
+    }
+
+    private Set<Long> getAskedUserIds(JobResumeId jobResumeId, Set<Long> userIds) {
+        Set<Long> askedUserIds = new HashSet<>();
+
+        for (ApprovalTask approvalTask : approvalTaskService.getUnresolvedApprovalTasks(jobResumeId.getJobId())) {
+            Long assigneeId = approvalTask.getAssigneeId();
+            String jobResumeIdString = approvalTask.getJobResumeId();
+
+            if (assigneeId == null || jobResumeIdString == null || !userIds.contains(assigneeId)) {
+                continue;
+            }
+
+            Optional<JobResumeId> jobResumeIdOptional = approvalTokens.resolveJobResumeId(jobResumeIdString);
+
+            if (jobResumeIdOptional.isPresent() && jobResumeId.equals(jobResumeIdOptional.get())) {
+                askedUserIds.add(assigneeId);
+            }
+        }
+
+        return askedUserIds;
     }
 
     private String getAccountEmail(String login) {

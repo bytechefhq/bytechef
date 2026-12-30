@@ -10,7 +10,7 @@ Tasks inbox section). Load-bearing pieces:
 - **Two primitives, disjoint jobs.** **Approval** is a decision: resume data carries a boolean `approved`, plus
   `comment` (valid on BOTH outcomes) and `approvedBy`. **AskUserQuestion** (`aiAgentUtils` `askUserQuestion` tool)
   is LLM clarification and resumes with `STREAMING_RESUME`. Typing in chat NEVER resolves an approval.
-  A reply typed in Slack, Telegram, WhatsApp or Discord can answer a question, never an approval or a form.
+  A reply typed in Slack, Telegram, WhatsApp, Discord or Microsoft Teams can answer a question, never an approval or a form.
   In a streamed chat (`STREAMED_EXECUTION` on the job) a question is asked in the chat and the tool's channels are
   ignored. When a chat's connection is gone before the question arrives, `SseStreamBridgeRegistry` resumes the run
   without an answer.
@@ -19,7 +19,7 @@ Tasks inbox section). Load-bearing pieces:
   channel delivered. A channel whose `questionTriggerName` is set is used only in runs of that trigger; a schedule's
   `questionChannel` (`AiAgentWorkflowUtils`, checked when the agent is published in
   `AiAgentFacadeImpl.validateQuestionChannel`) is added that way, and so is the conversation of a Slack, Telegram,
-  WhatsApp or Discord agent (see "Questions in a Slack conversation" and the sections after it). Slack (`SlackQuestionBlocks`, `signingSecret`),
+  WhatsApp, Discord or Microsoft Teams Bot agent (see "Questions in a Slack conversation" and the sections after it). Slack (`SlackQuestionBlocks`, `signingSecret`),
   Telegram (`TelegramQuestionKeyboard`, `webhookSecretToken` or `answeredThroughTrigger`), Discord (`DiscordQuestionComponents`, public key or `answeredThroughTrigger`) and
   the Microsoft Teams Bot (`MicrosoftTeamsBotCards`) show supported fields in the message, and WhatsApp shows one
   single-choice question as buttons or a list (`WhatsAppQuestionChoices`, `appSecret`); anything they cannot show,
@@ -144,11 +144,38 @@ Tasks inbox section). Load-bearing pieces:
   `TokenRefreshAspect` refreshes only the connection of the failing component, and surfaces the HTTP error when it
   cannot refresh.
   The step passes server-owned parameters (`EXPIRES_AT` ISO-8601, `PUBLIC_URL`, `RESUME_ID`, `RESUME_URL`,
-  `SHORT_RESUME_ID`, and with a Who Can Answer list `respondentPlaces` and `respondentsRestricted`), which override
-  the channel's own parameters. 17 elements: chat, Slack, Discord, Telegram, Mattermost, Rocket.Chat, Gmail,
+  `SHORT_RESUME_ID`, and with a Who Can Answer list `respondentPlaces`, `respondentsRestricted` and
+  `respondentEmails`), which override the channel's own parameters. Only the chat and the approval-task channel get
+  `respondentEmails`, the ByteChef entries of the list (`Respondents.removeEmailsUnlessNeeded`); the error of a failed
+  channel does not hold them. 17 elements: chat, Slack, Discord, Telegram, Mattermost, Rocket.Chat, Gmail,
   Outlook 365, SMTP email, WhatsApp (Meta), Twilio SMS/WhatsApp, Infobip SMS/WhatsApp, approval task, Microsoft Teams
   (link only, posted as the connection owner) and Microsoft Teams Bot.
   - The approval-task channel maps `EXPIRES_AT` to the row's `dueDate`.
+  - **Tasks for listed people.** For an approval with a list (never a form or a question) both channels call
+    `ApprovalTaskFacade.createRespondentApprovalTasks`, which creates one assigned row per active account, in the
+    environment of the run and only for an AUTOMATION run with a deployment. An account with an open row of the same
+    request gets no second one. The approval-task channel asks everyone; without an active account it creates one row
+    without an assignee. The chat channel asks only when the person who chats is not on the list. When creating the
+    rows fails, the chat channel fails too, so the other channels or the fallback run. It still sends the card when that
+    person is listed or unknown. It asks `fetchRespondentApprovalTasks` whether the person is listed, because the login
+    can differ from the email. `ApprovalTask.ofRequest` builds the row of both channels and shortens a title that does
+    not fit into the column.
+  - The person who chats is `MetadataConstants.STARTED_BY` in the metadata of the job. AI Hub sets it from the
+    signed-in user (`AiHubStateKeys.AUTHENTICATED_LOGIN`, then `WebhookWorkflowExecutor.stream` with metadata). Without
+    it, or after a restart (`RESTARTED_BY`), the person is unknown: everyone listed is asked and the card stays as it is.
+  - `respondentsAsked` in the event tells the AI Hub card that someone else has to answer: `true` when tasks were
+    created, `false` when nobody was asked. For `false` the card shows the link only when a listed account is active,
+    for example in a run without a deployment. Without an active listed account `formUrl` is left out, because nobody
+    could use the form. Without the key the card shows its buttons or the form. The card of a later request of the run
+    gets the key from `ApprovalTaskFacade.fetchRespondentApprovalTasks`, which looks for the open rows.
+  - Deleting an account clears `assignee_id` of its rows (`ON DELETE SET NULL`), finished rows included. An open row is
+    then visible only to administrators, who still have to be on the list to answer. migration-app runs with the context
+    `mono`, so a distributed deployment has the key too.
+  - `ApprovalTaskCompletionListener` completes every open row of the answered request, as `ApprovalTaskExpiryListener`
+    expires them. Both read only the open rows with the `job_id` of the run and those without one, which were created
+    before the column existed.
+  - An assignee reads own rows and their `decisionRoute` and answers through the hosted form. `decideApprovalTask`,
+    updating and deleting stay as they were. Nobody gets an email.
   - Mattermost and Rocket.Chat escape characters that form markdown links.
   - **Chat** (`chat/chat`, on the chat component) sends an `__eventType: approval_request` data event
     (`ApprovalRequestEvents`) over the `SSE_STREAM_EVENTS` route. It throws unless the job carries `STREAMED_EXECUTION`,
@@ -319,8 +346,8 @@ Tasks inbox section). Load-bearing pieces:
   execution-app over gRPC (`JobResumeFacadeRemoteService`) and carry the `Responder`, the streamed resume included.
   `TenantContextServerInterceptor` binds the caller's tenant for every message of a call, so a streamed resume runs in
   that tenant. Answering a restricted request on the page, in AI Hub or through `decideApprovalTask` has not been tried
-  on a distributed deployment, so the user docs still list it as not possible. Requests without a list are unaffected;
-  in-place channels work.
+  on a distributed deployment. The code shows no reason why it would fail, and the user docs say that it has not been
+  tried. Requests without a list are unaffected; in-place channels work.
 - **A ByteChef entry of Who Can Answer is an account's email.** `ApprovalFormApiController` (the hosted form),
   `ApprovalTaskFacadeImpl.decideApprovalTask` and `AiHubChatFacadeImpl.decideWorkflowChatApproval` look up the account
   behind the session's login and compare its email with the list, ignoring case. The login is only the recorded name
@@ -393,6 +420,45 @@ Tasks inbox section). Load-bearing pieces:
     which sign-ins count, as on the hosted form: a SAML session does not, and then the answer goes on without a person.
     A typed message never carries a person. The Chats page and `@bytechef/chat` resume without a person, so a restricted
     request is refused there. An approval that a component rule raised is refused with `REVIEWER_REQUIRED` in every chat.
+  - A request of an AI Hub workflow chat can be answered elsewhere: on the form page, in a channel, or in Approval
+    Tasks. An open chat with an undecided request asks for a look through `followAiHubWorkflowChatRequests`
+    (`useFollowWorkflowChatRequests`), every 10 seconds and once a minute after five minutes.
+    `WorkflowChatRequestFollower` compares each such request with its run. When the run used the request or ended, the
+    look stores the run's answer or its next request first, and last a decision with `closed` in place of `approved` or
+    `answered`. A look that fails halfway is repeated by the next one. The stored events have fixed ids. The JDBC and
+    the in-memory session stores ignore an id they already have, so there nothing is stored twice. This is not
+    proven for the other session stores.
+    Editing or reloading a message archives everything after it, also what a look stored. When the card itself stays, it
+    is open again and the next look stores the answer or the next request and the decision anew, with new ids, because
+    the stores also ignore the id of an archived event.
+    The answer of a run is its last reply after the request, else the last text streamed after the request, else an
+    earlier reply (`JobReplies.fetchAnswer`). `requestedAt` in the event of the chat channel says when the request was
+    raised. A card without it counts from the time it was stored.
+    The page loads the chat again when a look closes a card it shows as open. When the card is still open after that,
+    the page does not load the chat again for it. When the card was closed and an edit opens it again, it does.
+    A streamed turn is stored after its finished event was sent, so the first look can come before the request is in
+    the history. The answer then names the request in none of its three lists, as it does for a request without a run
+    id. The page goes on asking for two minutes from the first such answer
+    (`AI_HUB_CLOSED_REQUESTS_UNKNOWN_POLL_DURATION`) and then stops, unless another request is still open. A decision
+    in the chat that the server refuses also starts a look, so a card that was answered elsewhere closes.
+    A next request gets a card, and a signed token, only when it was delivered to the chat. The steps that ask over
+    channels write the component names of the channels that delivered to `deliveredChannels` in the suspend's continue
+    parameters (`MetadataConstants.DELIVERED_CHANNELS`). Without `chat` in that list, or without the list (a run that
+    paused before the list existed), the look closes the old card and stores the text that a live turn shows for a run
+    that waits. The chat does not follow the run after that.
+    Requests are compared through `ApprovalTokens.resolveJobResumeIdForComparison`, which also reads a correctly signed
+    token that has expired. Never use it to answer a request.
+    The run records that a request was used, not what the person decided, so the card never says yes or no.
+    `closedRun` tells why no answer follows: `ENDED` or `FINISHED`. While the run still works nothing is stored, and
+    the look names the request as working.
+    The look takes the lock of a turn (`InFlightAiHubRunRegistry.tryStart(threadId, null)`) only when it has something
+    to store. It has no run id, so no page attaches to it. While a turn runs, storing waits for a later look.
+    A message or an edit that arrives while a look stores waits for it, for up to five seconds
+    (`InFlightAiHubRunRegistry.awaitHoldRelease`). It is refused with `TURN_IN_FLIGHT` when a turn runs, or when the
+    look still holds the lock after that.
+    A question that the chat shows as a message (`data-ask-user-question`) is not followed.
+    The follower stores the card of a next request with the title "The workflow needs another answer". While the card
+    is open, `ApprovalForm` loads and shows the title of the step. A closed card can show only the stored title.
   - The `@bytechef/chat` SDK has its own `ApprovalCard` plus a `drainSseResponse` continuation.
   - A 410 reads as "expired or already resolved".
 - **Config** (declared in `ApplicationProperties`; defaults from `application-bytechef.yml`):
@@ -418,7 +484,7 @@ Tasks inbox section). Load-bearing pieces:
 ## Questions in a Slack conversation
 
 An agent that a Slack message starts asks in the conversation of that message, and a typed reply there answers the
-question. Telegram, WhatsApp and Discord do this too, see the next sections. Not tried in a real Slack workspace.
+question. Telegram, WhatsApp, Discord and the Microsoft Teams Bot do this too, see the next sections. Not tried in a real Slack workspace.
 
 - **The channel.** With Ask user question on, `AiAgentWorkflowUtils.buildConversationQuestionChannel` adds a question
   channel for each agent channel whose trigger declares a person (`agentRequest().personId(path)`) and whose approval
@@ -514,8 +580,8 @@ fails after `OK` is only logged. When the connections cannot be read and nothing
   - A typed message that has claimed the row and then loses to a click is dropped: it neither answers nor starts a run.
     The log names the question, the job and the outcome.
   - When the resume still throws on Slack's last retry, the message is lost.
-- **Not built:** typed answers in messengers other than Slack, Telegram, WhatsApp (Meta) and Discord, to Ask and Wait
-  and to the questions of a schedule.
+- **Not built:** typed answers in messengers other than Slack, Telegram, WhatsApp (Meta), Discord and the Microsoft Teams
+  Bot, to Ask and Wait and to the questions of a schedule.
 
 ## Questions in a Telegram chat
 
@@ -625,6 +691,38 @@ question. It works as in Slack except for what follows. Not tried with a real bo
 - **Known limits:**
   - A message that arrives while ByteChef restarts is lost, as every message to the bot.
   - Without the Message Content intent, a message in a server has no text unless it mentions the bot.
+
+## Questions in a Microsoft Teams conversation
+
+An agent that a message to a Microsoft Teams bot starts asks in that chat or thread, and a typed message there answers
+the question. It works as in Slack except for what follows. Not tried with a real bot.
+
+- **The receipt** is returned for every question with a `questionPersonId`, also when the card has only the link, so
+  typing answers it too. The conversation id of a channel names the thread, so the receipt has no thread id. The person
+  is `from.id`, not the Entra object ID, because a guest can have none.
+- **Which messages.** A POST to the `/webhooks/{id}` or `/webhooks/{id}/sse` of a Teams New Message trigger, after
+  `MicrosoftTeamsBotInteractivityHandler` found that it is not a card press. The message needs text and no picture or
+  file. Teams adds a `text/html` attachment to a formatted message, and that one is ignored. The shared
+  `/microsoft-teams/interactivity` address takes no typed answers.
+- **Which connection.** The Bot Framework JWT names the bot. Per stored question, the App ID of its connection must
+  be that of the message, and so must the Microsoft tenant when both are known and the connection has it as a GUID.
+- **Which question.** Teams message ids are not compared, so time decides: the `timestamp` must be after `created_date`.
+  A quote (`quotedReply` entity) of the question needs no later time. A quote of another message answers nothing in a
+  private or group chat. In a channel it still answers, because the thread already names the place,
+  unless the quoted question was itself answered by typing: its row is still found, so the message passes on. While a
+  question is still being posted, any quote waits for it.
+- **Waiting.** ByteChef does not count on Teams to send a message again. While the result is `RETRY`, the handler tries
+  every 500 milliseconds for up to 10 seconds inside the request, and then once more as the last attempt. Then a question
+  that is still being posted or a step that is not suspended passes on, and a resume that throws drops the message and
+  releases the claim. A lookup that fails before any resume failed passes on at once.
+- **After an answer** the card is replaced by `MicrosoftTeamsBotCardUpdater`, which the presses use too.
+- **Known limits:**
+  - `created_date` is the server's clock and `timestamp` is Microsoft's, so the servers need a synchronised clock. When a
+    message from up to 30 seconds before the question passes on, the log says so.
+  - In a channel or a group chat the bot sees only messages that mention it. Teams does not deliver document files to it
+    there, so the text of such a message is taken as the answer.
+  - Only a `quotedReply` entity counts as a quote. To check with a real bot: that its `messageId` is the id that the send
+    call returned, and that a quote of an unrelated message carries it too.
 
 ## AI-agent approval gate
 

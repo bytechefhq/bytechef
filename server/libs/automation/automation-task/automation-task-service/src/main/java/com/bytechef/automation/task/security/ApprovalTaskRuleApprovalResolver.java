@@ -32,7 +32,9 @@ import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -44,6 +46,7 @@ import org.springframework.stereotype.Component;
 public class ApprovalTaskRuleApprovalResolver {
 
     private static final String ADMIN_ROLE = "ADMIN";
+    private static final long NOBODY = -1;
 
     private final ApprovalTaskService approvalTaskService;
     private final ApprovalTokens approvalTokens;
@@ -61,6 +64,16 @@ public class ApprovalTaskRuleApprovalResolver {
         this.jobService = jobService;
         this.permissionService = permissionService;
         this.taskExecutionService = taskExecutionService;
+    }
+
+    public long getAssigneeId(long approvalTaskId) {
+        List<ApprovalTask> approvalTasks = approvalTaskService.getApprovalTasks(List.of(approvalTaskId));
+
+        return approvalTasks.stream()
+            .map(ApprovalTask::getAssigneeId)
+            .filter(Objects::nonNull)
+            .findFirst()
+            .orElse(NOBODY);
     }
 
     public ApprovalTaskDecisionRoute resolveDecisionRoute(long approvalTaskId, String login) {

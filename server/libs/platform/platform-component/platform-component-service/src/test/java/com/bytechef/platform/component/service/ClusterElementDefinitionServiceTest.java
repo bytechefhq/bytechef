@@ -96,6 +96,7 @@ import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.model.ChatModel;
@@ -1074,6 +1075,39 @@ class ClusterElementDefinitionServiceTest {
         assertEquals(1, counterCount(meterRegistry, "bytechef_question_delivery_failure"));
         assertEquals(0, counterCount(meterRegistry, "bytechef_approval_delivery_failure"));
         assertEquals(0, counterCount(meterRegistry, "bytechef_question_request"));
+    }
+
+    @Test
+    void testAFailedDeliveryDoesNotWriteTheEmails() throws Exception {
+        ApprovalChannelFunction approvalChannelFunction = mock(ApprovalChannelFunction.class);
+
+        when(approvalChannelFunction.apply(any(), any(), any(), any())).thenThrow(new IllegalStateException("down"));
+
+        ClusterElementDefinitionServiceImpl service = createApprovalChannelService(
+            new SimpleMeterRegistry(), approvalChannelFunction);
+
+        Map<String, Object> inputParameters = Map.of(
+            "formTitle", "Approve", "respondentEmails", List.of("ana@example.com"));
+
+        ExecutionException executionException = assertThrows(
+            ExecutionException.class,
+            () -> service.executeApprovalChannel(
+                COMPONENT_NAME, COMPONENT_VERSION, "slackApproval", inputParameters, "https://example.com/form",
+                null, mock(ActionContextAware.class, RETURNS_DEEP_STUBS)));
+
+        assertEquals(Map.of("formTitle", "Approve"), executionException.getInputParameters());
+
+        String text = executionException.toString();
+
+        assertFalse(text.contains("ana@example.com"));
+
+        ArgumentCaptor<Parameters> inputParametersArgumentCaptor = ArgumentCaptor.forClass(Parameters.class);
+
+        verify(approvalChannelFunction).apply(inputParametersArgumentCaptor.capture(), any(), any(), any());
+
+        Parameters channelInputParameters = inputParametersArgumentCaptor.getValue();
+
+        assertEquals(List.of("ana@example.com"), channelInputParameters.get("respondentEmails"));
     }
 
     @Test

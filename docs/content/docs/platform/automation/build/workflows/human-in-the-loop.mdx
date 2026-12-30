@@ -115,10 +115,10 @@ A **Request Approval** or **Ask and Wait** step needs at least one channel. With
 
 ### Channel notes
 
-- **Chat** works only for runs started by a chat trigger. A run started by a webhook or schedule with only the chat channel fails at the approval, because there is no chat to ask in; add another channel, such as **Approval Task**. Workflow validation warns when a step's channels resolve to chat only and the workflow has no chat trigger.
+- **Chat** works only for runs started by a chat trigger. A run started by a webhook or schedule with only the chat channel fails at the approval, because there is no chat to ask in; add another channel, such as **Approval Task**. Workflow validation warns when a step's channels resolve to chat only and the workflow has no chat trigger. With a [Who Can Answer](#who-can-answer) list, the channel can also [ask the other people on the list](#ask-people-on-their-approval-tasks-page).
 - **WhatsApp** free-form messages are delivered only inside an open 24-hour customer service window. Add another channel for recipients who have not messaged you recently.
 - **Microsoft Teams** comes in two ways. The **Microsoft Teams** channel needs only a connection to your account, and its message holds links to the page. The **Microsoft Teams Bot** channel needs a bot of your own, and people answer on the card. See [Set Up a Microsoft Teams Bot](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot).
-- **Approval Task** sets the task's **Due Date** to the request's expiry. With **Only as Fallback** on, it creates a task only when no other channel of the step could deliver the request.
+- **Approval Task** sets the task's **Due Date** to the request's expiry. With **Only as Fallback** on, it creates a task only when no other channel of the step could deliver the request. With a [Who Can Answer](#who-can-answer) list, it creates [one task for each person](#ask-people-on-their-approval-tasks-page) instead of one task without an assignee.
 
 ### Resolving in place
 
@@ -145,7 +145,7 @@ An approval without form fields gets **Approve** and **Discard** buttons in all 
 
 Questions and forms can be answered in Slack, Telegram, Discord and with the Microsoft Teams Bot. The message shows the fields and a button to send the answer. It also has a link to the page, where people can answer instead. In WhatsApp (Meta), a single question of an agent where people choose one option has buttons or a list.
 
-When a Slack, Telegram, WhatsApp or Discord message starts an agent from the Agents page, the person who wrote it can also type the answer to the agent's question. See [Answer a question in Slack](/platform/automation/build/ai-agents#answer-a-question-in-slack), [Answer a question in Telegram](/platform/automation/build/ai-agents#answer-a-question-in-telegram), [Answer a question in WhatsApp](/platform/automation/build/ai-agents#answer-a-question-in-whatsapp) and [Answer a question in Discord](/platform/automation/build/ai-agents#answer-a-question-in-discord). Forms and approvals cannot be answered by typing.
+When a Slack, Telegram, WhatsApp, Discord or Microsoft Teams message starts an agent from the Agents page, the person who wrote it can also type the answer to the agent's question. See [Answer a question in Slack](/platform/automation/build/ai-agents#answer-a-question-in-slack), [Answer a question in Telegram](/platform/automation/build/ai-agents#answer-a-question-in-telegram), [Answer a question in WhatsApp](/platform/automation/build/ai-agents#answer-a-question-in-whatsapp), [Answer a question in Discord](/platform/automation/build/ai-agents#answer-a-question-in-discord) and [Answer a question in Microsoft Teams](/platform/automation/build/ai-agents#answer-a-question-in-microsoft-teams). Forms and approvals cannot be answered by typing.
 
 | Channel | Fields in the message | Only a link to the page when |
 |---|---|---|
@@ -343,6 +343,36 @@ All other channels cannot tell who answers, so they send only the link to the pa
 
 A person who is not on the list and presses a button reads *"You can't answer this. Ask the person who set it up for access."* The request stays open for the others. The page shows the same text, with a link to sign in with another account.
 
+### Ask people on their Approval Tasks page
+
+People with a **ByteChef** entry on the list also get a task on their own [Approval Tasks](#approval-tasks-inbox) page. This holds for approvals of **Request Approval** and the **Approval Tool Gate**. Forms and questions keep one task without an assignee.
+
+| Channel | Who gets a task |
+|---|---|
+| **Approval Task** | Everyone on the list who has an active account. |
+| **Chat** | Nobody, when the person who chats is on the list. That person answers on the card. Otherwise everyone on the list who has an active account. |
+
+- ByteChef knows who chats only in the AI Hub, and only until the run is restarted. In all other chats, everyone on the list gets a task.
+- Each person gets one task for a request, even when both channels ask.
+- The first answer counts. It closes the tasks of all the others.
+- An email without an active account gets no task. If nobody on the list has an active account, **Approval Task** creates one task without an assignee. Only administrators see it, and they [cannot answer it](#when-nobody-on-the-list-has-an-active-account).
+- ByteChef sends no email about a task. To notify people, add a channel such as Slack or **Email**.
+- Runs of Embedded workflows create no tasks for single people.
+
+In the AI Hub, the card tells the person who chats that [someone else has to approve](/platform/automation/build/hub/workflow-chats/advanced#requests-for-someone-else).
+
+**Existing workflows:** a step with a list and the **Approval Task** channel used to create one task without an assignee. It now creates one task for each person on the list.
+
+### When nobody on the list has an active account
+
+ByteChef does not check before it asks whether the emails on the list belong to active accounts. If none does, and nobody can answer in another place such as Slack, nobody can answer the request. An administrator who is not on the list cannot answer it either.
+
+1. Stop the run, or let it wait. When the request expires, the run fails.
+2. Correct the list under **Who Can Answer**, or create or activate the account.
+3. Start the workflow again.
+
+When an account is deleted, its approval tasks stay without an assignee.
+
 ### When nobody could answer
 
 **Request Approval**, **Ask and Wait** and the **Approval Tool Gate** fail before they ask, so that a run does not wait for nothing:
@@ -365,7 +395,7 @@ The **Ask User Question Tool** never fails the run. The agent is told that the q
 - **An empty list in the JSON of a workflow does not last.** If you write `respondents: []` by hand, the step fails as described above. But the empty list is removed the next time someone edits the step in the editor, and then anyone can answer.
 - **The list does not replace agent rules.** An approval that an agent rule asks for is a separate request, and [other rules](#task-detail) say who can decide it. The list of your step or gate does not apply to it.
 - **People who sign in through a SAML identity provider cannot answer a request with a list on the page or in AI Hub.** List their Slack, Telegram, Discord, WhatsApp or Microsoft Teams Bot account instead.
-- **On a distributed Enterprise Edition deployment,** a request with a list cannot be answered on the page, in AI Hub or under **Approval Tasks**. Answer it in a channel that [resolves in place](#resolving-in-place).
+- **On a distributed Enterprise Edition deployment,** answering a request with a list on the page, in AI Hub or under **Approval Tasks** has not been tried yet, also not by a person who got a task for it. To be safe, answer it in a channel that [resolves in place](#resolving-in-place).
 
 ## Approval Tasks inbox
 
@@ -373,11 +403,16 @@ The **Approval Tasks** page is the in-app inbox for approval requests. Open it f
 
 ![The Approval Tasks page, with the task list on the left and the selected task on the right](human-in-the-loop/approval-tasks.png)
 
+### Who sees which tasks
+
+- **Administrators** see all tasks and can change them. A request with a [Who Can Answer](#who-can-answer) list shows as one task for each person on it.
+- **Everyone else** sees only the tasks assigned to them, also without access to the workspace of the workflow. They can answer the request, but not change the task.
+
 ### Task list
 
 The left pane lists approval tasks as cards with status, title, priority and assignee. An **Overdue** badge marks tasks past their due date. Use the search box, the sort menu and the filters (status, priority, assignee) to narrow the list. The list opens filtered to **Open** tasks; click **Clear filters** to show all tasks.
 
-Tasks are created by the **Approval Task** channel. Click **New Approval Task** to create one manually.
+Tasks are created by the **Approval Task** channel, and by the **Chat** channel for [people on a Who Can Answer list](#ask-people-on-their-approval-tasks-page).
 
 ### Task detail
 
@@ -397,7 +432,7 @@ While a run has not paused for a request yet, for example because another approv
 |---|---|
 | **Status** | **Open**, **In Progress**, **Completed** or **Expired**. |
 | **Priority** | **High**, **Medium** or **Low**. |
-| **Assignee** | The user responsible. New tasks are unassigned. |
+| **Assignee** | The user responsible. Tasks for people on a **Who Can Answer** list are assigned to them; other new tasks are unassigned. |
 | **Due Date** | The request's expiry, when set by the approval step. |
 | **Created** | When the request was raised. |
 
@@ -407,7 +442,7 @@ Use the comments section to add notes to a task.
 
 ByteChef updates task status automatically:
 
-- **Completed** when the run resumes.
+- **Completed** when the run resumes. This closes every task of the request.
 - **Expired** when the approval expires, or the run is stopped, fails or is deleted.
 
 A reconciliation job runs every 15 minutes and corrects tasks whose run state changed without an update (property `bytechef.automation.approval-task.reconciliation.enabled`, default `true`).

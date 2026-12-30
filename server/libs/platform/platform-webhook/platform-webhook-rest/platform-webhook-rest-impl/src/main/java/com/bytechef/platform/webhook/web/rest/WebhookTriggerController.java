@@ -29,6 +29,7 @@ import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.rest.AbstractWebhookTriggerController;
 import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
+import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotTypedAnswerHandler;
 import com.bytechef.platform.webhook.web.rest.handler.SlackTypedAnswerHandler;
 import com.bytechef.platform.webhook.web.rest.handler.TelegramInteractivityHandler;
 import com.bytechef.platform.webhook.web.rest.handler.TelegramTypedAnswerHandler;
@@ -90,6 +91,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
         new WorkflowNodeType("whatsApp", 1, "messageReceived");
 
     private final ObjectProvider<MicrosoftTeamsBotInteractivityHandler> microsoftTeamsBotHandlerObjectProvider;
+    private final ObjectProvider<MicrosoftTeamsBotTypedAnswerHandler> microsoftTeamsBotTypedAnswerHandlerObjectProvider;
     private final ObjectProvider<SlackTypedAnswerHandler> slackTypedAnswerHandlerObjectProvider;
     private final ObjectProvider<TelegramInteractivityHandler> telegramInteractivityHandlerObjectProvider;
     private final ObjectProvider<TelegramTypedAnswerHandler> telegramTypedAnswerHandlerObjectProvider;
@@ -102,6 +104,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
         ApplicationProperties applicationProperties, TempFileStorage tempFileStorage,
         WebhookWorkflowExecutor webhookWorkflowExecutor,
         ObjectProvider<MicrosoftTeamsBotInteractivityHandler> microsoftTeamsBotHandlerObjectProvider,
+        ObjectProvider<MicrosoftTeamsBotTypedAnswerHandler> microsoftTeamsBotTypedAnswerHandlerObjectProvider,
         ObjectProvider<SlackTypedAnswerHandler> slackTypedAnswerHandlerObjectProvider,
         ObjectProvider<TelegramInteractivityHandler> telegramInteractivityHandlerObjectProvider,
         ObjectProvider<TelegramTypedAnswerHandler> telegramTypedAnswerHandlerObjectProvider,
@@ -111,6 +114,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
         super(applicationProperties.getPublicUrl(), tempFileStorage, webhookWorkflowExecutor);
 
         this.microsoftTeamsBotHandlerObjectProvider = microsoftTeamsBotHandlerObjectProvider;
+        this.microsoftTeamsBotTypedAnswerHandlerObjectProvider = microsoftTeamsBotTypedAnswerHandlerObjectProvider;
         this.slackTypedAnswerHandlerObjectProvider = slackTypedAnswerHandlerObjectProvider;
         this.telegramInteractivityHandlerObjectProvider = telegramInteractivityHandlerObjectProvider;
         this.telegramTypedAnswerHandlerObjectProvider = telegramTypedAnswerHandlerObjectProvider;
@@ -234,6 +238,14 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
                     return ResponseEntity.status(result.status())
                         .body(result.body());
                 }
+
+                TypedAnswerResolver.Result typedAnswerResult = resolveMicrosoftTeamsBotTypedAnswer(
+                    signedWebhookRequest, microsoftTeamsBotAuthorization);
+
+                if (typedAnswerResult.isFinal()) {
+                    return ResponseEntity.status(typedAnswerResult.getStatus())
+                        .build();
+                }
             }
 
             boolean head = Objects.equals(httpServletRequest.getMethod(), RequestMethod.HEAD.name());
@@ -308,6 +320,15 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
 
                 if (result != null && result.handled()) {
                     writeResult(result, httpServletResponse);
+
+                    return null;
+                }
+
+                TypedAnswerResolver.Result typedAnswerResult = resolveMicrosoftTeamsBotTypedAnswer(
+                    webhookRequest, microsoftTeamsBotAuthorization);
+
+                if (typedAnswerResult.isFinal()) {
+                    httpServletResponse.setStatus(typedAnswerResult.getStatus());
 
                     return null;
                 }
@@ -399,6 +420,22 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
         }
 
         return microsoftTeamsBotInteractivityHandler.handle(rawContent, authorization);
+    }
+
+    private TypedAnswerResolver.Result resolveMicrosoftTeamsBotTypedAnswer(
+        WebhookRequest webhookRequest, String authorization) {
+
+        MicrosoftTeamsBotTypedAnswerHandler microsoftTeamsBotTypedAnswerHandler =
+            microsoftTeamsBotTypedAnswerHandlerObjectProvider.getIfAvailable();
+        WebhookBody body = webhookRequest.body();
+
+        String rawContent = body == null ? null : body.getRawContent();
+
+        if (microsoftTeamsBotTypedAnswerHandler == null || rawContent == null) {
+            return TypedAnswerResolver.Result.PASSED_ON;
+        }
+
+        return microsoftTeamsBotTypedAnswerHandler.handle(rawContent, authorization);
     }
 
     private TypedAnswerResolver.Result resolveSlackTypedAnswer(

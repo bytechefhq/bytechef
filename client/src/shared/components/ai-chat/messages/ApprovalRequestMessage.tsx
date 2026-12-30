@@ -15,10 +15,14 @@ import {DataMessagePartProps} from '@assistant-ui/react';
 import {ShieldCheckIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 
+export type ClosedRunType = 'ENDED' | 'FINISHED';
+
 export interface ApprovalRequestDataI {
     answered?: boolean;
     approved?: boolean | null;
     channels?: ApprovalChannelI[];
+    closed?: boolean;
+    closedRun?: ClosedRunType;
     expiresAt?: string;
     formDescription?: string;
     formTitle?: string;
@@ -28,9 +32,16 @@ export interface ApprovalRequestDataI {
     jobId?: string;
     kind: 'approval-request';
     requestKind?: string;
+    respondentsAsked?: boolean;
     resumeId: string;
     workflowLabel?: string;
+    working?: boolean;
 }
+
+const CLOSED_RUN_MESSAGES: Record<ClosedRunType, string> = {
+    ENDED: 'The run ended without an answer.',
+    FINISHED: 'The run finished.',
+};
 
 const HEADERS_BY_REQUEST_KIND: Record<string, string> = {
     FORM: 'Form',
@@ -52,6 +63,43 @@ const getDeployedChannelsMessage = (channels: ApprovalChannelI[] = []): string |
     const labelList = labels.length === 1 ? lastLabel : `${labels.slice(0, -1).join(', ')} and ${lastLabel}`;
 
     return `In a deployed run, this request also goes to ${labelList}.`;
+};
+
+const getClosedMessage = ({closed, closedRun, working}: ApprovalRequestDataI): string | null => {
+    if (closed) {
+        return closedRun ? `This request is closed. ${CLOSED_RUN_MESSAGES[closedRun]}` : 'This request is closed.';
+    }
+
+    return working ? 'This request is closed. The agent is working.' : null;
+};
+
+interface SomeoneElseMessagePropsI {
+    formUrl?: string;
+    respondentsAsked: boolean;
+}
+
+const SomeoneElseMessage = ({formUrl, respondentsAsked}: SomeoneElseMessagePropsI) => {
+    if (respondentsAsked) {
+        return (
+            <div className="text-sm text-muted-foreground">
+                Someone else has to approve this. The people who can were asked on their Approval Tasks page.
+            </div>
+        );
+    }
+
+    if (!formUrl) {
+        return <div className="text-sm text-muted-foreground">Someone else has to approve this.</div>;
+    }
+
+    return (
+        <div className="text-sm text-muted-foreground">
+            <p>Someone else has to approve this. Send this link to someone who can approve:</p>
+
+            <a className="break-all underline" href={formUrl} rel="noreferrer" target="_blank">
+                {formUrl}
+            </a>
+        </div>
+    );
 };
 
 const toAnswerError = (error: unknown): unknown => {
@@ -134,6 +182,8 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
     const answered = data.answered || submittedAnswer;
     const resolved = data.approved === undefined ? submittedApproval : data.approved;
 
+    const closedMessage = getClosedMessage(data);
+
     const testRun = !!data.jobId && !data.formUrl;
 
     const deployedChannelsMessage = testRun ? getDeployedChannelsMessage(data.channels) : null;
@@ -191,9 +241,12 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                 {(requestKind && HEADERS_BY_REQUEST_KIND[requestKind]) || 'Approval required'}
             </div>
 
-            {!testRun && !data.hasInputs && !answered && resolved === null && expiryLabel && (
-                <div className="text-xs text-muted-foreground">Expires {expiryLabel}</div>
-            )}
+            {!testRun &&
+                (!data.hasInputs || data.respondentsAsked !== undefined) &&
+                !answered &&
+                resolved === null &&
+                !closedMessage &&
+                expiryLabel && <div className="text-xs text-muted-foreground">Expires {expiryLabel}</div>}
 
             {answered ? (
                 <div className="text-sm text-muted-foreground" role="status">
@@ -203,6 +256,24 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                 <div className="text-sm text-muted-foreground" role="status">
                     {resolved ? 'Approved — the workflow is continuing.' : 'Discarded.'}
                 </div>
+            ) : closedMessage ? (
+                <>
+                    <div className="text-sm font-semibold">{data.formTitle || 'Approval requested'}</div>
+
+                    <div className="text-sm text-muted-foreground" role="status">
+                        {closedMessage}
+                    </div>
+                </>
+            ) : data.respondentsAsked !== undefined ? (
+                <>
+                    <div className="text-sm font-semibold">{data.formTitle || 'Approval requested'}</div>
+
+                    {data.formDescription && (
+                        <div className="text-sm whitespace-pre-line text-muted-foreground">{data.formDescription}</div>
+                    )}
+
+                    <SomeoneElseMessage formUrl={data.formUrl} respondentsAsked={data.respondentsAsked} />
+                </>
             ) : data.hasInputs && !testRun ? (
                 <ApprovalForm
                     answerHandler={answerHandler}

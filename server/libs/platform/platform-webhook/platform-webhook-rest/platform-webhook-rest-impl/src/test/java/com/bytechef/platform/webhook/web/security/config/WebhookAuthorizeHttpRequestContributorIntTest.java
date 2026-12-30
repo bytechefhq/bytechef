@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.webhook.web.security.config;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -150,7 +151,7 @@ class WebhookAuthorizeHttpRequestContributorIntTest {
 
     @Test
     void testApprovalFormResponseWithTheCsrfTokenReachesTheController() throws Exception {
-        when(userService.isUserActivated("admin@localhost.com")).thenReturn(true);
+        when(userService.isUserActivated(any())).thenReturn(true);
 
         mockMvc.perform(
             postApprovalFormResponse()

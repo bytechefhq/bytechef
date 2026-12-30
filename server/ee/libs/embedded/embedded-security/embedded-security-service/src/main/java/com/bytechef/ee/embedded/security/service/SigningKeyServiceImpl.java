@@ -59,7 +59,6 @@ public class SigningKeyServiceImpl implements SigningKeyService {
 
     private final SigningKeyRepository signingKeyRepository;
 
-    @SuppressFBWarnings("EI")
     public SigningKeyServiceImpl(SigningKeyRepository signingKeyRepository) {
         this.signingKeyRepository = signingKeyRepository;
     }
@@ -89,12 +88,6 @@ public class SigningKeyServiceImpl implements SigningKeyService {
     @Override
     public void delete(long id) {
         signingKeyRepository.deleteById(id);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<SigningKey> getUserSigningKeys(long userId) {
-        return signingKeyRepository.findAllByUserId(userId);
     }
 
     @Override

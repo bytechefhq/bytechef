@@ -38,6 +38,8 @@ import com.bytechef.automation.configuration.security.AutomationMethodSecurityEx
 import com.bytechef.automation.configuration.web.rest.WorkflowApiController;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseService;
+import com.bytechef.automation.task.domain.ApprovalTask;
+import com.bytechef.automation.task.service.ApprovalTaskService;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
@@ -64,6 +66,7 @@ import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentTagServi
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
 import com.bytechef.platform.oauth2.authorizationserver.config.Oauth2AuthorizationServerConfiguration;
 import com.bytechef.platform.scheduler.SingleCoordinatorCheck;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowSyncExecutor;
@@ -82,8 +85,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Nested;
@@ -153,6 +158,38 @@ class ServerApplicationIntTest {
 
     @Test
     void testContextLoads() {
+    }
+
+    @Test
+    void testAnAccountWithApprovalTasksCanBeDeleted() {
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+
+        jdbcTemplate.update(
+            """
+                INSERT INTO "user"
+                    (id, login, password_hash, email, activated, uuid, created_by, created_date, last_modified_by,
+                     last_modified_date)
+                VALUES (990021, 'leaver', 'n/a', 'leaver@example.com', true, gen_random_uuid(), 'test', now(), 'test',
+                        now())
+                """);
+
+        ApprovalTaskService approvalTaskService = applicationContext.getBean(ApprovalTaskService.class);
+        UserService userService = applicationContext.getBean(UserService.class);
+
+        List<Long> approvalTaskIds = Stream.of(ApprovalTask.Status.OPEN, ApprovalTask.Status.COMPLETED)
+            .map(status -> createApprovalTask(approvalTaskService, status))
+            .toList();
+
+        userService.delete("leaver");
+
+        assertThat(userService.fetchUserByLogin("leaver")).isEmpty();
+        assertThat(approvalTaskIds).allSatisfy(approvalTaskId -> {
+            ApprovalTask approvalTask = approvalTaskService.getApprovalTask(approvalTaskId);
+
+            assertThat(approvalTask.getAssigneeId()).isNull();
+
+            approvalTaskService.delete(approvalTaskId);
+        });
     }
 
     @Test
@@ -298,6 +335,17 @@ class ServerApplicationIntTest {
             assertThat(tableExists(databaseMetaData, "batch_job_execution")).isTrue();
             assertThat(tableExists(databaseMetaData, "batch_step_execution")).isTrue();
         }
+    }
+
+    private static long createApprovalTask(ApprovalTaskService approvalTaskService, ApprovalTask.Status status) {
+        ApprovalTask approvalTask = ApprovalTask.ofRequest("Approve the order", null, "leaver", null);
+
+        approvalTask.setAssigneeId(990021L);
+        approvalTask.setStatus(status);
+
+        approvalTask = approvalTaskService.create(approvalTask);
+
+        return Objects.requireNonNull(approvalTask.getId());
     }
 
     @Nested

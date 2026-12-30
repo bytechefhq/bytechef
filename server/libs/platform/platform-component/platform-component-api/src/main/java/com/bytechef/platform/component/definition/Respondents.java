@@ -29,9 +29,11 @@ import com.bytechef.platform.component.ComponentConnection;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -46,8 +48,10 @@ public final class Respondents {
     public static final String NOBODY_REACHED_TEXT =
         "The request was sent, but nobody on the Who Can Answer list can answer through the channels that delivered it.";
     public static final String RESPONDENT_CONNECTION_IDS = "respondentConnectionIds";
+    public static final String RESPONDENT_EMAILS = "respondentEmails";
     public static final String RESPONDENTS = "respondents";
 
+    private static final Set<String> EMAIL_CHANNEL_COMPONENT_NAMES = Set.of("approvalTask", "chat");
     private static final String FROM_AI_CALL = "fromAi(";
     private static final String ID = "id";
     private static final String NAME = "name";
@@ -173,11 +177,27 @@ public final class Respondents {
             .distinct()
             .toList();
 
-        return Map.of(RESPONDENT_PLACES, places, RESPONDENTS_RESTRICTED, true);
+        return Map.of(
+            RESPONDENT_EMAILS, toEmails(respondents), RESPONDENT_PLACES, places, RESPONDENTS_RESTRICTED, true);
+    }
+
+    public static void removeEmailsUnlessNeeded(Map<String, ?> parameters, String channelComponentName) {
+        if (!EMAIL_CHANNEL_COMPONENT_NAMES.contains(channelComponentName)) {
+            parameters.remove(RESPONDENT_EMAILS);
+        }
+    }
+
+    public static Map<String, Object> withoutEmails(Map<String, ?> parameters) {
+        Map<String, Object> remainingParameters = new HashMap<>(parameters);
+
+        remainingParameters.remove(RESPONDENT_EMAILS);
+
+        return remainingParameters;
     }
 
     public static void removeFrom(Map<String, ?> parameters) {
         parameters.remove(RESPONDENT_CONNECTION_IDS);
+        parameters.remove(RESPONDENT_EMAILS);
         parameters.remove(RESPONDENT_PLACES);
         parameters.remove(RESPONDENTS);
         parameters.remove(RESPONDENTS_RESTRICTED);
@@ -202,6 +222,20 @@ public final class Respondents {
         return respondents.stream()
             .filter(respondent -> respondent.place() == place)
             .anyMatch(respondent -> matchesId(place, respondent.id(), id.trim()));
+    }
+
+    private static List<String> toEmails(List<Respondent> respondents) {
+        Map<String, String> emails = new LinkedHashMap<>();
+
+        for (Respondent respondent : respondents) {
+            if (respondent.place() == Place.BYTECHEF) {
+                String email = respondent.id();
+
+                emails.putIfAbsent(email.toLowerCase(Locale.ROOT), email);
+            }
+        }
+
+        return List.copyOf(emails.values());
     }
 
     private static boolean isReachable(List<Respondent> respondents, Collection<String> channelComponentNames) {

@@ -40,11 +40,9 @@ public class ApiKeyUserDeletionListener {
     @EventListener
     public void onUserDeleting(UserDeletingEvent userDeletingEvent) {
         for (ApiKey apiKey : apiKeyService.getUserApiKeys(userDeletingEvent.userId())) {
-            if (apiKey.getType() == PlatformType.EMBEDDED) {
-                continue;
+            if (apiKey.getType() != PlatformType.EMBEDDED) {
+                apiKeyService.delete(apiKey.getId());
             }
-
-            apiKeyService.delete(apiKey.getId());
         }
     }
 }

@@ -205,6 +205,26 @@ class RequestApprovalApprovalActionTest {
     }
 
     @Test
+    void testTheChannelsThatDeliveredAreStoredWithThePausedRun() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ActionContextAware context = createContext();
+
+        when(clusterElementDefinitionService.executeApprovalChannel(
+            eq("slack"), anyInt(), anyString(), any(), anyString(), any(), any()))
+                .thenThrow(new RuntimeException("channel_not_found"));
+
+        perform(
+            Map.of(),
+            List.of(
+                Map.of("name", "slack_1", "parameters", Map.of(), "type", "slack/v1/slack"),
+                Map.of("name", "chat_1", "parameters", Map.of(), "type", "chat/v1/chat")),
+            clusterElementDefinitionService, context);
+
+        assertThat(captureContinueParameters(context).get(MetadataConstants.DELIVERED_CHANNELS))
+            .isEqualTo(List.of("chat"));
+    }
+
+    @Test
     void testPerformFailsWithoutChannels() {
         ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
         ActionContextAware context = createContext();
@@ -530,6 +550,37 @@ class RequestApprovalApprovalActionTest {
     }
 
     @Test
+    void testOnlyTheChatAndTheApprovalTaskChannelGetTheEmails() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+
+        Map<String, Object> channelParameterMap = Map.of("respondentEmails", List.of("eve@example.com"));
+
+        List<Map<String, Object>> approvalChannels = List.of(
+            Map.of("name", "chat_1", "parameters", channelParameterMap, "type", "chat/v1/chat"),
+            Map.of("name", "approvalTask_1", "parameters", channelParameterMap, "type", "approvalTask/v1/approvalTask"),
+            Map.of("name", "slack_1", "parameters", channelParameterMap, "type", "slack/v1/slack"),
+            Map.of("name", "myApprovals_1", "parameters", channelParameterMap, "type", "myApprovals/v1/ask"));
+
+        perform(
+            Map.of("respondents", RESPONDENTS), approvalChannels, clusterElementDefinitionService, createContext());
+
+        for (String componentName : List.of("chat", "approvalTask")) {
+            Map<String, ?> channelInputParameters = captureInputParameters(
+                clusterElementDefinitionService, componentName);
+
+            assertThat(channelInputParameters.get("respondentEmails")).isEqualTo(List.of("ana@example.com"));
+        }
+
+        for (String componentName : List.of("slack", "myApprovals")) {
+            Map<String, ?> channelInputParameters = captureInputParameters(
+                clusterElementDefinitionService, componentName);
+
+            assertThat(channelInputParameters.get("respondentsRestricted")).isEqualTo(true);
+            assertThat(channelInputParameters.containsKey("respondentEmails")).isFalse();
+        }
+    }
+
+    @Test
     void testNoListBehavesAsBefore() throws Exception {
         ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
         ActionContextAware context = createContext();
@@ -668,10 +719,17 @@ class RequestApprovalApprovalActionTest {
     private static Map<String, ?> captureSlackInputParameters(
         ClusterElementDefinitionService clusterElementDefinitionService) {
 
+        return captureInputParameters(clusterElementDefinitionService, "slack");
+    }
+
+    private static Map<String, ?> captureInputParameters(
+        ClusterElementDefinitionService clusterElementDefinitionService, String componentName) {
+
         ArgumentCaptor<Map<String, ?>> channelInputParametersArgumentCaptor = ArgumentCaptor.captor();
 
         verify(clusterElementDefinitionService).executeApprovalChannel(
-            eq("slack"), anyInt(), anyString(), channelInputParametersArgumentCaptor.capture(), anyString(), any(),
+            eq(componentName), anyInt(), anyString(), channelInputParametersArgumentCaptor.capture(), anyString(),
+            any(),
             any());
 
         return channelInputParametersArgumentCaptor.getValue();

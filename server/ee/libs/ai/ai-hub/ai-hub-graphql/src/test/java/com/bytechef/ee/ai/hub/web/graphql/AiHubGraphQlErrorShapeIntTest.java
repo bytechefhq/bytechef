@@ -26,6 +26,7 @@ import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
+import com.bytechef.ee.ai.hub.agent.WorkflowChatRequestFollower;
 import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
 import com.bytechef.ee.ai.hub.exception.AiHubToolApprovalErrorType;
 import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacadeImpl;
@@ -117,6 +118,9 @@ class AiHubGraphQlErrorShapeIntTest {
 
     @MockitoBean
     private WebhookBridgeAgent webhookBridgeAgent;
+
+    @MockitoBean
+    private WorkflowChatRequestFollower workflowChatRequestFollower;
 
     @MockitoBean
     private AiHubToolApprovalFacade aiHubToolApprovalFacade;

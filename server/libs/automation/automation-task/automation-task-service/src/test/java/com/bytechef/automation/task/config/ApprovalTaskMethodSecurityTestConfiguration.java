@@ -74,9 +74,9 @@ public class ApprovalTaskMethodSecurityTestConfiguration {
 
         boolean hasPermission(Serializable targetId, String targetType, Object permission);
 
-        boolean isCurrentUser(Long userId);
-
         boolean isResourceOwner(Serializable resourceId, String resourceType);
+
+        boolean isCurrentUser(long userId);
 
         boolean isTenantAdmin();
     }
@@ -129,12 +129,12 @@ public class ApprovalTaskMethodSecurityTestConfiguration {
             this.authorizationCheck = authorizationCheck;
         }
 
-        public boolean isCurrentUser(Long userId) {
-            return authorizationCheck.isCurrentUser(userId);
-        }
-
         public boolean isResourceOwner(Serializable resourceId, String resourceType) {
             return authorizationCheck.isResourceOwner(resourceId, resourceType);
+        }
+
+        public boolean isCurrentUser(long userId) {
+            return authorizationCheck.isCurrentUser(userId);
         }
 
         public boolean isTenantAdmin() {
