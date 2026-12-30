@@ -43,8 +43,9 @@ public class GetAiAgentToolCallback implements ToolCallback {
     private static final String DESCRIPTION = """
         Get the full configuration of one AI Agent by id: title, description, instructions, every channel
         (channelType, parameters, connectionId), every element (kind, referenceId, parameters, connectionId),
-        the settings object (streamResponse plus the builtInTools switches), and
-        unpublishedChanges/lastPublishedVersion. Always call this before modifying an agent. An agent is
+        the settings object (streamResponse plus the builtInTools switches), whoCanAnswerRestricted (true
+        when only listed people can answer the agent's approvals; who they are is shown on the Agents page
+        only), and unpublishedChanges/lastPublishedVersion. Always call this before modifying an agent. An agent is
         published by publishing its project (the projectId listAiAgents returns) with publishProject, which
         publishes every workflow and agent in that project.""";
 
@@ -115,8 +116,8 @@ public class GetAiAgentToolCallback implements ToolCallback {
 
         return new AiAgentOutput(
             agent.getId(), agent.getName(), agent.getTitle(), agent.getDescription(), agent.getInstructions(),
-            channelOutputs, elementOutputs, agentDTO.settings(), agentDTO.unpublishedChanges(),
-            agentDTO.lastPublishedVersion());
+            channelOutputs, elementOutputs, agentDTO.settings(), agentDTO.hasRespondents(),
+            agentDTO.unpublishedChanges(), agentDTO.lastPublishedVersion());
     }
 
     private static ChannelOutput toChannelOutput(AiAgentChannel channel) {
@@ -144,7 +145,7 @@ public class GetAiAgentToolCallback implements ToolCallback {
     public record AiAgentOutput(
         Long id, String name, String title, @Nullable String description, @Nullable String instructions,
         List<ChannelOutput> channels, List<ElementOutput> elements, Map<String, ?> settings,
-        boolean unpublishedChanges, int lastPublishedVersion) {
+        boolean whoCanAnswerRestricted, boolean unpublishedChanges, int lastPublishedVersion) {
     }
 
     @SuppressFBWarnings({
