@@ -104,7 +104,8 @@ class ContextImpl implements Context, LogEntryBufferAware {
         this.escaper = new EscaperImpl();
         this.file = new FileImpl(tempFileStorage);
         this.http = new HttpImpl(
-            componentName, componentVersion, componentOperationName, componentConnection, this, httpClientExecutor);
+            componentName, componentVersion, componentOperationName, componentConnection, this, connectionValueMasker,
+            httpClientExecutor);
         this.json = new JsonImpl();
         this.log = new LogImpl(
             componentName, componentOperationName, connectionValueMasker, logFileStorageWriter, jobId, taskExecutionId,
@@ -214,13 +215,10 @@ class ContextImpl implements Context, LogEntryBufferAware {
         }
     }
 
-    ConnectionValueMasker getConnectionValueMasker() {
-        return connectionValueMasker;
-    }
-
     private record HttpImpl(
         String componentName, int componentVersion, @Nullable String componentOperationName,
-        @Nullable ComponentConnection componentConnection, Context context, HttpClientExecutor httpClientExecutor)
+        @Nullable ComponentConnection componentConnection, Context context,
+        ConnectionValueMasker connectionValueMasker, HttpClientExecutor httpClientExecutor)
 
         implements Http {
 
@@ -228,47 +226,47 @@ class ContextImpl implements Context, LogEntryBufferAware {
         public Executor delete(String url) {
             return new ExecutorImpl(
                 url, RequestMethod.DELETE, componentName, componentVersion, componentOperationName, componentConnection,
-                httpClientExecutor, context);
+                httpClientExecutor, context, connectionValueMasker);
         }
 
         @Override
         public Executor exchange(String url, RequestMethod requestMethod) {
             return new ExecutorImpl(url, requestMethod, componentName, componentVersion, componentOperationName,
-                componentConnection, httpClientExecutor, context);
+                componentConnection, httpClientExecutor, context, connectionValueMasker);
         }
 
         @Override
         public Executor head(String url) {
             return new ExecutorImpl(
                 url, RequestMethod.HEAD, componentName, componentVersion, componentOperationName, componentConnection,
-                httpClientExecutor, context);
+                httpClientExecutor, context, connectionValueMasker);
         }
 
         @Override
         public Executor get(String url) {
             return new ExecutorImpl(url, RequestMethod.GET, componentName, componentVersion, componentOperationName,
-                componentConnection, httpClientExecutor, context);
+                componentConnection, httpClientExecutor, context, connectionValueMasker);
         }
 
         @Override
         public Executor patch(String url) {
             return new ExecutorImpl(
                 url, RequestMethod.PATCH, componentName, componentVersion, componentOperationName, componentConnection,
-                httpClientExecutor, context);
+                httpClientExecutor, context, connectionValueMasker);
         }
 
         @Override
         public Executor post(String url) {
             return new ExecutorImpl(
                 url, RequestMethod.POST, componentName, componentVersion, componentOperationName, componentConnection,
-                httpClientExecutor, context);
+                httpClientExecutor, context, connectionValueMasker);
         }
 
         @Override
         public Executor put(String url) {
             return new ExecutorImpl(
                 url, RequestMethod.PUT, componentName, componentVersion, componentOperationName, componentConnection,
-                httpClientExecutor, context);
+                httpClientExecutor, context, connectionValueMasker);
         }
 
         private static class ExecutorImpl implements Executor {
@@ -279,6 +277,7 @@ class ContextImpl implements Context, LogEntryBufferAware {
             private final @Nullable String componentOperationName;
             private Configuration configuration = new Configuration();
             private final @Nullable ComponentConnection componentConnection;
+            private final ConnectionValueMasker connectionValueMasker;
             private final Context context;
             private final HttpClientExecutor httpClientExecutor;
             private Map<String, List<String>> headers = new HashMap<>();
@@ -289,12 +288,14 @@ class ContextImpl implements Context, LogEntryBufferAware {
             private ExecutorImpl(
                 String url, RequestMethod requestMethod, String componentName, int componentVersion,
                 @Nullable String componentOperationName, @Nullable ComponentConnection componentConnection,
-                HttpClientExecutor httpClientExecutor, Context context) {
+                HttpClientExecutor httpClientExecutor, Context context,
+                ConnectionValueMasker connectionValueMasker) {
 
                 this.componentName = componentName;
                 this.componentVersion = componentVersion;
                 this.componentOperationName = componentOperationName;
                 this.componentConnection = componentConnection;
+                this.connectionValueMasker = connectionValueMasker;
                 this.context = context;
                 this.httpClientExecutor = httpClientExecutor;
                 this.url = url;
@@ -370,7 +371,8 @@ class ContextImpl implements Context, LogEntryBufferAware {
                 try {
                     return httpClientExecutor.execute(
                         url, headers, queryParameters, body, configuration, requestMethod, componentName,
-                        componentVersion, componentOperationName, componentConnection, context);
+                        componentVersion, componentOperationName, componentConnection, context,
+                        connectionValueMasker);
                 } catch (Exception e) {
                     if (e instanceof ProviderException pe) {
                         throw pe;

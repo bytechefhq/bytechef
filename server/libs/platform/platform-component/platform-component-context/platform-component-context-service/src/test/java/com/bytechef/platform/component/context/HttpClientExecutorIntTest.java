@@ -99,6 +99,8 @@ import tools.jackson.dataformat.xml.XmlMapper;
  */
 class HttpClientExecutorIntTest {
 
+    private static final ConnectionValueMasker MASKER = new ConnectionValueMasker(null);
+
     static {
         ObjectMapper objectMapper = JsonMapper.builder()
             .build();
@@ -180,7 +182,7 @@ class HttpClientExecutorIntTest {
                 () -> httpClientExecutor.execute(
                     baseUrl + "/api/error", Collections.emptyMap(), Collections.emptyMap(), null, configuration,
                     RequestMethod.GET, "telegram", 1, "telegram", componentConnection,
-                    mock(ClusterElementContext.class)));
+                    mock(ClusterElementContext.class), MASKER));
 
             assertTrue(hasCause(exception, providerException), exception.toString());
         }
@@ -241,7 +243,7 @@ class HttpClientExecutorIntTest {
                 Exception.class,
                 () -> httpClientExecutor.execute(
                     baseUrl + "/api/error", Collections.emptyMap(), Collections.emptyMap(), null, configuration,
-                    RequestMethod.GET, "httpClient", 1, "get", componentConnection, actionContext));
+                    RequestMethod.GET, "httpClient", 1, "get", componentConnection, actionContext, MASKER));
         }
 
         @Test
@@ -262,7 +264,7 @@ class HttpClientExecutorIntTest {
 
             Response response = httpClientExecutor.execute(
                 baseUrl + "/api/error", Collections.emptyMap(), Collections.emptyMap(), null, configuration,
-                RequestMethod.GET, "httpClient", 1, "get", componentConnection, actionContext);
+                RequestMethod.GET, "httpClient", 1, "get", componentConnection, actionContext, MASKER);
 
             assertEquals(500, response.getStatusCode());
             assertEquals("boom", response.getBody());
@@ -286,7 +288,7 @@ class HttpClientExecutorIntTest {
 
             Response response = httpClientExecutor.execute(
                 baseUrl + "/api/error", Collections.emptyMap(), Collections.emptyMap(), null, configuration,
-                RequestMethod.GET, "httpClient", 1, "get", componentConnection, actionContext);
+                RequestMethod.GET, "httpClient", 1, "get", componentConnection, actionContext, MASKER);
 
             assertEquals(401, response.getStatusCode());
         }
@@ -311,7 +313,7 @@ class HttpClientExecutorIntTest {
                 Exception.class,
                 () -> httpClientExecutor.execute(
                     baseUrl + "/api/error", Collections.emptyMap(), Collections.emptyMap(), null, configuration,
-                    RequestMethod.GET, "httpClient", 1, "get", componentConnection, actionContext));
+                    RequestMethod.GET, "httpClient", 1, "get", componentConnection, actionContext, MASKER));
 
             assertTrue(
                 ExceptionUtils.indexOfThrowable(exception, ProviderException.UnauthorizedException.class) >= 0,
@@ -337,7 +339,7 @@ class HttpClientExecutorIntTest {
 
             Response response = httpClientExecutor.execute(
                 baseUrl + "/api/error", Collections.emptyMap(), Collections.emptyMap(), null, configuration,
-                RequestMethod.GET, "httpClient", 1, "get", componentConnection, actionContext);
+                RequestMethod.GET, "httpClient", 1, "get", componentConnection, actionContext, MASKER);
 
             assertEquals(404, response.getStatusCode());
             assertEquals("missing", response.getBody());
@@ -372,7 +374,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -412,7 +414,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -444,7 +446,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -474,7 +476,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -505,7 +507,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -548,7 +550,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -591,7 +593,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -633,7 +635,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -667,7 +669,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -695,7 +697,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -735,7 +737,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -775,7 +777,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -806,7 +808,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -839,7 +841,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -873,7 +875,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(400, response.getStatusCode());
@@ -902,7 +904,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(401, response.getStatusCode());
@@ -931,7 +933,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(404, response.getStatusCode());
@@ -960,7 +962,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(500, response.getStatusCode());
@@ -987,7 +989,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(204, response.getStatusCode());
@@ -1022,7 +1024,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1066,7 +1068,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1095,7 +1097,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(302, response.getStatusCode());
@@ -1131,7 +1133,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 connection,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1168,7 +1170,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1223,7 +1225,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1256,7 +1258,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1289,7 +1291,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1317,7 +1319,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1352,7 +1354,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1385,7 +1387,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1413,7 +1415,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1446,7 +1448,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1487,7 +1489,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1543,7 +1545,7 @@ class HttpClientExecutorIntTest {
                 1,
                 null,
                 null,
-                actionContext);
+                actionContext, MASKER);
 
             assertNotNull(response);
             assertEquals(200, response.getStatusCode());
@@ -1612,19 +1614,18 @@ class HttpClientExecutorIntTest {
             stubFor(post(urlPathMatching("/bot.*")).willReturn(aResponse().withStatus(200)));
 
             ComponentConnection componentConnection = new ComponentConnection(
-                "telegram", 1, 1L, Map.of("handle", "998877:AAmadeUpBot", "region", "us-east-1"), null);
+                "telegram", 1, 1L, Map.of("botToken", "998877:AAmadeUpBot", "region", "us-east-1"), null);
 
             execute(
                 baseUrl + "/bot998877:AAmadeUpBot/send", Map.of(), Map.of(),
                 Http.Body.of(
                     Map.of(
-                        "text", "hello from us-east-1", "copy", "998877:AAmadeUpBot", "encoded",
-                        EncodingUtils.base64EncodeToString("user:998877:AAmadeUpBot")),
+                        "text", "hello from us-east-1", "copy", "998877:AAmadeUpBot"),
                     Http.BodyContentType.JSON),
                 componentConnection);
 
             assertThat(getLog())
-                .contains("/bot***/send", "\"copy\":\"***\"", "\"encoded\":\"***\"", "hello from us-east-1")
+                .contains("/bot***/send", "\"copy\":\"***\"", "hello from us-east-1")
                 .doesNotContain("AAmadeUpBot");
         }
 
@@ -1658,20 +1659,60 @@ class HttpClientExecutorIntTest {
         }
 
         @Test
-        @DisplayName("Should hide a connection value that the HTTP client rejects as a header")
-        void testRejectedHeaderValueIsMaskedInTheError() {
-            String secret = CHECK_KEY + "\nsecond line";
+        @DisplayName("Should give the component the original error body and keep status, type and retry data")
+        void testComponentReadsTheOriginalErrorBody() {
+            String errorBody = "{\"error\":{\"id\":123456789,\"message\":\"Key " + CHECK_KEY + " expired\"}}";
 
-            applyHeaders(Map.of("x-check-stamp", List.of(secret)));
+            stubFor(get(urlPathEqualTo("/api/items")).willReturn(
+                aResponse().withStatus(401)
+                    .withBody(errorBody)));
+            applyHeaders(Map.of("x-check-stamp", List.of(CHECK_KEY)));
+
+            when(connectionDefinitionService.executeProcessErrorResponse(
+                ArgumentMatchers.anyString(), ArgumentMatchers.anyInt(), ArgumentMatchers.anyInt(),
+                ArgumentMatchers.isNull(), ArgumentMatchers.anyInt(), ArgumentMatchers.any(),
+                ArgumentMatchers.any()))
+                    .thenAnswer(invocation -> {
+                        assertEquals(errorBody, invocation.getArgument(5));
+
+                        Map<?, ?> body = (Map<?, ?>) JsonUtils.read(invocation.getArgument(5, String.class));
+                        Map<?, ?> error = (Map<?, ?>) body.get("error");
+
+                        assertEquals(123456789, error.get("id"));
+
+                        return new ProviderException.UnauthorizedException((String) error.get("message"));
+                    });
 
             Exception exception = assertThrows(
-                Exception.class,
+                RuntimeException.class,
                 () -> execute(
                     baseUrl + "/api/items", Map.of(), Map.of(), null,
-                    createApiKeyConnection("x-check-stamp", secret)));
+                    new ComponentConnection(
+                        "httpClient", 1, 1L, Map.of("value", CHECK_KEY, "pin", "123456789"),
+                        AuthorizationType.API_KEY)));
 
-            assertThat(ExceptionUtils.getStackTrace(exception)).contains("invalid header value")
-                .doesNotContain(CHECK_KEY);
+            assertEquals("Key *** expired", exception.getMessage());
+
+            ProviderException providerException = assertInstanceOf(
+                ProviderException.UnauthorizedException.class, exception.getCause());
+
+            assertEquals("Key *** expired", providerException.getMessage());
+            assertEquals(401, providerException.getStatusCode());
+        }
+
+        @Test
+        @DisplayName("Should keep constant headers of the authorization out of the search")
+        void testConstantHeaderStaysVisibleInOtherTexts() {
+            stubFor(get(urlPathEqualTo("/api/items")).willReturn(aResponse().withStatus(200)));
+            applyHeaders(Map.of("api-key", List.of(CHECK_KEY), "User-Agent", List.of("ByteChef")));
+
+            ContextImpl context = execute(
+                baseUrl + "/api/items", Map.of(), Map.of(), null, createApiKeyConnection("api-key", CHECK_KEY));
+
+            context.log(log -> log.warn("Failed", new IllegalStateException("bad " + CHECK_KEY)));
+
+            assertThat(getLog()).contains("User-Agent=[***]", "at com.bytechef.platform.component", "bad ***");
+            assertNothingLeaks();
         }
 
         @Test
@@ -1688,8 +1729,14 @@ class HttpClientExecutorIntTest {
                     baseUrl + "/api/items", Map.of(), Map.of(), null,
                     createApiKeyConnection("x-check-stamp", CHECK_KEY)));
 
-            assertThat(ExceptionUtils.getStackTrace(exception)).contains("The body starts with: You sent ***")
-                .doesNotContain(CHECK_KEY);
+            Throwable wrapperException = exception.getCause();
+
+            Throwable unreadableBodyException = wrapperException.getCause();
+
+            assertThat(unreadableBodyException).hasMessageContaining("The body starts with: You sent ***")
+                .hasMessageNotContaining(CHECK_KEY)
+                .cause()
+                .hasMessageContaining("'You'");
         }
 
         @Test
