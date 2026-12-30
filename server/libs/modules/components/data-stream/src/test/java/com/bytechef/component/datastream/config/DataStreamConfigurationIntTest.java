@@ -16,14 +16,30 @@
 
 package com.bytechef.component.datastream.config;
 
+import static com.bytechef.component.datastream.constant.DataStreamConstants.CLUSTER_ELEMENT_NAME;
+import static com.bytechef.component.datastream.constant.DataStreamConstants.INPUT_PARAMETERS;
+import static com.bytechef.component.datastream.constant.DataStreamConstants.TENANT_ID;
+import static com.bytechef.component.definition.datastream.ItemReader.SOURCE;
+import static com.bytechef.component.definition.datastream.ItemWriter.DESTINATION;
+import static com.bytechef.platform.configuration.constant.WorkflowExtConstants.COMPONENT_NAME;
+import static com.bytechef.platform.configuration.constant.WorkflowExtConstants.COMPONENT_VERSION;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.component.datastream.listener.DataStreamJobExecutionListener;
+import com.bytechef.component.definition.datastream.ItemReader;
+import com.bytechef.component.definition.datastream.ItemWriter;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
@@ -36,9 +52,14 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.batch.core.job.Job;
+import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
+import org.springframework.batch.core.job.parameters.JobParameter;
 import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
+import org.springframework.batch.core.launch.JobLauncher;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -53,6 +74,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class DataStreamConfigurationIntTest {
 
     private static final String CHANGELOG_PATH = "config/liquibase/changelog/batch/";
@@ -128,6 +150,48 @@ class DataStreamConfigurationIntTest {
         assertThat(createRunsTogether(run -> 1)).hasSize(RUN_COUNT - 1);
 
         assertThat(countJobInstances()).isEqualTo(1);
+    }
+
+    @Test
+    void testRunIsStoredAsFailedWhenTheDestinationIsNotSaved() throws Exception {
+        ItemReader itemReader = mock(ItemReader.class);
+        ItemWriter itemWriter = mock(ItemWriter.class);
+
+        when(itemReader.read()).thenReturn(Map.of("id", 1), (Map<String, Object>) null);
+        doThrow(new IllegalStateException("Upload rejected")).when(itemWriter)
+            .close();
+
+        ClusterElementDefinitionService clusterElementDefinitionService = applicationContext.getBean(
+            ClusterElementDefinitionService.class);
+
+        when(clusterElementDefinitionService.getClusterElement("test", 1, "reader")).thenReturn(itemReader);
+        when(clusterElementDefinitionService.getClusterElement("test", 1, "writer")).thenReturn(itemWriter);
+
+        JobParameters jobParameters = new JobParameters(
+            Set.of(
+                new JobParameter<>(SOURCE.name(), createClusterElementMap("reader"), Map.class),
+                new JobParameter<>(DESTINATION.name(), createClusterElementMap("writer"), Map.class),
+                new JobParameter<>(TENANT_ID, "public", String.class),
+                new JobParameter<>(MetadataConstants.EDITOR_ENVIRONMENT, false, Boolean.class)));
+
+        JobLauncher jobLauncher = applicationContext.getBean(JobLauncher.class);
+
+        JobExecution jobExecution = jobLauncher.run(applicationContext.getBean(Job.class), jobParameters);
+
+        assertThat(jobExecution.getAllFailureExceptions()).extracting(Throwable::getMessage)
+            .containsExactly("The destination was not saved: Upload rejected");
+        assertThat(jdbcTemplate.queryForList("SELECT STATUS FROM BATCH_STEP_EXECUTION", String.class))
+            .containsExactly("FAILED");
+        assertThat(jdbcTemplate.queryForList("SELECT STATUS FROM BATCH_JOB_EXECUTION", String.class))
+            .containsExactly("FAILED");
+
+        verify(itemWriter).close();
+    }
+
+    private static Map<String, Object> createClusterElementMap(String clusterElementName) {
+        return Map.of(
+            COMPONENT_NAME, "test", COMPONENT_VERSION, 1, CLUSTER_ELEMENT_NAME, clusterElementName, INPUT_PARAMETERS,
+            Map.of());
     }
 
     private static List<Throwable> createRunsTogether(IntUnaryOperator jobIdOperator) throws InterruptedException {
