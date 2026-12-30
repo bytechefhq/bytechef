@@ -3,6 +3,7 @@ syntax = "proto3";
 package bytechef.platform.data.storage.remote.v1;
 
 import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
 
 option java_multiple_files = true;
 option java_package = "com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto";
@@ -13,6 +14,7 @@ service JdbcDataStorageRemoteService {
   rpc Fetch(DataStorageKeyRequest) returns (FetchDataStorageValueResponse);
   rpc FetchVersioned(DataStorageKeyRequest) returns (FetchVersionedDataStorageValueResponse);
   rpc GetAll(DataStorageScopeRequest) returns (JsonValue);
+  rpc GetScopeIds(DataStorageScopeIdsRequest) returns (DataStorageScopeIdsResponse);
   rpc Put(PutDataStorageValueRequest) returns (google.protobuf.Empty);
   rpc PutIfVersion(PutIfVersionDataStorageValueRequest) returns (PutIfVersionDataStorageValueResponse);
 }
@@ -24,6 +26,16 @@ message DataStorageKeyRequest {
   string key = 4;
   int64 environment_id = 5;
   optional string type = 6;
+}
+
+message DataStorageScopeIdsRequest {
+  string scope = 1;
+  string type = 2;
+  google.protobuf.Timestamp last_modified_date_before = 3;
+}
+
+message DataStorageScopeIdsResponse {
+  repeated string scope_ids = 1;
 }
 
 message DataStorageScopeRequest {

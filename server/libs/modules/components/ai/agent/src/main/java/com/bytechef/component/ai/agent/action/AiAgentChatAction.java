@@ -21,6 +21,7 @@ import static com.bytechef.component.ai.agent.constant.AiAgentConstants.CHAT_PRO
 import static com.bytechef.component.definition.ComponentDsl.action;
 
 import com.bytechef.component.ai.agent.action.event.ToolExecutionEvent;
+import com.bytechef.component.ai.agent.tool.AgentToolCallingManagerFactory;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.component.ai.llm.util.ModelUtils;

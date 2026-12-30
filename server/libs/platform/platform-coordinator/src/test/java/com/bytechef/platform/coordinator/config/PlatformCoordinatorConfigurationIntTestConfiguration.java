@@ -74,6 +74,11 @@ public class PlatformCoordinatorConfigurationIntTestConfiguration {
     }
 
     @Bean
+    JobResumeFacade jobResumeFacade() {
+        return mock(JobResumeFacade.class);
+    }
+
+    @Bean
     JobFacade jobFacade() {
         return mock(JobFacade.class);
     }

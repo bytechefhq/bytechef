@@ -23,6 +23,7 @@ import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.ai.agent.spring.action.SpringAgentRunAction;
 import com.bytechef.component.ai.agent.spring.cluster.SpringAgentMembers;
+import com.bytechef.component.ai.agent.tool.AgentToolCallingManagerFactory;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ComponentCategory;
 import com.bytechef.component.definition.ComponentDefinition;
@@ -32,7 +33,6 @@ import com.bytechef.platform.component.definition.SpringAgentComponentDefinition
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import java.util.List;
-import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.stereotype.Component;
 
 /**
@@ -45,7 +45,8 @@ public class SpringAgentComponentHandler implements ComponentHandler {
 
     public SpringAgentComponentHandler(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
-        ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers,
+        AgentToolCallingManagerFactory agentToolCallingManagerFactory,
+        List<ComponentRuleEnforcer> componentRuleEnforcers,
         Evaluator evaluator) {
 
         this.componentDefinition = new SpringAgentComponentDefinitionImpl(
@@ -58,16 +59,16 @@ public class SpringAgentComponentHandler implements ComponentHandler {
                 .categories(ComponentCategory.ARTIFICIAL_INTELLIGENCE)
                 .actions(
                     SpringAgentRunAction.of(
-                        aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager,
+                        aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory,
                         componentRuleEnforcers, evaluator),
                     SpringAgentRunAction.streamOf(
-                        aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager,
+                        aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory,
                         componentRuleEnforcers, evaluator))
                 .clusterElements(
                     CollectionUtils.concat(
                         SpringAgentMembers.all(),
                         SpringAgentRunAction.toolOf(
-                            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager,
+                            aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory,
                             componentRuleEnforcers, evaluator))));
     }
 

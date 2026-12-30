@@ -210,7 +210,7 @@ class CodeWorkflowTaskContextIntTest {
             ToolCallingManager toolCallingManager) {
 
             return new AiAgentComponentHandler(
-                aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, List.of());
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> toolCallingManager, List.of());
         }
 
         @Bean
@@ -229,7 +229,7 @@ class CodeWorkflowTaskContextIntTest {
             ToolCallingManager toolCallingManager, Evaluator evaluator) {
 
             return new SpringAgentComponentHandler(
-                aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, List.of(), evaluator);
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> toolCallingManager, List.of(), evaluator);
         }
 
         @Bean

@@ -9,6 +9,8 @@ package com.bytechef.ee.platform.data.storage.jdbc.remote.grpc;
 
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageEntryVersion;
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageKeyRequest;
+import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageScopeIdsRequest;
+import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageScopeIdsResponse;
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageScopeRequest;
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DeleteScopeDataRequest;
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.FetchDataStorageValueResponse;
@@ -26,10 +28,13 @@ import com.bytechef.platform.data.storage.jdbc.domain.DataEntryVersion;
 import com.bytechef.platform.data.storage.jdbc.domain.VersionedValue;
 import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageService;
 import com.google.protobuf.Empty;
+import com.google.protobuf.Timestamp;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -113,6 +118,23 @@ public class JdbcDataStorageRemoteServiceGrpcServer
         responseObserver.onNext(
             JsonValue.newBuilder()
                 .setValue(jsonBytes.write(values))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void getScopeIds(
+        DataStorageScopeIdsRequest request, StreamObserver<DataStorageScopeIdsResponse> responseObserver) {
+
+        Timestamp lastModifiedDateBefore = request.getLastModifiedDateBefore();
+
+        Set<String> scopeIds = jdbcDataStorageService.getScopeIds(
+            DataStorageScope.valueOf(request.getScope()), PlatformType.valueOf(request.getType()),
+            Instant.ofEpochSecond(lastModifiedDateBefore.getSeconds(), lastModifiedDateBefore.getNanos()));
+
+        responseObserver.onNext(
+            DataStorageScopeIdsResponse.newBuilder()
+                .addAllScopeIds(scopeIds)
                 .build());
         responseObserver.onCompleted();
     }

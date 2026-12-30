@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -56,6 +57,7 @@ import com.bytechef.component.ai.agent.spring.SpringAgentComponentHandler;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
@@ -72,6 +74,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
+import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
@@ -228,7 +231,7 @@ class SpringAgentRunActionIntTest {
         jobResumeFacade = new JobResumeFacadeImpl(
             event -> {}, approvalTokensBeanFactory.getBeanProvider(ApprovalTokens.class), jobFacade, jobService,
             meterRegistryBeanFactory.getBeanProvider(MeterRegistry.class), TransactionOperations.withoutTransaction(),
-            taskExecutionService, taskStateFacade);
+            taskExecutionService, taskStateFacade, mock(TempFileStorage.class));
 
         jobSyncExecutor = new JobSyncExecutor(
             contextService, evaluator, event -> {}, new JobFacadeFactoryImpl(), jobService, -1, asyncMessageBroker,
@@ -249,7 +252,7 @@ class SpringAgentRunActionIntTest {
 
         Job job = execute("springagent_v1_approval", Map.of());
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
 
         String firstJobResumeId = getJobResumeId(job);
 
@@ -323,7 +326,7 @@ class SpringAgentRunActionIntTest {
 
         Job job = execute("springagent_v1_tool_approval", Map.of());
 
-        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
 
         String firstJobResumeId = getJobResumeId(job);
         long jobId = Objects.requireNonNull(job.getId());
@@ -403,7 +406,8 @@ class SpringAgentRunActionIntTest {
 
         return jobSyncExecutor.execute(
             new JobParametersDTO(
-                encoder.encodeToString(workflowName.getBytes(StandardCharsets.UTF_8)), inputs),
+                encoder.encodeToString(workflowName.getBytes(StandardCharsets.UTF_8)), inputs,
+                Map.of(MetadataConstants.PAUSABLE_TEST_RUN, true)),
             false);
     }
 
@@ -419,7 +423,7 @@ class SpringAgentRunActionIntTest {
 
                 String jobResumeId = (String) job.getMetadata(MetadataConstants.JOB_RESUME_ID);
 
-                return job.getStatus() == Job.Status.STOPPED && jobResumeId != null &&
+                return job.getStatus() == Job.Status.WAITING && jobResumeId != null &&
                     !jobResumeId.equals(previousJobResumeId);
             });
     }
@@ -683,7 +687,7 @@ class SpringAgentRunActionIntTest {
             ToolCallingManager toolCallingManager) {
 
             return new AiAgentComponentHandler(
-                aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, List.of());
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> toolCallingManager, List.of());
         }
 
         @Bean(SPRING_AGENT + "_v1_ComponentHandler")
@@ -692,12 +696,25 @@ class SpringAgentRunActionIntTest {
             ToolCallingManager toolCallingManager, Evaluator evaluator) {
 
             return new SpringAgentComponentHandler(
-                aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, List.of(), evaluator);
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> toolCallingManager, List.of(), evaluator);
         }
 
         @Bean(SPRING_AGENT + "/v1/" + RUN)
         TaskHandler<?> springAgentRunTaskHandler(ActionDefinitionFacade actionDefinitionFacade) {
             return new AbstractTaskHandler(SPRING_AGENT, 1, RUN, actionDefinitionFacade) {};
+        }
+
+        @Bean
+        ComponentHandler testChannelComponentHandler() {
+            ComponentDefinition componentDefinition = component("testChannel")
+                .title("Test Channel")
+                .clusterElements(
+                    ComponentDsl.<ApprovalChannelFunction>clusterElement("approvalChannel")
+                        .title("Test Channel")
+                        .type(ApprovalChannelFunction.APPROVAL_CHANNELS)
+                        .object(() -> (inputParameters, connectionParameters, formUrl, context) -> formUrl));
+
+            return () -> componentDefinition;
         }
 
         @Bean

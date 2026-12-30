@@ -58,6 +58,7 @@ import com.bytechef.component.ai.agent.spring.graph.ReplyStreamingChatModel;
 import com.bytechef.component.ai.agent.spring.graph.RunFiles;
 import com.bytechef.component.ai.agent.spring.graph.ThreadBoundContext;
 import com.bytechef.component.ai.agent.spring.tool.SpringAgentTool;
+import com.bytechef.component.ai.agent.tool.AgentToolCallingManagerFactory;
 import com.bytechef.component.ai.agent.tool.ConversationState;
 import com.bytechef.component.ai.agent.tool.NestedAgentSuspension;
 import com.bytechef.component.ai.agent.tool.ResumedTurn;
@@ -106,7 +107,6 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.content.Media;
-import org.springframework.ai.model.tool.ToolCallingManager;
 
 /**
  * Runs the agents of the container as one task.
@@ -124,43 +124,51 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
 
     public static ActionDefinition of(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
-        ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers,
+        AgentToolCallingManagerFactory agentToolCallingManagerFactory,
+        List<ComponentRuleEnforcer> componentRuleEnforcers,
         Evaluator evaluator) {
 
         SpringAgentRunAction springAgentRunAction = new SpringAgentRunAction(
-            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, componentRuleEnforcers, evaluator);
+            aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory, componentRuleEnforcers,
+            evaluator);
 
         return springAgentRunAction.build();
     }
 
     public static ActionDefinition streamOf(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
-        ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers,
+        AgentToolCallingManagerFactory agentToolCallingManagerFactory,
+        List<ComponentRuleEnforcer> componentRuleEnforcers,
         Evaluator evaluator) {
 
         SpringAgentRunAction springAgentRunAction = new SpringAgentRunAction(
-            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, componentRuleEnforcers, evaluator);
+            aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory, componentRuleEnforcers,
+            evaluator);
 
         return springAgentRunAction.buildStream();
     }
 
     public static ClusterElementDefinition<MultipleConnectionsToolFunction> toolOf(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
-        ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers,
+        AgentToolCallingManagerFactory agentToolCallingManagerFactory,
+        List<ComponentRuleEnforcer> componentRuleEnforcers,
         Evaluator evaluator) {
 
         SpringAgentRunAction springAgentRunAction = new SpringAgentRunAction(
-            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, componentRuleEnforcers, evaluator);
+            aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory, componentRuleEnforcers,
+            evaluator);
 
         return SpringAgentTool.of(createProperties(), springAgentRunAction::performTool);
     }
 
     private SpringAgentRunAction(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
-        ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers,
+        AgentToolCallingManagerFactory agentToolCallingManagerFactory,
+        List<ComponentRuleEnforcer> componentRuleEnforcers,
         Evaluator evaluator) {
 
-        super(aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, componentRuleEnforcers);
+        super(aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory,
+            componentRuleEnforcers);
 
         this.evaluator = evaluator;
     }

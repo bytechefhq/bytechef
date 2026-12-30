@@ -15,23 +15,26 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
-import com.bytechef.ee.atlas.execution.remote.web.rest.service.RemoteTaskExecutionServiceController;
-import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
+import com.bytechef.ee.atlas.execution.remote.grpc.TaskExecutionRemoteServiceGrpcServer;
+import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import io.grpc.ManagedChannel;
+import io.grpc.Server;
+import io.grpc.inprocess.InProcessChannelBuilder;
+import io.grpc.inprocess.InProcessServerBuilder;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.client.MockMvcClientHttpRequestFactory;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.client.RestClient;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Sends the calls through the controller of the other app.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -43,20 +46,35 @@ class RemoteTaskExecutionServiceClientTest {
 
     private final TaskExecutionService taskExecutionService = mock(TaskExecutionService.class);
 
+    private ManagedChannel managedChannel;
     private RemoteTaskExecutionServiceClient remoteTaskExecutionServiceClient;
+    private Server server;
 
     @BeforeEach
-    void beforeEach() {
-        MockMvc mockMvc = MockMvcBuilders
-            .standaloneSetup(new RemoteTaskExecutionServiceController(taskExecutionService))
+    void beforeEach() throws IOException {
+        ObjectMapper objectMapper = JsonMapper.builder()
+            .build();
+        String serverName = InProcessServerBuilder.generateName();
+
+        server = InProcessServerBuilder.forName(serverName)
+            .directExecutor()
+            .addService(new TaskExecutionRemoteServiceGrpcServer(taskExecutionService,
+                new AtlasExecutionProtoMapper(objectMapper)))
+            .build()
+            .start();
+
+        managedChannel = InProcessChannelBuilder.forName(serverName)
+            .directExecutor()
             .build();
 
-        RestClient.Builder restClientBuilder = RestClient.builder()
-            .baseUrl("http://localhost")
-            .requestFactory(new MockMvcClientHttpRequestFactory(mockMvc));
+        remoteTaskExecutionServiceClient =
+            new RemoteTaskExecutionServiceClient(new FixedGrpcChannels(managedChannel), objectMapper);
+    }
 
-        remoteTaskExecutionServiceClient = new RemoteTaskExecutionServiceClient(
-            new LoadBalancedRestClient(restClientBuilder));
+    @AfterEach
+    void afterEach() {
+        managedChannel.shutdownNow();
+        server.shutdownNow();
     }
 
     @Test

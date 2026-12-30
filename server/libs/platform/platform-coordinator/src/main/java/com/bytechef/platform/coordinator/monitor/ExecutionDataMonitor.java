@@ -21,7 +21,6 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.data.storage.domain.DataStorageScope;
-import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -137,8 +136,7 @@ public class ExecutionDataMonitor {
 
     private static boolean isEndedBefore(Job job, Instant endDateBefore) {
         boolean ended = switch (job.getStatus()) {
-            case CANCELLED, COMPLETED, FAILED, PAYMENT_REQUIRED -> true;
-            case STOPPED -> !JobSuspends.isAwaitingResume(job);
+            case CANCELLED, COMPLETED, FAILED, PAYMENT_REQUIRED, STOPPED -> true;
             default -> false;
         };
 

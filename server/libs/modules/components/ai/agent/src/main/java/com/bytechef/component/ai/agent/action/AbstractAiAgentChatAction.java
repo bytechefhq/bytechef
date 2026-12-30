@@ -340,7 +340,8 @@ public abstract class AbstractAiAgentChatAction {
             .defaultTemplateRenderer(new NoOpTemplateRenderer())
             .defaultAdvisors(
                 getAdvisors(
-                    clusterElementMap, connectionParameters, chatModel, context, Optional.empty(), null))
+                    clusterElementMap, connectionParameters, chatModel, context, Optional.empty(), null, false,
+                    inputParameters.getInteger(MAX_TOOL_CALLS)))
             .defaultAdvisors(new TextGenerationFirstAdvisor())
             .defaultToolCallbacks(
                 getToolCallbacks(
@@ -424,7 +425,7 @@ public abstract class AbstractAiAgentChatAction {
             .advisors(
                 getAdvisors(
                     clusterElementMap, connectionParameters, containerChatModel, context, chatMemoryResult,
-                    conversationId, resumed))
+                    conversationId, resumed, null))
             .advisors(getConversationAdvisor(conversationId))
             .messages(messages);
     }
@@ -855,19 +856,11 @@ public abstract class AbstractAiAgentChatAction {
 
         List<Message> resumedConversation = agentToolSuspension.resumeConversation(toolResults);
 
-        if (Boolean.FALSE.equals(resumeData.get(APPROVED))) {
+        if (questionSuspensionOptional.isPresent() || Boolean.FALSE.equals(resumeData.get(APPROVED))) {
             return new ResumedTurn(resumedConversation, null);
         }
 
         return ResumedTurn.withDeferredToolCalls(resumedConversation);
-    }
-
-    private static String getQuestionToolResult(QuestionSuspension questionSuspension, Map<String, ?> resumeData) {
-        if (resumeData.isEmpty()) {
-            return NO_HUMAN_RESPONSE_TOOL_RESULT;
-        }
-
-        return JsonUtils.write(questionSuspension.toResult(resumeData));
     }
 
     /**
@@ -953,6 +946,14 @@ public abstract class AbstractAiAgentChatAction {
         }
 
         return null;
+    }
+
+    private static String getQuestionToolResult(QuestionSuspension questionSuspension, Map<String, ?> resumeData) {
+        if (resumeData.isEmpty()) {
+            return NO_HUMAN_RESPONSE_TOOL_RESULT;
+        }
+
+        return JsonUtils.write(questionSuspension.toResult(resumeData));
     }
 
     /**

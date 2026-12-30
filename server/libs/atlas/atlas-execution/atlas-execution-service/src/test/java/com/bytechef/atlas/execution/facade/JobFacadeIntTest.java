@@ -254,7 +254,7 @@ public class JobFacadeIntTest {
     }
 
     @Test
-    public void testOptimisticLockRejectsConcurrentStoppedResumeClaim() {
+    public void testOptimisticLockRejectsConcurrentResumeClaim() {
         Job job = newJob();
 
         job.setStatus(Job.Status.WAITING);

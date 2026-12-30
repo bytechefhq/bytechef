@@ -67,13 +67,7 @@ public class RemoteJobServiceClient implements JobService {
 
     @Override
     public Optional<Job> fetchJob(Long id) {
-        return Optional.ofNullable(
-            loadBalancedRestClient.get(
-                uriBuilder -> uriBuilder
-                    .host(EXECUTION_APP)
-                    .path(JOB_SERVICE + "/fetch-job/{id}")
-                    .build(id),
-                Job.class));
+        return toJob(getStub().fetchJob(toIdRequest(id)));
     }
 
     @Override
@@ -103,13 +97,7 @@ public class RemoteJobServiceClient implements JobService {
 
     @Override
     public Optional<Job> fetchTaskExecutionJob(long taskExecutionId) {
-        return Optional.ofNullable(
-            loadBalancedRestClient.get(
-                uriBuilder -> uriBuilder
-                    .host(EXECUTION_APP)
-                    .path(JOB_SERVICE + "/fetch-task-execution-job/{taskExecutionId}")
-                    .build(taskExecutionId),
-                Job.class));
+        return toJob(getStub().fetchTaskExecutionJob(toIdRequest(taskExecutionId)));
     }
 
     @Override

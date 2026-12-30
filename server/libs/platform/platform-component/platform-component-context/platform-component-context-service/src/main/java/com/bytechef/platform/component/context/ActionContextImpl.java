@@ -259,6 +259,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         private @Nullable BooleanSupplier suspendReservation;
         private @Nullable ActionContextAware suspendTarget;
         private long taskExecutionId;
+        private boolean testRunPauseDisabled;
         private @Nullable TaskKey taskKey;
         private @Nullable Tracer tracer;
         private final TempFileStorage tempFileStorage;
@@ -358,6 +359,12 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
 
         Builder taskExecutionId(long taskExecutionId) {
             this.taskExecutionId = taskExecutionId;
+
+            return this;
+        }
+
+        Builder testRunPauseDisabled(boolean testRunPauseDisabled) {
+            this.testRunPauseDisabled = testRunPauseDisabled;
 
             return this;
         }
@@ -694,6 +701,8 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .publicUrl(publicUrl)
                 .runControlDisabled(runControlDisabled)
                 .taskExecutionId(taskExecutionId)
+                .taskKey(taskKey)
+                .testRunPauseDisabled(true)
                 .tracer(tracer)
                 .type(type)
                 .workflowId(workflowId);

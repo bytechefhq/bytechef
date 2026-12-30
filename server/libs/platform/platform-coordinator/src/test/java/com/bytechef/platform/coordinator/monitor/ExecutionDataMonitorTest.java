@@ -26,7 +26,6 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.JobService;
-import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.data.storage.domain.DataStorageScope;
@@ -35,7 +34,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,21 +81,10 @@ class ExecutionDataMonitorTest {
 
     @ParameterizedTest
     @EnumSource(value = Job.Status.class, names = {
-        "CREATED", "STARTED"
+        "CREATED", "STARTED", "WAITING"
     })
     void testTheValuesOfAnActiveRunAreKept(Job.Status status) {
         mockJob(1, status, 31);
-
-        run("1");
-
-        verifyKept("1");
-    }
-
-    @Test
-    void testTheValuesOfAPausedRunAreKept() {
-        Job job = mockJob(1, Job.Status.STOPPED, 31);
-
-        job.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, "resume"));
 
         run("1");
 

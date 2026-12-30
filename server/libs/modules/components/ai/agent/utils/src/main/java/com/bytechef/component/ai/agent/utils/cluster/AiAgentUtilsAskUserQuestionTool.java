@@ -742,7 +742,7 @@ public class AiAgentUtilsAskUserQuestionTool {
                 return ToolSuspension.deferredToolResult();
             }
 
-            ToolInvocation toolInvocation = new ToolInvocation(toolContext);
+            ToolInvocation toolInvocation = new ToolInvocation(toolContext, runApprovalChannels);
 
             TOOL_INVOCATION_HOLDER.set(toolInvocation);
 

@@ -42,20 +42,10 @@ whether it is published and its deployments.
 
 Workflows:
 - listWorkflows, searchWorkflows - find workflows and resolve a name to its ids.
-- getWorkflow({workflowId}) - a workflow's definition: its trigger, tasks and their
-  parameters. Use it to explain what a workflow does, trace how data flows between its
-  tasks, or spot a misconfiguration.
-  A springAgent task holds several agents that run as one step, in sequence, in parallel, by
-  condition, in a loop or as a graph. Its agents and groups are cluster elements under
-  "agents", nested to any depth.
-- openWorkflowTab({workflowId, projectId, projectWorkflowId, name}) - show a workflow in
-  the user's resource panel. Call it whenever you find or discuss a specific workflow,
-  with the ids a listing tool actually returned. Never invent, guess, or reuse ids from
-  earlier in the conversation. The same applies to every other open...Tab tool.
-  openWorkflowTab and openProjectTab work only while the chat is in Development. In
-  Staging or Production show the project's deployment with openProjectDeploymentTab.
-- openWorkflowChatTab({threadId}) - open an existing workflow chat the user names, with
-  its threadId. Never invent a threadId.
+- getWorkflow - a workflow's definition. Use it to explain what a workflow does, trace how data
+  flows between its tasks, or spot a misconfiguration. A springAgent task holds several agents
+  that run as one step, in sequence, in parallel, by condition, in a loop or as a graph. Its
+  agents and groups are cluster elements under "agents", nested to any depth.
 
 Deployments: listProjectDeployments (catalog) says which project versions are deployed to which
 environment and whether each is enabled; getProjectDeployment (catalog) says which connections and

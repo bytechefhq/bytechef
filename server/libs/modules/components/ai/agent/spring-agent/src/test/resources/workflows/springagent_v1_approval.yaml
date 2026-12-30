@@ -34,6 +34,11 @@ tasks:
               parameters:
                 formTitle: "Approve the refund"
                 toolName: "requestApproval"
+              clusterElements:
+                approvalChannels:
+                - name: "testChannel_1"
+                  type: "testChannel/v1/approvalChannel"
+                  parameters: {}
         - name: "fees"
           type: "springAgent/v1/agent"
           parameters:
@@ -47,6 +52,11 @@ tasks:
               parameters:
                 formTitle: "Approve the fees"
                 toolName: "requestApproval"
+              clusterElements:
+                approvalChannels:
+                - name: "testChannel_2"
+                  type: "testChannel/v1/approvalChannel"
+                  parameters: {}
     - name: "reply"
       type: "springAgent/v1/agent"
       parameters:

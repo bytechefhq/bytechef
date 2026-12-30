@@ -9,6 +9,8 @@ package com.bytechef.ee.platform.data.storage.db.remote.client.service;
 
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageEntryVersion;
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageKeyRequest;
+import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageScopeIdsRequest;
+import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageScopeIdsResponse;
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageScopeRequest;
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DeleteScopeDataRequest;
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.FetchDataStorageValueResponse;
@@ -27,9 +29,9 @@ import com.bytechef.platform.data.storage.domain.DataStorageScope;
 import com.bytechef.platform.data.storage.jdbc.domain.DataEntryVersion;
 import com.bytechef.platform.data.storage.jdbc.domain.VersionedValue;
 import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageService;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import com.google.protobuf.Timestamp;
 import java.time.Instant;
-import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -143,32 +145,23 @@ public class RemoteJdbcDataStorageServiceClient implements JdbcDataStorageServic
 
     @Override
     public Set<String> getScopeIds(DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore) {
-        return loadBalancedRestClient.get(
-            uriBuilder -> uriBuilder
-                .host(EXECUTION_APP)
-                .path(DATA_STORAGE_SERVICE + "/get-scope-ids/{scope}/{type}")
-                .queryParam("lastModifiedDateBefore", lastModifiedDateBefore)
-                .build(scope, type),
-            new ParameterizedTypeReference<>() {});
+        DataStorageScopeIdsRequest dataStorageScopeIdsRequest = DataStorageScopeIdsRequest.newBuilder()
+            .setScope(scope.name())
+            .setType(type.name())
+            .setLastModifiedDateBefore(
+                Timestamp.newBuilder()
+                    .setSeconds(lastModifiedDateBefore.getEpochSecond())
+                    .setNanos(lastModifiedDateBefore.getNano())
+                    .build())
+            .build();
+
+        DataStorageScopeIdsResponse dataStorageScopeIdsResponse = getStub().getScopeIds(dataStorageScopeIdsRequest);
+
+        return new LinkedHashSet<>(dataStorageScopeIdsResponse.getScopeIdsList());
     }
 
     @Override
-    public void
-        put(
-            String componentName, DataStorageScope scope, String scopeId, String key, long environmentId,
-            PlatformType type,
-            Object value) {
-        loadBalancedRestClient.put(
-            uriBuilder -> uriBuilder
-                .host(EXECUTION_APP)
-                .path(DATA_STORAGE_SERVICE
-                    + "/save-value/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}")
-                .build(componentName, scope, scopeId, key, environmentId, type),
-            Collections.singletonMap("value", value));
-    }
-
-    @Override
-    public <T> Optional<VersionedValue<T>> fetchVersioned(
+    public void put(
         String componentName, DataStorageScope scope, String scopeId, String key, long environmentId,
         PlatformType type, Object value) {
 
@@ -203,21 +196,25 @@ public class RemoteJdbcDataStorageServiceClient implements JdbcDataStorageServic
         return putIfVersionDataStorageValueResponse.getWritten();
     }
 
-    private <T> Optional<T>
-        fetchValue(
-            String componentName, DataStorageScope scope, String scopeId, String key, long environment,
-            PlatformType type) {
+    private JdbcDataStorageRemoteServiceBlockingStub getStub() {
+        return JdbcDataStorageRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(EXECUTION_APP));
+    }
 
-        // the value is wrapped, because a text would be sent and read as JSON
+    private static DataStorageKeyRequest toDataStorageKeyRequest(
+        String componentName, DataStorageScope scope, String scopeId, String key, long environmentId,
+        PlatformType type) {
 
-        Map<String, T> body = loadBalancedRestClient.get(
-            uriBuilder -> uriBuilder
-                .host(EXECUTION_APP)
-                .path(DATA_STORAGE_SERVICE
-                    + "/fetch-value/{componentName}/{scope}/{scopeId}/{key}/{environment}/{type}")
-                .build(componentName, scope, scopeId, key, environment, type),
-            new ParameterizedTypeReference<>() {});
+        DataStorageKeyRequest.Builder builder = DataStorageKeyRequest.newBuilder()
+            .setComponentName(componentName)
+            .setScope(scope.name())
+            .setScopeId(scopeId)
+            .setKey(key)
+            .setEnvironmentId(environmentId);
 
-        return Optional.ofNullable(body == null ? null : body.get("value"));
+        if (type != null) {
+            builder.setType(type.name());
+        }
+
+        return builder.build();
     }
 }

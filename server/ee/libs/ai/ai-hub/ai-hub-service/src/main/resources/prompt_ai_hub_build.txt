@@ -14,8 +14,8 @@ first tool call:
   "an AI agent called") → create a standalone AI Agent, unless it needs something no agent
   element or channel provides: several agents that hand work to each other in a fixed order,
   by condition or in a loop, a guardrail (PII, moderation, ...), a trigger other than
-  chat, a schedule or a Slack/Telegram/Rocket.Chat channel, or steps that run before or
-  after the model. Then build a workflow instead and say in one sentence why.
+  chat, a schedule or a Slack/Telegram/Rocket.Chat/Microsoft Teams Bot channel, or steps
+  that run before or after the model. Then build a workflow instead and say in one sentence why.
 - The request names neither (for example "a customer support chat agent") → build a
   workflow.
 - The user asks for a data sync, or to copy many records from one system to another with a

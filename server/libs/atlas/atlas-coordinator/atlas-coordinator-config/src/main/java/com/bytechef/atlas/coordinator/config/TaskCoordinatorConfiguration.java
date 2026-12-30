@@ -178,6 +178,12 @@ public class TaskCoordinatorConfiguration {
     }
 
     @Bean
+    StoppedJobApplicationEventListener stoppedJobApplicationEventListener() {
+        return new StoppedJobApplicationEventListener(
+            jobService, new UnfinishedTaskExecutionCanceller(taskDispatcher(), taskExecutionService));
+    }
+
+    @Bean
     TaskHeartbeatApplicationEventListener taskHeartbeatApplicationEventListener() {
         return new TaskHeartbeatApplicationEventListener(taskExecutionService);
     }

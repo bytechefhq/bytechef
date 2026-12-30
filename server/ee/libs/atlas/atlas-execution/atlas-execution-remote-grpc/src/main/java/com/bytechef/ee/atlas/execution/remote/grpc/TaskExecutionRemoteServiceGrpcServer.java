@@ -10,14 +10,20 @@ package com.bytechef.ee.atlas.execution.remote.grpc;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.BoolResponse;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.ClaimLostTaskExecutionsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.FailedLeafJobTaskExecutionsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteTaskExecution;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteTaskExecutions;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.SaveHeartbeatsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.TaskExecutionRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.TaskExecutionResult;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.TaskPathResponse;
+import com.google.protobuf.Empty;
+import com.google.protobuf.Timestamp;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -44,6 +50,16 @@ public class TaskExecutionRemoteServiceGrpcServer
             BoolResponse.newBuilder()
                 .setValue(taskExecutionService.cancelIfUnfinished(request.getId()))
                 .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void claimLostTaskExecutions(
+        ClaimLostTaskExecutionsRequest request, StreamObserver<RemoteTaskExecutions> responseObserver) {
+
+        responseObserver.onNext(
+            atlasExecutionProtoMapper.toRemoteTaskExecutions(
+                taskExecutionService.claimLostTaskExecutions(toInstant(request.getHeartbeatDateBefore()))));
         responseObserver.onCompleted();
     }
 
@@ -104,6 +120,25 @@ public class TaskExecutionRemoteServiceGrpcServer
     }
 
     @Override
+    public void getTaskPath(IdRequest request, StreamObserver<TaskPathResponse> responseObserver) {
+        responseObserver.onNext(
+            TaskPathResponse.newBuilder()
+                .setTaskPath(taskExecutionService.getTaskPath(request.getId()))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void saveHeartbeats(SaveHeartbeatsRequest request, StreamObserver<Empty> responseObserver) {
+        taskExecutionService.saveHeartbeats(
+            List.copyOf(request.getRunningTaskExecutionIdsList()),
+            List.copyOf(request.getFinishedTaskExecutionIdsList()), toInstant(request.getHeartbeatDate()));
+
+        responseObserver.onNext(Empty.getDefaultInstance());
+        responseObserver.onCompleted();
+    }
+
+    @Override
     public void update(RemoteTaskExecution request, StreamObserver<RemoteTaskExecution> responseObserver) {
         responseObserver.onNext(atlasExecutionProtoMapper
             .toProto(taskExecutionService.update(atlasExecutionProtoMapper.toTaskExecution(request))));
@@ -142,6 +177,10 @@ public class TaskExecutionRemoteServiceGrpcServer
                     request.getJobId(), List.copyOf(request.getSupersededTaskExecutionIdsList()),
                     request.getPageNumber(), request.getPageSize())));
         responseObserver.onCompleted();
+    }
+
+    private static Instant toInstant(Timestamp timestamp) {
+        return Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
     }
 
     private TaskExecutionResult toTaskExecutionResult(Optional<TaskExecution> taskExecutionOptional) {

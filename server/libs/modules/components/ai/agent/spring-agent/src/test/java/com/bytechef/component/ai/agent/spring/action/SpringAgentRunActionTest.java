@@ -1798,7 +1798,7 @@ class SpringAgentRunActionTest {
 
         MultipleConnectionsToolFunction toolFunction = SpringAgentRunAction.toolOf(
             mock(AiAgentToolFacade.class), clusterElementDefinitionService,
-            DefaultToolCallingManager.builder()
+            _ -> DefaultToolCallingManager.builder()
                 .toolCallbackResolver(new DelegatingToolCallbackResolver(List.of()))
                 .build(),
             List.of(), EVALUATOR)
@@ -1847,10 +1847,10 @@ class SpringAgentRunActionTest {
 
         ActionDefinition actionDefinition = streamed
             ? SpringAgentRunAction.streamOf(
-                mock(AiAgentToolFacade.class), clusterElementDefinitionService, toolCallingManager, List.of(),
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, _ -> toolCallingManager, List.of(),
                 EVALUATOR)
             : SpringAgentRunAction.of(
-                mock(AiAgentToolFacade.class), clusterElementDefinitionService, toolCallingManager, List.of(),
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, _ -> toolCallingManager, List.of(),
                 EVALUATOR);
 
         Map<String, Object> inputParameterMap = new HashMap<>(inputParameters);
@@ -2095,6 +2095,7 @@ class SpringAgentRunActionTest {
         });
         when(actionContext.isEditorEnvironment()).thenReturn(true);
         when(actionContext.isPausableTestRun()).thenReturn(true);
+        when(actionContext.withoutTestRunPause()).thenReturn(actionContext);
         when(actionContext.getSuspend()).thenAnswer(invocation -> suspendReference.get());
         when(actionContext.mustDeferSuspend()).thenAnswer(invocation -> {
             boolean deferred = !suspendReservation.getAsBoolean();

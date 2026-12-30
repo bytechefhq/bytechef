@@ -26,7 +26,11 @@ import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageUpdates;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.grpc.ManagedChannel;
+import io.grpc.Server;
+import io.grpc.inprocess.InProcessChannelBuilder;
+import io.grpc.inprocess.InProcessServerBuilder;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -104,47 +108,61 @@ class RemoteJdbcDataStorageServiceClientIntTest {
     }
 
     @Test
-    void testAValueComesBackAsItWasSaved() {
-        for (Object value : List.of("text", "{\"key\": 1}", "12", Map.of("key", List.of(1, "two")))) {
-            remoteJdbcDataStorageServiceClient.put(
-                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID, PlatformType.AUTOMATION,
-                value);
+    void testPutStoresANestedValueThatFetchReturns() {
+        remoteJdbcDataStorageServiceClient.put(
+            "github", DataStorageScope.WORKFLOW, "workflow-1", "state", ENVIRONMENT_ID, PlatformType.AUTOMATION,
+            VALUE);
 
-            assertThat(
-                remoteJdbcDataStorageServiceClient.<Object>fetch(
-                    COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID,
-                    PlatformType.AUTOMATION)).contains(value);
-        }
+        assertThat(jdbcDataStorageService.<Object>fetch(
+            "github", DataStorageScope.WORKFLOW, "workflow-1", "state", ENVIRONMENT_ID, PlatformType.AUTOMATION))
+                .contains(VALUE);
 
-        assertThat(
-            remoteJdbcDataStorageServiceClient.fetch(
-                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "missing", ENVIRONMENT_ID,
-                PlatformType.AUTOMATION)).isEmpty();
+        Optional<Object> value = remoteJdbcDataStorageServiceClient.fetch(
+            "github", DataStorageScope.WORKFLOW, "workflow-1", "state", ENVIRONMENT_ID, PlatformType.AUTOMATION);
+
+        assertThat(value).contains(VALUE);
     }
 
     @Test
-    void testDeleteThroughTheClientDeletesOnlyTheGivenKey() {
-        for (String key : List.of("key", "otherKey")) {
-            jdbcDataStorageService.put(
-                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", key, ENVIRONMENT_ID, PlatformType.AUTOMATION,
-                "value");
-        }
+    void testPutReplacesTheStoredValueOfAnExistingKey() {
+        remoteJdbcDataStorageServiceClient.put(
+            "github", DataStorageScope.WORKFLOW, "workflow-1", "cursor", ENVIRONMENT_ID, PlatformType.AUTOMATION,
+            "first");
+        remoteJdbcDataStorageServiceClient.put(
+            "github", DataStorageScope.WORKFLOW, "workflow-1", "cursor", ENVIRONMENT_ID, PlatformType.AUTOMATION,
+            "second");
 
-        remoteJdbcDataStorageServiceClient.delete(
-            COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID, PlatformType.AUTOMATION);
-
-        assertThat(
-            jdbcDataStorageService.fetch(
-                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID,
-                PlatformType.AUTOMATION)).isEmpty();
-        assertThat(
-            jdbcDataStorageService.<String>fetch(
-                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "otherKey", ENVIRONMENT_ID,
-                PlatformType.AUTOMATION)).contains("value");
+        assertThat(dataStorageRepository.count()).isEqualTo(1);
+        assertThat(jdbcDataStorageService.<Object>fetch(
+            "github", DataStorageScope.WORKFLOW, "workflow-1", "cursor", ENVIRONMENT_ID, PlatformType.AUTOMATION))
+                .contains("second");
     }
 
     @Test
-    void testDeleteScopeDataThroughTheClientDeletesOnlyTheGivenType() {
+    void testStoredNumbersKeepTheirTypes() {
+        remoteJdbcDataStorageServiceClient.put(
+            "github", DataStorageScope.WORKFLOW, "workflow-1", "id", ENVIRONMENT_ID, PlatformType.AUTOMATION,
+            9_007_199_254_740_993L);
+        remoteJdbcDataStorageServiceClient.put(
+            "github", DataStorageScope.WORKFLOW, "workflow-1", "ratio", ENVIRONMENT_ID, PlatformType.AUTOMATION,
+            5.0);
+
+        assertThat(jdbcDataStorageService.<Object>fetch(
+            "github", DataStorageScope.WORKFLOW, "workflow-1", "id", ENVIRONMENT_ID, PlatformType.AUTOMATION))
+                .containsInstanceOf(Long.class)
+                .contains(9_007_199_254_740_993L);
+        assertThat(remoteJdbcDataStorageServiceClient.<Object>fetch(
+            "github", DataStorageScope.WORKFLOW, "workflow-1", "id", ENVIRONMENT_ID, PlatformType.AUTOMATION))
+                .containsInstanceOf(Long.class)
+                .contains(9_007_199_254_740_993L);
+        assertThat(remoteJdbcDataStorageServiceClient.<Object>fetch(
+            "github", DataStorageScope.WORKFLOW, "workflow-1", "ratio", ENVIRONMENT_ID, PlatformType.AUTOMATION))
+                .containsInstanceOf(Double.class)
+                .contains(5.0);
+    }
+
+    @Test
+    void testFetchIsScopedByComponentScopeIdEnvironmentAndType() {
         jdbcDataStorageService.put(
             "github", DataStorageScope.WORKFLOW, "workflow-1", "state", ENVIRONMENT_ID, PlatformType.AUTOMATION,
             "automation-state");
@@ -223,6 +241,23 @@ class RemoteJdbcDataStorageServiceClientIntTest {
     }
 
     @Test
+    void testGetScopeIdsReturnsTheScopesWithAnOldValue() {
+        jdbcDataStorageService.put(
+            "github", DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID, PlatformType.AUTOMATION,
+            "value");
+
+        Instant now = Instant.now();
+
+        assertThat(
+            remoteJdbcDataStorageServiceClient.getScopeIds(
+                DataStorageScope.CURRENT_EXECUTION, PlatformType.AUTOMATION, now.plusSeconds(60)))
+                    .containsExactly("5");
+        assertThat(
+            remoteJdbcDataStorageServiceClient.getScopeIds(
+                DataStorageScope.CURRENT_EXECUTION, PlatformType.AUTOMATION, now.minusSeconds(60))).isEmpty();
+    }
+
+    @Test
     void testDeleteRemovesOnlyTheGivenKey() {
         jdbcDataStorageService.put(
             "github", DataStorageScope.ACCOUNT, "account-1", "state", ENVIRONMENT_ID, PlatformType.EMBEDDED, VALUE);
@@ -280,23 +315,6 @@ class RemoteJdbcDataStorageServiceClientIntTest {
         assertThat(jdbcDataStorageService.fetch(
             "github", DataStorageScope.PRINCIPAL, "5", "embeddedKey", ENVIRONMENT_ID, PlatformType.EMBEDDED))
                 .isEmpty();
-    }
-
-    @Test
-    void testGetScopeIdsThroughTheClient() {
-        jdbcDataStorageService.put(
-            COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID, PlatformType.AUTOMATION,
-            "value");
-
-        Instant now = Instant.now();
-
-        assertThat(
-            remoteJdbcDataStorageServiceClient.getScopeIds(
-                DataStorageScope.CURRENT_EXECUTION, PlatformType.AUTOMATION, now.plusSeconds(60)))
-                    .containsExactly("5");
-        assertThat(
-            remoteJdbcDataStorageServiceClient.getScopeIds(
-                DataStorageScope.CURRENT_EXECUTION, PlatformType.AUTOMATION, now.minusSeconds(60))).isEmpty();
     }
 
     @Test

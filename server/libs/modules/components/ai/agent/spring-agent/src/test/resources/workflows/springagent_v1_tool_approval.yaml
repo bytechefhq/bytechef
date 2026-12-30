@@ -61,6 +61,11 @@ tasks:
                       parameters:
                         formTitle: "Approve the left bill"
                         toolName: "requestApproval"
+                      clusterElements:
+                        approvalChannels:
+                        - name: "testChannel_3"
+                          type: "testChannel/v1/approvalChannel"
+                          parameters: {}
         - name: "rightBoss"
           type: "springAgent/v1/agent"
           parameters:
@@ -101,6 +106,11 @@ tasks:
                       parameters:
                         formTitle: "Approve the right bill"
                         toolName: "requestApproval"
+                      clusterElements:
+                        approvalChannels:
+                        - name: "testChannel_4"
+                          type: "testChannel/v1/approvalChannel"
+                          parameters: {}
     - name: "reply"
       type: "springAgent/v1/agent"
       parameters:
