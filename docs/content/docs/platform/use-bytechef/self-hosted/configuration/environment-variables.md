@@ -391,6 +391,7 @@ does not support.
 | Environment Variable | Description | Default Value |
 |---|---|---|
 | `BYTECHEF_EMBEDDED_ALLOWED_PARENT_ORIGINS` | Comma-separated origins (scheme, host and optional port, no path or wildcard, e.g. `https://app.example.com,https://admin.example.com`) of the applications allowed to embed the Automation Hub, Workflow Builder and Integration Marketplace pages. It is sent as `Content-Security-Policy: frame-ancestors` on those pages, and the pages accept their initialization message only from these origins. When empty, any origin can embed the pages and the pages log a warning in the browser console. EE only | - |
+| `BYTECHEF_EMBEDDED_APP_EVENT_IDEMPOTENCY_KEY_RETENTION` | How long the `Idempotency-Key` of a fired [App Event](/platform/embedded/build/app-events#the-idempotency-key) is kept after its last use, for example `24h` or `7d`. A number without a unit is in hours. After that, the same key starts the workflows again. It must be greater than zero, or the server does not start. EE only | `24h` |
 | `BYTECHEF_EMBEDDED_ENABLED` | Whether Embedded is available. When `false`, its pages are hidden, its API and MCP servers answer 404, and its triggers, schedules and webhooks no longer start workflows, including the workflows and trigger subscriptions of connected users. Nothing is deleted: set it back to `true` to resume. Webhook calls and scheduled runs that fall in the meantime are lost, while polling triggers may pick up what they missed on their next poll. Runs already in progress finish. Management MCP tools that belong only to it are left out. On a distributed deployment, set the same value on every service. Cannot be `false` together with `BYTECHEF_AUTOMATION_ENABLED`. EE only | `true` |
 
 ## Environment Configuration
@@ -440,6 +441,7 @@ does not support.
 | `BYTECHEF_MAIL_AUTH` | Enable mail authentication | `false` |
 | `BYTECHEF_MAIL_BASE_URL` | Base URL for mail links | `BYTECHEF_PUBLIC_URL` |
 | `BYTECHEF_MAIL_DEBUG` | Enable mail debug | `false` |
+| `BYTECHEF_MAIL_FAILURE_NOTIFICATION_THROTTLE_WINDOW` | Minimum time between two job failed emails of the same notification and workflow; `0` sends an email for every failure | `1h` |
 | `BYTECHEF_MAIL_FROM` | From email address | `noreply@app.bytechef.io` |
 | `BYTECHEF_MAIL_HOST` | Mail server host | `localhost` |
 | `BYTECHEF_MAIL_PASSWORD` | Mail password (sensitive) | - |

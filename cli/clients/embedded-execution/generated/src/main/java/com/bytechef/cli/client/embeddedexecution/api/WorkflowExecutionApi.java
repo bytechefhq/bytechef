@@ -23,6 +23,8 @@ import com.bytechef.cli.client.embeddedexecution.model.ExecuteAction400ResponseM
 import java.time.OffsetDateTime;
 import com.bytechef.cli.client.embeddedexecution.model.PageModel;
 import com.bytechef.cli.client.embeddedexecution.model.WorkflowExecutionModel;
+import com.bytechef.cli.client.embeddedexecution.model.WorkflowExecutionRestartProblemModel;
+import com.bytechef.cli.client.embeddedexecution.model.WorkflowExecutionSourceModel;
 import com.bytechef.cli.client.embeddedexecution.model.WorkflowExecutionStatusModel;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -169,53 +171,57 @@ public class WorkflowExecutionApi {
 
   /**
    * Get a workflow execution by id
-   * Get a workflow execution by id, including its inputs, outputs, error and task executions. Only executions of the connected user&#39;s own integration instances are returned.
+   * Get a workflow execution by id, including its inputs, outputs, error and task executions. Covers the executions of the connected user&#39;s integration instances and of their automations.
    * @param externalUserId The external user id. (required)
    * @param id The id of a workflow execution. (required)
+   * @param xEnvironment The environment. (optional)
    * @return WorkflowExecutionModel
    * @throws ApiException if fails to make API call
    */
-  public WorkflowExecutionModel getWorkflowExecution(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id) throws ApiException {
-    return getWorkflowExecution(externalUserId, id, null);
+  public WorkflowExecutionModel getWorkflowExecution(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
+    return getWorkflowExecution(externalUserId, id, xEnvironment, null);
   }
 
   /**
    * Get a workflow execution by id
-   * Get a workflow execution by id, including its inputs, outputs, error and task executions. Only executions of the connected user&#39;s own integration instances are returned.
+   * Get a workflow execution by id, including its inputs, outputs, error and task executions. Covers the executions of the connected user&#39;s integration instances and of their automations.
    * @param externalUserId The external user id. (required)
    * @param id The id of a workflow execution. (required)
+   * @param xEnvironment The environment. (optional)
    * @param headers Optional headers to include in the request
    * @return WorkflowExecutionModel
    * @throws ApiException if fails to make API call
    */
-  public WorkflowExecutionModel getWorkflowExecution(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id, Map<String, String> headers) throws ApiException {
-    ApiResponse<WorkflowExecutionModel> localVarResponse = getWorkflowExecutionWithHttpInfo(externalUserId, id, headers);
+  public WorkflowExecutionModel getWorkflowExecution(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    ApiResponse<WorkflowExecutionModel> localVarResponse = getWorkflowExecutionWithHttpInfo(externalUserId, id, xEnvironment, headers);
     return localVarResponse.getData();
   }
 
   /**
    * Get a workflow execution by id
-   * Get a workflow execution by id, including its inputs, outputs, error and task executions. Only executions of the connected user&#39;s own integration instances are returned.
+   * Get a workflow execution by id, including its inputs, outputs, error and task executions. Covers the executions of the connected user&#39;s integration instances and of their automations.
    * @param externalUserId The external user id. (required)
    * @param id The id of a workflow execution. (required)
+   * @param xEnvironment The environment. (optional)
    * @return ApiResponse&lt;WorkflowExecutionModel&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<WorkflowExecutionModel> getWorkflowExecutionWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id) throws ApiException {
-    return getWorkflowExecutionWithHttpInfo(externalUserId, id, null);
+  public ApiResponse<WorkflowExecutionModel> getWorkflowExecutionWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
+    return getWorkflowExecutionWithHttpInfo(externalUserId, id, xEnvironment, null);
   }
 
   /**
    * Get a workflow execution by id
-   * Get a workflow execution by id, including its inputs, outputs, error and task executions. Only executions of the connected user&#39;s own integration instances are returned.
+   * Get a workflow execution by id, including its inputs, outputs, error and task executions. Covers the executions of the connected user&#39;s integration instances and of their automations.
    * @param externalUserId The external user id. (required)
    * @param id The id of a workflow execution. (required)
+   * @param xEnvironment The environment. (optional)
    * @param headers Optional headers to include in the request
    * @return ApiResponse&lt;WorkflowExecutionModel&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<WorkflowExecutionModel> getWorkflowExecutionWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id, Map<String, String> headers) throws ApiException {
-    HttpRequest.Builder localVarRequestBuilder = getWorkflowExecutionRequestBuilder(externalUserId, id, headers);
+  public ApiResponse<WorkflowExecutionModel> getWorkflowExecutionWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    HttpRequest.Builder localVarRequestBuilder = getWorkflowExecutionRequestBuilder(externalUserId, id, xEnvironment, headers);
     try {
       HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
           localVarRequestBuilder.build(),
@@ -262,7 +268,7 @@ public class WorkflowExecutionApi {
     }
   }
 
-  private HttpRequest.Builder getWorkflowExecutionRequestBuilder(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id, Map<String, String> headers) throws ApiException {
+  private HttpRequest.Builder getWorkflowExecutionRequestBuilder(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
     // verify the required parameter 'externalUserId' is set
     if (externalUserId == null) {
       throw new ApiException(400, "Missing the required parameter 'externalUserId' when calling getWorkflowExecution");
@@ -280,6 +286,9 @@ public class WorkflowExecutionApi {
 
     localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
 
+    if (xEnvironment != null) {
+      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
+    }
     localVarRequestBuilder.header("Accept", "application/json");
 
     localVarRequestBuilder.method("GET", HttpRequest.BodyPublishers.noBody());
@@ -302,13 +311,14 @@ public class WorkflowExecutionApi {
    * @param status The status of an execution. (optional)
    * @param startDate Return only executions that started on the calendar date of this instant, in the server&#39;s time zone. (optional)
    * @param endDate Return only executions that ended on the calendar date of this instant, in the server&#39;s time zone. A running execution has not ended. (optional)
-   * @param integrationInstanceConfigurationId The id of an integration instance configuration. (optional)
+   * @param integrationInstanceConfigurationId The id of an integration instance configuration. Matches no automation execution. (optional)
    * @param pageNumber The number of the page to return. (optional, default to 0)
+   * @param source Which executions to return: the ones of the connected user&#39;s integration instances (INTEGRATION, the default) or of their automations (AUTOMATION). (optional, default to INTEGRATION)
    * @return PageModel
    * @throws ApiException if fails to make API call
    */
-  public PageModel getWorkflowExecutionsPage(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable WorkflowExecutionStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Long integrationInstanceConfigurationId, @jakarta.annotation.Nullable Integer pageNumber) throws ApiException {
-    return getWorkflowExecutionsPage(externalUserId, xEnvironment, status, startDate, endDate, integrationInstanceConfigurationId, pageNumber, null);
+  public PageModel getWorkflowExecutionsPage(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable WorkflowExecutionStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Long integrationInstanceConfigurationId, @jakarta.annotation.Nullable Integer pageNumber, @jakarta.annotation.Nullable WorkflowExecutionSourceModel source) throws ApiException {
+    return getWorkflowExecutionsPage(externalUserId, xEnvironment, status, startDate, endDate, integrationInstanceConfigurationId, pageNumber, source, null);
   }
 
   /**
@@ -319,14 +329,15 @@ public class WorkflowExecutionApi {
    * @param status The status of an execution. (optional)
    * @param startDate Return only executions that started on the calendar date of this instant, in the server&#39;s time zone. (optional)
    * @param endDate Return only executions that ended on the calendar date of this instant, in the server&#39;s time zone. A running execution has not ended. (optional)
-   * @param integrationInstanceConfigurationId The id of an integration instance configuration. (optional)
+   * @param integrationInstanceConfigurationId The id of an integration instance configuration. Matches no automation execution. (optional)
    * @param pageNumber The number of the page to return. (optional, default to 0)
+   * @param source Which executions to return: the ones of the connected user&#39;s integration instances (INTEGRATION, the default) or of their automations (AUTOMATION). (optional, default to INTEGRATION)
    * @param headers Optional headers to include in the request
    * @return PageModel
    * @throws ApiException if fails to make API call
    */
-  public PageModel getWorkflowExecutionsPage(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable WorkflowExecutionStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Long integrationInstanceConfigurationId, @jakarta.annotation.Nullable Integer pageNumber, Map<String, String> headers) throws ApiException {
-    ApiResponse<PageModel> localVarResponse = getWorkflowExecutionsPageWithHttpInfo(externalUserId, xEnvironment, status, startDate, endDate, integrationInstanceConfigurationId, pageNumber, headers);
+  public PageModel getWorkflowExecutionsPage(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable WorkflowExecutionStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Long integrationInstanceConfigurationId, @jakarta.annotation.Nullable Integer pageNumber, @jakarta.annotation.Nullable WorkflowExecutionSourceModel source, Map<String, String> headers) throws ApiException {
+    ApiResponse<PageModel> localVarResponse = getWorkflowExecutionsPageWithHttpInfo(externalUserId, xEnvironment, status, startDate, endDate, integrationInstanceConfigurationId, pageNumber, source, headers);
     return localVarResponse.getData();
   }
 
@@ -338,13 +349,14 @@ public class WorkflowExecutionApi {
    * @param status The status of an execution. (optional)
    * @param startDate Return only executions that started on the calendar date of this instant, in the server&#39;s time zone. (optional)
    * @param endDate Return only executions that ended on the calendar date of this instant, in the server&#39;s time zone. A running execution has not ended. (optional)
-   * @param integrationInstanceConfigurationId The id of an integration instance configuration. (optional)
+   * @param integrationInstanceConfigurationId The id of an integration instance configuration. Matches no automation execution. (optional)
    * @param pageNumber The number of the page to return. (optional, default to 0)
+   * @param source Which executions to return: the ones of the connected user&#39;s integration instances (INTEGRATION, the default) or of their automations (AUTOMATION). (optional, default to INTEGRATION)
    * @return ApiResponse&lt;PageModel&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<PageModel> getWorkflowExecutionsPageWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable WorkflowExecutionStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Long integrationInstanceConfigurationId, @jakarta.annotation.Nullable Integer pageNumber) throws ApiException {
-    return getWorkflowExecutionsPageWithHttpInfo(externalUserId, xEnvironment, status, startDate, endDate, integrationInstanceConfigurationId, pageNumber, null);
+  public ApiResponse<PageModel> getWorkflowExecutionsPageWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable WorkflowExecutionStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Long integrationInstanceConfigurationId, @jakarta.annotation.Nullable Integer pageNumber, @jakarta.annotation.Nullable WorkflowExecutionSourceModel source) throws ApiException {
+    return getWorkflowExecutionsPageWithHttpInfo(externalUserId, xEnvironment, status, startDate, endDate, integrationInstanceConfigurationId, pageNumber, source, null);
   }
 
   /**
@@ -355,14 +367,15 @@ public class WorkflowExecutionApi {
    * @param status The status of an execution. (optional)
    * @param startDate Return only executions that started on the calendar date of this instant, in the server&#39;s time zone. (optional)
    * @param endDate Return only executions that ended on the calendar date of this instant, in the server&#39;s time zone. A running execution has not ended. (optional)
-   * @param integrationInstanceConfigurationId The id of an integration instance configuration. (optional)
+   * @param integrationInstanceConfigurationId The id of an integration instance configuration. Matches no automation execution. (optional)
    * @param pageNumber The number of the page to return. (optional, default to 0)
+   * @param source Which executions to return: the ones of the connected user&#39;s integration instances (INTEGRATION, the default) or of their automations (AUTOMATION). (optional, default to INTEGRATION)
    * @param headers Optional headers to include in the request
    * @return ApiResponse&lt;PageModel&gt;
    * @throws ApiException if fails to make API call
    */
-  public ApiResponse<PageModel> getWorkflowExecutionsPageWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable WorkflowExecutionStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Long integrationInstanceConfigurationId, @jakarta.annotation.Nullable Integer pageNumber, Map<String, String> headers) throws ApiException {
-    HttpRequest.Builder localVarRequestBuilder = getWorkflowExecutionsPageRequestBuilder(externalUserId, xEnvironment, status, startDate, endDate, integrationInstanceConfigurationId, pageNumber, headers);
+  public ApiResponse<PageModel> getWorkflowExecutionsPageWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable WorkflowExecutionStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Long integrationInstanceConfigurationId, @jakarta.annotation.Nullable Integer pageNumber, @jakarta.annotation.Nullable WorkflowExecutionSourceModel source, Map<String, String> headers) throws ApiException {
+    HttpRequest.Builder localVarRequestBuilder = getWorkflowExecutionsPageRequestBuilder(externalUserId, xEnvironment, status, startDate, endDate, integrationInstanceConfigurationId, pageNumber, source, headers);
     try {
       HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
           localVarRequestBuilder.build(),
@@ -409,7 +422,7 @@ public class WorkflowExecutionApi {
     }
   }
 
-  private HttpRequest.Builder getWorkflowExecutionsPageRequestBuilder(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable WorkflowExecutionStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Long integrationInstanceConfigurationId, @jakarta.annotation.Nullable Integer pageNumber, Map<String, String> headers) throws ApiException {
+  private HttpRequest.Builder getWorkflowExecutionsPageRequestBuilder(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, @jakarta.annotation.Nullable WorkflowExecutionStatusModel status, @jakarta.annotation.Nullable OffsetDateTime startDate, @jakarta.annotation.Nullable OffsetDateTime endDate, @jakarta.annotation.Nullable Long integrationInstanceConfigurationId, @jakarta.annotation.Nullable Integer pageNumber, @jakarta.annotation.Nullable WorkflowExecutionSourceModel source, Map<String, String> headers) throws ApiException {
     // verify the required parameter 'externalUserId' is set
     if (externalUserId == null) {
       throw new ApiException(400, "Missing the required parameter 'externalUserId' when calling getWorkflowExecutionsPage");
@@ -433,6 +446,8 @@ public class WorkflowExecutionApi {
     localVarQueryParams.addAll(ApiClient.parameterToPairs("integrationInstanceConfigurationId", integrationInstanceConfigurationId));
     localVarQueryParameterBaseName = "pageNumber";
     localVarQueryParams.addAll(ApiClient.parameterToPairs("pageNumber", pageNumber));
+    localVarQueryParameterBaseName = "source";
+    localVarQueryParams.addAll(ApiClient.parameterToPairs("source", source));
 
     if (!localVarQueryParams.isEmpty() || localVarQueryStringJoiner.length() != 0) {
       StringJoiner queryJoiner = new StringJoiner("&");
@@ -451,6 +466,126 @@ public class WorkflowExecutionApi {
     localVarRequestBuilder.header("Accept", "application/json");
 
     localVarRequestBuilder.method("GET", HttpRequest.BodyPublishers.noBody());
+    if (memberVarReadTimeout != null) {
+      localVarRequestBuilder.timeout(memberVarReadTimeout);
+    }
+    // Add custom headers if provided
+    localVarRequestBuilder = HttpRequestBuilderExtensions.withAdditionalHeaders(localVarRequestBuilder, headers);
+    if (memberVarInterceptor != null) {
+      memberVarInterceptor.accept(localVarRequestBuilder);
+    }
+    return localVarRequestBuilder;
+  }
+
+  /**
+   * Restart a failed workflow execution
+   * Restarts a failed workflow execution of the connected user. The same execution continues with the same id, trigger input and completed outputs, and keeps its original workflow version. The failed task runs again and can repeat a write that had already succeeded at the provider. A restart sets a new startDate and clears the error, so the execution can move in a list filtered by date. Only a call authenticated with an API key can restart an execution.
+   * @param externalUserId The external user id. (required)
+   * @param id The id of a workflow execution. (required)
+   * @param xEnvironment The environment. (optional)
+   * @throws ApiException if fails to make API call
+   */
+  public void restartWorkflowExecution(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
+    restartWorkflowExecution(externalUserId, id, xEnvironment, null);
+  }
+
+  /**
+   * Restart a failed workflow execution
+   * Restarts a failed workflow execution of the connected user. The same execution continues with the same id, trigger input and completed outputs, and keeps its original workflow version. The failed task runs again and can repeat a write that had already succeeded at the provider. A restart sets a new startDate and clears the error, so the execution can move in a list filtered by date. Only a call authenticated with an API key can restart an execution.
+   * @param externalUserId The external user id. (required)
+   * @param id The id of a workflow execution. (required)
+   * @param xEnvironment The environment. (optional)
+   * @param headers Optional headers to include in the request
+   * @throws ApiException if fails to make API call
+   */
+  public void restartWorkflowExecution(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    restartWorkflowExecutionWithHttpInfo(externalUserId, id, xEnvironment, headers);
+  }
+
+  /**
+   * Restart a failed workflow execution
+   * Restarts a failed workflow execution of the connected user. The same execution continues with the same id, trigger input and completed outputs, and keeps its original workflow version. The failed task runs again and can repeat a write that had already succeeded at the provider. A restart sets a new startDate and clears the error, so the execution can move in a list filtered by date. Only a call authenticated with an API key can restart an execution.
+   * @param externalUserId The external user id. (required)
+   * @param id The id of a workflow execution. (required)
+   * @param xEnvironment The environment. (optional)
+   * @return ApiResponse&lt;Void&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public ApiResponse<Void> restartWorkflowExecutionWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment) throws ApiException {
+    return restartWorkflowExecutionWithHttpInfo(externalUserId, id, xEnvironment, null);
+  }
+
+  /**
+   * Restart a failed workflow execution
+   * Restarts a failed workflow execution of the connected user. The same execution continues with the same id, trigger input and completed outputs, and keeps its original workflow version. The failed task runs again and can repeat a write that had already succeeded at the provider. A restart sets a new startDate and clears the error, so the execution can move in a list filtered by date. Only a call authenticated with an API key can restart an execution.
+   * @param externalUserId The external user id. (required)
+   * @param id The id of a workflow execution. (required)
+   * @param xEnvironment The environment. (optional)
+   * @param headers Optional headers to include in the request
+   * @return ApiResponse&lt;Void&gt;
+   * @throws ApiException if fails to make API call
+   */
+  public ApiResponse<Void> restartWorkflowExecutionWithHttpInfo(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    HttpRequest.Builder localVarRequestBuilder = restartWorkflowExecutionRequestBuilder(externalUserId, id, xEnvironment, headers);
+    try {
+      HttpResponse<InputStream> localVarResponse = memberVarHttpClient.send(
+          localVarRequestBuilder.build(),
+          HttpResponse.BodyHandlers.ofInputStream());
+      if (memberVarResponseInterceptor != null) {
+        memberVarResponseInterceptor.accept(localVarResponse);
+      }
+      InputStream localVarResponseBody = null;
+      try {
+        if (localVarResponse.statusCode()/ 100 != 2) {
+          throw getApiException("restartWorkflowExecution", localVarResponse);
+        }
+        localVarResponseBody = ApiClient.getResponseBody(localVarResponse);
+        if (localVarResponseBody != null) {
+          localVarResponseBody.readAllBytes();
+        }
+        return new ApiResponse<>(
+            localVarResponse.statusCode(),
+            localVarResponse.headers().map(),
+            null
+        );
+      } finally {
+        if (localVarResponseBody != null) {
+          localVarResponseBody.close();
+        }
+      }
+    } catch (IOException e) {
+      throw new ApiException(e);
+    }
+    catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new ApiException(e);
+    }
+  }
+
+  private HttpRequest.Builder restartWorkflowExecutionRequestBuilder(@jakarta.annotation.Nonnull String externalUserId, @jakarta.annotation.Nonnull Long id, @jakarta.annotation.Nullable EnvironmentModel xEnvironment, Map<String, String> headers) throws ApiException {
+    // verify the required parameter 'externalUserId' is set
+    if (externalUserId == null) {
+      throw new ApiException(400, "Missing the required parameter 'externalUserId' when calling restartWorkflowExecution");
+    }
+    // verify the required parameter 'id' is set
+    if (id == null) {
+      throw new ApiException(400, "Missing the required parameter 'id' when calling restartWorkflowExecution");
+    }
+
+    HttpRequest.Builder localVarRequestBuilder = HttpRequest.newBuilder();
+
+    String localVarPath = "/{externalUserId}/workflow-executions/{id}/restart"
+        .replace("{externalUserId}", ApiClient.urlEncode(externalUserId.toString()))
+        .replace("{id}", ApiClient.urlEncode(id.toString()));
+
+    localVarRequestBuilder.uri(URI.create(memberVarBaseUri + localVarPath));
+
+    if (xEnvironment != null) {
+      localVarRequestBuilder.header("X-Environment", xEnvironment.toString());
+    }
+    localVarRequestBuilder.header("Accept", "application/json");
+
+    localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.noBody());
     if (memberVarReadTimeout != null) {
       localVarRequestBuilder.timeout(memberVarReadTimeout);
     }

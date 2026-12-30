@@ -152,6 +152,24 @@ class ApplicationPropertiesTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "24", "24h"
+    })
+    void testAppEventIdempotencyKeyRetentionIsInHoursWithoutAUnit(String value) {
+        Binder binder = new Binder(
+            new MapConfigurationPropertySource(
+                Map.of("bytechef.embedded.app-event.idempotency-key-retention", value)));
+
+        ApplicationProperties applicationProperties = binder.bind("bytechef", ApplicationProperties.class)
+            .get();
+
+        ApplicationProperties.Embedded embedded = applicationProperties.getEmbedded();
+
+        assertThat(embedded.getAppEvent()
+            .getIdempotencyKeyRetention()).isEqualTo(Duration.ofHours(24));
+    }
+
     @Test
     void testOpenAiReasoningEffectStillBinds() {
         ApplicationProperties.Ai.Provider.Chat chat = bindChat(

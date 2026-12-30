@@ -41,6 +41,9 @@ import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseServi
 import com.bytechef.ee.ai.hub.web.rest.AiHubApiController;
 import com.bytechef.ee.automation.configuration.service.WorkspaceScopeCache;
 import com.bytechef.ee.automation.knowledgebase.promotion.contributor.KnowledgeBasePromotionContributor;
+import com.bytechef.ee.embedded.webhook.facade.AppEventTriggerFacade;
+import com.bytechef.ee.embedded.workflow.execution.facade.AppEventDispatchFacadeImpl;
+import com.bytechef.ee.embedded.workflow.execution.job.AppEventDispatchJob;
 import com.bytechef.ee.tenant.multi.pgvector.MultiTenantPgVectorStore;
 import com.bytechef.platform.component.log.JdbcLogFileStorage;
 import com.bytechef.platform.component.log.LogFileStorage;
@@ -243,6 +246,17 @@ class ServerApplicationIntTest {
 
         @Autowired
         private ApplicationContext applicationContext;
+
+        @Test
+        void testAppEventTriggerFacadeIsPresentInTheEnterpriseEdition() {
+            assertThat(applicationContext.getBeanNamesForType(AppEventTriggerFacade.class)).hasSize(1);
+        }
+
+        @Test
+        void testAppEventDispatchBeansArePresentOnceInTheEnterpriseEdition() {
+            assertThat(applicationContext.getBeanNamesForType(AppEventDispatchFacadeImpl.class)).hasSize(1);
+            assertThat(applicationContext.getBeanNamesForType(AppEventDispatchJob.class)).hasSize(1);
+        }
 
         @Test
         void testContextLoadsWithAuthorizationServerEnabled() {

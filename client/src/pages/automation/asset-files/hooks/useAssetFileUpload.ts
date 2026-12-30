@@ -1,3 +1,4 @@
+import {getUploadErrorMessage} from '@/shared/util/upload-error-utils';
 import {useState} from 'react';
 
 interface UploadResultI {
@@ -25,7 +26,7 @@ export const useAssetFileUpload = () => {
         });
 
         if (!response.ok) {
-            throw new Error(`Upload failed: ${response.status} ${response.statusText}`);
+            throw new Error(await getUploadErrorMessage(response));
         }
 
         setProgress(100);

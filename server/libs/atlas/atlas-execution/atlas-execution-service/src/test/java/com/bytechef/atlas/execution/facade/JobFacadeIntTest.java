@@ -23,17 +23,23 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.converter.StringToWorkflowTaskConverter;
 import com.bytechef.atlas.configuration.converter.WorkflowTaskToStringConverter;
+import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
+import com.bytechef.atlas.coordinator.event.StartJobEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
 import com.bytechef.atlas.execution.domain.Context;
 import com.bytechef.atlas.execution.domain.Job;
@@ -41,6 +47,8 @@ import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.event.JobDeletedEvent;
+import com.bytechef.atlas.execution.factory.JobFacadeFactory;
+import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.execution.repository.JobRepository;
 import com.bytechef.atlas.execution.repository.TaskExecutionRepository;
 import com.bytechef.atlas.execution.repository.jdbc.converter.StringToWebhooksConverter;
@@ -56,13 +64,17 @@ import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
+import com.bytechef.evaluator.Evaluator;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
+import com.bytechef.message.broker.MessageBroker;
+import com.bytechef.message.event.listener.MessageEventListener;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -75,11 +87,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.LongSupplier;
+import javax.sql.DataSource;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -91,9 +107,14 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
+import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionSystemException;
+import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -109,15 +130,24 @@ import tools.jackson.databind.ObjectMapper;
 @RecordApplicationEvents
 public class JobFacadeIntTest {
 
+    private static final List<Object> BROKER_MESSAGES = new CopyOnWriteArrayList<>();
     private static final List<Job.Status> RESUME_EVENT_JOB_STATUSES = new CopyOnWriteArrayList<>();
     private static final List<UpdatedJobState> UPDATED_JOB_STATES = new CopyOnWriteArrayList<>();
     private static final String WAIT_FOR_APPROVAL_TYPE = "waitForApproval/v1";
+    private static final String WORKFLOW_ID = "demo:1234";
+
+    @Autowired
+    private ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
     private ApplicationEvents applicationEvents;
 
     @Autowired
     private ContextService contextService;
+
+    @Autowired
+    private DataSource dataSource;
+
     @Autowired
     private JobFacade jobFacade;
 
@@ -131,7 +161,23 @@ public class JobFacadeIntTest {
     private TaskExecutionRepository taskExecutionRepository;
 
     @Autowired
+    private TaskExecutionService taskExecutionService;
+
+    @Autowired
     private TaskFileStorage taskFileStorage;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private WorkflowService workflowService;
+
+    @BeforeEach
+    public void beforeEach() {
+        BROKER_MESSAGES.clear();
+
+        reset(contextService, taskFileStorage, workflowService);
+    }
 
     @Test
     public void testRequiredParameters() {
@@ -581,6 +627,260 @@ public class JobFacadeIntTest {
         assertThat(persistedJob.getStatus()).isEqualTo(Job.Status.COMPLETED);
     }
 
+    @Test
+    public void testCreateJobWithoutStarting() {
+        mockWorkflowWithDisabledTask();
+        mockContextFileStorage();
+
+        JobParametersDTO jobParametersDTO = new JobParametersDTO(WORKFLOW_ID, Map.of("orderId", 5));
+
+        long startedJobId = jobFacade.createJob(jobParametersDTO);
+
+        BROKER_MESSAGES.clear();
+
+        List<Long> callbackJobIds = new ArrayList<>();
+
+        long jobId = executeInTransaction(transactionManager, () -> {
+            long createdJobId = jobFacade.createJobWithoutStarting(jobParametersDTO, callbackJobId -> {
+                assertThat(jobRepository.findById(callbackJobId)).isPresent();
+
+                verify(taskFileStorage, never())
+                    .storeContextValue(eq(callbackJobId), eq(Context.Classname.JOB), anyMap());
+
+                callbackJobIds.add(callbackJobId);
+            });
+
+            assertThat(BROKER_MESSAGES).isEmpty();
+
+            return createdJobId;
+        });
+
+        assertThat(callbackJobIds).containsExactly(jobId);
+        assertThat(jobRepository.findById(jobId))
+            .get()
+            .extracting(Job::getStatus)
+            .isEqualTo(Job.Status.CREATED);
+
+        Map<String, Object> expectedContext = new HashMap<>();
+
+        expectedContext.put("orderId", 5);
+        expectedContext.put("disabledTask", null);
+        expectedContext.put(Evaluator.DISABLED_TASK_NAMES, List.of("disabledTask"));
+
+        assertThat(getStoredContext(jobId))
+            .isEqualTo(expectedContext)
+            .isEqualTo(getStoredContext(startedJobId));
+
+        verify(contextService).push(jobId, Context.Classname.JOB, contextFileEntry(jobId));
+        verify(taskFileStorage, never()).deleteContextValue(contextFileEntry(jobId));
+
+        assertThat(applicationEvents.stream(JobStatusApplicationEvent.class))
+            .filteredOn(jobStatusApplicationEvent -> jobStatusApplicationEvent.getJobId() == jobId)
+            .extracting(JobStatusApplicationEvent::getStatus)
+            .containsExactly(Job.Status.CREATED);
+        assertThat(applicationEvents.stream(StartJobEvent.class))
+            .extracting(StartJobEvent::getJobId)
+            .containsExactly(startedJobId);
+
+        assertThat(BROKER_MESSAGES)
+            .singleElement()
+            .isInstanceOfSatisfying(
+                JobStatusApplicationEvent.class,
+                jobStatusApplicationEvent -> assertThat(jobStatusApplicationEvent.getJobId()).isEqualTo(jobId));
+    }
+
+    @Test
+    public void testCreateJobWithoutStartingRolledBack() {
+        mockWorkflowWithDisabledTask();
+        mockContextFileStorage();
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        long jobId = Validate.notNull(transactionTemplate.execute(transactionStatus -> {
+            long createdJobId = jobFacade.createJobWithoutStarting(
+                new JobParametersDTO(WORKFLOW_ID, Map.of()), callbackJobId -> {});
+
+            verify(taskFileStorage, never()).deleteContextValue(contextFileEntry(createdJobId));
+
+            transactionStatus.setRollbackOnly();
+
+            return createdJobId;
+        }));
+
+        assertThat(jobRepository.findById(jobId)).isEmpty();
+
+        verify(taskFileStorage).deleteContextValue(contextFileEntry(jobId));
+
+        assertThat(BROKER_MESSAGES).isEmpty();
+    }
+
+    @Test
+    public void testCreateJobWithoutStartingRolledBackWhenCallbackFails() {
+        mockWorkflowWithDisabledTask();
+
+        IllegalStateException callbackException = new IllegalStateException("callback failed");
+        List<Long> callbackJobIds = new ArrayList<>();
+
+        assertThatThrownBy(
+            () -> jobFacade.createJobWithoutStarting(
+                new JobParametersDTO(WORKFLOW_ID, Map.of()), callbackJobId -> {
+                    callbackJobIds.add(callbackJobId);
+
+                    throw callbackException;
+                })).isSameAs(callbackException);
+
+        long jobId = callbackJobIds.getFirst();
+
+        assertThat(jobRepository.findById(jobId)).isEmpty();
+
+        verify(taskFileStorage, never()).storeContextValue(eq(jobId), eq(Context.Classname.JOB), anyMap());
+
+        assertThat(BROKER_MESSAGES).isEmpty();
+    }
+
+    @Test
+    public void testCreateJobWithoutStartingRolledBackWhenContextPushFails() {
+        mockWorkflowWithDisabledTask();
+        mockContextFileStorage();
+
+        IllegalStateException pushException = new IllegalStateException("push failed");
+        List<Long> callbackJobIds = new ArrayList<>();
+
+        assertThatThrownBy(
+            () -> jobFacade.createJobWithoutStarting(
+                new JobParametersDTO(WORKFLOW_ID, Map.of()), callbackJobId -> {
+                    callbackJobIds.add(callbackJobId);
+
+                    doThrow(pushException).when(contextService)
+                        .push(callbackJobId, Context.Classname.JOB, contextFileEntry(callbackJobId));
+                })).isSameAs(pushException);
+
+        long jobId = callbackJobIds.getFirst();
+
+        assertThat(jobRepository.findById(jobId)).isEmpty();
+
+        verify(taskFileStorage).deleteContextValue(contextFileEntry(jobId));
+    }
+
+    @Test
+    public void testCreateJobWithoutStartingRolledBackWhenDeletionFails() {
+        mockWorkflowWithDisabledTask();
+        mockContextFileStorage();
+
+        IllegalStateException originalException = new IllegalStateException("caller failed");
+        List<Long> jobIds = new ArrayList<>();
+
+        assertThatThrownBy(
+            () -> executeInTransaction(transactionManager, () -> {
+                long jobId = jobFacade.createJobWithoutStarting(
+                    new JobParametersDTO(WORKFLOW_ID, Map.of()), jobIds::add);
+
+                doThrow(new IllegalArgumentException("deletion failed")).when(taskFileStorage)
+                    .deleteContextValue(contextFileEntry(jobId));
+
+                throw originalException;
+            })).isSameAs(originalException);
+
+        long jobId = jobIds.getFirst();
+
+        assertThat(jobRepository.findById(jobId)).isEmpty();
+
+        verify(taskFileStorage).deleteContextValue(contextFileEntry(jobId));
+    }
+
+    @Test
+    public void testCreateJobWithoutStartingKeepsFileWhenOutcomeIsUnknown() {
+        mockWorkflowWithDisabledTask();
+        mockContextFileStorage();
+
+        List<Long> jobIds = new ArrayList<>();
+
+        assertThatThrownBy(
+            () -> executeInTransaction(
+                new UnknownOutcomeTransactionManager(dataSource),
+                () -> jobFacade.createJobWithoutStarting(
+                    new JobParametersDTO(WORKFLOW_ID, Map.of()), jobIds::add)))
+                        .isInstanceOf(TransactionSystemException.class);
+
+        long jobId = jobIds.getFirst();
+
+        assertThat(jobRepository.findById(jobId)).isPresent();
+
+        verify(taskFileStorage, never()).deleteContextValue(contextFileEntry(jobId));
+    }
+
+    @Test
+    public void testCreateJobWithoutStartingWritesNothingWithoutTransaction() {
+        mockWorkflowWithDisabledTask();
+        mockContextFileStorage();
+
+        JobFacadeFactory jobFacadeFactory = new JobFacadeFactoryImpl();
+
+        JobFacade unproxiedJobFacade = jobFacadeFactory.createJobFacade(
+            applicationEventPublisher, contextService, jobService, taskExecutionService, taskFileStorage,
+            workflowService);
+
+        List<Long> callbackJobIds = new ArrayList<>();
+
+        assertThatThrownBy(
+            () -> unproxiedJobFacade.createJobWithoutStarting(
+                new JobParametersDTO(WORKFLOW_ID, Map.of()), callbackJobIds::add))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("createJobWithoutStarting must be called in a transaction");
+
+        assertThat(callbackJobIds).isEmpty();
+
+        verifyNoInteractions(contextService, taskFileStorage);
+    }
+
+    @Test
+    public void testStartCreatedJob() {
+        jobFacade.startCreatedJob(17L);
+
+        assertThat(BROKER_MESSAGES)
+            .singleElement()
+            .isInstanceOfSatisfying(
+                StartJobEvent.class, startJobEvent -> assertThat(startJobEvent.getJobId()).isEqualTo(17L));
+    }
+
+    private static FileEntry contextFileEntry(long jobId) {
+        return new FileEntry("JOB_" + jobId + ".json", "memory://JOB_" + jobId);
+    }
+
+    private static long executeInTransaction(
+        PlatformTransactionManager transactionManager, LongSupplier longSupplier) {
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        return Validate.notNull(transactionTemplate.execute(transactionStatus -> longSupplier.getAsLong()));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> getStoredContext(long jobId) {
+        ArgumentCaptor<Map<String, Object>> contextArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(taskFileStorage).storeContextValue(
+            eq(jobId), eq(Context.Classname.JOB), contextArgumentCaptor.capture());
+
+        return contextArgumentCaptor.getValue();
+    }
+
+    private void mockContextFileStorage() {
+        when(taskFileStorage.storeContextValue(anyLong(), eq(Context.Classname.JOB), anyMap()))
+            .thenAnswer(invocation -> contextFileEntry(invocation.getArgument(0)));
+    }
+
+    private void mockWorkflowWithDisabledTask() {
+        Workflow workflow = mock(Workflow.class);
+
+        when(workflow.getId()).thenReturn(WORKFLOW_ID);
+        when(workflow.getTasks()).thenReturn(
+            List.of(
+                new WorkflowTask(Map.of("name", "disabledTask", "type", "test/v1/noop", "disabled", true)),
+                new WorkflowTask(Map.of("name", "enabledTask", "type", "test/v1/noop"))));
+        when(workflowService.getWorkflow(WORKFLOW_ID)).thenReturn(workflow);
+    }
+
     private record UpdatedJobState(Job.Status status, boolean waitingForApproval) {
     }
 
@@ -588,7 +888,7 @@ public class JobFacadeIntTest {
         Job job = new Job();
 
         job.setStatus(Job.Status.COMPLETED);
-        job.setWorkflowId("demo:1234");
+        job.setWorkflowId(WORKFLOW_ID);
 
         return job;
     }
@@ -611,6 +911,20 @@ public class JobFacadeIntTest {
         }
 
         return taskExecution;
+    }
+
+    private static class UnknownOutcomeTransactionManager extends JdbcTransactionManager {
+
+        private UnknownOutcomeTransactionManager(DataSource dataSource) {
+            super(dataSource);
+        }
+
+        @Override
+        protected void doCommit(DefaultTransactionStatus transactionStatus) {
+            super.doCommit(transactionStatus);
+
+            throw new TransactionSystemException("connection lost during the commit");
+        }
     }
 
     @ComponentScan(basePackages = {
@@ -657,6 +971,16 @@ public class JobFacadeIntTest {
                     return super.update(job);
                 }
             };
+        }
+
+        @Bean
+        MessageBroker messageBroker() {
+            return (route, message) -> BROKER_MESSAGES.add(message);
+        }
+
+        @Bean
+        MessageEventListener messageEventListener(MessageBroker messageBroker) {
+            return new MessageEventListener(messageBroker, List.of());
         }
 
         @Bean

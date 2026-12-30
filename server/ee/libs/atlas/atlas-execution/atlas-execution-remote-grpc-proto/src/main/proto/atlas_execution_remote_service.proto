@@ -27,7 +27,7 @@ service JobRemoteService {
   rpc GetStaleJobs(StaleJobsRequest) returns (RemoteJobs);
   rpc GetTaskExecutionJob(IdRequest) returns (RemoteJob);
   rpc RestartToStatusStarted(IdRequest) returns (RemoteJob);
-  rpc SetStatusToStarted(IdRequest) returns (RemoteJob);
+  rpc SetStatusToStarted(IdRequest) returns (SetStatusToStartedResponse);
   rpc SetStatusToStopped(IdRequest) returns (RemoteJob);
   rpc TryClaimResume(RemoteJob) returns (BoolResponse);
   rpc Update(RemoteJob) returns (RemoteJob);
@@ -134,6 +134,10 @@ message SetCounterRequest {
 }
 
 message JobResult {
+  optional RemoteJob job = 1;
+}
+
+message SetStatusToStartedResponse {
   optional RemoteJob job = 1;
 }
 

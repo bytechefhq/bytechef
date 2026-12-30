@@ -34,6 +34,13 @@ import {
     WorkflowExecutionStatusToJSON,
     WorkflowExecutionStatusToJSONTyped,
 } from './WorkflowExecutionStatus.js';
+import type { WorkflowExecutionSource } from './WorkflowExecutionSource.js';
+import {
+    WorkflowExecutionSourceFromJSON,
+    WorkflowExecutionSourceFromJSONTyped,
+    WorkflowExecutionSourceToJSON,
+    WorkflowExecutionSourceToJSONTyped,
+} from './WorkflowExecutionSource.js';
 import type { IntegrationReference } from './IntegrationReference.js';
 import {
     IntegrationReferenceFromJSON,
@@ -59,6 +66,10 @@ export interface WorkflowExecution {
      * The id of a workflow execution.
      */
     readonly id: number;
+    /**
+     * 
+     */
+    source?: WorkflowExecutionSource;
     /**
      * 
      */
@@ -118,6 +129,7 @@ export function WorkflowExecutionFromJSONTyped(json: any, ignoreDiscriminator: b
     return {
         
         'id': json['id'],
+        'source': json['source'] == null ? undefined : WorkflowExecutionSourceFromJSON(json['source']),
         'status': json['status'] == null ? undefined : WorkflowExecutionStatusFromJSON(json['status']),
         'startDate': json['startDate'] == null ? undefined : (parseDateTime(json['startDate'])),
         'endDate': json['endDate'] == null ? undefined : (parseDateTime(json['endDate'])),
@@ -141,6 +153,7 @@ export function WorkflowExecutionToJSONTyped(value?: Omit<WorkflowExecution, 'id
 
     return {
         
+        'source': WorkflowExecutionSourceToJSON(value['source']),
         'status': WorkflowExecutionStatusToJSON(value['status']),
         'startDate': value['startDate'] == null ? value['startDate'] : serializeDateTime(value['startDate']),
         'endDate': value['endDate'] == null ? value['endDate'] : serializeDateTime(value['endDate']),

@@ -19,10 +19,10 @@ import {
     EnvironmentToJSON,
 } from '../models/Environment.js';
 import {
-    type ExecuteWorkflows400Response,
-    ExecuteWorkflows400ResponseFromJSON,
-    ExecuteWorkflows400ResponseToJSON,
-} from '../models/ExecuteWorkflows400Response.js';
+    type FireAppEvent400Response,
+    FireAppEvent400ResponseFromJSON,
+    FireAppEvent400ResponseToJSON,
+} from '../models/FireAppEvent400Response.js';
 
 export interface ExecuteFrontendWorkflowRequest {
     /**

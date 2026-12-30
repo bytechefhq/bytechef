@@ -28,6 +28,7 @@ import com.bytechef.ai.tool.ToolApprovalDefaults;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.progress.SubagentProgressEmitter;
 import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkill;
 import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkillResolver;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
@@ -469,6 +470,19 @@ class AiHubSpringAIAgentTest {
         assertThat(AiHubSpringAIAgent.referencedResources(state)).containsExactly(
             Map.of("id", "wf-1", "kind", "workflow", "name", "Lead Scoring"),
             Map.of("id", "1", "kind", "skill", "name", "pdf-report"));
+    }
+
+    @Test
+    void testToolContextOfARunCarriesAProgressEmitterOnTopOfTheInputKeys() throws AGUIException {
+        AiHubSpringAIAgent aiHubSpringAIAgent = createAgent();
+
+        RunAgentInput input = createInput(verifiedState());
+
+        Map<String, Object> toolContext = aiHubSpringAIAgent.toolContext(input, new AgentSubscriber() {});
+
+        assertThat(toolContext).containsAllEntriesOf(aiHubSpringAIAgent.toolContext(input));
+        assertThat(SubagentProgressEmitter.fetch(new ToolContext(toolContext))).isNotNull();
+        assertThat(SubagentProgressEmitter.fetch(new ToolContext(aiHubSpringAIAgent.toolContext(input)))).isNull();
     }
 
     @Test

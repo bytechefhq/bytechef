@@ -62,22 +62,21 @@ public class RemoteProjectDeploymentServiceClient implements ProjectDeploymentSe
 
     @Override
     public Optional<ProjectDeployment> fetchProjectDeployment(long id) {
-        ProjectDeploymentResult projectDeploymentResult = getStub().fetchProjectDeployment(
-            IdRequest.newBuilder()
-                .setId(id)
-                .build());
-
-        if (!projectDeploymentResult.hasProjectDeployment()) {
-            return Optional.empty();
-        }
-
-        return Optional.of(
-            automationConfigurationProtoMapper.toProjectDeployment(projectDeploymentResult.getProjectDeployment()));
+        return toProjectDeployment(
+            getStub().fetchProjectDeployment(
+                IdRequest.newBuilder()
+                    .setId(id)
+                    .build()));
     }
 
     @Override
     public Optional<ProjectDeployment> fetchProjectDeployment(long projectId, Environment environment) {
-        throw new UnsupportedOperationException();
+        return toProjectDeployment(
+            getStub().fetchProjectDeploymentByProjectAndEnvironment(
+                ProjectEnvironmentRequest.newBuilder()
+                    .setEnvironment(environment.name())
+                    .setProjectId(projectId)
+                    .build()));
     }
 
     @Override
@@ -218,5 +217,14 @@ public class RemoteProjectDeploymentServiceClient implements ProjectDeploymentSe
 
     private ProjectDeploymentRemoteServiceGrpc.ProjectDeploymentRemoteServiceBlockingStub getStub() {
         return ProjectDeploymentRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(CONFIGURATION_APP));
+    }
+
+    private Optional<ProjectDeployment> toProjectDeployment(ProjectDeploymentResult projectDeploymentResult) {
+        if (!projectDeploymentResult.hasProjectDeployment()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            automationConfigurationProtoMapper.toProjectDeployment(projectDeploymentResult.getProjectDeployment()));
     }
 }

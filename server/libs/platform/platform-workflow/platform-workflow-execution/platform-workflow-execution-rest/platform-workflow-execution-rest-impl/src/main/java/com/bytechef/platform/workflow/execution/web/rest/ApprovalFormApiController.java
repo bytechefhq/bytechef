@@ -17,7 +17,7 @@
 package com.bytechef.platform.workflow.execution.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.security.web.authentication.SignedInAccounts;
 import com.bytechef.platform.workflow.execution.exception.ApprovalFormAccessException;
 import com.bytechef.platform.workflow.execution.exception.ApprovalFormAccessException.Reason;
 import com.bytechef.platform.workflow.execution.facade.ApprovalFormFacade;
@@ -29,7 +29,6 @@ import com.bytechef.platform.workflow.execution.web.rest.model.ApprovalFormModel
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.convert.ConversionService;
@@ -37,12 +36,8 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.RememberMeAuthenticationToken;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -165,31 +160,13 @@ public class ApprovalFormApiController implements ApprovalFormApi {
     private Optional<SignedInAccount> fetchSignedInAccount() {
         SecurityContext securityContext = SecurityContextHolder.getContext();
 
-        return fetchAccountLogin(securityContext.getAuthentication())
+        return SignedInAccounts.fetchLogin(securityContext.getAuthentication())
             .map(login -> new SignedInAccount(login, getEmail(login)));
     }
 
     private String getEmail(String login) {
         return approvalFormFacade.fetchAccountEmail(login)
             .orElse("");
-    }
-
-    private static Optional<String> fetchAccountLogin(@Nullable Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated()) {
-            return Optional.empty();
-        }
-
-        if (authentication instanceof UsernamePasswordAuthenticationToken ||
-            authentication instanceof RememberMeAuthenticationToken) {
-
-            return SecurityUtils.fetchCurrentUserLogin();
-        }
-
-        if (authentication instanceof OAuth2AuthenticationToken) {
-            return Optional.ofNullable(authentication.getName());
-        }
-
-        return Optional.empty();
     }
 
     private static boolean isOptimisticLockingFailure(Throwable throwable) {

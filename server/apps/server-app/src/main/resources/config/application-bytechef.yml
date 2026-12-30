@@ -267,6 +267,9 @@ bytechef:
     # Origins allowed to embed the Automation Hub, Workflow Builder and Integration Marketplace pages (EE), e.g.
     # https://app.example.com,https://admin.example.com. Empty lets any origin embed them.
     allowed-parent-origins: []
+    app-event:
+      # How long a fired App Event's Idempotency-Key is remembered after its last use
+      idempotency-key-retention: 24h
     connected-user-workflow:
       # How long a confirmation token from a workflow summary or the enable and delete tools stays valid
       confirmation-ttl: PT30M
@@ -316,6 +319,7 @@ bytechef:
     auth: false
     base-url: ${bytechef.public-url}
     debug: false
+    failure-notification-throttle-window: 1h
     from: noreply@app.bytechef.io
     host: localhost
     port: 25

@@ -107,13 +107,14 @@ approval (and its own audit event) instead of being satisfied by the gate review
 `approvedBy` is what stops a loop: the enforcer raises `REQUIRE_APPROVAL` only when `approvedBy` is null.
 
 **A rule approval needs an identified reviewer.** The chat card, the hosted form, plain resume links, an approval
-answered inside an MCP client and Mattermost all resume anonymously, so the person who triggered the call could approve
-their own call there. A rule's suspend therefore carries `MetadataConstants.APPROVAL_REVIEWER_REQUIRED` in its continue
-parameters. `JobResumeFacadeImpl` answers an approval of such a suspend that names no reviewer with
-`REVIEWER_REQUIRED` and consumes nothing, so the request stays open. Over HTTP that is a 403 with a problem detail; the
-form, the chat card, the messengers and the MCP result say the request is still open and where to approve it. The MCP
-and A2A servers do not offer the form for such a request at all: their result points to Approval Tasks. Discarding
-needs no reviewer. An approval that no rule raised never carries the flag, so it still resumes anonymously.
+answered inside an MCP client and Mattermost resume anonymously, or with a person who does not count as a reviewer, so
+the person who triggered the call could approve their own call there. A rule's suspend therefore carries
+`MetadataConstants.APPROVAL_REVIEWER_REQUIRED` in its continue parameters. `JobResumeFacadeImpl` answers an approval of
+such a suspend that names no reviewer with `REVIEWER_REQUIRED` and consumes nothing, so the request stays open. Over
+HTTP that is a 403 with a problem detail; the form, the chat card, the messengers and the MCP result say the request is
+still open and where to approve it. The MCP and A2A servers do not offer the form for such a request at all: their
+result points to Approval Tasks. Discarding needs no reviewer. An approval that no rule raised never carries the flag,
+so it still resumes anonymously.
 
 `AbstractAiAgentChatAction` keeps a second check on resume. A rule approval that reaches it with no `approvedBy` counts
 as rejected: the tool does not run and `COMPONENT_RULE_APPROVAL_DECIDED` records `decision = REJECTED` with
@@ -124,10 +125,11 @@ to a rule chooses its approvers by choosing who can see it. Slack, Telegram, Dis
 Teams Bot messages carry in-place Approve and Discard buttons when their interactivity callback is configured: a secret
 on the Slack, Telegram or WhatsApp connection, for Discord the application public key on the connection and the same key
 in `bytechef.webhook.discord.public-key`, and for Teams the bot's messaging endpoint. Those presses are verified and
-name the presser by the channel's own handle (WhatsApp uses the profile name, which its owner picks). Without that
-setup the buttons open the hosted form, which is anonymous. This holds only for a request without a Who Can Answer
-list, and a rule's approval never has one. A list on a gate, step or tool restricts that request only: it neither
-replaces a rule nor satisfies a rule's reviewer (`resumeRestrictedJob` never does).
+name the presser by the channel's own handle (WhatsApp uses the profile name, which its owner picks). Without that setup
+the buttons open the hosted form, which is anonymous. This holds only for a request without a Who Can Answer list, and a
+rule's approval never has one. A list on a gate, step or tool restricts that request only: it neither replaces a rule
+nor satisfies a rule's reviewer. `resumeRestrictedJob` never does, and neither does a streamed resume with a person,
+which the workflow chats of AI Hub use: self-approval is not checked before those resumes.
 
 **The person who started the run cannot approve it.** The enforcer puts the triggering user in the suspend payload
 under `ToolSuspendConstants.RULE_TRIGGERED_BY`. On resume, an approval whose `approvedBy` equals that login (ignoring

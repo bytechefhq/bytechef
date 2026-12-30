@@ -26,5 +26,7 @@ export * from './TriggerSubscriptionRequest.js';
 export * from './TriggerSubscriptionStatus.js';
 export * from './WorkflowExecution.js';
 export * from './WorkflowExecutionBasic.js';
+export * from './WorkflowExecutionRestartProblem.js';
+export * from './WorkflowExecutionSource.js';
 export * from './WorkflowExecutionStatus.js';
 export * from './WorkflowReference.js';

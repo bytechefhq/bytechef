@@ -41,8 +41,17 @@ public class TenantContextServerInterceptor implements ServerInterceptor {
 
         @Override
         public void onHalfClose() {
+            runInTenant(super::onHalfClose);
+        }
+
+        @Override
+        public void onMessage(ReqT message) {
+            runInTenant(() -> super.onMessage(message));
+        }
+
+        private void runInTenant(Runnable runnable) {
             if (StringUtils.isBlank(tenantId)) {
-                super.onHalfClose();
+                runnable.run();
 
                 return;
             }
@@ -50,7 +59,7 @@ public class TenantContextServerInterceptor implements ServerInterceptor {
             TenantContext.setCurrentTenantId(tenantId);
 
             try {
-                super.onHalfClose();
+                runnable.run();
             } finally {
                 TenantContext.resetCurrentTenantId();
             }

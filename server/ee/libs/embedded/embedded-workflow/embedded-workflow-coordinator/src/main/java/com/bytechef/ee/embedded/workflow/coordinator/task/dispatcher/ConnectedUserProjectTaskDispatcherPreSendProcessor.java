@@ -83,6 +83,8 @@ public class ConnectedUserProjectTaskDispatcherPreSendProcessor
 
         WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTask.getType());
 
+        // WorkflowExecutionRestartValidator in embedded-workflow-execution-service repeats these rules, change them
+        // together.
         Map<String, Long> connectionIdMap = getConnectionIdMap(
             projectDeploymentId, job.getWorkflowId(), taskExecution.getName(), workflowNodeType.name(), environmentId);
 

@@ -58,6 +58,7 @@ public class NotificationHandlerContext {
             notificationHandlerContext.workflow = workflow;
             notificationHandlerContext.project = project;
             notificationHandlerContext.error = error;
+            notificationHandlerContext.suppressedCount = suppressedCount;
 
             return notificationHandlerContext;
         }
@@ -134,6 +135,12 @@ public class NotificationHandlerContext {
             return this;
         }
 
+        public Builder suppressedCount(long suppressedCount) {
+            this.suppressedCount = suppressedCount;
+
+            return this;
+        }
+
         private NotificationEvent.Type eventType;
         private Long jobId;
         private String jobName;
@@ -146,6 +153,7 @@ public class NotificationHandlerContext {
         private WorkflowSummary workflow;
         private ProjectSummary project;
         private ErrorSummary error;
+        private long suppressedCount;
     }
 
     public static NotificationHandlerContext sample() {
@@ -215,6 +223,13 @@ public class NotificationHandlerContext {
 
     public ErrorSummary getError() {
         return error;
+    }
+
+    /**
+     * Returns the number of notifications held back since the last one was sent.
+     */
+    public long getSuppressedCount() {
+        return suppressedCount;
     }
 
     public Map<String, Object> toMap() {
@@ -347,6 +362,7 @@ public class NotificationHandlerContext {
     private WorkflowSummary workflow;
     private ProjectSummary project;
     private ErrorSummary error;
+    private long suppressedCount;
 
     private NotificationHandlerContext copy() {
         NotificationHandlerContext copy = new NotificationHandlerContext();
@@ -363,6 +379,7 @@ public class NotificationHandlerContext {
         copy.workflow = workflow;
         copy.project = project;
         copy.error = error;
+        copy.suppressedCount = suppressedCount;
 
         return copy;
     }

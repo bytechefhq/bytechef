@@ -191,7 +191,8 @@ class StoppedJobTaskDispatcherIntTest {
         Job job = jobService.create(
             new JobParametersDTO("aGVsbG8x", Map.of("yourName", "me")), workflowService.getWorkflow("aGVsbG8x"));
 
-        return jobService.setStatusToStarted(getId(job));
+        return jobService.setStatusToStarted(getId(job))
+            .orElseThrow();
     }
 
     private TaskExecution createTaskExecution(long jobId, TaskExecution.Status status) {
