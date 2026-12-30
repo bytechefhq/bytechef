@@ -292,6 +292,7 @@ include("server:libs:platform:platform-open-question:platform-open-question-api"
 include("server:libs:platform:platform-open-question:platform-open-question-service")
 include("server:libs:platform:platform-plan:platform-plan-api")
 include("server:libs:platform:platform-plan:platform-plan-service")
+include("server:libs:platform:platform-rate-limit")
 include("server:libs:platform:platform-scheduler:platform-scheduler-api")
 include("server:libs:platform:platform-scheduler:platform-scheduler-impl")
 include("server:libs:platform:platform-scheduler:platform-scheduler-jobrunr")

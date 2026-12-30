@@ -578,6 +578,10 @@ bytechef:
       enabled: false
       endpoint: http://localhost:4318/v1/traces
   plan:
+    enforcement:
+      # Where request counts are kept (LOCAL | REDIS). LOCAL counts on each node, so N nodes admit up to N times the
+      # limit; REDIS shares one count between the nodes and allows requests that cannot be checked in Redis
+      provider: LOCAL
     limits:
       # Public API requests (/api/automation/v1, /api/embedded/v1, /api/platform/v1) per minute and tenant; at least 1,
       # not set means no limit

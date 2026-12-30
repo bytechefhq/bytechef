@@ -6110,17 +6110,47 @@ public class ApplicationProperties implements InitializingBean {
      */
     public static class Plan {
 
+        private Enforcement enforcement = new Enforcement();
+
         /**
          * Limits that apply to every tenant
          */
         private Limits limits = new Limits();
 
+        public Enforcement getEnforcement() {
+            return enforcement;
+        }
+
         public Limits getLimits() {
             return limits;
         }
 
+        public void setEnforcement(Enforcement enforcement) {
+            this.enforcement = enforcement;
+        }
+
         public void setLimits(Limits limits) {
             this.limits = limits;
+        }
+
+        public static class Enforcement {
+
+            public enum Provider {
+                LOCAL, REDIS
+            }
+
+            /**
+             * Where request counts are kept: LOCAL counts on each node, REDIS shares one count between nodes
+             */
+            private Provider provider;
+
+            public Provider getProvider() {
+                return provider;
+            }
+
+            public void setProvider(Provider provider) {
+                this.provider = provider;
+            }
         }
 
         /**
