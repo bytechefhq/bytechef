@@ -9,13 +9,18 @@ package com.bytechef.ee.automation.app.needs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -24,6 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class AppNeedsTest {
 
     private static final AppServerSetValue CALLER_ID = new AppServerSetValue(AppServerSetValueType.CALLER_ID, null);
@@ -51,6 +57,45 @@ class AppNeedsTest {
 
         assertThat(jsonNode.propertyNames()).containsExactlyInAnyOrder(
             "tableName", "columns", "operations", "ownerColumn", "writableColumns", "serverSetValues");
+    }
+
+    @Test
+    void testJsonWithoutAgentsHasNoAgentsField() {
+        AppNeeds needs = new AppNeeds(
+            Map.of(), Map.of("requests", tableNeed("owner_id", Map.of())), Map.of(), Map.of(), Map.of());
+
+        String json = JsonUtils.write(needs);
+
+        assertThat(json).doesNotContain("agents");
+        assertThat(JsonUtils.read(json, AppNeeds.class)).isEqualTo(needs);
+
+        AppNeeds readNeeds = JsonUtils.read(
+            "{\"workflows\": {}, \"tables\": {}, \"connections\": {}, \"apiCollections\": {}, \"agents\": null}",
+            AppNeeds.class);
+
+        assertThat(readNeeds).isEqualTo(AppNeeds.empty());
+        assertThat(readNeeds.agents()).isEmpty();
+    }
+
+    @Test
+    void testAgentsSurviveStoring() {
+        AppNeeds needs = new AppNeeds(
+            Map.of(), Map.of(), Map.of(), Map.of(),
+            Map.of(
+                "helper", new AgentNeed(UUID.randomUUID(), String.valueOf(UUID.randomUUID()), "Order helper"),
+                "support", new AgentNeed(UUID.randomUUID(), String.valueOf(UUID.randomUUID()), null)));
+
+        assertThat(JsonUtils.read(JsonUtils.write(needs), AppNeeds.class)).isEqualTo(needs);
+    }
+
+    @Test
+    void testChoicesWithoutAgents() {
+        AppNeedChoices choices = new AppNeedChoices(Map.of(), Map.of(), Map.of("orders", 1L), Map.of());
+
+        assertThat(choices.agentProjectDeploymentIds()).isEmpty();
+        assertThat(new AppNeedChoices(null, null, null, null, null)).isEqualTo(AppNeedChoices.empty());
+        assertThat(new AppNeedChoices(Map.of(), Map.of(), Map.of("orders", 1L), Map.of(), Map.of("orders", 2L))
+            .agentProjectDeploymentIds()).isEqualTo(Map.of("orders", 2L));
     }
 
     private static TableNeed tableNeed(@Nullable String ownerColumn, Map<String, AppServerSetValue> serverSetValues) {

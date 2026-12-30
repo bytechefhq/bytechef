@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.needs;
 
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
@@ -25,7 +26,20 @@ import org.jspecify.annotations.Nullable;
 public record ConfirmedNeeds(
     Map<String, List<Confirmed<WorkflowNeed>>> workflows, Map<String, List<Confirmed<TableNeed>>> tables,
     Map<String, List<Confirmed<ConnectionNeed>>> connections,
-    Map<String, List<Confirmed<ApiCollectionNeed>>> apiCollections) {
+    Map<String, List<Confirmed<ApiCollectionNeed>>> apiCollections,
+    Map<String, List<Confirmed<AgentNeed>>> agents) {
+
+    public ConfirmedNeeds {
+        agents = agents == null ? Map.of() : agents;
+    }
+
+    public ConfirmedNeeds(
+        Map<String, List<Confirmed<WorkflowNeed>>> workflows, Map<String, List<Confirmed<TableNeed>>> tables,
+        Map<String, List<Confirmed<ConnectionNeed>>> connections,
+        Map<String, List<Confirmed<ApiCollectionNeed>>> apiCollections) {
+
+        this(workflows, tables, connections, apiCollections, Map.of());
+    }
 
     @SuppressFBWarnings("EI")
     public record Confirmed<T>(T need, @Nullable Long fillingId, Map<String, Long> linkedDataTableIds) {

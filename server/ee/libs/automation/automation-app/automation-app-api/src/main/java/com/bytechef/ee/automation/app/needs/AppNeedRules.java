@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.needs;
 
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -42,6 +43,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class AppNeedRules {
 
+    public static final String AGENT = "agent";
     public static final String API_COLLECTION = "apiCollection";
     public static final String CONNECTION = "connection";
     public static final String TABLE = "table";
@@ -63,6 +65,10 @@ public final class AppNeedRules {
         return toSha256(canonicalForm);
     }
 
+    public static String hash(AgentNeed need) {
+        return toSha256(toCanonicalForm(need));
+    }
+
     public static String hash(ApiCollectionNeed need) {
         return toSha256(toCanonicalForm(need));
     }
@@ -77,6 +83,11 @@ public final class AppNeedRules {
 
     public static String hash(WorkflowNeed need) {
         return toSha256(toCanonicalForm(need));
+    }
+
+    public static boolean isWithin(AgentNeed need, AgentNeed confirmedNeed) {
+        return Objects.equals(need.projectUuid(), confirmedNeed.projectUuid()) &&
+            Objects.equals(need.workflowUuid(), confirmedNeed.workflowUuid());
     }
 
     public static boolean isWithin(ApiCollectionNeed need, ApiCollectionNeed confirmedNeed) {
@@ -108,6 +119,14 @@ public final class AppNeedRules {
     public static boolean isWithin(WorkflowNeed need, WorkflowNeed confirmedNeed) {
         return Objects.equals(need.projectUuid(), confirmedNeed.projectUuid()) &&
             Objects.equals(need.workflowUuid(), confirmedNeed.workflowUuid());
+    }
+
+    public static Optional<Confirmed<AgentNeed>> match(
+        AgentNeed need, List<Confirmed<AgentNeed>> confirmedNeeds, UUID appProjectUuid) {
+
+        boolean filled = !Objects.equals(need.projectUuid(), appProjectUuid);
+
+        return match(need, filterFilled(confirmedNeeds, filled), AppNeedRules::isWithin);
     }
 
     public static Optional<Confirmed<ApiCollectionNeed>> match(
@@ -183,6 +202,10 @@ public final class AppNeedRules {
 
         addMissing(
             missingNeeds, WORKFLOW, "workflow", needs.workflows(), confirmedNeeds.workflows(),
+            (need, confirmedRows) -> match(need, confirmedRows, appProjectUuid), AppNeedRules::hash,
+            (need, confirmed) -> null);
+        addMissing(
+            missingNeeds, AGENT, "agent", needs.agents(), confirmedNeeds.agents(),
             (need, confirmedRows) -> match(need, confirmedRows, appProjectUuid), AppNeedRules::hash,
             (need, confirmed) -> null);
         addMissing(
@@ -269,6 +292,7 @@ public final class AppNeedRules {
 
     private static Map<String, Object> toCanonicalForm(Object need) {
         return switch (need) {
+            case AgentNeed agentNeed -> toCanonicalForm(agentNeed);
             case ApiCollectionNeed apiCollectionNeed -> toCanonicalForm(apiCollectionNeed);
             case AppNeeds needs -> toCanonicalForm(needs);
             case ConnectionNeed connectionNeed -> toCanonicalForm(connectionNeed);
@@ -276,6 +300,15 @@ public final class AppNeedRules {
             case WorkflowNeed workflowNeed -> toCanonicalForm(workflowNeed);
             default -> throw new IllegalArgumentException("Not a need of an app: " + need.getClass());
         };
+    }
+
+    private static Map<String, Object> toCanonicalForm(AgentNeed need) {
+        Map<String, Object> canonicalForm = new TreeMap<>();
+
+        canonicalForm.put("projectUuid", String.valueOf(need.projectUuid()));
+        canonicalForm.put("workflowUuid", need.workflowUuid());
+
+        return canonicalForm;
     }
 
     private static Map<String, Object> toCanonicalForm(ApiCollectionNeed need) {
@@ -289,6 +322,12 @@ public final class AppNeedRules {
 
     private static Map<String, Object> toCanonicalForm(AppNeeds needs) {
         Map<String, Object> canonicalForm = new TreeMap<>();
+
+        Map<String, AgentNeed> agents = needs.agents();
+
+        if (!agents.isEmpty()) {
+            canonicalForm.put("agents", toCanonicalMap(agents, AppNeedRules::toCanonicalForm));
+        }
 
         canonicalForm.put("apiCollections", toCanonicalMap(needs.apiCollections(), AppNeedRules::toCanonicalForm));
         canonicalForm.put("connections", toCanonicalMap(needs.connections(), AppNeedRules::toCanonicalForm));
