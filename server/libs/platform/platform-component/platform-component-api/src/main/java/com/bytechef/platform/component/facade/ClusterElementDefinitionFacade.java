@@ -30,6 +30,8 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ClusterElementDefinitionFacade {
 
+    void checkToolEnabled(String componentName, int componentVersion, String clusterElementName);
+
     List<Property> executeDynamicProperties(
         String componentName, int componentVersion, String clusterElementName, String propertyName,
         Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, @Nullable Long connectionId);
