@@ -9,13 +9,17 @@ package com.bytechef.ee.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.a2a.web.graphql.A2aServerGraphQlController;
 import com.bytechef.commons.data.jdbc.wrapper.EncryptedMapWrapper;
 import com.bytechef.ee.platform.codeworkflow.file.storage.CodeWorkflowFileStorage;
 import com.bytechef.ee.platform.user.remote.client.service.RemoteUserServiceClient;
+import com.bytechef.ee.platform.user.remote.grpc.UserEventRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.user.remote.grpc.UserRemoteServiceGrpcServer;
+import com.bytechef.ee.platform.user.remote.grpc.proto.UserDeletingRequest;
+import com.bytechef.ee.platform.user.remote.grpc.proto.UserDeletingResponse;
 import com.bytechef.ee.remote.grpc.interceptor.ServiceTokenServerInterceptor;
 import com.bytechef.file.storage.FileStorageServiceRegistry;
 import com.bytechef.file.storage.domain.FileEntry;
@@ -34,6 +38,7 @@ import io.grpc.BindableService;
 import io.grpc.Server;
 import io.grpc.ServerInterceptors;
 import io.grpc.netty.NettyServerBuilder;
+import io.grpc.stub.StreamObserver;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -51,6 +56,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.data.jdbc.core.convert.JdbcCustomConversions;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
@@ -82,6 +88,12 @@ public class ConfigurationApplicationIntTest {
 
     @Autowired
     private Environment environment;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private UserEventRemoteServiceGrpcServer userEventRemoteServiceGrpcServer;
 
     @Autowired
     private UserService userService;
@@ -287,7 +299,8 @@ public class ConfigurationApplicationIntTest {
             "bytechef.embedded.connected.user.remote.v1.ConnectedUserRemoteService",
             "bytechef.embedded.security.remote.v1.JwtTokenRemoteService",
             "bytechef.embedded.security.remote.v1.SigningKeyRemoteService",
-            "bytechef.platform.security.remote.v1.ApiKeyRemoteService");
+            "bytechef.platform.security.remote.v1.ApiKeyRemoteService",
+            "bytechef.platform.user.remote.v1.UserEventRemoteService");
         assertThat(serviceNames).doesNotContain(
             "bytechef.platform.user.remote.v1.UserRemoteService",
             "bytechef.platform.component.remote.v1.ComponentDefinitionRemoteService",
@@ -365,6 +378,32 @@ public class ConfigurationApplicationIntTest {
             .toList();
 
         assertThat(patterns).contains("/api/automation/v1/projects/deploy");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testAUserDeletedInTheGatewayLosesTheirKeysAndMemberships() {
+        jdbcTemplate.update(
+            "INSERT INTO api_key (name, secret_key, environment, type, user_id, created_date, created_by, " +
+                "last_modified_date, last_modified_by) " +
+                "VALUES ('key', 'secret', 0, 0, 77, now(), 'system', now(), 'system')");
+        jdbcTemplate.update(
+            "INSERT INTO workspace_user (user_id, workspace_id, workspace_role, created_date, created_by, " +
+                "last_modified_date, last_modified_by, version) " +
+                "VALUES (77, (SELECT MIN(id) FROM workspace), 0, now(), 'system', now(), 'system', 0)");
+
+        StreamObserver<UserDeletingResponse> streamObserver = mock(StreamObserver.class);
+
+        userEventRemoteServiceGrpcServer.recordUserDeleting(
+            UserDeletingRequest.newBuilder()
+                .setUserId(77)
+                .build(),
+            streamObserver);
+
+        verify(streamObserver).onCompleted();
+
+        assertThat(jdbcTemplate.queryForList("SELECT id FROM api_key WHERE user_id = 77")).isEmpty();
+        assertThat(jdbcTemplate.queryForList("SELECT id FROM workspace_user WHERE user_id = 77")).isEmpty();
     }
 
     @Test

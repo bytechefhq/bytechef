@@ -24,7 +24,6 @@ import com.bytechef.platform.security.service.OwnedApiKeyCreator;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.user.domain.User;
-import com.bytechef.platform.user.service.ApiKeyRevoker;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -54,7 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @Transactional
-public class ApiKeyFacadeImpl implements ApiKeyFacade, ApiKeyRevoker {
+public class ApiKeyFacadeImpl implements ApiKeyFacade {
 
     private final ApiKeyService apiKeyService;
     private final OwnedApiKeyCreator ownedApiKeyCreator;
@@ -135,19 +134,6 @@ public class ApiKeyFacadeImpl implements ApiKeyFacade, ApiKeyRevoker {
         getOwnedApiKey(apiKey.getId());
 
         return apiKeyService.update(apiKey);
-    }
-
-    @Override
-    public void revokeAll(long userId) {
-        List<ApiKey> apiKeys = apiKeyService.getUserApiKeys(userId);
-
-        for (ApiKey apiKey : apiKeys) {
-            if (apiKey.getType() == PlatformType.EMBEDDED) {
-                continue;
-            }
-
-            apiKeyService.delete(apiKey.getId());
-        }
     }
 
     private static void checkPlatformUser() {

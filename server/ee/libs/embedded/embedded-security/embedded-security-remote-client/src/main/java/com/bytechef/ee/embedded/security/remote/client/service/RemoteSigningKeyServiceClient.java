@@ -48,6 +48,11 @@ public class RemoteSigningKeyServiceClient implements SigningKeyService {
     }
 
     @Override
+    public List<SigningKey> getUserSigningKeys(long userId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public PublicKey getPublicKey(String keyId, long environmentId) {
         PublicKeyResponse publicKeyResponse;
 

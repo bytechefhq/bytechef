@@ -28,6 +28,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface ApprovalTaskRepository extends CrudRepository<ApprovalTask, Long> {
 
+    List<ApprovalTask> findAllByAssigneeId(long assigneeId);
+
     List<ApprovalTask> findAllByEnvironment(int environment);
 
     List<ApprovalTask> findAllByStatusIn(List<Integer> statuses);

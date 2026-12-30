@@ -17,14 +17,13 @@ import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.AuthorityServiceImpl;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.service.UserServiceImpl;
-import com.bytechef.platform.user.service.WorkspaceMembershipAssigner;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
@@ -62,15 +61,14 @@ public class PlatformUserRemoteClientIntTestConfiguration {
 
     @Bean
     UserService userService(
-        AuthorityRepository authorityRepository, CacheManager cacheManager, PasswordEncoder passwordEncoder,
+        ApplicationEventPublisher applicationEventPublisher, AuthorityRepository authorityRepository,
+        CacheManager cacheManager, PasswordEncoder passwordEncoder,
         PersistentTokenRepository persistentTokenRepository, PlatformTransactionManager transactionManager,
-        UserRepository userRepository,
-        ObjectProvider<WorkspaceMembershipAssigner> workspaceMembershipAssignerProvider) {
+        UserRepository userRepository) {
 
         return new UserServiceImpl(
-            new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository,
-            transactionManager, userRepository,
-            workspaceMembershipAssignerProvider);
+            applicationEventPublisher, new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder,
+            persistentTokenRepository, transactionManager, userRepository);
     }
 
     @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")

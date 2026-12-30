@@ -19,8 +19,6 @@ package com.bytechef.platform.user.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -38,7 +36,6 @@ import com.bytechef.platform.user.facade.UserManagementFacade.UserWithAuthoritie
 import com.bytechef.platform.user.facade.UserManagementFacade.UsersWithAuthorities;
 import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.UserRepository;
-import com.bytechef.platform.user.service.ApiKeyRevoker;
 import com.bytechef.tenant.service.TenantService;
 import java.util.List;
 import java.util.Objects;
@@ -80,9 +77,6 @@ class UserManagementFacadeIntTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
-
-    @MockitoBean
-    private ApiKeyRevoker apiKeyRevoker;
 
     @MockitoBean
     private MailService mailService;
@@ -170,29 +164,9 @@ class UserManagementFacadeIntTest {
     }
 
     @Test
-    void testDeleteUserRevokesTheApiKeysBeforeRemovingTheAccount() {
-        User user = saveUser("departing", "departing@example.com");
-
-        doAnswer(invocation -> {
-            assertThat(userRepository.findByLogin("departing")).isPresent();
-
-            return null;
-        }).when(apiKeyRevoker)
-            .revokeAll(user.getId());
-
-        userManagementFacade.deleteUser("departing");
-
-        verify(apiKeyRevoker).revokeAll(user.getId());
-
-        assertThat(userRepository.findByLogin("departing")).isEmpty();
-    }
-
-    @Test
-    void testDeleteUserOfAnUnknownLoginRevokesNothing() {
+    void testDeleteUserOfAnUnknownLoginIsRefused() {
         assertThatThrownBy(() -> userManagementFacade.deleteUser("ghost"))
             .isInstanceOf(UserNotFoundException.class);
-
-        verify(apiKeyRevoker, never()).revokeAll(anyLong());
     }
 
     @Test

@@ -103,7 +103,6 @@ import com.bytechef.platform.user.repository.PersistentTokenRepository;
 import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.service.UserServiceImpl;
-import com.bytechef.platform.user.service.WorkspaceMembershipAssigner;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacadeImpl;
 import com.bytechef.platform.workflow.execution.repository.PrincipalJobRepository;
@@ -341,15 +340,14 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
 
     @Bean
     UserService userService(
-        AuthorityRepository authorityRepository, CacheManager cacheManager, PasswordEncoder passwordEncoder,
+        ApplicationEventPublisher applicationEventPublisher, AuthorityRepository authorityRepository,
+        CacheManager cacheManager, PasswordEncoder passwordEncoder,
         PersistentTokenRepository persistentTokenRepository, PlatformTransactionManager transactionManager,
-        UserRepository userRepository,
-        ObjectProvider<WorkspaceMembershipAssigner> workspaceMembershipAssignerProvider) {
+        UserRepository userRepository) {
 
         return new UserServiceImpl(
-            new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository,
-            transactionManager, userRepository,
-            workspaceMembershipAssignerProvider);
+            applicationEventPublisher, new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder,
+            persistentTokenRepository, transactionManager, userRepository);
     }
 
     @Bean(destroyMethod = "shutdownNow")

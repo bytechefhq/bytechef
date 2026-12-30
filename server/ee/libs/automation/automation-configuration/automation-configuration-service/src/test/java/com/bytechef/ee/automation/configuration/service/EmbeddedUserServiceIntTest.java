@@ -23,8 +23,9 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentServiceImp
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.configuration.config.EeAutomationConfigurationIntTestConfiguration;
 import com.bytechef.ee.automation.configuration.domain.EmbeddedUser;
+import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacade;
+import com.bytechef.ee.automation.configuration.listener.WorkspaceUserDeletionListener;
 import com.bytechef.ee.automation.configuration.repository.EmbeddedUserRepository;
-import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.security.constant.PermissionScopeSide;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.automation.configuration.security.scope.ApiKeyPermissionScopeProvider;
@@ -47,6 +48,7 @@ import com.bytechef.ee.automation.configuration.security.scope.embedded.Integrat
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.event.UserDeletingEvent;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
@@ -104,9 +106,6 @@ class EmbeddedUserServiceIntTest {
 
     @Autowired
     private PermissionService permissionService;
-
-    @Autowired
-    private WorkspaceUserRepository workspaceUserRepository;
 
     @BeforeEach
     void cleanUp() {
@@ -226,11 +225,10 @@ class EmbeddedUserServiceIntTest {
 
         embeddedUserService.addEmbeddedUser(userId(MEMBER), WorkspaceRole.EDITOR);
 
-        WorkspaceMembershipAssignerImpl workspaceMembershipAssigner = new WorkspaceMembershipAssignerImpl(
-            embeddedUserService, permissionService, mock(WorkspaceService.class), workspaceUserRepository,
-            mock(WorkspaceUserService.class));
+        WorkspaceUserDeletionListener workspaceUserDeletionListener = new WorkspaceUserDeletionListener(
+            embeddedUserService, mock(WorkspaceUserFacade.class), mock(WorkspaceUserService.class));
 
-        workspaceMembershipAssigner.removeMemberships(userId(MEMBER));
+        workspaceUserDeletionListener.onUserDeleting(new UserDeletingEvent(userId(MEMBER)));
 
         assertThat(embeddedUserService.getUserEmbeddedUsers(userId(MEMBER))).isEmpty();
 

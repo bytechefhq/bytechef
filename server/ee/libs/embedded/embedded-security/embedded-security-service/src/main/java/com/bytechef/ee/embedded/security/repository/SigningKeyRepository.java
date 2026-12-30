@@ -31,6 +31,8 @@ public interface SigningKeyRepository extends ListCrudRepository<SigningKey, Lon
 
     List<SigningKey> findAllByTypeAndEnvironment(int type, int environment);
 
+    List<SigningKey> findAllByUserId(long userId);
+
     @Modifying
     @Query("""
         UPDATE signing_key SET last_used_date = :lastUsedDate

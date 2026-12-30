@@ -24,7 +24,6 @@ import com.bytechef.platform.user.audit.UserAuditEvents;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
-import com.bytechef.platform.user.service.ApiKeyRevoker;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.service.WorkspaceMembershipAssigner;
@@ -53,7 +52,6 @@ class UserManagementFacadeImpl implements UserManagementFacade {
 
     private static final int DEFAULT_PAGE_SIZE = 20;
 
-    private final ObjectProvider<ApiKeyRevoker> apiKeyRevokerProvider;
     private final AuthorityService authorityService;
     private final TenantService tenantService;
     private final UserInvitationFacade userInvitationFacade;
@@ -62,11 +60,10 @@ class UserManagementFacadeImpl implements UserManagementFacade {
 
     @SuppressFBWarnings("EI")
     UserManagementFacadeImpl(
-        ObjectProvider<ApiKeyRevoker> apiKeyRevokerProvider, AuthorityService authorityService,
-        TenantService tenantService, UserInvitationFacade userInvitationFacade, UserService userService,
+        AuthorityService authorityService, TenantService tenantService, UserInvitationFacade userInvitationFacade,
+        UserService userService,
         ObjectProvider<WorkspaceMembershipAssigner> workspaceMembershipAssignerProvider) {
 
-        this.apiKeyRevokerProvider = apiKeyRevokerProvider;
         this.authorityService = authorityService;
         this.tenantService = tenantService;
         this.userInvitationFacade = userInvitationFacade;
@@ -74,15 +71,6 @@ class UserManagementFacadeImpl implements UserManagementFacade {
         this.workspaceMembershipAssignerProvider = workspaceMembershipAssignerProvider;
     }
 
-    /**
-     * An API key authenticates as the user who owns it, so the keys go with the account rather than outliving it. Not
-     * only a security property: {@code api_key.user_id} is NOT NULL under {@code fk_api_key_user}, so removing the user
-     * first fails on the constraint instead of orphaning the key.
-     *
-     * <p>
-     * Orchestrated here rather than inside {@code UserService}, which has no business calling another service.
-     * Transactional so a failed revocation rolls the account back with it, leaving neither half done.
-     */
     @Override
     @Audited(event = UserAuditEvents.USER_DELETED, data = {
         @AuditData(key = "login", value = "#login")
@@ -90,9 +78,7 @@ class UserManagementFacadeImpl implements UserManagementFacade {
     @Transactional
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public void deleteUser(String login) {
-        User user = userService.getUser(login);
-
-        revokeApiKeys(user.getId());
+        userService.getUser(login);
 
         userService.delete(login);
     }
@@ -202,18 +188,5 @@ class UserManagementFacadeImpl implements UserManagementFacade {
         userService.save(user);
 
         return new UserWithAuthorities(user, allAuthorities);
-    }
-
-    /**
-     * Deployments carrying no security module register no revoker, and have no keys to revoke either.
-     */
-    private void revokeApiKeys(long userId) {
-        ApiKeyRevoker apiKeyRevoker = apiKeyRevokerProvider.getIfAvailable();
-
-        if (apiKeyRevoker == null) {
-            return;
-        }
-
-        apiKeyRevoker.revokeAll(userId);
     }
 }

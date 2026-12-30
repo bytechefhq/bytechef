@@ -374,6 +374,11 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
     }
 
     @Override
+    public void deleteWorkspaceUser(long userId, long workspaceId) {
+        workspaceUserRepository.deleteByUserIdAndWorkspaceId(userId, workspaceId);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public boolean isWorkspaceMember(long userId, long workspaceId) {
         return workspaceUserRepository.existsByUserIdAndWorkspaceId(userId, workspaceId);

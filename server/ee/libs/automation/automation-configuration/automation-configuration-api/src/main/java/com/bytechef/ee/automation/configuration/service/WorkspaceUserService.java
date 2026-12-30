@@ -115,6 +115,8 @@ public interface WorkspaceUserService {
      */
     long countByCustomRoleId(long customRoleId);
 
+    void deleteWorkspaceUser(long userId, long workspaceId);
+
     /**
      * Grants a member a role in one environment, switching them into explicit mode.
      *

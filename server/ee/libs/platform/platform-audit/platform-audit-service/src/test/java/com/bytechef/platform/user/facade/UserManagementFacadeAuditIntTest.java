@@ -22,7 +22,6 @@ import com.bytechef.platform.user.audit.UserAuditEvents;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.exception.UserNotFoundException;
-import com.bytechef.platform.user.service.ApiKeyRevoker;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.service.WorkspaceMembershipAssigner;
@@ -197,12 +196,12 @@ class UserManagementFacadeAuditIntTest {
 
         @Bean
         UserManagementFacade userManagementFacade(
-            ObjectProvider<ApiKeyRevoker> apiKeyRevokerProvider, AuthorityService authorityService,
-            TenantService tenantService, UserInvitationFacade userInvitationFacade, UserService userService,
+            AuthorityService authorityService, TenantService tenantService, UserInvitationFacade userInvitationFacade,
+            UserService userService,
             ObjectProvider<WorkspaceMembershipAssigner> workspaceMembershipAssignerProvider) {
 
             return new UserManagementFacadeImpl(
-                apiKeyRevokerProvider, authorityService, tenantService, userInvitationFacade, userService,
+                authorityService, tenantService, userInvitationFacade, userService,
                 workspaceMembershipAssignerProvider);
         }
     }

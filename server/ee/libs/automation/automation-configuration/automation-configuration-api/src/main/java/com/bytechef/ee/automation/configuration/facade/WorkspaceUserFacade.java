@@ -29,6 +29,8 @@ public interface WorkspaceUserFacade {
 
     void removeEnvironmentRole(long userId, long workspaceId, Environment environment);
 
+    void removeDeletedUserWorkspaceUser(long userId, long workspaceId);
+
     boolean removeWorkspaceUser(long userId, long workspaceId);
 
     WorkspaceUser setEnvironmentRole(

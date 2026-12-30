@@ -26,6 +26,7 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.event.UserDeletingEvent;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
@@ -60,9 +61,9 @@ import org.apache.commons.validator.routines.EmailValidator;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -86,6 +87,7 @@ public class UserServiceImpl implements UserService {
     private static final EmailValidator EMAIL_VALIDATOR = EmailValidator.getInstance();
     private static final int NOT_ACTIVATED_USER_RETENTION_DAYS = 3;
 
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final AuthorityRepository authorityRepository;
     private final CacheManager cacheManager;
     private final ApplicationProperties.Security.TwoFactorAuthentication twoFactorAuthentication;
@@ -95,24 +97,23 @@ public class UserServiceImpl implements UserService {
     private final SecretGenerator totpSecretGenerator = new DefaultSecretGenerator();
     private final DefaultCodeVerifier totpCodeVerifier;
     private final UserRepository userRepository;
-    private final ObjectProvider<WorkspaceMembershipAssigner> workspaceMembershipAssignerProvider;
 
     @SuppressFBWarnings({
         "CT_CONSTRUCTOR_THROW", "EI"
     })
     public UserServiceImpl(
-        ApplicationProperties applicationProperties, AuthorityRepository authorityRepository,
-        CacheManager cacheManager, PasswordEncoder passwordEncoder, PersistentTokenRepository persistentTokenRepository,
-        PlatformTransactionManager transactionManager, UserRepository userRepository,
-        ObjectProvider<WorkspaceMembershipAssigner> workspaceMembershipAssignerProvider) {
+        ApplicationEventPublisher applicationEventPublisher, ApplicationProperties applicationProperties,
+        AuthorityRepository authorityRepository, CacheManager cacheManager, PasswordEncoder passwordEncoder,
+        PersistentTokenRepository persistentTokenRepository, PlatformTransactionManager transactionManager,
+        UserRepository userRepository) {
 
+        this.applicationEventPublisher = applicationEventPublisher;
         this.authorityRepository = authorityRepository;
         this.cacheManager = cacheManager;
         this.twoFactorAuthentication = getTwoFactorAuthentication(applicationProperties);
         this.passwordEncoder = passwordEncoder;
         this.persistentTokenRepository = persistentTokenRepository;
         this.userRepository = userRepository;
-        this.workspaceMembershipAssignerProvider = workspaceMembershipAssignerProvider;
 
         suspendingTransactionTemplate = new TransactionTemplate(transactionManager);
 
@@ -361,16 +362,9 @@ public class UserServiceImpl implements UserService {
     public void delete(String login) {
         userRepository.findStoredByLogin(login)
             .ifPresent(user -> {
-                long userId = Objects.requireNonNull(user.getId());
+                checkAnotherActiveAdminRemains(Objects.requireNonNull(user.getId()));
 
-                checkAnotherActiveAdminRemains(userId);
-
-                removeWorkspaceMemberships(userId);
-
-                persistentTokenRepository.deleteAllByUserId(userId);
-                userRepository.deleteById(userId);
-
-                this.clearUserCaches(user);
+                deleteUser(user);
 
                 log.debug("Deleted User: {}", user);
             });
@@ -880,33 +874,8 @@ public class UserServiceImpl implements UserService {
                 .ifPresent(userId -> {
                     log.debug("Deleting not activated user {}", user.getLogin());
 
-                    removeWorkspaceMemberships(userId);
-
-                    userRepository.deleteById(userId);
-
-                    this.clearUserCaches(user);
+                    deleteUser(user);
                 }));
-    }
-
-    /**
-     * Withdraws every workspace membership the user holds, so no row survives the account. Nothing else does this: the
-     * {@code workspace_user.user_id} foreign key is created only in the {@code mono} Liquibase context, so on split
-     * deployments the rows are simply orphaned, and the members view, which resolves each row's user, then fails for
-     * everybody who can see the workspace. On a monolith the same call is what stops the delete failing on that key.
-     *
-     * <p>
-     * Reached through the {@link WorkspaceMembershipAssigner} SPI rather than a direct call, because workspace
-     * membership lives in the automation modules, which depend on this one. No implementation registered means the
-     * deployment has no workspace concept (embedded), where there is nothing to withdraw.
-     */
-    private void removeWorkspaceMemberships(long userId) {
-        WorkspaceMembershipAssigner workspaceMembershipAssigner = workspaceMembershipAssignerProvider.getIfAvailable();
-
-        if (workspaceMembershipAssigner == null) {
-            return;
-        }
-
-        workspaceMembershipAssigner.removeMemberships(userId);
     }
 
     private static ApplicationProperties.Security.TwoFactorAuthentication getTwoFactorAuthentication(
@@ -1050,6 +1019,17 @@ public class UserServiceImpl implements UserService {
         }
     }
 
+    private void deleteUser(User user) {
+        long userId = Objects.requireNonNull(user.getId());
+
+        applicationEventPublisher.publishEvent(new UserDeletingEvent(userId));
+
+        persistentTokenRepository.deleteAllByUserId(userId);
+        userRepository.deleteById(userId);
+
+        this.clearUserCaches(user);
+    }
+
     private boolean removePendingRegistration(User existingUser) {
         if (existingUser.isActivated() || existingUser.getActivationKey() == null || existingUser.isInvited()) {
             return false;
@@ -1059,14 +1039,12 @@ public class UserServiceImpl implements UserService {
             existingUser.getId(), existingUser.getActivationKey());
 
         if (lockedUserId.isPresent()) {
-            removeWorkspaceMemberships(lockedUserId.get());
-
-            userRepository.deleteById(lockedUserId.get());
+            deleteUser(existingUser);
         } else if (userRepository.existsById(existingUser.getId())) {
             return false;
+        } else {
+            clearUserCaches(existingUser);
         }
-
-        this.clearUserCaches(existingUser);
 
         return true;
     }
