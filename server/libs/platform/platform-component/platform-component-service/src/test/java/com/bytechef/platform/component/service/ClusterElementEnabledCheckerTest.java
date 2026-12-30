@@ -22,6 +22,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -219,13 +221,38 @@ class ClusterElementEnabledCheckerTest {
     }
 
     @Test
-    void testCheckClusterElementsEnabledIgnoresElementsOfAStepThatTakesNone() {
+    void testCheckClusterElementsEnabledChecksEveryElementWhenTheComponentDeclaresNoTypes() {
         when(componentDefinitionRegistry.fetchComponentDefinition("aiAgent", 1)).thenReturn(
             Optional.of(mock(ComponentDefinition.class)));
 
-        assertThatCode(
+        assertThatThrownBy(
             () -> check(disabledComponents("openAi"), Map.of("model", element("openAi_1", "openAi/v1/model"))))
-                .doesNotThrowAnyException();
+                .isInstanceOf(ComponentDisabledException.class)
+                .hasMessageContaining("'openAi_1' of this step");
+    }
+
+    @Test
+    void testCheckClusterElementsEnabledChecksEveryElementWhenAParentElementDeclaresNoTypes() {
+        mockRoot("aiAgent", clusterElementType("RAG", "rag", "RAG"));
+
+        when(componentDefinitionRegistry.fetchComponentDefinition("rag", 1)).thenReturn(
+            Optional.of(mock(ComponentDefinition.class)));
+
+        Map<String, ?> rag = element(
+            "rag_1", "rag/v1/simple", Map.of("model", element("openAi_1", "openAi/v1/model")));
+
+        assertThatThrownBy(() -> check(disabledComponents("openAi"), Map.of("rag", rag)))
+            .isInstanceOf(ComponentDisabledException.class)
+            .hasMessageContaining("'openAi_1' of 'rag_1'");
+    }
+
+    @Test
+    void testCheckClusterElementsEnabledLoadsNoDefinitionOfAnElementWithoutElements() {
+        mockRoot("aiAgent", clusterElementType("MODEL", "model", "Model"));
+
+        check(disabledComponents("pinecone"), Map.of("model", element("openAi_1", "openAi/v1/model")));
+
+        verify(componentDefinitionRegistry, never()).fetchComponentDefinition("openAi", 1);
     }
 
     @Test

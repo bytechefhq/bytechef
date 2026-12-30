@@ -148,7 +148,9 @@ final class ClusterElementEnabledChecker {
                 ClusterElementDefinitionErrorType.ACTION_DISABLED);
         }
 
-        checkNestedClusterElements(clusterElement, fetchComponentDefinition(clusterElement));
+        if (hasClusterElements(clusterElement.getExtensions())) {
+            checkNestedClusterElements(clusterElement, fetchComponentDefinition(clusterElement));
+        }
     }
 
     private void checkTool(ClusterElement clusterElement) {
@@ -174,19 +176,15 @@ final class ClusterElementEnabledChecker {
     private void checkNestedClusterElements(
         ClusterElement clusterElement, Optional<ComponentDefinition> componentDefinitionOptional) {
 
-        Map<String, ?> extensions = clusterElement.getExtensions();
-
-        if (!hasClusterElements(extensions)) {
-            return;
-        }
-
         List<ClusterElementType> clusterElementTypes = componentDefinitionOptional
             .map(
                 componentDefinition -> getNestedClusterElementTypes(
                     componentDefinition, clusterElement.getClusterElementName()))
             .orElse(null);
 
-        checkChildren("'%s'".formatted(clusterElement.getWorkflowNodeName()), clusterElementTypes, extensions);
+        checkChildren(
+            "'%s'".formatted(clusterElement.getWorkflowNodeName()), clusterElementTypes,
+            clusterElement.getExtensions());
     }
 
     private Optional<ComponentDefinition> fetchComponentDefinition(ClusterElement clusterElement) {
@@ -234,11 +232,11 @@ final class ClusterElementEnabledChecker {
             .toList();
     }
 
-    private static List<ClusterElementType> getActionClusterElementTypes(
+    private static @Nullable List<ClusterElementType> getActionClusterElementTypes(
         ComponentDefinition componentDefinition, String actionName) {
 
         if (!(componentDefinition instanceof ClusterRootComponentDefinition clusterRootComponentDefinition)) {
-            return List.of();
+            return null;
         }
 
         Map<String, List<String>> actionClusterElementTypes =
@@ -248,11 +246,11 @@ final class ClusterElementEnabledChecker {
             clusterRootComponentDefinition.getClusterElementTypes(), actionClusterElementTypes.get(actionName));
     }
 
-    private static List<ClusterElementType> getNestedClusterElementTypes(
+    private static @Nullable List<ClusterElementType> getNestedClusterElementTypes(
         ComponentDefinition componentDefinition, @Nullable String clusterElementName) {
 
         if (!(componentDefinition instanceof ClusterRootComponentDefinition clusterRootComponentDefinition)) {
-            return List.of();
+            return null;
         }
 
         List<ClusterElementType> clusterElementTypes = clusterRootComponentDefinition.getClusterElementTypes();
