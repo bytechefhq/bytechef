@@ -71,6 +71,7 @@ import {
     useRef,
     useState,
 } from 'react';
+import isEqual from 'react-fast-compare';
 import {Control, FieldValues, FormState} from 'react-hook-form';
 import sanitizeHtml from 'sanitize-html';
 import {useDebouncedCallback} from 'use-debounce';
@@ -273,6 +274,9 @@ export const useProperty = ({
     const loadedSelectOptionValuesRef = useRef<Array<string> | undefined>(undefined);
     const onValueReplacedRef = useRef(onValueReplaced);
     const parameterValueRef = useRef(parameterValue);
+    // The value the workflow definition held at this property's path when it was last read, wrapped so that
+    // "not read yet" differs from a read that found no value.
+    const definitionValueRef = useRef<{value: unknown} | undefined>(undefined);
     const pillEntryKeepsOptionRef = useRef(false);
 
     onValueReplacedRef.current = onValueReplaced;
@@ -2058,28 +2062,47 @@ export const useProperty = ({
             return;
         }
 
+        const definitionReadable = !!workflow.definition && !!currentNode?.name && !!name && !!path;
+
+        const valueFromWorkflowDefinition = definitionReadable
+            ? safeResolvePath(
+                  encodeParameters((memoizedWorkflowTask?.parameters || memoizedClusterElementTask?.parameters) ?? {}),
+                  encodePath(path!)
+              )
+            : undefined;
+
+        const previousDefinitionValue = definitionValueRef.current;
+
+        if (definitionReadable) {
+            definitionValueRef.current = {value: valueFromWorkflowDefinition};
+        }
+
         if (isSavingRef.current) {
             isSavingRef.current = false;
 
             return;
         }
 
-        if (!workflow.definition || !currentNode?.name || !name || !path) {
+        if (!definitionReadable) {
             return;
         }
 
-        const encodedParameters = encodeParameters(
-            (memoizedWorkflowTask?.parameters || memoizedClusterElementTask?.parameters) ?? {}
-        );
+        // The parameterValue prop of an array item or object entry is a copy its parent keeps of the saved
+        // parameters, and it is refreshed one render after the definition. It wins on mount, when a deleted
+        // sibling re-indexed this property before the definition caught up. Once this property has seen the
+        // definition, a different value at its path means the workflow changed since, so that value wins and
+        // the copy is ignored.
+        const definitionValueChanged =
+            previousDefinitionValue !== undefined &&
+            !isEqual(previousDefinitionValue.value, valueFromWorkflowDefinition);
 
-        const encodedPath = encodePath(path);
+        if (definitionValueChanged || parameterValueRef.current === undefined) {
+            resolveParameterValue(valueFromWorkflowDefinition);
 
-        const valueFromWorkflowDefinition = safeResolvePath(encodedParameters, encodedPath);
+            return;
+        }
 
-        const nextParameterValue =
-            parameterValueRef.current !== undefined ? parameterValueRef.current : valueFromWorkflowDefinition;
-
-        resolveParameterValue(nextParameterValue, {authoritativeValue: parameterValueRef.current});
+        resolveParameterValue(parameterValueRef.current, {authoritativeValue: parameterValueRef.current});
         // eslint-disable-next-line react-hooks/exhaustive-deps -- sync when workflow JSON changes; read latest parameterValue via ref
     }, [workflow.definition]);
 
