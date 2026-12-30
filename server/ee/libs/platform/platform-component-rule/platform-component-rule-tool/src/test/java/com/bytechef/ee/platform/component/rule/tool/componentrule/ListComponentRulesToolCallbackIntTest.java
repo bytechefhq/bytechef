@@ -10,8 +10,11 @@ package com.bytechef.ee.platform.component.rule.tool.componentrule;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
+import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChannel;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -87,6 +90,26 @@ class ListComponentRulesToolCallbackIntTest extends AbstractComponentRuleToolInt
 
         assertThat(summaryNode.get("workspaceId")
             .isNull()).isTrue();
+    }
+
+    @Test
+    void testCallTellsTheChannelsOfOneComponentApart() throws Exception {
+        ComponentRule componentRule = saveComponentRule(WORKSPACE_ID);
+
+        componentRule.setRuleAction(RuleAction.REQUIRE_APPROVAL);
+        componentRule.setApprovalChannels(
+            List.of(
+                new ComponentRuleApprovalChannel("twilio", 1, "smsApprovalChannel", Map.of(), 1L),
+                new ComponentRuleApprovalChannel("twilio", 1, "whatsAppApprovalChannel", Map.of(), 1L)));
+
+        componentRuleFacade.saveComponentRule(componentRule);
+
+        JsonNode node = jsonMapper.readTree(toolCallback.call("{}", toolContext(WORKSPACE_ID)));
+
+        JsonNode summaryNode = componentRules(node).get(0);
+
+        assertThat(summaryNode.get("approvalChannels")
+            .toString()).isEqualTo("[\"twilio/smsApprovalChannel\",\"twilio/whatsAppApprovalChannel\"]");
     }
 
     @Test

@@ -55,9 +55,9 @@ public class UpdateComponentRuleToolCallback implements ToolCallback {
                     "phase": {"type": "string", "description": "BEFORE or AFTER"},
                     "ruleAction": {"type": "string", "description": "BLOCK, TAG or REQUIRE_APPROVAL. AFTER rules must be TAG."},
                     "condition": {"type": "string", "description": "The formula body, validated by proposeComponentRuleCondition first"},
-                    "description": {"type": "string", "description": "The plain-English intent. An empty string removes it."},
+                    "description": {"type": "string", "description": "What the rule is for, in plain English. An approval request shows it as the reason, or the condition when it is empty. An empty string removes it."},
                     "enabled": {"type": "boolean", "description": "false switches the rule off without deleting it"},
-                    "strict": {"type": "boolean", "description": "Fire when the condition cannot be evaluated"}
+                    "strict": {"type": "boolean", "description": "Fail closed in the rule dialog: fire when the condition cannot be evaluated"}
                 },
                 "required": ["componentRuleId"]
             }""";
