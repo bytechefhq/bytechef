@@ -24,7 +24,9 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.graalvm.polyglot.Value;
@@ -32,6 +34,8 @@ import org.graalvm.polyglot.proxy.ProxyObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * @author Ivica Cardic
@@ -129,7 +133,7 @@ public class PolyglotValuesTest {
             .isEqualTo("ByteChef");
         assertThat(evalWithGuestMap("python", "def f(value):\n    return 'name' in value")).isEqualTo(true);
         assertThat(evalWithGuestMap("python", "def f(value):\n    return value.get('name')")).isEqualTo("ByteChef");
-        assertThat(evalWithGuestMap("python", "def f(value):\n    return list(value.keys())[0]")).isEqualTo("name");
+        assertThat(evalWithGuestMap("python", "def f(value):\n    return sorted(value.keys())[0]")).isEqualTo("name");
     }
 
     @Test
@@ -263,6 +267,30 @@ public class PolyglotValuesTest {
             }));
 
         assertThat(((Number) result).intValue()).isEqualTo(42);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        js | (function (value) { return value; })
+        js | (function (value) { return {...value, last: 1}; })
+        python | f = lambda value: value
+        python | f = lambda value: {**{key: value[key] for key in value}, "last": 1}""")
+    public void testCopyKeepsTheOrderOfTheFields(String languageId, String functionSource) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+
+        fields.put("zip", "10000");
+        fields.put("name", "John");
+        fields.put("address", "Main Street");
+        fields.put("email", "john@example.com");
+        fields.put("city", "Zagreb");
+
+        Map<?, ?> result = (Map<?, ?>) evalWithGuestValue(languageId, functionSource, fields);
+
+        List<Object> fieldNames = new ArrayList<>(result.keySet());
+
+        fieldNames.remove("last");
+
+        assertThat(fieldNames).isEqualTo(List.of("zip", "name", "address", "email", "city"));
     }
 
     private static Object evalWithGuestMap(String languageId, String functionSource) {

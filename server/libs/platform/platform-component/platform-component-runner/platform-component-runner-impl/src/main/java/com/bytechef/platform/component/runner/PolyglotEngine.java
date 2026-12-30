@@ -28,7 +28,7 @@ import com.bytechef.platform.component.polyglot.PolyglotSandbox;
 import com.bytechef.platform.component.polyglot.PolyglotValues;
 import com.bytechef.platform.component.polyglot.ScriptSandboxMode;
 import java.time.Duration;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.graalvm.polyglot.Value;
 import org.jspecify.annotations.Nullable;
@@ -74,8 +74,11 @@ public class PolyglotEngine {
 
             Map<String, ComponentConnection> scriptComponentConnections =
                 componentConnections == null ? Map.of() : componentConnections;
-            Map<String, Object> inputMap = removeNotEvaluatedEntries(
-                inputParameters.getMap(INPUT, Object.class, Map.of()));
+            Map<String, Object> inputMap = inputParameters.getMap(INPUT, Object.class, Map.of());
+
+            if (scriptCaller == ScriptCaller.WORKFLOW) {
+                inputMap = removeNotEvaluatedEntries(inputMap);
+            }
 
             PolyglotComponentCatalog componentCatalog = new PolyglotComponentCatalog(applicationContext);
             ComponentActionInvoker componentActionInvoker = new PolyglotComponentActionInvoker(
@@ -97,7 +100,7 @@ public class PolyglotEngine {
 
             if (GuestFunctions.getRequiredParameterCount(polyglotContext, languageId, performFunction, 2) >= 3) {
                 Map<String, ComponentConnection> exposedComponentConnections =
-                    scriptCaller == ScriptCaller.WORKFLOW ? scriptComponentConnections : Map.of();
+                    scriptCaller.isAgent() ? Map.of() : scriptComponentConnections;
 
                 value = performFunction.execute(
                     PolyglotValues.copyToGuestValue(inputMap, languageId),
@@ -129,7 +132,7 @@ public class PolyglotEngine {
     }
 
     private static Map<String, Object> toConnectionMap(Map<String, ComponentConnection> componentConnections) {
-        Map<String, Object> connectionMap = new HashMap<>();
+        Map<String, Object> connectionMap = new LinkedHashMap<>();
 
         for (Map.Entry<String, ComponentConnection> entry : componentConnections.entrySet()) {
             ComponentConnection componentConnection = entry.getValue();
@@ -142,7 +145,7 @@ public class PolyglotEngine {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> removeNotEvaluatedEntries(Map<String, Object> result) {
-        Map<String, Object> newMap = new HashMap<>();
+        Map<String, Object> newMap = new LinkedHashMap<>();
 
         for (Map.Entry<String, Object> entry : result.entrySet()) {
             if (entry.getValue() instanceof String string) {
