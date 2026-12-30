@@ -28,6 +28,8 @@ Keep in mind:
 
 People can approve requests, answer questions and fill in short forms inside a Discord message. Without this setup, the message has links to a page instead.
 
+An AI agent that people talk to in Discord does not need this setup. Its approvals and questions get their buttons through the connection of the bot, as long as **Interactions Endpoint URL** of the application is empty. When that URL is set, Discord sends all button presses there, so follow the steps for that bot too. See [Answer a question in Discord](/platform/automation/build/ai-agents#answer-a-question-in-discord).
+
 1. Open your application in the [Discord Developer Portal](https://discord.com/developers/applications). On the **General Information** page, copy the **Public Key**.
 2. Set the key on the ByteChef server as `BYTECHEF_WEBHOOK_DISCORD_PUBLIC_KEY` (property `bytechef.webhook.discord.public-key`) and restart the server. A server has one key, so all Discord connections that answer in Discord use the same application.
 3. Enter the same key in **Application Public Key** of the connection.
