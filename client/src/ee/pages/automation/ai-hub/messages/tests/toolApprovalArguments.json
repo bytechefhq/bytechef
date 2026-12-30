@@ -342,6 +342,30 @@
         "tool": "createByteChefApp"
     },
     {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"agents\": [{\"key\": \"helper\", \"workflowUuid\": \"uuid\"}, {\"key\": \"sales\", \"workflowUuid\": \"other\", \"projectDeploymentId\": 9}]}}",
+        "name": "a plan with agents",
+        "problem": null,
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"agents\": [{\"key\": \"helper\"}]}}",
+        "name": "an agent without a workflowUuid",
+        "problem": "The plan is not valid at agents[0].workflowUuid: it must be text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"agents\": [{\"key\": \"helper\", \"workflowUuid\": \"uuid\", \"label\": \"x\"}]}}",
+        "name": "an unknown field of an agent",
+        "problem": "The plan has an unknown field at agents[0].label. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"agents\": {\"helper\": \"uuid\"}}}",
+        "name": "agents that are not a list",
+        "problem": "The plan is not valid at agents: it must be a JSON array of objects. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
         "arguments": "{\"appId\": 5, \"expectedPlanSha256\": \"f\", \"plan\": {\"name\": \"Requests\", \"description\": \"Asks for equipment\", \"projectId\": \"7\", \"screens\": [\"My requests\"], \"tables\": [{\"key\": \"requests\", \"newTableName\": \"requests\", \"newColumns\": [{\"name\": \"item\", \"type\": \"STRING\"}, {\"name\": \"due\", \"type\": \"DATE_TIME\"}], \"columns\": [\"item\"], \"operations\": [\"READ\", \"CREATE\"], \"ownerColumn\": \"requester\", \"writableColumns\": [\"item\"], \"serverSetValues\": {\"status\": {\"type\": \"CONSTANT\", \"value\": \"Waiting\"}, \"count\": {\"type\": \"CONSTANT\", \"value\": 1.5}, \"open\": {\"type\": \"CONSTANT\", \"value\": true}, \"at\": {\"type\": \"NOW\"}, \"by\": {\"type\": \"CALLER_ID\", \"value\": null}}}, {\"key\": \"items\", \"dataTableId\": 12}], \"workflows\": [{\"key\": \"approve\", \"purpose\": \"Approves\", \"workflowUuid\": \"uuid\", \"projectDeploymentId\": 9}, {\"key\": \"plain\"}]}}",
         "name": "a changed plan",
         "problem": null,
