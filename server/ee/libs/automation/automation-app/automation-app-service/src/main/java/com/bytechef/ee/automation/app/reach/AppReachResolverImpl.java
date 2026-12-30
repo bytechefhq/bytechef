@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.reach;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppAgent;
 import com.bytechef.ee.automation.app.domain.AppApiCollection;
 import com.bytechef.ee.automation.app.domain.AppConnection;
 import com.bytechef.ee.automation.app.domain.AppDataTable;
@@ -19,15 +20,18 @@ import com.bytechef.ee.automation.app.domain.AppWorkflow;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
+import com.bytechef.ee.automation.app.reach.AppReach.AgentReach;
 import com.bytechef.ee.automation.app.reach.AppReach.ApiCollectionReach;
 import com.bytechef.ee.automation.app.reach.AppReach.ConnectionReach;
 import com.bytechef.ee.automation.app.reach.AppReach.TableReach;
 import com.bytechef.ee.automation.app.reach.AppReach.WorkflowReach;
+import com.bytechef.ee.automation.app.service.AppAgentService;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
@@ -56,6 +60,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class AppReachResolverImpl implements AppReachResolver {
 
+    private final AppAgentService appAgentService;
     private final AppApiCollectionService appApiCollectionService;
     private final AppConnectionService appConnectionService;
     private final AppDataTableService appDataTableService;
@@ -65,10 +70,11 @@ public class AppReachResolverImpl implements AppReachResolver {
 
     @SuppressFBWarnings("EI")
     public AppReachResolverImpl(
-        AppApiCollectionService appApiCollectionService, AppConnectionService appConnectionService,
-        AppDataTableService appDataTableService, AppLiveVersions appLiveVersions, AppService appService,
-        AppWorkflowService appWorkflowService) {
+        AppAgentService appAgentService, AppApiCollectionService appApiCollectionService,
+        AppConnectionService appConnectionService, AppDataTableService appDataTableService,
+        AppLiveVersions appLiveVersions, AppService appService, AppWorkflowService appWorkflowService) {
 
+        this.appAgentService = appAgentService;
         this.appApiCollectionService = appApiCollectionService;
         this.appConnectionService = appConnectionService;
         this.appDataTableService = appDataTableService;
@@ -87,6 +93,14 @@ public class AppReachResolverImpl implements AppReachResolver {
 
         List<AppNeeds> liveNeeds = getLiveNeeds(app, appInstance);
         long appInstanceId = appInstance.getId();
+
+        ConfirmedRows<AgentNeed> agentRows = new ConfirmedRows<>();
+
+        for (AppAgent row : appAgentService.getConfirmedRows(appInstanceId)) {
+            agentRows.add(
+                row.getAgentKey(),
+                new Confirmed<>(readNeed(row.getNeed(), AgentNeed.class), row.getProjectDeploymentId()), row.getId());
+        }
 
         ConfirmedRows<ApiCollectionNeed> apiCollectionRows = new ConfirmedRows<>();
 
@@ -128,12 +142,27 @@ public class AppReachResolverImpl implements AppReachResolver {
         Long ownProjectDeploymentId = appInstance.isPreview()
             ? appInstance.getWorkflowProjectDeploymentId() : appInstance.getProjectDeploymentId();
 
+        List<AgentReach> agents = new ArrayList<>();
         List<ApiCollectionReach> apiCollections = new ArrayList<>();
         List<ConnectionReach> connections = new ArrayList<>();
         List<TableReach> tables = new ArrayList<>();
         List<WorkflowReach> workflows = new ArrayList<>();
 
         for (AppNeeds needs : liveNeeds) {
+            for (Map.Entry<String, AgentNeed> entry : needs.agents()
+                .entrySet()) {
+
+                String key = entry.getKey();
+                AgentNeed need = entry.getValue();
+                boolean sameProject = Objects.equals(need.projectUuid(), appProjectUuid);
+
+                agentRows
+                    .match(key, need, (agentNeed, rows) -> AppNeedRules.match(agentNeed, rows, appProjectUuid))
+                    .ifPresent(row -> agents.add(
+                        new AgentReach(
+                            row.id(), key, need, sameProject ? ownProjectDeploymentId : row.fillingId())));
+            }
+
             for (Map.Entry<String, ApiCollectionNeed> entry : needs.apiCollections()
                 .entrySet()) {
 
@@ -185,7 +214,7 @@ public class AppReachResolverImpl implements AppReachResolver {
             }
         }
 
-        return new AppReach(apiCollections, connections, tables, workflows);
+        return new AppReach(apiCollections, connections, tables, workflows, agents);
     }
 
     private List<AppNeeds> getLiveNeeds(App app, AppInstance appInstance) {
