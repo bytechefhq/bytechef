@@ -107,6 +107,9 @@ import tools.jackson.core.type.TypeReference;
 public class ConnectionDefinitionServiceImpl implements ConnectionDefinitionService {
 
     private static final Logger log = LoggerFactory.getLogger(ConnectionDefinitionServiceImpl.class);
+    private static final String HTTP_ALLOWED_HOSTS_HINT =
+        ". If this is a trusted internal server, an administrator can add its host to the " +
+            "bytechef.component.http.allowed-private-hosts setting (BYTECHEF_COMPONENT_HTTP_ALLOWED_PRIVATE_HOSTS).";
     private static final String OAUTH2_ALLOWED_HOSTS_HINT =
         ". If this is a trusted internal server, an administrator can add its host to the " +
             "bytechef.oauth2.discovery.allowed-private-hosts setting (BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_PRIVATE_HOSTS).";
@@ -114,6 +117,7 @@ public class ConnectionDefinitionServiceImpl implements ConnectionDefinitionServ
 
     private final ComponentDefinitionRegistry componentDefinitionRegistry;
     private final ContextFactory contextFactory;
+    private final Set<String> httpAllowedHosts;
     private final ObjectProvider<OAuth2AuthorizationContextService> oAuth2AuthorizationContextServiceProvider;
     private final ObjectProvider<OAuth2DiscoveryService> oAuth2DiscoveryServiceProvider;
     private final Set<String> oAuth2AllowedHosts;
@@ -125,12 +129,17 @@ public class ConnectionDefinitionServiceImpl implements ConnectionDefinitionServ
         ObjectProvider<OAuth2DiscoveryService> oAuth2DiscoveryServiceProvider,
         ObjectProvider<OAuth2AuthorizationContextService> oAuth2AuthorizationContextServiceProvider) {
 
+        ApplicationProperties.Component component = applicationProperties.getComponent();
+
+        ApplicationProperties.Component.Http http = component.getHttp();
+
         ApplicationProperties.Oauth2 oauth2 = applicationProperties.getOauth2();
 
         ApplicationProperties.Oauth2.Discovery discovery = oauth2.getDiscovery();
 
         this.componentDefinitionRegistry = componentDefinitionRegistry;
         this.contextFactory = contextFactory;
+        this.httpAllowedHosts = Set.copyOf(http.getAllowedPrivateHosts());
         this.oAuth2AuthorizationContextServiceProvider = oAuth2AuthorizationContextServiceProvider;
         this.oAuth2DiscoveryServiceProvider = oAuth2DiscoveryServiceProvider;
         this.oAuth2AllowedHosts = Set.copyOf(discovery.getAllowedPrivateHosts());
@@ -252,9 +261,7 @@ public class ConnectionDefinitionServiceImpl implements ConnectionDefinitionServ
                         .orElse((connectionParameters2, context2) -> getDefaultTokenUrl(connectionParameters2)),
                     context1));
 
-        if (usesDiscovery(authorization)) {
-            refreshUrlFunction = validatingRefreshUrlFunction(refreshUrlFunction);
-        }
+        refreshUrlFunction = validatingRefreshUrlFunction(refreshUrlFunction, usesDiscovery(authorization));
 
         RefreshFunction refreshFunction = authorization.getRefresh()
             .orElse(
@@ -434,9 +441,7 @@ public class ConnectionDefinitionServiceImpl implements ConnectionDefinitionServ
         TokenUrlFunction tokenUrlFunction = authorization.getTokenUrl()
             .orElse((connectionParameters1, context1) -> getDefaultTokenUrl(connectionParameters1));
 
-        if (usesDiscovery(authorization)) {
-            tokenUrlFunction = validatingTokenUrlFunction(tokenUrlFunction);
-        }
+        tokenUrlFunction = validatingTokenUrlFunction(tokenUrlFunction, usesDiscovery(authorization));
 
         AuthorizationCallbackFunction authorizationCallbackFunction = authorization.getAuthorizationCallback()
             .orElse(
@@ -960,33 +965,39 @@ public class ConnectionDefinitionServiceImpl implements ConnectionDefinitionServ
         return protectedResourceUrlFunctionOptional.isPresent();
     }
 
-    private TokenUrlFunction validatingTokenUrlFunction(TokenUrlFunction tokenUrlFunction) {
+    private TokenUrlFunction validatingTokenUrlFunction(TokenUrlFunction tokenUrlFunction, boolean usesDiscovery) {
         return (connectionParameters, context) -> {
             String tokenUrl = tokenUrlFunction.apply(connectionParameters, context);
 
-            validateOAuth2Url(tokenUrl);
+            validateOAuth2Url(tokenUrl, usesDiscovery);
 
             return tokenUrl;
         };
     }
 
-    private RefreshUrlFunction validatingRefreshUrlFunction(RefreshUrlFunction refreshUrlFunction) {
+    private RefreshUrlFunction validatingRefreshUrlFunction(
+        RefreshUrlFunction refreshUrlFunction, boolean usesDiscovery) {
+
         return (connectionParameters, context) -> {
             String refreshUrl = refreshUrlFunction.apply(connectionParameters, context);
 
-            validateOAuth2Url(refreshUrl);
+            validateOAuth2Url(refreshUrl, usesDiscovery);
 
             return refreshUrl;
         };
     }
 
-    private void validateOAuth2Url(String url) {
+    private void validateOAuth2Url(String url, boolean usesDiscovery) {
         try {
-            UrlValidatorUtils.validate(url, oAuth2AllowedHosts, true);
+            if (usesDiscovery) {
+                UrlValidatorUtils.validate(url, oAuth2AllowedHosts, true);
+            } else {
+                UrlValidatorUtils.validate(url, httpAllowedHosts);
+            }
         } catch (UrlValidationException urlValidationException) {
             throw new ConfigurationException(
                 "This server address isn't allowed: " + urlValidationException.getMessage() +
-                    OAUTH2_ALLOWED_HOSTS_HINT,
+                    (usesDiscovery ? OAUTH2_ALLOWED_HOSTS_HINT : HTTP_ALLOWED_HOSTS_HINT),
                 urlValidationException, OAuth2ErrorType.URL_NOT_ALLOWED);
         }
     }
