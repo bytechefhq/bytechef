@@ -45,6 +45,6 @@ public final class TestMcpApiKeyWorkspaceResolver implements McpApiKeyWorkspaceR
 
     @Override
     public boolean isCurrentUserWorkspaceMember(long workspaceId) {
-        return permissionService.getMyWorkspaceRole(workspaceId) != null;
+        return permissionService.isCurrentUserWorkspaceMember(workspaceId);
     }
 }

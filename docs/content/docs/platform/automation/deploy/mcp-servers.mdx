@@ -189,11 +189,11 @@ Create a [workspace API key](/platform/automation/settings/api-keys) under **Set
 Authorization: Bearer <your-api-key>
 ```
 
-Only workspace API keys are accepted; an admin API key is rejected with `401`. When the server requires authentication, the connection snippets below include this header. A key works only on the MCP servers of its own workspace and environment: a key from another workspace, or created for another environment, is rejected with `401`. A request may name an environment in the `X-ENVIRONMENT` header, but it must be the server's own - another one is rejected with `401`, also on a server that does not require authentication. Because the key is bound to your user account, you can revoke a single client by deleting its key without regenerating the server URL or touching other clients.
+Only workspace API keys are accepted; an admin API key is rejected with `401`. When the server requires authentication, the connection snippets below include this header. A key works only on the MCP servers of its own workspace and environment: a key from another workspace, or created for another environment, is rejected with `401`. A request may name an environment in the `X-ENVIRONMENT` header, but it must be the server's own - another one is rejected with `401`, also on a server that does not require authentication. In Enterprise Edition the owner of the key also needs a role that may view MCP servers in the server's environment, or must be a tenant administrator. All built-in roles may; a custom role needs the `MCP_VIEW` scope. Without it the key is rejected with `401`. Because the key is bound to your user account, you can revoke a single client by deleting its key without regenerating the server URL or touching other clients.
 
 ### Sign in with ByteChef (optional)
 
-When the built-in OAuth2 authorization server is turned on, an OAuth-capable MCP client can connect to the server URL without an API key: you sign in with your ByteChef account and approve the `mcp:automation` scope. The server then accepts the client only if you are a member of the server's workspace (or a tenant administrator), and only for that server. The token does not work on another MCP server. A request that names another environment in `X-ENVIRONMENT` is rejected with `403`. See [MCP Server → Sign in with ByteChef](/platform/settings/mcp-server#sign-in-with-bytechef-optional) for the setup and how long tokens last.
+When the built-in OAuth2 authorization server is turned on, an OAuth-capable MCP client can connect to the server URL without an API key: you sign in with your ByteChef account and approve the `mcp:automation` scope. The server then accepts the client only if you are a member of the server's workspace (or a tenant administrator), and only for that server. As a member, your role must also allow viewing MCP servers in the server's environment. The token does not work on another MCP server. A request that names another environment in `X-ENVIRONMENT` is rejected with `403`. See [MCP Server → Sign in with ByteChef](/platform/settings/mcp-server#sign-in-with-bytechef-optional) for the setup and how long tokens last.
 
 ### JWT from a trusted issuer (optional)
 
@@ -302,7 +302,7 @@ curl -i -X POST "https://<your-host>/api/automation/<secret-key>/mcp" \
   -d '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "curl", "version": "1.0"}}}'
 ```
 
-A working server answers `200` with its server info and an `Mcp-Session-Id` response header. A `401` means the key is missing, invalid, or from another workspace or environment.
+A working server answers `200` with its server info and an `Mcp-Session-Id` response header. A `401` means the key is missing, invalid, or from another workspace or environment, or that its owner's role may not view MCP servers.
 
 </Tab>
 </Tabs>

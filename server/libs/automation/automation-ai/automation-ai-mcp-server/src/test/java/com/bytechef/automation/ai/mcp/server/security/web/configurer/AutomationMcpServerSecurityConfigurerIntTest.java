@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -736,7 +737,9 @@ class AutomationMcpServerSecurityConfigurerIntTest {
             PermissionService permissionService() {
                 PermissionService permissionService = mock(PermissionService.class);
 
-                when(permissionService.getMyWorkspaceRole(anyLong())).thenReturn("EDITOR");
+                when(permissionService.isCurrentUserWorkspaceMember(anyLong())).thenReturn(true);
+                when(permissionService.hasWorkspaceScope(anyLong(), eq("MCP_VIEW"), any(Environment.class)))
+                    .thenReturn(true);
 
                 return permissionService;
             }

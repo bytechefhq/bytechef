@@ -22,8 +22,10 @@ import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -81,14 +83,29 @@ class DeploymentEnvironmentToolCallback implements ToolCallback {
         JsonNode inputNode = JsonUtils.readTree(toolInput);
 
         JsonNode projectDeploymentIdNode = inputNode.path(PROJECT_DEPLOYMENT_ID);
-        String projectDeploymentId = projectDeploymentIdNode.asString("");
 
-        List<ProjectDeploymentDTO> projectDeploymentDTOs = projectDeploymentFacade.getWorkspaceProjectDeployments(
-            workspaceId, null, null, null, false);
+        String projectDeploymentIdText = projectDeploymentIdNode.asString("");
+
+        long projectDeploymentId;
+
+        try {
+            projectDeploymentId = Long.parseLong(projectDeploymentIdText.trim());
+        } catch (NumberFormatException exception) {
+            return null;
+        }
+
+        Optional<ApiKeyBoundPrincipal> apiKeyBoundPrincipalOptional = ApiKeyBoundPrincipal.fetchCurrent();
+
+        if (apiKeyBoundPrincipalOptional.isPresent()) {
+            return projectDeploymentFacade.fetchProjectDeploymentEnvironment(workspaceId, projectDeploymentId)
+                .orElse(null);
+        }
+
+        List<ProjectDeploymentDTO> projectDeploymentDTOs =
+            ProjectDeploymentWorkspaceGuard.getReadableProjectDeployments(projectDeploymentFacade, workspaceId, null);
 
         return projectDeploymentDTOs.stream()
-            .filter(projectDeploymentDTO -> Objects.equals(
-                String.valueOf(projectDeploymentDTO.id()), projectDeploymentId.trim()))
+            .filter(projectDeploymentDTO -> Objects.equals(projectDeploymentDTO.id(), projectDeploymentId))
             .map(ProjectDeploymentDTO::environment)
             .filter(Objects::nonNull)
             .findFirst()

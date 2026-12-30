@@ -49,10 +49,13 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springaicommunity.mcp.security.server.apikey.ApiKeyImpl;
 import org.springaicommunity.mcp.security.server.apikey.authentication.ApiKeyAuthenticationToken;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
@@ -67,6 +70,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest(classes = AutomationMcpServerSecurityIntTestConfiguration.class)
 @Import(PostgreSQLContainerConfiguration.class)
 @MockitoBean(types = AutomationMcpToolFacade.class)
+@ExtendWith(OutputCaptureExtension.class)
 class AutomationMcpServerApiKeyAuthenticationProviderIntTest {
 
     @Autowired
@@ -156,20 +160,38 @@ class AutomationMcpServerApiKeyAuthenticationProviderIntTest {
 
         assertThat(authentication.isAuthenticated()).isTrue();
         assertThat(securityContext.getAuthentication()).isNull();
-        verify(permissionService).getMyWorkspaceRole(1L);
+        verify(permissionService).isCurrentUserWorkspaceMember(1L);
+        verify(permissionService).hasWorkspaceScope(1L, "MCP_VIEW", Environment.PRODUCTION);
     }
 
     @Test
-    void testAuthenticateWithApiKeyOfAnOwnerNoLongerInTheWorkspaceFails() {
+    void testAuthenticateWithApiKeyOfAMemberWithoutTheViewScopeFails(CapturedOutput capturedOutput) {
         mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
         mockMcpServer(Environment.PRODUCTION);
 
-        when(permissionService.getMyWorkspaceRole(1L)).thenReturn(null);
+        when(permissionService.hasWorkspaceScope(1L, "MCP_VIEW", Environment.PRODUCTION)).thenReturn(false);
 
         assertThatExceptionOfType(BadCredentialsException.class)
             .isThrownBy(() -> automationMcpServerApiKeyAuthenticationProvider.authenticate(getUnauthenticatedToken()))
             .withMessage("Invalid API key");
         assertApiKeyNotUsed();
+        assertThat(capturedOutput.getOut()).containsOnlyOnce("MCP_VIEW")
+            .contains("MCP server id=9", "workspace id=1")
+            .doesNotContain("@localhost.com", "secret");
+    }
+
+    @Test
+    void testAuthenticateWithApiKeyOfAnOwnerNoLongerInTheWorkspaceFails(CapturedOutput capturedOutput) {
+        mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
+        mockMcpServer(Environment.PRODUCTION);
+
+        when(permissionService.isCurrentUserWorkspaceMember(1L)).thenReturn(false);
+
+        assertThatExceptionOfType(BadCredentialsException.class)
+            .isThrownBy(() -> automationMcpServerApiKeyAuthenticationProvider.authenticate(getUnauthenticatedToken()))
+            .withMessage("Invalid API key");
+        assertApiKeyNotUsed();
+        assertThat(capturedOutput.getOut()).doesNotContain("MCP_VIEW");
     }
 
     @Test
@@ -416,9 +438,14 @@ class AutomationMcpServerApiKeyAuthenticationProviderIntTest {
         when(mcpServerService.fetchMcpServer("server-secret")).thenReturn(Optional.of(mcpServer));
         when(workspaceApiKeyService.fetchApiKeyWorkspaceId(apiKeyId)).thenReturn(Optional.of(1L));
         when(workspaceMcpServerService.fetchMcpServerWorkspaceId(9L)).thenReturn(Optional.of(1L));
-        when(permissionService.getMyWorkspaceRole(1L)).thenAnswer(invocation -> SecurityUtils.fetchCurrentUserLogin()
+        when(permissionService.isCurrentUserWorkspaceMember(1L)).thenAnswer(invocation -> isApiKeyOwnerCurrentUser());
+        when(permissionService.hasWorkspaceScope(1L, "MCP_VIEW", Environment.PRODUCTION))
+            .thenAnswer(invocation -> isApiKeyOwnerCurrentUser());
+    }
+
+    private static boolean isApiKeyOwnerCurrentUser() {
+        return SecurityUtils.fetchCurrentUserLogin()
             .filter("admin@localhost.com"::equals)
-            .map(login -> "EDITOR")
-            .orElse(null));
+            .isPresent();
     }
 }

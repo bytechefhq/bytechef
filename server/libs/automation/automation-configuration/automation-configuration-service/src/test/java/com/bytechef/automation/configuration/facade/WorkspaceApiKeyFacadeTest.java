@@ -154,7 +154,7 @@ class WorkspaceApiKeyFacadeTest {
         WorkspaceApiKeyFacade workspaceApiKeyFacade = secure(
             new WorkspaceApiKeyFacadeImpl(
                 bodyReachedMock(ApiKeyFacade.class), bodyReachedMock(ApiKeyService.class),
-                bodyReachedMock(WorkspaceApiKeyService.class)),
+                bodyReachedMock(PermissionService.class), bodyReachedMock(WorkspaceApiKeyService.class)),
             permissionService);
 
         if (allowed) {

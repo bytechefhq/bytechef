@@ -339,6 +339,12 @@ public interface PermissionService {
      */
     String getMyWorkspaceRole(long workspaceId);
 
+    boolean hasOwnWorkspaceMembership(long workspaceId);
+
+    boolean hasOwnWorkspaceRole(long workspaceId, Environment environment);
+
+    boolean isCurrentUserWorkspaceMember(long workspaceId);
+
     /**
      * Returns whether {@code userId} identifies the currently authenticated user.
      *

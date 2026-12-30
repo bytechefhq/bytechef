@@ -104,15 +104,15 @@ class WorkspaceFacadeIntTest {
             .containsAll(List.of(workspace1.getId(), workspace2.getId(), workspace3.getId()))
             .hasSize((int) workspaceRepository.count());
 
-        verify(permissionService, never()).getMyWorkspaceRole(anyLong());
+        verify(permissionService, never()).isCurrentUserWorkspaceMember(anyLong());
     }
 
     @Test
     void testGetUserWorkspacesFiltersToMembershipForNonAdmin() {
         when(permissionService.isTenantAdmin()).thenReturn(false);
-        when(permissionService.getMyWorkspaceRole(workspace1.getId())).thenReturn("VIEWER");
-        when(permissionService.getMyWorkspaceRole(workspace2.getId())).thenReturn(null);
-        when(permissionService.getMyWorkspaceRole(workspace3.getId())).thenReturn("EDITOR");
+        when(permissionService.isCurrentUserWorkspaceMember(workspace1.getId())).thenReturn(true);
+        when(permissionService.isCurrentUserWorkspaceMember(workspace2.getId())).thenReturn(false);
+        when(permissionService.isCurrentUserWorkspaceMember(workspace3.getId())).thenReturn(true);
 
         List<Workspace> workspaces = workspaceFacade.getUserWorkspaces(USER_ID);
 
@@ -124,8 +124,8 @@ class WorkspaceFacadeIntTest {
     @Test
     void testGetMyWorkspacesFiltersToMembershipForNonAdmin() {
         when(permissionService.isTenantAdmin()).thenReturn(false);
-        when(permissionService.getMyWorkspaceRole(workspace1.getId())).thenReturn("VIEWER");
-        when(permissionService.getMyWorkspaceRole(workspace3.getId())).thenReturn("EDITOR");
+        when(permissionService.isCurrentUserWorkspaceMember(workspace1.getId())).thenReturn(true);
+        when(permissionService.isCurrentUserWorkspaceMember(workspace3.getId())).thenReturn(true);
 
         List<Workspace> workspaces = workspaceFacade.getMyWorkspaces();
 
@@ -137,7 +137,7 @@ class WorkspaceFacadeIntTest {
     @Test
     void testGetUserWorkspacesEmptyWhenNonAdminHasNoMemberships() {
         when(permissionService.isTenantAdmin()).thenReturn(false);
-        when(permissionService.getMyWorkspaceRole(anyLong())).thenReturn(null);
+        when(permissionService.isCurrentUserWorkspaceMember(anyLong())).thenReturn(false);
 
         assertThat(workspaceFacade.getUserWorkspaces(USER_ID)).isEmpty();
     }

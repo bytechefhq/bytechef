@@ -31,6 +31,8 @@ import java.io.IOException;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -41,7 +43,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 public class AutomationMcpServerJwtAccessFilter extends OncePerRequestFilter {
 
+    private static final Logger log = LoggerFactory.getLogger(AutomationMcpServerJwtAccessFilter.class);
+
     private static final String ENVIRONMENT_HEADER_NAME = "X-ENVIRONMENT";
+    private static final String MCP_VIEW_SCOPE = "MCP_VIEW";
     private static final Pattern SECRET_KEY_PATH_PATTERN = Pattern.compile("^/api/automation/([^/]+)/mcp/?$");
 
     private final EnvironmentService environmentService;
@@ -79,7 +84,7 @@ public class AutomationMcpServerJwtAccessFilter extends OncePerRequestFilter {
         Optional<McpServer> mcpServer = mcpServerService.fetchMcpServer(matcher.group(1));
 
         if (mcpServer.isEmpty() || !isRequestedEnvironment(request, mcpServer.get()) ||
-            !isWorkspaceMember(mcpServer.get())) {
+            !hasWorkspaceAccess(mcpServer.get())) {
 
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
 
@@ -107,13 +112,29 @@ public class AutomationMcpServerJwtAccessFilter extends OncePerRequestFilter {
         return requestedEnvironment == mcpServer.getEnvironment();
     }
 
-    private boolean isWorkspaceMember(McpServer mcpServer) {
+    private boolean hasWorkspaceAccess(McpServer mcpServer) {
         if (permissionService.isTenantAdmin()) {
             return true;
         }
 
         return workspaceMcpServerService.fetchMcpServerWorkspaceId(mcpServer.getId())
-            .map(workspaceId -> permissionService.getMyWorkspaceRole(workspaceId) != null)
+            .map(workspaceId -> hasWorkspaceViewScope(workspaceId, mcpServer))
             .orElse(false);
+    }
+
+    private boolean hasWorkspaceViewScope(long workspaceId, McpServer mcpServer) {
+        if (!permissionService.isCurrentUserWorkspaceMember(workspaceId)) {
+            return false;
+        }
+
+        if (!permissionService.hasWorkspaceScope(workspaceId, MCP_VIEW_SCOPE, mcpServer.getEnvironment())) {
+            log.info(
+                "Denied a member access to MCP server id={}: the role in workspace id={} does not grant {}",
+                mcpServer.getId(), workspaceId, MCP_VIEW_SCOPE);
+
+            return false;
+        }
+
+        return true;
     }
 }

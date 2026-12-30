@@ -87,6 +87,23 @@ describe('ApiKeyDialog', () => {
         expect(screen.getByDisplayValue('secret-123')).toBeInTheDocument();
     });
 
+    it('stays open without a secret when the server refuses to create the key', async () => {
+        hoisted.createMutateMock.mockImplementation(() =>
+            hoisted.createProps?.onError?.(new Error('You are not a member of this workspace.'))
+        );
+
+        renderDialog();
+
+        await userEvent.type(screen.getByLabelText('Name'), 'MCP client');
+        await userEvent.click(screen.getByRole('button', {name: 'Create API Key'}));
+
+        expect(hoisted.createMutateMock).toHaveBeenCalledWith({name: 'MCP client'});
+        expect(screen.getByRole('button', {name: 'Create API Key'})).toBeInTheDocument();
+        expect(screen.getByDisplayValue('MCP client')).toBeInTheDocument();
+        expect(screen.queryByText('Save your API Key')).not.toBeInTheDocument();
+        expect(useApiKeysStore.getState().secretKey).toBeUndefined();
+    });
+
     it('copies the secret key', async () => {
         useApiKeysStore.setState({secretKey: 'secret-123'});
 

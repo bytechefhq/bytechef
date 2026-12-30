@@ -18,6 +18,7 @@ package com.bytechef.automation.ai.mcp.server.config;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -94,7 +95,8 @@ public class AutomationMcpServerSecurityIntTestConfiguration {
     PermissionService permissionService() {
         PermissionService permissionService = mock(PermissionService.class);
 
-        when(permissionService.getMyWorkspaceRole(anyLong())).thenReturn("EDITOR");
+        when(permissionService.isCurrentUserWorkspaceMember(anyLong())).thenReturn(true);
+        when(permissionService.hasWorkspaceScope(anyLong(), eq("MCP_VIEW"), any(Environment.class))).thenReturn(true);
 
         return permissionService;
     }
