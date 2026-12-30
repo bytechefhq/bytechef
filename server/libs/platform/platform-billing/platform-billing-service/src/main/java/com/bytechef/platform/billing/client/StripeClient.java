@@ -29,6 +29,12 @@ public interface StripeClient {
 
     void cancelAtPeriodEnd(String stripeSubscriptionId, String tenantId);
 
+    /**
+     * Ends the subscription at once, without a final invoice or a refund. It does nothing if Stripe already ended the
+     * subscription.
+     */
+    void cancelImmediately(String stripeSubscriptionId);
+
     void reactivateSubscription(String stripeSubscriptionId, String tenantId);
 
     String fetchProductDefaultPriceId(String productId);

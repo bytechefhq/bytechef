@@ -18,10 +18,12 @@ package com.bytechef.platform.billing.service;
 
 import com.bytechef.platform.billing.domain.BillingSubscription;
 import com.bytechef.platform.billing.repository.BillingSubscriptionRepository;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /**
  * @author Matija Petanjek
@@ -61,6 +63,16 @@ class BillingSubscriptionServiceImpl implements BillingSubscriptionService {
     @Transactional
     public Optional<BillingSubscription> fetchSubscriptionBySubscriptionId(String subscriptionId) {
         return billingSubscriptionRepository.findBySubscriptionId(subscriptionId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BillingSubscription> getUncanceledStripeSubscriptions() {
+        return billingSubscriptionRepository.findAll()
+            .stream()
+            .filter(subscription -> StringUtils.hasText(subscription.getSubscriptionId()))
+            .filter(subscription -> subscription.getStatus() != BillingSubscription.Status.CANCELED)
+            .toList();
     }
 
     @Override
