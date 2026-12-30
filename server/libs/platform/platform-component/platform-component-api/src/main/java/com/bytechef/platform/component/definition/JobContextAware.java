@@ -54,4 +54,7 @@ public interface JobContextAware {
      */
     @Nullable
     Long getEnvironmentId();
+
+    @Nullable
+    String getWorkflowId();
 }

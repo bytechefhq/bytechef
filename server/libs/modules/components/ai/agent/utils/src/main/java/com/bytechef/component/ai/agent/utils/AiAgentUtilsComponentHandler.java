@@ -57,6 +57,7 @@ import com.bytechef.component.definition.ComponentCategory;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
 import com.bytechef.platform.component.definition.AbstractComponentDefinitionWrapper;
 import com.bytechef.platform.component.definition.ClusterRootComponentDefinition;
@@ -97,7 +98,8 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         JobService jobService, ObjectProvider<OpenQuestionService> openQuestionServiceProvider,
         ProjectDeploymentService projectDeploymentService, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService,
-        List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        List<ComponentRuleEnforcer> componentRuleEnforcers,
+        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
 
         ApplicationProperties.Ai.AgentUtils agentUtils = applicationProperties.getAi()
             .getAgentUtils();
@@ -108,9 +110,9 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         AiAgentUtilsAutoMemoryTool agentUtilsAutoMemoryTool = new AiAgentUtilsAutoMemoryTool(
             aiAutoMemoryService, projectDeploymentService, projectService, projectWorkflowService);
         AiAgentUtilsSmartWebFetchTool agentUtilsSmartWebFetchTool = new AiAgentUtilsSmartWebFetchTool(
-            clusterElementDefinitionService, allowedPrivateHosts);
+            clusterElementDefinitionService, allowedPrivateHosts, workspaceGuardrailsProviders);
         AiAgentUtilsTaskTool agentUtilsTaskTool = new AiAgentUtilsTaskTool(
-            aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers);
+            aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers, workspaceGuardrailsProviders);
         AiAgentUtilsApprovalToolGate agentUtilsApprovalToolGate = new AiAgentUtilsApprovalToolGate(
             new ClusterElementToolCallbacks(aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers),
             clusterElementDefinitionService);

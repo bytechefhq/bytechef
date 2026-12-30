@@ -1,0 +1,9 @@
+mutation UpdateWorkspaceGuardrailsSettings($input: WorkspaceGuardrailsSettingsInput!) {
+    updateWorkspaceGuardrailsSettings(input: $input) {
+        blockedTerms
+        blockingMode
+        redactPii
+        redactSecrets
+        scanResponses
+    }
+}

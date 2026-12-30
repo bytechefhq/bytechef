@@ -27,6 +27,6 @@ public class AiAgentComponentHandlerTest {
     public void testGetComponentDefinition() {
         JsonFileAssert.assertEquals(
             "definition/ai-agent_v1.json",
-            new AiAgentComponentHandler(null, null, null, List.of(), List.of()).getDefinition());
+            new AiAgentComponentHandler(null, null, null, List.of(), List.of(), List.of()).getDefinition());
     }
 }

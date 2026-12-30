@@ -1103,7 +1103,8 @@ class AiAgentChatActionIntTest {
             ToolCallingManager toolCallingManager) {
 
             return new AiAgentComponentHandler(
-                aiAgentToolFacade, clusterElementDefinitionService, _ -> toolCallingManager, List.of(), List.of());
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> toolCallingManager, List.of(), List.of(),
+                List.of());
         }
 
         @Bean

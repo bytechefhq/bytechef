@@ -922,6 +922,7 @@ public class ApplicationProperties implements InitializingBean {
         private Brave brave = new Brave();
         private Copilot copilot = new Copilot();
         private Firecrawl firecrawl = new Firecrawl();
+        private Guardrails guardrails = new Guardrails();
         private Hub hub = new Hub();
         private KnowledgeBase knowledgeBase = new KnowledgeBase();
         private Mcp mcp = new Mcp();
@@ -949,6 +950,10 @@ public class ApplicationProperties implements InitializingBean {
 
         public Firecrawl getFirecrawl() {
             return firecrawl;
+        }
+
+        public Guardrails getGuardrails() {
+            return guardrails;
         }
 
         public Hub getHub() {
@@ -1001,6 +1006,10 @@ public class ApplicationProperties implements InitializingBean {
 
         public void setFirecrawl(Firecrawl firecrawl) {
             this.firecrawl = firecrawl;
+        }
+
+        public void setGuardrails(Guardrails guardrails) {
+            this.guardrails = guardrails;
         }
 
         public void setHub(Hub hub) {
@@ -1483,6 +1492,46 @@ public class ApplicationProperties implements InitializingBean {
                 public void setUsername(String username) {
                     this.username = username;
                 }
+            }
+        }
+
+        public static class Guardrails {
+
+            private List<String> blockedTerms = List.of();
+            private boolean redactPii;
+            private boolean redactSecrets;
+            private boolean scanResponses;
+
+            public List<String> getBlockedTerms() {
+                return blockedTerms;
+            }
+
+            public boolean isRedactPii() {
+                return redactPii;
+            }
+
+            public boolean isRedactSecrets() {
+                return redactSecrets;
+            }
+
+            public boolean isScanResponses() {
+                return scanResponses;
+            }
+
+            public void setBlockedTerms(List<String> blockedTerms) {
+                this.blockedTerms = blockedTerms;
+            }
+
+            public void setRedactPii(boolean redactPii) {
+                this.redactPii = redactPii;
+            }
+
+            public void setRedactSecrets(boolean redactSecrets) {
+                this.redactSecrets = redactSecrets;
+            }
+
+            public void setScanResponses(boolean scanResponses) {
+                this.scanResponses = scanResponses;
             }
         }
 

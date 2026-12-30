@@ -35,6 +35,8 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.ai.guardrails.AgentGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
@@ -76,17 +78,20 @@ public class AiAgentUtilsTaskTool {
 
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final ClusterElementToolCallbacks clusterElementToolCallbacks;
+    private final List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders;
 
     public final ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> clusterElementDefinition;
 
     @SuppressFBWarnings("EI")
     public AiAgentUtilsTaskTool(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
-        List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        List<ComponentRuleEnforcer> componentRuleEnforcers,
+        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
 
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.clusterElementToolCallbacks = new ClusterElementToolCallbacks(
             aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers);
+        this.workspaceGuardrailsProviders = workspaceGuardrailsProviders;
 
         this.clusterElementDefinition =
             ComponentDsl.<MultipleConnectionsToolCallbackProviderFunction>clusterElement(TASK_TOOL)
@@ -107,18 +112,25 @@ public class AiAgentUtilsTaskTool {
 
         checkSubagentTools(subagentClusterElements);
 
-        ChatModel defaultChatModel = resolveChatModel(clusterElementMap, componentConnections, context);
+        AgentGuardrails agentGuardrails = AgentGuardrails.of(workspaceGuardrailsProviders, context);
+
+        ChatModel defaultChatModel = resolveChatModel(
+            clusterElementMap, componentConnections, agentGuardrails, context);
 
         ClusterElementSubagentResolver subagentResolver = new ClusterElementSubagentResolver(subagentClusterElements);
 
         ClusterElementSubagentExecutor subagentExecutor = new ClusterElementSubagentExecutor(
             defaultChatModel,
             subagentClusterElement -> resolveChatModel(
-                ClusterElementMap.of(subagentClusterElement.getExtensions()), componentConnections, context),
+                ClusterElementMap.of(subagentClusterElement.getExtensions()), componentConnections, agentGuardrails,
+                context),
             subagentClusterElement -> buildSubagentToolCallbacks(
                 subagentClusterElement,
                 ClusterElementConnections.of(clusterElementMap, subagentClusterElement, componentConnections),
-                context));
+                agentGuardrails, context)
+                    .stream()
+                    .map(agentGuardrails::propagateFailures)
+                    .toList());
 
         TenantAwareTaskRepository taskRepository = new TenantAwareTaskRepository(executorService);
 
@@ -132,7 +144,9 @@ public class AiAgentUtilsTaskTool {
             .taskRepository(taskRepository)
             .build();
 
-        return ToolCallbackProvider.from(taskToolCallback, taskOutputToolCallback);
+        return ToolCallbackProvider.from(
+            agentGuardrails.propagateFailures(taskToolCallback),
+            agentGuardrails.propagateFailures(taskOutputToolCallback));
     }
 
     static void checkSubagentTools(List<ClusterElement> subagentClusterElements) {
@@ -176,22 +190,24 @@ public class AiAgentUtilsTaskTool {
 
     List<ToolCallback> buildSubagentToolCallbacks(
         ClusterElement subagentClusterElement, Map<String, ComponentConnection> componentConnections,
-        Context context) {
+        AgentGuardrails agentGuardrails, Context context) {
 
         ClusterElementMap subagentClusterElementMap = ClusterElementMap.of(subagentClusterElement.getExtensions());
 
         List<ToolCallback> toolCallbacks = new ArrayList<>();
 
         for (ClusterElement toolClusterElement : subagentClusterElementMap.getClusterElements(TOOLS)) {
+            List<ToolCallback> checkedToolCallbacks = clusterElementToolCallbacks.buildNonSuspending(
+                toolClusterElement,
+                ClusterElementConnections.of(subagentClusterElementMap, toolClusterElement, componentConnections),
+                (ActionContext) context)
+                .stream()
+                .map(agentGuardrails::checkToolInput)
+                .toList();
+
             toolCallbacks.addAll(
                 ClusterElementCallObservingToolCallback.wrap(
-                    ToolCallLoggingToolCallback.wrap(
-                        clusterElementToolCallbacks.buildNonSuspending(
-                            toolClusterElement,
-                            ClusterElementConnections.of(
-                                subagentClusterElementMap, toolClusterElement, componentConnections),
-                            (ActionContext) context),
-                        context),
+                    ToolCallLoggingToolCallback.wrap(checkedToolCallbacks, context),
                     toolClusterElement.getWorkflowNodeName(), toolClusterElement.getComponentName(), context));
         }
 
@@ -218,7 +234,7 @@ public class AiAgentUtilsTaskTool {
     @Nullable
     private ChatModel resolveChatModel(
         ClusterElementMap clusterElementMap, Map<String, ComponentConnection> componentConnections,
-        Context context) {
+        AgentGuardrails agentGuardrails, Context context) {
 
         Optional<ClusterElement> modelElement = clusterElementMap.fetchClusterElement(MODEL);
 
@@ -259,10 +275,12 @@ public class AiAgentUtilsTaskTool {
         Optional<ClusterElementCallTarget> clusterElementCallTarget = ClusterElementCallTarget.of(context);
 
         if (clusterElementCallTarget.isEmpty()) {
-            return chatModel;
+            return agentGuardrails.guard(chatModel, false);
         }
 
-        return new ClusterElementFailureAttributingChatModel(
-            chatModel, element.getWorkflowNodeName(), element.getComponentName(), clusterElementCallTarget.get());
+        return agentGuardrails.guard(
+            new ClusterElementFailureAttributingChatModel(
+                chatModel, element.getWorkflowNodeName(), element.getComponentName(), clusterElementCallTarget.get()),
+            false);
     }
 }

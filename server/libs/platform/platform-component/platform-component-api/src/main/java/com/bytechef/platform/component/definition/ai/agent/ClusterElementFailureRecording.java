@@ -29,6 +29,10 @@ public final class ClusterElementFailureRecording {
     public static void record(
         ClusterElementCallTarget target, String workflowNodeName, String componentName, Throwable throwable) {
 
+        if (throwable instanceof UnattributedFailure) {
+            return;
+        }
+
         ClusterElementCallRecorder recorder = target.recorder();
 
         if (!recorder.claimFailure(target.taskExecutionId(), throwable)) {

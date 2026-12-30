@@ -240,6 +240,7 @@ class AiAgentChatToolTest {
         ActionContextAware parentJobActionContext = mock(ActionContextAware.class);
 
         when(clusterElementContext.getEnvironmentId()).thenReturn(2L);
+        when(clusterElementContext.getWorkflowId()).thenReturn("workflow1");
         when(clusterElementContext.toActionContext("component", 1, "action", null))
             .thenReturn(parentJobActionContext);
         when(parentJobActionContext.withoutRunControl()).thenReturn(contextWithoutRunControl);
@@ -251,6 +252,7 @@ class AiAgentChatToolTest {
         JobContextAware jobContextAware = (JobContextAware) performedContext.get();
 
         assertThat(jobContextAware.getEnvironmentId()).isEqualTo(2L);
+        assertThat(jobContextAware.getWorkflowId()).isEqualTo("workflow1");
         assertThat(jobContextAware.toActionContext("component", 1, "action", null)).isSameAs(contextWithoutRunControl);
     }
 
@@ -1078,7 +1080,7 @@ class AiAgentChatToolTest {
 
         ActionDefinition actionDefinition = AiAgentChatAction.of(
             aiAgentToolFacade, clusterElementDefinitionService, createToolCallingManagerFactory(),
-            componentRuleEnforcers, List.of());
+            componentRuleEnforcers, List.of(), List.of());
 
         MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
             .getPerform()
@@ -1123,7 +1125,7 @@ class AiAgentChatToolTest {
 
         ActionDefinition streamActionDefinition = AiAgentStreamChatAction.of(
             aiAgentToolFacade, clusterElementDefinitionService, createToolCallingManagerFactory(),
-            componentRuleEnforcers, List.of());
+            componentRuleEnforcers, List.of(), List.of());
 
         MultipleConnectionsStreamPerformFunction streamPerformFunction =
             (MultipleConnectionsStreamPerformFunction) streamActionDefinition.getPerform()
@@ -1150,7 +1152,7 @@ class AiAgentChatToolTest {
             new AgentWorkspaceResolver(workspaceBaseDirectory));
         AiAgentUtilsSkillsTool skillsTool = new AiAgentUtilsSkillsTool(aiSkillFacade, polyglotEngine);
         AiAgentUtilsTaskTool taskTool = new AiAgentUtilsTaskTool(
-            aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers);
+            aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers, List.of());
 
         mockComponent(
             componentDefinitionRegistry, "aiAgentUtils", approvalToolGate.clusterElementDefinition,

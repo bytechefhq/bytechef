@@ -219,5 +219,10 @@ public class AiAgentChatTool {
         public @Nullable Long getJobId() {
             return context.getJobId();
         }
+
+        @Override
+        public @Nullable String getWorkflowId() {
+            return context.getWorkflowId();
+        }
     }
 }

@@ -30,6 +30,7 @@ import com.bytechef.component.ai.llm.util.ModelUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.workspaceprompt.WorkspaceSystemPromptAdvisorProvider;
 import com.bytechef.platform.component.ComponentConnection;
@@ -59,11 +60,12 @@ public class AiAgentChatAction extends AbstractAiAgentChatAction {
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
         AgentToolCallingManagerFactory agentToolCallingManagerFactory,
         List<ComponentRuleEnforcer> componentRuleEnforcers,
-        List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders) {
+        List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders,
+        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
 
         return new AiAgentChatAction(
             aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory, componentRuleEnforcers,
-            workspaceSystemPromptAdvisorProviders)
+            workspaceSystemPromptAdvisorProviders, workspaceGuardrailsProviders)
                 .build();
     }
 
@@ -71,10 +73,11 @@ public class AiAgentChatAction extends AbstractAiAgentChatAction {
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
         AgentToolCallingManagerFactory agentToolCallingManagerFactory,
         List<ComponentRuleEnforcer> componentRuleEnforcers,
-        List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders) {
+        List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders,
+        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
 
         super(aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory,
-            componentRuleEnforcers, workspaceSystemPromptAdvisorProviders);
+            componentRuleEnforcers, workspaceSystemPromptAdvisorProviders, workspaceGuardrailsProviders);
     }
 
     private ChatActionDefinitionWrapper build() {

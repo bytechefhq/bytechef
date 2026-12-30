@@ -62,6 +62,12 @@ public final class QuestionFormInputs {
         return questionFieldName(index) + OTHER_SUFFIX;
     }
 
+    public static boolean isFreeTextField(String fieldName) {
+        Matcher matcher = OTHER_FIELD_NAME_PATTERN.matcher(fieldName);
+
+        return REPLY.equals(fieldName) || matcher.matches();
+    }
+
     public static String optionValue(int index) {
         return "option_" + index;
     }

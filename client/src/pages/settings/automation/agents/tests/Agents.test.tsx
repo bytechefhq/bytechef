@@ -7,6 +7,10 @@ import Agents from '../Agents';
 
 const hoisted = vi.hoisted(() => ({redesignEnabled: true, tenantAdmin: true}));
 
+vi.mock('@/ee/pages/settings/automation/ai/guardrails/GuardrailsPanel', () => ({
+    default: () => <div data-testid="guardrails" />,
+}));
+
 vi.mock('@/ee/pages/settings/automation/ai/rules/AgentRulesPanel', () => ({
     default: ({level}: {level: string}) => <div data-testid="rules">{level}</div>,
 }));
@@ -44,6 +48,8 @@ const renderPage = () =>
                 <Route element={<Agents tab="rules" />} path="/automation/settings/ai/agents/rules" />
 
                 <Route element={<Agents tab="system-prompt" />} path="/automation/settings/ai/agents/system-prompt" />
+
+                <Route element={<Agents tab="guardrails" />} path="/automation/settings/ai/agents/guardrails" />
             </Routes>
         </MemoryRouter>
     );
@@ -75,6 +81,15 @@ describe('Agents', () => {
 
         expect(screen.getByRole('tab', {name: 'System Prompt'})).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByTestId('system-prompt')).toBeInTheDocument();
+    });
+
+    it('opens the guardrails from their tab', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Guardrails'}));
+
+        expect(screen.getByRole('tab', {name: 'Guardrails'})).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByTestId('guardrails')).toBeInTheDocument();
     });
 
     it('marks the whole page as Beta instead of the Agent Rules tab', () => {

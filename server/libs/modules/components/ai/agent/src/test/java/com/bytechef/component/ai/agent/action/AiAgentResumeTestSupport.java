@@ -16,6 +16,7 @@
 
 package com.bytechef.component.ai.agent.action;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -44,6 +45,7 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -483,5 +485,45 @@ final class AiAgentResumeTestSupport {
             .description(name + " tool")
             .inputSchema("{\"type\":\"object\",\"properties\":{}}")
             .build();
+    }
+
+    static String getLastToolResult(ScriptedToolCallChatModel chatModel) {
+        List<Prompt> prompts = chatModel.getPrompts();
+
+        assertThat(prompts).hasSize(2);
+
+        List<ToolResponseMessage.ToolResponse> toolResponses = getLastToolResponses(prompts.getLast());
+
+        assertThat(toolResponses).hasSize(1);
+
+        ToolResponseMessage.ToolResponse toolResponse = toolResponses.getFirst();
+
+        return toolResponse.responseData();
+    }
+
+    static List<ToolResponseMessage.ToolResponse> getLastToolResponses(Prompt prompt) {
+        List<Message> messages = prompt.getInstructions();
+
+        ToolResponseMessage toolResponseMessage = (ToolResponseMessage) messages.getLast();
+
+        return toolResponseMessage.getResponses();
+    }
+
+    static @Nullable String getText(ChatResponse chatResponse) {
+        Generation generation = Objects.requireNonNull(chatResponse.getResult());
+
+        AssistantMessage assistantMessage = generation.getOutput();
+
+        return assistantMessage.getText();
+    }
+
+    static ClusterElementCallRecord findRecord(List<ClusterElementCallRecord> records, String id) {
+        for (ClusterElementCallRecord record : records) {
+            if (id.equals(record.id())) {
+                return record;
+            }
+        }
+
+        throw new AssertionError("No call record with id " + id);
     }
 }

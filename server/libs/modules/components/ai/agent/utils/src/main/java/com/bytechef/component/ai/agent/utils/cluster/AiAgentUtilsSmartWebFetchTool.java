@@ -28,6 +28,8 @@ import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
+import com.bytechef.platform.ai.guardrails.AgentGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
@@ -61,15 +63,18 @@ public class AiAgentUtilsSmartWebFetchTool {
 
     private final Set<String> allowedPrivateHosts;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
+    private final List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders;
 
     public final ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> clusterElementDefinition;
 
     @SuppressFBWarnings("EI")
     public AiAgentUtilsSmartWebFetchTool(
-        ClusterElementDefinitionService clusterElementDefinitionService, Set<String> allowedPrivateHosts) {
+        ClusterElementDefinitionService clusterElementDefinitionService, Set<String> allowedPrivateHosts,
+        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
 
         this.allowedPrivateHosts = Set.copyOf(allowedPrivateHosts);
         this.clusterElementDefinitionService = clusterElementDefinitionService;
+        this.workspaceGuardrailsProviders = workspaceGuardrailsProviders;
 
         this.clusterElementDefinition =
             ComponentDsl.<MultipleConnectionsToolCallbackProviderFunction>clusterElement("smartWebFetchTool")
@@ -99,7 +104,9 @@ public class AiAgentUtilsSmartWebFetchTool {
         Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
         Map<String, ComponentConnection> componentConnections, Context context) throws Exception {
 
-        ChatModel chatModel = resolveChatModel(extensions, componentConnections);
+        AgentGuardrails agentGuardrails = AgentGuardrails.of(workspaceGuardrailsProviders, context);
+
+        ChatModel chatModel = agentGuardrails.guard(resolveChatModel(extensions, componentConnections), false);
 
         ChatClient chatClient = ChatClient.builder(chatModel)
             .defaultAdvisors(new InterruptRestoringAdvisor(), new TextGenerationFirstAdvisor())
@@ -121,6 +128,7 @@ public class AiAgentUtilsSmartWebFetchTool {
         List<ToolCallback> toolCallbacks = Arrays.stream(ToolCallbacks.from(smartWebFetchTool))
             .<ToolCallback>map(toolCallback -> new PrivateAddressGuardedToolCallback(
                 toolCallback, URL_ARGUMENT_NAME, allowedPrivateHosts))
+            .map(agentGuardrails::propagateFailures)
             .toList();
 
         return ToolCallbackProvider.from(toolCallbacks);

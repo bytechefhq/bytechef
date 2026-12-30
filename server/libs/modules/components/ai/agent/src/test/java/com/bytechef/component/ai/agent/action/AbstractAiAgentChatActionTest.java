@@ -16,6 +16,10 @@
 
 package com.bytechef.component.ai.agent.action;
 
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.findRecord;
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.getLastToolResponses;
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.getLastToolResult;
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.getText;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.SUBAGENT_CONVERSATION_ID;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.RESPONSE_PROMPT;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.TOOL_SIMULATIONS;
@@ -65,6 +69,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.GateDecision;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
@@ -183,6 +188,8 @@ class AbstractAiAgentChatActionTest {
 
     @Mock
     private ToolCallingManager toolCallingManager;
+
+    private List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders = List.of();
 
     @Test
     void testChatMemoryToolExecutionNotifiesToolExecutionListener() {
@@ -1280,6 +1287,19 @@ class AbstractAiAgentChatActionTest {
             .containsExactly(Map.entry(ChatMemory.CONVERSATION_ID, "parent-conversation:aiAgent_2"));
     }
 
+    @Test
+    void testRefusedChatMemoryToolCallIsNotRun() throws Exception {
+        workspaceGuardrailsProviders = List.of((_, _, _) -> Optional.of(new RefusingWorkspaceGuardrails("masked")));
+
+        DefaultChatClient.DefaultChatClientRequestSpec chatClientRequestSpec =
+            (DefaultChatClient.DefaultChatClientRequestSpec) buildChatClientRequestSpec(
+                Map.of(), "own-conversation", null, List.of(echoToolCallback()));
+
+        ToolCallback toolCallback = findToolCallback(chatClientRequestSpec.getToolCallbacks(), "echo");
+
+        assertThat(toolCallback.call("{\"query\":\"masked\"}")).contains("refused");
+    }
+
     private ChatClient.ChatClientRequestSpec buildChatClientRequestSpec(
         Map<String, Object> inputParameterValues, String chatMemoryConversationId, Map<String, Object> toolElement)
         throws Exception {
@@ -1344,7 +1364,7 @@ class AbstractAiAgentChatActionTest {
             "model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null));
 
         TestAiAgentChatAction action = new TestAiAgentChatAction(
-            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager);
+            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, workspaceGuardrailsProviders);
 
         try (MockedStatic<ModelUtils> modelUtilsMockedStatic = mockStatic(ModelUtils.class)) {
             modelUtilsMockedStatic.when(() -> ModelUtils.getMessages(any(), any()))
@@ -2345,7 +2365,7 @@ class AbstractAiAgentChatActionTest {
 
         AbstractAiAgentChatAction action = new AbstractAiAgentChatAction(
             aiAgentToolFacade, clusterElementDefinitionService,
-            AiAgentResumeTestSupport.createToolCallingManagerFactory(), List.of(), List.of()) {};
+            AiAgentResumeTestSupport.createToolCallingManagerFactory(), List.of(), List.of(), List.of()) {};
 
         ClusterElementCallRecorder clusterElementCallRecorder = ClusterElementCallRecorder.getInstance();
         List<ClusterElementCallRecord> records;
@@ -2854,6 +2874,23 @@ class AbstractAiAgentChatActionTest {
     }
 
     @Test
+    void testRefusedToolCallsAreReportedAndReasoningIsNotChecked() throws Exception {
+        List<String> results = new ArrayList<>();
+        ToolExecutionListener toolExecutionListener = event -> results.add(String.valueOf(event.output()));
+
+        workspaceGuardrailsProviders = List.of((_, _, _) -> Optional.of(new RefusingWorkspaceGuardrails("masked")));
+
+        List<ToolCallback> toolCallbacks = buildToolCallbacks(Map.of(), toolExecutionListener, "httpClient_1");
+
+        ToolCallback toolCallback = findToolCallback(toolCallbacks, "httpClient_1");
+
+        assertThat(toolCallback.call("{\"key\":\"masked\"}")).contains("refused");
+        assertThat(toolCallback.call("{\"reasoning\":\"The key is masked\"}")).contains("called");
+        assertThat(results).satisfiesExactly(
+            result -> assertThat(result).contains("refused"), result -> assertThat(result).contains("called"));
+    }
+
+    @Test
     void testSimulatedAndRealToolCallsAreRecordedForTheTranscript() throws Exception {
         List<ToolCallHolder.ToolCall> toolCalls;
 
@@ -2951,7 +2988,7 @@ class AbstractAiAgentChatActionTest {
             "model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null));
 
         TestAiAgentChatAction action = new TestAiAgentChatAction(
-            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager);
+            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, workspaceGuardrailsProviders);
 
         try (MockedStatic<ModelUtils> modelUtilsMockedStatic = mockStatic(ModelUtils.class)) {
             modelUtilsMockedStatic.when(() -> ModelUtils.getMessages(any(), any()))
@@ -3086,7 +3123,7 @@ class AbstractAiAgentChatActionTest {
         void setUp() {
             action = new AbstractAiAgentChatAction(
                 aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class), List.of(),
-                List.of()) {};
+                List.of(), List.of()) {};
 
             lenient().when(context.isEditorEnvironment())
                 .thenReturn(false);
@@ -3155,9 +3192,7 @@ class AbstractAiAgentChatActionTest {
 
             when(toolCallback.call(eq(GATED_TOOL_INPUT), any(ToolContext.class))).thenReturn("page created");
 
-            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
-                List.of(componentRuleEnforcer), List.of()) {};
+            AbstractAiAgentChatAction governedAction = createGovernedAction(componentRuleEnforcer);
 
             List<ClusterElementCallRecord> records = resolveMcpApproval(governedAction, ruleContinueParameters());
 
@@ -3621,9 +3656,7 @@ class AbstractAiAgentChatActionTest {
 
             ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
 
-            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
-                List.of(componentRuleEnforcer), List.of()) {};
+            AbstractAiAgentChatAction governedAction = createGovernedAction(componentRuleEnforcer);
 
             String resumeData = governedAction.resolveGatedToolResumeData(
                 NO_SIMULATION_INPUT, ruleContinueParameters(), continueParameters(GATED_TOOL_NAME),
@@ -3689,9 +3722,7 @@ class AbstractAiAgentChatActionTest {
             when(clusterElementDefinitionService.getClusterElement("aiAgentUtils", 1, "approvalToolGate"))
                 .thenReturn(approvalGateDefinition.getElement());
 
-            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
-                List.of(componentRuleEnforcer), List.of()) {};
+            AbstractAiAgentChatAction governedAction = createGovernedAction(componentRuleEnforcer);
 
             String resumeData = governedAction.resolveGatedToolResumeData(
                 NO_SIMULATION_INPUT, NO_RULE_CONTINUE_PARAMETERS, continueParameters(GATED_TOOL_NAME),
@@ -3741,9 +3772,7 @@ class AbstractAiAgentChatActionTest {
             when(clusterElementDefinitionService.getClusterElement("aiAgentUtils", 1, "approvalToolGate"))
                 .thenReturn(approvalGateDefinition.getElement());
 
-            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
-                List.of(componentRuleEnforcer), List.of()) {};
+            AbstractAiAgentChatAction governedAction = createGovernedAction(componentRuleEnforcer);
 
             String resumeData = governedAction.resolveGatedToolResumeData(
                 NO_SIMULATION_INPUT, NO_RULE_CONTINUE_PARAMETERS, continueParameters(GATED_TOOL_NAME),
@@ -3772,9 +3801,7 @@ class AbstractAiAgentChatActionTest {
 
             when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new ComponentRuleEnforcer.Decision.Allow());
 
-            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
-                List.of(componentRuleEnforcer), List.of()) {};
+            AbstractAiAgentChatAction governedAction = createGovernedAction(componentRuleEnforcer);
 
             String resumeData = governedAction.resolveGatedToolResumeData(
                 NO_SIMULATION_INPUT, ruleContinueParameters(), continueParameters(GATED_TOOL_NAME),
@@ -3812,9 +3839,7 @@ class AbstractAiAgentChatActionTest {
 
             ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
 
-            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
-                List.of(componentRuleEnforcer), List.of()) {};
+            AbstractAiAgentChatAction governedAction = createGovernedAction(componentRuleEnforcer);
 
             String resumeData = governedAction.resolveGatedToolResumeData(
                 NO_SIMULATION_INPUT, ruleContinueParameters(), continueParameters(GATED_TOOL_NAME), data(true, null),
@@ -3834,9 +3859,7 @@ class AbstractAiAgentChatActionTest {
         void testTheUserWhoStartedTheRunCannotApproveARule() throws Exception {
             ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
 
-            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
-                List.of(componentRuleEnforcer), List.of()) {};
+            AbstractAiAgentChatAction governedAction = createGovernedAction(componentRuleEnforcer);
 
             String resumeData = governedAction.resolveGatedToolResumeData(
                 NO_SIMULATION_INPUT, ruleContinueParameters("Jane@example.com"), continueParameters(GATED_TOOL_NAME),
@@ -3860,9 +3883,7 @@ class AbstractAiAgentChatActionTest {
 
             when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new ComponentRuleEnforcer.Decision.Allow());
 
-            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
-                List.of(componentRuleEnforcer), List.of()) {};
+            AbstractAiAgentChatAction governedAction = createGovernedAction(componentRuleEnforcer);
 
             String resumeData = governedAction.resolveGatedToolResumeData(
                 NO_SIMULATION_INPUT, ruleContinueParameters("jane@example.com"), continueParameters(GATED_TOOL_NAME),
@@ -3878,9 +3899,7 @@ class AbstractAiAgentChatActionTest {
         void testTheUserWhoStartedTheRunCanRejectARuleApproval() throws Exception {
             ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
 
-            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
-                List.of(componentRuleEnforcer), List.of()) {};
+            AbstractAiAgentChatAction governedAction = createGovernedAction(componentRuleEnforcer);
 
             governedAction.resolveGatedToolResumeData(
                 NO_SIMULATION_INPUT, ruleContinueParameters("jane@example.com"), continueParameters(GATED_TOOL_NAME),
@@ -3906,9 +3925,7 @@ class AbstractAiAgentChatActionTest {
         void testDeniedRuleRaisedApprovalRecordsARejectionWithoutExecutingTheTool() throws Exception {
             ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
 
-            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
-                List.of(componentRuleEnforcer), List.of()) {};
+            AbstractAiAgentChatAction governedAction = createGovernedAction(componentRuleEnforcer);
 
             String resumeData = governedAction.resolveGatedToolResumeData(
                 NO_SIMULATION_INPUT, ruleContinueParameters(), continueParameters(GATED_TOOL_NAME),
@@ -3930,9 +3947,7 @@ class AbstractAiAgentChatActionTest {
 
             when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new ComponentRuleEnforcer.Decision.Allow());
 
-            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
-                List.of(componentRuleEnforcer), List.of()) {};
+            AbstractAiAgentChatAction governedAction = createGovernedAction(componentRuleEnforcer);
 
             governedAction.resolveGatedToolResumeData(
                 NO_SIMULATION_INPUT, NO_RULE_CONTINUE_PARAMETERS, continueParameters(GATED_TOOL_NAME),
@@ -3984,6 +3999,36 @@ class AbstractAiAgentChatActionTest {
                 .contains("ship it");
 
             verify(toolCallback).call(eq(GATED_TOOL_INPUT), any(ToolContext.class));
+        }
+
+        @Test
+        void testNobodyIsAskedToApproveARefusedToolCall() throws Exception {
+            workspaceGuardrailsProviders = List.of((_, _, _) -> Optional.of(new RefusingWorkspaceGuardrails("masked")));
+
+            ScriptedToolCallChatModel chatModel = stubGatedTestRun(
+                new AssistantMessage.ToolCall("call-1", "function", GATED_TOOL_NAME, "{\"text\":\"masked\"}"));
+
+            assertThat(startTestRun(createTestRunExtensions())).isNull();
+            assertThat(getLastToolResult(chatModel)).contains("refused");
+
+            verify(toolCallback, never()).call(anyString(), any());
+        }
+
+        @Test
+        void testApprovedToolCallIsCheckedAgainstThePolicyOfTheResumedRun() throws Exception {
+            ScriptedToolCallChatModel chatModel = stubGatedTestRun(
+                new AssistantMessage.ToolCall("call-1", "function", GATED_TOOL_NAME, GATED_TOOL_INPUT));
+
+            ActionContext.Suspend suspend = pauseTestRun();
+
+            workspaceGuardrailsProviders = List.of(
+                (_, _, _) -> Optional.of(new RefusingWorkspaceGuardrails(GATED_TOOL_INPUT)));
+
+            resumeTestRun(suspend, Map.of("approved", true), new AtomicReference<>());
+
+            assertThat(getLastToolResult(chatModel)).contains("refused");
+
+            verify(toolCallback, never()).call(anyString(), any());
         }
 
         @Test
@@ -4229,7 +4274,7 @@ class AbstractAiAgentChatActionTest {
 
             when(clusterElementDefinitionService.getClusterElement("email", 1, "send"))
                 .thenReturn(mock(MultipleConnectionsToolFunction.class));
-            when(clusterElementDefinitionService.getClusterElementDefinition(anyString(), eq(1), anyString()))
+            lenient().when(clusterElementDefinitionService.getClusterElementDefinition(anyString(), eq(1), anyString()))
                 .thenReturn(mock(com.bytechef.platform.component.domain.ClusterElementDefinition.class));
             when(secondToolCallback.getToolDefinition()).thenReturn(
                 DefaultToolDefinition.builder()
@@ -4252,6 +4297,10 @@ class AbstractAiAgentChatActionTest {
         }
 
         private ActionContext.Suspend pauseTestRun(Parameters extensions) throws Exception {
+            return Objects.requireNonNull(startTestRun(extensions));
+        }
+
+        private ActionContext.@Nullable Suspend startTestRun(Parameters extensions) throws Exception {
             AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>();
             ActionContextAware actionContext = createPausableTestRunContext(suspendReference);
 
@@ -4264,7 +4313,7 @@ class AbstractAiAgentChatActionTest {
             chatClientRequestSpec.call()
                 .chatResponse();
 
-            return Objects.requireNonNull(suspendReference.get());
+            return suspendReference.get();
         }
 
         private ChatResponse resumeTestRun(
@@ -4294,7 +4343,8 @@ class AbstractAiAgentChatActionTest {
         private TestAiAgentChatAction createTestRunAction() {
             return new TestAiAgentChatAction(
                 aiAgentToolFacade, clusterElementDefinitionService, ToolCallingManager.builder()
-                    .build());
+                    .build(),
+                workspaceGuardrailsProviders);
         }
 
         private static ActionContextAware createPausableTestRunContext(
@@ -4371,36 +4421,6 @@ class AbstractAiAgentChatActionTest {
             return (Map<String, Object>) continueParameters.get(MetadataConstants.TEST_RUN_INTERACTION);
         }
 
-        private static String getLastToolResult(ScriptedToolCallChatModel chatModel) {
-            List<Prompt> prompts = chatModel.getPrompts();
-
-            assertThat(prompts).hasSize(2);
-
-            List<ToolResponseMessage.ToolResponse> toolResponses = getLastToolResponses(prompts.getLast());
-
-            assertThat(toolResponses).hasSize(1);
-
-            ToolResponseMessage.ToolResponse toolResponse = toolResponses.getFirst();
-
-            return toolResponse.responseData();
-        }
-
-        private static List<ToolResponseMessage.ToolResponse> getLastToolResponses(Prompt prompt) {
-            List<Message> messages = prompt.getInstructions();
-
-            ToolResponseMessage toolResponseMessage = (ToolResponseMessage) messages.getLast();
-
-            return toolResponseMessage.getResponses();
-        }
-
-        private static @Nullable String getText(ChatResponse chatResponse) {
-            Generation generation = Objects.requireNonNull(chatResponse.getResult());
-
-            AssistantMessage assistantMessage = generation.getOutput();
-
-            return assistantMessage.getText();
-        }
-
         private static Parameters ruleContinueParameters() {
             return ParametersFactory.create(
                 Map.of(
@@ -4418,6 +4438,12 @@ class AbstractAiAgentChatActionTest {
                     ToolSuspendConstants.RULE_TRIGGERED_BY, triggeredBy));
         }
 
+        private AbstractAiAgentChatAction createGovernedAction(ComponentRuleEnforcer componentRuleEnforcer) {
+            return new AbstractAiAgentChatAction(
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
+                List.of(componentRuleEnforcer), List.of(), List.of()) {};
+        }
+
         private void stubApprovalGate() {
             AiAgentUtilsApprovalToolGate aiAgentUtilsApprovalToolGate = new AiAgentUtilsApprovalToolGate(
                 new ClusterElementToolCallbacks(aiAgentToolFacade, clusterElementDefinitionService, List.of()),
@@ -4428,16 +4454,6 @@ class AbstractAiAgentChatActionTest {
 
             when(clusterElementDefinitionService.getClusterElement("aiAgentUtils", 1, "approvalToolGate"))
                 .thenReturn(approvalGateDefinition.getElement());
-        }
-
-        private static ClusterElementCallRecord findRecord(List<ClusterElementCallRecord> records, String id) {
-            for (ClusterElementCallRecord record : records) {
-                if (id.equals(record.id())) {
-                    return record;
-                }
-            }
-
-            throw new AssertionError("No call record with id " + id);
         }
 
         private static GatedToolSuspension continueParameters(String gatedToolName) {
@@ -4456,16 +4472,6 @@ class AbstractAiAgentChatActionTest {
 
         private static GateDecision dataWithApprovedBy(boolean approved, String approvedBy) {
             return GateDecision.from(Map.of("approved", approved, "approvedBy", approvedBy));
-        }
-    }
-
-    private static class TestAiAgentChatAction extends AbstractAiAgentChatAction {
-
-        TestAiAgentChatAction(
-            AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
-            ToolCallingManager toolCallingManager) {
-
-            super(aiAgentToolFacade, clusterElementDefinitionService, _ -> toolCallingManager, List.of(), List.of());
         }
     }
 }
