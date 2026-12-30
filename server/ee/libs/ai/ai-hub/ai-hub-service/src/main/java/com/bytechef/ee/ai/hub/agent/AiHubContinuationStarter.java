@@ -130,7 +130,7 @@ public class AiHubContinuationStarter {
 
         AiHubRunState.inject(
             state, aiHubToolApproval.getRequestedByUserId(), workspaceId, threadId, aiHubChat.getEnvironmentId(),
-            TenantContext.getCurrentTenantId());
+            TenantContext.getCurrentTenantId(), null);
 
         AgUiParameters agUiParameters = new AgUiParameters();
 

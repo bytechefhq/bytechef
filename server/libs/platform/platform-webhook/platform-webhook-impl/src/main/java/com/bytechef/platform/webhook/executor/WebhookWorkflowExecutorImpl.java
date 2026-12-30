@@ -59,6 +59,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -141,39 +142,7 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     public CompletableFuture<Void> executeAsync(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, SseStreamBridge sseStreamBridge) {
 
-        checkTriggerCallable(workflowExecutionId);
-
-        TriggerOutput triggerOutput = webhookWorkflowSyncExecutor.execute(workflowExecutionId, webhookRequest);
-
-        String workflowId = getWorkflowId(workflowExecutionId);
-        Map<String, ?> inputMap = getInputMap(workflowExecutionId);
-
-        if (!triggerOutput.batch() && triggerOutput.value() instanceof Collection<?>) {
-            throw new IllegalStateException("Trigger output value must not be a collection");
-        }
-
-        Map<String, Object> inputs = new java.util.HashMap<>(inputMap);
-
-        inputs.put(workflowExecutionId.getTriggerName(), triggerOutput.value());
-        inputs.put(JobInputConstants.TRIGGER_NAME_INPUT, workflowExecutionId.getTriggerName());
-
-        long jobId = TenantContext.callWithTenantId(
-            workflowExecutionId.getTenantId(),
-            () -> principalJobFacade.createJob(
-                new JobParametersDTO(workflowId, inputs, Map.of(MetadataConstants.STREAMED_EXECUTION, true)),
-                workflowExecutionId.getJobPrincipalId(),
-                workflowExecutionId.getType()));
-
-        Registration registration = sseStreamBridgeRegistry.register(jobId, sseStreamBridge);
-
-        sseStreamBridge.onEvent(Map.of("event", "start", "payload", Map.of("jobId", String.valueOf(jobId))));
-
-        CompletionStage<Void> completion = registration.completion();
-
-        CompletionStage<Void> closedCompletion = completion.whenComplete(
-            (result, throwable) -> registration.close());
-
-        return closedCompletion.toCompletableFuture();
+        return executeAsync(workflowExecutionId, webhookRequest, Map.of(), sseStreamBridge);
     }
 
     public static String suspendingTaskMessage(String taskName, String taskType) {
@@ -260,6 +229,14 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     public CompletableFuture<Void> stream(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, SseStreamBridge sseStreamBridge) {
 
+        return stream(workflowExecutionId, webhookRequest, Map.of(), sseStreamBridge);
+    }
+
+    @Override
+    public CompletableFuture<Void> stream(
+        WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, Map<String, ?> metadata,
+        SseStreamBridge sseStreamBridge) {
+
         if (isWorkflowDisabled(workflowExecutionId)) {
             sseStreamBridge.onError(new IllegalStateException("Workflow is disabled."));
 
@@ -274,7 +251,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
             return CompletableFuture.completedFuture(null);
         }
 
-        CompletableFuture<Void> future = executeAsync(workflowExecutionId, webhookRequest, sseStreamBridge);
+        CompletableFuture<Void> future = executeAsync(
+            workflowExecutionId, webhookRequest, metadata, sseStreamBridge);
 
         future.whenComplete((unused, throwable) -> {
             if (throwable != null) {
@@ -373,6 +351,49 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     @Override
     public void stopSyncJob(long jobId) {
         jobSyncExecutor.stopJob(jobId);
+    }
+
+    private CompletableFuture<Void> executeAsync(
+        WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, Map<String, ?> metadata,
+        SseStreamBridge sseStreamBridge) {
+
+        checkTriggerCallable(workflowExecutionId);
+
+        TriggerOutput triggerOutput = webhookWorkflowSyncExecutor.execute(workflowExecutionId, webhookRequest);
+
+        String workflowId = getWorkflowId(workflowExecutionId);
+        Map<String, ?> inputMap = getInputMap(workflowExecutionId);
+
+        if (!triggerOutput.batch() && triggerOutput.value() instanceof Collection<?>) {
+            throw new IllegalStateException("Trigger output value must not be a collection");
+        }
+
+        Map<String, Object> inputs = new HashMap<>(inputMap);
+
+        inputs.put(workflowExecutionId.getTriggerName(), triggerOutput.value());
+        inputs.put(JobInputConstants.TRIGGER_NAME_INPUT, workflowExecutionId.getTriggerName());
+
+        Map<String, Object> jobMetadata = new HashMap<>(metadata);
+
+        jobMetadata.put(MetadataConstants.STREAMED_EXECUTION, true);
+
+        long jobId = TenantContext.callWithTenantId(
+            workflowExecutionId.getTenantId(),
+            () -> principalJobFacade.createJob(
+                new JobParametersDTO(workflowId, inputs, jobMetadata),
+                workflowExecutionId.getJobPrincipalId(),
+                workflowExecutionId.getType()));
+
+        Registration registration = sseStreamBridgeRegistry.register(jobId, sseStreamBridge);
+
+        sseStreamBridge.onEvent(Map.of("event", "start", "payload", Map.of("jobId", String.valueOf(jobId))));
+
+        CompletionStage<Void> completion = registration.completion();
+
+        CompletionStage<Void> closedCompletion = completion.whenComplete(
+            (result, throwable) -> registration.close());
+
+        return closedCompletion.toCompletableFuture();
     }
 
     private Job executeSyncJob(

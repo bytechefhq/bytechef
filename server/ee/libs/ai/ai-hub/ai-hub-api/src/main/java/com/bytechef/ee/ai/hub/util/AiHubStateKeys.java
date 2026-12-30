@@ -16,6 +16,8 @@ public final class AiHubStateKeys {
 
     public static final String SERVER_KEY_PREFIX = "__";
 
+    public static final String AUTHENTICATED_LOGIN = SERVER_KEY_PREFIX + "authenticatedLogin";
+
     public static final String AUTHENTICATED_USER_ID = SERVER_KEY_PREFIX + "authenticatedUserId";
 
     public static final String VERIFIED_WORKSPACE_ID = SERVER_KEY_PREFIX + "verifiedWorkspaceId";
