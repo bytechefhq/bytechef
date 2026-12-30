@@ -101,6 +101,7 @@ gathered in the last section, **Known limits and open decisions**.
 | `automation-app-deployment/automation-app-deployment-hook` | `DeployHookAppDeploymentProvider` (hosting target `SELF_HOSTED`); calls the HTTP Client component's `post` and `get` actions only |
 | `server/libs/modules/components/vercel` (component, not under `automation-app`) | the `vercel` component the Vercel provider calls: connection `BEARER_TOKEN`, actions `listProjects`, `createDeployment`, `getDeployment`, `cancelDeployment` |
 | `automation-app-rest` | the hand-written, session-authenticated icon endpoints `AppIconApiController` (see **The icon**) and `AppPortalApiController` (see **App Portal**), and `ByteChefAppCallApiController` (see **Calls of apps run by ByteChef**), which also serves the icon to a running app |
+| `automation-app-service`, package `...app.chat` | the chats of apps run by ByteChef (see **Chats of apps run by ByteChef**): `AppChatAgentReader`, `AppChatJobStopper`, `AppChatJobStatusListener`, `AppChatPauseHandler`, `AppChatAnswerFinisher`, `AppChatFileAddresses`, `AppChatAnswerSweepJob`, `AppConversationRemover`, `AppConversationRetentionJob`; served by `ByteChefAppConversationApiController` in `automation-app-rest` |
 | `automation-app-graphql` | admin UI surface (`app.graphqls`; `AppSharingGraphQlController` for visibility and grants, `AppGraphQlController` for apps, `AppDraftGraphQlController` for needs and accepting, `AppInstanceGraphQlController` for instances and key, `AppConfirmedNeedsGraphQlController` for confirmed needs, `AppPreviewGraphQlController` for the preview, `AppWorkflowGraphQlController`, `AppApiCollectionGraphQlController`, `AppDeploymentGraphQlController` for deployments; they only delegate to the facades) |
 | `automation-app-public-rest` | two OpenAPI specs and generators: the app-facing `/api/app/v1` (`AppConnectionApiController`, `AppToolApiController`, `AppProxyApiController`) and the management `/api/automation/v1` (`AppApiController` under `/apps`; `AppInstanceApiController`, and the read-only `AppWorkflowBindingApiController` and `AppApiCollectionBindingApiController` under `/app-instances/{id}/...`; `AppReleaseApiController` for `/app-instances/{id}/releases`; `AppEnvironmentScope`); both extend `AbstractAppApiController`. Both generator tasks set `supportingFilesConstrainedTo=[ApiUtil.java]` so they do not collide on `org.openapitools.configuration.*` |
 | `automation-app-tool` | the app tools of AI Hub (`ByteChefAppReadTools`, `ByteChefAppTools`) with their `AgentToolCallbackContributor`, and the specialist behind `buildByteChefAppUi` (see **Building apps in AI Hub**) |
@@ -118,7 +119,7 @@ Touched outside the module:
   scheduler that no rollback undoes; `platform-connection-api`/`-service`: `ConnectionUsageChecker` SPI and
   `ConnectionFacadeImpl` wiring.
 - `platform-external-invocation-api` (`server/libs/platform/platform-external-invocation`):
-  `ExternalInvocationSource.APP_ACTION|APP_TOOL|APP_PROXY|APP_WORKFLOW|APP_API|APP_DATA_TABLE`,
+  `ExternalInvocationSource.APP_ACTION|APP_TOOL|APP_PROXY|APP_WORKFLOW|APP_API|APP_DATA_TABLE|APP_AGENT`,
   `ExternalInvocationKind.HTTP_PROXY`, `ExternalInvocationEvent.appId`, `appInstanceId` and `userId` (written through
   `ExternalInvocationRecorder`). `platform-external-invocation-log-*` (EE): `app_id` column
   (`20261114000001_external_invocation_log_added_app_id.xml`), `app_instance_id` and `user_id` columns
@@ -567,6 +568,11 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 204 | `APP_FILE_NOT_STORED` | 500 |
 | 205 | `APP_FILE_NOT_READ` | 500 |
 | 206 | `APP_FILE_NOT_RECEIVED` | 400 |
+| 209 | `APP_AGENT_NOT_FOUND` | 404 |
+| 210 | `APP_CONVERSATION_NOT_FOUND` | 404 |
+| 211 | `APP_CHAT_ANSWER_RUNNING` | 409 |
+| 212 | `APP_CHAT_MESSAGE_INVALID` | 400 |
+| 213 | `APP_CHAT_DAILY_LIMIT_REACHED` | 429 |
 
 Keys 130, 131, 142, 143 and 177 to 179 are not used and must not be given out again. Keys 153 to 166 and 190 to 192 are
 listed in `AppErrorType`.
@@ -604,6 +610,71 @@ own context object is shared by its parallel requests.
   the same `AppCallRateLimiter` (**Data tables of standalone apps**).
 - A row holds `id` and the columns the table need names, no others, and a filter or a sort may name only those. The owner
   rule applies also when the need does not name the owner column.
+
+### Chats of apps run by ByteChef
+
+A person chats with an agent that the app needs (**Agent needs**). The routes stand beside `/calls`, take the same session
+and CSRF token, and are checked by the same `ByteChefAppCallAuthorizer`, without counting: a message is not a call of the
+app and has its own limits.
+
+| Route under `/api/automation/internal/bytechef-app-instances/{id}` | Answer |
+|---|---|
+| `GET /agents/{agentKey}/chat` | the agent's label, whether it remembers, the person's latest conversation, the longest message |
+| `POST /agents/{agentKey}/conversations/{conversationId}/messages` | body `{clientMessageId, text}`; 202 with the row of the answer |
+| `GET /conversations/{conversationId}` | the conversation with its last 200 messages |
+| `POST /conversations/{conversationId}/stop` | 204 |
+
+**Flow of a message** (`AppConversationFacadeImpl.sendMessage`):
+
+1. The client makes the ids of the conversation and of the message (UUIDs). A message that is already stored gives its
+   answer back, before any limit, so a repeat never starts a second run.
+2. The key is resolved through `AppReachResolver` and `AppAgentResolver`, as for every other need.
+3. The limits: per minute in memory (`AppChatRateLimiter`), per day in `app_chat_usage`, running answers in the database.
+4. One transaction stores the conversation (when it is new), the message and the answer in the state `RUNNING`.
+   `running_message_id` of the conversation is the lock: a second message while an answer runs is 409.
+5. `WebhookWorkflowExecutor.executeStreamed` starts the agent's workflow as the `AppPrincipal`. Its callback writes the job
+   id on the answer before the job starts.
+
+**Who writes the end.** Only the job. `AppChatJobStatusListener` hears every `JobStatusApplicationEvent`, hands it to
+`appChatExecutor` and leaves when the job has no `STARTED_FROM_APP`. `AppChatAnswerFinisher` writes the end from the real
+state of the job. Never take the end from the bridge: `onComplete` can come twice, and nothing comes after `onSuspend`.
+`AppChatAnswerSweepJob` runs every minute and finishes what the events missed: an answer without a job after 2 minutes, a
+job that ended or is gone, and an answer over the time limit. `finishAnswer` changes only a `RUNNING` row, so a second end
+changes nothing.
+
+| Job | Answer | `end_reason` |
+|---|---|---|
+| `COMPLETED` | `COMPLETED` with the agent's reply | none, or `TOO_LONG` when the text was cut |
+| `STOPPED`, `CANCELLED` | `STOPPED` | the stored one, else `PERSON` |
+| `PAYMENT_REQUIRED` | `FAILED` | `PAYMENT_REQUIRED` |
+| `FAILED` | `FAILED` | none; the error stays in the execution |
+
+The addresses of files (`/file-entries/...`) are replaced by `[file]` before a text is stored, because such an address
+opens the file for everybody who has it.
+
+**Pauses.** Nobody can answer an approval or a question in this chat yet, so `AppChatPauseHandler` stops the answer with
+`APPROVAL` or `QUESTION`. A wait for a called agent or workflow and a timer go on. When a called job waits for a person,
+the handler walks up to the answer, at most 20 jobs, through `AgentSubflowLink` or the parent task execution.
+`AppChatJobStopper` stops with `cancelApproval`, then `cancelSuspendedJob`, then `stopJob`, so the approval is closed too.
+Whether a stopped job closed its approval is `JobSuspends.isStoppedWhileWaiting`; `hasOpenApproval` stays true.
+
+**Limits** (`bytechef.app.chat.*`): 10 messages per person and app in a minute (each node counts for itself), 200 per
+person, app and day, 2000 per app and day, 3 running answers per person and app, 8000 characters in a message, 200000 in an
+answer, 10 minutes for an answer, 90 days without a message until a conversation is deleted. A body has at most 64 KB.
+
+**Tables.** `app_conversation` belongs to one person, one instance, one agent key and one agent workflow: a key that is
+bound to another agent starts a new conversation. `app_conversation_message` holds both sides; `client_message_id` stands
+on the row of the answer. `app_chat_usage` counts messages per day.
+
+**Memory.** The agent gets a random `memory_id` as its conversation id, never the public id. For the built-in Chat Memory
+(any version) with the conversation id that the agent builder sets, `memory_key` keeps the key that the component uses
+(`ChatMemoryConversationKeys`), so that the memory can be deleted later. A memory of another kind, or one with its own
+conversation id, works in the chat but has no key.
+
+**Deletion.** When the person or the instance is deleted, the foreign key empties the conversation, and the sweep stops its
+answer and removes it. `AppConversationRetentionJob` removes old ones every night. `AppConversationRemover` deletes the
+memory first. When that fails, the messages go at once and the row stays (`deletion_start_date`) for the next night; after
+7 days it goes too, with a warning in the log. Not deleted: the executions of the agent, and what tools stored elsewhere.
 
 ### Files of apps run by ByteChef
 
@@ -3221,7 +3292,9 @@ third-party systems only through `@bytechef/app`.
 ## Configuration
 
 `bytechef.app.*` binds through **`ApplicationProperties`** (prefix `bytechef`, `ignoreUnknownFields=false`), as a
-nested `App` class: `BytechefHosting{callsPerMinute, maxRequestBytes}`, `DataTable{summaryTimeout}`,
+nested `App` class: `BytechefHosting{callsPerMinute, maxRequestBytes}`,
+`Chat{answerTimeLimit, maxAnswerLength, maxMessageLength, maxRunningAnswers, messagesPerDay, messagesPerDayOfApp,
+messagesPerMinute, retentionCron, retentionDays, sweepCron}`, `DataTable{summaryTimeout}`,
 `Execution{concurrencyLimit, timeout}`, `Proxy{maxRequestBytes, maxResponseBytes, timeout}` and
 `WorkflowRun workflow{defaultWait, maxWait, runRetentionDays, runRetentionCron}` and `Deployment{pollCron, timeout}`. A standalone
 `@ConfigurationProperties` for `bytechef.app` would fail startup. No Java field initializers; defaults live in
@@ -3230,7 +3303,8 @@ request bytes for apps run by ByteChef and for the table calls of standalone app
 60 s; proxy 10485760 request bytes, 10485760 response bytes, 30 s timeout; workflow default wait 30 s, max wait 60 s,
 run retention 90 days, retention sweep cron `0 40 2 * * *` (the `@Scheduled` placeholder repeats
 that cron as its default so contexts without the yml still boot); deployment poll cron `*/30 * * * * *` and timeout
-`30m` (`AppDeploymentStatusJob` falls back to 30 minutes when the timeout is unset or not positive).
+`30m` (`AppDeploymentStatusJob` falls back to 30 minutes when the timeout is unset or not positive). The values of the chats
+are listed under **Chats of apps run by ByteChef**.
 
 ## Known limits and open decisions
 
@@ -3434,6 +3508,16 @@ Everything below is still true. Add a limit here, not in the section it came fro
   confirmation when a need without that column is still confirmed. Only the review of the deployment in ByteChef warns
   about it. A deployment changed by the CLI, the API or the assistant has no such warning; `app status` then says what
   whoever the app lets in can do. The review compares by table key, so it also warns when the key moves to another table.
+
+### Chats of apps run by ByteChef
+
+- The answer arrives as a whole; the routes have no live text yet.
+- An approval or a question ends the answer. A question of a called agent is not asked at all (`.agents/hitl-approvals.md`).
+- Only the memory of the built-in Chat Memory is deleted with a conversation.
+- After a stop, an open tool call is dropped from the memory only by version 2 of Chat Memory (`SessionMemoryAdvisor`).
+- `ModelUtils` of the LLM components replaces `{` and `}` in every message with spaces, so the model does not see the
+  braces of code or JSON that a person writes. This is so in every chat.
+- The number of messages per minute is counted per node.
 
 ### File columns
 

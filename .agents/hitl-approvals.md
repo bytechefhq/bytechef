@@ -35,7 +35,10 @@ Tasks inbox section). Load-bearing pieces:
   every channel fails, the model is told so and the run does not suspend.
   A question suspend sets `QUESTION_RESUME`, never `APPROVAL_RESUME` (read it with `JobSuspends.isAwaitingQuestion` and
   `isSuspendedForQuestion`). An expired question does not fail the run: it resumes with no data and the agent gets
-  `NO_HUMAN_RESPONSE_TOOL_RESULT` (`JobResumeFacadeImpl.failIfApprovalExpired` returns early for it). An approval link
+  `NO_HUMAN_RESPONSE_TOOL_RESULT` (`JobResumeFacadeImpl.failIfApprovalExpired` returns early for it).
+  A question in a streamed chat is the exception: its suspend sets only `STREAMING_RESUME`, so `isAwaitingQuestion` is
+  false for it. Ask `JobSuspends.isAwaitingQuestionInStream`. The chats of apps use it to stop such an answer
+  (`AppChatPauseHandler`, see `.agents/apps.md`). An approval link
   does not resolve a question, and a restart of a run that waits on one answers 409 (`JobApiController`).
 - **Ask and Wait is the third request.** `wait/v1/askAndWait` (`WaitAskAndWaitAction`) delivers with
   `requestKind: FORM` and suspends with `QUESTION_RESUME` like a question. It fails without channels, when every
