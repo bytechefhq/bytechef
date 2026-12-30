@@ -47,8 +47,8 @@ public class S3ComponentHandler implements ComponentHandler {
             component(S3_VECTOR_STORE)
                 .title("S3 Vector Store")
                 .description(
-                    "Amazon S3 Vector Store uses AWS S3 as a persistent storage backend for vector embeddings, " +
-                        "enabling scalable and durable similarity search.")
+                    "Amazon S3 Vector Store stores and searches vector embeddings in Amazon S3 vector buckets, " +
+                        "without a database to run.")
                 .icon("path:assets/s3.svg")
                 .connection(S3Connection.CONNECTION_DEFINITION)
                 .categories(ComponentCategory.ARTIFICIAL_INTELLIGENCE)
