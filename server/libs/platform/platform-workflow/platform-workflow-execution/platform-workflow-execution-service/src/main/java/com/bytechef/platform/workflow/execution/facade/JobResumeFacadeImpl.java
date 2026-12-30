@@ -302,12 +302,22 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
     @Override
     @Transactional(propagation = Propagation.NEVER)
     public void restartFailedJob(long jobId, @Nullable Instant failedStartDate) {
+        restartFailedJob(jobId, failedStartDate, false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NEVER)
+    public void restartFailedJobKeepingRestarter(long jobId, @Nullable Instant failedStartDate) {
+        restartFailedJob(jobId, failedStartDate, true);
+    }
+
+    private void restartFailedJob(long jobId, @Nullable Instant failedStartDate, boolean keepRestarter) {
         AtomicReference<OptimisticLockingFailureException> lastExceptionReference = new AtomicReference<>();
 
         boolean restarted = VersionedWriteRetries.retry(() -> "restarting failed job " + jobId, attempt -> {
             try {
                 transactionOperations.executeWithoutResult(
-                    transactionStatus -> restartFailedJobInTransaction(jobId, failedStartDate));
+                    transactionStatus -> restartFailedJobInTransaction(jobId, failedStartDate, keepRestarter));
 
                 return true;
             } catch (OptimisticLockingFailureException exception) {
@@ -322,7 +332,9 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         }
     }
 
-    private void restartFailedJobInTransaction(long jobId, @Nullable Instant failedStartDate) {
+    private void restartFailedJobInTransaction(
+        long jobId, @Nullable Instant failedStartDate, boolean keepRestarter) {
+
         Job job = jobService.getJob(jobId);
 
         if (job.getStatus() != Job.Status.FAILED || !Objects.equals(job.getStartDate(), failedStartDate)) {
@@ -333,11 +345,13 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
             throw new JobRestartRejectedException(jobId, JobRestartRejectedException.Reason.SUBFLOW);
         }
 
-        Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+        if (!keepRestarter) {
+            Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
 
-        jobMetadata.remove(MetadataConstants.RESTARTED_BY);
+            jobMetadata.remove(MetadataConstants.RESTARTED_BY);
 
-        job.setMetadata(jobMetadata);
+            job.setMetadata(jobMetadata);
+        }
 
         // Always saved, even when the metadata did not change: restartJob reads the job again and also accepts a
         // stopped

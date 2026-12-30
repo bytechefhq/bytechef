@@ -118,6 +118,11 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
     }
 
     @Override
+    public void restartFailedJobKeepingRestarter(long jobId, @Nullable Instant failedStartDate) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void restartJob(long jobId, @Nullable String restartedBy) {
         throw new UnsupportedOperationException();
     }

@@ -99,6 +99,8 @@ public interface JobResumeFacade {
      */
     void restartFailedJob(long jobId, @Nullable Instant failedStartDate);
 
+    void restartFailedJobKeepingRestarter(long jobId, @Nullable Instant failedStartDate);
+
     void restartJob(long jobId, @Nullable String restartedBy);
 
     /**
