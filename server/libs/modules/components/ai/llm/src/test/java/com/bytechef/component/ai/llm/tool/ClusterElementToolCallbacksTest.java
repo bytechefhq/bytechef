@@ -801,6 +801,51 @@ class ClusterElementToolCallbacksTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void testRulesDoNotSeeAScriptThatTheModelSendsToAScriptTool() {
+        ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
+        AiAgentToolFacade realAiAgentToolFacade = new AiAgentToolFacade(
+            clusterElementDefinitionService, mock(Evaluator.class));
+        ClusterElementToolCallbacks enforcedClusterElementToolCallbacks = new ClusterElementToolCallbacks(
+            realAiAgentToolFacade, clusterElementDefinitionService, List.of(componentRuleEnforcer));
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getComponentName()).thenReturn("script");
+        when(clusterElementDefinition.getName()).thenReturn("javaScript");
+        when(clusterElementDefinitionService.getClusterElementDefinition("script", 1, "javaScript"))
+            .thenReturn(clusterElementDefinition);
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(mock(MultipleConnectionsToolFunction.class));
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new Decision.Allow());
+
+        ActionContext actionContext =
+            mock(ActionContext.class, withSettings().extraInterfaces(ActionContextAware.class));
+
+        List<ToolCallback> toolCallbacks = enforcedClusterElementToolCallbacks.build(
+            clusterElement("script/v1/javaScript", "script_1"), Map.of(), actionContext);
+
+        toolCallbacks.getFirst()
+            .call("{\"input\": \"hello\", \"script\": \"return 2\"}", null);
+
+        ArgumentCaptor<ToolCall> toolCallCaptor = ArgumentCaptor.forClass(ToolCall.class);
+
+        verify(componentRuleEnforcer).enforceBeforeCall(toolCallCaptor.capture());
+
+        ToolCall toolCall = toolCallCaptor.getValue();
+
+        ArgumentCaptor<Map<String, ?>> executedParametersCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(clusterElementDefinitionService).executeTool(
+            eq("script"), eq(1), eq("javaScript"), executedParametersCaptor.capture(), any(), any(),
+            any(ActionContextAware.class));
+
+        assertThat(toolCall.inputParameters())
+            .isEqualTo(executedParametersCaptor.getValue())
+            .isEqualTo(Map.of("input", "hello"));
+    }
+
+    @Test
     void testAProviderCallbackRuleSeesTheModelArgumentsWithoutFacadeResolution() {
         ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
         ClusterElementToolCallbacks enforcedClusterElementToolCallbacks = new ClusterElementToolCallbacks(
