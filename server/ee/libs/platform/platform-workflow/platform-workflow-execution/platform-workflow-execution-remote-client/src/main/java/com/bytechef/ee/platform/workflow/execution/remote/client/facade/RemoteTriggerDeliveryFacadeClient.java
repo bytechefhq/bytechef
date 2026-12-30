@@ -74,12 +74,16 @@ public class RemoteTriggerDeliveryFacadeClient implements TriggerDeliveryFacade 
     @Override
     public OptionalLong fetchTriggerExecutionId(WorkflowExecutionId workflowExecutionId, String deliveryId) {
         OptionalIdResponse optionalIdResponse = getStub().fetchTriggerExecutionId(
-            TriggerDeliveryRequest.newBuilder()
-                .setDeliveryId(deliveryId)
-                .setWorkflowExecutionId(workflowExecutionId.toString())
-                .build());
+            toRequest(workflowExecutionId, deliveryId));
 
         return optionalIdResponse.hasId() ? OptionalLong.of(optionalIdResponse.getId()) : OptionalLong.empty();
+    }
+
+    @Override
+    public boolean hasFailedJobs(WorkflowExecutionId workflowExecutionId, String deliveryId) {
+        BoolResponse boolResponse = getStub().hasFailedJobs(toRequest(workflowExecutionId, deliveryId));
+
+        return boolResponse.getValue();
     }
 
     private TriggerDeliveryFacadeRemoteServiceGrpc.TriggerDeliveryFacadeRemoteServiceBlockingStub getStub() {
@@ -90,6 +94,13 @@ public class RemoteTriggerDeliveryFacadeClient implements TriggerDeliveryFacade 
         return TriggerDeliveryExecutionRequest.newBuilder()
             .setDeliveryId(deliveryId)
             .setTriggerExecution(platformWorkflowExecutionProtoMapper.toProto(triggerExecution))
+            .build();
+    }
+
+    private static TriggerDeliveryRequest toRequest(WorkflowExecutionId workflowExecutionId, String deliveryId) {
+        return TriggerDeliveryRequest.newBuilder()
+            .setDeliveryId(deliveryId)
+            .setWorkflowExecutionId(workflowExecutionId.toString())
             .build();
     }
 }

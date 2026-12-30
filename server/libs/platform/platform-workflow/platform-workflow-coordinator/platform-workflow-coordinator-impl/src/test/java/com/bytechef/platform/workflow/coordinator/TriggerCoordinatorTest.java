@@ -561,6 +561,30 @@ class TriggerCoordinatorTest {
     }
 
     @Test
+    void testOnTriggerWebhookEventDispatchesARepeatOfAFailedRun() {
+        TenantContext.setCurrentTenantId("test-tenant");
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger1");
+
+        stubSuccessfulWebhookDispatch();
+
+        when(triggerDeliveryFacade.fetchTriggerExecutionId(workflowExecutionId, "delivery-1"))
+            .thenReturn(OptionalLong.of(10L));
+        when(triggerDeliveryFacade.hasFailedJobs(workflowExecutionId, "delivery-1")).thenReturn(true);
+
+        triggerCoordinator.onTriggerWebhookEvent(
+            new TriggerWebhookEvent(
+                new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest, "delivery-1")));
+
+        TriggerExecution triggerExecution = captureDispatchedTriggerExecution();
+
+        Map<String, ?> metadata = triggerExecution.getMetadata();
+
+        assertThat(metadata.get(MetadataConstants.WEBHOOK_DELIVERY_ID)).isEqualTo("delivery-1");
+    }
+
+    @Test
     void testOnTriggerWebhookEventDispatchesWhenTheDeliveryLookupFails() {
         TenantContext.setCurrentTenantId("test-tenant");
 

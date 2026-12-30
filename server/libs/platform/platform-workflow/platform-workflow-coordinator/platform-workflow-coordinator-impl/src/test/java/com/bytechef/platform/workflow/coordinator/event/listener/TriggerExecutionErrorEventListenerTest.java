@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -144,6 +145,40 @@ class TriggerExecutionErrorEventListenerTest {
 
         assertThat(triggerExecution.getJobIds()).isEmpty();
         assertThat(getLogLevels()).noneMatch(level -> level.isGreaterOrEqual(Level.WARN));
+    }
+
+    @Test
+    void testOnErrorEventReportsFailedRunsThatARepeatDoesNotRestart() {
+        TriggerExecution triggerExecution = createTriggerExecution(
+            Map.of(MetadataConstants.WEBHOOK_DELIVERY_ID, DELIVERY_ID));
+
+        when(triggerDeliveryFacade.fetchTriggerExecutionId(workflowExecutionId, DELIVERY_ID))
+            .thenReturn(OptionalLong.of(9L));
+        when(triggerDeliveryFacade.hasFailedJobs(workflowExecutionId, DELIVERY_ID)).thenReturn(true);
+
+        triggerExecutionErrorEventListener.onErrorEvent(new TriggerExecutionErrorEvent(triggerExecution));
+
+        verify(triggerDeliveryFacade).failTriggerExecution(triggerExecution, DELIVERY_ID);
+
+        assertThat(getLogLevels()).containsExactly(Level.WARN);
+        assertThat(getLogMessages()).noneMatch(message -> message.contains(DELIVERY_ID));
+    }
+
+    @Test
+    void testOnErrorEventFailsTheTriggerExecutionWhenTheRunLookupFails() {
+        TriggerExecution triggerExecution = createTriggerExecution(
+            Map.of(MetadataConstants.WEBHOOK_DELIVERY_ID, DELIVERY_ID));
+
+        when(triggerDeliveryFacade.fetchTriggerExecutionId(workflowExecutionId, DELIVERY_ID))
+            .thenReturn(OptionalLong.of(9L));
+        when(triggerDeliveryFacade.hasFailedJobs(workflowExecutionId, DELIVERY_ID))
+            .thenThrow(new IllegalStateException("Database unavailable"));
+
+        triggerExecutionErrorEventListener.onErrorEvent(new TriggerExecutionErrorEvent(triggerExecution));
+
+        verify(triggerDeliveryFacade).failTriggerExecution(triggerExecution, DELIVERY_ID);
+
+        assertThat(getLogLevels()).containsExactly(Level.WARN);
     }
 
     @Test

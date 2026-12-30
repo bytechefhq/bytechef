@@ -23,11 +23,13 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.file.storage.TriggerFileStorage;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.JobRestartGuard;
 import com.bytechef.platform.workflow.execution.TriggerOutputs;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.domain.TriggerDelivery;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
+import com.bytechef.platform.workflow.execution.exception.JobRestartRejectedException;
 import com.bytechef.platform.workflow.execution.service.TriggerDeliveryService;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -43,6 +45,7 @@ import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -61,6 +64,8 @@ public class TriggerDeliveryFacadeImpl implements TriggerDeliveryFacade {
 
     private final JobFacade jobFacade;
     private final JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
+    private final ObjectProvider<JobRestartGuard> jobRestartGuardProvider;
+    private final JobResumeFacade jobResumeFacade;
     private final JobService jobService;
     private final TriggerDeliveryJobFacade triggerDeliveryJobFacade;
     private final TriggerDeliveryService triggerDeliveryService;
@@ -69,12 +74,15 @@ public class TriggerDeliveryFacadeImpl implements TriggerDeliveryFacade {
 
     @SuppressFBWarnings("EI")
     public TriggerDeliveryFacadeImpl(
-        JobFacade jobFacade, JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry, JobService jobService,
+        JobFacade jobFacade, JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
+        ObjectProvider<JobRestartGuard> jobRestartGuardProvider, JobResumeFacade jobResumeFacade, JobService jobService,
         TriggerDeliveryJobFacade triggerDeliveryJobFacade, TriggerDeliveryService triggerDeliveryService,
         TriggerExecutionService triggerExecutionService, TriggerFileStorage triggerFileStorage) {
 
         this.jobFacade = jobFacade;
         this.jobPrincipalAccessorRegistry = jobPrincipalAccessorRegistry;
+        this.jobRestartGuardProvider = jobRestartGuardProvider;
+        this.jobResumeFacade = jobResumeFacade;
         this.jobService = jobService;
         this.triggerDeliveryJobFacade = triggerDeliveryJobFacade;
         this.triggerDeliveryService = triggerDeliveryService;
@@ -161,6 +169,19 @@ public class TriggerDeliveryFacadeImpl implements TriggerDeliveryFacade {
             .findFirst();
     }
 
+    @Override
+    public boolean hasFailedJobs(WorkflowExecutionId workflowExecutionId, String deliveryId) {
+        OptionalLong createdTriggerExecutionIdOptional = fetchTriggerExecutionId(workflowExecutionId, deliveryId);
+
+        if (createdTriggerExecutionIdOptional.isEmpty()) {
+            return false;
+        }
+
+        List<Job> failedJobs = getFailedJobs(createdTriggerExecutionIdOptional.getAsLong());
+
+        return !failedJobs.isEmpty();
+    }
+
     private boolean completeWithoutJobs(
         TriggerExecution triggerExecution, @Nullable FileEntry outputFileEntry, String deliveryId) {
 
@@ -221,6 +242,7 @@ public class TriggerDeliveryFacadeImpl implements TriggerDeliveryFacade {
         if (createdTriggerExecutionId == triggerExecutionId) {
             finishRepeatedCompletion(triggerExecution, triggerExecutionId);
         } else {
+            restartFailedJobs(triggerExecution, createdTriggerExecutionId);
             finishRepeatedDelivery(triggerExecution, triggerExecutionId, deliveryId);
         }
     }
@@ -255,12 +277,20 @@ public class TriggerDeliveryFacadeImpl implements TriggerDeliveryFacade {
         }
     }
 
+    private List<Job> getFailedJobs(long triggerExecutionId) {
+        return triggerExecutionService.getTriggerExecutions(List.of(triggerExecutionId))
+            .stream()
+            .flatMap(triggerExecution -> triggerExecution.getJobIds()
+                .stream())
+            .flatMap(jobId -> jobService.fetchJob(jobId)
+                .stream())
+            .filter(job -> job.getStatus() == Job.Status.FAILED)
+            .toList();
+    }
+
     @SuppressWarnings("unchecked")
     private List<JobParametersDTO> getJobParametersDTOs(TriggerExecution triggerExecution) {
-        FileEntry outputFileEntry = triggerExecution.getOutput();
-
-        Object output = outputFileEntry == null
-            ? null : triggerFileStorage.readTriggerExecutionOutput(outputFileEntry);
+        List<?> runOutputs = getRunOutputs(triggerExecution);
 
         WorkflowExecutionId workflowExecutionId = triggerExecution.getWorkflowExecutionId();
 
@@ -277,7 +307,7 @@ public class TriggerDeliveryFacadeImpl implements TriggerDeliveryFacade {
 
         List<JobParametersDTO> jobParametersDTOs = new ArrayList<>();
 
-        for (Object runOutput : TriggerOutputs.toRunOutputs(triggerExecution.isBatch(), output)) {
+        for (Object runOutput : runOutputs) {
             jobParametersDTOs.add(
                 new JobParametersDTO(
                     workflowId, TriggerOutputs.toJobInputs(inputMap, triggerExecution.getName(), runOutput),
@@ -285,6 +315,87 @@ public class TriggerDeliveryFacadeImpl implements TriggerDeliveryFacade {
         }
 
         return jobParametersDTOs;
+    }
+
+    private List<?> getRunOutputs(TriggerExecution triggerExecution) {
+        FileEntry outputFileEntry = triggerExecution.getOutput();
+
+        Object output = outputFileEntry == null
+            ? null : triggerFileStorage.readTriggerExecutionOutput(outputFileEntry);
+
+        return TriggerOutputs.toRunOutputs(triggerExecution.isBatch(), output);
+    }
+
+    private boolean isCompleted(TriggerExecution triggerExecution) {
+        long triggerExecutionId = Validate.notNull(triggerExecution.getId(), "id");
+
+        return triggerExecutionService.getTriggerExecutions(List.of(triggerExecutionId))
+            .stream()
+            .anyMatch(
+                storedTriggerExecution -> storedTriggerExecution.getStatus() == TriggerExecution.Status.COMPLETED);
+    }
+
+    private boolean isWorkflowEnabled(WorkflowExecutionId workflowExecutionId) {
+        JobPrincipalAccessor jobPrincipalAccessor = jobPrincipalAccessorRegistry.getJobPrincipalAccessor(
+            workflowExecutionId.getType());
+
+        return jobPrincipalAccessor.isWorkflowEnabled(
+            workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getWorkflowUuid());
+    }
+
+    private void restartFailedJob(Job job, WorkflowExecutionId workflowExecutionId) {
+        long jobId = Validate.notNull(job.getId(), "id");
+
+        try {
+            Optional<String> refusalReasonOptional = jobRestartGuardProvider.stream()
+                .map(jobRestartGuard -> jobRestartGuard.fetchRefusalReason(job, workflowExecutionId))
+                .flatMap(Optional::stream)
+                .findFirst();
+
+            if (refusalReasonOptional.isPresent()) {
+                log.info(
+                    "A repeated delivery does not restart failed job id={}: {}", jobId, refusalReasonOptional.get());
+
+                return;
+            }
+
+            jobResumeFacade.restartFailedJobKeepingRestarter(jobId, job.getStartDate());
+
+            log.info("A repeated delivery restarted failed job id={}", jobId);
+        } catch (JobRestartRejectedException exception) {
+            log.info("A repeated delivery does not restart failed job id={}: {}", jobId, exception.getReason());
+        } catch (RuntimeException exception) {
+            log.error("A repeated delivery failed to restart failed job id={}", jobId, exception);
+        }
+    }
+
+    private void restartFailedJobs(TriggerExecution triggerExecution, long createdTriggerExecutionId) {
+        List<Job> failedJobs = getFailedJobs(createdTriggerExecutionId);
+
+        if (failedJobs.isEmpty() || isCompleted(triggerExecution)) {
+            return;
+        }
+
+        List<?> runOutputs = getRunOutputs(triggerExecution);
+
+        if (runOutputs.isEmpty()) {
+            return;
+        }
+
+        WorkflowExecutionId workflowExecutionId = triggerExecution.getWorkflowExecutionId();
+
+        if (!isWorkflowEnabled(workflowExecutionId)) {
+            log.info(
+                "A repeated delivery does not restart the failed jobs of trigger execution id={}: the workflow is " +
+                    "disabled",
+                createdTriggerExecutionId);
+
+            return;
+        }
+
+        for (Job failedJob : failedJobs) {
+            restartFailedJob(failedJob, workflowExecutionId);
+        }
     }
 
     private void startJob(long jobId) {

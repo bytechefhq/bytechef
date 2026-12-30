@@ -52,11 +52,14 @@ import com.bytechef.file.storage.service.FileStorageService;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.file.storage.TriggerFileStorage;
 import com.bytechef.platform.file.storage.TriggerFileStorageImpl;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacadeImpl;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacadeImpl;
+import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerDeliveryFacadeImpl;
 import com.bytechef.platform.workflow.execution.facade.TriggerDeliveryJobFacadeImpl;
 import com.bytechef.platform.workflow.execution.repository.converter.JobResumeIdToStringConverter;
@@ -89,7 +92,7 @@ import tools.jackson.databind.ObjectMapper;
 @Configuration
 @EnableAutoConfiguration
 @Import({
-    ContextServiceImpl.class, JacksonConfiguration.class, JobPrincipalAccessorRegistry.class,
+    ContextServiceImpl.class, JacksonConfiguration.class, JobResumeFacadeImpl.class, JobPrincipalAccessorRegistry.class,
     LiquibaseConfiguration.class, PrincipalJobFacadeImpl.class, PrincipalJobServiceImpl.class,
     TaskExecutionServiceImpl.class, TriggerDeliveryFacadeImpl.class, TriggerDeliveryIntTestFixture.class,
     TriggerDeliveryJobFacadeImpl.class, TriggerDeliveryServiceImpl.class, TriggerExecutionServiceImpl.class
@@ -118,6 +121,7 @@ public class TriggerDeliveryIntTestConfiguration {
 
         when(jobPrincipalAccessor.getType()).thenReturn(PlatformType.AUTOMATION);
         when(jobPrincipalAccessor.getWorkflowId(anyLong(), anyString())).thenReturn("workflow-1");
+        when(jobPrincipalAccessor.isWorkflowEnabled(anyLong(), anyString())).thenReturn(true);
         doReturn(Map.of("region", "eu"))
             .when(jobPrincipalAccessor)
             .getInputMap(anyLong(), anyString());
@@ -136,6 +140,16 @@ public class TriggerDeliveryIntTestConfiguration {
     @Bean
     TaskFileStorage taskFileStorage(FileStorageService fileStorageService) {
         return new TaskFileStorageImpl(fileStorageService);
+    }
+
+    @Bean
+    TaskStateFacade taskStateFacade() {
+        return mock(TaskStateFacade.class);
+    }
+
+    @Bean
+    TempFileStorage tempFileStorage() {
+        return mock(TempFileStorage.class);
     }
 
     @Bean

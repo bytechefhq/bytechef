@@ -60,6 +60,7 @@ service TriggerDeliveryFacadeRemoteService {
   rpc CreateJobs(TriggerDeliveryExecutionRequest) returns (bytechef.atlas.execution.remote.v1.BoolResponse);
   rpc FailTriggerExecution(TriggerDeliveryExecutionRequest) returns (bytechef.atlas.execution.remote.v1.BoolResponse);
   rpc FetchTriggerExecutionId(TriggerDeliveryRequest) returns (OptionalIdResponse);
+  rpc HasFailedJobs(TriggerDeliveryRequest) returns (bytechef.atlas.execution.remote.v1.BoolResponse);
 }
 
 service TriggerExecutionRemoteService {

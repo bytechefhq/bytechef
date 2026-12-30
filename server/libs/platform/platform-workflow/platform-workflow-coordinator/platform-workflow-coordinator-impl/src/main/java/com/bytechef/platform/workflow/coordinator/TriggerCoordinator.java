@@ -275,7 +275,7 @@ public class TriggerCoordinator {
                 return;
             }
 
-            if (isRepeatedDelivery(workflowExecutionId, triggerWebhookEvent.getWebhookDeliveryId())) {
+            if (isFinishedDelivery(workflowExecutionId, triggerWebhookEvent.getWebhookDeliveryId())) {
                 log.debug(
                     "Skipping a repeated webhook delivery for workflowExecutionId='{}'", workflowExecutionId);
 
@@ -386,7 +386,7 @@ public class TriggerCoordinator {
             workflowTrigger -> Objects.equals(workflowTrigger.getName(), workflowExecutionId.getTriggerName()));
     }
 
-    private boolean isRepeatedDelivery(WorkflowExecutionId workflowExecutionId, @Nullable String deliveryId) {
+    private boolean isFinishedDelivery(WorkflowExecutionId workflowExecutionId, @Nullable String deliveryId) {
         if (deliveryId == null) {
             return false;
         }
@@ -395,7 +395,8 @@ public class TriggerCoordinator {
             OptionalLong triggerExecutionIdOptional = triggerDeliveryFacade.fetchTriggerExecutionId(
                 workflowExecutionId, deliveryId);
 
-            return triggerExecutionIdOptional.isPresent();
+            return triggerExecutionIdOptional.isPresent() &&
+                !triggerDeliveryFacade.hasFailedJobs(workflowExecutionId, deliveryId);
         } catch (RuntimeException exception) {
             log.warn(
                 "Failed to check whether a webhook delivery is repeated for workflowExecutionId='{}', processing it",

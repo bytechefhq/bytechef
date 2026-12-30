@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.workflow.execution.config;
 
+import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
 import com.bytechef.atlas.coordinator.event.StartJobEvent;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.file.storage.service.FileStorageService;
@@ -58,6 +59,7 @@ public class TriggerDeliveryIntTestFixture {
     private final DataSource dataSource;
     private final FileStorageService fileStorageService;
     private final JdbcTemplate jdbcTemplate;
+    private final List<Long> recordedRestartJobIds = new CopyOnWriteArrayList<>();
     private final List<RecordedStart> recordedStarts = new CopyOnWriteArrayList<>();
     private final TriggerDeliveryFacade triggerDeliveryFacade;
     private final TriggerExecutionService triggerExecutionService;
@@ -82,6 +84,7 @@ public class TriggerDeliveryIntTestFixture {
             jdbcTemplate, "trigger_delivery", "trigger_execution_job", "trigger_execution", "principal_job",
             "context", "task_execution", "job");
 
+        recordedRestartJobIds.clear();
         recordedStarts.clear();
     }
 
@@ -148,6 +151,10 @@ public class TriggerDeliveryIntTestFixture {
         return jdbcTemplate.queryForList("SELECT id FROM job ORDER BY id", Long.class);
     }
 
+    public List<Long> getRecordedRestartJobIds() {
+        return List.copyOf(recordedRestartJobIds);
+    }
+
     public List<RecordedStart> getRecordedStarts() {
         return List.copyOf(recordedStarts);
     }
@@ -162,6 +169,11 @@ public class TriggerDeliveryIntTestFixture {
 
     public boolean isOutputFilePresent(FileEntry fileEntry) {
         return fileStorageService.fileExists(OUTPUT_DIRECTORY, fileEntry);
+    }
+
+    @EventListener
+    void onResumeJobEvent(ResumeJobEvent resumeJobEvent) {
+        recordedRestartJobIds.add(resumeJobEvent.getJobId());
     }
 
     @EventListener
