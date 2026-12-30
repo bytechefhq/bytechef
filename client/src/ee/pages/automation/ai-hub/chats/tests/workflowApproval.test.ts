@@ -28,6 +28,13 @@ describe('toApprovalRequestData', () => {
         expect(toApprovalRequestData({respondentsAsked: 'true', resumeId: 'abc123'})?.respondentsAsked).toBeUndefined();
     });
 
+    it('keeps where a request that did not come to the chat was asked', () => {
+        expect(toApprovalRequestData({askedIn: 'APPROVAL_TASKS', resumeId: 'abc123'})?.askedIn).toBe('APPROVAL_TASKS');
+        expect(toApprovalRequestData({askedIn: 'ELSEWHERE', resumeId: 'abc123'})?.askedIn).toBe('ELSEWHERE');
+        expect(toApprovalRequestData({askedIn: 'SOMEWHERE', resumeId: 'abc123'})?.askedIn).toBeUndefined();
+        expect(toApprovalRequestData({resumeId: 'abc123'})?.askedIn).toBeUndefined();
+    });
+
     it('still refuses a request without a resume id', () => {
         expect(toApprovalRequestData({requestKind: 'FORM'})).toBeNull();
     });

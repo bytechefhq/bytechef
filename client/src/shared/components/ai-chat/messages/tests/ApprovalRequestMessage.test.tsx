@@ -498,6 +498,42 @@ describe('ApprovalRequestMessage', () => {
             }
         );
 
+        it.each([
+            [
+                'APPROVAL_TASKS',
+                undefined,
+                'This approval was asked under Approval Tasks. The workflow continues here after the decision.',
+            ],
+            [
+                'ELSEWHERE',
+                undefined,
+                'This approval was asked outside this chat. The workflow continues here after the decision.',
+            ],
+            [
+                'ELSEWHERE',
+                'QUESTION',
+                'This question was asked outside this chat. The workflow continues here after someone answers it.',
+            ],
+        ] as const)(
+            'says where a request that did not come to the chat was asked (%s, %s)',
+            (askedIn, requestKind, text) => {
+                render(toCard({askedIn, expiresAt: '2099-01-01T00:00:00Z', hasInputs: true, requestKind}));
+
+                expect(screen.getByRole('status')).toHaveTextContent(text);
+                expect(screen.getByText('Send the report?')).toBeInTheDocument();
+                expect(screen.getByText(/^Expires /)).toBeInTheDocument();
+                expect(screen.queryByRole('button')).not.toBeInTheDocument();
+                expect(screen.queryByRole('link')).not.toBeInTheDocument();
+                expect(screen.queryByTestId('approval-form')).not.toBeInTheDocument();
+            }
+        );
+
+        it('says that a request asked elsewhere was closed', () => {
+            render(toCard({askedIn: 'APPROVAL_TASKS', working: true}));
+
+            expect(screen.getByRole('status')).toHaveTextContent('This request is closed. The agent is working.');
+        });
+
         it.each([true, false])('says when the request expires (inputs: %s)', (hasInputs) => {
             render(toCard({expiresAt: '2099-01-01T00:00:00Z', hasInputs, respondentsAsked: false}));
 

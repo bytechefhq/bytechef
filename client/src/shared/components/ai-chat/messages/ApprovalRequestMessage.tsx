@@ -15,11 +15,14 @@ import {DataMessagePartProps} from '@assistant-ui/react';
 import {ShieldCheckIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 
+export type AskedInType = 'APPROVAL_TASKS' | 'ELSEWHERE';
+
 export type ClosedRunType = 'ENDED' | 'FINISHED';
 
 export interface ApprovalRequestDataI {
     answered?: boolean;
     approved?: boolean | null;
+    askedIn?: AskedInType;
     channels?: ApprovalChannelI[];
     closed?: boolean;
     closedRun?: ClosedRunType;
@@ -47,6 +50,16 @@ const HEADERS_BY_REQUEST_KIND: Record<string, string> = {
     FORM: 'Form',
     QUESTION: 'Question',
 };
+
+const ASKED_IN_LABELS: Record<AskedInType, string> = {
+    APPROVAL_TASKS: 'under Approval Tasks',
+    ELSEWHERE: 'outside this chat',
+};
+
+const getAskedInMessage = (askedIn: AskedInType, requestKind?: string): string =>
+    requestKind && HEADERS_BY_REQUEST_KIND[requestKind]
+        ? `This question was asked ${ASKED_IN_LABELS[askedIn]}. The workflow continues here after someone answers it.`
+        : `This approval was asked ${ASKED_IN_LABELS[askedIn]}. The workflow continues here after the decision.`;
 
 const getDeployedChannelsMessage = (channels: ApprovalChannelI[] = []): string | null => {
     const channelLabels = channels
@@ -242,7 +255,7 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
             </div>
 
             {!testRun &&
-                (!data.hasInputs || data.respondentsAsked !== undefined) &&
+                (!data.hasInputs || data.askedIn || data.respondentsAsked !== undefined) &&
                 !answered &&
                 resolved === null &&
                 !closedMessage &&
@@ -262,6 +275,14 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
 
                     <div className="text-sm text-muted-foreground" role="status">
                         {closedMessage}
+                    </div>
+                </>
+            ) : data.askedIn ? (
+                <>
+                    <div className="text-sm font-semibold">{data.formTitle || 'Approval requested'}</div>
+
+                    <div className="text-sm text-muted-foreground" role="status">
+                        {getAskedInMessage(data.askedIn, requestKind)}
                     </div>
                 </>
             ) : data.respondentsAsked !== undefined ? (
