@@ -17,6 +17,7 @@
 package com.bytechef.component.ai.agent.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -67,6 +68,8 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.ai.tool.ToolSuspensionException;
+import com.bytechef.platform.ai.tool.util.ToolNameUtils;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.ComponentDefinitionRegistry;
 import com.bytechef.platform.component.context.ContextFactory;
@@ -585,7 +588,7 @@ class AiAgentChatToolTest {
                 "The user cannot be asked questions in this context"),
             new ToolExpectation(
                 createTool("approval_1", "approval/v1/requestApproval", Map.of("formTitle", "Refund order 42")),
-                "The approval request could not be sent", "Approval requests cannot be sent in this test run"),
+                APPROVAL_DENIAL, "Approval requests cannot be sent in this test run"),
             new ToolExpectation(
                 createTool("workflow_1", "workflow/v1/callAiAgent", Map.of("agentUuid", "agent-1", "message", "Hello")),
                 "__BYTECHEF_TOOL_SUSPENDED__", "sub result"),
@@ -598,8 +601,12 @@ class AiAgentChatToolTest {
                 for (int depth = 1; depth <= 3; depth++) {
                     ActionContextAware actionContext = createRunContext(false);
 
-                    assertThat(getResult(actionContext, depth, decisionFunction, toolExpectation.tool()))
-                        .contains(toolExpectation.result());
+                    assertThat(
+                        String.valueOf(runAgent(actionContext, depth, decisionFunction, toolExpectation.tool())))
+                            .contains(toolExpectation.result());
+                    assertThat(
+                        String.valueOf(streamAgent(actionContext, depth, decisionFunction, toolExpectation.tool())))
+                            .contains(toolExpectation.result());
                     assertThat(actionContext.getSuspend()).isNull();
 
                     verify(subflowSyncExecutor, never()).execute(any(), any(), any(), anyBoolean(), any(), any());
@@ -608,8 +615,12 @@ class AiAgentChatToolTest {
                 for (int depth = 1; depth <= 3; depth++) {
                     ActionContextAware actionContext = createRunContext(true);
 
-                    assertThat(getResult(actionContext, depth, decisionFunction, toolExpectation.tool()))
-                        .contains(toolExpectation.editorResult());
+                    assertThat(
+                        String.valueOf(runAgent(actionContext, depth, decisionFunction, toolExpectation.tool())))
+                            .contains(toolExpectation.editorResult());
+                    assertThat(
+                        String.valueOf(streamAgent(actionContext, depth, decisionFunction, toolExpectation.tool())))
+                            .contains(toolExpectation.editorResult());
                     assertThat(actionContext.getSuspend()).isNull();
                 }
 
@@ -620,6 +631,38 @@ class AiAgentChatToolTest {
         verifyNoInteractions(applicationEventPublisher);
 
         assertThat(sendMessageContexts).isEmpty();
+    }
+
+    @Test
+    void testARefusedApprovalOfANestedAgentKeepsTheResultsOfTheOtherTools() throws Exception {
+        Map<String, Object> requestApprovalTool = createTool("approval_1", "approval/v1/requestApproval", Map.of());
+
+        toolInputs.put(ToolNameUtils.getDefaultToolName("aiAgent", "aiAgent"), "{}");
+        toolInputs.put(ToolNameUtils.getDefaultToolName("slack", "sendMessage"), "{}");
+
+        for (int depth = 1; depth <= 3; depth++) {
+            Parameters extensions = createExtensions(
+                createSendMessageElement(), createAgentTool(depth, requestApprovalTool));
+
+            ActionContextAware actionContext = createRunContext(false);
+
+            assertThat(String.valueOf(runAgent(actionContext, null, extensions))).contains("sent", APPROVAL_DENIAL);
+            assertThat(String.valueOf(streamAgent(actionContext, null, extensions))).contains("sent", APPROVAL_DENIAL);
+            assertThat(actionContext.getSuspend()).isNull();
+        }
+
+        assertThat(sendMessageContexts).hasSize(6);
+    }
+
+    @Test
+    void testAnApprovalRequestOfTheMainAgentThatCannotBeSentFailsTheRun() {
+        Parameters extensions = createExtensions(createTool("approval_1", "approval/v1/requestApproval", Map.of()));
+
+        assertThatThrownBy(() -> runAgent(createRunContext(false), null, extensions))
+            .isInstanceOf(ToolSuspensionException.class);
+
+        assertThatThrownBy(() -> streamAgent(createRunContext(false), null, extensions))
+            .hasStackTraceContaining(ToolSuspensionException.class.getName());
     }
 
     @Test
@@ -726,34 +769,42 @@ class AiAgentChatToolTest {
         ActionContextAware actionContext, int depth, @Nullable Function<ToolCall, Decision> decisionFunction,
         Map<String, Object> innermostTool) throws Exception {
 
+        return runAgent(actionContext, decisionFunction, createExtensions(createAgentTool(depth, innermostTool)));
+    }
+
+    private Object runAgent(
+        ActionContextAware actionContext, @Nullable Function<ToolCall, Decision> decisionFunction,
+        Parameters extensions) throws Exception {
+
         AgentActions agentActions = createAgentActions(decisionFunction);
 
         return agentActions.performFunction()
             .apply(
-                ParametersFactory.create(AGENT_PARAMETERS), createComponentConnections(),
-                createExtensions(createAgentTool(depth, innermostTool)), actionContext);
-    }
-
-    private String getResult(
-        ActionContextAware actionContext, int depth, @Nullable Function<ToolCall, Decision> decisionFunction,
-        Map<String, Object> tool) {
-
-        try {
-            return String.valueOf(runAgent(actionContext, depth, decisionFunction, tool));
-        } catch (Exception exception) {
-            return String.valueOf(exception);
-        }
+                ParametersFactory.create(AGENT_PARAMETERS), createComponentConnections(), extensions, actionContext);
     }
 
     private List<Object> streamAgent(
         ActionContextAware actionContext, int depth, Function<ToolCall, Decision> decisionFunction) throws Exception {
 
+        return streamAgent(actionContext, depth, decisionFunction, createSendMessageElement());
+    }
+
+    private List<Object> streamAgent(
+        ActionContextAware actionContext, int depth, @Nullable Function<ToolCall, Decision> decisionFunction,
+        Map<String, Object> innermostTool) throws Exception {
+
+        return streamAgent(actionContext, decisionFunction, createExtensions(createAgentTool(depth, innermostTool)));
+    }
+
+    private List<Object> streamAgent(
+        ActionContextAware actionContext, @Nullable Function<ToolCall, Decision> decisionFunction,
+        Parameters extensions) throws Exception {
+
         AgentActions agentActions = createAgentActions(decisionFunction);
 
         SseEmitterHandler sseEmitterHandler = agentActions.streamPerformFunction()
             .apply(
-                ParametersFactory.create(AGENT_PARAMETERS), createComponentConnections(),
-                createExtensions(createAgentTool(depth, createSendMessageElement())), actionContext);
+                ParametersFactory.create(AGENT_PARAMETERS), createComponentConnections(), extensions, actionContext);
 
         CollectingSseEmitter collectingSseEmitter = new CollectingSseEmitter();
 
@@ -925,8 +976,9 @@ class AiAgentChatToolTest {
             "slack_1", new ComponentConnection("slack", 1, CONNECTION_ID, Map.of(), null));
     }
 
-    private static Parameters createExtensions(Map<String, Object> tool) {
-        return ParametersFactory.create(Map.of("clusterElements", createClusterElements(tool)));
+    @SafeVarargs
+    private static Parameters createExtensions(Map<String, Object>... tools) {
+        return ParametersFactory.create(Map.of("clusterElements", createClusterElements(tools)));
     }
 
     private static Map<String, Object> createAgentTool(int depth, Map<String, Object> innermostTool) {
@@ -1011,10 +1063,11 @@ class AiAgentChatToolTest {
             });
     }
 
-    private static Map<String, Object> createClusterElements(Map<String, Object> tool) {
+    @SafeVarargs
+    private static Map<String, Object> createClusterElements(Map<String, Object>... tools) {
         return Map.of(
             "model", Map.of("name", "model_1", "type", "testModel/v1/model", "parameters", Map.of()),
-            "tools", List.of(tool));
+            "tools", List.of(tools));
     }
 
     private ContextFactory createContextFactory() {
@@ -1151,9 +1204,12 @@ class AiAgentChatToolTest {
             if (messages.getLast() instanceof ToolResponseMessage toolResponseMessage) {
                 List<ToolResponseMessage.ToolResponse> toolResponses = toolResponseMessage.getResponses();
 
-                ToolResponseMessage.ToolResponse toolResponse = toolResponses.getFirst();
+                String text = toolResponses.stream()
+                    .map(ToolResponseMessage.ToolResponse::responseData)
+                    .map(ToolCallingModel::toText)
+                    .collect(Collectors.joining(" "));
 
-                return createResponse(new AssistantMessage(toText(toolResponse.responseData())));
+                return createResponse(new AssistantMessage(text));
             }
 
             ToolCallingChatOptions toolCallingChatOptions = (ToolCallingChatOptions) Objects.requireNonNull(
@@ -1166,18 +1222,23 @@ class AiAgentChatToolTest {
                 .map(ToolDefinition::name)
                 .toList();
 
-            String toolName = toolNames.stream()
+            List<String> calledToolNames = toolNames.stream()
                 .filter(toolInputs::containsKey)
-                .findFirst()
-                .orElse(toolNames.getFirst());
+                .toList();
+
+            if (calledToolNames.isEmpty()) {
+                calledToolNames = List.of(toolNames.getFirst());
+            }
 
             return createResponse(
                 AssistantMessage.builder()
                     .content("")
                     .toolCalls(
-                        List.of(
-                            new AssistantMessage.ToolCall(
-                                "call_1", "function", toolName, toolInputs.getOrDefault(toolName, TOOL_INPUT))))
+                        calledToolNames.stream()
+                            .map(toolName -> new AssistantMessage.ToolCall(
+                                "call_" + toolName, "function", toolName,
+                                toolInputs.getOrDefault(toolName, TOOL_INPUT)))
+                            .toList())
                     .build());
         }
 
