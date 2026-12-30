@@ -33,12 +33,14 @@ import com.bytechef.atlas.configuration.domain.Workflow.Format;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
+import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.TriggerStateFacade;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -111,6 +113,32 @@ class DynamicWebhookTriggerRefreshJobTest {
         when(triggerStateFacade.<WebhookEnableOutput>fetchValue(any()))
             .thenReturn(Optional.of(new WebhookEnableOutput(WEBHOOK_PARAMETERS, null)));
         when(jobExecutionContext.getScheduler()).thenReturn(scheduler);
+    }
+
+    @Test
+    void testExecuteDropsTheRefreshOfAnInactiveTenant() throws Exception {
+        when(workflowService.getWorkflow(WORKFLOW_ID)).thenThrow(new InactiveTenantException("000001"));
+        when(jobExecutionContext.getMergedJobDataMap()).thenReturn(jobDataMap(456L));
+
+        dynamicWebhookTriggerRefreshJob.execute(jobExecutionContext);
+
+        verify(scheduler, never()).rescheduleJob(any(), any());
+
+        ConnectionFacade connectionFacade = mock(ConnectionFacade.class);
+
+        when(connectionFacade.executeConnectionRefresh(1L)).thenThrow(new InactiveTenantException("000001"));
+
+        JobDataMap jobDataMap = new JobDataMap(Map.of("connectionId", 1L, "tenantId", "000001"));
+
+        when(jobExecutionContext.getMergedJobDataMap()).thenReturn(jobDataMap);
+
+        ConnectionOAuth2TokenRefreshJob connectionOAuth2TokenRefreshJob = new ConnectionOAuth2TokenRefreshJob();
+
+        connectionOAuth2TokenRefreshJob.setConnectionFacade(connectionFacade);
+
+        connectionOAuth2TokenRefreshJob.execute(jobExecutionContext);
+
+        verify(scheduler, never()).rescheduleJob(any(), any());
     }
 
     @Test

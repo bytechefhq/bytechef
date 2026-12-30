@@ -22,6 +22,7 @@ import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
@@ -113,6 +114,12 @@ public class OneTimeSchedulerJob implements Job {
                             "without checking that they still wait on the expired suspend");
                 }
             } catch (RuntimeException exception) {
+                if (InactiveTenantException.isCauseOf(exception)) {
+                    log.debug("Dropped the expired suspend of job {}, its tenant is inactive", jobId);
+
+                    return;
+                }
+
                 scheduleRetry(context, jobId, exception);
 
                 return;

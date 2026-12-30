@@ -72,8 +72,18 @@ public class TenantDeletionServiceImpl implements TenantDeletionService {
 
         Snapshot currentSnapshot = snapshot;
 
-        if (currentSnapshot == null || isStale(currentSnapshot)) {
+        if (currentSnapshot == null) {
             currentSnapshot = refresh();
+        } else if (isStale(currentSnapshot) && lock.tryLock()) {
+            // One thread refreshes and the others go on with the last known tenants, so a slow database does not hold
+            // up
+            // every connection.
+
+            try {
+                currentSnapshot = refresh();
+            } finally {
+                lock.unlock();
+            }
         }
 
         Set<String> tenantIds = currentSnapshot.tenantIds();

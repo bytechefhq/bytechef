@@ -30,6 +30,7 @@ import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.security.web.authentication.TwoFactorSuccessHandler;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
@@ -431,8 +432,18 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
         Optional<PersistentToken> optionalToken;
 
         if (tenantService.isMultiTenantEnabled()) {
-            optionalToken = TenantContext.callWithTenantId(
-                tenantId, () -> persistentTokenService.fetchPersistentToken(presentedSeries));
+            try {
+                optionalToken = TenantContext.callWithTenantId(
+                    tenantId, () -> persistentTokenService.fetchPersistentToken(presentedSeries));
+            } catch (RuntimeException exception) {
+                if (InactiveTenantException.isCauseOf(exception)) {
+                    // Makes Spring Security clear the cookie, which would otherwise fail every request of this browser.
+
+                    throw new RememberMeAuthenticationException("The tenant of the token is inactive", exception);
+                }
+
+                throw exception;
+            }
         } else {
             optionalToken = persistentTokenService.fetchPersistentToken(presentedSeries);
         }

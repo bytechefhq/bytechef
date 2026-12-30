@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ee.tenant.multi.sql.MultiTenantDataSource;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.access.TenantAccessGuard;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
@@ -254,7 +255,8 @@ class SessionStoreEnvironmentPostProcessorIntTest {
                 prepareSchema(hikariDataSource);
 
                 new WebApplicationContextRunner()
-                    .withBean(DataSource.class, () -> new MultiTenantDataSource(hikariDataSource))
+                    .withBean(DataSource.class,
+                        () -> new MultiTenantDataSource(hikariDataSource, new TenantAccessGuard(() -> null)))
                     .withConfiguration(
                         AutoConfigurations.of(
                             DataSourceTransactionManagerAutoConfiguration.class, SessionAutoConfiguration.class,

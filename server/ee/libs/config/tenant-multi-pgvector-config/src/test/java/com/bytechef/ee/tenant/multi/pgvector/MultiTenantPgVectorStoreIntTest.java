@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.tenant.multi.sql.MultiTenantPgVectorDataSource;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.access.TenantAccessGuard;
 import com.bytechef.tenant.service.TenantService;
 import com.zaxxer.hikari.HikariDataSource;
 import java.util.ArrayList;
@@ -81,7 +82,8 @@ class MultiTenantPgVectorStoreIntTest {
 
         plainJdbcTemplate = new JdbcTemplate(hikariDataSource);
 
-        JdbcTemplate tenantJdbcTemplate = new JdbcTemplate(new MultiTenantPgVectorDataSource(hikariDataSource));
+        JdbcTemplate tenantJdbcTemplate =
+            new JdbcTemplate(new MultiTenantPgVectorDataSource(hikariDataSource, new TenantAccessGuard(() -> null)));
 
         TenantService tenantService = mock(TenantService.class);
 

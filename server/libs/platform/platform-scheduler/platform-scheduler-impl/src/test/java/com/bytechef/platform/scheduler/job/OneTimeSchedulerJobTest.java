@@ -34,6 +34,7 @@ import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -133,6 +134,21 @@ class OneTimeSchedulerJobTest {
         assertEquals(1, trigger.getJobDataMap()
             .getInt(OneTimeSchedulerJob.RETRY_ATTEMPT));
         verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    void testExecuteDoesNotRetryForAnInactiveTenant() {
+        when(jobResumeFacade.resumeExpiredJob(JOB_RESUME_ID)).thenThrow(
+            new IllegalStateException(new InactiveTenantException("000001")));
+
+        oneTimeSchedulerJob.setJobResumeFacade(jobResumeFacade);
+
+        Scheduler scheduler = mock(Scheduler.class);
+
+        oneTimeSchedulerJob.execute(
+            createContext(Map.of(JobResumeId.TIMEOUT_TASK_PARAMETER, JOB_RESUME_ID), scheduler, null));
+
+        verifyNoInteractions(scheduler, eventPublisher);
     }
 
     @Test

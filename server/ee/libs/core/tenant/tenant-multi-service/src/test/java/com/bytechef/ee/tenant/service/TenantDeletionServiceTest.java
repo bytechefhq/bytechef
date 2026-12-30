@@ -106,6 +106,42 @@ class TenantDeletionServiceTest {
     }
 
     @Test
+    void testIsInactiveDoesNotWaitForRefreshOfAnotherThread() throws InterruptedException {
+        CountDownLatch refreshStarted = new CountDownLatch(1);
+        CountDownLatch finishRefresh = new CountDownLatch(1);
+
+        when(tenantDeletionRepository.findInactiveTenantIds())
+            .thenReturn(Set.of("000001"))
+            .thenAnswer(invocation -> {
+                refreshStarted.countDown();
+
+                if (!finishRefresh.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("The refresh was never released");
+                }
+
+                return Set.of();
+            });
+
+        TenantDeletionServiceImpl tenantDeletionService = new TenantDeletionServiceImpl(
+            tenantDeletionRepository, Duration.ZERO);
+
+        assertThat(tenantDeletionService.isInactive("000001")).isTrue();
+
+        Thread refresher = new Thread(() -> tenantDeletionService.isInactive("000001"));
+
+        refresher.start();
+
+        assertThat(refreshStarted.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(tenantDeletionService.isInactive("000001")).isTrue();
+
+        verify(tenantDeletionRepository, times(2)).findInactiveTenantIds();
+
+        finishRefresh.countDown();
+
+        refresher.join(10_000);
+    }
+
+    @Test
     void testMarkPurgedFailsWhenTenantIsNotPending() {
         TenantDeletionServiceImpl tenantDeletionService = new TenantDeletionServiceImpl(tenantDeletionRepository);
 

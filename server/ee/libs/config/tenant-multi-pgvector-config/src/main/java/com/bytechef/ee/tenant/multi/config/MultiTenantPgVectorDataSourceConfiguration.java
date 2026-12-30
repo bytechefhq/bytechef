@@ -10,11 +10,14 @@ package com.bytechef.ee.tenant.multi.config;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.tenant.multi.sql.MultiTenantPgVectorDataSource;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.tenant.access.TenantAccessGuard;
 import com.bytechef.tenant.annotation.ConditionalOnMultiTenant;
+import com.bytechef.tenant.service.TenantDeletionService;
 import com.zaxxer.hikari.HikariDataSource;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import javax.sql.DataSource;
 import org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreProperties;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.jdbc.DataSourceBuilder;
@@ -44,7 +47,7 @@ class MultiTenantPgVectorDataSourceConfiguration {
     }
 
     @Bean
-    DataSource pgVectorDataSource() {
+    DataSource pgVectorDataSource(ObjectProvider<TenantDeletionService> tenantDeletionServiceProvider) {
         HikariDataSource dataSource = DataSourceBuilder.create()
             .type(HikariDataSource.class)
             .url(pgVector.getUrl())
@@ -52,6 +55,7 @@ class MultiTenantPgVectorDataSourceConfiguration {
             .password(pgVector.getPassword())
             .build();
 
-        return new MultiTenantPgVectorDataSource(dataSource);
+        return new MultiTenantPgVectorDataSource(
+            dataSource, new TenantAccessGuard(tenantDeletionServiceProvider::getIfAvailable));
     }
 }

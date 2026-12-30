@@ -41,6 +41,7 @@ import com.bytechef.security.web.authentication.LoginUserDetailsLoader;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import com.bytechef.tenant.service.TenantService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpSession;
@@ -125,6 +126,19 @@ class PersistentTokenRememberMeServicesTest {
 
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
         when(tenantService.getTenantIdsByUserLogin(LOGIN)).thenReturn(List.of(FIRST_TENANT_ID, SECOND_TENANT_ID));
+    }
+
+    @Test
+    void testAutoLoginForAnInactiveTenantIsRejectedAsAnInvalidLogin() {
+        when(persistentTokenService.fetchPersistentToken(SERIES)).thenThrow(
+            new InactiveTenantException(FIRST_TENANT_ID));
+
+        assertThatThrownBy(
+            () -> persistentTokenRememberMeServices.processAutoLoginCookie(
+                new String[] {
+                    SERIES, TOKEN_VALUE, FIRST_TENANT_ID
+                }, createAutoLoginRequest(), new MockHttpServletResponse()))
+                    .isInstanceOf(RememberMeAuthenticationException.class);
     }
 
     @Test

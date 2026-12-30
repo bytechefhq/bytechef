@@ -19,6 +19,7 @@ package com.bytechef.platform.scheduler.job;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.scheduler.util.QuartzConnectionRefreshUtils;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import org.quartz.Job;
@@ -28,6 +29,8 @@ import org.quartz.JobExecutionException;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
 import org.quartz.Trigger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -37,6 +40,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class ConnectionOAuth2TokenRefreshJob implements Job {
 
+    private static final Logger log = LoggerFactory.getLogger(ConnectionOAuth2TokenRefreshJob.class);
+
     private ConnectionFacade connectionFacade;
 
     @Override
@@ -45,8 +50,20 @@ public class ConnectionOAuth2TokenRefreshJob implements Job {
         Long connectionId = jobDataMap.getLong("connectionId");
         String tenantId = jobDataMap.getString("tenantId");
 
-        Integer expiresIn = TenantContext.callWithTenantId(
-            tenantId, () -> connectionFacade.executeConnectionRefresh(connectionId));
+        Integer expiresIn;
+
+        try {
+            expiresIn = TenantContext.callWithTenantId(
+                tenantId, () -> connectionFacade.executeConnectionRefresh(connectionId));
+        } catch (RuntimeException exception) {
+            if (InactiveTenantException.isCauseOf(exception)) {
+                log.debug("Dropped the token refresh of connection {}, its tenant is inactive", connectionId);
+
+                return;
+            }
+
+            throw exception;
+        }
 
         Scheduler scheduler = context.getScheduler();
 

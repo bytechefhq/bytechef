@@ -17,6 +17,7 @@
 package com.bytechef.platform.security.web.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -33,6 +34,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.authentication.UnresolvedCredentialAuthenticationToken;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.domain.TenantKey;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import jakarta.servlet.FilterChain;
 import java.util.ArrayList;
 import java.util.List;
@@ -536,6 +538,19 @@ class TenantAwareApiKeyAuthenticationFilterTest {
         assertThat(publishedTenantIds).containsExactly(PATH_TENANT_ID);
         assertThat(mockHttpServletResponse.getStatus()).isEqualTo(503);
         assertThat(chainTenantIds).isEmpty();
+    }
+
+    @Test
+    void testRefusalOfAnInactiveTenantIsPassedOn() {
+        TenantAwareApiKeyAuthenticationFilter publishingFilter = createPublishingFilter(httpServletRequest -> {
+            throw new InactiveTenantException(PATH_TENANT_ID);
+        });
+
+        assertThatThrownBy(
+            () -> publishingFilter.doFilter(getMcpRequest(), new MockHttpServletResponse(), recordingFilterChain))
+                .matches(InactiveTenantException::isCauseOf);
+        assertThat(chainTenantIds).isEmpty();
+        verifyNoInteractions(authenticationEventPublisher);
     }
 
     @Test

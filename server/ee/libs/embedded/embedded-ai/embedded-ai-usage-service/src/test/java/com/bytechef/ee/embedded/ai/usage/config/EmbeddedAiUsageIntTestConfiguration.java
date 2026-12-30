@@ -30,6 +30,7 @@ import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.ai.model.catalog.ModelCatalog;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.access.TenantAccessGuard;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -97,7 +98,7 @@ public class EmbeddedAiUsageIntTestConfiguration {
             @Override
             public Object postProcessAfterInitialization(Object bean, String beanName) {
                 if (bean instanceof DataSource dataSource && !(bean instanceof MultiTenantDataSource)) {
-                    return new MultiTenantDataSource(dataSource);
+                    return new MultiTenantDataSource(dataSource, new TenantAccessGuard(() -> null));
                 }
 
                 return bean;

@@ -36,9 +36,14 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 @EnableWebSocket
 public class WebhookWebSocketConfiguration implements WebSocketConfigurer {
 
+    private final InactiveTenantHandshakeInterceptor inactiveTenantHandshakeInterceptor;
     private final WebhookWebSocketHandler webhookWebSocketHandler;
 
-    public WebhookWebSocketConfiguration(WebhookWebSocketHandler webhookWebSocketHandler) {
+    WebhookWebSocketConfiguration(
+        InactiveTenantHandshakeInterceptor inactiveTenantHandshakeInterceptor,
+        WebhookWebSocketHandler webhookWebSocketHandler) {
+
+        this.inactiveTenantHandshakeInterceptor = inactiveTenantHandshakeInterceptor;
         this.webhookWebSocketHandler = webhookWebSocketHandler;
     }
 
@@ -54,6 +59,7 @@ public class WebhookWebSocketConfiguration implements WebSocketConfigurer {
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         registry.addHandler(webhookWebSocketHandler, "/webhooks/*/wss")
+            .addInterceptors(inactiveTenantHandshakeInterceptor)
             .setAllowedOriginPatterns("*");
     }
 }

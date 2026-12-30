@@ -17,8 +17,10 @@
 package com.bytechef.tenant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.tenant.exception.InactiveTenantException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,8 @@ import org.junit.jupiter.params.provider.ValueSource;
  * @author Ivica Cardic
  */
 class TenantContextTest {
+
+    private static final String TENANT_ID = "000001";
 
     @AfterEach
     void afterEach() {
@@ -98,5 +102,21 @@ class TenantContextTest {
 
         assertThat(tenantId).isEqualTo("000002");
         assertThat(TenantContext.getCurrentTenantId()).isEqualTo(TenantContext.DEFAULT_TENANT_ID);
+    }
+
+    @Test
+    void testRunUnlessInactiveDropsWorkOfInactiveTenant() {
+        assertThatCode(() -> TenantContext.runUnlessInactive(TENANT_ID, () -> {
+            throw new IllegalStateException("transaction failed", new InactiveTenantException(TENANT_ID));
+        })).doesNotThrowAnyException();
+
+        assertThat(TenantContext.getCurrentTenantId()).isEqualTo(TenantContext.DEFAULT_TENANT_ID);
+    }
+
+    @Test
+    void testRunUnlessInactiveRethrowsOtherFailures() {
+        assertThatThrownBy(() -> TenantContext.runUnlessInactive(TENANT_ID, () -> {
+            throw new IllegalStateException("handler failed");
+        })).hasStackTraceContaining("handler failed");
     }
 }

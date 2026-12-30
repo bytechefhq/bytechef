@@ -47,6 +47,7 @@ import com.bytechef.platform.user.web.rest.vm.KeyAndPasswordVM;
 import com.bytechef.platform.user.web.rest.vm.ManagedUserVM;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.access.TenantAccessGuard;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
 import com.zaxxer.hikari.HikariDataSource;
@@ -1282,7 +1283,7 @@ class MultiTenantAccountControllerIntTest {
             dataSource.setUsername(postgreSQLContainer.getUsername());
             dataSource.setPassword(postgreSQLContainer.getPassword());
 
-            return new MultiTenantDataSource(dataSource);
+            return new MultiTenantDataSource(dataSource, new TenantAccessGuard(() -> null));
         }
     }
 }

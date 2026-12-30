@@ -49,7 +49,7 @@ public class SseStreamMessageBrokerConfigurerConfiguration {
 
         @SuppressFBWarnings("UPM")
         public void onSseStreamEvent(SseStreamEvent sseStreamEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) sseStreamEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> sseStreamBridgeRegistry.onSseStreamEvent(sseStreamEvent));
         }

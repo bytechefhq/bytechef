@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.tenant.repository;
 
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.domain.TenantDeletion;
 import com.bytechef.tenant.domain.TenantDeletion.Status;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -47,7 +48,7 @@ public class TenantDeletionRepository {
         String sql = "SELECT tenant_id, status, requested_by, requested_date, purge_after " +
             "FROM public.tenant_deletion WHERE tenant_id = ?";
 
-        try (Connection connection = dataSource.getConnection();
+        try (Connection connection = getConnection();
             PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
 
             preparedStatement.setString(1, tenantId);
@@ -63,7 +64,7 @@ public class TenantDeletionRepository {
     public Set<String> findInactiveTenantIds() {
         String sql = "SELECT tenant_id FROM public.tenant_deletion WHERE status IN (?, ?)";
 
-        try (Connection connection = dataSource.getConnection();
+        try (Connection connection = getConnection();
             PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
 
             preparedStatement.setInt(1, Status.PENDING_DELETION.ordinal());
@@ -97,7 +98,7 @@ public class TenantDeletionRepository {
             "requested_date = EXCLUDED.requested_date, purge_after = EXCLUDED.purge_after " +
             "WHERE tenant_deletion.status = ?";
 
-        try (Connection connection = dataSource.getConnection();
+        try (Connection connection = getConnection();
             PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
 
             preparedStatement.setString(1, tenantId);
@@ -119,7 +120,7 @@ public class TenantDeletionRepository {
     public boolean updatePendingToPurged(String tenantId) {
         String sql = "UPDATE public.tenant_deletion SET status = ? WHERE tenant_id = ? AND status = ?";
 
-        try (Connection connection = dataSource.getConnection();
+        try (Connection connection = getConnection();
             PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
 
             preparedStatement.setInt(1, Status.PURGED.ordinal());
@@ -130,6 +131,14 @@ public class TenantDeletionRepository {
         } catch (SQLException sqlException) {
             throw new RuntimeException(sqlException.getMessage(), sqlException);
         }
+    }
+
+    /**
+     * Opens the connection for the {@code public} tenant. The connection of a tenant that is being deleted is refused,
+     * and the check for that reads this table.
+     */
+    private Connection getConnection() {
+        return TenantContext.callWithTenantId(TenantContext.DEFAULT_TENANT_ID, dataSource::getConnection);
     }
 
     private static Instant toInstant(LocalDateTime localDateTime) {

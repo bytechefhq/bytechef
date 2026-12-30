@@ -54,7 +54,7 @@ public class JobCompletionAwaiterConfiguration {
 
         @SuppressFBWarnings("UPM")
         public void onSseStreamEvent(SseStreamEvent sseStreamEvent) {
-            TenantContext.runWithTenantId(
+            TenantContext.runUnlessInactive(
                 (String) sseStreamEvent.getMetadata(CURRENT_TENANT_ID),
                 () -> jobCompletionAwaiter.onSseStreamEvent(sseStreamEvent));
         }

@@ -20,6 +20,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
@@ -147,6 +148,12 @@ public class AgentWorkspaceCleaner {
                 try {
                     removeOrphanedPrincipalWorkspaces(principalDirectory, jobPrincipalAccessor.get(), now);
                 } catch (RuntimeException exception) {
+                    if (InactiveTenantException.isCauseOf(exception)) {
+                        log.debug("Keeping the agent workspaces in {}, the tenant is inactive", tenantDirectory);
+
+                        return;
+                    }
+
                     log.warn("Failed to check the agent workspaces in {}, keeping them", principalDirectory, exception);
                 }
             }

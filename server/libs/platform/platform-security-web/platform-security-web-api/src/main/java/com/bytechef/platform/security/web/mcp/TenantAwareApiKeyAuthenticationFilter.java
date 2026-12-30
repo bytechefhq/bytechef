@@ -19,6 +19,7 @@ package com.bytechef.platform.security.web.mcp;
 import com.bytechef.platform.security.web.authentication.UnresolvedCredentialAuthenticationToken;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.domain.TenantKey;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -174,6 +175,12 @@ public class TenantAwareApiKeyAuthenticationFilter extends ApiKeyAuthenticationF
 
     private static AuthenticationServiceException toAuthenticationServiceException(
         RuntimeException runtimeException, HttpServletRequest httpServletRequest) {
+
+        if (InactiveTenantException.isCauseOf(runtimeException)) {
+            // Answered with 401 for every kind of authentication by the filter that handles inactive tenants.
+
+            throw runtimeException;
+        }
 
         log.error(
             "Rejecting MCP API key for a {} request: authentication failed in tenant {}",
