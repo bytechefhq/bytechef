@@ -14,6 +14,13 @@ dependencies {
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
 
     testImplementation("org.mockito:mockito-core")
+    testImplementation("org.springframework.ai:spring-ai-anthropic")
+    testImplementation("org.springframework.ai:spring-ai-bedrock-converse")
+    testImplementation("org.springframework.ai:spring-ai-deepseek")
+    testImplementation("org.springframework.ai:spring-ai-google-genai")
+    testImplementation("org.springframework.ai:spring-ai-mistral-ai")
+    testImplementation("org.springframework.ai:spring-ai-ollama")
+    testImplementation("org.springframework.ai:spring-ai-openai")
     testImplementation(project(":server:libs:test:test-support"))
 }
 

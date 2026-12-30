@@ -106,7 +106,19 @@ Declare `connection` as a plain, required parameter. ByteChef counts the require
 
 The same `perform(input, connection, context)` receives the connections under the Process, Docker, Kubernetes and AWS Batch runners, read from the task's `connections.json` file. See **Connections In External Runners**.
 
-Datastream item processors and AI skill scripts receive an empty `connection`. A Script tool's return value is sent to the AI model, so don't return connection parameters from a tool.
+The scripts of an AI agent (a Script tool or a script of a skill) and the item processors of a Data Stream receive an empty `connection`. A Script tool uses a connection by its name, as the last argument of the call:
+
+```javascript
+function perform(input, context) {
+    return context.component.googleMaps.getAddress({'latitude': input.latitude, 'longitude': input.longitude}, 'googleMaps');
+}
+```
+
+This also works with the **Test** button of the editor. A Script tool's return value is sent to the AI model. See [Scripts that an AI agent runs](/platform/use-bytechef/self-hosted/configuration/script-sandbox#scripts-that-an-ai-agent-runs).
+
+### Processing Data Stream Items
+
+An item processor reads one item from `input.item` and returns the object that is written instead of it. An item for which the script returns `null` (`None` in Python) is left out, and a script that throws an error fails the job. A processor without a script passes every item through unchanged.
 
 ### Writing to the Execution Log
 
@@ -139,7 +151,7 @@ The `Script Task Runners Demo` sample workflow (`demo/script-runners.json` in `a
 #### The GraalVM Runner's Modes
 
 - **Strict** (default): no file system, no environment, no process creation, and the CPU and heap limits of `bytechef.script.sandbox`. Use this unless you have a specific reason not to.
-- **Trusted**: every restriction lifted. The script runs inside the server process with full reflection, so it can reach anything the server can, including other tenants' data. It has no CPU or heap limit, and a wall-clock timeout of 5 minutes unless the task sets `timeout`. The option is offered while `bytechef.script.trusted.enabled` is `true`, which is the shipped self-hosted default; set it to `false` on a multi-tenant deployment.
+- **Trusted**: every restriction lifted. The script runs inside the server process with full reflection, so it can reach anything the server can, including other tenants' data. It has no CPU or heap limit, and a wall-clock timeout of 5 minutes unless the task sets `timeout`. The option is offered while `bytechef.script.trusted.enabled` is `true`. It is `false` by default; leave it off on a multi-tenant deployment.
 
 The GraalVM runner does not accept **Environment**, **Input Files** or **Output Files**, and its strict mode does not accept a **Timeout**: strict already runs under CPU and heap limits, and a wall clock would kill a script that is only waiting on a slow component call.
 

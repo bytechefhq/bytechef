@@ -128,6 +128,26 @@ class WebhookBridgeAgentResumeTest {
     }
 
     @Test
+    void testATypedMessageNeverCarriesAPerson() throws AGUIException {
+        givenResume(JobResumeOutcome.NOT_ALLOWED, null);
+
+        webhookResumeRegistry.register(THREAD_ID, RESUME_URL);
+
+        createAgent().runAgent(parametersOf(buildInput("I approve")), subscriber);
+
+        ArgumentCaptor<RunErrorEvent> errorCaptor = ArgumentCaptor.forClass(RunErrorEvent.class);
+
+        verify(subscriber, timeout(5000)).onRunErrorEvent(errorCaptor.capture());
+        verify(webhookWorkflowExecutor).resumeStreaming(eq(RESUME_ID), anyMap(), any(SseStreamBridge.class));
+        verify(webhookWorkflowExecutor, never()).resumeStreaming(any(), any(), any(), any());
+
+        RunErrorEvent runErrorEvent = errorCaptor.getValue();
+
+        assertThat(runErrorEvent.getError())
+            .isEqualTo("You can't answer this. Ask the person who set it up for access.");
+    }
+
+    @Test
     void testResumeOfASuspendThatIsGoneEndsWithARunError() throws AGUIException {
         givenResume(JobResumeOutcome.GONE, null);
 

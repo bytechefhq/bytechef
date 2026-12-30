@@ -16,6 +16,10 @@ service ChildJobPrincipalFactoryRemoteService {
   rpc FetchPrincipalLinkedTarget(FetchPrincipalLinkedTargetRequest) returns (FetchPrincipalLinkedTargetResponse);
 }
 
+service DiscordBotRemoteService {
+  rpc GetDiscordBots(google.protobuf.Empty) returns (RemoteDiscordBots);
+}
+
 service PermissionRemoteService {
   rpc GetMyWorkspaceRole(IdRequest) returns (OptionalStringResponse);
   rpc GetMyWorkspaceScopes(IdRequest) returns (StringsResponse);
@@ -51,6 +55,7 @@ service ProjectRemoteService {
 
 service ProjectDeploymentRemoteService {
   rpc FetchProjectDeployment(IdRequest) returns (ProjectDeploymentResult);
+  rpc FetchProjectDeploymentByProjectAndEnvironment(ProjectEnvironmentRequest) returns (ProjectDeploymentResult);
   rpc GetOwnedProjectDeploymentIds(OwnedProjectDeploymentIdsRequest) returns (IdsResponse);
   rpc GetProjectDeployment(IdRequest) returns (RemoteProjectDeployment);
   rpc GetProjectDeploymentId(ProjectEnvironmentRequest) returns (IdResponse);
@@ -61,6 +66,8 @@ service ProjectDeploymentRemoteService {
 
 service ProjectDeploymentWorkflowRemoteService {
   rpc DisableProjectDeploymentWorkflowByConnectionId(IdRequest) returns (google.protobuf.Empty);
+  rpc FetchDeployedProjectDeploymentWorkflow(ProjectDeploymentWorkflowRequest)
+      returns (ProjectDeploymentWorkflowResult);
   rpc FetchProjectDeploymentWorkflowConnection(ProjectDeploymentWorkflowRequest)
       returns (ProjectDeploymentWorkflowConnectionResult);
   rpc GetProjectDeploymentWorkflow(ProjectDeploymentWorkflowRequest) returns (RemoteProjectDeploymentWorkflow);
@@ -329,6 +336,10 @@ message ProjectDeploymentWorkflowConnectionResult {
   optional RemoteProjectDeploymentWorkflowConnection connection = 1;
 }
 
+message ProjectDeploymentWorkflowResult {
+  optional RemoteProjectDeploymentWorkflow project_deployment_workflow = 1;
+}
+
 message ProjectScopeRequest {
   int64 project_id = 1;
   string scope = 2;
@@ -432,4 +443,18 @@ message RemoteSubflowProperty {
 
 message SubflowPropertyResult {
   optional RemoteSubflowProperty property = 1;
+}
+
+message RemoteDiscordBot {
+  string tenant_id = 1;
+  string bot_id = 2;
+  string workflow_execution_id = 3;
+  int64 connection_id = 4;
+  optional string guild_id = 5;
+  bool allow_direct_messages = 6;
+}
+
+message RemoteDiscordBots {
+  repeated RemoteDiscordBot bots = 1;
+  repeated string unreadable_tenant_ids = 2;
 }

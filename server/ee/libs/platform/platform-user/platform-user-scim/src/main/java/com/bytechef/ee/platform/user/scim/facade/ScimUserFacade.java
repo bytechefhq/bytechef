@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.user.scim.facade;
 
+import com.bytechef.ee.platform.user.scim.annotation.ConditionalOnScim;
 import com.bytechef.ee.platform.user.scim.audit.ScimUserAuditEvents;
 import com.bytechef.ee.platform.user.scim.audit.ScimUserAuditMapper;
 import com.bytechef.ee.platform.user.scim.facade.ScimUserPatchOperations.Attribute;
@@ -15,7 +16,6 @@ import com.bytechef.ee.platform.user.scim.model.ScimEmail;
 import com.bytechef.ee.platform.user.scim.model.ScimName;
 import com.bytechef.ee.platform.user.scim.model.ScimPatchRequest;
 import com.bytechef.ee.platform.user.scim.model.ScimUser;
-import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @author Ivica Cardic
  */
 @Component
-@ConditionalOnEEVersion
+@ConditionalOnScim
 @Transactional
 public class ScimUserFacade {
 
@@ -60,15 +60,7 @@ public class ScimUserFacade {
             return false;
         }
 
-        String active = null;
-
-        for (AttributeChange attributeChange : ScimUserPatchOperations.parse(scimPatchRequest)) {
-            if (attributeChange.attribute() == Attribute.ACTIVE) {
-                active = attributeChange.value();
-            }
-        }
-
-        return "false".equals(active);
+        return isDeactivation(ScimUserPatchOperations.parse(scimPatchRequest));
     }
 
     public static void validate(ScimUser scimUser) {
@@ -105,9 +97,8 @@ public class ScimUserFacade {
         User user = userService.create(adminUserDTO);
 
         if (!scimUser.active()) {
-            user.setActivated(false);
-
-            userService.save(user);
+            return userService.deactivate(user.getId())
+                .orElseThrow();
         }
 
         return user;
@@ -151,7 +142,8 @@ public class ScimUserFacade {
     private Optional<User> applyPatch(long id, ScimPatchRequest scimPatchRequest) {
         List<AttributeChange> attributeChanges = ScimUserPatchOperations.parse(scimPatchRequest);
 
-        Optional<User> userOptional = userService.fetchUser(id);
+        Optional<User> userOptional =
+            isDeactivation(attributeChanges) ? userService.deactivate(id) : userService.fetchUser(id);
 
         if (userOptional.isEmpty()) {
             return Optional.empty();
@@ -171,13 +163,14 @@ public class ScimUserFacade {
     private Optional<User> applyReplace(long id, ScimUser scimUser) {
         validate(scimUser);
 
-        Optional<User> userOptional = userService.fetchUser(id);
+        Optional<User> userOptional = scimUser.active() ? userService.fetchUser(id) : userService.deactivate(id);
 
         if (userOptional.isEmpty()) {
             return Optional.empty();
         }
 
         User user = userOptional.get();
+
         AdminUserDTO adminUserDTO = new AdminUserDTO();
 
         adminUserDTO.setId(id);
@@ -217,6 +210,18 @@ public class ScimUserFacade {
             adminUserDTO.setFirstName(scimName.givenName());
             adminUserDTO.setLastName(scimName.familyName());
         }
+    }
+
+    private static boolean isDeactivation(List<AttributeChange> attributeChanges) {
+        String active = null;
+
+        for (AttributeChange attributeChange : attributeChanges) {
+            if (attributeChange.attribute() == Attribute.ACTIVE) {
+                active = attributeChange.value();
+            }
+        }
+
+        return "false".equals(active);
     }
 
     private static String toLogin(String userName) {

@@ -30,6 +30,7 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.LastModifiedBy;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.annotation.ReadOnlyProperty;
+import org.springframework.data.annotation.Version;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.MappedCollection;
 import org.springframework.data.relational.core.mapping.Table;
@@ -123,6 +124,9 @@ public class User {
 
     @Column("uuid")
     private UUID uuid;
+
+    @Version
+    private Long version;
 
     @Override
     public boolean equals(Object o) {
@@ -241,6 +245,10 @@ public class User {
         return uuid == null ? null : uuid.toString();
     }
 
+    public Long getVersion() {
+        return version;
+    }
+
     public boolean isActivated() {
         return activated;
     }
@@ -355,6 +363,10 @@ public class User {
 
     public void setUuid(UUID uuid) {
         this.uuid = uuid;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 
     @Override

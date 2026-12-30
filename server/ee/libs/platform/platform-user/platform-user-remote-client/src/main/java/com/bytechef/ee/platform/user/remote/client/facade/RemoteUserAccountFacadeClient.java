@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.user.remote.client.facade;
 
 import com.bytechef.platform.user.domain.PersistentToken;
+import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.dto.LinkedAccountDTO;
 import com.bytechef.platform.user.facade.UserAccountFacade;
@@ -48,7 +49,7 @@ public class RemoteUserAccountFacadeClient implements UserAccountFacade {
     }
 
     @Override
-    public void updateAccount(AdminUserDTO userDTO) {
+    public User updateAccount(AdminUserDTO userDTO) {
         throw new UnsupportedOperationException();
     }
 }

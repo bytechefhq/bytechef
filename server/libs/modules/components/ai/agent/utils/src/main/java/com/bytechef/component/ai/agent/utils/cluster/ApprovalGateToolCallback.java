@@ -19,6 +19,7 @@ package com.bytechef.component.ai.agent.utils.cluster;
 import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.component.ai.llm.tool.GatedToolCallback;
 import com.bytechef.component.ai.llm.util.ToolApprovalRequestUtils;
+import com.bytechef.component.ai.llm.util.ToolEnabledUtils;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -113,6 +114,9 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
     @Override
     public String call(String toolInput, @Nullable ToolContext toolContext) {
         AgentStopSignal.throwIfStopped(agentStopSignal);
+
+        ToolEnabledUtils.checkToolEnabled(
+            gatedClusterElement, getToolDefinition(), clusterElementDefinitionService);
 
         String toolName = getName();
 

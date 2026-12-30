@@ -111,8 +111,9 @@ is gRPC or the message broker.
 - **PostgreSQL 15+** - one shared database. The `migrate` service (`migration-app`) applies every
   Liquibase changelog once before the apps start; the apps themselves run with Liquibase disabled.
 - **Redis** - login sessions and service discovery.
-- **Caches** - `bytechef.cache.provider` stays `CAFFEINE`: the distributed apps keep their caches in
-  memory. Set to `REDIS`, they log a warning and keep `CAFFEINE`.
+- **Caches** - by default (`CAFFEINE`), each app keeps its caches in memory. Set
+  `bytechef.cache.provider` to `REDIS` when you run more than one `webhook-app` and people talk to an
+  agent in Discord, so that only one instance connects each bot.
 - **Message broker** - `bytechef.message-broker.provider` set to `AMQP` (RabbitMQ, the Compose
   default), `REDIS`, `KAFKA`, or `AWS`. The `MEMORY` provider is in-process only and **cannot** be
   used in distributed mode.

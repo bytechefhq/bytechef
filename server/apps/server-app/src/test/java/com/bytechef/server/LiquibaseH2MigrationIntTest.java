@@ -133,6 +133,23 @@ class LiquibaseH2MigrationIntTest {
     }
 
     @Test
+    void testExistingUsersGetAVersion() throws Exception {
+        updateBefore("20261228130000-1");
+
+        insertRow("user", Map.of("login", "existing", "password_hash", "password", "created_by", "system"));
+
+        liquibase.update(CONTEXTS, LABEL_EXPRESSION);
+
+        assertThat(
+            jdbcTemplate.queryForObject("SELECT version FROM \"user\" WHERE login = 'existing'", Long.class)).isZero();
+
+        insertRow("user", Map.of("login", "old-node", "password_hash", "password", "created_by", "system"));
+
+        assertThat(
+            jdbcTemplate.queryForObject("SELECT version FROM \"user\" WHERE login = 'old-node'", Long.class)).isZero();
+    }
+
+    @Test
     void testConnectedUserProjectsGetTheConfigurationOfTheirEnvironment() throws Exception {
         updateBefore("20261102120000-11");
 

@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.function.LongConsumer;
 import java.util.function.Supplier;
 
 /**
@@ -212,21 +213,26 @@ public class JobResumeFacadeRemoteServiceGrpcServer
         ResumeJobRequest resumeJobRequest, CompletableFuture<Void> jobIdAcceptedFuture,
         StreamObserver<ResumeJobStreamingResponse> responseObserver) {
 
+        LongConsumer jobIdConsumer = jobId -> {
+            responseObserver.onNext(
+                ResumeJobStreamingResponse.newBuilder()
+                    .setJobId(jobId)
+                    .build());
+
+            jobIdAcceptedFuture.join();
+        };
+
         JobResumeOutcome jobResumeOutcome;
 
         try {
-            jobResumeOutcome = jobResumeFacade.resumeJobStreaming(
-                resumeJobRequest.getId(),
-                Objects.requireNonNullElse(
-                    platformWorkflowExecutionProtoMapper.toMap(resumeJobRequest.getData()), Map.of()),
-                jobId -> {
-                    responseObserver.onNext(
-                        ResumeJobStreamingResponse.newBuilder()
-                            .setJobId(jobId)
-                            .build());
+            Map<String, Object> data = Objects.requireNonNullElse(
+                platformWorkflowExecutionProtoMapper.toMap(resumeJobRequest.getData()), Map.of());
 
-                    jobIdAcceptedFuture.join();
-                });
+            jobResumeOutcome = resumeJobRequest.hasResponder()
+                ? jobResumeFacade.resumeJobStreaming(
+                    resumeJobRequest.getId(), data,
+                    platformWorkflowExecutionProtoMapper.toResponder(resumeJobRequest.getResponder()), jobIdConsumer)
+                : jobResumeFacade.resumeJobStreaming(resumeJobRequest.getId(), data, jobIdConsumer);
         } catch (ApprovalInputException approvalInputException) {
             responseObserver.onError(ApprovalInputErrors.toStatusException(approvalInputException));
 

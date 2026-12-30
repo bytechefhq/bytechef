@@ -112,7 +112,8 @@ import {dataSyncTest} from '../fixtures';
 ### API Connectors
 
 `tests/api-connectors/` needs an Enterprise Edition server that can reach `127.0.0.1` of the machine running
-Playwright: the workflow test lets a connector call a small HTTP server inside the test.
+Playwright: the workflow test lets a connector call a small HTTP server inside the test. Outside the `dev` profile,
+start the server with `BYTECHEF_COMPONENT_HTTP_ALLOWED_PRIVATE_HOSTS=localhost,127.0.0.1`.
 
 - `apiConnectors.spec.ts` covers the settings pages, a connector running in a deployed workflow, and a user without
   the admin role.
@@ -335,6 +336,7 @@ cd .. && ./gradlew :server:apps:server-app:classes
 
 The specs in `tests/approvals` call some server paths directly, not through the client: webhooks, the channel
 interactivity callbacks and the approval short-token endpoint. They read the server from `BYTECHEF_SERVER_URL`.
+Outside the `dev` profile, start the server with `BYTECHEF_COMPONENT_HTTP_ALLOWED_PRIVATE_HOSTS=localhost,127.0.0.1`.
 
 | Variable                | Default                 | Purpose                                                                      |
 | ----------------------- | ----------------------- | ---------------------------------------------------------------------------- |
@@ -360,6 +362,7 @@ Agents → Agent Rules) and the workspace page (Current Workspace → AI → Age
 
 No model key is needed. `utils/scriptedModel.ts` starts a small HTTP server that speaks the Ollama chat API, asks for
 one tool call, and also receives that call. The ByteChef server must be able to reach it on `127.0.0.1`.
+Outside the `dev` profile, start the server with `BYTECHEF_COMPONENT_HTTP_ALLOWED_PRIVATE_HOSTS=localhost,127.0.0.1`.
 
 `fixtures/agentRules.ts` (`agentRulesTest`) creates the workspaces, rules and deployments of a test and removes them.
 Each test matches its rules on its own marker in the request URI, so organization rules do not affect other tests. One
@@ -424,10 +427,10 @@ The webhook cases post to a local request catcher on `127.0.0.1`, which the serv
 host. Start the server with:
 
 ```
-BYTECHEF_WEBHOOKDELIVERY_ALLOWEDHOSTS=127.0.0.1
+BYTECHEF_WEBHOOKDELIVERY_ALLOWEDPRIVATEHOSTS=127.0.0.1
 ```
 
-or `--bytechef.webhook-delivery.allowed-hosts=127.0.0.1`. Without it the webhook cases are skipped with that message.
+or `--bytechef.webhook-delivery.allowed-private-hosts=127.0.0.1`. Without it the webhook cases are skipped with that message.
 The email case is skipped when Mailpit is not reachable at `MAILPIT_URL` (default `http://localhost:8025`).
 
 ## Copilot Specs (#1570)

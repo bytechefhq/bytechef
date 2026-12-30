@@ -90,6 +90,29 @@ class AgentToolSuspensionTest {
     }
 
     @Test
+    void testKeepsTheNodesOfItsToolsAndReadsASuspensionStoredWithoutThem() {
+        AgentToolSuspension stored = new AgentToolSuspension(
+            ConversationState.from(
+                List.of(
+                    toolResponseMessage(
+                        new ToolResponseMessage.ToolResponse("call_b", "requestApproval", SUSPENDED_TOOL_RESULT)))),
+            List.of(new PendingToolCall("call_b", SUSPENDED_TOOL_RESULT, null, null, null)),
+            Map.of("requestApproval", "tool_1"));
+
+        Map<String, Object> json = JsonUtils.readMap(JsonUtils.write(stored), Object.class);
+
+        AgentToolSuspension read = JsonUtils.read(JsonUtils.write(json), AgentToolSuspension.class);
+
+        assertThat(read.toolWorkflowNodeNames()).containsExactly(Map.entry("requestApproval", "tool_1"));
+
+        json.remove("toolWorkflowNodeNames");
+
+        read = JsonUtils.read(JsonUtils.write(json), AgentToolSuspension.class);
+
+        assertThat(read.toolWorkflowNodeNames()).isEmpty();
+    }
+
+    @Test
     void testResumeConversationReplacesOnlyTheSuspendedResponse() {
         AgentToolSuspension agentToolSuspension = new AgentToolSuspension(
             ConversationState.from(

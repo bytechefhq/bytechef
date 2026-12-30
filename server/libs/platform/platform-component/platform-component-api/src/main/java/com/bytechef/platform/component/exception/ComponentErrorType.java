@@ -50,6 +50,7 @@ public class ComponentErrorType extends AbstractErrorType {
     public static final ComponentErrorType SEARCH_ACTIONS = new ComponentErrorType(123);
     public static final ComponentErrorType SEARCH_COMPONENTS = new ComponentErrorType(124);
     public static final ComponentErrorType SEARCH_TRIGGERS = new ComponentErrorType(125);
+    public static final ComponentErrorType TOOL_ONLY_FOR_AGENTS = new ComponentErrorType(126);
 
     private ComponentErrorType(int errorKey) {
         super(ComponentDefinition.class, errorKey);

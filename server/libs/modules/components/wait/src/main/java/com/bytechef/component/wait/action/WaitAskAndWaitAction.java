@@ -188,6 +188,8 @@ public class WaitAskAndWaitAction {
             return null;
         }
 
+        actionContextAware.checkRunControl();
+
         ApprovalLinks approvalLinks = actionContextAware.getApprovalLinks(expiresAt);
 
         if (approvalLinks == null) {
@@ -267,7 +269,8 @@ public class WaitAskAndWaitAction {
                 ? "None of the " + approvalChannels.size() + " channels could deliver the question."
                 : Respondents.NOBODY_REACHED_TEXT;
 
-            throw new IllegalStateException(message, deliveryResult.lastException());
+            throw new IllegalStateException(
+                deliveryResult.describeFailure(message), deliveryResult.lastException());
         }
     }
 

@@ -26,6 +26,7 @@ import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionServiceImpl;
 import com.bytechef.platform.component.service.TriggerDefinitionServiceImpl;
 import com.bytechef.platform.component.service.UnifiedApiDefinitionServiceImpl;
+import com.bytechef.platform.component.visibility.ComponentVisibilityProvider;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.oauth2.service.OAuth2AuthorizationContextService;
 import com.bytechef.platform.oauth2.service.OAuth2DiscoveryService;
@@ -70,7 +71,17 @@ public class ComponentWorkerFactory {
 
     public ComponentWorker start(String instanceId) throws IOException {
         return new ComponentWorker(
-            instanceId, createServices(componentDefinitionRegistry, connectionDefinitionService), objectMapper);
+            instanceId, createServices(componentDefinitionRegistry, connectionDefinitionService, List.of()),
+            objectMapper);
+    }
+
+    public ComponentWorker start(String instanceId, List<ComponentVisibilityProvider> componentVisibilityProviders)
+        throws IOException {
+
+        return new ComponentWorker(
+            instanceId,
+            createServices(componentDefinitionRegistry, connectionDefinitionService, componentVisibilityProviders),
+            objectMapper);
     }
 
     public ComponentWorker start(String instanceId, ComponentDefinitionRegistry otherComponentDefinitionRegistry)
@@ -80,7 +91,7 @@ public class ComponentWorkerFactory {
             instanceId,
             createServices(
                 otherComponentDefinitionRegistry,
-                createConnectionDefinitionService(otherComponentDefinitionRegistry)),
+                createConnectionDefinitionService(otherComponentDefinitionRegistry), List.of()),
             objectMapper);
     }
 
@@ -96,12 +107,13 @@ public class ComponentWorkerFactory {
     }
 
     private ComponentWorkerServices createServices(
-        ComponentDefinitionRegistry registry, ConnectionDefinitionService registryConnectionDefinitionService) {
+        ComponentDefinitionRegistry registry, ConnectionDefinitionService registryConnectionDefinitionService,
+        List<ComponentVisibilityProvider> componentVisibilityProviders) {
 
         ActionDefinitionServiceImpl actionDefinitionService = new ActionDefinitionServiceImpl(
-            registry, contextFactory, List.of());
+            registry, contextFactory, componentVisibilityProviders);
         ClusterElementDefinitionServiceImpl clusterElementDefinitionService = new ClusterElementDefinitionServiceImpl(
-            registry, contextFactory, List.of(),
+            registry, contextFactory, componentVisibilityProviders,
             new DefaultListableBeanFactory().getBeanProvider(MeterRegistry.class));
         ComponentDefinitionServiceImpl componentDefinitionService = new ComponentDefinitionServiceImpl(
             List.of(), registry, contextFactory, List.of());

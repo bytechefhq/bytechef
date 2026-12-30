@@ -43,6 +43,9 @@ bytechef:
         url: jdbc:postgresql://localhost:5433/bytechef_vectorstore
         username: postgres
         password: postgres
+  component:
+    http:
+      allowed-private-hosts: localhost,127.0.0.1
   datasource:
     # PostgreSQL database
     #    url: jdbc:postgresql://localhost:5432/bytechef
@@ -60,7 +63,7 @@ bytechef:
     port: 1025
   oauth2:
     discovery:
-      allowed-hosts: localhost,127.0.0.1
+      allowed-private-hosts: localhost,127.0.0.1
   public-url: http://127.0.0.1:5173
   security:
     remember-me:

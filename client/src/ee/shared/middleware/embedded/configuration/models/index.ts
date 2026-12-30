@@ -19,7 +19,6 @@ export * from './ConfigurationUpgradeRequest';
 export * from './ConnectedUserProjectWorkflow';
 export * from './Connection';
 export * from './ConnectionBase';
-export * from './CreateIntegrationInstanceConfigurationWorkflowJob200Response';
 export * from './CredentialStatus';
 export * from './Environment';
 export * from './Integration';

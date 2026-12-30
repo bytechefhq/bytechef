@@ -315,6 +315,10 @@ public final class Job implements Errorable, Persistable<Long>, Prioritizable {
         this.label = label;
     }
 
+    public void setLastModifiedDate(Instant lastModifiedDate) {
+        this.lastModifiedDate = lastModifiedDate;
+    }
+
     public void setMetadata(Map<String, ?> metadata) {
         if (metadata == null) {
             this.metadata = new MapWrapper();

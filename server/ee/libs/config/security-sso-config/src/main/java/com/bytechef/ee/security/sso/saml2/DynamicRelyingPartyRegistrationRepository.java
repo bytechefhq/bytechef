@@ -86,6 +86,7 @@ public class DynamicRelyingPartyRegistrationRepository implements RelyingPartyRe
             .registrationId(registrationId)
             .entityId("{baseUrl}/saml2/metadata/{registrationId}")
             .assertionConsumerServiceLocation("{baseUrl}/login/saml2/sso/{registrationId}")
+            .assertingPartyMetadata(assertingPartyMetadata -> assertingPartyMetadata.wantAuthnRequestsSigned(false))
             .build();
     }
 }

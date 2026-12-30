@@ -27,6 +27,7 @@ import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerContext;
 import com.bytechef.component.definition.TypeReference;
+import com.bytechef.component.definition.approval.QuestionButtonPayload;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.messaging.commons.AttachmentUtils;
 import com.bytechef.messaging.commons.AttachmentUtils.Attachment;
@@ -112,9 +113,12 @@ public class WhatsAppIncomingMessageUtils {
         return getString(media, "filename");
     }
 
-    private static boolean isApprovalReply(String id) {
+    private static boolean isRequestReply(String id) {
         return APPROVAL_REPLY_PREFIXES.stream()
-            .anyMatch(id::startsWith);
+            .anyMatch(id::startsWith)
+            || QuestionButtonPayload.parse(id)
+                .filter(QuestionButtonPayload.Pick.class::isInstance)
+                .isPresent();
     }
 
     private static @Nullable String getInteractiveReplyTitle(Map<?, ?> interactive) {
@@ -123,7 +127,7 @@ public class WhatsAppIncomingMessageUtils {
 
             String id = getString(reply, ID);
 
-            if (id != null && isApprovalReply(id)) {
+            if (id != null && isRequestReply(id)) {
                 return null;
             }
 

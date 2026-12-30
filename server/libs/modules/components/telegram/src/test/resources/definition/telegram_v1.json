@@ -6347,6 +6347,52 @@
       "regex": null,
       "required": true,
       "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "TEXT",
+      "defaultValue": null,
+      "description": "Telegram user who can type the answer to a question. Set for agents that Telegram messages start.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": true,
+      "label": "Question Person",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "questionPersonId",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "SELECT",
+      "defaultValue": null,
+      "description": "Button presses arrive through the trigger of the bot. Set for agents that Telegram messages start.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": true,
+      "label": "Answered Through Trigger",
+      "metadata": { },
+      "name": "answeredThroughTrigger",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
     } ],
     "title": "Telegram",
     "type": {
@@ -12733,7 +12779,7 @@
         "advancedOption": false,
         "controlType": "TEXT",
         "defaultValue": null,
-        "description": "Optional secret token set when registering this bot's webhook (setWebhook) at <public-url>/telegram/interactivity. When set, field-less approval requests use in-place Approve/Discard buttons resolved through that webhook, verified against this token. Use a bot dedicated to approvals, since a bot has a single webhook. Leave empty to deliver approval links to the hosted form.",
+        "description": "Optional. When set, approvals and questions have buttons in the Telegram message. A bot without a New Message trigger needs its webhook registered at <public-url>/telegram/interactivity with the same secret token. Leave empty to send links to a page. The bot of an agent does not need it for the agent's own requests.",
         "displayCondition": null,
         "exampleValue": null,
         "expressionEnabled": true,
@@ -12789,7 +12835,8 @@
     "agentRequestDefinition": {
       "attachmentsPath": "attachments",
       "conversationIdPath": "message.chat.id",
-      "messagePath": "message.text"
+      "messagePath": "message.text",
+      "personIdPath": "message.from.id"
     },
     "batch": false,
     "deduplicate": null,

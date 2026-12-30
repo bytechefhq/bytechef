@@ -25,6 +25,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolderStrategy;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -41,11 +43,14 @@ import tools.jackson.databind.node.ObjectNode;
  */
 public class ScimBearerTokenAuthenticationFilter extends OncePerRequestFilter {
 
+    public static final String SCIM_PATH_PATTERN = "/api/scim/v2/**";
+
     private static final String BEARER_PREFIX = "Bearer ";
     private static final int PRINCIPAL_MAX_LENGTH = 50;
     private static final String PRINCIPAL_PREFIX = "scim:";
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-    private static final String SCIM_PATH_PREFIX = "/api/scim/v2/";
+    private static final RequestMatcher SCIM_REQUEST_MATCHER = PathPatternRequestMatcher.pathPattern(
+        SCIM_PATH_PATTERN);
 
     private final IdentityProviderService identityProviderService;
     private final TenantService tenantService;
@@ -60,8 +65,7 @@ public class ScimBearerTokenAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI()
-            .startsWith(SCIM_PATH_PREFIX);
+        return !SCIM_REQUEST_MATCHER.matches(request);
     }
 
     @Override

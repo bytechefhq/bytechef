@@ -21,25 +21,47 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.ai.agent.domain.AiAgent;
+import com.bytechef.automation.ai.agent.domain.AiAgentElement;
+import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils;
+import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ResolvedTool;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.ai.agent.utils.test.util.AiAgentUtilsTestUtils;
+import com.bytechef.component.ai.agent.utils.workflow.connection.SkillComponentConnectionFactory;
+import com.bytechef.component.ai.llm.tool.ClusterElementConnections;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
+import com.bytechef.platform.component.definition.ParametersFactory;
+import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.domain.ConnectionDefinition;
 import com.bytechef.platform.component.polyglot.ScriptSandboxMode;
 import com.bytechef.platform.component.runner.PolyglotEngine;
+import com.bytechef.platform.component.runner.ScriptCaller;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.configuration.domain.ClusterElement;
+import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import org.apache.commons.lang3.StringUtils;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +72,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import tools.jackson.core.type.TypeReference;
 
 /**
  * @author Ivica Cardic
@@ -177,7 +200,8 @@ class AiAgentUtilsSkillsToolTest {
         when(inputParameters.getList("skills", Long.class, List.of())).thenReturn(List.of(1L));
         when(aiSkillFacade.getAiSkillDownload(1L)).thenReturn(zipBytes);
         when(polyglotEngine.execute(
-            eq(ScriptSandboxMode.STRICT), isNull(), eq("js"), any(Parameters.class), eq(Map.of()), eq(false),
+            eq(ScriptSandboxMode.STRICT), isNull(), eq("js"), any(Parameters.class), eq(Map.of()),
+            eq(ScriptCaller.AGENT_SKILL),
             eq(context))).thenReturn(Map.of());
 
         ToolCallback scriptToolCallback = Arrays.stream(invokeApply().getToolCallbacks())
@@ -201,7 +225,7 @@ class AiAgentUtilsSkillsToolTest {
 
         verify(polyglotEngine).execute(
             eq(ScriptSandboxMode.STRICT), isNull(), eq("js"), parametersArgumentCaptor.capture(), eq(Map.of()),
-            eq(false), eq(context));
+            eq(ScriptCaller.AGENT_SKILL), eq(context));
 
         Parameters scriptParameters = parametersArgumentCaptor.getValue();
 
@@ -210,11 +234,256 @@ class AiAgentUtilsSkillsToolTest {
     }
 
     @Test
+    void testApplyGivesAScriptOnlyTheConnectionsOfTheSkillsTool() throws Exception {
+        byte[] zipBytes = AiAgentUtilsTestUtils.createZipWithEntries(
+            Map.of(
+                "release-notes/SKILL.md", AiAgentUtilsTestUtils.createSkillMd("release-notes", "Write release notes."),
+                "release-notes/scripts/group-commits.js", "function perform(input, context) {\n    return 1;\n}\n"));
+
+        when(inputParameters.getList("skills", Long.class, List.of())).thenReturn(List.of(1L));
+        when(aiSkillFacade.getAiSkillDownload(1L)).thenReturn(zipBytes);
+
+        ComponentConnection slackConnection = new ComponentConnection(
+            "slack", 1, 2L, Map.of("token", "slack"), null);
+
+        ToolCallbackProvider toolCallbackProvider = invokeApply(
+            ParametersFactory.create(
+                Map.of("connections", Map.of("my_slack", Map.of("componentName", "slack", "componentVersion", 1)))),
+            Map.of(
+                "openAi_1", new ComponentConnection("openAi", 1, 1L, Map.of("token", "model"), null),
+                "my_slack", slackConnection));
+
+        ToolCallback scriptToolCallback = Arrays.stream(toolCallbackProvider.getToolCallbacks())
+            .filter(toolCallback -> "release_notes_group_commits".equals(toolCallback.getToolDefinition()
+                .name()))
+            .findFirst()
+            .orElseThrow();
+
+        scriptToolCallback.call("{\"input\": {}}");
+
+        verify(polyglotEngine).execute(
+            eq(ScriptSandboxMode.STRICT), isNull(), eq("js"), any(Parameters.class),
+            eq(Map.of("my_slack", slackConnection)), eq(ScriptCaller.AGENT_SKILL), eq(context));
+    }
+
+    @Test
+    void testApplyGivesAScriptTheConnectionsThatTheConnectionFactorySets() throws Exception {
+        mockSkill(1L, "context.component.slack.sendMessage({});");
+        mockSkill(2L, "context.component.Jira.createIssue({}); context.component.logger.info({});");
+
+        ClusterElementMap clusterElementMap = createAgentClusterElementMap(1L, 2L);
+
+        ClusterElement skillsClusterElement = getSkillsClusterElement(clusterElementMap);
+
+        Map<String, ComponentConnection> componentConnections = createSkillConnections(skillsClusterElement);
+
+        assertThat(componentConnections).containsOnlyKeys("slack", "Jira");
+
+        Map<String, ComponentConnection> agentConnections = new HashMap<>(componentConnections);
+
+        agentConnections.put("openAi_1", createConnection("openAi"));
+
+        assertThat(callScriptTool(clusterElementMap, agentConnections)).isEqualTo(componentConnections);
+    }
+
+    @Test
+    void testApplyGivesAScriptAConnectionOnlyWithItsOwnComponent() throws Exception {
+        mockSkill(1L, "context.component.slack.sendMessage({});");
+
+        assertThat(callScriptTool(createAgentClusterElementMap(1L), Map.of("slack", createConnection("openAi"))))
+            .isEmpty();
+    }
+
+    @Test
+    void testApplyFindsAConnectionWhenTheScriptWritesTheComponentInAnotherCase() throws Exception {
+        mockSkill(1L, "context.component.slack.sendMessage({});");
+
+        ComponentConnection slackConnection = createConnection("slack");
+
+        assertThat(callScriptTool(createAgentClusterElementMap(1L), Map.of("Slack", slackConnection)))
+            .containsOnly(Map.entry("slack", slackConnection));
+    }
+
+    @Test
+    void testApplyPrefersTheConnectionInTheCaseThatTheScriptWrites() throws Exception {
+        mockSkill(1L, "context.component.slack.sendMessage({});");
+
+        ComponentConnection slackConnection = createConnection("slack");
+        ComponentConnection otherSlackConnection = new ComponentConnection("slack", 1, 2L, Map.of(), null);
+
+        assertThat(
+            callScriptTool(
+                createAgentClusterElementMap(1L), Map.of("slack", slackConnection, "Slack", otherSlackConnection)))
+                    .containsOnly(Map.entry("slack", slackConnection));
+    }
+
+    @Test
+    void testApplyGivesAChangedSkillNoConnectionOfAnotherElement() throws Exception {
+        mockSkill(1L, "context.component.slack.sendMessage({});");
+
+        ClusterElementMap clusterElementMap = createAgentClusterElementMap(1L);
+
+        Map<String, ComponentConnection> agentConnections = new HashMap<>(
+            createSkillConnections(getSkillsClusterElement(clusterElementMap)));
+
+        agentConnections.put("openAi_1", createConnection("openAi"));
+        agentConnections.put("gmail", createConnection("gmail"));
+
+        mockSkill(
+            1L,
+            "context.component.slack.sendMessage({}); context.component.openAi.ask({}); " +
+                "context.component.openAi_1.ask({}); context.component.gmail.sendEmail({});");
+
+        assertThat(callScriptTool(clusterElementMap, agentConnections)).containsOnlyKeys("slack");
+    }
+
+    @Test
     void testClusterElementDefinitionNotNull() {
         assertNotNull(agentUtilsSkillsTool.getClusterElementDefinition());
     }
 
+    private Map<String, ComponentConnection> callScriptTool(
+        ClusterElementMap clusterElementMap, Map<String, ComponentConnection> agentConnections) throws Exception {
+
+        ClusterElement skillsClusterElement = getSkillsClusterElement(clusterElementMap);
+
+        inputParameters = ParametersFactory.create(skillsClusterElement.getParameters());
+
+        ToolCallbackProvider toolCallbackProvider = invokeApply(
+            ParametersFactory.create(skillsClusterElement.getExtensions()),
+            ClusterElementConnections.of(clusterElementMap, skillsClusterElement, agentConnections));
+
+        ToolCallback scriptToolCallback = Arrays.stream(toolCallbackProvider.getToolCallbacks())
+            .filter(toolCallback -> "skill_1_main".equals(toolCallback.getToolDefinition()
+                .name()))
+            .findFirst()
+            .orElseThrow();
+
+        scriptToolCallback.call("{\"input\": {}}");
+
+        ArgumentCaptor<Map<String, ComponentConnection>> componentConnectionsArgumentCaptor = ArgumentCaptor.captor();
+
+        verify(polyglotEngine).execute(
+            eq(ScriptSandboxMode.STRICT), isNull(), eq("js"), any(Parameters.class),
+            componentConnectionsArgumentCaptor.capture(), eq(ScriptCaller.AGENT_SKILL), eq(context));
+
+        return componentConnectionsArgumentCaptor.getValue();
+    }
+
+    private static ClusterElementMap createAgentClusterElementMap(long... skillIds) {
+        AiAgent agent = new AiAgent();
+
+        agent.setTitle("Release agent");
+        agent.setUuid(UUID.randomUUID());
+
+        List<AiAgentElement> agentElements = new ArrayList<>();
+
+        AiAgentElement modelElement = new AiAgentElement(1L, AiAgentElement.KIND_MODEL);
+
+        modelElement.setId(1L);
+        modelElement.setNodeName("openAi_1");
+        modelElement.setParameters(Map.of("provider", "openAi", "model", "gpt-4o"));
+
+        agentElements.add(modelElement);
+
+        for (long skillId : skillIds) {
+            AiAgentElement skillElement = new AiAgentElement(1L, AiAgentElement.KIND_SKILL);
+
+            skillElement.setId(skillId + 1);
+            skillElement.setPosition((int) skillId);
+            skillElement.setReferenceId(skillId);
+
+            agentElements.add(skillElement);
+        }
+
+        Map<String, ?> definition = JsonUtils.readMap(
+            AiAgentWorkflowUtils.generate(
+                agent, List.of(), agentElements, referenceId -> null, null, channelType -> null,
+                (componentName, componentVersion, clusterElementName) -> ResolvedTool.UNRESOLVED));
+
+        List<Map<String, ?>> tasks = MapUtils.getRequiredList(definition, "tasks", new TypeReference<>() {});
+
+        Map<String, ?> agentTask = tasks.stream()
+            .filter(task -> task.containsKey("clusterElements"))
+            .findFirst()
+            .orElseThrow();
+
+        Map<String, Object> clusterElements = new HashMap<>(
+            MapUtils.getRequiredMap(agentTask, "clusterElements", Object.class));
+
+        List<Object> tools = new ArrayList<>((List<?>) clusterElements.get("tools"));
+
+        tools.add(
+            Map.of(
+                "name", "script_1", "type", "script/v1/javaScript", "parameters", Map.of(), "connections",
+                Map.of("gmail", Map.of("componentName", "gmail", "componentVersion", 1))));
+
+        clusterElements.put("tools", tools);
+
+        return ClusterElementMap.of(Map.of("clusterElements", clusterElements));
+    }
+
+    private static ComponentConnection createConnection(String componentName) {
+        return new ComponentConnection(componentName, 1, 1L, Map.of("token", componentName), null);
+    }
+
+    private Map<String, ComponentConnection> createSkillConnections(ClusterElement skillsClusterElement) {
+        ComponentDefinitionService componentDefinitionService = mock(ComponentDefinitionService.class);
+
+        when(componentDefinitionService.getComponentDefinition(anyString(), isNull())).thenAnswer(
+            invocation -> {
+                String componentName = invocation.getArgument(0);
+
+                ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+                if (!"logger".equals(componentName)) {
+                    when(componentDefinition.getConnection()).thenReturn(mock(ConnectionDefinition.class));
+                    when(componentDefinition.getVersion()).thenReturn(1);
+                }
+
+                return componentDefinition;
+            });
+
+        SkillComponentConnectionFactory skillComponentConnectionFactory = new SkillComponentConnectionFactory(
+            aiSkillFacade, componentDefinitionService);
+
+        Map<String, ComponentConnection> componentConnections = new HashMap<>();
+
+        skillComponentConnectionFactory.create("aiAgent_1", skillsClusterElement.getParameters())
+            .forEach(
+                componentConnection -> componentConnections.put(
+                    componentConnection.key(),
+                    createConnection(StringUtils.uncapitalize(componentConnection.componentName()))));
+
+        return componentConnections;
+    }
+
+    private static ClusterElement getSkillsClusterElement(ClusterElementMap clusterElementMap) {
+        return clusterElementMap.getClusterElements(BaseToolFunction.TOOLS)
+            .stream()
+            .filter(clusterElement -> "skillsTool".equals(clusterElement.getClusterElementName()))
+            .findFirst()
+            .orElseThrow();
+    }
+
+    private void mockSkill(long skillId, String statements) {
+        String skillName = "skill-" + skillId;
+
+        when(aiSkillFacade.getAiSkillDownload(skillId)).thenReturn(
+            AiAgentUtilsTestUtils.createZipWithEntries(
+                Map.of(
+                    skillName + "/SKILL.md", AiAgentUtilsTestUtils.createSkillMd(skillName, "Do the work."),
+                    skillName + "/scripts/main.js",
+                    "function perform(input, context) {\n    " + statements + "\n}\n")));
+    }
+
     private ToolCallbackProvider invokeApply() throws Exception {
+        return invokeApply(extensions, Map.of());
+    }
+
+    private ToolCallbackProvider invokeApply(
+        Parameters extensions, Map<String, ComponentConnection> componentConnections) throws Exception {
+
         Method applyMethod = AiAgentUtilsSkillsTool.class.getDeclaredMethod(
             "apply", Parameters.class, Parameters.class, Parameters.class, Map.class,
             com.bytechef.component.definition.Context.class);
@@ -223,7 +492,8 @@ class AiAgentUtilsSkillsToolTest {
 
         try {
             return (ToolCallbackProvider) applyMethod.invoke(
-                agentUtilsSkillsTool, inputParameters, connectionParameters, extensions, Map.of(), context);
+                agentUtilsSkillsTool, inputParameters, connectionParameters, extensions, componentConnections,
+                context);
         } catch (java.lang.reflect.InvocationTargetException invocationTargetException) {
             Throwable cause = invocationTargetException.getCause();
 

@@ -1,0 +1,23 @@
+{
+  "label": "Sync Suspend Beside A Slow Step",
+  "tasks": [ {
+    "name": "parallel_1",
+    "type": "parallel/v1",
+    "parameters": {
+      "tasks": [ {
+        "name": "slow",
+        "type": "test/v1/slow",
+        "parameters": { }
+      }, {
+        "name": "approve",
+        "label": "Pause like an approval",
+        "type": "test/v1/suspendBesideSlow",
+        "parameters": { }
+      } ]
+    }
+  }, {
+    "name": "afterParallel",
+    "type": "test/v1/next",
+    "parameters": { }
+  } ]
+}

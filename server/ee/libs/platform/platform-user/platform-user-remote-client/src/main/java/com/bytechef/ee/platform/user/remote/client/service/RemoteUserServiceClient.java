@@ -12,6 +12,8 @@ import com.bytechef.ee.platform.user.remote.grpc.proto.FetchUserByEmailRequest;
 import com.bytechef.ee.platform.user.remote.grpc.proto.FetchUserByIdRequest;
 import com.bytechef.ee.platform.user.remote.grpc.proto.FetchUserByLoginRequest;
 import com.bytechef.ee.platform.user.remote.grpc.proto.FetchUserResponse;
+import com.bytechef.ee.platform.user.remote.grpc.proto.IsUserActivatedRequest;
+import com.bytechef.ee.platform.user.remote.grpc.proto.IsUserActivatedResponse;
 import com.bytechef.ee.platform.user.remote.grpc.proto.UserRemoteServiceGrpc;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.security.util.SecurityUtils;
@@ -19,6 +21,8 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.exception.UserNotFoundException;
 import com.bytechef.platform.user.service.UserService;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -79,6 +83,11 @@ public class RemoteUserServiceClient implements UserService {
 
     @Override
     public User create(AdminUserDTO userDTO) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Optional<User> deactivate(long id) {
         throw new UnsupportedOperationException();
     }
 
@@ -183,6 +192,29 @@ public class RemoteUserServiceClient implements UserService {
     @Override
     public String generateTotpSecret(String login) {
         throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public boolean isUserActivated(String login) {
+        IsUserActivatedRequest isUserActivatedRequest = IsUserActivatedRequest.newBuilder()
+            .setLogin(login)
+            .build();
+
+        try {
+            IsUserActivatedResponse isUserActivatedResponse = getStub().isUserActivated(isUserActivatedRequest);
+
+            return isUserActivatedResponse.getActivated();
+        } catch (StatusRuntimeException statusRuntimeException) {
+            Status status = statusRuntimeException.getStatus();
+
+            if (status.getCode() != Status.Code.UNIMPLEMENTED) {
+                throw statusRuntimeException;
+            }
+
+            return fetchUserByLogin(login)
+                .map(User::isActivated)
+                .orElse(false);
+        }
     }
 
     @Override

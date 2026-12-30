@@ -92,7 +92,7 @@ class TelegramNewMessageTriggerTest {
         assertEquals(
             Body.of(
                 Map.of(
-                    "url", webhookUrl, "allowed_updates", List.of("message"), "secret_token",
+                    "url", webhookUrl, "allowed_updates", List.of("message", "callback_query"), "secret_token",
                     TelegramNewMessageTrigger.getSecretToken(BOT_TOKEN)),
                 BodyContentType.JSON),
             bodyArgumentCaptor.getValue());
@@ -122,6 +122,27 @@ class TelegramNewMessageTriggerTest {
             MockParametersFactory.create(Map.of()), null, null, null, mockedWebhookBody, null, null, null);
 
         assertEquals(mockedObject, result);
+    }
+
+    @Test
+    void testAButtonPressStartsNoRun() {
+        when(mockedWebhookBody.getContent()).thenReturn(Map.of("update_id", 1, "callback_query", Map.of("id", "1")));
+
+        for (Map<String, Object> inputParameters : List.<Map<String, Object>>of(
+            Map.of(), Map.of("textMessagesOnly", true), Map.of("downloadAttachments", true))) {
+
+            Object result = TelegramNewMessageTrigger.webhookRequest(
+                MockParametersFactory.create(inputParameters), null, null, null, mockedWebhookBody, null, null, null);
+
+            assertEquals(List.of(), result);
+        }
+    }
+
+    @Test
+    void testTheSecretTokenIsTheOneThePlatformExpects() {
+        assertEquals(
+            "0673018e40d9f6a2b0f10d9a50c6b863ed087cfd67136959d7a9cc2c457651dc",
+            TelegramNewMessageTrigger.getSecretToken(BOT_TOKEN));
     }
 
     @Test

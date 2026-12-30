@@ -61,24 +61,20 @@ public class MultiTenantUserDetailsService implements UserDetailsService, Applic
         if (emailValidator.isValid(login)) {
             String tenantId = getSingleTenantId(tenantService.getTenantIdsByUserEmail(login), login);
 
-            return TenantContext.callWithTenantId(
-                tenantId,
-                () -> getUserService().fetchUserByEmail(login)
-                    .map(user -> createSpringSecurityUser(login, user, tenantId))
-                    .orElseThrow(() -> new UsernameNotFoundException(
-                        "User with email " + login + " was not found in the database")));
+            return TenantContext.callWithTenantId(tenantId, () -> getUserService().fetchUserByEmail(login))
+                .map(user -> createSpringSecurityUser(login, user, tenantId))
+                .orElseThrow(() -> new UsernameNotFoundException(
+                    "User with email " + login + " was not found in the database"));
         }
 
         String lowercaseLogin = login.toLowerCase(Locale.ENGLISH);
 
         String tenantId = getSingleTenantId(tenantService.getTenantIdsByUserLogin(lowercaseLogin), lowercaseLogin);
 
-        return TenantContext.callWithTenantId(
-            tenantId,
-            () -> getUserService().fetchUserByLogin(lowercaseLogin)
-                .map(user -> createSpringSecurityUser(lowercaseLogin, user, tenantId))
-                .orElseThrow(
-                    () -> new UsernameNotFoundException("User " + lowercaseLogin + " was not found in the database")));
+        return TenantContext.callWithTenantId(tenantId, () -> getUserService().fetchUserByLogin(lowercaseLogin))
+            .map(user -> createSpringSecurityUser(lowercaseLogin, user, tenantId))
+            .orElseThrow(
+                () -> new UsernameNotFoundException("User " + lowercaseLogin + " was not found in the database"));
     }
 
     private static String getSingleTenantId(List<String> tenantIds, String login) {
@@ -96,18 +92,21 @@ public class MultiTenantUserDetailsService implements UserDetailsService, Applic
     }
 
     private TenantUser createSpringSecurityUser(String lowercaseLogin, User user, String tenantId) {
+        boolean activated = TenantContext.callWithTenantId(
+            tenantId, () -> getUserService().isUserActivated(user.getLogin()));
 
-        if (!user.isActivated()) {
+        if (!activated) {
             throw new UserNotActivatedException("User " + lowercaseLogin + " was not activated");
         }
 
-        List<SimpleGrantedAuthority> grantedAuthorities = user.getAuthorityIds()
-            .stream()
-            .map(authorityService::fetchAuthority)
-            .map(Optional::get)
-            .map(Authority::getName)
-            .map(SimpleGrantedAuthority::new)
-            .toList();
+        List<SimpleGrantedAuthority> grantedAuthorities = TenantContext.callWithTenantId(
+            tenantId, () -> user.getAuthorityIds()
+                .stream()
+                .map(authorityService::fetchAuthority)
+                .map(Optional::get)
+                .map(Authority::getName)
+                .map(SimpleGrantedAuthority::new)
+                .toList());
 
         return new TenantUser(user.getLogin(), user.getPassword(), grantedAuthorities, tenantId);
     }

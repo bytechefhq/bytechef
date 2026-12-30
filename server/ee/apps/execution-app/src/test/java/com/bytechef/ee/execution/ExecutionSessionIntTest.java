@@ -8,15 +8,18 @@
 package com.bytechef.ee.execution;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import com.bytechef.commons.util.EncodingUtils;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,6 +36,7 @@ import org.springframework.security.saml2.provider.service.authentication.Saml2A
 import org.springframework.security.saml2.provider.service.authentication.Saml2ResponseAssertion;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -52,6 +56,14 @@ class ExecutionSessionIntTest {
     @Autowired
     private SessionRepository<? extends Session> sessionRepository;
 
+    @MockitoBean
+    private UserService userService;
+
+    @BeforeEach
+    void beforeEach() {
+        when(userService.isUserActivated("admin@localhost.com")).thenReturn(true);
+    }
+
     @Test
     void testUnauthenticatedRequestIsRejected() throws Exception {
         mockMvc.perform(get("/api/platform/internal/jobs"))
@@ -67,6 +79,20 @@ class ExecutionSessionIntTest {
             .cookie(new Cookie("SESSION", EncodingUtils.base64EncodeToString(sessionId))))
             .andExpect(result -> assertThat(result.getResponse()
                 .getStatus()).isEqualTo(200));
+    }
+
+    @Test
+    void testSessionOfADeactivatedUserIsEnded() throws Exception {
+        String sessionId = saveSession(sessionRepository, formLoginSecurityContext());
+
+        when(userService.isUserActivated("admin@localhost.com")).thenReturn(false);
+
+        mockMvc.perform(get("/api/platform/internal/jobs")
+            .cookie(new Cookie("SESSION", EncodingUtils.base64EncodeToString(sessionId))))
+            .andExpect(result -> assertThat(result.getResponse()
+                .getStatus()).isEqualTo(401));
+
+        assertThat(sessionRepository.findById(sessionId)).isNull();
     }
 
     @Test

@@ -42,11 +42,10 @@ public class TelegramConnection {
                     string(WEBHOOK_SECRET_TOKEN)
                         .label("Webhook Secret Token")
                         .description(
-                            "Optional secret token set when registering this bot's webhook (setWebhook) at " +
-                                "<public-url>/telegram/interactivity. When set, field-less approval requests use " +
-                                "in-place Approve/Discard buttons resolved through that webhook, verified against " +
-                                "this token. Use a bot dedicated to approvals, since a bot has a single webhook. " +
-                                "Leave empty to deliver approval links to the hosted form.")
+                            "Optional. When set, approvals and questions have buttons in the Telegram message. A bot " +
+                                "without a New Message trigger needs its webhook registered at " +
+                                "<public-url>/telegram/interactivity with the same secret token. Leave empty to send " +
+                                "links to a page. The bot of an agent does not need it for the agent's own requests.")
                         .required(false)))
         .help("", "https://docs.bytechef.io/reference/components/telegram_v1#connection-setup")
         .version(1);

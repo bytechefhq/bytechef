@@ -101,7 +101,7 @@ public class ViberEventUtils {
                         .disableAuthorization(true))
                 .execute();
 
-            return (FileEntry) response.getBody();
+            return response.getBody(FileEntry.class);
         } catch (Exception exception) {
             if (log.isWarnEnabled()) {
                 log.warn("Failed to download Viber media from host {}", getHost(mediaUrl), exception);

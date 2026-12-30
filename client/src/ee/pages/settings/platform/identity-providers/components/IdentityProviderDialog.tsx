@@ -249,7 +249,7 @@ const IdentityProviderDialog = () => {
                                                     onClick={() => {
                                                         if (editingProviderId) {
                                                             window.open(
-                                                                `/api/saml2/metadata/saml-${editingProviderId}`,
+                                                                `/saml2/metadata/saml-${editingProviderId}`,
                                                                 '_blank'
                                                             );
                                                         }

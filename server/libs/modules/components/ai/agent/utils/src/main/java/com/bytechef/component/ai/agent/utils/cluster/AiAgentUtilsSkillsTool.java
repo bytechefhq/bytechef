@@ -25,6 +25,7 @@ import static com.bytechef.platform.ai.skill.SkillArchiveConstants.MAX_ZIP_ENTRY
 
 import com.bytechef.component.ai.agent.utils.AiAgentUtilsClusterElementContributor;
 import com.bytechef.component.ai.agent.utils.util.AiAgentUtilsUtils;
+import com.bytechef.component.ai.agent.utils.workflow.connection.SkillComponentConnectionFactory;
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
@@ -39,7 +40,9 @@ import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.polyglot.ScriptSandboxMode;
+import com.bytechef.platform.component.runner.DeclaredComponentConnections;
 import com.bytechef.platform.component.runner.PolyglotEngine;
+import com.bytechef.platform.component.runner.ScriptCaller;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -49,12 +52,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import org.jspecify.annotations.Nullable;
 import org.springaicommunity.agent.tools.SkillsTool;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -144,6 +151,7 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
         List<Path> skillDirectories = new ArrayList<>();
         List<SkillScripts> skillScriptsList = new ArrayList<>();
         List<String> skippedSkillReasons = new ArrayList<>();
+        Set<String> scriptComponentNames = new LinkedHashSet<>();
 
         List<Long> skillIds = inputParameters.getList(SKILLS, Long.class, List.of());
 
@@ -168,6 +176,7 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
                 SkillExtraction extraction = extractSkillResources(zipBytes, skillId, context);
 
                 skillDirectories.add(extraction.skillDirectory());
+                scriptComponentNames.addAll(SkillComponentConnectionFactory.getComponentNames(zipBytes));
 
                 SkillScripts skillScripts = extraction.skillScripts();
 
@@ -204,12 +213,14 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
         List<ToolCallback> allToolCallbacks = new ArrayList<>(Arrays.asList(toolCallbackProvider.getToolCallbacks()));
 
         JobContextAware jobContextAware = (JobContextAware) context;
+        Map<String, ComponentConnection> scriptComponentConnections = getScriptComponentConnections(
+            scriptComponentNames, extensions, componentConnections);
 
         for (SkillScripts skillScripts : skillScriptsList) {
             for (ScriptEntry scriptEntry : skillScripts.scripts()) {
                 ToolCallback scriptToolCallback = createScriptToolCallback(
-                    skillScripts.name(), skillScripts.description(), scriptEntry, componentConnections,
-                    jobContextAware);
+                    skillScripts.name(), skillScripts.description(), scriptEntry,
+                    scriptComponentConnections, jobContextAware);
 
                 allToolCallbacks.add(scriptToolCallback);
             }
@@ -254,8 +265,8 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
                         ScriptConstants.INPUT, scriptInput != null ? scriptInput : Map.of()));
 
                 return polyglotEngine.execute(
-                    ScriptSandboxMode.STRICT, null, languageId, scriptParams, componentConnections, false,
-                    jobContextAware);
+                    ScriptSandboxMode.STRICT, null, languageId, scriptParams, componentConnections,
+                    ScriptCaller.AGENT_SKILL, jobContextAware);
             })
             .inputType(Map.class)
             .inputSchema(SCRIPT_TOOL_INPUT_SCHEMA)
@@ -264,6 +275,46 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
                     "with the fields the skill's instructions give for this script. Skill: %s")
                         .formatted(scriptEntry.fileName(), skillName, SCRIPT_TOOL_INPUT, skillDescription))
             .build();
+    }
+
+    private static Map<String, ComponentConnection> getScriptComponentConnections(
+        Set<String> componentNames, Parameters extensions, Map<String, ComponentConnection> componentConnections) {
+
+        Map<String, ComponentConnection> scriptComponentConnections = new LinkedHashMap<>(
+            DeclaredComponentConnections.of(extensions, componentConnections));
+
+        for (String componentName : componentNames) {
+            ComponentConnection componentConnection = getComponentConnection(componentName, componentConnections);
+
+            if (componentConnection != null) {
+                scriptComponentConnections.put(componentName, componentConnection);
+            }
+        }
+
+        return scriptComponentConnections;
+    }
+
+    private static @Nullable ComponentConnection getComponentConnection(
+        String componentName, Map<String, ComponentConnection> componentConnections) {
+
+        ComponentConnection namedComponentConnection = componentConnections.get(componentName);
+
+        if (namedComponentConnection != null) {
+            return componentName.equalsIgnoreCase(namedComponentConnection.getComponentName())
+                ? namedComponentConnection : null;
+        }
+
+        for (Map.Entry<String, ComponentConnection> entry : componentConnections.entrySet()) {
+            ComponentConnection componentConnection = entry.getValue();
+
+            if (componentName.equalsIgnoreCase(entry.getKey()) &&
+                componentName.equalsIgnoreCase(componentConnection.getComponentName())) {
+
+                return componentConnection;
+            }
+        }
+
+        return null;
     }
 
     @SuppressFBWarnings("PATH_TRAVERSAL_IN")

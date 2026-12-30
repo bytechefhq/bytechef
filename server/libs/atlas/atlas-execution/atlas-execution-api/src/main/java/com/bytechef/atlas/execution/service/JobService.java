@@ -74,7 +74,11 @@ public interface JobService {
      */
     boolean tryClaimResume(Job job);
 
-    Job setStatusToStarted(long id);
+    /**
+     * Moves a CREATED job to STARTED, or to PAYMENT_REQUIRED when a {@link JobStartGuard} refuses it. The result is
+     * empty when the job has already left CREATED. Run the job only when it is returned and its status is STARTED.
+     */
+    Optional<Job> setStatusToStarted(long id);
 
     /**
      * Stops a STARTED or WAITING job as STOPPED, closing its wait in the same write, and a CREATED job as CANCELLED.
