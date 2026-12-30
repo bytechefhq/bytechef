@@ -14,14 +14,13 @@
  * limitations under the License.
  */
 
-package com.bytechef.task.dispatcher.agentsubflow.event.listener;
+package com.bytechef.platform.workflow.execution.facade;
 
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
-import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -35,7 +34,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
  *
  * @author Ivica Cardic
  */
-class SubflowJobStopper {
+public class SubflowJobStopper {
 
     private static final Logger log = LoggerFactory.getLogger(SubflowJobStopper.class);
 
@@ -44,7 +43,7 @@ class SubflowJobStopper {
     private final JobService jobService;
 
     @SuppressFBWarnings("EI2")
-    SubflowJobStopper(
+    public SubflowJobStopper(
         JobFacade jobFacade, ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, JobService jobService) {
 
         this.jobFacade = jobFacade;
@@ -55,18 +54,18 @@ class SubflowJobStopper {
     /**
      * Never throws.
      */
-    void stop(long agentJobId, long childJobId) {
+    public void stop(long callerJobId, long childJobId) {
         AtomicInteger attemptCount = new AtomicInteger();
         AtomicReference<OptimisticLockingFailureException> lastExceptionReference = new AtomicReference<>();
 
         try {
             boolean stopped = VersionedWriteRetries.retry(
-                () -> "stopping sub-workflow job " + childJobId + " of agent job " + agentJobId, attempt -> {
+                () -> "stopping sub-workflow job " + childJobId + " of caller job " + callerJobId, attempt -> {
                     attemptCount.set(attempt);
 
                     try {
                         SecurityUtils.runAsSystem(() -> {
-                            stopOnce(agentJobId, childJobId);
+                            stopOnce(callerJobId, childJobId);
 
                             return null;
                         });
@@ -81,15 +80,15 @@ class SubflowJobStopper {
 
             if (!stopped && attemptCount.get() == VersionedWriteRetries.MAX_ATTEMPTS) {
                 log.warn(
-                    "Sub-workflow job {} of agent job {} kept changing while it was stopped; gave up after {} attempts",
-                    childJobId, agentJobId, attemptCount.get(), lastExceptionReference.get());
+                    "Sub-workflow job {} of caller job {} kept changing while it was stopped; gave up after {} attempts",
+                    childJobId, callerJobId, attemptCount.get(), lastExceptionReference.get());
             }
         } catch (RuntimeException exception) {
-            log.error("Failed to stop sub-workflow job {} of agent job {}", childJobId, agentJobId, exception);
+            log.error("Failed to stop sub-workflow job {} of caller job {}", childJobId, callerJobId, exception);
         }
     }
 
-    private void stopOnce(long agentJobId, long childJobId) {
+    private void stopOnce(long callerJobId, long childJobId) {
         JobResumeFacade jobResumeFacade = jobResumeFacadeProvider.getIfAvailable();
 
         if (jobResumeFacade != null && cancelSuspendedJob(jobResumeFacade, childJobId)) {
@@ -103,7 +102,7 @@ class SubflowJobStopper {
         if (childJobStatus == Job.Status.CREATED || childJobStatus == Job.Status.STARTED ||
             childJobStatus == Job.Status.WAITING) {
 
-            log.info("Stopping sub-workflow job {} of agent job {}", childJobId, agentJobId);
+            log.info("Stopping sub-workflow job {} of caller job {}", childJobId, callerJobId);
 
             jobFacade.stopJob(childJobId);
         }

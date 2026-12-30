@@ -35,14 +35,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.atlas.configuration.domain.CancelControlTask;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.event.ErrorEvent;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.StartJobEvent;
-import com.bytechef.atlas.coordinator.event.StopJobEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.event.TaskStartedApplicationEvent;
@@ -60,7 +58,6 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
-import com.bytechef.atlas.worker.event.CancelControlTaskEvent;
 import com.bytechef.atlas.worker.event.TaskExecutionEvent;
 import com.bytechef.atlas.worker.exception.TaskExecutionException;
 import com.bytechef.atlas.worker.message.route.TaskWorkerMessageRoute;
@@ -885,10 +882,10 @@ class JobSyncExecutorIntTest {
 
         assertThat(waitingThread.join(EVENT_TIMEOUT)).isTrue();
         assertThat(interrupted).isTrue();
-        assertThat(observedMessageBroker.getSentMessages())
-            .filteredOn(StopJobEvent.class::isInstance)
-            .extracting(message -> ((StopJobEvent) message).getJobId())
-            .containsExactly(jobId);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+
+        awaitCondition()
+            .until(() -> taskGates.isInterrupted(jobId));
     }
 
     @Test
@@ -1076,13 +1073,9 @@ class JobSyncExecutorIntTest {
 
         jobSyncExecutor.deleteJob(callerJobId);
 
-        observedMessageBroker.awaitQuiescence();
+        awaitCondition()
+            .until(() -> taskGates.isInterrupted(jobId));
 
-        assertThat(observedMessageBroker.getSentMessages())
-            .filteredOn(CancelControlTaskEvent.class::isInstance)
-            .extracting(message -> ((CancelControlTaskEvent) message).getControlTask())
-            .extracting(CancelControlTask::getJobId)
-            .containsExactly(jobId);
         assertThat(jobService.fetchJob(callerJobId)).isEmpty();
         assertThat(jobService.fetchJob(jobId)).isEmpty();
     }
@@ -1109,11 +1102,93 @@ class JobSyncExecutorIntTest {
         assertThat(jobService.fetchJob(calledJobId)).isEmpty();
     }
 
+    @Test
+    void testStoppedJobStopsTheWorkflowItCalled() {
+        long callerJobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_WORKFLOW_ID, Map.of()));
+
+        taskGates.awaitStarted(callerJobId);
+
+        long calledJobId = startCalledJob(
+            GATE_WORKFLOW_ID, getTaskExecutionId(callerJobId, "gate"), Map.of());
+
+        taskGates.awaitStarted(calledJobId);
+
+        jobSyncExecutor.stopJob(callerJobId);
+
+        awaitCondition()
+            .until(() -> taskGates.isInterrupted(calledJobId));
+
+        assertThat(getJobStatus(calledJobId)).isEqualTo(Job.Status.STOPPED);
+
+        awaitCondition()
+            .until(() -> getJobStatus(callerJobId) == Job.Status.STOPPED);
+    }
+
+    @Test
+    void testCalledWorkflowDoesNotStartAfterItsCallerWasStopped() {
+        long callerJobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_WORKFLOW_ID, Map.of()));
+
+        taskGates.awaitStarted(callerJobId);
+
+        jobSyncExecutor.stopJobNow(callerJobId);
+
+        long calledJobId = startCalledJob(
+            OUTPUT_WORKFLOW_ID, getTaskExecutionId(callerJobId, "gate"), Map.of());
+
+        observedMessageBroker.awaitQuiescence();
+
+        assertThat(getJobStatus(calledJobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(taskExecutionService.getJobTaskExecutions(calledJobId)).isEmpty();
+    }
+
+    @Test
+    void testInterruptedWaitStopsTheJobAndTheWorkflowItCalled() throws Exception {
+        long jobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_WORKFLOW_ID, Map.of()));
+
+        taskGates.awaitStarted(jobId);
+
+        long calledJobId = startCalledJob(GATE_WORKFLOW_ID, getTaskExecutionId(jobId, "gate"), Map.of());
+
+        taskGates.awaitStarted(calledJobId);
+
+        AtomicReference<Throwable> failureReference = new AtomicReference<>();
+
+        Thread waitingThread = Thread.ofVirtual()
+            .start(() -> {
+                try {
+                    jobSyncExecutor.awaitJob(jobId, true, taskExecutionCompleteEvent -> {}, Duration.ofSeconds(30));
+                } catch (RuntimeException exception) {
+                    failureReference.set(exception);
+                }
+            });
+
+        awaitJobCompletionLatchRegistration(jobId);
+
+        awaitCondition()
+            .until(() -> isParkedOnALatch(waitingThread));
+
+        waitingThread.interrupt();
+
+        assertThat(waitingThread.join(EVENT_TIMEOUT)).isTrue();
+        assertThat(failureReference.get())
+            .isInstanceOf(ExecutionException.class)
+            .hasMessage("Interrupted while waiting for job " + jobId);
+
+        awaitCondition()
+            .until(() -> taskGates.isInterrupted(jobId) && taskGates.isInterrupted(calledJobId));
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatus(calledJobId)).isEqualTo(Job.Status.STOPPED);
+    }
+
     private long startCalledJob(String workflowId, long parentTaskExecutionId) {
+        return startCalledJob(
+            workflowId, parentTaskExecutionId, Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true));
+    }
+
+    private long startCalledJob(String workflowId, long parentTaskExecutionId, Map<String, ?> metadata) {
         return jobSyncExecutor.startJob(
-            new JobParametersDTO(
-                workflowId, parentTaskExecutionId, Map.of(), null, null, List.of(),
-                Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true)));
+            new JobParametersDTO(workflowId, parentTaskExecutionId, Map.of(), null, null, List.of(), metadata));
     }
 
     @Test
@@ -1920,7 +1995,6 @@ class JobSyncExecutorIntTest {
         private final AtomicInteger pendingDeliveryCount = new AtomicInteger();
         private final Map<MessageRoute, Integer> receiverCounts = new ConcurrentHashMap<>();
         private final List<ReceiverFailure> receiverFailures = new CopyOnWriteArrayList<>();
-        private final List<Object> sentMessages = new CopyOnWriteArrayList<>();
 
         private ObservedMessageBroker(AsyncMessageBroker asyncMessageBroker) {
             this.asyncMessageBroker = asyncMessageBroker;
@@ -1946,8 +2020,6 @@ class JobSyncExecutorIntTest {
         @Override
         public void send(MessageRoute messageRoute, Object message) {
             int receiverCount = receiverCounts.getOrDefault(messageRoute, 0);
-
-            sentMessages.add(message);
 
             pendingDeliveryCount.addAndGet(receiverCount);
 
@@ -1992,10 +2064,6 @@ class JobSyncExecutorIntTest {
 
         private List<ReceiverFailure> getReceiverFailures() {
             return List.copyOf(receiverFailures);
-        }
-
-        private List<Object> getSentMessages() {
-            return List.copyOf(sentMessages);
         }
 
         private void shutdown() {

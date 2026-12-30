@@ -60,6 +60,11 @@ public class ClusterElementDefinitionFacadeImpl implements ClusterElementDefinit
     }
 
     @Override
+    public void checkToolEnabled(String componentName, int componentVersion, String clusterElementName) {
+        clusterElementDefinitionService.checkToolEnabled(componentName, componentVersion, clusterElementName);
+    }
+
+    @Override
     public List<Property> executeDynamicProperties(
         String componentName, int componentVersion, String clusterElementName, String propertyName,
         Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, Long connectionId) {

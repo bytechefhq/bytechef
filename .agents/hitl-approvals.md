@@ -213,6 +213,16 @@ Tasks inbox section). Load-bearing pieces:
     approval or a question, and
     `StoppedAgentApplicationEventListener` stops the workflows an agent called. A stopped run can be restarted and
     then asks again; its old links stay 410.
+  - **Stop reaches the runs that a run called.** `StoppedCallerApplicationEventListener` (`subflow` module) stops the
+    children of Call Workflow and Call AI Agent steps, found through `job.parentTaskExecutionId`, wherever the step
+    sits. Each child publishes its own STOPPED event, so a stop goes down to any depth and closes approvals and
+    questions on the way. The same listener checks the caller on the CREATED event of a child, so a child launched
+    while the stop arrives is stopped, too. `SubflowJobStopper` does the stopping for both listeners.
+  - The end of a child whose call was cancelled is not passed to its caller, so an old child cannot stop or fail a
+    restarted caller. A child that is stopped alone still stops its caller.
+  - `JobSyncExecutor` stops the workflows a run called itself, for every run it holds. An interrupted wait stops the
+    run, which is how a stop reaches a workflow that an agent tool runs in place.
+  - A run that FAILS leaves the workflows it called running or waiting.
   - Every resolution metric is `bytechef_approval_resolution{approved}`.
 - **Who Can Answer** (`respondents` on Request Approval, Ask and Wait, the gate and the question tool; suspend keys
   `respondents` and `respondentConnectionIds`). Every in-place path builds a `Responder(place, id, displayName,

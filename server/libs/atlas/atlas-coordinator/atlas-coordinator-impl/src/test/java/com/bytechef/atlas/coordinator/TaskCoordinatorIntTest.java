@@ -927,6 +927,77 @@ public class TaskCoordinatorIntTest {
     }
 
     @Test
+    public void testALateFailureOfAStoppedTaskDoesNotFailTheRestartedJob() {
+        long jobId = saveJob(Job.Status.CREATED, EncodingUtils.base64EncodeToString("resume-failed"), 0);
+
+        contextService.push(
+            jobId, Context.Classname.JOB, TASK_FILE_STORAGE.storeContextValue(jobId, Context.Classname.JOB, Map.of()));
+
+        TaskCoordinator taskCoordinator = createEngineTaskCoordinator(newTaskDispatcher());
+
+        taskCoordinator.onStartJobEvent(new StartJobEvent(jobId));
+
+        TaskExecution stoppedTaskExecution = getLastTaskExecution(jobId);
+
+        taskCoordinator.onStopJobEvent(new StopJobEvent(jobId));
+
+        jobService.restartToStatusStarted(jobId);
+
+        taskCoordinator.onResumeJobEvent(ResumeJobEvent.ofStartedJob(jobId));
+
+        stoppedTaskExecution.setError(new ExecutionError("The step was interrupted", List.of()));
+        stoppedTaskExecution.setStatus(TaskExecution.Status.FAILED);
+
+        taskCoordinator.onErrorEvent(new TaskExecutionErrorEvent(stoppedTaskExecution));
+
+        assertThat(getJob(jobId).getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(getTaskExecutionStatus(stoppedTaskExecution)).isEqualTo(TaskExecution.Status.CANCELLED);
+        assertThat(getLastTaskExecution(jobId).getId()).isNotEqualTo(stoppedTaskExecution.getId());
+        assertThat(getLastTaskExecution(jobId).getStatus()).isEqualTo(TaskExecution.Status.CREATED);
+    }
+
+    @Test
+    public void testARestartOfAStoppedJobThatCannotRunItsStepFailsTheJob() {
+        long jobId = saveJob(Job.Status.STOPPED, "aGVsbG8x", 0);
+
+        TaskExecution stoppedTaskExecution = saveTaskExecution(jobId, null, TaskExecution.Status.CANCELLED);
+
+        jobService.restartToStatusStarted(jobId);
+
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+        JobExecutor jobExecutor = mock(JobExecutor.class);
+
+        doThrow(new IllegalStateException("The step could not be prepared")).when(jobExecutor)
+            .execute(any());
+
+        TaskExecutionErrorEventListener taskExecutionErrorEventListener = new TaskExecutionErrorEventListener(
+            eventPublisher, contextService, jobService, newTaskDispatcher(), taskExecutionService, TASK_FILE_STORAGE);
+
+        doAnswer(invocation -> {
+            taskExecutionErrorEventListener.onErrorEvent(invocation.getArgument(0));
+
+            return null;
+        }).when(eventPublisher)
+            .publishEvent(isA(TaskExecutionErrorEvent.class));
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            List.of(), List.of(), eventPublisher, jobExecutor, mock(TaskCompletionHandler.class),
+            newTaskDispatcher());
+
+        taskCoordinator.onResumeJobEvent(ResumeJobEvent.ofStartedJob(jobId));
+
+        verify(eventPublisher).publishEvent(isA(JobStatusApplicationEvent.class));
+
+        Job job = getJob(jobId);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.FAILED);
+        assertThat(job.getError()).isNotNull()
+            .extracting(ExecutionError::getMessage)
+            .isEqualTo("The step could not be prepared");
+        assertThat(getTaskExecutionStatus(stoppedTaskExecution)).isEqualTo(TaskExecution.Status.CANCELLED);
+    }
+
+    @Test
     public void testRestartOfAJobThatFailedInsideAFlowControlRunsTheWholeFlowControl() {
         long jobId = saveJob(
             Job.Status.CREATED, EncodingUtils.base64EncodeToString("resume-failed-flow-control"), 0);

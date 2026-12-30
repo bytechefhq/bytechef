@@ -159,6 +159,19 @@ class AiHubApprovalGateToolCallbackTest {
     }
 
     @Test
+    void testNobodyIsAskedToApproveADisabledTool() {
+        ClusterElementToolCallback sendMessage = clusterElementToolCallback("slack", "sendMessage");
+
+        when(sendMessage.fetchRefusal()).thenReturn(Optional.of("{\"error\":\"disabled by an administrator\"}"));
+
+        String result = gate(Set.of(), Set.of(), sendMessage).call("{}", toolContext());
+
+        assertThat(result).isEqualTo("{\"error\":\"disabled by an administrator\"}");
+        verify(aiHubToolApprovalService, never()).createPending(any());
+        verify(sendMessage, never()).call(anyString(), any());
+    }
+
+    @Test
     void testAClusterElementToolThatReadsRunsWithoutApproval() {
         ClusterElementToolCallback clusterElementTool = clusterElementToolCallback("slack", "listChannels");
 

@@ -76,8 +76,11 @@ delay ends, or a workflow it called finishes. It continues by itself when that h
 the workflow has parallel branches, the other branches keep running while one of them waits.
 
 A run is `STOPPED` when it was stopped, by a person or by a **Stop Job** step. Nothing resumes a stopped run by itself,
-but you can restart it. Stopping a waiting run also closes its approval, so the approval links no longer work, and
-stops the workflows it called.
+but you can restart it. Stopping a waiting run also closes its approval, so the approval links no longer work.
+
+Stopping a run also stops the workflows and agents it called, and the ones they called in turn. If one of them waits
+for an approval or an answer, that request is closed, too. A called workflow that has already ended stays as it is.
+Restarting the run calls the workflow again.
 
 A run that is stopped before it starts ends as `CANCELLED`.
 

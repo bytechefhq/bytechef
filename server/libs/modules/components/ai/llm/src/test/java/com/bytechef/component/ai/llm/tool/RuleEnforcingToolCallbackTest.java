@@ -30,15 +30,18 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.component.ai.llm.util.ToolApprovalRequestUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.ToolSuspension;
@@ -55,6 +58,7 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.util.ComponentRuleEnforcerUtils;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -72,6 +76,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.ai.tool.metadata.ToolMetadata;
 
 /**
@@ -79,6 +84,9 @@ import org.springframework.ai.tool.metadata.ToolMetadata;
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
 class RuleEnforcingToolCallbackTest {
+
+    private static final String DISABLED_MESSAGE =
+        "Component 'slack' is disabled by an administrator and cannot be executed.";
 
     private static final ApprovalLinks APPROVAL_LINKS = new ApprovalLinks(
         "https://example.com", "abc123", "https://example.com/job/resume/abc123", "https://example.com/resume/abc123",
@@ -179,6 +187,24 @@ class RuleEnforcingToolCallbackTest {
         verify(actionContext, never()).getApprovalLinks(any());
         verify(delegate, never()).call(anyString(), any());
         verify(componentRuleEnforcer, never()).recordAfterCall(any(), any());
+    }
+
+    @Test
+    void testADisabledToolIsRefusedBeforeAnyRuleIsEvaluated() {
+        doThrow(new ComponentDisabledException(
+            DISABLED_MESSAGE, mock(ErrorType.class)))
+                .when(clusterElementDefinitionService)
+                .checkToolEnabled("slack", 1, "sendMessage");
+
+        RuleEnforcingToolCallback toolCallback = createToolCallback();
+
+        assertThatThrownBy(() -> toolCallback.call("{}", null))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessage(DISABLED_MESSAGE);
+
+        verifyNoInteractions(componentRuleEnforcer);
+        verify(actionContext, never()).suspend(any());
+        verify(delegate, never()).call(anyString(), any());
     }
 
     @Test

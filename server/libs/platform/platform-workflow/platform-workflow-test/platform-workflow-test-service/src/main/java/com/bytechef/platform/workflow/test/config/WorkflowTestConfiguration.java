@@ -100,6 +100,7 @@ import com.bytechef.task.dispatcher.on.error.completition.OnErrorTaskCompletionH
 import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcher;
 import com.bytechef.task.dispatcher.parallel.completion.ParallelTaskCompletionHandler;
 import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcher;
+import com.bytechef.task.dispatcher.subflow.event.listener.StoppedCallerApplicationEventListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.SubflowJobStatusEventListener;
 import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcessor;
 import com.bytechef.task.dispatcher.terminate.TerminateTaskDispatcher;
@@ -301,7 +302,9 @@ public class WorkflowTestConfiguration {
             new AgentSubflowResumeListener(
                 coordinatorEventPublisher, jobFacade, jobService, taskExecutionService, taskFileStorage),
             new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService),
-            new StoppedAgentApplicationEventListener(jobFacade, jobResumeFacadeProvider, jobService));
+            new StoppedAgentApplicationEventListener(jobFacade, jobResumeFacadeProvider, jobService),
+            new StoppedCallerApplicationEventListener(
+                jobFacade, jobResumeFacadeProvider, jobService, taskExecutionService));
     }
 
     private static int getMaxSubflowDepth(ApplicationProperties applicationProperties) {
