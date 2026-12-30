@@ -7,15 +7,11 @@
 
 package com.bytechef.ee.security.sso.web.rest;
 
-import com.bytechef.ee.platform.user.domain.IdentityProvider;
-import com.bytechef.ee.platform.user.service.IdentityProviderService;
-import com.bytechef.ee.platform.user.util.SsoRegistration;
-import com.bytechef.ee.security.sso.SsoTenants;
+import com.bytechef.ee.platform.user.facade.SsoDiscoveryFacade;
+import com.bytechef.ee.platform.user.facade.SsoDiscoveryFacade.SsoDiscovery;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,53 +33,26 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnEEVersion
 final class SsoDiscoveryController {
 
-    private final IdentityProviderService identityProviderService;
-    private final SsoTenants ssoTenants;
+    private final SsoDiscoveryFacade ssoDiscoveryFacade;
 
     @SuppressFBWarnings("EI")
-    SsoDiscoveryController(
-        ObjectProvider<IdentityProviderService> identityProviderServiceProvider, TenantService tenantService) {
-
-        this.identityProviderService = identityProviderServiceProvider.getIfAvailable();
-        this.ssoTenants = new SsoTenants(tenantService);
+    SsoDiscoveryController(SsoDiscoveryFacade ssoDiscoveryFacade) {
+        this.ssoDiscoveryFacade = ssoDiscoveryFacade;
     }
 
     @PostMapping("/sso/discover")
     ResponseEntity<SsoDiscoveryResponse> discover(@RequestBody SsoDiscoveryRequest request) {
-        String email = request.email();
-
-        if (identityProviderService == null || email == null || !email.contains("@")) {
-            return ResponseEntity.ok(new SsoDiscoveryResponse(null, null));
-        }
-
-        String domain = email.substring(email.lastIndexOf('@') + 1);
-
-        SsoDiscoveryResponse response = ssoTenants.fetchTenantIdByUsername(email)
-            .map(tenantId -> SsoTenants.callInTenant(
-                tenantId, () -> createResponse(identityProviderService.fetchByDomain(domain))))
-            .orElseGet(() -> new SsoDiscoveryResponse(null, null));
-
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(toResponse(ssoDiscoveryFacade.discoverByEmail(request.email())));
     }
 
     @GetMapping("/sso/discover-by-name")
     ResponseEntity<SsoDiscoveryResponse> discoverByName(@RequestParam String company) {
-        if (identityProviderService == null || company == null || company.isBlank() ||
-            ssoTenants.isMultiTenantEnabled()) {
-
-            return ResponseEntity.ok(new SsoDiscoveryResponse(null, null));
-        }
-
-        return ResponseEntity.ok(createResponse(identityProviderService.fetchByName(company.trim())));
+        return ResponseEntity.ok(toResponse(ssoDiscoveryFacade.discoverByCompanyName(company)));
     }
 
-    private static SsoDiscoveryResponse createResponse(Optional<IdentityProvider> identityProviderOptional) {
-        return identityProviderOptional.filter(IdentityProvider::isEnabled)
-            .map(identityProvider -> {
-                SsoRegistration ssoRegistration = SsoRegistration.of(identityProvider);
-
-                return new SsoDiscoveryResponse(ssoRegistration.getSignInPath(), identityProvider.getName());
-            })
+    private static SsoDiscoveryResponse toResponse(Optional<SsoDiscovery> ssoDiscoveryOptional) {
+        return ssoDiscoveryOptional
+            .map(ssoDiscovery -> new SsoDiscoveryResponse(ssoDiscovery.signInPath(), ssoDiscovery.providerName()))
             .orElseGet(() -> new SsoDiscoveryResponse(null, null));
     }
 

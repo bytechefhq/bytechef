@@ -5,9 +5,8 @@
  * you may not use this file except in compliance with the Enterprise License.
  */
 
-package com.bytechef.ee.security.sso;
+package com.bytechef.ee.platform.user.util;
 
-import com.bytechef.ee.platform.user.util.SsoRegistration;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;

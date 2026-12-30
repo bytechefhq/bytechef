@@ -406,7 +406,8 @@ class SsoSecurityConfigurationIntTest {
         @TestConfiguration
         @ComponentScan(
             basePackages = {
-                "com.bytechef.ee.security.sso", "com.bytechef.security.config", "com.bytechef.security.web.oauth2"
+                "com.bytechef.ee.platform.user.facade", "com.bytechef.ee.security.sso", "com.bytechef.security.config",
+                "com.bytechef.security.web.oauth2"
             },
             excludeFilters = @Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
         static class SsoSignInTestConfiguration {

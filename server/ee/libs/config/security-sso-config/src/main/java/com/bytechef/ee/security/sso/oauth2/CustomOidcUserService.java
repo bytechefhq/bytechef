@@ -11,7 +11,7 @@ import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.ee.platform.user.util.SsoEmailPolicy;
 import com.bytechef.ee.platform.user.util.SsoRegistration;
-import com.bytechef.ee.security.sso.SsoTenants;
+import com.bytechef.ee.platform.user.util.SsoTenants;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.Authority;

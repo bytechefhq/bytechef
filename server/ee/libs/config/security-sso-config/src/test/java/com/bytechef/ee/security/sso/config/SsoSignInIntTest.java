@@ -643,7 +643,8 @@ class SsoSignInIntTest {
 
     @ComponentScan(
         basePackages = {
-            "com.bytechef.ee.platform.user.service", "com.bytechef.ee.security.sso", "com.bytechef.encryption",
+            "com.bytechef.ee.platform.user.facade", "com.bytechef.ee.platform.user.service",
+            "com.bytechef.ee.security.sso", "com.bytechef.encryption",
             "com.bytechef.platform.user.callback", "com.bytechef.platform.user.service",
             "com.bytechef.security.config", "com.bytechef.security.web.oauth2"
         },
