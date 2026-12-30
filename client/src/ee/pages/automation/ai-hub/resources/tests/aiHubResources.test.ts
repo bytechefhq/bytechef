@@ -83,10 +83,12 @@ describe('aiHubResources', () => {
             'updateA2aServer',
             [['a2aServers'], ['a2aProjects'], ['a2aProjectsByServerId'], ['a2aProjectWorkflowsByA2aProjectId']],
         ],
-        [
-            'updateAssetFileContent',
-            [['GetAssetFiles'], ['GetAssetFile'], ['GetAssetFileTextContent'], ['GetAssetFileVersions']],
-        ],
+        ...['createChart', 'createPresentation', 'createWordDocument', 'updateAssetFileContent'].map(
+            (toolName): [string, string[][]] => [
+                toolName,
+                [['GetAssetFiles'], ['GetAssetFile'], ['GetAssetFileTextContent'], ['GetAssetFileVersions']],
+            ]
+        ),
     ])('refreshes the queries %s affects', (toolName, queryKeys) => {
         expect(getInvalidatedKeys(toolName)).toEqual(queryKeys);
     });

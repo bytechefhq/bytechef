@@ -2,6 +2,7 @@ import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {formatBytes, formatDate} from '@/pages/automation/asset-files/utils/assetFileFormat';
 import AssetFileViewer, {type AssetFileViewerModeType} from '@/shared/components/asset-file-viewer/AssetFileViewer';
+import {isChartFile} from '@/shared/components/asset-file-viewer/chartFile';
 import {
     type GetAssetFileQuery,
     type GetAssetFileTextContentQuery,
@@ -45,6 +46,7 @@ const hasRenderedPreview = (fileName: string, mimeType: string): boolean => {
     }
 
     return (
+        isChartFile(fileName) ||
         fileName.endsWith('.md') ||
         fileName.endsWith('.markdown') ||
         fileName.endsWith('.csv') ||

@@ -1,13 +1,16 @@
 import MonacoEditorWrapper from '@/shared/components/MonacoEditorWrapper';
 import {markdownComponents} from '@/shared/components/markdown/markdownComponents';
 import {DownloadIcon, FileTextIcon} from 'lucide-react';
-import {useMemo} from 'react';
+import {Suspense, lazy, useMemo} from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 import {getAssetFileContentUrl} from './assetFileContentUrl';
+import {isChartFile} from './chartFile';
 import {toHtmlPreviewDocument} from './htmlPreviewDocument';
 import useAssetFileContent from './useAssetFileContent';
+
+const AssetFileChartPane = lazy(() => import('./AssetFileChartPane'));
 
 export type AssetFileViewerModeType = 'editor' | 'preview' | 'split';
 
@@ -63,7 +66,14 @@ const noop = () => {};
 
 const IMAGE_MIME_TYPES = new Set(['image/gif', 'image/jpeg', 'image/png', 'image/svg+xml', 'image/webp']);
 
+const DOCX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
 const PPTX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
+const DOWNLOAD_DESCRIPTIONS: Record<string, string> = {
+    [DOCX_MIME_TYPE]: 'Word document',
+    [PPTX_MIME_TYPE]: 'PowerPoint presentation',
+};
 
 const CSV_PREVIEW_MAX_ROWS = 500;
 
@@ -129,6 +139,10 @@ interface PanePropsI {
     name: string;
     onContentChange?: (value: string) => void;
 }
+
+const LoadingPane = () => (
+    <div className="flex size-full items-center justify-center text-sm text-muted-foreground">Loading…</div>
+);
 
 const EditorPane = ({content, mimeType, name, onContentChange}: PanePropsI) => {
     const language = useMemo(() => languageForMimeType(mimeType, name), [mimeType, name]);
@@ -266,10 +280,18 @@ const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePro
         return (
             <DownloadPane
                 contentRevision={contentRevision}
-                description={mimeType === PPTX_MIME_TYPE ? 'PowerPoint presentation' : mimeType || 'Unknown type'}
+                description={DOWNLOAD_DESCRIPTIONS[mimeType] || mimeType || 'Unknown type'}
                 fileId={fileId}
                 name={name}
             />
+        );
+    }
+
+    if (isChartFile(name)) {
+        return (
+            <Suspense fallback={<LoadingPane />}>
+                <AssetFileChartPane content={content} />
+            </Suspense>
         );
     }
 
@@ -310,7 +332,7 @@ const AssetFileViewer = ({
     const effectiveContent = editorContent ?? content;
 
     if (loading) {
-        return <div className="flex size-full items-center justify-center text-sm text-muted-foreground">Loading…</div>;
+        return <LoadingPane />;
     }
 
     if (error) {

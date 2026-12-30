@@ -179,6 +179,15 @@ describe('AssetFileViewer binary previews', () => {
         expect(screen.getByTestId('asset-file-download')).toHaveAttribute('download', 'deck.pptx');
     });
 
+    it('renders a download link for Word documents', () => {
+        mockContent('', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+
+        render(<AssetFileViewer fileId="3" name="report.docx" viewMode="preview" />);
+
+        expect(screen.getByText('Word document')).toBeInTheDocument();
+        expect(screen.getByTestId('asset-file-download')).toHaveAttribute('download', 'report.docx');
+    });
+
     it('renders an inline iframe for PDF files', () => {
         mockContent('', 'application/pdf');
 
@@ -366,5 +375,38 @@ describe('AssetFileViewer editor', () => {
         render(<AssetFileViewer fileId="14" name={name} viewMode="editor" />);
 
         expect(screen.getByTestId('monaco-editor-mock')).toHaveAttribute('data-language', language);
+    });
+});
+
+describe('AssetFileViewer charts', () => {
+    const CHART_CONTENT = '{"type":"bar","xKey":"month","yKeys":["revenue"],"data":[{"month":"Jan","revenue":10}]}';
+
+    it.each(['sales.chart.json', 'sales.chart-2.json'])('draws %s in the preview', async (name) => {
+        mockContent(CHART_CONTENT, 'application/json');
+
+        render(<AssetFileViewer fileId="15" name={name} viewMode="preview" />);
+
+        expect(await screen.findByTestId('asset-file-chart')).toBeInTheDocument();
+    });
+
+    it('draws the edited chart next to its JSON in split mode', async () => {
+        mockContent(CHART_CONTENT, 'application/json');
+
+        render(<AssetFileViewer editorContent="{" fileId="15" name="sales.chart.json" viewMode="split" />);
+
+        expect(await screen.findByTestId('asset-file-chart-error')).toBeInTheDocument();
+        expect(screen.getByTestId('monaco-editor-mock')).toHaveAttribute('data-language', 'json');
+    });
+
+    it('shows the JSON of a chart in the editor and other JSON files as text', () => {
+        mockContent(CHART_CONTENT, 'application/json');
+
+        const {rerender} = render(<AssetFileViewer fileId="15" name="sales.chart.json" viewMode="editor" />);
+
+        expect(screen.getByTestId('monaco-editor-mock')).toHaveTextContent('revenue');
+
+        rerender(<AssetFileViewer fileId="15" name="sales.json" viewMode="preview" />);
+
+        expect(screen.getByText(CHART_CONTENT).tagName).toBe('PRE');
     });
 });

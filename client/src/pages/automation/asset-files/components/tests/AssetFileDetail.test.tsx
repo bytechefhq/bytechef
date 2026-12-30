@@ -39,12 +39,15 @@ vi.mock('@/shared/components/asset-file-viewer/AssetFileViewer', () => ({
     default: ({
         editorContent,
         onEditorContentChange,
+        viewMode,
     }: {
         editorContent?: string;
         onEditorContentChange?: (value: string) => void;
+        viewMode: string;
     }) => (
         <textarea
             aria-label="Editor"
+            data-view-mode={viewMode}
             onChange={(event) => onEditorContentChange?.(event.target.value)}
             value={editorContent ?? ''}
         />
@@ -136,6 +139,16 @@ describe('AssetFileDetail', () => {
         hoisted.textContentRef.current = 'saved';
 
         useSourceDraftStore.getState().reset();
+    });
+
+    it.each([
+        ['sales.chart.json', 'preview'],
+        ['sales.chart-2.json', 'preview'],
+        ['sales.json', 'editor'],
+    ])('opens %s in the %s', (name, viewMode) => {
+        render(<AssetFileDetail file={{...file, mimeType: 'application/json', name}} />);
+
+        expect(editor()).toHaveAttribute('data-view-mode', viewMode);
     });
 
     it('brings unsaved text back after the file was unmounted', () => {
