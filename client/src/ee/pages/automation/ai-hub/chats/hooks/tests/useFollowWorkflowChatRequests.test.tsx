@@ -343,6 +343,40 @@ describe('useFollowWorkflowChatRequests', () => {
         expect(onChanged).toHaveBeenCalledTimes(2);
     });
 
+    it('loads the messages again when a card is open again after its closure was loaded', async () => {
+        const closedCard = toRequestMessage({closed: true, resumeId: 'token'});
+        const openCard = toRequestMessage({resumeId: 'token'});
+
+        hoisted.followMock.mockResolvedValue(toAnswer({closed: ['token']}));
+
+        onChanged.mockImplementation(async () => {
+            showMessages(5, closedCard);
+
+            return true;
+        });
+
+        renderFollow();
+
+        await advance(1);
+
+        expect(onChanged).toHaveBeenCalledTimes(1);
+
+        act(() => showMessages(5, openCard));
+
+        await advance(1);
+
+        expect(onChanged).toHaveBeenCalledTimes(2);
+        expect(getRequestData()).toEqual([expect.objectContaining({closed: true, resumeId: 'token'})]);
+
+        onChanged.mockResolvedValue(true);
+
+        act(() => showMessages(5, openCard));
+
+        await advance(AI_HUB_CLOSED_REQUESTS_LONG_POLL_INTERVAL * 5);
+
+        expect(onChanged).toHaveBeenCalledTimes(3);
+    });
+
     it('does not load the messages twice at the same time', async () => {
         hoisted.followMock.mockResolvedValue(toAnswer({closed: ['token'], open: ['token-2']}));
         onChanged.mockReturnValue(new Promise(() => undefined));

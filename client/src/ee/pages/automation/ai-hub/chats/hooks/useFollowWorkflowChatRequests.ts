@@ -158,7 +158,11 @@ export function useFollowWorkflowChatRequests({onChanged}: UseFollowWorkflowChat
             void onChanged(chatId)
                 .then((reloaded) => {
                     if (reloaded) {
-                        closedResumeIds.forEach((resumeId) => reloadedResumeIdsRef.current.add(resumeId));
+                        const stillShownResumeIds = getUndecidedWorkflowApprovalIds(aiHubStore.getState().messages);
+
+                        closedResumeIds
+                            .filter((resumeId) => stillShownResumeIds.includes(resumeId))
+                            .forEach((resumeId) => reloadedResumeIdsRef.current.add(resumeId));
                     }
                 })
                 .finally(() => {
