@@ -50,6 +50,7 @@ import com.bytechef.ee.automation.app.security.AppProjectVisibilityImpl;
 import com.bytechef.ee.automation.app.security.AppVisibilityProvider;
 import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizerImpl;
 import com.bytechef.ee.automation.app.security.ByteChefAppSourceToolChangeGuard;
+import com.bytechef.ee.automation.app.service.AppAgentService;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppBuilderPlanService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
@@ -158,6 +159,11 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     ApiCollectionService apiCollectionService() {
         return resettingMock(ApiCollectionService.class);
+    }
+
+    @Bean
+    AppAgentService appAgentService() {
+        return resettingMock(AppAgentService.class);
     }
 
     @Bean

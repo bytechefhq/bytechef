@@ -14,6 +14,7 @@ import com.bytechef.automation.configuration.service.DefaultResourceVisibilityRe
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
+import com.bytechef.ee.automation.app.agent.AppAgentResolverImpl;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisherImpl;
 import com.bytechef.ee.automation.app.contributor.AppProjectContentChangeChecker;
@@ -83,7 +84,8 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 @Configuration
 @EnableAutoConfiguration
 @Import({
-    AppApiCollectionResolver.class, AppBindableApiCollectionsImpl.class, AppLinkedTables.class,
+    AppAgentResolverImpl.class, AppApiCollectionResolver.class, AppBindableApiCollectionsImpl.class,
+    AppLinkedTables.class,
     AppNeedFillings.class, AppPreviews.class,
     AppConfirmedNeedsFacadeImpl.class, AppDeploymentFacadeImpl.class, AppDeploymentStatusJob.class,
     AppDeploymentSynchronizerImpl.class, AppInstanceFacadeImpl.class, AppPreviewFacadeImpl.class,

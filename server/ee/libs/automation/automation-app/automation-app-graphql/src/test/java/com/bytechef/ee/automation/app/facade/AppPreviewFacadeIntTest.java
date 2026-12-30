@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -39,6 +40,7 @@ import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
@@ -851,12 +853,106 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
             .workflowProjectDeploymentId()).isNull();
     }
 
+    @Test
+    void testAnAgentOfTheOwnProjectFillsThePreviewAtOnceAndLeavesWithItsNeed() {
+        ProjectWorkflow projectWorkflow = addAgent(projectId, "Order helper");
+        long appId = createStandaloneApp("Chat");
+
+        AppPreviewDTO emptyPreview = appPreviewFacade.getPreview(appId);
+
+        assertThat(emptyPreview.choices()
+            .needs()).isEmpty();
+
+        appDraftFacade.updateNeeds(
+            appId, agentNeeds(getProjectUuid(projectId), projectWorkflow.getUuidAsString()));
+
+        AppPreviewDTO filledPreview = appPreviewFacade.getPreview(appId);
+
+        assertThat(filledPreview.choices()
+            .needs()).extracting(ConfirmedNeedDTO::kind, ConfirmedNeedDTO::key, ConfirmedNeedDTO::fillingId)
+                .containsExactly(tuple("agent", HELPER, null));
+        assertThat(filledPreview.missingNeeds()).isEmpty();
+
+        appDraftFacade.updateNeeds(appId, AppNeeds.empty());
+
+        AppPreviewDTO clearedPreview = appPreviewFacade.getPreview(appId);
+
+        assertThat(clearedPreview.choices()
+            .needs()).isEmpty();
+    }
+
+    @Test
+    void testAnotherAgentUnderTheSameKeyAsksAgain() {
+        AppNeeds firstNeeds = publishAgentNeeds();
+        AppNeeds secondNeeds = publishAgentNeeds();
+        long appId = createStandaloneApp("Chat");
+
+        appDraftFacade.updateNeeds(appId, firstNeeds);
+
+        assertThat(appPreviewFacade.getPreview(appId)
+            .missingNeeds()).containsExactly("agent helper");
+
+        long projectDeploymentId = deployAgent(firstNeeds);
+
+        AppPreviewDTO filledPreview = appPreviewFacade.setChoices(appId, agentChoice(projectDeploymentId), null);
+
+        assertThat(filledPreview.missingNeeds()).isEmpty();
+
+        appDraftFacade.updateNeeds(appId, secondNeeds);
+
+        AppPreviewDTO appPreview = appPreviewFacade.getPreview(appId);
+
+        assertThat(appPreview.choices()
+            .needs()).isEmpty();
+        assertThat(appPreview.missingNeeds()).containsExactly("agent helper");
+    }
+
+    @Test
+    void testCopyTakesAgents() {
+        AppNeeds needs = publishAgentNeeds();
+        long appId = createStandaloneApp("Chat");
+
+        appDraftFacade.updateNeeds(appId, needs);
+
+        long projectDeploymentId = deployAgent(needs);
+
+        appPreviewFacade.setChoices(appId, agentChoice(projectDeploymentId), null);
+
+        when(permissionService.hasWorkspaceScopeForProject(anyLong(), eq("AGENT_VIEW"))).thenReturn(false);
+
+        AppInstance appInstance = getAppInstance(appId, deploy(publishProject(), Environment.DEVELOPMENT));
+
+        assertThat(appConfirmedNeedsFacade.getConfirmedNeeds(appInstance.getId())
+            .needs()).extracting(ConfirmedNeedDTO::kind, ConfirmedNeedDTO::key, ConfirmedNeedDTO::fillingId)
+                .containsExactly(tuple("agent", HELPER, projectDeploymentId));
+    }
+
     private static BindableApiCollection bindableApiCollection(long apiCollectionId) {
         ApiCollection apiCollection = mock(ApiCollection.class);
 
         when(apiCollection.getId()).thenReturn(apiCollectionId);
 
         return new BindableApiCollection(apiCollection, mock(ProjectDeployment.class), mock(Project.class));
+    }
+
+    private long deployAgent(AppNeeds needs) {
+        Map<String, AgentNeed> agentNeeds = needs.agents();
+
+        AgentNeed agentNeed = agentNeeds.get(HELPER);
+
+        Project project = projectService.getProject(agentNeed.projectUuid());
+
+        return deployOtherProject(project.getId(), Environment.DEVELOPMENT, true);
+    }
+
+    private AppNeeds publishAgentNeeds() {
+        long otherProjectId = createProject("Agents");
+
+        ProjectWorkflow projectWorkflow = addAgent(otherProjectId, "Order helper");
+
+        projectFacade.publishProject(otherProjectId, null, false);
+
+        return agentNeeds(getProjectUuid(otherProjectId), projectWorkflow.getUuidAsString());
     }
 
     private long deployOther(long otherProjectId) {

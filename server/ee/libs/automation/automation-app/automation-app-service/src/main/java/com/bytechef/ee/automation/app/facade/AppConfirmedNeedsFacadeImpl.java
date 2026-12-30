@@ -18,6 +18,7 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.reach.AppLiveVersions;
+import com.bytechef.ee.automation.app.service.AppAgentService;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
@@ -47,6 +48,7 @@ public class AppConfirmedNeedsFacadeImpl implements AppConfirmedNeedsFacade {
 
     private static final String APP_INSTANCE_ID = "appInstanceId";
 
+    private final AppAgentService appAgentService;
     private final AppApiCollectionService appApiCollectionService;
     private final AppAuditPublisher appAuditPublisher;
     private final AppConnectionService appConnectionService;
@@ -60,12 +62,14 @@ public class AppConfirmedNeedsFacadeImpl implements AppConfirmedNeedsFacade {
 
     @SuppressFBWarnings("EI")
     public AppConfirmedNeedsFacadeImpl(
-        AppApiCollectionService appApiCollectionService, AppAuditPublisher appAuditPublisher,
+        AppAgentService appAgentService, AppApiCollectionService appApiCollectionService,
+        AppAuditPublisher appAuditPublisher,
         AppConnectionService appConnectionService, AppDataTableService appDataTableService,
         AppInstanceService appInstanceService, AppLiveVersions appLiveVersions, AppNeedFillings appNeedFillings,
         AppService appService,
         AppVersionService appVersionService, AppWorkflowService appWorkflowService) {
 
+        this.appAgentService = appAgentService;
         this.appApiCollectionService = appApiCollectionService;
         this.appAuditPublisher = appAuditPublisher;
         this.appConnectionService = appConnectionService;
@@ -129,6 +133,7 @@ public class AppConfirmedNeedsFacadeImpl implements AppConfirmedNeedsFacade {
         AppInstance appInstance = lockAppInstance(appInstanceId);
 
         boolean withdrawn = switch (kind) {
+            case AppNeedFillings.AGENT -> appAgentService.withdraw(appInstanceId, key, needHash);
             case AppNeedFillings.API_COLLECTION -> appApiCollectionService.withdraw(appInstanceId, key, needHash);
             case AppNeedFillings.CONNECTION -> appConnectionService.withdraw(appInstanceId, key, needHash);
             case AppNeedFillings.TABLE -> appDataTableService.withdraw(appInstanceId, key, needHash);

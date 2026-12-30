@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppAgent;
 import com.bytechef.ee.automation.app.domain.AppApiCollection;
 import com.bytechef.ee.automation.app.domain.AppConnection;
 import com.bytechef.ee.automation.app.domain.AppDataTable;
@@ -18,12 +19,14 @@ import com.bytechef.ee.automation.app.domain.AppWorkflow;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
+import com.bytechef.ee.automation.app.service.AppAgentService;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
@@ -46,6 +49,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 class AppPreviews {
 
+    private final AppAgentService appAgentService;
     private final AppApiCollectionService appApiCollectionService;
     private final AppConnectionService appConnectionService;
     private final AppDataTableService appDataTableService;
@@ -56,11 +60,13 @@ class AppPreviews {
 
     @SuppressFBWarnings("EI")
     AppPreviews(
-        AppApiCollectionService appApiCollectionService, AppConnectionService appConnectionService,
+        AppAgentService appAgentService, AppApiCollectionService appApiCollectionService,
+        AppConnectionService appConnectionService,
         AppDataTableService appDataTableService, AppInstanceClients appInstanceClients,
         AppInstanceService appInstanceService, AppNeedFillings appNeedFillings,
         AppWorkflowService appWorkflowService) {
 
+        this.appAgentService = appAgentService;
         this.appApiCollectionService = appApiCollectionService;
         this.appConnectionService = appConnectionService;
         this.appDataTableService = appDataTableService;
@@ -174,6 +180,20 @@ class AppPreviews {
             } else {
                 appWorkflowService.withdraw(previewId, row.getWorkflowKey(), row.getNeedHash());
                 appWorkflowService.confirm(previewId, row.getWorkflowKey(), need, row.getProjectDeploymentId());
+            }
+        }
+
+        for (AppAgent row : appAgentService.getConfirmedRows(previewId)) {
+            AgentNeed need = acceptedNeeds.agents()
+                .get(row.getAgentKey());
+
+            boolean fitting = need != null && AppNeedRules.isWithin(need, readNeed(row.getNeed(), AgentNeed.class)) &&
+                appNeedFillings.fitsShape(preview, AppNeedFillings.AGENT, need, row.getProjectDeploymentId());
+
+            appAgentService.withdraw(previewId, row.getAgentKey(), row.getNeedHash());
+
+            if (fitting) {
+                appAgentService.confirm(previewId, row.getAgentKey(), need, row.getProjectDeploymentId());
             }
         }
 
