@@ -60,7 +60,10 @@ it. In a distributed deployment, set the list on every app.
 If your server reaches the internet through a proxy and cannot resolve external host names itself, list the external hosts
 your workflows call too. Otherwise their requests fail with `Cannot resolve URL host`.
 
-OAuth2 token and refresh requests of connections other than **MCP Client** are not checked.
+The list also applies to the OAuth2 token and refresh requests of connections. If a connection signs in through an internal
+login server, such as a self-hosted Keycloak, list the host of its **Token URL** too. Otherwise new sign-ins fail right
+away, and existing connections fail when their current access token expires. **MCP Client** connections use
+`BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_PRIVATE_HOSTS` instead.
 
 ### Private host lists have a new name
 
