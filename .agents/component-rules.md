@@ -86,6 +86,11 @@ a disabled tool; the model gets the documented message as the tool's result. The
   `ClusterElementToolCallbacks.fetchDisabledToolCallback` answers under the old name after a resume.
 - The workspace MCP server is the exception: `AutomationMcpToolFacade` evaluates the rules first, and the service
   refuses the call afterwards.
+- `TenantContext.callWithTenantId` wraps every exception in a `RuntimeException`. Catch `ComponentDisabledException`
+  inside the callable, as `AutomationMcpToolFacade.listRemoteTools` does, or it is taken for an ordinary failure.
+- The AI Hub tool returns its refusal as text. When it runs after an approval, `AiHubToolApprovalFacadeImpl` sets
+  `ClusterElementToolCallback.TOOL_CONTEXT_THROW_REFUSAL_KEY`, so the refusal is thrown and the approval ends as
+  `FAILED`.
 
 ## The wrapper is deliberately NOT a `DelegatingToolCallback`
 
