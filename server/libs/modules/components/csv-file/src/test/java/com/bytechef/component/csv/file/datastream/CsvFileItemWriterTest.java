@@ -309,6 +309,54 @@ class CsvFileItemWriterTest {
         assertThat(file.toString(StandardCharsets.UTF_8)).isEqualTo("Ann,40\nJohn,30\nJane,25\n,26\n");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "name,age", "name,age\nAnn,40", "name,age\r\nAnn,40", "name,age\nŽ,\"č\"", "\uFEFFname,age", "Ann,40"
+    })
+    void testWriteStartsANewLineWhenTheLastLineIsNotEnded(String csvContent) throws Exception {
+        ByteArrayOutputStream file = createFile(csvContent);
+
+        write(file, createRow("name", "John", "age", 30), createRow("age", 25, "name", "Jane"), createRow("age", 26));
+
+        assertThat(file.toString(StandardCharsets.UTF_8)).isEqualTo(csvContent + "\nJohn,30\nJane,25\n,26\n");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "name,age\n", "name,age\r\n", "name,age\r", "name,age\nAnn,40\r\n"
+    })
+    void testWriteAddsNoEmptyLineWhenTheLastLineIsEnded(String csvContent) throws Exception {
+        ByteArrayOutputStream file = createFile(csvContent);
+
+        write(file, createRow("name", "John", "age", 30));
+
+        assertThat(file.toString(StandardCharsets.UTF_8)).isEqualTo(csvContent + "John,30\n");
+    }
+
+    @Test
+    void testWriteStartsWithTheHeaderWhenTheFileHasOnlyAByteOrderMark() throws Exception {
+        ByteArrayOutputStream file = createFile("\uFEFF");
+
+        write(file, createRow("name", "John", "age", 30));
+
+        assertThat(file.toString(StandardCharsets.UTF_8)).isEqualTo("\uFEFFname,age\nJohn,30\n");
+    }
+
+    @Test
+    void testWriteLeavesAFileWithoutLastLineBreakUnchangedWhenNothingIsWritten() throws Exception {
+        ByteArrayOutputStream file = createFile("name,age");
+
+        write(file);
+        write(file, createRow());
+
+        assertThatThrownBy(() -> write(file, createRow("name", "Jane", "city", "Zagreb")))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        csvFileItemWriter.close();
+
+        assertThat(file.toString(StandardCharsets.UTF_8)).isEqualTo("name,age");
+    }
+
     private static ByteArrayOutputStream createFile(String csvContent) {
         ByteArrayOutputStream file = new ByteArrayOutputStream();
 
