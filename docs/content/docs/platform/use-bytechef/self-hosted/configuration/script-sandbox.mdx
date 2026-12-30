@@ -61,6 +61,40 @@ def perform(input, context):
 Calls through `context.component` run in the host, outside the guest, so the component's own HTTP calls, file
 handling and credentials work normally. The guest only ever sees the result.
 
+### Scripts that an AI agent runs
+
+A Script tool of an AI agent and the scripts of an AI skill run at the request of the model. If the code field of a
+Script tool is filled in by the model (`fromAi`), the AI writes the script as well. ByteChef cannot tell afterwards who
+wrote a script, so the same rules apply to every script that an agent runs:
+
+- It can call other components with the connections that are set on that tool. It cannot use the connection of the
+  agent's model or of its other tools.
+- A Script tool can call only the components that have a connection set on that tool. A call to any other component is
+  refused, also to one that needs no connection, such as Filesystem or Logger. The scripts of a skill can still call
+  components that need no connection.
+- The `connection` argument is always empty, so the script cannot read a password or a token from it. When you test a
+  Script tool in the editor, it runs like a Script step, and there `connection` has its values.
+- A connection works only with the component it belongs to.
+- The scripts of a skill get the connections that are set for the skills on the agent, and no others. See
+  [Scripts in a skill](/platform/settings/ai/skills#scripts-in-a-skill).
+- It cannot call a component that runs code or commands on the server: Script, Commands, Bash, Claude Code and Code
+  Workflow. If it calls an AI agent, it cannot give that agent the Shell tools.
+- It cannot pause the run. A call to an action that waits, for example for an approval, fails and sends no message.
+
+<Callout type="warn">
+**Whoever gives such a tool a connection lets the AI use it.** A script written by the AI can call every action of that
+component, with any input, and return the results to the chat. If the component lets the caller choose the address, as
+the HTTP Client does, the script can send the credentials of the connection to any address. Give the tool a connection
+with as few rights as possible.
+
+Do not let the model fill in the code field when the agent reads messages or documents from people you do not trust.
+
+**The scripts of a skill can also call components that need no connection.** One of them is Filesystem, which reads and
+writes files on the server, including files that hold secrets, if an administrator turned it on. Read the scripts of a
+skill before you give it to an agent, and do not let an agent that reads messages from people you do not trust change
+its own skills.
+</Callout>
+
 ## Strict and trusted modes
 
 The sandbox has two modes.
