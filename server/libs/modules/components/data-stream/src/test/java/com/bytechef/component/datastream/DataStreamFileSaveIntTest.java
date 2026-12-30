@@ -312,7 +312,7 @@ class DataStreamFileSaveIntTest {
         ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
 
         return new ContextFactoryImpl(
-            mock(ApplicationContext.class), mock(ApplicationProperties.class), mock(CacheManager.class),
+            mock(ApplicationContext.class), new ApplicationProperties(), mock(CacheManager.class),
             mock(DataStorage.class), mock(EditorLogFileStorage.class), editorTempFileStorage,
             mock(ApplicationEventPublisher.class), approvalTokensProvider, mock(LogFileStorage.class),
             mock(TempFileStorage.class), mock(Tracer.class), mock(TriggerLogFileStorage.class));

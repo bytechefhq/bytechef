@@ -428,9 +428,9 @@ class ActionContextTest {
     }
 
     private ActionContextAware createRunContext() {
-        ApplicationProperties applicationProperties = mock(ApplicationProperties.class);
+        ApplicationProperties applicationProperties = new ApplicationProperties();
 
-        when(applicationProperties.getPublicUrl()).thenReturn("https://example.com");
+        applicationProperties.setPublicUrl("https://example.com");
 
         @SuppressWarnings("unchecked")
         ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
