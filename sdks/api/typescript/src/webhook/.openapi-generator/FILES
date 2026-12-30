@@ -5,12 +5,14 @@ docs/AppEventTriggerApi.md
 docs/Environment.md
 docs/ErrorsInner.md
 docs/ErrorsInnerMeta.md
-docs/ExecuteWorkflows400Response.md
+docs/FireAppEvent400Response.md
+docs/FireAppEvent500Response.md
 docs/RequestTriggerApi.md
 index.ts
 models/Environment.ts
 models/ErrorsInner.ts
 models/ErrorsInnerMeta.ts
-models/ExecuteWorkflows400Response.ts
+models/FireAppEvent400Response.ts
+models/FireAppEvent500Response.ts
 models/index.ts
 runtime.ts

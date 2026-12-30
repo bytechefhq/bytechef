@@ -31,8 +31,10 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.context.ApplicationEventPublisher;
@@ -40,6 +42,7 @@ import org.springframework.context.ApplicationEventPublisher;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class SubflowJobStatusEventListenerTest {
 
     private static final long CHILD_JOB_ID = 2L;
@@ -79,6 +82,25 @@ class SubflowJobStatusEventListenerTest {
             new JobStatusApplicationEvent(CHILD_JOB_ID, Job.Status.STOPPED));
 
         verify(eventPublisher).publishEvent(any(StopJobEvent.class));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = {
+        "CANCELLED", "COMPLETED", "FAILED", "STOPPED"
+    })
+    void testDoesNotTellTheCallerWhoseCallWasCancelled(Job.Status status) {
+        mockChildJob(Map.of());
+
+        when(taskExecutionService.getTaskExecution(PARENT_TASK_EXECUTION_ID)).thenReturn(
+            TaskExecution.builder()
+                .id(PARENT_TASK_EXECUTION_ID)
+                .jobId(PARENT_JOB_ID)
+                .status(TaskExecution.Status.CANCELLED)
+                .build());
+
+        subflowJobStatusEventListener.onApplicationEvent(new JobStatusApplicationEvent(CHILD_JOB_ID, status));
+
+        verifyNoInteractions(eventPublisher);
     }
 
     private void mockChildJob(Map<String, ?> metadata) {

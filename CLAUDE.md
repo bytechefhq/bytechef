@@ -430,8 +430,9 @@ card, six resolve in place through an interactivity callback: Slack, Discord, Te
 
 **Who Can Answer** (`respondents`) restricts a request to listed people: in-place presses are checked as a
 `Responder` (`NOT_ALLOWED` keeps the request open), and the hosted form needs a signed-in, listed account
-(`/approval-form/{id}/responses`, 401/403). Answering a restricted request on the page or through
-`decideApprovalTask` has not been tried on a distributed EE deployment.
+(`/approval-form/{id}/responses`, 401/403). The workflow chats of AI Hub take the answer of a signed-in, listed account
+on the card; the Chats page and `@bytechef/chat` resume without a person. Answering a restricted request on the page, in
+AI Hub or through `decideApprovalTask` has not been tried on a distributed EE deployment.
 
 The gate is the `aiAgentUtils/v1/approvalToolGate` cluster element. It wraps every tool nested in it in
 `ApprovalGateToolCallback`, which suspends via the sentinel protocol. On resume, an approved call runs the original
@@ -470,24 +471,26 @@ decisions behind it and the test that enforces it.
 
 ### Component Rules (EE)
 
-`server/ee/libs/platform/platform-component-rule/` governs **AI agent tool calls**, not workflow action
-executions. A rule is keyed on `(componentName, toolName, workspaceId)` of a TOOLS cluster element and enforced by
-`RuleEnforcingToolCallback`, which `ClusterElementToolCallbacks.build()` wraps around every tool callback an agent
-can call. That wrapper must never become a `DelegatingToolCallback`, or the gate's resume unwrap strips the rule
-check. AI Hub chats (`ClusterElementToolCallback`) and the workspace MCP server (`AutomationMcpToolFacade`) run
-tools directly and enforce through `ComponentRuleEnforcerUtils` instead; neither can pause, so `REQUIRE_APPROVAL`
-denies there. A rule-raised approval always becomes an approval task (the call fails if it cannot) and is also
+`server/ee/libs/platform/platform-component-rule/` governs **AI agent tool calls**, not workflow action executions. A
+rule is keyed on `(componentName, toolName, workspaceId)` of a TOOLS cluster element and enforced by
+`RuleEnforcingToolCallback`, which `ClusterElementToolCallbacks.build()` wraps around every tool callback an agent can
+call. That wrapper must never become a `DelegatingToolCallback`, or the gate's resume unwrap strips the rule check. AI
+Hub chats (`ClusterElementToolCallback`) and the workspace MCP server (`AutomationMcpToolFacade`) run tools directly and
+enforce through `ComponentRuleEnforcerUtils` instead; neither can pause, so `REQUIRE_APPROVAL` denies there. A component
+disabled by a component policy is refused before any rule is evaluated, except on the workspace MCP server, where the
+rules come first. A rule-raised approval always becomes an approval task (the call fails if it cannot) and is also
 announced on the rule's own `approvalChannels`, never on the agent node's channels. An approval that names no reviewer
 (chat card, form, link, MCP client, Mattermost) is refused with `REVIEWER_REQUIRED` and the request stays open;
-discarding works anywhere. The user who started the run, or who last restarted it, cannot approve it
-(`SELF_APPROVAL`). Anyone who can press the in-place buttons of a rule's Slack, Telegram, Discord, WhatsApp or Teams Bot channel
-can approve, admin or not; that is intended. Admins decide through the
-`decideApprovalTask` mutation, the only path that records a ByteChef login as `approvedBy`, and self-approval is
-recognized only there. The condition is a ByteChef formula body, not free SpEL. A non-strict rule fails open on an
-unevaluable condition; `strict` inverts that per rule. A failed rule or workspace lookup denies the call. Rules and
-settings are never cached, so a change applies to the next tool call on every node. A null `workspace_id` means
-every workspace in the tenant. Rules for every workspace are on Settings → AI → Agents → Agent Rules, a workspace's own rules
-on Current Workspace → AI → Agents → Agent Rules. See
+discarding works anywhere. The user who started the run, or who last restarted it, cannot approve it (`SELF_APPROVAL`).
+Anyone who can press the in-place buttons of a rule's Slack, Telegram, Discord, WhatsApp or Teams Bot channel can
+approve, admin or not; that is intended. Admins decide through the `decideApprovalTask` mutation, the only path with a
+ByteChef login that satisfies a rule, and self-approval is recognized only there. The hosted form and the workflow chats
+of AI Hub also record a ByteChef login as `approvedBy`, but only for approvals that no rule raised. The condition is a
+ByteChef formula body, not free SpEL. A non-strict rule fails open on an unevaluable condition; `strict` inverts that
+per rule. A failed rule or workspace lookup denies the call. Rules and settings are never cached, so a change applies to
+the next tool call on every node. A null `workspace_id` means every workspace in the tenant. Rules for every workspace
+are on Settings → AI → Agents → Agent Rules, a workspace's own rules on Current Workspace → AI → Agents → Agent Rules.
+See
 `.agents/component-rules.md`, including how worker-app reads the rules from configuration-app on a distributed
 deployment.
 

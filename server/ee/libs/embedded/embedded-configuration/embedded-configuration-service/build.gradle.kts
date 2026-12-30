@@ -47,7 +47,9 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-job-workspace"))
 
     testImplementation(rootProject.libs.org.graalvm.polyglot.polyglot)
+    testImplementation("com.h2database:h2")
     testImplementation("org.liquibase:liquibase-core")
+    testImplementation("org.testcontainers:postgresql")
     testImplementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-remote-client"))
     testImplementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-remote-grpc"))
     testImplementation(project(":server:ee:libs:core:remote:remote-grpc"))

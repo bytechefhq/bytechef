@@ -32,6 +32,7 @@ import com.bytechef.platform.workflow.worker.exception.TriggerExecutionException
 import com.bytechef.platform.workflow.worker.executor.TriggerWorkerExecutor;
 import com.bytechef.platform.workflow.worker.trigger.handler.TriggerHandler;
 import com.bytechef.platform.workflow.worker.trigger.handler.TriggerHandlerResolver;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -72,6 +73,7 @@ public class TriggerWorker {
     private final TriggerHandlerResolver triggerHandlerResolver;
     private final TriggerWorkerExecutor triggerWorkerExecutor;
 
+    @SuppressFBWarnings("EI")
     public TriggerWorker(
         ApplicationEventPublisher eventPublisher, TriggerFileStorage triggerFileStorage,
         TriggerHandlerResolver triggerHandlerResolver, TriggerWorkerExecutor triggerWorkerExecutor) {

@@ -52,6 +52,7 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
+import com.bytechef.platform.component.definition.AppEventComponentDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
@@ -748,7 +749,9 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         }
 
         validateWorkflowIds(
-            projectDeploymentWorkflows, projectWorkflowService.getProjectWorkflowIds(projectId), projectId);
+            projectDeploymentWorkflows,
+            projectWorkflowService.getProjectWorkflowIds(projectId, projectDeployment.getProjectVersion()),
+            projectId);
 
         checkConnectionAccess(
             projectId, projectDeploymentWorkflows, storedProjectDeployment.getEnvironmentId(),
@@ -2277,6 +2280,10 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
         for (WorkflowTrigger workflowTrigger : workflowTriggers) {
             WorkflowNodeType triggerWorkflowNodeType = WorkflowNodeType.ofType(workflowTrigger.getType());
+
+            if (AppEventComponentDefinition.isAppEventTrigger(triggerWorkflowNodeType)) {
+                continue;
+            }
 
             TriggerDefinition triggerDefinition;
 

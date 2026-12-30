@@ -36,6 +36,8 @@ import com.bytechef.ee.ai.hub.agent.WorkflowChatGuard;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.memory.NamespacedSessionRepository;
+import com.bytechef.ee.ai.hub.progress.SubagentProgressToolCallback;
+import com.bytechef.ee.ai.hub.progress.SubagentStepAdvisor;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkillResolver;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
@@ -325,9 +327,10 @@ public class AiHubConfiguration {
 
         return agentToolCatalog.getByScope(
             scope, variant,
-            (chatClient, definition) -> AiHubGatedToolFilterAdvisor.filter(chatClient, aiHubToolApprovalPolicy),
+            (chatClient, definition) -> SubagentStepAdvisor.attach(
+                AiHubGatedToolFilterAdvisor.filter(chatClient, aiHubToolApprovalPolicy)),
             (toolCallback, definition) -> workspaceScopedToolCallbackFactory.create(
-                new UserRequestForwardingToolCallback(toolCallback)));
+                SubagentProgressToolCallback.wrap(new UserRequestForwardingToolCallback(toolCallback))));
     }
 
     static List<ToolCallback> openCustomComponentTabToolCallbacks(

@@ -11,7 +11,11 @@ and resume after the user responds, inside the same conversation:
 - **Questions** - When an AI Agent asks the user a question, the chat shows the question. The
   user's next message is sent as the answer, and the run resumes.
 - **Approvals** - When the run reaches an approval step, the chat shows an approval card. The
-  user approves or rejects it in the chat.
+  user approves or rejects it in the chat. ByteChef records the login of the user as the approver,
+  except when the user signed in through SAML. If the step has a
+  [Who Can Answer](/platform/automation/build/workflows/human-in-the-loop#who-can-answer) list, only
+  a user whose email is on the list can answer. Others read a message that they cannot, and the
+  request stays open. An approval that an agent rule asks for cannot be approved in the chat.
 
 This uses the suspend and resume mechanism described in
 [Human in the Loop](/platform/automation/build/workflows/human-in-the-loop).

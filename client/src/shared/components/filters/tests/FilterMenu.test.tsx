@@ -7,23 +7,9 @@ vi.mock('@/components/DropdownMenu/DropdownMenu', () => ({
     DropdownMenu: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
     DropdownMenuContent: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
     DropdownMenuGroup: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
-    DropdownMenuItem: ({
-        children,
-        disabled,
-        icon,
-        label,
-        onClick,
-    }: {
-        children?: React.ReactNode;
-        disabled?: boolean;
-        icon?: React.ReactNode;
-        label?: string;
-        onClick?: () => void;
-    }) => (
-        <button disabled={disabled} onClick={onClick} type="button">
-            {icon}
-
-            {label ?? children}
+    DropdownMenuItem: ({children, onClick}: {children?: React.ReactNode; onClick?: () => void}) => (
+        <button onClick={onClick} type="button">
+            {children}
         </button>
     ),
     DropdownMenuLabel: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
@@ -83,7 +69,6 @@ describe('FilterMenu', () => {
     it('renders a label and an option for every group', () => {
         render(<FilterMenu groups={[createTagGroup('ALL_TAGS')]} title="Filter skills" />);
 
-        expect(screen.getByText('Filter skills')).toBeInTheDocument();
         expect(screen.getByText('Tags')).toBeInTheDocument();
         expect(screen.getByText('All tags')).toBeInTheDocument();
         expect(screen.getByText('Billing')).toBeInTheDocument();
@@ -117,19 +102,25 @@ describe('FilterMenu', () => {
         expect(onChange).toHaveBeenCalledWith('1');
     });
 
-    it('disables clearing when nothing is filtered', () => {
-        render(<FilterMenu groups={[createTagGroup('ALL_TAGS')]} title="Filter skills" />);
+    it('separates the groups from each other only', () => {
+        const {rerender} = render(<FilterMenu groups={[createTagGroup('ALL_TAGS')]} title="Filter skills" />);
 
-        expect(screen.getByText('Clear all filters').closest('button')).toBeDisabled();
+        expect(screen.queryByRole('separator')).toBeNull();
+
+        rerender(
+            <FilterMenu
+                groups={[createTagGroup('ALL_TAGS'), {...createTagGroup('ALL_TAGS'), key: 'agent', label: 'Agent'}]}
+                title="Filter skills"
+            />
+        );
+
+        expect(screen.getAllByRole('separator')).toHaveLength(1);
     });
 
-    it('clears every active group from the menu', () => {
-        const onChange = vi.fn();
+    it('leaves the title and clearing out of the menu', () => {
+        render(<FilterMenu groups={[createTagGroup('1')]} title="Filter skills" />);
 
-        render(<FilterMenu groups={[createTagGroup('1', onChange)]} title="Filter skills" />);
-
-        screen.getByText('Clear all filters').click();
-
-        expect(onChange).toHaveBeenCalledWith('ALL_TAGS');
+        expect(screen.queryByText('Filter skills')).toBeNull();
+        expect(screen.queryByText('Clear all filters')).toBeNull();
     });
 });

@@ -18,12 +18,14 @@ package com.bytechef.component.ai.llm.tool;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.llm.util.ToolApprovalRequestUtils;
+import com.bytechef.component.ai.llm.util.ToolEnabledUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
@@ -47,14 +49,15 @@ import org.springframework.ai.tool.metadata.ToolMetadata;
 /**
  * @author Ivica Cardic
  */
-public class RuleEnforcingToolCallback implements ToolCallback {
+public final class RuleEnforcingToolCallback implements ToolCallback {
 
     static final String DEFERRED_RESULT =
         "{\"deferred\": true, \"reason\": \"Another tool call is awaiting approval. Retry this tool call after the " +
             "pending approval is resolved.\"}";
 
     private static final String NON_SUSPENDABLE_APPROVAL_REASON =
-        "a subagent cannot pause for an approval. Ask the user to run it from the main agent instead.";
+        "an agent that another agent calls cannot pause for an approval. Ask the user to run it from the main agent " +
+            "instead.";
 
     private static final ApprovalChannel INBOX_APPROVAL_CHANNEL = new ApprovalChannel(
         "approvalTask", 1, "approvalTask", Map.of(), null);
@@ -67,7 +70,6 @@ public class RuleEnforcingToolCallback implements ToolCallback {
 
     private static final Logger log = LoggerFactory.getLogger(RuleEnforcingToolCallback.class);
 
-    private final ActionContextAware actionContext;
     private final @Nullable AgentStopSignal agentStopSignal;
     private final ClusterElement clusterElement;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
@@ -78,7 +80,10 @@ public class RuleEnforcingToolCallback implements ToolCallback {
 
     private final ToolCallback delegate;
     private final Function<Map<String, Object>, Map<String, ?>> inputParametersResolver;
-    private final boolean suspendable;
+    private final ActionContextAware runContext;
+
+    @Nullable
+    private final ActionContextAware suspendableContext;
 
     @SuppressFBWarnings("EI2")
     public RuleEnforcingToolCallback(
@@ -90,12 +95,34 @@ public class RuleEnforcingToolCallback implements ToolCallback {
         this.agentStopSignal = AgentStopSignal.fetchCurrent();
         this.delegate = delegate;
         this.inputParametersResolver = inputParametersResolver;
-        this.suspendable = suspendable;
         this.clusterElement = clusterElement;
         this.componentRuleEnforcers = List.copyOf(componentRuleEnforcers);
         this.connectionId = connectionId;
-        this.actionContext = (ActionContextAware) actionContext;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
+        this.runContext = fetchRunContext(actionContext, clusterElement).orElseThrow(
+            () -> new IllegalStateException(
+                "The rules of tool '%s/%s' cannot be checked: its context does not lead to the run".formatted(
+                    clusterElement.getComponentName(), clusterElement.getClusterElementName())));
+        this.suspendableContext =
+            suspendable && actionContext instanceof ActionContextAware actionContextAware ? actionContextAware : null;
+    }
+
+    static Optional<ActionContextAware> fetchRunContext(ActionContext context, ClusterElement clusterElement) {
+        if (context instanceof ActionContextAware actionContextAware) {
+            return Optional.of(actionContextAware);
+        }
+
+        if (context instanceof JobContextAware jobContextAware) {
+            ActionContext runContext = jobContextAware.toActionContext(
+                clusterElement.getComponentName(), clusterElement.getComponentVersion(),
+                clusterElement.getClusterElementName(), null);
+
+            if (runContext instanceof ActionContextAware actionContextAware) {
+                return Optional.of(actionContextAware);
+            }
+        }
+
+        return Optional.empty();
     }
 
     @Override
@@ -117,6 +144,8 @@ public class RuleEnforcingToolCallback implements ToolCallback {
     public String call(String toolInput, @Nullable ToolContext toolContext) {
         AgentStopSignal.throwIfStopped(agentStopSignal);
 
+        ToolEnabledUtils.checkToolEnabled(clusterElement, getToolDefinition(), clusterElementDefinitionService);
+
         if (componentRuleEnforcers.isEmpty()) {
             return delegate.call(toolInput, toolContext);
         }
@@ -130,14 +159,14 @@ public class RuleEnforcingToolCallback implements ToolCallback {
         }
 
         if (decision instanceof Decision.RequireApproval requireApproval) {
-            if (!suspendable) {
+            if (suspendableContext == null) {
                 Optional<Map<String, Object>> denialOptional = ComponentRuleEnforcerUtils.fetchNonSuspendableDenial(
                     requireApproval, NON_SUSPENDABLE_APPROVAL_REASON);
 
                 return JsonUtils.write(denialOptional.orElseThrow());
             }
 
-            if (actionContext.getSuspend() != null) {
+            if (suspendableContext.getSuspend() != null) {
                 return DEFERRED_RESULT;
             }
 
@@ -151,7 +180,7 @@ public class RuleEnforcingToolCallback implements ToolCallback {
                     toolCall.toolCallName(), toolInput, requireApproval.title(), formDescription,
                     requireApproval.expiresAt(), INBOX_APPROVAL_CHANNEL, requireApproval.approvalChannels(),
                     toContinueParameters(requireApproval, toolCall), clusterElementDefinitionService,
-                    actionContext));
+                    suspendableContext));
         }
 
         String result = delegate.call(toolInput, toolContext);
@@ -163,14 +192,13 @@ public class RuleEnforcingToolCallback implements ToolCallback {
 
     private ToolCall toToolCall(String toolInput, @Nullable ToolContext toolContext) {
         ToolDefinition toolDefinition = delegate.getToolDefinition();
-        boolean persistedJob = !actionContext.isEditorEnvironment();
+        boolean persistedJob = !runContext.isEditorEnvironment();
 
         return new ToolCall(
             clusterElement.getComponentName(), clusterElement.getClusterElementName(), toolDefinition.name(),
-            resolveInputParameters(toolInput), connectionId, persistedJob ? actionContext.getJobId() : null,
-            persistedJob ? actionContext.getTaskExecutionId() : null, fetchApprovedBy(toolContext),
-            actionContext.getJobPrincipalId(),
-            actionContext.getPlatformType(), actionContext.getWorkflowId(), null);
+            resolveInputParameters(toolInput), connectionId, persistedJob ? runContext.getJobId() : null,
+            persistedJob ? runContext.getTaskExecutionId() : null, fetchApprovedBy(toolContext),
+            runContext.getJobPrincipalId(), runContext.getPlatformType(), runContext.getWorkflowId(), null);
     }
 
     private static Map<String, Object> toContinueParameters(

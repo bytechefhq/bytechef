@@ -113,7 +113,7 @@ public record JobServiceWrapper(JobSyncExecutor.JobFactoryFunction jobFactoryFun
     }
 
     @Override
-    public Job setStatusToStarted(long id) {
+    public Optional<Job> setStatusToStarted(long id) {
         throw new UnsupportedOperationException();
     }
 

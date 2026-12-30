@@ -40,6 +40,8 @@ public class CodeWorkflowErrorType extends AbstractErrorType {
 
     public static final CodeWorkflowErrorType INSTANCE_CONFIGURATION_AMBIGUOUS = new CodeWorkflowErrorType(110);
 
+    public static final CodeWorkflowErrorType JAVA_CODE_WORKFLOW_DISABLED = new CodeWorkflowErrorType(111);
+
     private CodeWorkflowErrorType(int errorKey) {
         super(CodeWorkflowContainer.class, errorKey);
     }

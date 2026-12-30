@@ -74,6 +74,11 @@ public class RemoteClusterElementDefinitionServiceClient implements ClusterEleme
     }
 
     @Override
+    public void checkToolEnabled(String componentName, int componentVersion, String clusterElementName) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public List<Property> executeDynamicProperties(
         String componentName, int componentVersion, String clusterElementName, String propertyName,
         Map<String, ?> inputParameters, List<String> lookupDependsOnPaths,
@@ -217,6 +222,13 @@ public class RemoteClusterElementDefinitionServiceClient implements ClusterEleme
                 responseFormatRequired, componentProtoMapper, () -> getStub(componentName));
 
         return (T) modelFunction;
+    }
+
+    @Override
+    public <T> T getClusterElement(
+        String componentName, int componentVersion, String clusterElementName, ClusterElementType clusterElementType) {
+
+        return getClusterElement(componentName, componentVersion, clusterElementName);
     }
 
     @Override

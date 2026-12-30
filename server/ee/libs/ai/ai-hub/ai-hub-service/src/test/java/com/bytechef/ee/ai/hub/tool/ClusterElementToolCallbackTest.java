@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -26,8 +27,11 @@ import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.connection.tool.WorkspaceAgentConnectionLister;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.exception.AgentToolOnlyException;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
@@ -35,6 +39,7 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.constant.PlatformType;
@@ -104,8 +109,7 @@ class ClusterElementToolCallbackTest {
         assertThat(result)
             .contains("\"blocked\":true")
             .contains("was blocked");
-        verify(clusterElementDefinitionFacade, never()).executeTool(
-            anyString(), anyInt(), anyString(), anyMap(), any(), anyLong(), any());
+        verifyNothingExecuted();
 
         ArgumentCaptor<ToolCall> toolCallArgumentCaptor = ArgumentCaptor.forClass(ToolCall.class);
 
@@ -120,6 +124,40 @@ class ClusterElementToolCallbackTest {
         assertThat(toolCall.connectionId()).isEqualTo(11L);
         assertThat(toolCall.workspaceId()).isEqualTo(WORKSPACE_ID);
         assertThat(toolCall.platformType()).isEqualTo(PlatformType.AUTOMATION);
+    }
+
+    @Test
+    void testADisabledToolIsRefusedBeforeAConnectionIsAskedForAndBeforeAnyRule() {
+        String message = "Component 'slack' is disabled by an administrator and cannot be executed.";
+
+        doThrow(new ComponentDisabledException(message, mock(ErrorType.class))).when(clusterElementDefinitionFacade)
+            .checkToolEnabled("slack", 1, "sendMessage");
+
+        ClusterElementToolCallback ruleEnforcingToolCallback = createClusterElementToolCallback(
+            List.of(componentRuleEnforcer));
+
+        String result = ruleEnforcingToolCallback.call("{\"text\":\"hi\"}", toolContext(WORKSPACE_ID));
+
+        assertThat(result)
+            .contains(message)
+            .doesNotContain("connectionRequired");
+        verifyNoInteractions(workspaceConnectionFacade, componentRuleEnforcer);
+        verifyNothingExecuted();
+    }
+
+    @Test
+    void testAFailedCheckRefusesTheToolWithoutTechnicalText() {
+        doThrow(new IllegalStateException("ERROR: relation component_policy does not exist"))
+            .when(clusterElementDefinitionFacade)
+            .checkToolEnabled("slack", 1, "sendMessage");
+
+        String result = clusterElementToolCallback.call("{}", toolContext(WORKSPACE_ID));
+
+        assertThat(result)
+            .contains("The tool was not run because ByteChef could not check whether an administrator disabled it.")
+            .doesNotContain("component_policy", "IllegalStateException");
+        verifyNoInteractions(workspaceConnectionFacade);
+        verifyNothingExecuted();
     }
 
     @Test
@@ -141,8 +179,7 @@ class ClusterElementToolCallbackTest {
             .contains("\"blocked\":true")
             .contains("Approve tool call: slack_sendMessage")
             .contains("cannot pause for an approval");
-        verify(clusterElementDefinitionFacade, never()).executeTool(
-            anyString(), anyInt(), anyString(), anyMap(), any(), anyLong(), any());
+        verifyNothingExecuted();
     }
 
     @Test
@@ -161,6 +198,23 @@ class ClusterElementToolCallbackTest {
 
         assertThat(result).isEqualTo("{\"ok\":true}");
         verify(componentRuleEnforcer).recordAfterCall(any(), eq(Map.of("ok", true)));
+    }
+
+    @Test
+    void testADisabledToolTellsTheModelThatAnAdministratorDisabledIt() {
+        String message = "Component 'slack' is disabled by an administrator and cannot be executed.";
+        ComponentDisabledException componentDisabledException = new ComponentDisabledException(
+            message, mock(ErrorType.class));
+
+        when(workspaceConnectionFacade.getConnections(WORKSPACE_ID, "slack", null, ENVIRONMENT_ID, null))
+            .thenReturn(List.of(connection(11L, "Team Slack")));
+        when(clusterElementDefinitionFacade.executeTool(
+            anyString(), anyInt(), anyString(), anyMap(), any(), anyLong(), any()))
+                .thenThrow(componentDisabledException);
+
+        String result = clusterElementToolCallback.call("{}", toolContext(WORKSPACE_ID));
+
+        assertThat(JsonUtils.readMap(result)).isEqualTo(Map.of("error", message));
     }
 
     @Test
@@ -194,7 +248,7 @@ class ClusterElementToolCallbackTest {
         assertThat(result).contains("\"connectionRequired\":true");
         verify(workspaceConnectionFacade, never()).getConnections(
             eq(OTHER_WORKSPACE_ID), anyString(), any(), any(), any());
-        verifyNoInteractions(clusterElementDefinitionFacade);
+        verifyNothingExecuted();
     }
 
     @Test
@@ -211,7 +265,7 @@ class ClusterElementToolCallbackTest {
             .contains("\"id\":11")
             .contains("\"id\":12")
             .contains("connectionId");
-        verifyNoInteractions(clusterElementDefinitionFacade);
+        verifyNothingExecuted();
     }
 
     @Test
@@ -231,6 +285,19 @@ class ClusterElementToolCallbackTest {
     }
 
     @Test
+    void testAToolThatWorksOnlyInAnAgentSaysSo() {
+        when(workspaceConnectionFacade.getConnections(WORKSPACE_ID, "slack", null, ENVIRONMENT_ID, null))
+            .thenReturn(List.of(connection(11L, "Team Slack")));
+        when(clusterElementDefinitionFacade.executeTool(
+            anyString(), anyInt(), anyString(), anyMap(), any(), anyLong(), any()))
+                .thenThrow(new AgentToolOnlyException("slack", "sendMessage", Map.of()));
+
+        String result = clusterElementToolCallback.call("{}", toolContext(WORKSPACE_ID));
+
+        assertThat(result).contains("works only as a tool of an AI agent in a workflow");
+    }
+
+    @Test
     void testAChosenConnectionOutsideTheChatsWorkspaceIsRejected() {
         when(workspaceConnectionFacade.getConnections(WORKSPACE_ID, "slack", null, ENVIRONMENT_ID, null))
             .thenReturn(List.of(connection(11L, "Team Slack"), connection(12L, "Ops Slack")));
@@ -243,7 +310,7 @@ class ClusterElementToolCallbackTest {
             .contains("\"connectionNotFound\":true")
             .contains("\"id\":11")
             .doesNotContain("Other Slack");
-        verifyNoInteractions(clusterElementDefinitionFacade);
+        verifyNothingExecuted();
     }
 
     @Test
@@ -288,7 +355,8 @@ class ClusterElementToolCallbackTest {
         String result = clusterElementToolCallback.call("{}", new ToolContext(Map.of()));
 
         assertThat(result).contains("\"error\"");
-        verifyNoInteractions(workspaceConnectionFacade, clusterElementDefinitionFacade);
+        verifyNoInteractions(workspaceConnectionFacade);
+        verifyNothingExecuted();
     }
 
     @Test
@@ -354,5 +422,10 @@ class ClusterElementToolCallbackTest {
             .environmentId((int) ENVIRONMENT_ID)
             .status(ConnectionStatus.ACTIVE)
             .build();
+    }
+
+    private void verifyNothingExecuted() {
+        verify(clusterElementDefinitionFacade, never()).executeTool(
+            anyString(), anyInt(), anyString(), anyMap(), any(), anyLong(), any());
     }
 }

@@ -20,12 +20,14 @@ import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry.Registration;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.LongConsumer;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -89,25 +91,27 @@ public class SuspendedJobResumer {
      * @param registrationConsumer receives the registration, so a caller whose connection ends earlier can close it
      */
     public JobResumeOutcome resumeStreaming(
-        String resumeId, Map<String, Object> data, SseStreamBridge sseStreamBridge,
+        String resumeId, Map<String, Object> data, @Nullable Responder responder, SseStreamBridge sseStreamBridge,
         Consumer<Registration> registrationConsumer) {
 
         AtomicReference<Registration> registrationReference = new AtomicReference<>();
 
+        LongConsumer jobIdConsumer = jobId -> {
+            Registration registration = sseStreamBridgeRegistry.registerForResume(jobId, sseStreamBridge);
+
+            registrationReference.set(registration);
+
+            registrationConsumer.accept(registration);
+
+            registration.completion()
+                .whenComplete((unused, throwable) -> registration.close());
+        };
+
         try {
             return retryWhileNotYetSuspended(
-                () -> jobResumeFacade.resumeJobStreaming(
-                    resumeId, data,
-                    jobId -> {
-                        Registration registration = sseStreamBridgeRegistry.registerForResume(jobId, sseStreamBridge);
-
-                        registrationReference.set(registration);
-
-                        registrationConsumer.accept(registration);
-
-                        registration.completion()
-                            .whenComplete((unused, throwable) -> registration.close());
-                    }));
+                () -> responder == null
+                    ? jobResumeFacade.resumeJobStreaming(resumeId, data, jobIdConsumer)
+                    : jobResumeFacade.resumeJobStreaming(resumeId, data, responder, jobIdConsumer));
         } catch (RuntimeException exception) {
             closeRegistrationIfPresent(registrationReference);
 

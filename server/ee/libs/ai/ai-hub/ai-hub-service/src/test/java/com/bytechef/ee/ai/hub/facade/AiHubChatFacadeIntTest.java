@@ -16,8 +16,10 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -64,6 +66,7 @@ import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -90,6 +93,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -173,6 +181,8 @@ public class AiHubChatFacadeIntTest {
 
     @AfterEach
     public void afterEach() {
+        SecurityContextHolder.clearContext();
+
         aiHubChatArtifactRepository.deleteAll();
         aiHubToolApprovalRepository.deleteAll();
         aiHubChatRepository.deleteAll();
@@ -824,14 +834,14 @@ public class AiHubChatFacadeIntTest {
         AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
         LocalAgent continuationAgent = mock(LocalAgent.class);
 
-        when(webhookBridgeAgent.decideApproval(any(AiHubChat.class), anyString(), anyBoolean(), anyMap()))
+        when(webhookBridgeAgent.decideApproval(any(AiHubChat.class), anyString(), anyBoolean(), anyMap(), any()))
             .thenReturn(continuationAgent);
 
         String runId = aiHubChatFacade.decideWorkflowChatApproval(
             WORKSPACE_ID, aiHubChat.getId(), "token", true, Map.of("comment", "Go ahead"));
 
         verify(webhookBridgeAgent).decideApproval(
-            any(AiHubChat.class), eq("token"), eq(true), eq(Map.of("comment", "Go ahead")));
+            any(AiHubChat.class), eq("token"), eq(true), eq(Map.of("comment", "Go ahead")), isNull());
 
         RunAgentParameters runAgentParameters = capturedParameters(continuationAgent);
 
@@ -841,10 +851,44 @@ public class AiHubChatFacadeIntTest {
     }
 
     @Test
+    public void testDecideWorkflowChatApprovalNamesTheSignedInPerson() {
+        signIn("admin", "admin@localhost.com", true);
+
+        assertThat(decideAndCaptureResponder()).isEqualTo(Responder.byteChef("admin@localhost.com", "admin"));
+    }
+
+    @Test
+    public void testDecideWorkflowChatApprovalOfAnAccountWithoutAnEmailNamesNoAddress() {
+        signIn("admin", null, true);
+
+        assertThat(decideAndCaptureResponder()).isEqualTo(Responder.byteChef("", "admin"));
+
+        signIn("admin", "admin@localhost.com", false);
+
+        assertThat(decideAndCaptureResponder()).isEqualTo(Responder.byteChef("", "admin"));
+
+        when(userService.fetchUserByLogin("admin")).thenReturn(Optional.empty());
+
+        assertThat(decideAndCaptureResponder()).isEqualTo(Responder.byteChef("", "admin"));
+    }
+
+    @Test
+    public void testDecideWorkflowChatApprovalWithAnotherKindOfSignInNamesNobody() {
+        signIn("admin", "admin@localhost.com", true);
+        authenticate(new TestingAuthenticationToken("admin", "password", "ROLE_USER"));
+
+        assertThat(decideAndCaptureResponder()).isNull();
+
+        SecurityContextHolder.clearContext();
+
+        assertThat(decideAndCaptureResponder()).isNull();
+    }
+
+    @Test
     public void testARefusedWorkflowChatApprovalLeavesTheChatFree() {
         AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
 
-        when(webhookBridgeAgent.decideApproval(any(AiHubChat.class), anyString(), anyBoolean(), anyMap()))
+        when(webhookBridgeAgent.decideApproval(any(AiHubChat.class), anyString(), anyBoolean(), anyMap(), any()))
             .thenThrow(new ConflictException("Expired", AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED));
 
         assertThatThrownBy(
@@ -867,7 +911,7 @@ public class AiHubChatFacadeIntTest {
                 WORKSPACE_ID, aiHubChat.getId(), "token", true, Map.of()))
                     .isInstanceOf(ConflictException.class);
 
-        verify(webhookBridgeAgent, never()).decideApproval(any(), any(), anyBoolean(), any());
+        verify(webhookBridgeAgent, never()).decideApproval(any(), any(), anyBoolean(), any(), any());
     }
 
     @Test
@@ -879,7 +923,45 @@ public class AiHubChatFacadeIntTest {
                 WORKSPACE_ID, aiHubChat.getId(), "token", true, Map.of()))
                     .isInstanceOf(NotFoundException.class);
 
-        verify(webhookBridgeAgent, never()).decideApproval(any(), any(), anyBoolean(), any());
+        verify(webhookBridgeAgent, never()).decideApproval(any(), any(), anyBoolean(), any(), any());
+    }
+
+    private static void authenticate(Authentication authentication) {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(authentication);
+
+        SecurityContextHolder.setContext(securityContext);
+    }
+
+    private Responder decideAndCaptureResponder() {
+        AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
+
+        reset(webhookBridgeAgent);
+
+        when(webhookBridgeAgent.decideApproval(any(AiHubChat.class), anyString(), anyBoolean(), anyMap(), any()))
+            .thenReturn(mock(LocalAgent.class));
+
+        aiHubChatFacade.decideWorkflowChatApproval(WORKSPACE_ID, aiHubChat.getId(), "token", true, Map.of());
+
+        ArgumentCaptor<Responder> responderCaptor = ArgumentCaptor.forClass(Responder.class);
+
+        verify(webhookBridgeAgent).decideApproval(
+            any(AiHubChat.class), eq("token"), eq(true), eq(Map.of()), responderCaptor.capture());
+
+        return responderCaptor.getValue();
+    }
+
+    private void signIn(String login, String email, boolean activated) {
+        User user = user(OWNER_USER_ID);
+
+        user.setActivated(activated);
+        user.setEmail(email);
+        user.setLogin(login);
+
+        when(userService.fetchUserByLogin(login)).thenReturn(Optional.of(user));
+
+        authenticate(UsernamePasswordAuthenticationToken.authenticated(login, null, List.of()));
     }
 
     private AiHubChatFacade chatFacade(

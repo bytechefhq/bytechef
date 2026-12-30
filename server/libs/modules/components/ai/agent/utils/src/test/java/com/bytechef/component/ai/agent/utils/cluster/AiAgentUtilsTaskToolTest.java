@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -39,6 +40,7 @@ import com.bytechef.platform.ai.guardrails.AgentGuardrails;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
+import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
@@ -152,6 +154,44 @@ class AiAgentUtilsTaskToolTest {
     }
 
     @Test
+    void testASubagentToolDoesNotGetTheConnectionsOfTheOtherTools() {
+        AiAgentToolFacade aiAgentToolFacade = mock(AiAgentToolFacade.class);
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+
+        when(clusterElementDefinitionService.<MultipleConnectionsToolFunction>getClusterElement(
+            eq("script"), eq(1), any())).thenReturn(mock(MultipleConnectionsToolFunction.class));
+        when(aiAgentToolFacade.getFunctionToolCallback(any(ClusterElement.class), anyMap(), any(), any()))
+            .thenReturn(namedToolCallback("script"));
+
+        ClusterElement subagentClusterElement = new ClusterElement(
+            null, null,
+            Map.of(
+                "clusterElements",
+                Map.of(
+                    "tools",
+                    List.of(
+                        Map.of("name", "script_1", "type", "script/v1/python"),
+                        Map.of(
+                            "name", "script_2", "type", "script/v1/javaScript", "connections",
+                            Map.of("gmail", Map.of("componentName", "gmail", "componentVersion", 1)))))),
+            null, "aiAgentUtils/v1/subagentTool", Map.of("subagentName", "Analyst"), "subagent_1");
+
+        ComponentConnection componentConnection = new ComponentConnection("gmail", 1, 1L, Map.of(), null);
+
+        new AiAgentUtilsTaskTool(aiAgentToolFacade, clusterElementDefinitionService, List.of(), List.of())
+            .buildSubagentToolCallbacks(
+                subagentClusterElement, Map.of("gmail", componentConnection),
+                AgentGuardrails.of(List.of(), mock(Context.class)), mock(ActionContextAware.class));
+
+        verify(aiAgentToolFacade).getFunctionToolCallback(
+            argThat(clusterElement -> "script_1".equals(clusterElement.getWorkflowNodeName())), eq(Map.of()), any(),
+            any());
+        verify(aiAgentToolFacade).getFunctionToolCallback(
+            argThat(clusterElement -> "script_2".equals(clusterElement.getWorkflowNodeName())),
+            eq(Map.of("gmail", componentConnection)), any(), any());
+    }
+
+    @Test
     void testAnAskFirstToolIsNotOfferedToASubagent() {
         ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
         ToolCallback toolCallback = mock(ToolCallback.class);
@@ -220,7 +260,7 @@ class AiAgentUtilsTaskToolTest {
 
         assertThat(result)
             .contains("\"blocked\":true")
-            .contains("subagent cannot pause for an approval");
+            .contains("an agent that another agent calls cannot pause for an approval");
 
         verify(actionContext, never()).suspend(any());
         verify(actionContext, never()).getApprovalLinks(any());

@@ -303,14 +303,16 @@ The Context Store sync engine writes records to Postgres by default (the same da
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
+| `BYTECHEF_COMPONENT_BASH_ENABLED` | Register the deprecated [Bash](/reference/components/bash_v1) component. Its scripts run on the server with the server's environment and files, so enable it only where every workflow author is trusted with the server | `false` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_ENABLED` | Register the [Claude Code](/reference/components/claude-code_v1) component. Its agent runs with full tool permissions on the server, so enable it only on trusted single-tenant installations | `false` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_BASEDIR` | Directory under which each workflow gets the [working directory](/reference/components/claude-code_v1#how-a-run-works) of its Claude Code runs. The directories are kept between runs. When empty, Chat fails at run time | `${user.home}/bytechef/data/claude-code-workspaces` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_CLEANUP_INTERVAL` | How often each node removes expired Claude Code test workspaces and the workspaces of deleted tenants, deployments, integration instances and workflows | `1h` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_IDLE_RETENTION` | Remove deployed Claude Code workspaces in which nothing changed for this long. When empty, they are kept while their deployment exists | |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_MAX_SIZE` | Largest size of one Claude Code workspace. Write, Edit and MultiEdit are refused past it, and only cleanup commands run while a workspace is over it. `0` means no limit | `1GB` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_TEST_RETENTION` | How long the Claude Code workspaces of editor test runs are kept | `24h` |
-| `BYTECHEF_COMPONENT_CUSTOM_COMPONENT_JAVA_ENABLED` | Enable uploading of Java (jar) custom components. When disabled, Java custom component uploads are rejected while other languages (JavaScript, Python) and previously uploaded Java custom components continue to work. The import dialog then accepts only `.js` and `.py` files. See [Custom Components](/platform/settings/components/custom-components#restricting-java-uploads). | `true` |
-| `BYTECHEF_COMPONENT_REGISTRY_EXCLUDE` | List of components to exclude from registry | - |
+| `BYTECHEF_COMPONENT_CUSTOM_COMPONENT_JAVA_ENABLED` | Enable Java (jar) custom components, which run on the server JVM with full host access and no sandbox. Disabled by default; enable it only on a trusted single-tenant installation. When disabled, Java custom component uploads are rejected and Java custom components that are already stored are not loaded, so workflows that use them fail; other languages (JavaScript, Python) continue to work. The import dialog then accepts only `.js` and `.py` files. See [Custom Components](/platform/settings/components/custom-components#restricting-java-uploads). | `false` |
+| `BYTECHEF_COMPONENT_FILESYSTEM_ENABLED` | Register the [Filesystem](/reference/components/filesystem_v1) component. Its actions read, write and delete files on the server, so enable it only where every workflow author is trusted with the server | `false` |
+| `BYTECHEF_COMPONENT_REGISTRY_EXCLUDE` | Comma-separated names of components to exclude from the registry. Letter case is ignored | - |
 
 ## Coordinator Configuration
 
@@ -391,6 +393,7 @@ does not support.
 | Environment Variable | Description | Default Value |
 |---|---|---|
 | `BYTECHEF_EMBEDDED_ALLOWED_PARENT_ORIGINS` | Comma-separated origins (scheme, host and optional port, no path or wildcard, e.g. `https://app.example.com,https://admin.example.com`) of the applications allowed to embed the Automation Hub, Workflow Builder and Integration Marketplace pages. It is sent as `Content-Security-Policy: frame-ancestors` on those pages, and the pages accept their initialization message only from these origins. When empty, any origin can embed the pages and the pages log a warning in the browser console. EE only | - |
+| `BYTECHEF_EMBEDDED_APP_EVENT_IDEMPOTENCY_KEY_RETENTION` | How long the `Idempotency-Key` of a fired [App Event](/platform/embedded/build/app-events#the-idempotency-key) is kept after its last use, for example `24h` or `7d`. A number without a unit is in hours. After that, the same key starts the workflows again. It must be greater than zero, or the server does not start. EE only | `24h` |
 | `BYTECHEF_EMBEDDED_ENABLED` | Whether Embedded is available. When `false`, its pages are hidden, its API and MCP servers answer 404, and its triggers, schedules and webhooks no longer start workflows, including the workflows and trigger subscriptions of connected users. Nothing is deleted: set it back to `true` to resume. Webhook calls and scheduled runs that fall in the meantime are lost, while polling triggers may pick up what they missed on their next poll. Runs already in progress finish. Management MCP tools that belong only to it are left out. On a distributed deployment, set the same value on every service. Cannot be `false` together with `BYTECHEF_AUTOMATION_ENABLED`. EE only | `true` |
 
 ## Environment Configuration
@@ -440,6 +443,7 @@ does not support.
 | `BYTECHEF_MAIL_AUTH` | Enable mail authentication | `false` |
 | `BYTECHEF_MAIL_BASE_URL` | Base URL for mail links | `BYTECHEF_PUBLIC_URL` |
 | `BYTECHEF_MAIL_DEBUG` | Enable mail debug | `false` |
+| `BYTECHEF_MAIL_FAILURE_NOTIFICATION_THROTTLE_WINDOW` | Minimum time between two job failed emails of the same notification and workflow; `0` sends an email for every failure | `1h` |
 | `BYTECHEF_MAIL_FROM` | From email address | `noreply@app.bytechef.io` |
 | `BYTECHEF_MAIL_HOST` | Mail server host | `localhost` |
 | `BYTECHEF_MAIL_PASSWORD` | Mail password (sensitive) | - |
@@ -605,7 +609,7 @@ Settings of the [task runners](/platform/automation/build/workflows/task-runners
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_HOST` | Docker API the Docker runner uses, such as `tcp://docker:2375`. Empty means `DOCKER_HOST`, else the local socket | - |
 | `BYTECHEF_SCRIPT_RUNNERS_KUBERNETES_ENABLED` | Enable the Kubernetes runner (Enterprise): tasks run as pods on the cluster their `kubernetes` connection names | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_AWSBATCH_ENABLED` | Enable the AWS Batch runner (Enterprise): tasks run as Batch jobs in the account their `aws` connection names. Write the type without its dash; `AWS_BATCH` is ignored | `false` |
-| `BYTECHEF_SCRIPT_TRUSTED_ENABLED` | Offer the GraalVM runner's Trusted mode, which runs scripts with full host access and no resource limits. Set it to `false` on a multi-tenant installation | `true` |
+| `BYTECHEF_SCRIPT_TRUSTED_ENABLED` | Offer the GraalVM runner's Trusted mode, which runs scripts with full host access and no resource limits. Disabled by default; enable it only on a trusted single-tenant installation | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_ALLOW_TASK_HOST` | Let a Docker task name its own Docker API | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_ALLOW_VOLUME_MOUNTS` | Let a Docker task bind-mount host paths | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_<TYPE>_PROPERTIES_MAX_WAIT` | Per-runner override of `runner-limits.max-wait`, as an ISO-8601 duration | - |
@@ -707,7 +711,7 @@ and trigger subscription events.
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_WORKFLOW_CODE_WORKFLOW_JAVA_ENABLED` | Enable uploading of Java (jar) code workflows. When disabled, Java code workflow uploads are rejected while other languages (JavaScript, Python) and previously uploaded Java code workflows continue to work. | `true` |
+| `BYTECHEF_WORKFLOW_CODE_WORKFLOW_JAVA_ENABLED` | Enable Java (jar) code workflows, which run on the server JVM with full host access and no sandbox. Disabled by default; enable it only on a trusted single-tenant installation. When disabled, Java code workflow uploads are rejected and Java code workflows that are already stored are not loaded, so their runs fail; other languages (JavaScript, Python) continue to work. | `false` |
 
 ### Expression Functions
 

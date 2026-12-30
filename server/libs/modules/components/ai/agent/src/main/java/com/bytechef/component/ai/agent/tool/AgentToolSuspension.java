@@ -39,7 +39,8 @@ import org.springframework.ai.chat.messages.ToolResponseMessage;
  * @author Ivica Cardic
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record AgentToolSuspension(ConversationState conversation, List<PendingToolCall> pending) {
+public record AgentToolSuspension(
+    ConversationState conversation, List<PendingToolCall> pending, Map<String, String> toolWorkflowNodeNames) {
 
     public static final String CONTINUE_PARAMETER_KEY = "__BYTECHEF_AGENT_TOOL_SUSPENSION__";
 
@@ -52,6 +53,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
         }
 
         pending = List.copyOf(pending);
+        toolWorkflowNodeNames = toolWorkflowNodeNames == null ? Map.of() : Map.copyOf(toolWorkflowNodeNames);
 
         Set<String> toolCallIds = new HashSet<>();
 
@@ -89,6 +91,10 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
         }
     }
 
+    public AgentToolSuspension(ConversationState conversation, List<PendingToolCall> pending) {
+        this(conversation, pending, Map.of());
+    }
+
     @JsonCreator
     static AgentToolSuspension fromJson(
         @JsonProperty("conversation") ConversationState conversation,
@@ -96,10 +102,11 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
         @JsonProperty("pendingToolCallId") @Nullable String pendingToolCallId,
         @JsonProperty("suspendedToolResult") @Nullable String suspendedToolResult,
         @JsonProperty("suspendedClusterElementCallId") @Nullable String suspendedClusterElementCallId,
-        @JsonProperty("suspendedClusterElementWorkflowNodeName") @Nullable String suspendedClusterElementWorkflowNodeName) {
+        @JsonProperty("suspendedClusterElementWorkflowNodeName") @Nullable String suspendedClusterElementWorkflowNodeName,
+        @JsonProperty("toolWorkflowNodeNames") @Nullable Map<String, String> toolWorkflowNodeNames) {
 
         if (pending != null) {
-            return new AgentToolSuspension(conversation, pending);
+            return new AgentToolSuspension(conversation, pending, toolWorkflowNodeNames);
         }
 
         boolean callRefComplete = suspendedClusterElementCallId != null &&

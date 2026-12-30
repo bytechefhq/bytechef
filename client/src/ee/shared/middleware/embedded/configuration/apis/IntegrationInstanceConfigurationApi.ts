@@ -44,11 +44,6 @@ import {
     ConfigurationUpgradeRequestToJSON,
 } from '../models/ConfigurationUpgradeRequest';
 import {
-    type CreateIntegrationInstanceConfigurationWorkflowJob200Response,
-    CreateIntegrationInstanceConfigurationWorkflowJob200ResponseFromJSON,
-    CreateIntegrationInstanceConfigurationWorkflowJob200ResponseToJSON,
-} from '../models/CreateIntegrationInstanceConfigurationWorkflowJob200Response';
-import {
     type IntegrationInstanceConfiguration,
     IntegrationInstanceConfigurationFromJSON,
     IntegrationInstanceConfigurationToJSON,
@@ -80,17 +75,6 @@ export interface CreateIntegrationInstanceConfigurationRequest {
      * 
      */
     integrationInstanceConfiguration: IntegrationInstanceConfiguration;
-}
-
-export interface CreateIntegrationInstanceConfigurationWorkflowJobRequest {
-    /**
-     * The id of an integration instance configuration.
-     */
-    id: number;
-    /**
-     * The id of the workflow to execute.
-     */
-    workflowId: string;
 }
 
 export interface DeleteIntegrationInstanceConfigurationRequest {
@@ -352,61 +336,6 @@ export class IntegrationInstanceConfigurationApi extends runtime.BaseAPI {
      */
     async createIntegrationInstanceConfiguration(requestParameters: CreateIntegrationInstanceConfigurationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<number> {
         const response = await this.createIntegrationInstanceConfigurationRaw(requestParameters, initOverrides);
-        return await response.value();
-    }
-
-    /**
-     * Creates request options for createIntegrationInstanceConfigurationWorkflowJob without sending the request
-     */
-    async createIntegrationInstanceConfigurationWorkflowJobRequestOpts(requestParameters: CreateIntegrationInstanceConfigurationWorkflowJobRequest): Promise<runtime.RequestOpts> {
-        if (requestParameters['id'] == null) {
-            throw new runtime.RequiredError(
-                'id',
-                'Required parameter "id" was null or undefined when calling createIntegrationInstanceConfigurationWorkflowJob().'
-            );
-        }
-
-        if (requestParameters['workflowId'] == null) {
-            throw new runtime.RequiredError(
-                'workflowId',
-                'Required parameter "workflowId" was null or undefined when calling createIntegrationInstanceConfigurationWorkflowJob().'
-            );
-        }
-
-        const queryParameters: any = {};
-
-        const headerParameters: runtime.HTTPHeaders = {};
-
-
-        let urlPath = `/integration-instance-configurations/{id}/workflows/{workflowId}/jobs`;
-        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
-        urlPath = urlPath.replace('{workflowId}', encodeURIComponent(String(requestParameters['workflowId'])));
-
-        return {
-            path: urlPath,
-            method: 'POST',
-            headers: headerParameters,
-            query: queryParameters,
-        };
-    }
-
-    /**
-     * Create a request for running a new job.
-     * Create a request for running a new job
-     */
-    async createIntegrationInstanceConfigurationWorkflowJobRaw(requestParameters: CreateIntegrationInstanceConfigurationWorkflowJobRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<CreateIntegrationInstanceConfigurationWorkflowJob200Response>> {
-        const requestOptions = await this.createIntegrationInstanceConfigurationWorkflowJobRequestOpts(requestParameters);
-        const response = await this.request(requestOptions, initOverrides);
-
-        return new runtime.JSONApiResponse(response, (jsonValue) => CreateIntegrationInstanceConfigurationWorkflowJob200ResponseFromJSON(jsonValue));
-    }
-
-    /**
-     * Create a request for running a new job.
-     * Create a request for running a new job
-     */
-    async createIntegrationInstanceConfigurationWorkflowJob(requestParameters: CreateIntegrationInstanceConfigurationWorkflowJobRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<CreateIntegrationInstanceConfigurationWorkflowJob200Response> {
-        const response = await this.createIntegrationInstanceConfigurationWorkflowJobRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

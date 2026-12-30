@@ -51,6 +51,7 @@ service ProjectRemoteService {
 
 service ProjectDeploymentRemoteService {
   rpc FetchProjectDeployment(IdRequest) returns (ProjectDeploymentResult);
+  rpc FetchProjectDeploymentByProjectAndEnvironment(ProjectEnvironmentRequest) returns (ProjectDeploymentResult);
   rpc GetOwnedProjectDeploymentIds(OwnedProjectDeploymentIdsRequest) returns (IdsResponse);
   rpc GetProjectDeployment(IdRequest) returns (RemoteProjectDeployment);
   rpc GetProjectDeploymentId(ProjectEnvironmentRequest) returns (IdResponse);
@@ -61,6 +62,8 @@ service ProjectDeploymentRemoteService {
 
 service ProjectDeploymentWorkflowRemoteService {
   rpc DisableProjectDeploymentWorkflowByConnectionId(IdRequest) returns (google.protobuf.Empty);
+  rpc FetchDeployedProjectDeploymentWorkflow(ProjectDeploymentWorkflowRequest)
+      returns (ProjectDeploymentWorkflowResult);
   rpc FetchProjectDeploymentWorkflowConnection(ProjectDeploymentWorkflowRequest)
       returns (ProjectDeploymentWorkflowConnectionResult);
   rpc GetProjectDeploymentWorkflow(ProjectDeploymentWorkflowRequest) returns (RemoteProjectDeploymentWorkflow);
@@ -327,6 +330,10 @@ message RemoteProjectDeploymentWorkflowConnections {
 
 message ProjectDeploymentWorkflowConnectionResult {
   optional RemoteProjectDeploymentWorkflowConnection connection = 1;
+}
+
+message ProjectDeploymentWorkflowResult {
+  optional RemoteProjectDeploymentWorkflow project_deployment_workflow = 1;
 }
 
 message ProjectScopeRequest {

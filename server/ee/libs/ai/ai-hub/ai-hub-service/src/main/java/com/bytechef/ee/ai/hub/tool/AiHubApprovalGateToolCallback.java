@@ -117,6 +117,14 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
             return delegate.call(toolInput, toolContext);
         }
 
+        if (clusterElementToolCallback != null) {
+            Optional<String> refusalOptional = clusterElementToolCallback.fetchRefusal();
+
+            if (refusalOptional.isPresent()) {
+                return refusalOptional.get();
+            }
+        }
+
         if (toolInput != null && SecretLabels.contains(toolInput)) {
             return LABEL_REFUSED_RESULT;
         }

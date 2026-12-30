@@ -140,6 +140,33 @@ class RemoteProjectDeploymentWorkflowServiceClientIntTest {
     }
 
     @Test
+    void testFetchDeployedProjectDeploymentWorkflow() {
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = createProjectDeploymentWorkflow(true);
+
+        assertThat(
+            remoteProjectDeploymentWorkflowServiceClient.fetchDeployedProjectDeploymentWorkflow(
+                projectDeployment.getId(), workflowId))
+                    .hasValueSatisfying(fetchedProjectDeploymentWorkflow -> {
+                        assertThat(fetchedProjectDeploymentWorkflow.getId())
+                            .isEqualTo(projectDeploymentWorkflow.getId());
+                        assertThat(fetchedProjectDeploymentWorkflow.isEnabled()).isTrue();
+                        assertThat(fetchedProjectDeploymentWorkflow.getConnections())
+                            .extracting(
+                                ProjectDeploymentWorkflowConnection::getConnectionId,
+                                ProjectDeploymentWorkflowConnection::getWorkflowConnectionKey,
+                                ProjectDeploymentWorkflowConnection::getWorkflowNodeName)
+                            .containsExactlyInAnyOrder(
+                                tuple(airtableConnection.getId(), "airtable", "airtable_1"),
+                                tuple(slackConnection.getId(), "slack", "airtable_1"),
+                                tuple(slackConnection.getId(), "slack", "slack_1"));
+                    });
+        assertThat(
+            remoteProjectDeploymentWorkflowServiceClient.fetchDeployedProjectDeploymentWorkflow(
+                projectDeployment.getId(), "unknown-workflow"))
+                    .isEmpty();
+    }
+
+    @Test
     void testFetchProjectDeploymentWorkflowConnectionMatchesNodeAndKey() {
         createProjectDeploymentWorkflow(true);
 

@@ -59,6 +59,13 @@ public interface JobRepository {
 
     int updateStatusAndClearEndDateIfCurrentStatus(long id, int currentStatus, int newStatus);
 
+    /**
+     * Moves a CREATED job to STARTED, sets its current task to the first one and its start and last modified dates to
+     * {@code startDate}, and increases its version. Returns 1 when this call started the job, 0 otherwise. A rollback
+     * of the caller's transaction undoes the start, except in the in-memory repository, which cannot undo it.
+     */
+    int updateStatusToStartedIfCreated(long id, Instant startDate);
+
     Optional<Job> findByTaskExecutionId(Long taskExecutionId);
 
     Optional<Job> findLastJob();

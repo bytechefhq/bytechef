@@ -31,6 +31,8 @@ src/main/java/com/bytechef/ee/embedded/execution/public_/web/rest/model/TriggerS
 src/main/java/com/bytechef/ee/embedded/execution/public_/web/rest/model/TriggerSubscriptionStatusModel.java
 src/main/java/com/bytechef/ee/embedded/execution/public_/web/rest/model/WorkflowExecutionBasicModel.java
 src/main/java/com/bytechef/ee/embedded/execution/public_/web/rest/model/WorkflowExecutionModel.java
+src/main/java/com/bytechef/ee/embedded/execution/public_/web/rest/model/WorkflowExecutionRestartProblemModel.java
+src/main/java/com/bytechef/ee/embedded/execution/public_/web/rest/model/WorkflowExecutionSourceModel.java
 src/main/java/com/bytechef/ee/embedded/execution/public_/web/rest/model/WorkflowExecutionStatusModel.java
 src/main/java/com/bytechef/ee/embedded/execution/public_/web/rest/model/WorkflowReferenceModel.java
 src/main/java/org/openapitools/configuration/EnumConverterConfiguration.java

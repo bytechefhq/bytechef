@@ -8,9 +8,11 @@ export interface AiHubSelectedSkillI {
 
 interface AiHubComposerStateI {
     addSelectedSkill: (skill: AiHubSelectedSkillI) => void;
+    attachmentUploading: boolean;
     removeSelectedSkill: (id: string) => void;
     resourcePickerOpen: boolean;
     selectedSkills: AiHubSelectedSkillI[];
+    setAttachmentUploading: (uploading: boolean) => void;
     setResourcePickerOpen: (open: boolean) => void;
     setSelectedSkills: (skills: AiHubSelectedSkillI[]) => void;
     setSkillQuery: (skillQuery: string | null) => void;
@@ -28,10 +30,12 @@ export const aiHubComposerStore = create<AiHubComposerStateI>()(
                     ? state
                     : {selectedSkills: [...state.selectedSkills, skill]}
             ),
+        attachmentUploading: false,
         removeSelectedSkill: (id) =>
             set((state) => ({selectedSkills: state.selectedSkills.filter((skill) => skill.id !== id)})),
         resourcePickerOpen: false,
         selectedSkills: [],
+        setAttachmentUploading: (uploading) => set({attachmentUploading: uploading}),
         setResourcePickerOpen: (open) => set({resourcePickerOpen: open}),
         setSelectedSkills: (skills) => set({selectedSkills: skills}),
         setSkillQuery: (skillQuery) => set({skillQuery}),

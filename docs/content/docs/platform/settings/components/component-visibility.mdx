@@ -35,7 +35,7 @@ Toggling a switch updates optimistically and rolls back if the mutation fails.
 | Layer | Effect |
 |---|---|
 | **Listing** | The component (or the individual action or trigger) disappears from component lists - builders no longer see it in the workflow editor palette. |
-| **Execution** | Any attempt to run it - as an action, a trigger, or an agent cluster element - is rejected. |
+| **Execution** | Any attempt to run it - as an action, a trigger, or a tool of an AI agent, an AI Hub chat, or an MCP server - is rejected. |
 
 The execution layer is what makes this a control rather than a UI filter. A workflow that already references a disabled component keeps its definition, but the referencing steps **fail at run time** while the policy is in place. Re-enabling restores them without any workflow change.
 
@@ -48,6 +48,37 @@ Trigger '<name>' of component '<component>' is disabled by an administrator and 
 ```
 
 If you disable something production workflows depend on, expect those executions to start failing within the cache window.
+
+### Tools of AI agents
+
+A disabled tool does not end the agent's run. The agent gets the rejection message as the result of the tool call and can go on without the tool. While a tool is disabled, an agent or an AI Hub chat asks nobody to approve it or to connect an account for it. If it is disabled while an approval request is waiting, the request stays open, and approving it gives the agent the rejection message instead of running the tool.
+
+- Disabling an action also disables the tool that runs it. The exception is the JavaScript action of the Script component: disabling it does not disable the JavaScript tool, so disable the whole Script component instead.
+- A tool with no action behind it, such as the tools of an MCP server, follows the switch of its component. If the component has an action with the same name as the tool, the tool follows that action too.
+- An MCP server that ByteChef exposes stops listing the tools of a disabled MCP client within about five minutes. Calls to them are rejected as soon as the policy applies.
+
+### Channels for approvals and questions
+
+A disabled component sends no approval requests, forms or questions. It counts as a channel that failed: the other channels still get the request, and the step fails only when no channel could deliver it. The error then includes the rejection message.
+
+- If the only channel is disabled, nobody can be asked. An approval step, an approval gate or an **Ask and Wait** step fails, and the action or tool that needed approval does not run. When an agent calls the **Request Approval** tool, its run ends with the error, so the agent cannot go on without an answer. An agent that asks a question is told that the question was not delivered, and it goes on.
+- When an agent rule requires approval for a tool call of an **AI Agent** step, ByteChef always creates an approval task, even if the rule has other channels. While the Approval Task component is disabled, such a call fails the run, and the tool does not run. Subagents, AI Hub chats and MCP servers cannot pause for an approval, so there the call is denied instead.
+- An approval gate without channels asks in the chat. While the Chat component is disabled, such a gate fails the run, and the tool does not run.
+- The channel follows the switch of its component. Disabling an action such as **Send Message** does not stop the channel.
+- A request that was already sent can still be answered, with the buttons in the message or on the page. ByteChef also still updates that message after the answer.
+- A question that an agent asks directly in a chat conversation is part of the chat, not a channel, so it is still asked.
+
+### What a policy does not stop
+
+Component policies do not yet stop a disabled component that serves an agent or a workflow in one of these roles. To stop one of them, remove it from the workflow or agent.
+
+- A model
+- Chat memory, including the tools that a chat memory gives the model
+- A vector store, a retriever, or another retrieval element
+- A guardrail
+- A data source or a document reader
+- The MCP servers that the Claude Code component connects to
+- The source, destination, or processor of a data stream
 
 ## API
 
@@ -62,6 +93,6 @@ The tab is backed by four admin-only GraphQL operations:
 
 ## How it composes
 
-- **With roles.** [Roles](/platform/settings/users#roles-and-permissions) control *who* can do *what* with the resources they can reach; component policies control *which integration surface exists at all*. A user holding every role still cannot run a disabled component.
+- **With roles.** [Roles](/platform/settings/users#roles-and-permissions) control *who* can do *what* with the resources they can reach; component policies control *which integration surface exists at all*. A user holding every role still cannot run an action, a trigger, or a tool of a disabled component.
 - **With connection visibility.** [Visibility](/platform/settings/connections) governs who can reuse a credential; a component policy removes the component underneath it, so existing connections for a disabled component have nothing to run against until it is re-enabled.
 - **With custom components.** Policies apply to the component registry as a whole, so [custom components](/platform/settings/components/custom-components) and [API connectors](/platform/settings/components/api-connectors) can be toggled the same way as built-in ones.

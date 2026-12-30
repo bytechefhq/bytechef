@@ -1,0 +1,2 @@
+com.bytechef.ee.embedded.workflow.execution.config.AppEventDispatchJobConfiguration
+com.bytechef.ee.embedded.workflow.execution.config.EmbeddedWorkflowExecutionJdbcRepositoryConfiguration

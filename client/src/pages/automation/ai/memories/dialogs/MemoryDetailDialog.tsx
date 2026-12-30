@@ -1,4 +1,5 @@
 import {Dialog, DialogBody, DialogContent, DialogHeader, DialogMain} from '@/components/Dialog';
+import {markdownComponents} from '@/shared/components/markdown/markdownComponents';
 import {format} from 'date-fns';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -55,7 +56,9 @@ const MemoryDetailDialog = ({memory, onClose, open, workspaceId}: MemoryDetailDi
 
                                 <div className="prose prose-sm max-w-none rounded-md border bg-muted/30 p-4 dark:prose-invert prose-table:block prose-table:overflow-x-auto">
                                     {memoryDetail ? (
-                                        <Markdown remarkPlugins={[remarkGfm]}>{memoryDetail.content}</Markdown>
+                                        <Markdown components={markdownComponents} remarkPlugins={[remarkGfm]}>
+                                            {memoryDetail.content}
+                                        </Markdown>
                                     ) : (
                                         <p className="text-sm text-muted-foreground">
                                             {isPending

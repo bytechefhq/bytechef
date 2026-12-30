@@ -7,6 +7,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import {
     CustomComponent,
     CustomComponentLanguage,
@@ -49,6 +50,7 @@ const CustomComponentListItem = ({customComponent}: CustomComponentItemProps) =>
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [isExpanded, setIsExpanded] = useState(false);
 
+    const isAdmin = useIsTenantAdmin();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
 
@@ -121,22 +123,24 @@ const CustomComponentListItem = ({customComponent}: CustomComponentItemProps) =>
             <div className="w-full">
                 <div className="group flex items-center justify-between rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
                     <div className="flex flex-1 items-center gap-x-2">
-                        <CollapsibleTrigger asChild>
-                            <Button
-                                aria-label={isExpanded ? 'Hide actions and triggers' : 'Show actions and triggers'}
-                                className="size-6 p-0"
-                                data-expand-trigger
-                                icon={
-                                    isExpanded ? (
-                                        <ChevronDownIcon className="size-4 text-content-neutral-secondary" />
-                                    ) : (
-                                        <ChevronRightIcon className="size-4 text-content-neutral-secondary" />
-                                    )
-                                }
-                                size="icon"
-                                variant="ghost"
-                            />
-                        </CollapsibleTrigger>
+                        {isAdmin && (
+                            <CollapsibleTrigger asChild>
+                                <Button
+                                    aria-label={isExpanded ? 'Hide actions and triggers' : 'Show actions and triggers'}
+                                    className="size-6 p-0"
+                                    data-expand-trigger
+                                    icon={
+                                        isExpanded ? (
+                                            <ChevronDownIcon className="size-4 text-content-neutral-secondary" />
+                                        ) : (
+                                            <ChevronRightIcon className="size-4 text-content-neutral-secondary" />
+                                        )
+                                    }
+                                    size="icon"
+                                    variant="ghost"
+                                />
+                            </CollapsibleTrigger>
+                        )}
 
                         <div
                             className={twMerge(

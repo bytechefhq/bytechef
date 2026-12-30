@@ -47,6 +47,14 @@ const attachmentAdapter = new CompositeAttachmentAdapter([
     new SimpleTextAttachmentAdapter(),
 ]);
 
+const getByteChefOrigin = (webhookUrl: string): string => {
+    try {
+        return new URL(webhookUrl, window.location.href).origin;
+    } catch {
+        return '';
+    }
+};
+
 type AutomationChatProviderProps = {
     children: ReactNode;
     config: AutomationChatConfig;
@@ -60,11 +68,12 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
 
     const contextValue = useMemo(
         () => ({
+            byteChefOrigin: getByteChefOrigin(webhookUrl),
             title,
             description,
             suggestions,
         }),
-        [title, description, suggestions]
+        [title, description, suggestions, webhookUrl]
     );
 
     // Automatically detect SSE mode based on URL ending

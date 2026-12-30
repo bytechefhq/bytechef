@@ -31,6 +31,10 @@ spring:
               uri: lb://configuration-app
               predicates:
                 - Path=/api/embedded/v1/automation/**
+            - id: webhook-app-events
+              uri: lb://webhook-app
+              predicates:
+                - Path=/api/embedded/v1/app-events/**
             - id: execution-app
               uri: lb://execution-app
               predicates:
@@ -38,7 +42,7 @@ spring:
             - id: webhook-app
               uri: lb://webhook-app
               predicates:
-                - Path=/api/o/**,/webhooks/**,/approvals/**,/callback/**,/job/resume/**,/file-entries/**,/client-metadata.json,/approval/short-token,/discord/interactivity,/mattermost/interactivity,/slack/interactivity,/telegram/interactivity,/whatsapp/interactivity,/api/embedded/v1/app-events/**,/api/embedded/v1/workflows/**,/api/embedded/v1/*/app-events/**,/api/embedded/v1/*/workflows/**
+                - Path=/api/o/**,/webhooks/**,/approvals/**,/callback/**,/job/resume/**,/file-entries/**,/client-metadata.json,/approval/short-token,/discord/interactivity,/mattermost/interactivity,/slack/interactivity,/telegram/interactivity,/whatsapp/interactivity,/api/embedded/v1/workflows/**,/api/embedded/v1/*/app-events/**,/api/embedded/v1/*/workflows/**
             - id: configuration-oauth2
               uri: lb://configuration-app
               predicates:

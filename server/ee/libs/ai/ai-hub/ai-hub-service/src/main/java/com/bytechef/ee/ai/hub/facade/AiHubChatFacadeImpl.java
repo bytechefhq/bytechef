@@ -42,8 +42,10 @@ import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.security.web.authentication.SignedInAccounts;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
@@ -58,6 +60,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -165,8 +169,8 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and hasPermission(#id, 'AiHubChat', 'WORKFLOW_VIEW') "
-        + "and isResourceOwner(#id, 'AiHubChat')")
+    @PreAuthorize("isPlatformUser() and hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') "
+        + "and hasPermission(#id, 'AiHubChat', 'WORKFLOW_VIEW') and isResourceOwner(#id, 'AiHubChat')")
     public String decideWorkflowChatApproval(
         long workspaceId, long id, String resumeId, @Nullable Boolean approved, Map<String, ?> formData) {
 
@@ -187,7 +191,8 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
             .orElseThrow(() -> new ConflictException(TURN_IN_FLIGHT, AiHubChatErrorType.TURN_IN_FLIGHT));
 
         try {
-            LocalAgent agent = webhookBridgeAgent.decideApproval(aiHubChat, resumeId, approved, formData);
+            LocalAgent agent = webhookBridgeAgent.decideApproval(
+                aiHubChat, resumeId, approved, formData, fetchResponder().orElse(null));
 
             AgUiParameters agUiParameters = new AgUiParameters();
 
@@ -383,6 +388,20 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
             .map(content -> content.substring(0, Math.min(MAX_PREVIEW_LENGTH, content.length())))
             .findFirst()
             .orElse(null);
+    }
+
+    private Optional<Responder> fetchResponder() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        return SignedInAccounts.fetchLogin(securityContext.getAuthentication())
+            .map(login -> Responder.byteChef(fetchEmail(login), login));
+    }
+
+    private String fetchEmail(String login) {
+        return userService.fetchUserByLogin(login)
+            .filter(User::isActivated)
+            .map(User::getEmail)
+            .orElse("");
     }
 
     private static boolean isWorkflowChatOf(AiHubChat aiHubChat, long workspaceId, long userId) {

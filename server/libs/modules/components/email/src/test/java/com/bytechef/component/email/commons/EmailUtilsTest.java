@@ -23,9 +23,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.bytechef.component.email.EmailProtocol;
 import com.bytechef.component.email.constant.EmailConstants;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import jakarta.mail.Session;
 import java.util.Map;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * @author Ivica Cardic
@@ -65,5 +68,17 @@ class EmailUtilsTest {
 
         assertEquals("true", properties.get("mail.smtp.ssl.enable"));
         assertEquals("smtp.test.com", properties.get("mail.smtp.ssl.trust"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(EmailProtocol.class)
+    void testGetMailSessionPropertiesDoesNotTurnOnDebugOutput(EmailProtocol emailProtocol) {
+        Properties properties = EmailUtils.getMailSessionProperties(
+            1025, emailProtocol, MockParametersFactory.create(Map.of(EmailConstants.HOST, "localhost")));
+
+        Session session = Session.getInstance(properties);
+
+        assertFalse(session.getDebug());
+        assertNull(properties.get("mail.debug"));
     }
 }

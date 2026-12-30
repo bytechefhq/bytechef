@@ -54,6 +54,7 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableArrayProperty;
 import com.bytechef.component.definition.Property;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.AiAgentToolContext.SseTransport;
 import com.bytechef.platform.ai.tool.ToolSuspension;
@@ -67,6 +68,7 @@ import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.Respondents;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.openquestion.domain.OpenQuestion;
 import com.bytechef.platform.openquestion.service.OpenQuestionService;
@@ -1294,6 +1296,29 @@ class AiAgentUtilsAskUserQuestionToolTest {
             .isEqualTo(AiAgentUtilsAskUserQuestionTool.QUESTIONS_NOT_DELIVERED_RESULT);
 
         verify(openQuestionService).delete(5L);
+    }
+
+    @Test
+    void testStoredQuestionIsDeletedWhenItsChannelIsDisabled() throws Exception {
+        ComponentDisabledException componentDisabledException = new ComponentDisabledException(
+            "Component 'slack' is disabled by an administrator and cannot be executed.", mock(ErrorType.class));
+
+        job.setMetadata(Map.of());
+
+        storeWithId(5L);
+
+        when(clusterElementDefinitionService.executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any()))
+            .thenThrow(componentDisabledException);
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(CONVERSATION_PARAMETERS));
+
+        assertThat(toolCallback.call(TOOL_INPUT, createToolContext()))
+            .isEqualTo(AiAgentUtilsAskUserQuestionTool.QUESTIONS_NOT_DELIVERED_RESULT);
+
+        verify(openQuestionService).create(any());
+        verify(openQuestionService).delete(5L);
+        verify(openQuestionService, never()).confirmSent(anyLong(), any());
+        verify(actionContext, never()).suspend(any());
     }
 
     @Test

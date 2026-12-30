@@ -2,6 +2,7 @@ import {createContext, useContext} from 'react';
 import type {AutomationChatConfig} from '@/types';
 
 type AutomationChatContextValue = {
+    byteChefOrigin: string;
     title: string;
     description: string;
     suggestions: AutomationChatConfig['suggestions'];

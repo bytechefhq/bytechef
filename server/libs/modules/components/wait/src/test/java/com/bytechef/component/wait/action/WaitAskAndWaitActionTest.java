@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -44,6 +45,7 @@ import com.bytechef.definition.BaseOutputDefinition.OutputResponse;
 import com.bytechef.definition.BaseProperty.BaseValueProperty;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -52,6 +54,7 @@ import com.bytechef.platform.component.definition.ApprovalFormOutputs;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.time.Instant;
@@ -222,6 +225,23 @@ class WaitAskAndWaitActionTest {
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("None of the 2 channels could deliver the question.")
             .hasCause(discordException);
+
+        verify(context(), never()).suspend(any(Suspend.class));
+    }
+
+    @Test
+    void testADisabledOnlyChannelFailsTheStepWithItsText() {
+        String message = "Component 'slack' is disabled by an administrator and cannot be executed.";
+        ComponentDisabledException componentDisabledException = new ComponentDisabledException(
+            message, mock(ErrorType.class));
+
+        when(clusterElementDefinitionService.executeApprovalChannel(
+            eq("slack"), anyInt(), anyString(), any(), anyString(), any(), any()))
+                .thenThrow(componentDisabledException);
+
+        assertThatThrownBy(() -> perform(Map.of("question", "Ready?"), SLACK_EXTENSIONS, false))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("None of the 1 channels could deliver the question. " + message);
 
         verify(context(), never()).suspend(any(Suspend.class));
     }
@@ -403,6 +423,26 @@ class WaitAskAndWaitActionTest {
             () -> perform(Map.of("question", "Ready?", "respondents", respondents), SLACK_EXTENSIONS, false))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageStartingWith("Who Can Answer has an entry without a known place or without an ID.");
+
+        verifyNothingSentAndNoSuspend();
+    }
+
+    @Test
+    void testWithoutLinksTheErrorNamesThePublicUrl() {
+        assertThatThrownBy(this::performWithoutLinks)
+            .hasMessage(
+                "Cannot generate approval form URL. Ensure the server's public URL is configured and the workflow is " +
+                    "running in a proper execution context.");
+
+        verifyNothingSentAndNoSuspend();
+    }
+
+    @Test
+    void testWithoutRunControlTheErrorNamesOnlyThatReason() {
+        doThrow(new IllegalStateException("No control over the run")).when(context())
+            .checkRunControl();
+
+        assertThatThrownBy(this::performWithoutLinks).hasMessage("No control over the run");
 
         verifyNothingSentAndNoSuspend();
     }
@@ -693,6 +733,17 @@ class WaitAskAndWaitActionTest {
             Map.of("name", "askAndWait_1", "type", "wait/v1/askAndWait", "parameters", parameters));
 
         return workflowTask.evaluateParameters(evaluationContext, SpelEvaluator.create());
+    }
+
+    private void performWithoutLinks() throws Exception {
+        ModifiableActionDefinition actionDefinition = WaitAskAndWaitAction.of(clusterElementDefinitionService);
+
+        MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
+            .getPerform()
+            .orElseThrow();
+
+        performFunction.apply(
+            ParametersFactory.create(Map.of("question", "Ready?")), Map.of(), SLACK_EXTENSIONS, context());
     }
 
     private void perform(Map<String, ?> inputParameterMap, Parameters extensions, boolean editorEnvironment)
