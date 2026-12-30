@@ -267,7 +267,8 @@ public class WaitAskAndWaitAction {
                 ? "None of the " + approvalChannels.size() + " channels could deliver the question."
                 : Respondents.NOBODY_REACHED_TEXT;
 
-            throw new IllegalStateException(message, deliveryResult.lastException());
+            throw new IllegalStateException(
+                deliveryResult.describeFailure(message), deliveryResult.lastException());
         }
     }
 
