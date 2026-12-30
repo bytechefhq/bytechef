@@ -96,6 +96,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @Import(PostgreSQLContainerConfiguration.class)
 class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
 
+    private static final String FILE_AGENT_UUID = "2b6a1c3d-58a4-4c1f-9a4d-1f1c2d3e4f51";
     private static final String BROKEN_TEXT = "broken-draft-text";
 
     @Autowired
@@ -1284,6 +1285,110 @@ class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
 
         assertThat(getDraftAgentNeed(projectId)).isEqualTo(
             new AgentNeed(getProjectUuid(projectId), agentWorkflow.getUuidAsString(), "Order helper"));
+    }
+
+    @Test
+    void testExportAndImportOfAnAgentOfAnotherProject() {
+        long otherProjectId = createProject("Support");
+        ProjectWorkflow agentWorkflow = addAgent(otherProjectId, "Order helper");
+
+        createStandaloneAppWithAgent(otherProjectId, agentWorkflow);
+
+        long importedProjectId = projectFacade.importProject(
+            projectFacade.exportProject(projectId, null), workspaceId);
+
+        assertThat(getDraftAgentNeed(importedProjectId)).isEqualTo(
+            new AgentNeed(getProjectUuid(otherProjectId), agentWorkflow.getUuidAsString(), "Order helper"));
+        assertThat(getDraftApp(importedProjectId).getAcceptedNeeds()).isNull();
+    }
+
+    @Test
+    void testImportMapsTheAgent() {
+        ProjectWorkflow agentWorkflow = addAgent(projectId, "Order helper");
+
+        importContent(agentFiles("Order helper"));
+
+        assertThat(getDraftAgentNeed(projectId)).isEqualTo(
+            new AgentNeed(getProjectUuid(projectId), agentWorkflow.getUuidAsString(), "Order helper"));
+    }
+
+    @Test
+    void testImportKeepsTheOldAgentWhenTwoHaveItsTitle() {
+        addAgent(projectId, "Order helper");
+        addAgent(projectId, "Order helper");
+
+        importContent(agentFiles("Order helper"));
+
+        AgentNeed agentNeed = getDraftAgentNeed(projectId);
+
+        assertThat(agentNeed.workflowUuid()).isEqualTo(FILE_AGENT_UUID);
+
+        App app = getDraftApp(projectId);
+
+        appService.acceptNeeds(app.getId());
+
+        assertThat(appPublishReviewFacade.review(projectId)).extracting(AppPublishReviewDTO::state)
+            .containsExactly(AppPublishReviewDTO.State.AGENT_MISSING);
+    }
+
+    @Test
+    void testGitPullKeepsTheAgent() {
+        ProjectWorkflow agentWorkflow = addAgent(projectId, "Order helper");
+
+        createStandaloneAppWithAgent(projectId, agentWorkflow);
+
+        Map<String, byte[]> files = appProjectContentContributor.exportProjectContent(
+            projectId, getDraftProjectVersion());
+
+        pull(files);
+
+        assertThat(getDraftAgentNeed(projectId)).isEqualTo(
+            new AgentNeed(getProjectUuid(projectId), agentWorkflow.getUuidAsString(), "Order helper"));
+    }
+
+    @Test
+    void testImportKeepsEveryKindOfNeed() {
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
+        ProjectWorkflow agentWorkflow = addAgent(projectId, "Order helper");
+        AppNeeds workflowNeeds = workflowNeeds(projectWorkflow);
+        AppNeeds connectionNeeds = connectionNeeds("sendMessage");
+        TableNeed tableNeed = new TableNeed(
+            "items", Map.of("name", ColumnType.STRING), Set.of(AppDataTableOperation.READ), null, List.of(),
+            Map.of());
+        long appId = createStandaloneApp("Portal");
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                workflowNeeds.workflows(), Map.of("items", tableNeed), connectionNeeds.connections(),
+                Map.of("orders", new ApiCollectionNeed("orders", List.of("GET /orders"))),
+                Map.of(
+                    "helper",
+                    new AgentNeed(getProjectUuid(projectId), agentWorkflow.getUuidAsString(), null))));
+
+        App app = getDraftApp(projectId);
+
+        AppNeeds needs = app.getNeeds();
+
+        Map<String, byte[]> files = appProjectContentContributor.exportProjectContent(
+            projectId, getDraftProjectVersion());
+
+        appDraftFacade.updateNeeds(appId, AppNeeds.empty());
+
+        importContent(files);
+
+        App importedApp = getDraftApp(projectId);
+
+        assertThat(importedApp.getNeeds()).isEqualTo(needs);
+    }
+
+    private static Map<String, byte[]> agentFiles(String title) {
+        String json = """
+            {"exportVersion": 1, "uuid": "%s", "name": "Portal", "kind": "STANDALONE", "needs": {"agents": {
+            "helper": {"workflowUuid": "%s", "workflowLabel": "%s"}}}}""".formatted(
+            UUID.randomUUID(), FILE_AGENT_UUID, title);
+
+        return appFiles("Portal", json, null);
     }
 
     private long createStandaloneAppWithAgent(long agentProjectId, ProjectWorkflow agentWorkflow) {

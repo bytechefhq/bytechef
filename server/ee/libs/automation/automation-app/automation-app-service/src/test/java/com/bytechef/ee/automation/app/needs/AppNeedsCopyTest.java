@@ -31,7 +31,6 @@ class AppNeedsCopyTest {
     private static final Pattern CONSTRUCTOR_CALL_PATTERN = Pattern.compile(
         "new (AppNeeds|ConfirmedNeeds|AppNeedChoices)\\(");
     private static final int COUNT_WITHOUT_AGENTS = 4;
-    private static final Set<String> FILES_WITHOUT_AGENTS = Set.of("AppContentFiles.java");
     private static final List<String> MODULE_NAMES = List.of("automation-app-service");
 
     @Test
@@ -56,9 +55,7 @@ class AppNeedsCopyTest {
         }
 
         assertThat(callCount).isPositive();
-        assertThat(callsWithoutAgents).allMatch(
-            call -> FILES_WITHOUT_AGENTS.stream()
-                .anyMatch(call::startsWith));
+        assertThat(callsWithoutAgents).isEmpty();
     }
 
     @Test
