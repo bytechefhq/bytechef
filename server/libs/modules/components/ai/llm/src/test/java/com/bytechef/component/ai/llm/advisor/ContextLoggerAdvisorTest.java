@@ -278,7 +278,7 @@ class ContextLoggerAdvisorTest {
                     .httpHeaders(secretMap)),
             setCommonOptions(
                 BedrockChatOptions.builder()
-                    .requestParameters(secretMap)),
+                    .requestParameters(Map.of("Authorization", MADE_UP_SECRET))),
             setCommonOptions(DeepSeekChatOptions.builder()),
             setCommonOptions(
                 GoogleGenAiChatOptions.builder()

@@ -54,6 +54,8 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.DefaultSessionService;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAlreadyExistsException;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionRepository;
 import org.springframework.ai.session.SessionService;
 
@@ -219,11 +221,11 @@ public final class SessionChatMemoryActions {
             sessionService.create(
                 CreateSessionRequest.builder()
                     .id(conversationId)
-                    .userId(userId)
+                    .metadata(SessionAttributes.PRINCIPAL_NAME, userId)
                     .build());
-        } catch (IllegalStateException illegalStateException) {
+        } catch (SessionAlreadyExistsException sessionAlreadyExistsException) {
             if (sessionService.findById(conversationId) == null) {
-                throw illegalStateException;
+                throw sessionAlreadyExistsException;
             }
         }
     }
@@ -260,8 +262,8 @@ public final class SessionChatMemoryActions {
     }
 
     static Object performListConversations(Parameters inputParameters, SessionRepository sessionRepository) {
-        List<Session> sessions = sessionRepository.findByUserId(
-            inputParameters.getString(USER_ID, DEFAULT_USER_ID_VALUE));
+        List<Session> sessions = sessionRepository.findByMetadata(
+            SessionAttributes.PRINCIPAL_NAME, inputParameters.getString(USER_ID, DEFAULT_USER_ID_VALUE));
 
         List<String> conversationIds = sessions.stream()
             .map(Session::id)
@@ -319,7 +321,9 @@ public final class SessionChatMemoryActions {
 
         List<ModifiableOption<String>> options = new ArrayList<>();
 
-        for (Session session : sessionRepository.findByUserId(DEFAULT_USER_ID_VALUE)) {
+        for (Session session : sessionRepository.findByMetadata(
+            SessionAttributes.PRINCIPAL_NAME, DEFAULT_USER_ID_VALUE)) {
+
             String conversationId = session.id();
 
             Optional<Message> firstUserMessage = sessionService.getMessages(conversationId)

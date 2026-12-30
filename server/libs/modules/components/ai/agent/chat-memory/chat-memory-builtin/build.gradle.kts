@@ -8,7 +8,7 @@ dependencies {
     implementation("redis.clients:jedis")
     implementation("software.amazon.awssdk:s3")
     implementation("tools.jackson.core:jackson-databind")
-    implementation(libs.org.springaicommunity.spring.ai.session)
+    implementation("org.springframework.ai:spring-ai-session")
     implementation(project(":server:libs:config:app-config"))
     implementation(project(":server:libs:core:tenant:tenant-api"))
     implementation(project(":server:libs:modules:components:ai:agent:chat-memory:chat-memory-jdbc"))

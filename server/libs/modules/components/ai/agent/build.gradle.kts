@@ -14,6 +14,7 @@ dependencies {
     testImplementation("org.awaitility:awaitility")
     testImplementation("org.springframework.ai:spring-ai-openai")
     testImplementation(rootProject.libs.org.graalvm.polyglot.js)
+    testImplementation("org.springframework.ai:spring-ai-session-advisor")
     testImplementation(project(":server:libs:atlas:atlas-coordinator:atlas-coordinator-api"))
     testImplementation(project(":server:libs:atlas:atlas-coordinator:atlas-coordinator-impl"))
     testImplementation(project(":server:libs:atlas:atlas-execution:atlas-execution-api"))

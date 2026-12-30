@@ -26,10 +26,10 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventQuery;
 import org.springframework.ai.session.Session;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
-import org.springframework.ai.session.compaction.CompactionPlan;
 
 /**
  * @author Ivica Cardic
@@ -68,8 +68,8 @@ public final class TenantRoutingSessionRepository implements SessionRepository {
     }
 
     @Override
-    public List<Session> findByUserId(String userId) {
-        return resolve().findByUserId(userId);
+    public List<Session> findByMetadata(String name, String value) {
+        return resolve().findByMetadata(name, value);
     }
 
     @Override
@@ -88,8 +88,8 @@ public final class TenantRoutingSessionRepository implements SessionRepository {
     }
 
     @Override
-    public boolean applyCompaction(String sessionId, CompactionPlan plan, long expectedVersion) {
-        return resolve().applyCompaction(sessionId, plan, expectedVersion);
+    public boolean appendEvents(String sessionId, List<SessionEvent> events, long expectedVersion) {
+        return resolve().appendEvents(sessionId, events, expectedVersion);
     }
 
     @Override
@@ -103,8 +103,8 @@ public final class TenantRoutingSessionRepository implements SessionRepository {
     }
 
     @Override
-    public List<SessionEvent> findEventsByUserId(String userId, EventFilter filter) {
-        return resolve().findEventsByUserId(userId, filter);
+    public List<SessionEvent> searchEvents(String sessionId, EventQuery query) {
+        return resolve().searchEvents(sessionId, query);
     }
 
     private SessionRepository resolve() {

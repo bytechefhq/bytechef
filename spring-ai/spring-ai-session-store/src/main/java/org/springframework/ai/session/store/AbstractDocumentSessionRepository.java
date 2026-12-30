@@ -20,9 +20,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
@@ -32,8 +34,8 @@ import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.Session;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
-import org.springframework.ai.session.compaction.CompactionPlan;
 import org.springframework.ai.session.store.StoredSession.StoredEvent;
+import org.springframework.ai.session.support.SessionEventCodec;
 import org.springframework.util.Assert;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -50,6 +52,7 @@ public abstract class AbstractDocumentSessionRepository<T> implements SessionRep
     private final ConditionalWriteRetry conditionalWriteRetry;
     private final JsonMapper jsonMapper;
     private final int maxArchivedEvents;
+    private final SessionEventCodec sessionEventCodec;
 
     @SuppressFBWarnings("CT_CONSTRUCTOR_THROW")
     protected AbstractDocumentSessionRepository(
@@ -63,6 +66,7 @@ public abstract class AbstractDocumentSessionRepository<T> implements SessionRep
         this.conditionalWriteRetry = Objects.requireNonNull(
             conditionalWriteRetry, "conditionalWriteRetry must not be null");
         this.maxArchivedEvents = maxArchivedEvents;
+        this.sessionEventCodec = new SessionEventCodec(jsonMapper);
     }
 
     @Override
@@ -96,19 +100,29 @@ public abstract class AbstractDocumentSessionRepository<T> implements SessionRep
             .toSession();
     }
 
+    /**
+     * Reads every document, so it answers for any metadata key.
+     */
     @Override
-    public final List<Session> findByUserId(String userId) {
-        Assert.hasText(userId, "userId must not be null or empty");
+    public final List<Session> findByMetadata(String name, String value) {
+        Assert.hasText(name, "name must not be null or empty");
+        Assert.notNull(value, "value must not be null");
 
         List<Session> sessions = new ArrayList<>();
 
-        forEachDocument("findByUserId", loadedSession -> {
+        forEachDocument("findByMetadata", loadedSession -> {
             StoredSession document = loadedSession.document();
 
-            if (userId.equals(document.userId())) {
+            Object metadataValue = document.metadata()
+                .get(name);
+
+            if (metadataValue != null && value.equals(String.valueOf(metadataValue))) {
                 sessions.add(document.toSession());
             }
         });
+
+        sessions.sort(Comparator.comparing(Session::createdAt)
+            .thenComparing(Session::id));
 
         return sessions;
     }
@@ -142,15 +156,25 @@ public abstract class AbstractDocumentSessionRepository<T> implements SessionRep
         Assert.notNull(event, "event must not be null");
 
         String sessionId = event.getSessionId();
-        StoredEvent storedEvent = StoredEvent.fromEvent(event, jsonMapper);
+        StoredEvent storedEvent = StoredEvent.fromEvent(event, sessionEventCodec);
 
         conditionalWriteRetry.run("append an event", sessionId, () -> tryAppendEvent(sessionId, storedEvent));
     }
 
     @Override
-    public final boolean applyCompaction(String sessionId, CompactionPlan plan, long expectedVersion) {
+    public final boolean appendEvents(String sessionId, List<SessionEvent> events, long expectedVersion) {
         Assert.hasText(sessionId, "sessionId must not be null or empty");
-        Assert.notNull(plan, "plan must not be null");
+        Assert.notEmpty(events, "events must not be empty");
+
+        Set<String> eventIds = new HashSet<>();
+
+        for (SessionEvent event : events) {
+            Assert.isTrue(
+                sessionId.equals(event.getSessionId()),
+                () -> "Event " + event.getId() + " belongs to session " + event.getSessionId());
+            Assert.isTrue(
+                eventIds.add(event.getId()), () -> "Event id " + event.getId() + " appears twice in the batch");
+        }
 
         LoadedSession<T> loadedSession = requireSession(sessionId);
 
@@ -160,12 +184,14 @@ public abstract class AbstractDocumentSessionRepository<T> implements SessionRep
             return false;
         }
 
-        List<SessionEvent> compactedEvents = plan.applyTo(document.toEvents(jsonMapper));
+        for (String eventId : eventIds) {
+            Assert.isTrue(!document.containsEvent(eventId), () -> "Event id " + eventId + " is already in the log");
+        }
 
-        StoredSession replacedDocument = document.replaceEvents(
-            StoredSession.toStoredEvents(compactedEvents, jsonMapper), maxArchivedEvents);
+        StoredSession appendedDocument = document.appendEvents(
+            StoredSession.toStoredEvents(events, sessionEventCodec), maxArchivedEvents);
 
-        return tryPut(replacedDocument, loadedSession);
+        return tryPut(appendedDocument, loadedSession);
     }
 
     @Override
@@ -191,29 +217,7 @@ public abstract class AbstractDocumentSessionRepository<T> implements SessionRep
 
         StoredSession document = loadedSession.document();
 
-        return filter.apply(document.toEvents(jsonMapper));
-    }
-
-    @Override
-    public final List<SessionEvent> findEventsByUserId(String userId, EventFilter filter) {
-        Assert.hasText(userId, "userId must not be null or empty");
-        Assert.notNull(filter, "filter must not be null");
-
-        EventFilter perSessionFilter = filter.withoutWindow();
-        List<SessionEvent> matches = new ArrayList<>();
-
-        forEachDocument("findEventsByUserId", loadedSession -> {
-            StoredSession document = loadedSession.document();
-
-            if (userId.equals(document.userId())) {
-                matches.addAll(perSessionFilter.apply(document.toEvents(jsonMapper)));
-            }
-        });
-
-        matches.sort(Comparator.comparing(SessionEvent::getTimestamp)
-            .thenComparing(SessionEvent::getId));
-
-        return filter.applyWindow(matches);
+        return filter.apply(document.toEvents(sessionEventCodec));
     }
 
     protected final JsonMapper jsonMapper() {
@@ -306,7 +310,7 @@ public abstract class AbstractDocumentSessionRepository<T> implements SessionRep
             return true;
         }
 
-        StoredSession appendedDocument = document.appendEvent(storedEvent, maxArchivedEvents);
+        StoredSession appendedDocument = document.appendEvents(List.of(storedEvent), maxArchivedEvents);
 
         return tryPut(appendedDocument, loadedSession);
     }

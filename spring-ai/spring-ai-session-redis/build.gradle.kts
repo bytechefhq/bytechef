@@ -13,7 +13,7 @@ dependencies {
 
     compileOnly("org.jspecify:jspecify")
 
-    implementation(libs.findLibrary("org.springaicommunity.spring.ai.session").get())
+    implementation("org.springframework.ai:spring-ai-session")
     implementation("org.slf4j:slf4j-api")
     implementation("org.springframework.ai:spring-ai-model")
     implementation("redis.clients:jedis")
@@ -21,5 +21,6 @@ dependencies {
 
     testImplementation("org.mockito:mockito-core")
     testImplementation("org.mockito:mockito-junit-jupiter")
+    testImplementation("org.springframework.ai:spring-ai-test")
     testImplementation("org.testcontainers:junit-jupiter:${libs.findVersion("testcontainers").get()}")
 }

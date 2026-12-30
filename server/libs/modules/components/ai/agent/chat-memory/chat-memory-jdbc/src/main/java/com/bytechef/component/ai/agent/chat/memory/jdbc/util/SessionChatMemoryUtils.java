@@ -136,6 +136,11 @@ public class SessionChatMemoryUtils {
     }
 
     public static void initializeSchema(DataSource dataSource) {
+        String productName = getDatabaseProductName(dataSource);
+
+        LegacySessionSchemaUpgrader.upgrade(
+            dataSource, "MySQL".equals(productName) || "MariaDB".equals(productName));
+
         ResourceDatabasePopulator resourceDatabasePopulator = new ResourceDatabasePopulator(
             new ClassPathResource(resolveSchemaScript(dataSource)));
 

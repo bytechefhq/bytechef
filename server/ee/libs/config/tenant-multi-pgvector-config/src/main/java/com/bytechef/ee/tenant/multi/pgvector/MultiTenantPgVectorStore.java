@@ -194,7 +194,8 @@ public class MultiTenantPgVectorStore extends AbstractObservationVectorStore imp
 
         return this.jdbcTemplate.query(
             String.format(
-                this.getDistanceType().similaritySearchSqlTemplate, getFullyQualifiedTableName(), jsonPathFilter),
+                this.getDistanceType().similaritySearchSqlTemplate, PgVectorStore.DEFAULT_EMBEDDING_FIELD_NAME,
+                getFullyQualifiedTableName(), jsonPathFilter),
             this.documentRowMapper, queryEmbedding, queryEmbedding, distance, request.getTopK());
     }
 

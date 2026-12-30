@@ -49,6 +49,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -155,7 +156,7 @@ class SessionChatMemoryUtilsIntTest {
         List<String> columnNames = jdbcTemplate.queryForList(
             "SELECT column_name FROM information_schema.columns WHERE table_name = 'ai_session_event'", String.class);
 
-        assertThat(columnNames).contains("id", "session_id", "seq", "archived", "synthetic", "metadata");
+        assertThat(columnNames).contains("id", "session_id", "seq", "event_type", "payload", "synthetic", "metadata");
     }
 
     @Test
@@ -166,7 +167,7 @@ class SessionChatMemoryUtilsIntTest {
 
         sessionRepository.save(Session.builder()
             .id("conversation-1")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build());
 
@@ -259,7 +260,7 @@ class SessionChatMemoryUtilsIntTest {
 
         sessionRepository.save(Session.builder()
             .id("conversation-1")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build());
 
@@ -397,7 +398,7 @@ class SessionChatMemoryUtilsIntTest {
 
         sessionRepository.save(Session.builder()
             .id(sessionId)
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build());
 

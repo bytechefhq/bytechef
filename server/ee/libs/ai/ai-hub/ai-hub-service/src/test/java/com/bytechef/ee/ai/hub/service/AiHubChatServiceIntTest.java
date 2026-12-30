@@ -56,6 +56,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -970,11 +971,14 @@ public class AiHubChatServiceIntTest {
     }
 
     private List<String> archivedEventIds() {
+        List<String> activeEventIds = activeEventIds();
+
         return aiHubSessionMemory.sessionService()
             .getEvents(THREAD_ID, EventFilter.all())
             .stream()
-            .filter(SessionEvent::isArchived)
+            .filter(SessionEvent::hasMessage)
             .map(SessionEvent::getId)
+            .filter(eventId -> !activeEventIds.contains(eventId))
             .toList();
     }
 
@@ -992,7 +996,7 @@ public class AiHubChatServiceIntTest {
         aiHubSessionMemory.sessionService()
             .create(CreateSessionRequest.builder()
                 .id(threadId)
-                .userId(AiHubSessionMemory.SESSION_USER_ID)
+                .metadata(SessionAttributes.PRINCIPAL_NAME, AiHubSessionMemory.SESSION_USER_ID)
                 .build());
     }
 

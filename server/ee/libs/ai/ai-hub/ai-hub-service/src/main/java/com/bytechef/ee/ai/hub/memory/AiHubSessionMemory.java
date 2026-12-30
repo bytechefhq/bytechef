@@ -11,6 +11,7 @@ import com.bytechef.ee.ai.hub.advisor.AiHubTurnEndingToolResultAdvisor;
 import com.bytechef.ee.ai.hub.advisor.ResentUserMessageAdvisor;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,11 +21,12 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClientRequest;
-import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.session.DefaultSessionService;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
 import org.springframework.ai.session.SessionService;
@@ -64,9 +66,7 @@ public class AiHubSessionMemory implements AutoCloseable {
 
     public SessionMemoryAdvisor createSessionMemoryAdvisor() {
         return SessionMemoryAdvisor.builder(sessionService)
-            .defaultUserId(SESSION_USER_ID)
             .order(ChatMemoryFunction.TOOL_MESSAGE_PERSISTENCE_ADVISOR_ORDER)
-            .requestEventIdGenerator(this::requestEventId)
             .build();
     }
 
@@ -74,60 +74,70 @@ public class AiHubSessionMemory implements AutoCloseable {
         return new ResentUserMessageAdvisor(this, ChatMemoryFunction.TOOL_MESSAGE_PERSISTENCE_ADVISOR_ORDER - 1);
     }
 
-    String requestEventId(ChatClientRequest request, Message message) {
+    /**
+     * Prepares the request of a turn for the session memory advisor: a session created for it belongs to
+     * {@link #SESSION_USER_ID}, a user message that is already stored is left out, and a new one is stored under the
+     * message id of the client.
+     */
+    public ChatClientRequest prepareRequest(ChatClientRequest request) {
+        ChatClientRequest.Builder builder = request.mutate()
+            .context(
+                SessionMemoryAdvisor.SESSION_METADATA_CONTEXT_KEY,
+                Map.of(SessionAttributes.PRINCIPAL_NAME, SESSION_USER_ID));
+
+        Prompt prompt = request.prompt();
+
+        List<Message> messages = prompt.getInstructions();
+
         String userMessageId = userMessageId(request);
 
-        if (message.getMessageType() == MessageType.USER && userMessageId != null) {
-            Optional<SessionEvent> storedEvent = findStoredEvent(request, userMessageId);
+        if (messages.isEmpty() || userMessageId == null
+            || !(messages.getLast() instanceof UserMessage userMessage)) {
 
-            if (storedEvent.isEmpty()) {
-                List<?> resources = userMessageResources(request);
-
-                if (!resources.isEmpty()) {
-                    sessionRepository.putPendingMetadata(
-                        userMessageId, Map.of(REFERENCED_RESOURCES_METADATA_KEY, resources));
-                }
-
-                return userMessageId;
-            }
-
-            if (isStoredCopy(storedEvent.get(), message)) {
-                return userMessageId;
-            }
+            return builder.build();
         }
 
-        return UUID.randomUUID()
-            .toString();
-    }
+        Optional<SessionEvent> storedEvent = findStoredEvent(request, userMessageId);
 
-    public boolean isResentUserMessage(ChatClientRequest request, Message message) {
-        String userMessageId = userMessageId(request);
+        List<Message> preparedMessages = new ArrayList<>(messages.subList(0, messages.size() - 1));
 
-        if (message.getMessageType() != MessageType.USER || userMessageId == null) {
-            return false;
+        if (storedEvent.isEmpty()) {
+            List<?> resources = userMessageResources(request);
+
+            preparedMessages.add(
+                UserEventMetadataSessionRepository.withEventAttributes(
+                    userMessage, userMessageId,
+                    resources.isEmpty() ? Map.of() : Map.of(REFERENCED_RESOURCES_METADATA_KEY, resources)));
+        } else if (!isStoredCopy(request, storedEvent.get(), userMessage)) {
+            return builder.build();
         }
 
-        return findStoredEvent(request, userMessageId).filter(storedEvent -> isStoredCopy(storedEvent, message))
-            .isPresent();
+        return builder
+            .prompt(new Prompt(preparedMessages, prompt.getOptions()))
+            .build();
     }
 
     private Optional<SessionEvent> findStoredEvent(ChatClientRequest request, String eventId) {
+        return findEvent(request, eventId, EventFilter.all());
+    }
+
+    private Optional<SessionEvent> findEvent(ChatClientRequest request, String eventId, EventFilter eventFilter) {
         if (!(request.context()
-            .get(ChatMemory.CONVERSATION_ID) instanceof String sessionId)) {
+            .get(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY) instanceof String sessionId)) {
 
             return Optional.empty();
         }
 
-        return sessionService.getEvents(sessionId, EventFilter.all())
+        return sessionService.getEvents(sessionId, eventFilter)
             .stream()
             .filter(event -> eventId.equals(event.getId()))
             .findFirst();
     }
 
-    private static boolean isStoredCopy(SessionEvent storedEvent, Message message) {
-        return !storedEvent.isArchived() && storedEvent.getMessageType() == MessageType.USER
-            && Objects.equals(storedEvent.getMessage()
-                .getText(), message.getText());
+    private boolean isStoredCopy(ChatClientRequest request, SessionEvent storedEvent, UserMessage userMessage) {
+        return storedEvent.hasMessage() && storedEvent.getMessage() instanceof UserMessage storedUserMessage
+            && Objects.equals(storedUserMessage.getText(), userMessage.getText())
+            && findEvent(request, storedEvent.getId(), EventFilter.active()).isPresent();
     }
 
     private static @Nullable String userMessageId(ChatClientRequest request) {

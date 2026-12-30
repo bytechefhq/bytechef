@@ -8,7 +8,7 @@ springBoot {
 dependencies {
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
     implementation("org.apache.commons:commons-lang3")
-    implementation("org.springframework.boot:spring-boot-starter-amqp")
+    implementation("org.springframework.boot:spring-boot-starter-rabbitmq")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-aspectj")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
