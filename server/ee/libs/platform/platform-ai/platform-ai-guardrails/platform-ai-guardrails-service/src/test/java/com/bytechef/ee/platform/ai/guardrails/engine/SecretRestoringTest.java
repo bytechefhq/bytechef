@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -374,18 +376,6 @@ class SecretRestoringTest {
     }
 
     @Test
-    void testPolicyEqualsOnlyTheSamePolicy() {
-        WorkspaceGuardrails workspaceGuardrails = getWorkspaceGuardrails(AiUsageSource.AI_HUB);
-
-        assertThat(workspaceGuardrails.isSamePolicy(getWorkspaceGuardrails(AiUsageSource.AI_HUB))).isTrue();
-
-        when(workspaceGuardrailsSettingsService.fetchWorkspaceGuardrailsSettings(WORKSPACE_ID)).thenReturn(
-            Optional.of(new WorkspaceGuardrailsSettings(true, false, false, List.of(), BlockingMode.BLOCK)));
-
-        assertThat(workspaceGuardrails.isSamePolicy(getWorkspaceGuardrails(AiUsageSource.AI_HUB))).isFalse();
-    }
-
-    @Test
     void testEarlierBlockedTermIsMaskedInsteadOfStoppingTheRun() {
         when(workspaceGuardrailsSettingsService.fetchWorkspaceGuardrailsSettings(WORKSPACE_ID)).thenReturn(
             Optional.of(
@@ -397,6 +387,172 @@ class SecretRestoringTest {
             .singleElement()
             .extracting(message -> message.getText())
             .isEqualTo("About [BLOCKED]");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "AI_HUB,buildWorkflow", "AI_HUB,importWorkflow", "AI_HUB,buildCodeWorkflow", "AI_HUB,buildCustomComponent",
+        "COPILOT,buildWorkflow", "COPILOT,importWorkflow", "COPILOT,buildCodeWorkflow", "COPILOT,buildCustomComponent"
+    })
+    void testHelperGetsOnlyTheLabelAndItsResultHidesTheSecret(AiUsageSource aiUsageSource, String toolName) {
+        ToolCallback toolCallback = createToolCallback(toolName);
+
+        when(toolCallback.call(any())).thenReturn("Built with " + SECRET);
+
+        runInGuardedRun(aiUsageSource, toolName, arguments -> {
+            ToolCallback serverToolCallback = RunGuardrails.toServerToolCallback(
+                toolCallback, UnaryOperator.identity());
+
+            assertThat(callGuarded(serverToolCallback, arguments)).isEqualTo("Built with " + findToken(arguments));
+            assertThat(arguments).doesNotContain(SECRET)
+                .containsPattern(TOKEN_PATTERN);
+            verify(toolCallback).call(arguments);
+        });
+    }
+
+    @Test
+    void testErrorOfAHelperHidesTheSecret() {
+        ToolCallback toolCallback = createToolCallback("buildWorkflow");
+
+        when(toolCallback.call(any())).thenThrow(new IllegalStateException("Cannot build with " + SECRET));
+
+        runInGuardedRun(AiUsageSource.AI_HUB, "buildWorkflow", arguments -> {
+            ToolCallback serverToolCallback = RunGuardrails.toServerToolCallback(
+                toolCallback, UnaryOperator.identity());
+
+            assertThatThrownBy(() -> callGuarded(serverToolCallback, arguments))
+                .hasMessage("Cannot build with " + findToken(arguments));
+        });
+    }
+
+    @Test
+    void testToolOfAUserWithTheNameOfAHelperIsRefused() {
+        ToolCallback toolCallback = createToolCallback("buildWorkflow");
+
+        runInGuardedRun(AiUsageSource.AI_HUB, "buildWorkflow", arguments -> {
+            assertThat(callGuarded(toolCallback, arguments)).contains("The tool was not run");
+            verify(toolCallback, never()).call(any());
+        });
+    }
+
+    @Test
+    void testHelperIsRefusedInAnAgentOfAWorkflow() {
+        ToolCallback toolCallback = createToolCallback("buildWorkflow");
+
+        runInGuardedRun(AiUsageSource.OTHER, "buildWorkflow", arguments -> {
+            ToolCallback serverToolCallback = RunGuardrails.toServerToolCallback(
+                toolCallback, UnaryOperator.identity());
+
+            assertThat(callGuarded(serverToolCallback, arguments)).contains("The tool was not run");
+            verify(toolCallback, never()).call(any());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "authorSkill", "buildAiAgent", "configureMcpServer", "debugWorkflowExecution", "explainCodeWorkflow",
+        "explainCustomComponent", "generateApiConnectorSpecification"
+    })
+    void testOtherHelperWithALabelIsRefused(String toolName) {
+        ToolCallback toolCallback = createToolCallback(toolName);
+
+        runInGuardedRun(AiUsageSource.AI_HUB, toolName, arguments -> {
+            ToolCallback serverToolCallback = RunGuardrails.toServerToolCallback(
+                toolCallback, UnaryOperator.identity());
+
+            assertThat(callGuarded(serverToolCallback, arguments)).contains("The tool was not run");
+            verify(toolCallback, never()).call(any());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "[REDACTED_SECRET]", "[REDACTED_SECRET_1_0a1b2c3d]", "[REDACTED_SECRET_9_%s]",
+        "[REDACTED\\\\_SECRET\\\\_1\\\\_%s]",
+        "%%5BREDACTED%%5FSECRET%%5F1%%5F%s%%5D", "\\u005BREDACTED_SECRET_1_%s\\u005D"
+    })
+    void testLabelThatIsUnknownInTheRunIsRefusedBeforeTheHelperRuns(String label) {
+        ToolCallback toolCallback = createToolCallback("buildWorkflow");
+
+        runInGuardedRun(AiUsageSource.AI_HUB, "buildWorkflow", arguments -> {
+            ToolCallback serverToolCallback = RunGuardrails.toServerToolCallback(
+                toolCallback, UnaryOperator.identity());
+            String token = findToken(arguments);
+
+            String sessionId = token.substring(token.lastIndexOf('_') + 1, token.length() - 1);
+
+            String unknownLabel = label.formatted(sessionId);
+
+            for (String text : List.of(unknownLabel, token + unknownLabel, unknownLabel + " " + token)) {
+                assertThat(callGuarded(serverToolCallback, "{\"request\":\"" + text + "\"}"))
+                    .contains("The tool was not run", "Do not report success")
+                    .doesNotContain("Leave the secret out");
+            }
+
+            verify(toolCallback, never()).call(any());
+        });
+    }
+
+    @Test
+    void testLabelOfAChatIsNotResolvedInAnotherWorkspaceWithTheSamePolicy() {
+        when(workspaceGuardrailsSettingsService.fetchWorkspaceGuardrailsSettings(WORKSPACE_ID + 1)).thenReturn(
+            Optional.of(new WorkspaceGuardrailsSettings(true, true, false, List.of(), BlockingMode.BLOCK)));
+
+        ToolCallback toolCallback = createToolCallback("updateWorkflow");
+
+        when(toolCallback.call(any())).thenReturn("saved");
+
+        runInGuardedRun(AiUsageSource.AI_HUB, "updateWorkflow", arguments -> {
+            AiUsageContext aiUsageContext = Objects.requireNonNull(AiUsageContextHolder.fetchCurrent());
+            ToolCallback serverToolCallback = RunGuardrails.toServerToolCallback(
+                toolCallback, UnaryOperator.identity());
+            ChatModel helperChatModel = CatalogGuardedChatModel.of(
+                new ToolCallingChatModel("updateWorkflow"), List.of(workspaceGuardrailsProvider));
+
+            AiUsageContextHolder.runWith(aiUsageContext.inWorkspace(WORKSPACE_ID + 1), () -> {
+                helperChatModel.call(new Prompt("Build it"));
+
+                assertThat(callGuarded(serverToolCallback, arguments)).contains("The tool was not run");
+            });
+
+            verify(toolCallback, never()).call(any());
+        });
+    }
+
+    @Test
+    void testToolThatSavesADefinitionIsRefusedWithAnUnknownLabel() {
+        WorkspaceGuardrails workspaceGuardrails = getWorkspaceGuardrails(AiUsageSource.AI_HUB);
+
+        assertThat(
+            workspaceGuardrails.checkServerToolInput(
+                "updateWorkflow", "{\"definition\":\"[REDACTED_SECRET_1_0a1b2c3d]\"}"))
+                    .hasValueSatisfying(refusal -> assertThat(refusal).contains("Do not report success"));
+    }
+
+    @Test
+    void testForwardedTextGetsLabelsThatTheRunResolvesAndKeepsPersonalData() {
+        WorkspaceGuardrails workspaceGuardrails = getWorkspaceGuardrails(AiUsageSource.AI_HUB);
+
+        String labelledText = workspaceGuardrails.labelSecrets("Write to ana@example.com with " + SECRET);
+
+        String token = findToken(labelledText);
+
+        assertThat(labelledText).isEqualTo("Write to ana@example.com with " + token);
+        assertThat(workspaceGuardrails.checkServerToolInput("buildWorkflow", labelledText)).isEmpty();
+        assertThat(
+            workspaceGuardrails.restoreSecrets("updateWorkflow", "{\"definition\":\"" + token + "\"}"))
+                .isEqualTo("{\"definition\":\"" + SECRET + "\"}");
+        assertThat(workspaceGuardrails.restoreSecrets("buildWorkflow", labelledText)).isEqualTo(labelledText);
+    }
+
+    @Test
+    void testForwardedTextKeepsASecretThatThePolicyDoesNotHide() {
+        when(workspaceGuardrailsSettingsService.fetchWorkspaceGuardrailsSettings(WORKSPACE_ID)).thenReturn(
+            Optional.of(new WorkspaceGuardrailsSettings(true, false, false, List.of(), BlockingMode.BLOCK)));
+
+        String text = "Write to ana@example.com with " + SECRET;
+
+        assertThat(getWorkspaceGuardrails(AiUsageSource.AI_HUB).labelSecrets(text)).isEqualTo(text);
     }
 
     private static String call(
@@ -432,6 +588,34 @@ class SecretRestoringTest {
         ToolCallback guardedToolCallback = toolCallbacks.getFirst();
 
         return guardedToolCallback.call(arguments);
+    }
+
+    private static ToolCallback createToolCallback(String toolName) {
+        ToolCallback toolCallback = mock(ToolCallback.class);
+
+        when(toolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name(toolName)
+                .description(toolName)
+                .inputSchema("{}")
+                .build());
+
+        return toolCallback;
+    }
+
+    private void runInGuardedRun(AiUsageSource aiUsageSource, String toolName, Consumer<String> argumentsConsumer) {
+        ChatModel chatModel = CatalogGuardedChatModel.of(
+            new ToolCallingChatModel(toolName), List.of(workspaceGuardrailsProvider));
+
+        AiUsageContextHolder.runWith(createContext(aiUsageSource), () -> {
+            AssistantMessage assistantMessage = getOutput(chatModel.call(new Prompt("Use the key " + SECRET)));
+
+            List<AssistantMessage.ToolCall> toolCalls = assistantMessage.getToolCalls();
+
+            AssistantMessage.ToolCall toolCall = toolCalls.getFirst();
+
+            argumentsConsumer.accept(toolCall.arguments());
+        });
     }
 
     private static AiUsageContext createContext(AiUsageSource aiUsageSource) {

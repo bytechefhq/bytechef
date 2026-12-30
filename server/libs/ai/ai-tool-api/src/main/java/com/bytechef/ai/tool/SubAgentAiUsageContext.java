@@ -62,6 +62,12 @@ public final class SubAgentAiUsageContext {
         return callWith(aiUsageContext, supplier);
     }
 
+    public static boolean isInAnotherWorkspace(long workspaceId) {
+        AiUsageContext currentAiUsageContext = AiUsageContextHolder.fetchCurrent();
+
+        return currentAiUsageContext != null && currentAiUsageContext.inWorkspace(workspaceId) != currentAiUsageContext;
+    }
+
     private static <T> T callWith(AiUsageContext aiUsageContext, Supplier<T> supplier) {
         T result = AiUsageContextHolder.callWith(aiUsageContext, supplier);
 

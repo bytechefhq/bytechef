@@ -83,6 +83,7 @@ class CopilotAgentGuardrailsTest {
     private static final Logger log = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
 
     private static final String DEFINITION = "{\"definition\":\"%s\"}";
+    private static final String HELPER_TOOL_NAME = "buildWorkflow";
     private static final String LISTED_TOOL_NAME = "updateWorkflow";
     private static final String SECRET = "AKIAIOSFODNN7EXAMPLE";
     private static final Pattern TOKEN_PATTERN = Pattern.compile("\\[REDACTED_SECRET_\\d+_[a-z0-9]{8}]");
@@ -239,6 +240,49 @@ class CopilotAgentGuardrailsTest {
         assertThat(listedToolCallback.toolInputs).containsExactly(DEFINITION.formatted(SECRET));
         assertThat(helperChatModel.prompts).hasSize(3)
             .noneMatch(prompt -> prompt.contains(SECRET));
+        assertSecretStaysHidden(events, scriptedChatModel);
+    }
+
+    @Test
+    void testBuildingHelperGetsTheLabelAndItsSavingToolTheSecret() throws Exception {
+        RecordingToolCallback listedToolCallback = new RecordingToolCallback(
+            LISTED_TOOL_NAME, toolInput -> "Saved " + toolInput);
+        RecordingToolCallback unlistedToolCallback = new RecordingToolCallback(UNLISTED_TOOL_NAME, _ -> "sent");
+        ScriptedChatModel helperChatModel = new ScriptedChatModel(prompt -> switch (prompt.round()) {
+            case 1 -> toolCall(UNLISTED_TOOL_NAME, prompt.token());
+            case 2 -> toolCall(LISTED_TOOL_NAME, prompt.token());
+            default -> text("The helper saved " + prompt.token());
+        });
+
+        ChatClient.Builder chatClientBuilder = ToolCallBudget.chatClientBuilder(guard(helperChatModel));
+
+        ChatClient chatClient = chatClientBuilder.build();
+
+        RecordingToolCallback helperToolCallback = new RecordingToolCallback(
+            HELPER_TOOL_NAME,
+            toolInput -> chatClient.prompt("Build with " + toolInput)
+                .toolCallbacks(listedToolCallback, unlistedToolCallback)
+                .call()
+                .content() + " as " + listedToolCallback.toolInputs);
+
+        ScriptedChatModel scriptedChatModel = ScriptedChatModel.calling(HELPER_TOOL_NAME);
+
+        List<BaseEvent> events = run(scriptedChatModel, helperToolCallback);
+
+        assertThat(helperToolCallback.toolInputs).singleElement()
+            .asString()
+            .doesNotContain(SECRET)
+            .containsPattern(TOKEN_PATTERN);
+        assertThat(unlistedToolCallback.toolInputs).isEmpty();
+        assertThat(listedToolCallback.toolInputs).containsExactly(DEFINITION.formatted(SECRET));
+        assertThat(helperChatModel.prompts).hasSize(3)
+            .noneMatch(prompt -> prompt.contains(SECRET));
+        assertThat(events).filteredOn(ToolCallResultEvent.class::isInstance)
+            .singleElement()
+            .extracting(event -> ((ToolCallResultEvent) event).getContent())
+            .asString()
+            .contains("The helper saved")
+            .containsPattern(TOKEN_PATTERN);
         assertSecretStaysHidden(events, scriptedChatModel);
     }
 

@@ -54,6 +54,9 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
         "updateDataSyncElement", "updateEmbeddedAutomationCodeWorkflowSource", "updateIntegrationCodeWorkflowSource",
         "updateScriptComponentCode", "updateWorkflow");
 
+    static final Set<String> LABEL_RECEIVING_TOOL_NAMES = Set.of(
+        "buildCodeWorkflow", "buildCustomComponent", "buildWorkflow", "importWorkflow");
+
     private static final Logger log = LoggerFactory.getLogger(WorkspaceGuardrailsProviderImpl.class);
 
     private final ObjectProvider<EmbeddedWorkflowAccessor> embeddedWorkflowAccessorProvider;
@@ -89,8 +92,11 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
 
     @Override
     public Optional<WorkspaceGuardrails> getWorkspaceGuardrails(GuardrailsTarget guardrailsTarget) {
-        return createWorkspaceGuardrails(
-            createPolicy(guardrailsTarget), guardrailsTarget.isAssistant() ? DEFINITION_WRITING_TOOL_NAMES : Set.of());
+        GuardrailsPolicy guardrailsPolicy = createPolicy(guardrailsTarget);
+
+        return guardrailsTarget.isAssistant()
+            ? createWorkspaceGuardrails(guardrailsPolicy, DEFINITION_WRITING_TOOL_NAMES, LABEL_RECEIVING_TOOL_NAMES)
+            : createWorkspaceGuardrails(guardrailsPolicy, Set.of(), Set.of());
     }
 
     @Override
@@ -98,7 +104,7 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
         @Nullable PlatformType platformType, @Nullable Long jobPrincipalId, @Nullable String workflowId) {
 
         return createWorkspaceGuardrails(
-            createPolicy(fetchSettings(platformType, jobPrincipalId, workflowId).orElse(null)), Set.of());
+            createPolicy(fetchSettings(platformType, jobPrincipalId, workflowId).orElse(null)), Set.of(), Set.of());
     }
 
     private void checkUnresolvedTarget(@Nullable Long jobPrincipalId, @Nullable String workflowId) {
@@ -121,7 +127,8 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
     }
 
     private Optional<WorkspaceGuardrails> createWorkspaceGuardrails(
-        GuardrailsPolicy guardrailsPolicy, Set<String> secretRestoringToolNames) {
+        GuardrailsPolicy guardrailsPolicy, Set<String> secretRestoringToolNames,
+        Set<String> labelReceivingToolNames) {
 
         if (guardrailsPolicy.isEmpty()) {
             return Optional.empty();
@@ -129,7 +136,8 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
 
         return Optional.of(
             new WorkspaceGuardrailsImpl(
-                guardrailsPolicy, sensitiveDataRedactor, guardrailsMetrics, objectMapper, secretRestoringToolNames));
+                guardrailsPolicy, sensitiveDataRedactor, guardrailsMetrics, objectMapper, secretRestoringToolNames,
+                labelReceivingToolNames));
     }
 
     private GuardrailsPolicy createPolicy(GuardrailsTarget guardrailsTarget) {

@@ -65,6 +65,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -76,6 +77,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
@@ -107,6 +109,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 @SpringBootTest(
     classes = AiHubIntTestConfiguration.class,
     properties = {
@@ -648,6 +651,57 @@ public class AiHubToolApprovalFacadeIntTest {
     }
 
     @Test
+    public void testApprovedCallWithALabelThatHasNoSecretIsNotRun() {
+        AiHubToolApproval aiHubToolApproval = buildPendingApproval(TOOL_NAME, "BUILD");
+
+        String labelledArguments = SECRET_ARGUMENTS.replace(SECRET, "[REDACTED_SECRET_1_0a1b2c3d]");
+
+        aiHubToolApproval.setArguments(labelledArguments);
+
+        AiHubToolApproval savedApproval = aiHubToolApprovalRepository.save(aiHubToolApproval);
+
+        appendToolCall(TOOL_NAME, labelledArguments);
+
+        AiHubToolApprovalFacade.Resolution resolution =
+            aiHubToolApprovalFacade.resolve(WORKSPACE_ID, savedApproval.getId(), true, null);
+
+        assertThat(resolution.approval()
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.FAILED);
+        assertThat(getApproval(savedApproval.getId()).getExecutionError())
+            .contains("a label that stands for a hidden secret");
+        verify(gatedDelegate, never()).call(any(), any());
+    }
+
+    @Test
+    public void testResultOfAnApprovedHelperHidesASecretThatTheHelperRead() {
+        AiHubToolApproval aiHubToolApproval = pendingApproval(TOOL_NAME, "BUILD");
+
+        WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+        WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
+        ChatModel guardedChatModel = mock(ChatModel.class);
+
+        when(guardedChatModel.call(any(Prompt.class))).thenReturn(chatResponse("Done"));
+        when(workspaceGuardrails.guard(any(), anyBoolean())).thenReturn(guardedChatModel);
+        when(workspaceGuardrails.restoreSecrets(any(), any())).thenAnswer(invocation -> invocation.getArgument(1));
+        when(workspaceGuardrails.hideSecrets(eq(TOOL_NAME), any())).thenAnswer(
+            invocation -> invocation.getArgument(1, String.class)
+                .replace(SECRET, "[REDACTED_SECRET_1_0a1b2c3d]"));
+        when(workspaceGuardrailsProvider.getWorkspaceGuardrails(any(GuardrailsTarget.class)))
+            .thenReturn(Optional.of(workspaceGuardrails));
+
+        ChatModel helperChatModel = CatalogGuardedChatModel.of(
+            mock(ChatModel.class), List.of(workspaceGuardrailsProvider));
+
+        when(gatedDelegate.call(eq(ARGUMENTS), any())).thenAnswer(
+            invocation -> helperChatModel.call("Help") + ", saved " + SECRET);
+
+        aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        assertThat(continuationMessage(capturedParameters(buildAgent))).contains("Done, saved [REDACTED_SECRET")
+            .doesNotContain(SECRET);
+    }
+
+    @Test
     public void testApprovedToolStoppedByTheGuardrailsFailsWithoutAContinuation() {
         AiHubToolApproval aiHubToolApproval = pendingApproval(TOOL_NAME, "BUILD");
 
@@ -668,6 +722,7 @@ public class AiHubToolApprovalFacadeIntTest {
 
         when(guardedChatModel.call(any(Prompt.class))).thenReturn(chatResponse("Guarded reply"));
         when(workspaceGuardrails.guard(any(), anyBoolean())).thenReturn(guardedChatModel);
+        when(workspaceGuardrails.hideSecrets(any(), any())).thenAnswer(invocation -> invocation.getArgument(1));
         when(workspaceGuardrailsProvider.getWorkspaceGuardrails(any(GuardrailsTarget.class)))
             .thenAnswer(invocation -> {
                 guardrailsTargets.add(invocation.getArgument(0));

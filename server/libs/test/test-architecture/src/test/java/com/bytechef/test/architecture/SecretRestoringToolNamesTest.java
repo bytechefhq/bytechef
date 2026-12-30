@@ -24,6 +24,7 @@ import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.Test;
  */
 class SecretRestoringToolNamesTest {
 
+    private static final String AGENT_TYPE = "com.bytechef.ai.agent.tool.AgentType";
     private static final String PROVIDER_CLASS_NAME =
         "com.bytechef.ee.platform.ai.guardrails.engine.WorkspaceGuardrailsProviderImpl";
     private static final String TOOL_ANNOTATION = "org.springframework.ai.tool.annotation.Tool";
@@ -45,6 +47,31 @@ class SecretRestoringToolNamesTest {
         assertThat(getDefinedToolNames())
             .as("A renamed tool must be renamed in the list of tools that get hidden secrets back.")
             .containsAll(getSecretRestoringToolNames());
+    }
+
+    @Test
+    void testEveryHelperThatGetsLabelsExists() throws ReflectiveOperationException {
+        assertThat(getAgentTypeKeys())
+            .as("A renamed helper must be renamed in the list of helpers that get the labels of hidden secrets.")
+            .containsAll(getToolNames("LABEL_RECEIVING_TOOL_NAMES"));
+    }
+
+    @Test
+    void testOnlyTheFourBuildingHelpersGetLabels() throws ReflectiveOperationException {
+        assertThat(getToolNames("LABEL_RECEIVING_TOOL_NAMES")).containsExactlyInAnyOrder(
+            "buildCodeWorkflow", "buildCustomComponent", "buildWorkflow", "importWorkflow");
+    }
+
+    @Test
+    void testAToolGetsEitherTheSecretOrTheLabel() throws ReflectiveOperationException {
+        assertThat(getToolNames("LABEL_RECEIVING_TOOL_NAMES"))
+            .doesNotContainAnyElementsOf(getSecretRestoringToolNames());
+    }
+
+    @Test
+    void testNoListedNameCanBeTheNameOfAComponentTool() throws ReflectiveOperationException {
+        assertThat(getToolNames("LABEL_RECEIVING_TOOL_NAMES")).noneMatch(toolName -> toolName.contains("_"));
+        assertThat(getSecretRestoringToolNames()).noneMatch(toolName -> toolName.contains("_"));
     }
 
     @Test
@@ -94,11 +121,35 @@ class SecretRestoringToolNamesTest {
             .orElse(javaMethod.getName());
     }
 
-    @SuppressWarnings("unchecked")
+    private static Set<String> getAgentTypeKeys() throws ReflectiveOperationException {
+        Set<String> agentTypeKeys = new TreeSet<>();
+
+        for (JavaClass javaClass : ServerClasses.getJavaClasses()) {
+            if (!javaClass.isEnum() || !javaClass.isAssignableTo(AGENT_TYPE)) {
+                continue;
+            }
+
+            Class<?> agentTypeClass = javaClass.reflect();
+
+            Method keyMethod = agentTypeClass.getMethod("key");
+
+            for (Object agentType : agentTypeClass.getEnumConstants()) {
+                agentTypeKeys.add((String) keyMethod.invoke(agentType));
+            }
+        }
+
+        return agentTypeKeys;
+    }
+
     private static Set<String> getSecretRestoringToolNames() throws ReflectiveOperationException {
+        return getToolNames("DEFINITION_WRITING_TOOL_NAMES");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Set<String> getToolNames(String fieldName) throws ReflectiveOperationException {
         Class<?> providerClass = Class.forName(PROVIDER_CLASS_NAME);
 
-        Field field = providerClass.getDeclaredField("DEFINITION_WRITING_TOOL_NAMES");
+        Field field = providerClass.getDeclaredField(fieldName);
 
         field.setAccessible(true);
 

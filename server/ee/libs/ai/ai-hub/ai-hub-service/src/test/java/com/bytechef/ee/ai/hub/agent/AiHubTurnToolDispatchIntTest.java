@@ -615,6 +615,49 @@ public class AiHubTurnToolDispatchIntTest {
     }
 
     @Test
+    public void testABuildingHelperGetsTheLabelInItsRequestAndInTheForwardedMessage() {
+        activateDefaultProvider();
+        hideSensitiveData();
+
+        when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
+            .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of(), Set.of("buildWorkflow")));
+
+        List<String> helperInputs = new CopyOnWriteArrayList<>();
+
+        List<BaseEvent> events = runTurnThatCallsTheHelper(helperInputs);
+
+        assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
+        assertThat(helperInputs).singleElement()
+            .asString()
+            .contains("Post with the key [REDACTED_SECRET_1_")
+            .contains("Create a workflow for " + EMAIL + " that uses the key [REDACTED_SECRET_1_")
+            .doesNotContain(SECRET);
+        assertThat(getEventContents(events)).noneMatch(content -> content.contains(SECRET))
+            .anyMatch(content -> content.contains("Built with [REDACTED_SECRET_1_"));
+        assertThat(getStoredAgentContents()).noneMatch(content -> content.contains(SECRET));
+        assertThat(providerChatModel.prompts).hasSize(2)
+            .allSatisfy(prompt -> assertThat(String.valueOf(prompt.getInstructions())).doesNotContain(SECRET));
+    }
+
+    @Test
+    public void testABuildingHelperThatNeedsAnApprovalIsRefusedWithALabel() {
+        activateDefaultProvider();
+        hideSensitiveData();
+
+        when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
+            .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of("buildWorkflow"), Set.of()));
+
+        List<String> helperInputs = new CopyOnWriteArrayList<>();
+
+        List<BaseEvent> events = runTurnThatCallsTheHelper(helperInputs);
+
+        assertThat(helperInputs).isEmpty();
+        assertThat(aiHubToolApprovalService.list(Objects.requireNonNull(aiHubChat.getId()))).isEmpty();
+        assertThat(getEventContents(events)).noneMatch(content -> content.contains(SECRET))
+            .anyMatch(content -> content.contains("needs an approval"));
+    }
+
+    @Test
     public void testAnApprovalRequestShowsTheLabelAndKeepsTheSecretForTheApprovedCall() {
         activateDefaultProvider();
         hideSensitiveData();
@@ -859,6 +902,24 @@ public class AiHubTurnToolDispatchIntTest {
             .toList();
     }
 
+    private List<BaseEvent> runTurnThatCallsTheHelper(List<String> helperInputs) {
+        aiHubAgentFixtures.helper = toolInput -> {
+            helperInputs.add(toolInput);
+
+            return "Built with " + SECRET;
+        };
+
+        providerChatModel.streamOverride = Flux.defer(() -> {
+            String token = findToken(SECRET_TOKEN_PATTERN, getLastPromptText());
+
+            return providerChatModel.prompts.size() == 1
+                ? Flux.just(toolCall("buildWorkflow", "{\"request\":\"Post with the key " + token + "\"}"))
+                : Flux.just(textChunk("Done with " + token));
+        });
+
+        return runTurn("BUILD", null, "Create a workflow for " + EMAIL + " that uses the key " + SECRET);
+    }
+
     private List<BaseEvent> runTurnThatSavesTheSecret() {
         when(aiHubAgentFixtures.projectWorkflowTools.createProjectWorkflow(anyLong(), any(), any()))
             .thenThrow(new IllegalArgumentException("Cannot save the key " + SECRET));
@@ -916,7 +977,7 @@ public class AiHubTurnToolDispatchIntTest {
             new GuardrailsPolicy(Set.of(SensitiveKind.PII, SensitiveKind.SECRET), false, List.of(), List.of()),
             sensitiveDataRedactor, new GuardrailsMetrics(mock(ObjectProvider.class)), JsonMapper.builder()
                 .build(),
-            Set.of("createProjectWorkflow", "updateWorkflow"));
+            Set.of("createProjectWorkflow", "updateWorkflow"), Set.of("buildWorkflow"));
     }
 
     private static String findToken(Pattern tokenPattern, String text) {

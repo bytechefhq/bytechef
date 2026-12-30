@@ -31,6 +31,8 @@ import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.ai.guardrails.RunGuardrails;
+import com.bytechef.platform.ai.guardrails.SecretLabels;
 import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
@@ -50,6 +52,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -309,8 +312,18 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
     private Outcome call(
         AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat, long workspaceId, ToolCallback resolvedCallback) {
 
-        ToolCallback callback = RehydrateContextToolCallback.wrap(
-            NonEmptyToolCallback.wrap(resolvedCallback), securityContextRehydrator);
+        if (SecretLabels.contains(aiHubToolApproval.getArguments())) {
+            aiHubToolApproval.setStatus(AiHubToolApproval.Status.FAILED);
+            aiHubToolApproval.setExecutionError(
+                "Tool " + aiHubToolApproval.getToolName() + " was not run because its arguments contain a label that " +
+                    "stands for a hidden secret");
+
+            return new Outcome(null, false);
+        }
+
+        ToolCallback callback = RunGuardrails.toServerToolCallback(
+            RehydrateContextToolCallback.wrap(NonEmptyToolCallback.wrap(resolvedCallback), securityContextRehydrator),
+            UnaryOperator.identity());
         ToolContext toolContext = new ToolContext(toolContextFor(aiHubToolApproval, aiHubChat, workspaceId));
 
         AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.AI_HUB);

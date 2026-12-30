@@ -89,4 +89,15 @@ final class SecretTokenSession {
 
         return token;
     }
+
+    synchronized String withoutTokens(String text) {
+        Matcher matcher = tokenPattern.matcher(text);
+
+        return matcher.replaceAll(
+            matchResult -> {
+                String token = matchResult.group();
+
+                return tokenToValue.containsKey(token) ? " " : Matcher.quoteReplacement(token);
+            });
+    }
 }

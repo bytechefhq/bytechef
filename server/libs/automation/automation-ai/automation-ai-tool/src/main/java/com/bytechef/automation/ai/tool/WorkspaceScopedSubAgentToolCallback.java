@@ -22,11 +22,14 @@ import com.bytechef.ai.tool.SubAgentAiUsageContext;
 import com.bytechef.ai.tool.exception.UnknownEnvironmentException;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.platform.ai.guardrails.RunGuardrails;
+import com.bytechef.platform.ai.guardrails.SecretLabels;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -45,6 +48,10 @@ public class WorkspaceScopedSubAgentToolCallback implements ToolCallback {
     private static final TypeReference<Map<String, Object>> SCHEMA_TYPE = new TypeReference<>() {};
 
     private static final String ENVIRONMENT = "environment";
+    private static final String LABEL_REFUSAL =
+        "The tool was not run because its request contains a label that stands for a secret, which the workspace " +
+            "guardrails hid, and a secret is never passed on to another workspace. Do not report success. Tell the " +
+            "user to enter the secret in the other workspace themselves.";
     private static final String REQUEST = "request";
     private static final String WORKSPACE_ID = "workspaceId";
 
@@ -131,16 +138,23 @@ public class WorkspaceScopedSubAgentToolCallback implements ToolCallback {
                 return ToolErrors.toolError(exception.getMessage());
             }
 
+            String delegateToolInput = JsonUtils.write(delegateInput);
+
+            if (SubAgentAiUsageContext.isInAnotherWorkspace(workspaceId) && SecretLabels.contains(delegateToolInput)) {
+                return ToolErrors.toolError(LABEL_REFUSAL);
+            }
+
             Map<String, Object> forwardedContext = AutomationToolInvocationContext.toForwardedContext(
                 toolContext, workspaceId, environmentId);
 
             ToolDefinition toolDefinition = delegate.getToolDefinition();
+            ToolCallback serverToolCallback = RunGuardrails.toServerToolCallback(delegate, UnaryOperator.identity());
 
             return AutomationToolInvocationContext.callInEnvironment(
                 environmentId,
                 () -> SubAgentAiUsageContext.callInWorkspace(
                     toolDefinition.name(), workspaceId,
-                    () -> delegate.call(JsonUtils.write(delegateInput), new ToolContext(forwardedContext))));
+                    () -> serverToolCallback.call(delegateToolInput, new ToolContext(forwardedContext))));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (RuntimeException exception) {

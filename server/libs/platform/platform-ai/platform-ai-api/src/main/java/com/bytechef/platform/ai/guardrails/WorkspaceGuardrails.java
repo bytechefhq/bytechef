@@ -26,6 +26,10 @@ import org.springframework.ai.chat.model.ChatModel;
  */
 public interface WorkspaceGuardrails {
 
+    default Optional<String> checkServerToolInput(String toolName, String toolInput) {
+        return checkToolInput(toolInput);
+    }
+
     Optional<String> checkToolInput(String toolInput);
 
     List<Message> checkUserMessages(List<Message> messages);
@@ -38,8 +42,8 @@ public interface WorkspaceGuardrails {
 
     boolean isMemoryRedacted();
 
-    default boolean isSamePolicy(WorkspaceGuardrails workspaceGuardrails) {
-        return this == workspaceGuardrails;
+    default String labelSecrets(String text) {
+        return text;
     }
 
     default List<Message> maskUserMessages(List<Message> messages) {

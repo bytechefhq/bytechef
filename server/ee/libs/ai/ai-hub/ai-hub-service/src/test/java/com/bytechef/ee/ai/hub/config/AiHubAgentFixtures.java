@@ -123,12 +123,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.toolsearch.ToolSearchToolCallingAdvisor;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.function.FunctionToolCallback;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
@@ -199,6 +201,8 @@ public final class AiHubAgentFixtures {
         new AutomationWorkspaceScopedToolCallbackFactory(
             new StaticListableBeanFactory(Map.of("workspaceFacade", workspaceFacade))
                 .getBeanProvider(WorkspaceFacade.class));
+
+    public volatile @Nullable UnaryOperator<String> helper;
 
     public final AiHubApprovalGate aiHubApprovalGate;
     public final AgentToolCatalog agentToolCatalog = mock(AgentToolCatalog.class);
@@ -279,7 +283,8 @@ public final class AiHubAgentFixtures {
 
                     for (String name : names) {
                         if (catalogToolNames.contains(name)) {
-                            toolCallbacks.add(callbackDecorator.apply(stubToolCallback(name), null));
+                            toolCallbacks
+                                .add(callbackDecorator.apply(new HelperToolCallback(stubToolCallback(name)), null));
                         }
                     }
 
@@ -484,5 +489,26 @@ public final class AiHubAgentFixtures {
             .description(name)
             .inputType(String.class)
             .build();
+    }
+
+    private final class HelperToolCallback implements ToolCallback {
+
+        private final ToolCallback delegate;
+
+        private HelperToolCallback(ToolCallback delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public ToolDefinition getToolDefinition() {
+            return delegate.getToolDefinition();
+        }
+
+        @Override
+        public String call(String toolInput) {
+            UnaryOperator<String> currentHelper = helper;
+
+            return currentHelper == null ? delegate.call(toolInput) : currentHelper.apply(toolInput);
+        }
     }
 }

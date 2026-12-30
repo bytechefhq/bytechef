@@ -51,13 +51,18 @@ record HidingWorkspaceGuardrails(String hiddenText) implements WorkspaceGuardrai
     }
 
     @Override
+    public String hideSecrets(String toolName, String text) {
+        return labelSecrets(text);
+    }
+
+    @Override
     public boolean isMemoryRedacted() {
         return true;
     }
 
     @Override
-    public boolean isSamePolicy(WorkspaceGuardrails workspaceGuardrails) {
-        return equals(workspaceGuardrails);
+    public String labelSecrets(String text) {
+        return text.replace(hiddenText, LABEL);
     }
 
     @Override

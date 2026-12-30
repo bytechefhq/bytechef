@@ -80,17 +80,16 @@ final class SecretRestoringToolCallback implements ToolCallback {
     }
 
     private String call(String toolInput, UnaryOperator<String> toolCall) {
-        List<WorkspaceGuardrails> workspaceGuardrails = RunGuardrails.fetchCurrentWorkspaceGuardrails();
-
         String result;
 
         try {
-            result = toolCall.apply(restoreSecrets(workspaceGuardrails, getToolDefinition(), toolInput));
+            result = toolCall.apply(
+                restoreSecrets(RunGuardrails.fetchCurrentWorkspaceGuardrails(), getToolDefinition(), toolInput));
         } catch (RuntimeException exception) {
-            throw hideSecrets(workspaceGuardrails, exception);
+            throw hideSecrets(RunGuardrails.fetchCurrentWorkspaceGuardrails(), exception);
         }
 
-        return result == null ? null : hideSecrets(workspaceGuardrails, result);
+        return result == null ? null : hideSecrets(RunGuardrails.fetchCurrentWorkspaceGuardrails(), result);
     }
 
     private String hideSecrets(List<WorkspaceGuardrails> workspaceGuardrails, String text) {

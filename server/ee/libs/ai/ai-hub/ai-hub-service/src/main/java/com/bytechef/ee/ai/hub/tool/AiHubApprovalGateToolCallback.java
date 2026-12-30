@@ -16,6 +16,7 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.platform.ai.guardrails.RunGuardrails;
+import com.bytechef.platform.ai.guardrails.SecretLabels;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -45,6 +46,10 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
         "{\"deferred\":true,\"reason\":\"Another tool call is awaiting approval. Retry after it is resolved.\"}";
     private static final String REFUSED_RESULT =
         "{\"error\":\"approval could not be recorded; the tool was not executed\"}";
+    private static final String LABEL_REFUSED_RESULT =
+        "{\"error\":\"The tool was not run because it needs an approval and its arguments contain a label that " +
+            "stands for a hidden secret, which cannot be resolved after the approval. Do not report success. Tell " +
+            "the user to enter the secret themselves.\"}";
     private static final String CHAT_MISSING_RESULT =
         "{\"error\":\"the chat no longer exists; the tool was not executed\"}";
 
@@ -110,6 +115,10 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
 
         if (!gated) {
             return delegate.call(toolInput, toolContext);
+        }
+
+        if (toolInput != null && SecretLabels.contains(toolInput)) {
+            return LABEL_REFUSED_RESULT;
         }
 
         Optional<AiHubChat> chatOptional = aiHubChatService.findNotDeletedByThreadId(threadId);

@@ -82,6 +82,35 @@ public final class RunGuardrails {
         return guardTools(prompt, UnaryOperator.identity());
     }
 
+    public static @Nullable String labelForwardedText(String text) {
+        AiUsageContext aiUsageContext = AiUsageContextHolder.fetchCurrent();
+
+        if (aiUsageContext == null) {
+            return text;
+        }
+
+        GuardrailsRun guardrailsRun = aiUsageContext.guardrailsRun();
+        GuardrailsRun parentGuardrailsRun = guardrailsRun.getParent();
+
+        if (parentGuardrailsRun == null) {
+            return labelSecrets(guardrailsRun, text);
+        }
+
+        if (SecretLabels.contains(text)) {
+            return null;
+        }
+
+        while (parentGuardrailsRun != null) {
+            if (!text.equals(labelSecrets(parentGuardrailsRun, text))) {
+                return null;
+            }
+
+            parentGuardrailsRun = parentGuardrailsRun.getParent();
+        }
+
+        return text;
+    }
+
     public static List<Message> maskUserMessages(
         List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders, List<Message> messages) {
 
@@ -145,11 +174,7 @@ public final class RunGuardrails {
             return List.of();
         }
 
-        GuardrailsRun guardrailsRun = aiUsageContext.guardrailsRun();
-
-        List<?> guardrails = guardrailsRun.fetchGuardrails();
-
-        return guardrails == null ? List.of() : toWorkspaceGuardrails(guardrails);
+        return fetchWorkspaceGuardrails(aiUsageContext.guardrailsRun());
     }
 
     static List<WorkspaceGuardrails> resolve(
@@ -160,6 +185,22 @@ public final class RunGuardrails {
         }
 
         return resolve(workspaceGuardrailsProviders, aiUsageContext, aiUsageContext.guardrailsRun());
+    }
+
+    private static List<WorkspaceGuardrails> fetchWorkspaceGuardrails(GuardrailsRun guardrailsRun) {
+        List<?> guardrails = guardrailsRun.fetchGuardrails();
+
+        return guardrails == null ? List.of() : toWorkspaceGuardrails(guardrails);
+    }
+
+    private static String labelSecrets(GuardrailsRun guardrailsRun, String text) {
+        String labelledText = text;
+
+        for (WorkspaceGuardrails curWorkspaceGuardrails : fetchWorkspaceGuardrails(guardrailsRun)) {
+            labelledText = curWorkspaceGuardrails.labelSecrets(labelledText);
+        }
+
+        return labelledText;
     }
 
     private static Prompt guardTools(Prompt prompt, UnaryOperator<ToolCallback> toolCallbackMapper) {
@@ -205,24 +246,6 @@ public final class RunGuardrails {
             .build();
     }
 
-    private static boolean isSamePolicy(
-        List<WorkspaceGuardrails> workspaceGuardrails, List<WorkspaceGuardrails> otherWorkspaceGuardrails) {
-
-        if (workspaceGuardrails.size() != otherWorkspaceGuardrails.size()) {
-            return false;
-        }
-
-        for (int index = 0; index < workspaceGuardrails.size(); index++) {
-            WorkspaceGuardrails curWorkspaceGuardrails = workspaceGuardrails.get(index);
-
-            if (!curWorkspaceGuardrails.isSamePolicy(otherWorkspaceGuardrails.get(index))) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     private static List<WorkspaceGuardrails> resolve(
         List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders, GuardrailsTarget guardrailsTarget) {
 
@@ -257,26 +280,8 @@ public final class RunGuardrails {
 
         return toWorkspaceGuardrails(
             guardrailsRun.resolveGuardrails(
-                () -> resolveOnce(workspaceGuardrailsProviders, aiUsageContext, guardrailsRun)));
-    }
-
-    private static List<WorkspaceGuardrails> resolveOnce(
-        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders, AiUsageContext aiUsageContext,
-        GuardrailsRun guardrailsRun) {
-
-        List<WorkspaceGuardrails> workspaceGuardrails = resolve(
-            workspaceGuardrailsProviders, GuardrailsTarget.of(aiUsageContext, guardrailsRun));
-        GuardrailsRun parentGuardrailsRun = guardrailsRun.getParent();
-
-        if (parentGuardrailsRun == null) {
-            return workspaceGuardrails;
-        }
-
-        List<WorkspaceGuardrails> parentWorkspaceGuardrails = resolve(
-            workspaceGuardrailsProviders, aiUsageContext, parentGuardrailsRun);
-
-        return isSamePolicy(workspaceGuardrails, parentWorkspaceGuardrails)
-            ? parentWorkspaceGuardrails : workspaceGuardrails;
+                () -> resolve(
+                    workspaceGuardrailsProviders, GuardrailsTarget.of(aiUsageContext, guardrailsRun))));
     }
 
     private static ToolCallback toServerToolCallback(ToolCallback toolCallback) {

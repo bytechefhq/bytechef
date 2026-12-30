@@ -38,6 +38,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -151,7 +152,7 @@ class RunGuardrailsTest {
     }
 
     @Test
-    void testHelperForAnotherWorkspaceSharesTheGuardrailsOfTheChatOnlyWhenThePolicyIsTheSame() {
+    void testHelperForAnotherWorkspaceNeverSharesTheGuardrailsOfTheChat() {
         TargetedGuardrailsProvider targetedGuardrailsProvider = new TargetedGuardrailsProvider(
             guardrailsTarget -> Optional.of(
                 new HidingWorkspaceGuardrails(Long.valueOf(3)
@@ -163,8 +164,11 @@ class RunGuardrailsTest {
         List<WorkspaceGuardrails> workspaceGuardrails = RunGuardrails.resolve(
             workspaceGuardrailsProviders, aiUsageContext);
 
-        assertThat(RunGuardrails.resolve(workspaceGuardrailsProviders, aiUsageContext.inWorkspace(2L)))
-            .isSameAs(workspaceGuardrails);
+        List<WorkspaceGuardrails> otherWorkspaceGuardrails = RunGuardrails.resolve(
+            workspaceGuardrailsProviders, aiUsageContext.inWorkspace(2L));
+
+        assertThat(otherWorkspaceGuardrails).isEqualTo(workspaceGuardrails);
+        assertThat(otherWorkspaceGuardrails.getFirst()).isNotSameAs(workspaceGuardrails.getFirst());
         assertThat(RunGuardrails.resolve(workspaceGuardrailsProviders, aiUsageContext.inWorkspace(3L)))
             .containsExactly(new HidingWorkspaceGuardrails("Joe"));
         assertThat(targetedGuardrailsProvider.getGuardrailsTargets()
@@ -224,6 +228,59 @@ class RunGuardrailsTest {
         assertThat(RunGuardrails.guardToolCallbacks(prompt)).isSameAs(prompt);
         assertThat(AiUsageContextHolder.callWith(createContext(), () -> RunGuardrails.guardToolCallbacks(prompt)))
             .isSameAs(prompt);
+    }
+
+    @Test
+    void testForwardedTextGetsTheLabelsOfTheRun() {
+        assertThat(RunGuardrails.labelForwardedText("Ask Jane")).isEqualTo("Ask Jane");
+        assertThat(
+            AiUsageContextHolder.callWith(createContext(), () -> RunGuardrails.labelForwardedText("Ask Jane")))
+                .isEqualTo("Ask Jane");
+        assertThat(
+            AiUsageContextHolder.callWith(
+                createResolvedContext(), () -> RunGuardrails.labelForwardedText("Ask Jane")))
+                    .isEqualTo("Ask [HIDDEN]");
+    }
+
+    @Test
+    void testForwardedTextWithASecretOrALabelStaysInItsWorkspace() {
+        AiUsageContext aiUsageContext = createResolvedContext();
+
+        AiUsageContext otherAiUsageContext = aiUsageContext.inWorkspace(2L);
+
+        for (AiUsageContext curAiUsageContext : List.of(otherAiUsageContext, otherAiUsageContext.inWorkspace(3L))) {
+            assertThat(
+                AiUsageContextHolder.callWith(
+                    curAiUsageContext, () -> RunGuardrails.labelForwardedText("Ask Jane"))).isNull();
+            assertThat(
+                AiUsageContextHolder.callWith(
+                    curAiUsageContext,
+                    () -> RunGuardrails.labelForwardedText("Ask [REDACTED_SECRET_1_0a1b2c3d]"))).isNull();
+            assertThat(
+                AiUsageContextHolder.callWith(
+                    curAiUsageContext, () -> RunGuardrails.labelForwardedText("Ask Joe"))).isEqualTo("Ask Joe");
+        }
+    }
+
+    @Test
+    void testResultHidesASecretOfARunWhoseGuardrailsWereReadDuringTheCall() {
+        ToolCallback toolCallback = createToolCallback("done");
+        AiUsageContext aiUsageContext = createContext();
+
+        when(toolCallback.call(any())).thenAnswer(invocation -> {
+            RunGuardrails.resolve(
+                List.of(
+                    new TargetedGuardrailsProvider(
+                        guardrailsTarget -> Optional.of(new HidingWorkspaceGuardrails("Jane")))),
+                aiUsageContext);
+
+            return "Saved Jane";
+        });
+
+        ToolCallback serverToolCallback = RunGuardrails.toServerToolCallback(toolCallback, UnaryOperator.identity());
+
+        assertThat(AiUsageContextHolder.callWith(aiUsageContext, () -> serverToolCallback.call("{}")))
+            .isEqualTo("Saved [HIDDEN]");
     }
 
     private static String callTool(ToolCallback toolCallback, String toolInput, AiUsageContext aiUsageContext) {

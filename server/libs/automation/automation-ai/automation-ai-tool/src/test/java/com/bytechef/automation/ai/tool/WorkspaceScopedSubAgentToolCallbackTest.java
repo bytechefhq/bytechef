@@ -223,6 +223,32 @@ class WorkspaceScopedSubAgentToolCallbackTest {
     }
 
     @Test
+    void testRequestWithALabelIsNotSentToAnotherWorkspace() {
+        AiUsageContext aiUsageContext = createAiUsageContext(42L);
+
+        String result = AiUsageContextHolder.callWith(
+            aiUsageContext,
+            () -> toolCallback.call(
+                "{\"request\": \"use [REDACTED_SECRET_1_0a1b2c3d]\", \"workspaceId\": 43, " +
+                    "\"environment\": \"STAGING\"}"));
+
+        assertThat(result).contains("error", "another workspace", "Do not report success");
+        assertThat(delegate.capturedInput).isNull();
+    }
+
+    @Test
+    void testRequestWithALabelIsSentToTheSameWorkspace() {
+        String result = AiUsageContextHolder.callWith(
+            createAiUsageContext(42L),
+            () -> toolCallback.call(
+                "{\"request\": \"use [REDACTED_SECRET_1_0a1b2c3d]\", \"workspaceId\": 42, " +
+                    "\"environment\": \"STAGING\"}"));
+
+        assertThat(result).isEqualTo("done");
+        assertThat(delegate.capturedInput).contains("[REDACTED_SECRET_1_0a1b2c3d]");
+    }
+
+    @Test
     void testDelegateRunsInTheResolvedEnvironmentAndThePreviousOneIsRestored() {
         EnvironmentContext.set(Environment.DEVELOPMENT);
 

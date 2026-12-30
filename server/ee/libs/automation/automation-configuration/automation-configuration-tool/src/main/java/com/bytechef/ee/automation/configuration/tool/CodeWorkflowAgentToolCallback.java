@@ -78,7 +78,9 @@ public class CodeWorkflowAgentToolCallback implements ToolCallback {
     public CodeWorkflowAgentToolCallback(
         AgentToolChatClientFactory chatClientFactory, @Nullable SubAgentChatModelResolver chatModelResolver) {
 
-        this("buildCodeWorkflow", DESCRIPTION, CodeWorkflowAgentType.BUILD_CODE_WORKFLOW, chatClientFactory,
+        this(
+            CodeWorkflowAgentType.BUILD_CODE_WORKFLOW.key(), DESCRIPTION, CodeWorkflowAgentType.BUILD_CODE_WORKFLOW,
+            chatClientFactory,
             chatModelResolver);
     }
 

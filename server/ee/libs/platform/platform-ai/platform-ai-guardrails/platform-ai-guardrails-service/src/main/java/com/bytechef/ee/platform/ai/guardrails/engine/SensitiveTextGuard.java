@@ -106,6 +106,10 @@ final class SensitiveTextGuard {
         return matcher.find();
     }
 
+    boolean containsUnknownSecretLabel(String text) {
+        return containsMaskedSecret(secretTokenSession == null ? text : secretTokenSession.withoutTokens(text));
+    }
+
     List<String> hide(List<String> texts) {
         if (redactedKinds.isEmpty()) {
             return texts;
@@ -134,6 +138,29 @@ final class SensitiveTextGuard {
 
     String hideSecrets(String toolName, String text) {
         return isSecretRestored(toolName) ? hideSecrets(text) : text;
+    }
+
+    String hideSecrets(String text) {
+        JsonNode jsonNode = parse(text);
+
+        if (jsonNode == null) {
+            return hide(text, secretValues);
+        }
+
+        JsonNode hiddenJsonNode = mapStrings(jsonNode, this::hideNestedSecrets, UnaryOperator.identity());
+
+        return hide(
+            hiddenJsonNode.equals(jsonNode) ? text : objectMapper.writeValueAsString(hiddenJsonNode), secretValues);
+    }
+
+    String labelSecrets(String text) {
+        if (!secretMasked) {
+            return text;
+        }
+
+        List<String> hiddenTexts = hide(List.of(text));
+
+        return secretTokenSession == null ? hiddenTexts.getFirst() : hideSecrets(text);
     }
 
     void reportChangedTokens(String text) {
@@ -517,19 +544,6 @@ final class SensitiveTextGuard {
             value, jsonNode.isNumber() ? numberTokens::add : stringTokens::add);
 
         return hiddenValue.equals(value) ? jsonNode : jsonNodeFactory.stringNode(hiddenValue);
-    }
-
-    private String hideSecrets(String text) {
-        JsonNode jsonNode = parse(text);
-
-        if (jsonNode == null) {
-            return hide(text, secretValues);
-        }
-
-        JsonNode hiddenJsonNode = mapStrings(jsonNode, this::hideNestedSecrets, UnaryOperator.identity());
-
-        return hide(
-            hiddenJsonNode.equals(jsonNode) ? text : objectMapper.writeValueAsString(hiddenJsonNode), secretValues);
     }
 
     private JsonNode hideNestedSecrets(String value) {

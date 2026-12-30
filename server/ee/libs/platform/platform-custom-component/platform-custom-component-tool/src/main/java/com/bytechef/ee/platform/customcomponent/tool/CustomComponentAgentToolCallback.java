@@ -80,7 +80,9 @@ public class CustomComponentAgentToolCallback implements ToolCallback {
     public CustomComponentAgentToolCallback(
         AgentToolChatClientFactory chatClientFactory, @Nullable SubAgentChatModelResolver chatModelResolver) {
 
-        this("buildCustomComponent", DESCRIPTION, CustomComponentAgentType.BUILD_CUSTOM_COMPONENT, chatClientFactory,
+        this(
+            CustomComponentAgentType.BUILD_CUSTOM_COMPONENT.key(), DESCRIPTION,
+            CustomComponentAgentType.BUILD_CUSTOM_COMPONENT, chatClientFactory,
             chatModelResolver);
     }
 
