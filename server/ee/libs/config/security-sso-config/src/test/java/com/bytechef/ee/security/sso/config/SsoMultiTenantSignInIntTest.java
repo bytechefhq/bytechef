@@ -220,6 +220,35 @@ class SsoMultiTenantSignInIntTest {
 
     @ParameterizedTest
     @EnumSource
+    void testInvitedUserOfTheTenantIsActivated(Protocol protocol) throws Exception {
+        long identityProviderId = createIdentityProvider(FIRST_TENANT_ID, protocol, "example.com", false);
+
+        saveInactiveUser(FIRST_TENANT_ID, "jane@example.com", "activation-key");
+
+        assertSignedIn(signIn(protocol, FIRST_TENANT_ID, identityProviderId, "jane@example.com"), FIRST_TENANT_ID);
+
+        assertThat(getUsers(FIRST_TENANT_ID))
+            .extracting(User::isActivated)
+            .containsExactly(true);
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void testDeactivatedUserOfTheTenantIsRefused(Protocol protocol) throws Exception {
+        long identityProviderId = createIdentityProvider(FIRST_TENANT_ID, protocol, "example.com", false);
+
+        saveInactiveUser(FIRST_TENANT_ID, "jane@example.com", null);
+
+        signIn(protocol, FIRST_TENANT_ID, identityProviderId, "jane@example.com")
+            .andExpect(redirectedUrl(protocol.failureUrl));
+
+        assertThat(getUsers(FIRST_TENANT_ID))
+            .extracting(User::isActivated)
+            .containsExactly(false);
+    }
+
+    @ParameterizedTest
+    @EnumSource
     void testEmailOfAnotherTenantIsRefused(Protocol protocol) throws Exception {
         long identityProviderId = createIdentityProvider(FIRST_TENANT_ID, protocol, "example.com", false);
 
@@ -472,6 +501,18 @@ class SsoMultiTenantSignInIntTest {
             post("/login/saml2/sso/saml-" + tenantId + "-" + identityProviderId).session(session)
                 .param("RelayState", getQueryParam(relayStateMvcResult, "RelayState"))
                 .param("SAMLResponse", samlResponse));
+    }
+
+    private void saveInactiveUser(String tenantId, String email, @Nullable String activationKey) {
+        User user = new User();
+
+        user.setActivated(false);
+        user.setActivationKey(activationKey);
+        user.setEmail(email);
+        user.setLogin(email);
+        user.setPassword("x".repeat(60));
+
+        callInTenant(tenantId, () -> userRepository.save(user));
     }
 
     private void saveUser(String tenantId, String login, String email) {
