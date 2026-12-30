@@ -736,11 +736,13 @@ on the row of the answer. `app_chat_usage` counts messages per day.
 (`ChatMemoryConversationKeys`), so that the memory can be deleted later. A memory of another kind, or one with its own
 conversation id, works in the chat but has no key.
 
-**Deletion.** When the person or the instance is deleted, the foreign key empties the conversation, and the sweep stops its
-answer and removes it. When a person deletes a conversation, `disown` empties `user_id` in the same way and the running
-answer is stopped at once; `startAnswer` refuses a conversation without a person. `AppConversationRetentionJob` removes old ones every night. `AppConversationRemover` deletes the
-memory first. When that fails, the messages go at once and the row stays (`deletion_start_date`) for the next night; after
-7 days it goes too, with a warning in the log. Not deleted: the executions of the agent, and what tools stored elsewhere.
+**Deletion.** When the person or the instance is deleted, the foreign key empties the conversation, and the sweep stops
+its answer and removes it. When a person deletes a conversation, `disown` empties `user_id` in the same way and its
+running answer is stopped at once, or by the sweep when its job was not linked yet; `startAnswer` refuses a conversation
+without a person. `AppConversationRetentionJob` removes old ones every night. `AppConversationRemover` deletes the
+memory first. When that fails, the messages go at once and the row stays (`deletion_start_date`) for the next night;
+after 7 days it goes too, with a warning in the log. Not deleted: the executions of the agent, and what tools stored
+elsewhere.
 
 ### Files of apps run by ByteChef
 

@@ -525,7 +525,8 @@ A person sees their last conversation with the agent when they open the app agai
 **Stop answer** ends the running answer. **New chat** starts an empty conversation.
 
 **Earlier chats** lists the person's last 50 conversations with the agent. A person can go on with one of them or delete
-it. Another conversation opens only when the shown answer has ended.
+it. When the app was given another agent since then, the next message starts a new conversation. Another conversation
+opens only when the shown answer has ended.
 
 The chat stands on the left, on the right or on the whole page, as the app asks for. A person can close it with the x and
 open it again with **Chat** above the app, and drag the line between the app and the chat to change the width. The browser
@@ -562,11 +563,11 @@ the conversations of others there. Each message also runs the agent as a workflo
 project's executions can read these messages**. The chat says this below the box. People who build workflows with the
 [Chat Memory](/reference/components/chat-memory_v2) component can read what an agent remembers there.
 
-**How long messages are kept.** Conversations are deleted 90 days after the last message, or when the person deletes them,
-together with what the agent remembers of them. A conversation that a person deletes disappears for them at once, and a
-running answer is stopped. The rest is removed shortly after. The workflow executions of these messages are not deleted with them. They follow the retention of your
-executions. Two things are not reached: what an agent that the agent calls keeps in its own memory, and a memory other than
-the Chat Memory component.
+**How long messages are kept.** Conversations are deleted 90 days after the last message, or when the person deletes
+them, together with what the agent remembers of them. A conversation that a person deletes disappears for them at once,
+and a running answer is stopped within about a minute. The rest is removed shortly after. The workflow executions of
+these messages are not deleted with them. They follow the retention of your executions. Two things are not reached: what
+an agent that the agent calls keeps in its own memory, and a memory other than the Chat Memory component.
 
 ### Preview
 
