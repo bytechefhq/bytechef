@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import static org.mockito.Mockito.mock;
 
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
@@ -376,6 +377,11 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     UserService userService() {
         return resettingMock(UserService.class);
+    }
+
+    @Bean
+    WorkflowService workflowService() {
+        return resettingMock(WorkflowService.class);
     }
 
     @Bean
