@@ -14,11 +14,9 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
-import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.tenant.service.TenantService;
 import java.util.List;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,21 +33,19 @@ class SsoTenantUserResolverTest {
     private static final String TENANT_ID = "000003";
 
     private final TenantService tenantService = mock(TenantService.class);
-    private final UserService userService = mock(UserService.class);
 
     private final SsoTenantUserResolver ssoTenantUserResolver = new SsoTenantUserResolver(
-        mock(AuthorityService.class), tenantService, userService);
+        mock(AuthorityService.class), tenantService);
 
     @BeforeEach
     void beforeEach() {
         when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID));
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
-        when(userService.fetchUserByEmail(EMAIL)).thenReturn(Optional.of(createUser(LOGIN, EMAIL)));
     }
 
     @Test
     void testUserIsResolvedInTheTenantOfItsEmail() {
-        assertThat(ssoTenantUserResolver.resolveTenantUser(createUser(LOGIN, EMAIL)))
+        assertThat(ssoTenantUserResolver.resolveTenantUser(createUser(LOGIN, EMAIL), TENANT_ID))
             .map(TenantUser::getTenantId)
             .contains(TENANT_ID);
     }
@@ -57,9 +53,15 @@ class SsoTenantUserResolverTest {
     @Test
     void testUserWithoutAnEmailIsNotResolvedByItsLogin() {
         when(tenantService.getTenantIdsByUserLogin(anyString())).thenReturn(List.of(TENANT_ID));
-        when(userService.fetchUserByLogin(LOGIN)).thenReturn(Optional.of(createUser(LOGIN, EMAIL)));
 
-        assertThat(ssoTenantUserResolver.resolveTenantUser(createUser(LOGIN, null))).isEmpty();
+        assertThat(ssoTenantUserResolver.resolveTenantUser(createUser(LOGIN, null), TENANT_ID)).isEmpty();
+    }
+
+    @Test
+    void testUserWhoseEmailIsUsedInAnotherTenantIsNotResolved() {
+        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID, "000004"));
+
+        assertThat(ssoTenantUserResolver.resolveTenantUser(createUser(LOGIN, EMAIL), TENANT_ID)).isEmpty();
     }
 
     private static User createUser(String login, @Nullable String email) {

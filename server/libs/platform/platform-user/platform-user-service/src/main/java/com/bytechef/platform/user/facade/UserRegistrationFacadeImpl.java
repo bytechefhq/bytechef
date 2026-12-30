@@ -35,7 +35,9 @@ import com.bytechef.platform.user.webhook.SignUpWebhook;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -127,7 +129,7 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
     @Override
     public TenantUserDTO signInSocialUser(SocialUserDTO socialUserDTO, boolean registration) {
         if (tenantService.isMultiTenantEnabled()) {
-            return findOrCreateSocialUser(socialUserDTO, false);
+            return signInTenantSocialUser(socialUserDTO, registration);
         }
 
         SocialUserStatus socialUserStatus = getSocialUserStatus(socialUserDTO);
@@ -159,6 +161,24 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
             () -> userService.activateRegistration(key, this::createTenantIfAbsent));
     }
 
+    private <T> T callInNewTenant(Callable<T> callable) {
+        String tenantId = tenantService.createTenant();
+
+        try {
+            return TenantContext.callWithTenantId(tenantId, callable);
+        } catch (RuntimeException exception) {
+            try {
+                tenantService.deleteTenant(tenantId);
+            } catch (RuntimeException deleteException) {
+                exception.addSuppressed(deleteException);
+
+                log.error("Failed to delete tenant {} after saving its user failed", tenantId, deleteException);
+            }
+
+            throw exception;
+        }
+    }
+
     private void checkOrganizationAbsent() {
         if (userService.countActiveUsers() > 0) {
             throw new AccountResourceException(
@@ -188,24 +208,38 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
             return;
         }
 
-        String tenantId = tenantService.createTenant();
-
         user.setId(null);
         user.setVersion(null);
 
-        try {
-            TenantContext.runWithTenantId(tenantId, () -> userService.save(user));
-        } catch (RuntimeException exception) {
-            try {
-                tenantService.deleteTenant(tenantId);
-            } catch (RuntimeException deleteException) {
-                exception.addSuppressed(deleteException);
+        callInNewTenant(() -> {
+            userService.save(user);
 
-                log.error("Failed to delete tenant {} after saving its user failed", tenantId, deleteException);
+            return user;
+        });
+    }
+
+    private Optional<String> fetchSocialUserTenantId(SocialUserDTO socialUserDTO) {
+        String email = socialUserDTO.verifiedEmail();
+
+        List<String> tenantIds = tenantService.getTenantIdsByUserProvider(
+            socialUserDTO.authProvider(), socialUserDTO.providerId());
+
+        if (tenantIds.isEmpty() && email != null) {
+            tenantIds = tenantService.getTenantIdsByUserEmail(email);
+
+            if (tenantIds.isEmpty() && (tenantService.tenantIdsByUserEmailExist(email) ||
+                tenantService.tenantIdsByUserLoginExist(email))) {
+
+                throw new IllegalStateException("The email address only resembles the identifier of an existing user");
             }
-
-            throw exception;
         }
+
+        if (tenantIds.size() > 1) {
+            throw new IllegalStateException("The identity matches users in " + tenantIds.size() + " tenants");
+        }
+
+        return tenantIds.stream()
+            .findFirst();
     }
 
     private TenantUserDTO findOrCreateSocialUser(SocialUserDTO socialUserDTO, boolean autoProvision) {
@@ -240,6 +274,28 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
         };
     }
 
+    private TenantUserDTO registerTenantSocialUser(SocialUserDTO socialUserDTO) {
+        return fetchSocialUserTenantId(socialUserDTO)
+            .map(tenantId -> signInTenantSocialUser(socialUserDTO, tenantId))
+            .orElseGet(() -> callInNewTenant(() -> findOrCreateSocialUser(socialUserDTO, true)));
+    }
+
+    private TenantUserDTO signInTenantSocialUser(SocialUserDTO socialUserDTO, boolean registration) {
+        Optional<String> tenantIdOptional = fetchSocialUserTenantId(socialUserDTO);
+
+        if (tenantIdOptional.isPresent()) {
+            return signInTenantSocialUser(socialUserDTO, tenantIdOptional.get());
+        }
+
+        validateSocialRegistration(socialUserDTO, registration);
+
+        return userRegistrationLock.callLocked(() -> registerTenantSocialUser(socialUserDTO));
+    }
+
+    private TenantUserDTO signInTenantSocialUser(SocialUserDTO socialUserDTO, String tenantId) {
+        return TenantContext.callWithTenantId(tenantId, () -> findOrCreateSocialUser(socialUserDTO, false));
+    }
+
     private void validateSocialRegistration(SocialUserDTO socialUserDTO, boolean registration) {
         String email = socialUserDTO.verifiedEmail();
 
@@ -248,9 +304,14 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
                 "The identity provider supplied no verified email address", AccountErrorType.EMAIL_NOT_VERIFIED);
         }
 
+        boolean multiTenantEnabled = tenantService.isMultiTenantEnabled();
+
         checkRegistrationRequested(registration);
-        checkSignUpEnabled(false);
-        checkOrganizationAbsent();
+        checkSignUpEnabled(multiTenantEnabled);
+
+        if (!multiTenantEnabled) {
+            checkOrganizationAbsent();
+        }
 
         validateEmailDomain(email);
     }

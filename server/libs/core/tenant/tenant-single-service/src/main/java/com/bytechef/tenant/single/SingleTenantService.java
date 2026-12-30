@@ -62,6 +62,11 @@ public class SingleTenantService implements TenantService {
     }
 
     @Override
+    public List<String> getTenantIdsByUserProvider(String authProvider, String providerId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public String getTenantIdByUserResetKey(String key) {
         throw new UnsupportedOperationException();
     }

@@ -91,6 +91,7 @@ import org.springframework.web.util.UriUtils;
         "bytechef.security.social-login.google.client-id=" + TestSocialProviderServer.CLIENT_ID,
         "bytechef.security.social-login.google.client-secret=client-secret",
         "bytechef.security.sso.enabled=false",
+        "bytechef.sign-up.enabled=true",
         "bytechef.tenant.mode=single",
         "spring.liquibase.contexts=user"
     })

@@ -469,7 +469,7 @@ public class UserServiceImpl implements UserService {
         String email, String firstName, String lastName, String imageUrl, String authProvider, String providerId,
         boolean autoProvision, String defaultAuthority, @Nullable Long identityProviderId) {
 
-        if (identityProviderId != null && email != null) {
+        if (email != null && (autoProvision || identityProviderId != null)) {
             reserveIdentity(email);
         }
 

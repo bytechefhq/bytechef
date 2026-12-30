@@ -17,9 +17,11 @@
 package com.bytechef.security.web.oauth2;
 
 import com.bytechef.platform.security.web.config.OAuth2LoginCustomizer;
-import com.bytechef.tenant.annotation.ConditionalOnSingleTenant;
+import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.NoneNestedConditions;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.authentication.RememberMeServices;
@@ -29,25 +31,28 @@ import org.springframework.stereotype.Component;
  * @author Ivica Cardic
  */
 @Component
-@ConditionalOnSingleTenant
+@Conditional(SocialOAuth2LoginCustomizer.CompanySsoDisabledCondition.class)
 @ConditionalOnProperty(prefix = "bytechef.security.social-login", name = "enabled", havingValue = "true")
 @ConditionalOnProperty(name = "bytechef.security.login.enabled", havingValue = "true", matchIfMissing = true)
-public class SingleTenantOAuth2LoginCustomizer implements OAuth2LoginCustomizer {
+public class SocialOAuth2LoginCustomizer implements OAuth2LoginCustomizer {
 
     private final ClientRegistrationRepository clientRegistrationRepository;
     private final CustomOAuth2UserService customOAuth2UserService;
     private final SocialOidcUserService socialOidcUserService;
     private final RememberMeServices rememberMeServices;
+    private final TenantService tenantService;
 
     @SuppressFBWarnings("EI")
-    public SingleTenantOAuth2LoginCustomizer(
+    public SocialOAuth2LoginCustomizer(
         ClientRegistrationRepository clientRegistrationRepository, CustomOAuth2UserService customOAuth2UserService,
-        SocialOidcUserService socialOidcUserService, RememberMeServices rememberMeServices) {
+        SocialOidcUserService socialOidcUserService, RememberMeServices rememberMeServices,
+        TenantService tenantService) {
 
         this.clientRegistrationRepository = clientRegistrationRepository;
         this.customOAuth2UserService = customOAuth2UserService;
         this.socialOidcUserService = socialOidcUserService;
         this.rememberMeServices = rememberMeServices;
+        this.tenantService = tenantService;
     }
 
     @Override
@@ -60,7 +65,19 @@ public class SingleTenantOAuth2LoginCustomizer implements OAuth2LoginCustomizer 
             .userInfoEndpoint(endpoint -> endpoint
                 .userService(customOAuth2UserService)
                 .oidcUserService(socialOidcUserService))
-            .successHandler(new OAuth2AuthenticationSuccessHandler(rememberMeServices))
+            .successHandler(new OAuth2AuthenticationSuccessHandler(rememberMeServices, tenantService))
             .failureHandler(new OAuth2AuthenticationFailureHandler()));
+    }
+
+    static class CompanySsoDisabledCondition extends NoneNestedConditions {
+
+        CompanySsoDisabledCondition() {
+            super(ConfigurationPhase.REGISTER_BEAN);
+        }
+
+        @ConditionalOnProperty(prefix = "bytechef", name = "edition", havingValue = "ee")
+        @ConditionalOnProperty(prefix = "bytechef.security.sso", name = "enabled", havingValue = "true")
+        static class CompanySsoEnabled {
+        }
     }
 }

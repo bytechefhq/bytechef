@@ -59,7 +59,7 @@ public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSucce
 
         this.identityProviderService = identityProviderService;
         this.rememberMeServices = rememberMeServices;
-        this.ssoTenantUserResolver = new SsoTenantUserResolver(authorityService, tenantService, userService);
+        this.ssoTenantUserResolver = new SsoTenantUserResolver(authorityService, tenantService);
         this.tenantService = tenantService;
         this.userService = userService;
     }

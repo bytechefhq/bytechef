@@ -42,7 +42,11 @@ public class OAuth2AuthenticationFailureHandler implements AuthenticationFailure
 
         log.debug("Social sign-in failed", exception);
 
-        response.sendRedirect("/login?error=oauth2" + getReasonParameter(exception));
+        response.sendRedirect(getRedirectUrl(exception));
+    }
+
+    public static String getRedirectUrl(AuthenticationException exception) {
+        return "/login?error=oauth2" + getReasonParameter(exception);
     }
 
     private static String getReasonParameter(AuthenticationException exception) {

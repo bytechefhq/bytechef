@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.security.sso.oauth2;
 
+import com.bytechef.security.web.oauth2.OAuth2AuthenticationFailureHandler;
 import com.bytechef.tenant.constant.TenantConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -31,6 +32,6 @@ public class SsoOAuth2AuthenticationFailureHandler implements AuthenticationFail
 
         session.removeAttribute(TenantConstants.CURRENT_TENANT_ID);
 
-        response.sendRedirect("/login?error=oauth2");
+        response.sendRedirect(OAuth2AuthenticationFailureHandler.getRedirectUrl(exception));
     }
 }

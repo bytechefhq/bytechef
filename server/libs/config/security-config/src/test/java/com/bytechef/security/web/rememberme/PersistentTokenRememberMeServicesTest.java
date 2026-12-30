@@ -39,6 +39,7 @@ import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.config.RememberMeKey;
 import com.bytechef.security.web.authentication.LoginUserDetailsLoader;
 import com.bytechef.security.web.authentication.TenantUser;
+import com.bytechef.security.web.oauth2.SocialOAuth2User;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
@@ -48,6 +49,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -263,6 +265,20 @@ class PersistentTokenRememberMeServicesTest {
         assertThat(savedTokenTenantIds).containsExactly(SECOND_TENANT_ID);
         assertThat(savedTokens.getFirst()
             .getUserId()).isEqualTo(Long.parseLong(SECOND_TENANT_ID));
+        assertThat(getRememberMeCookieTenantId(response)).isEqualTo(SECOND_TENANT_ID);
+    }
+
+    @Test
+    void testLoginSuccessIssuesTheTokenInTheTenantOfASocialUser() {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        SocialOAuth2User socialOAuth2User = new SocialOAuth2User(
+            new TenantUser(LOGIN, "", List.of(), SECOND_TENANT_ID), Map.of());
+
+        persistentTokenRememberMeServices.loginSuccess(
+            createRememberMeRequest(), response, createAuthentication(socialOAuth2User));
+
+        assertThat(savedTokenTenantIds).containsExactly(SECOND_TENANT_ID);
         assertThat(getRememberMeCookieTenantId(response)).isEqualTo(SECOND_TENANT_ID);
     }
 

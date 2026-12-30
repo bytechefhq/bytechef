@@ -16,8 +16,13 @@
 
 package com.bytechef.security.web.oauth2;
 
+import com.bytechef.platform.security.web.authentication.TenantPrincipal;
+import com.bytechef.tenant.constant.TenantConstants;
+import com.bytechef.tenant.service.TenantService;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
@@ -32,15 +37,26 @@ import org.springframework.security.web.authentication.RememberMeServices;
 public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccessHandler {
 
     private final RememberMeServices rememberMeServices;
+    private final TenantService tenantService;
 
-    public OAuth2AuthenticationSuccessHandler(RememberMeServices rememberMeServices) {
+    @SuppressFBWarnings("EI")
+    public OAuth2AuthenticationSuccessHandler(RememberMeServices rememberMeServices, TenantService tenantService) {
         this.rememberMeServices = rememberMeServices;
+        this.tenantService = tenantService;
     }
 
     @Override
     public void onAuthenticationSuccess(
         HttpServletRequest request, HttpServletResponse response, Authentication authentication)
         throws IOException {
+
+        if (tenantService.isMultiTenantEnabled() &&
+            authentication.getPrincipal() instanceof TenantPrincipal tenantPrincipal) {
+
+            HttpSession session = request.getSession();
+
+            session.setAttribute(TenantConstants.CURRENT_TENANT_ID, tenantPrincipal.getTenantId());
+        }
 
         rememberMeServices.loginSuccess(request, response, authentication);
 

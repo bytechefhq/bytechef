@@ -13,12 +13,15 @@ import com.bytechef.ee.platform.user.util.SsoEmailPolicy;
 import com.bytechef.ee.platform.user.util.SsoRegistration;
 import com.bytechef.ee.platform.user.util.SsoTenants;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.dto.SocialUserDTO;
+import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.security.web.oauth2.CustomOidcUser;
+import com.bytechef.security.web.oauth2.SocialOidcUser;
 import com.bytechef.security.web.oauth2.SocialUserResolver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -54,15 +57,17 @@ public class CustomOidcUserService extends OidcUserService {
 
     private final AuthorityService authorityService;
     private final IdentityProviderService identityProviderService;
+    private final UserRegistrationFacade userRegistrationFacade;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public CustomOidcUserService(
         AuthorityService authorityService, IdentityProviderService identityProviderService,
-        UserService userService) {
+        UserRegistrationFacade userRegistrationFacade, UserService userService) {
 
         this.authorityService = authorityService;
         this.identityProviderService = identityProviderService;
+        this.userRegistrationFacade = userRegistrationFacade;
         this.userService = userService;
     }
 
@@ -102,11 +107,14 @@ public class CustomOidcUserService extends OidcUserService {
     private OidcUser resolveSocialUser(OidcUser oidcUser, String registrationId) {
         String email = SocialUserResolver.getVerifiedEmail(oidcUser.getClaims());
 
-        User user = SocialUserResolver.resolveUser(
-            userService, email, oidcUser.getGivenName(), oidcUser.getFamilyName(), oidcUser.getPicture(),
-            registrationId.toUpperCase(Locale.ROOT), oidcUser.getSubject(), false, AuthorityConstants.USER, null);
+        SocialUserDTO socialUserDTO = new SocialUserDTO(
+            registrationId.toUpperCase(Locale.ROOT), oidcUser.getSubject(), email, oidcUser.getGivenName(),
+            oidcUser.getFamilyName(), oidcUser.getPicture());
 
-        return createOidcUser(oidcUser, email, user);
+        TenantUser tenantUser = SocialUserResolver.resolveSocialUser(
+            authorityService, userRegistrationFacade, socialUserDTO);
+
+        return new SocialOidcUser(tenantUser, oidcUser, email != null);
     }
 
     private OidcUser resolveSsoUser(

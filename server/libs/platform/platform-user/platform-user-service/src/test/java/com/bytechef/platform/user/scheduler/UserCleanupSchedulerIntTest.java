@@ -17,6 +17,7 @@
 package com.bytechef.platform.user.scheduler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -36,6 +37,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import net.javacrumbs.shedlock.core.LockProvider;
+import net.javacrumbs.shedlock.core.SimpleLock;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,6 +72,9 @@ class UserCleanupSchedulerIntTest {
     private DateTimeProvider dateTimeProvider;
 
     @MockitoBean
+    private LockProvider lockProvider;
+
+    @MockitoBean
     private TenantService tenantService;
 
     @MockitoSpyBean
@@ -79,6 +85,7 @@ class UserCleanupSchedulerIntTest {
         persistentTokenRepository.deleteAll();
 
         when(dateTimeProvider.getNow()).thenReturn(Optional.of(LocalDateTime.now()));
+        when(lockProvider.lock(any())).thenReturn(Optional.of(mock(SimpleLock.class)));
     }
 
     @Test

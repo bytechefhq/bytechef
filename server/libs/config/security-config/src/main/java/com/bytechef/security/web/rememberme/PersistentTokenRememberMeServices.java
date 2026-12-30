@@ -18,6 +18,7 @@ package com.bytechef.security.web.rememberme;
 
 import com.bytechef.commons.util.RandomUtils;
 import com.bytechef.platform.security.exception.UserNotActivatedException;
+import com.bytechef.platform.security.web.authentication.TenantPrincipal;
 import com.bytechef.platform.security.web.authentication.TenantWebAuthenticationDetails;
 import com.bytechef.platform.security.web.config.TwoFactorAuthenticationCustomizer;
 import com.bytechef.platform.user.domain.PersistentToken;
@@ -26,7 +27,6 @@ import com.bytechef.platform.user.service.PersistentTokenService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.config.RememberMeKey;
 import com.bytechef.security.web.authentication.LoginUserDetailsLoader;
-import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.security.web.authentication.TwoFactorSuccessHandler;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
@@ -523,8 +523,8 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
     private Optional<String> fetchAuthenticatedTenantId(
         HttpServletRequest request, Authentication authentication, String login) {
 
-        if (authentication.getPrincipal() instanceof TenantUser tenantUser) {
-            return Optional.of(tenantUser.getTenantId());
+        if (authentication.getPrincipal() instanceof TenantPrincipal tenantPrincipal) {
+            return Optional.of(tenantPrincipal.getTenantId());
         }
 
         HttpSession session = request.getSession(false);

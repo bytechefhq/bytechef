@@ -16,6 +16,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -36,6 +37,7 @@ import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.web.security.config.UserAuthorizeHttpRequestContributor;
@@ -150,6 +152,9 @@ class SsoSecurityConfigurationIntTest {
         private TenantService tenantService;
 
         @MockitoBean
+        private UserRegistrationFacade userRegistrationFacade;
+
+        @MockitoBean
         private UserService userService;
 
         @BeforeEach
@@ -182,6 +187,8 @@ class SsoSecurityConfigurationIntTest {
 
         @AfterEach
         void afterEach() {
+            verifyNoInteractions(userRegistrationFacade);
+
             testIdentityProviderServer.close();
         }
 

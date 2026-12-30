@@ -119,6 +119,20 @@ public class TenantRepository {
         return getTenantIds(filterSameIdentifier(findUsersBySimilarLogin(login), login));
     }
 
+    public List<String> findTenantIdsByUserProvider(String authProvider, String providerId) {
+        List<String[]> rows = findTenantIdsByQueryWithParam(
+            "user",
+            tenantId -> "SELECT '%s', u.auth_provider FROM %s.user u WHERE u.provider_id = ?".formatted(
+                tenantId, TenantUtils.getDatabaseSchema(tenantId)),
+            providerId,
+            2);
+
+        return getTenantIds(
+            rows.stream()
+                .filter(row -> authProvider.equals(row[1]))
+                .toList());
+    }
+
     public List<Tenant> findTenants() {
         List<String[]> rows =
             findTenantIdsByColumnNames(

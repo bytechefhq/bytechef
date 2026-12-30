@@ -10,6 +10,7 @@ package com.bytechef.ee.security.sso.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -32,6 +33,7 @@ import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -127,6 +129,9 @@ class SsoSignInIntTest {
 
     private TestIdentityProviderServer testIdentityProviderServer;
 
+    @MockitoBean
+    private UserRegistrationFacade userRegistrationFacade;
+
     @Autowired
     private UserRepository userRepository;
 
@@ -137,6 +142,8 @@ class SsoSignInIntTest {
 
     @AfterEach
     void afterEach() {
+        verifyNoInteractions(userRegistrationFacade);
+
         testIdentityProviderServer.close();
 
         identityProviderRepository.deleteAll();

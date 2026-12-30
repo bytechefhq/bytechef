@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.security.constant.AuthorityConstants;
@@ -25,6 +26,7 @@ import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.security.web.oauth2.CustomOAuth2User;
 import com.bytechef.security.web.oauth2.CustomOidcUser;
+import com.bytechef.security.web.oauth2.SocialOAuth2User;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
@@ -39,7 +41,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -80,22 +81,6 @@ class SsoOAuth2AuthenticationSuccessHandlerTest {
     }
 
     @Test
-    void testOidcSignInUsesTheSingleTenantMatchingTheEmail() throws IOException {
-        mockLinkedUserOfATenant();
-
-        handler().onAuthenticationSuccess(request, response, oidcAuthentication());
-
-        assertThat(request.getSession()
-            .getAttribute(TenantConstants.CURRENT_TENANT_ID)).isEqualTo(TENANT_ID);
-        assertThat(response.getRedirectedUrl()).isEqualTo("/oauth2/redirect");
-
-        TenantUser tenantUser = captureRememberMePrincipal();
-
-        assertThat(tenantUser.getUsername()).isEqualTo(TENANT_LOGIN);
-        assertThat(tenantUser.getTenantId()).isEqualTo(TENANT_ID);
-    }
-
-    @Test
     void testEmailMatchingSeveralTenantsIsRejected() throws IOException {
         MockHttpSession session = new MockHttpSession();
 
@@ -105,7 +90,7 @@ class SsoOAuth2AuthenticationSuccessHandlerTest {
         when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID, "000004"));
         when(userService.fetchUserByLogin(TENANT_LOGIN)).thenReturn(Optional.of(createUser()));
 
-        handler().onAuthenticationSuccess(request, response, oidcAuthentication());
+        handler().onAuthenticationSuccess(request, response, ssoAuthentication("sso-000003-1"));
 
         assertThat(session.isInvalid()).isTrue();
         assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth2");
@@ -121,159 +106,19 @@ class SsoOAuth2AuthenticationSuccessHandlerTest {
         when(tenantService.getTenantIdsByUserLogin(anyString())).thenThrow(new UnsupportedOperationException());
         when(userService.fetchUserByLogin(TENANT_LOGIN)).thenReturn(Optional.of(createUser()));
 
-        CustomOAuth2User customOAuth2User = new CustomOAuth2User(TENANT_LOGIN, List.of(), Map.of("email", EMAIL));
-
-        handler().onAuthenticationSuccess(
-            request, response, new TestingAuthenticationToken(customOAuth2User, null, List.of()));
+        handler().onAuthenticationSuccess(request, response, ssoAuthentication("sso-1"));
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/oauth2/redirect");
         assertThat(captureRememberMePrincipal().getUsername()).isEqualTo(TENANT_LOGIN);
     }
 
     @Test
-    void testSingleTenantSignInKeepsTheSignedInUserWhenTheProviderEmailBelongsToAnotherUser() throws IOException {
-        User otherUser = new User();
-
-        otherUser.setActivated(true);
-        otherUser.setLogin("other");
-
-        when(tenantService.isMultiTenantEnabled()).thenReturn(false);
-        when(userService.fetchUserByEmail("other@example.com")).thenReturn(Optional.of(otherUser));
-        when(userService.fetchUserByLogin(TENANT_LOGIN)).thenReturn(Optional.of(createUser()));
-
-        CustomOAuth2User customOAuth2User = new CustomOAuth2User(
-            TENANT_LOGIN, List.of(), Map.of("email", "other@example.com"));
-
-        handler().onAuthenticationSuccess(
-            request, response, new TestingAuthenticationToken(customOAuth2User, null, List.of()));
-
-        assertThat(captureRememberMePrincipal().getUsername()).isEqualTo(TENANT_LOGIN);
-    }
-
-    @Test
-    void testLinkedUserReachesTheTenantOfTheStoredEmailWhenTheProviderEmailMatchesNoTenant() throws IOException {
-        mockLinkedUserOfATenant();
-
-        signIn(new CustomOAuth2User(TENANT_LOGIN, List.of(), Map.of("email", "renamed@example.com")));
-
-        assertThat(captureRememberMePrincipal().getTenantId()).isEqualTo(TENANT_ID);
-    }
-
-    @Test
-    void testLinkedUserReachesTheTenantOfTheStoredEmailWithoutAProviderEmail() throws IOException {
-        mockLinkedUserOfATenant();
-
-        signIn(new CustomOAuth2User(TENANT_LOGIN, List.of(), Map.of()));
-
-        assertThat(captureRememberMePrincipal().getTenantId()).isEqualTo(TENANT_ID);
-    }
-
-    @Test
-    void testLoginThatIsTheEmailOfAnotherTenantsUserIsNotUsed() throws IOException {
-        User signedInUser = new User();
-
-        signedInUser.setActivated(true);
-        signedInUser.setEmail("attacker@example.com");
-        signedInUser.setLogin(EMAIL);
-
-        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
-        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID));
-        when(userService.fetchUserByEmail(EMAIL)).thenAnswer(invocation -> fetchTenantUser());
-        when(userService.fetchUserByLogin(EMAIL)).thenReturn(Optional.of(signedInUser));
-
-        signIn(new CustomOAuth2User(EMAIL, List.of(), Map.of()));
-
-        assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth2");
-
-        verify(rememberMeServices, never()).loginSuccess(any(), any(), any());
-    }
-
-    @Test
-    void testLinkedUserWithoutAnyEmailIsRejected() throws IOException {
-        User signedInUser = new User();
-
-        signedInUser.setActivated(true);
-        signedInUser.setLogin(TENANT_LOGIN);
-
-        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
-        when(tenantService.getTenantIdsByUserLogin(TENANT_LOGIN)).thenReturn(List.of(TENANT_ID));
-        when(userService.fetchUserByLogin(TENANT_LOGIN)).thenReturn(Optional.of(signedInUser));
-
-        signIn(new CustomOAuth2User(TENANT_LOGIN, List.of(), Map.of()));
-
-        assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth2");
-
-        verify(rememberMeServices, never()).loginSuccess(any(), any(), any());
-    }
-
-    @Test
-    void testLoginOfALinkedUserWithoutAnyEmailIsNeverUsedAsAnEmail() throws IOException {
-        User signedInUser = new User();
-
-        signedInUser.setActivated(true);
-        signedInUser.setLogin(EMAIL);
-
-        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
-        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID));
-        when(userService.fetchUserByEmail(EMAIL)).thenAnswer(invocation -> fetchTenantUser());
-        when(userService.fetchUserByLogin(EMAIL)).thenReturn(Optional.of(signedInUser));
-
-        signIn(new CustomOAuth2User(EMAIL, List.of(), Map.of()));
-
-        assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth2");
-    }
-
-    @Test
-    void testLinkedUserReachesItsOwnTenantWhenTheProviderEmailBelongsToAUserOfAnotherTenant() throws IOException {
-        mockLinkedUserOfATenant();
-
-        when(tenantService.getTenantIdsByUserEmail("other@example.com")).thenReturn(List.of("000004"));
-        when(userService.fetchUserByEmail("other@example.com")).thenAnswer(invocation -> {
-            User otherUser = new User();
-
-            otherUser.setActivated(true);
-            otherUser.setLogin("other");
-
-            return Optional.of(otherUser);
-        });
-
-        signIn(new CustomOAuth2User(TENANT_LOGIN, List.of(), Map.of("email", "other@example.com")));
-
-        TenantUser tenantUser = captureRememberMePrincipal();
-
-        assertThat(tenantUser.getTenantId()).isEqualTo(TENANT_ID);
-        assertThat(tenantUser.getUsername()).isEqualTo(TENANT_LOGIN);
-    }
-
-    @Test
-    void testLinkedUserWhoseStoredEmailMatchesSeveralTenantsIsRejected() throws IOException {
-        mockLinkedUserOfATenant();
-
-        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID, "000004"));
-        when(tenantService.getTenantIdsByUserEmail("other@example.com")).thenReturn(List.of("000004"));
-        when(userService.fetchUserByEmail("other@example.com")).thenReturn(Optional.of(createUser()));
-
-        signIn(new CustomOAuth2User(TENANT_LOGIN, List.of(), Map.of("email", "other@example.com")));
-
-        assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth2");
-    }
-
-    @Test
     void testSessionHoldsTheLoginAndAuthoritiesOfTheTenantUser() throws IOException {
-        mockLinkedUserOfATenant();
+        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
+        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID));
+        when(userService.fetchUserByLogin(TENANT_LOGIN)).thenAnswer(invocation -> fetchTenantUser());
 
-        List<SimpleGrantedAuthority> publicAuthorities = List.of(new SimpleGrantedAuthority(AuthorityConstants.ADMIN));
-
-        CustomOAuth2User customOAuth2User = new CustomOAuth2User(
-            TENANT_LOGIN, publicAuthorities, Map.of("email", EMAIL));
-
-        TestingAuthenticationToken authentication = new TestingAuthenticationToken(
-            customOAuth2User, null, publicAuthorities);
-
-        SecurityContextHolder.getContext()
-            .setAuthentication(authentication);
-
-        handler().onAuthenticationSuccess(request, response, authentication);
+        handler().onAuthenticationSuccess(request, response, ssoAuthentication("sso-000003-1"));
 
         TenantUser tenantUser = captureRememberMePrincipal();
 
@@ -288,62 +133,6 @@ class SsoOAuth2AuthenticationSuccessHandlerTest {
     }
 
     @Test
-    void testTenantUserWithAnotherLoginIsRejected() throws IOException {
-        User signedInUser = createUser();
-
-        signedInUser.setLogin("other");
-
-        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
-        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID));
-        when(userService.fetchUserByEmail(EMAIL)).thenAnswer(invocation -> fetchTenantUser());
-        when(userService.fetchUserByLogin("other")).thenReturn(Optional.of(signedInUser));
-
-        signIn(new CustomOAuth2User("other", List.of(), Map.of("email", EMAIL)));
-
-        assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth2");
-
-        verify(rememberMeServices, never()).loginSuccess(any(), any(), any());
-    }
-
-    @Test
-    void testDeactivatedTenantUserIsRejected() throws IOException {
-        mockLinkedUserOfATenant();
-
-        User tenantUser = createUser();
-
-        tenantUser.setActivated(false);
-        tenantUser.setId(2L);
-
-        when(userService.activatePendingUser(2L)).thenReturn(Optional.empty());
-        when(userService.fetchUserByEmail(EMAIL)).thenReturn(Optional.of(tenantUser));
-
-        handler().onAuthenticationSuccess(request, response, oidcAuthentication());
-
-        assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth2");
-
-        verify(rememberMeServices, never()).loginSuccess(any(), any(), any());
-    }
-
-    @Test
-    void testInvitedTenantUserIsActivatedInItsTenant() throws IOException {
-        mockLinkedUserOfATenant();
-
-        User tenantUser = createUser();
-
-        tenantUser.setActivated(false);
-        tenantUser.setId(2L);
-
-        when(userService.activatePendingUser(2L)).thenAnswer(invocation -> fetchTenantUser());
-        when(userService.fetchUserByEmail(EMAIL)).thenReturn(Optional.of(tenantUser));
-
-        handler().onAuthenticationSuccess(request, response, oidcAuthentication());
-
-        verify(userService).activatePendingUser(2L);
-
-        assertThat(captureRememberMePrincipal().getTenantId()).isEqualTo(TENANT_ID);
-    }
-
-    @Test
     void testDeactivatedSingleTenantUserIsRejected() throws IOException {
         User signedInUser = createUser();
 
@@ -352,23 +141,48 @@ class SsoOAuth2AuthenticationSuccessHandlerTest {
         when(tenantService.isMultiTenantEnabled()).thenReturn(false);
         when(userService.fetchUserByLogin(TENANT_LOGIN)).thenReturn(Optional.of(signedInUser));
 
-        handler().onAuthenticationSuccess(request, response, oidcAuthentication());
+        handler().onAuthenticationSuccess(request, response, ssoAuthentication("sso-1"));
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth2");
 
         verify(rememberMeServices, never()).loginSuccess(any(), any(), any());
     }
 
-    private void mockLinkedUserOfATenant() {
+    @Test
+    void testSocialSignInUsesTheTenantOfThePrincipal() throws IOException {
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
-        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID));
-        when(userService.fetchUserByEmail(EMAIL)).thenAnswer(invocation -> fetchTenantUser());
-        when(userService.fetchUserByLogin(TENANT_LOGIN)).thenReturn(Optional.of(createUser()));
+
+        TenantUser socialTenantUser = new TenantUser(
+            TENANT_LOGIN, "", List.of(new SimpleGrantedAuthority(AuthorityConstants.ADMIN)), TENANT_ID);
+
+        handler().onAuthenticationSuccess(
+            request, response,
+            new OAuth2AuthenticationToken(new SocialOAuth2User(socialTenantUser, Map.of()), List.of(), "github"));
+
+        assertThat(request.getSession()
+            .getAttribute(TenantConstants.CURRENT_TENANT_ID)).isEqualTo(TENANT_ID);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/oauth2/redirect");
+
+        TenantUser tenantUser = captureRememberMePrincipal();
+
+        assertThat(tenantUser.getAuthorities()).extracting(GrantedAuthority::getAuthority)
+            .containsExactly(AuthorityConstants.ADMIN);
+        assertThat(tenantUser.getTenantId()).isEqualTo(TENANT_ID);
+        assertThat(tenantUser.getUsername()).isEqualTo(TENANT_LOGIN);
+
+        verifyNoInteractions(userService);
     }
 
-    private void signIn(CustomOAuth2User customOAuth2User) throws IOException {
+    @Test
+    void testSocialSignInWithoutATenantIsRejected() throws IOException {
         handler().onAuthenticationSuccess(
-            request, response, new TestingAuthenticationToken(customOAuth2User, null, List.of()));
+            request, response,
+            new OAuth2AuthenticationToken(
+                new CustomOAuth2User(TENANT_LOGIN, List.of(), Map.of()), List.of(), "github"));
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth2");
+
+        verify(rememberMeServices, never()).loginSuccess(any(), any(), any());
     }
 
     @Test
@@ -441,16 +255,6 @@ class SsoOAuth2AuthenticationSuccessHandlerTest {
     private SsoOAuth2AuthenticationSuccessHandler handler() {
         return new SsoOAuth2AuthenticationSuccessHandler(
             authorityService, rememberMeServices, tenantService, userService);
-    }
-
-    private static Authentication oidcAuthentication() {
-        OidcUser oidcUser = mock(OidcUser.class);
-
-        when(oidcUser.getClaims()).thenReturn(Map.of(StandardClaimNames.EMAIL, EMAIL));
-
-        CustomOidcUser customOidcUser = new CustomOidcUser(TENANT_LOGIN, List.of(), oidcUser);
-
-        return new TestingAuthenticationToken(customOidcUser, null, List.of());
     }
 
     private static Authentication ssoAuthentication(String registrationId) {
