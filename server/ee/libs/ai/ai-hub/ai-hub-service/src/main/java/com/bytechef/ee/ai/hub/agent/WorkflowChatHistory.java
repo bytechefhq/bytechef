@@ -44,6 +44,11 @@ class WorkflowChatHistory {
 
     private static final Logger log = LoggerFactory.getLogger(WorkflowChatHistory.class);
 
+    static final String ASKED_IN = "askedIn";
+    static final String ASKED_IN_APPROVAL_TASKS = "APPROVAL_TASKS";
+    static final String ASKED_IN_ELSEWHERE = "ELSEWHERE";
+    static final String ASKED_JOB_ID = "askedJobId";
+
     private static final String ANSWER_TO_EARLIER_REQUEST_PREFIX = "Answer to the earlier request: ";
     private static final String APPROVAL_DECISION_KIND = "approval-decision";
     private static final String APPROVAL_DECISION_TOOL_NAME = "decideWorkflowApproval";
@@ -59,7 +64,8 @@ class WorkflowChatHistory {
     private static final String WORKFLOW_QUESTION_TOOL_NAME = "askWorkflowQuestion";
 
     private static final List<String> APPROVAL_REQUEST_KEYS = List.of(
-        "expiresAt", "formDescription", "formTitle", "formUrl", "requestKind", ApprovalRequestEvents.REQUESTED_AT,
+        ASKED_IN, ASKED_JOB_ID, "expiresAt", "formDescription", "formTitle", "formUrl", "requestKind",
+        ApprovalRequestEvents.REQUESTED_AT,
         ApprovalRequestEvents.RESPONDENTS_ASKED, RESUME_ID, RESUME_URL);
 
     private final AiHubSessionMemory aiHubSessionMemory;
@@ -210,12 +216,6 @@ class WorkflowChatHistory {
             APPROVAL_REQUEST_TOOL_NAME, toApprovalRequestResult(approvalRequest, jobId));
     }
 
-    void appendWaitingMessage(String threadId, String requestId) {
-        appendText(
-            aiHubSessionMemory.sessionRepository(), threadId, "waiting:" + requestId,
-            AgUiStreamBridge.WAITING_MESSAGE);
-    }
-
     void closeRequest(String threadId, String resumeId, @Nullable ClosedRun closedRun) {
         Map<String, Object> result = new HashMap<>();
 
@@ -321,9 +321,11 @@ class WorkflowChatHistory {
         String token = result.get(RESUME_URL) instanceof String resumeUrl && !resumeUrl.isBlank()
             ? WebhookBridgeAgent.resumeIdOf(resumeUrl) : resumeId;
 
+        Long askedJobId = result.get(ASKED_JOB_ID) instanceof Number askedJobIdNumber
+            ? askedJobIdNumber.longValue() : null;
         Long jobId = result.get(JOB_ID) instanceof Number jobIdNumber ? jobIdNumber.longValue() : null;
 
-        return new OpenRequest(resumeId, token, jobId, toRequestedAt(result, storedAt));
+        return new OpenRequest(resumeId, token, askedJobId, jobId, toRequestedAt(result, storedAt));
     }
 
     private static Instant toRequestedAt(Map<?, ?> result, Instant storedAt) {
@@ -520,6 +522,7 @@ class WorkflowChatHistory {
         ENDED, FINISHED
     }
 
-    record OpenRequest(String resumeId, String token, @Nullable Long jobId, Instant requestedAt) {
+    record OpenRequest(
+        String resumeId, String token, @Nullable Long askedJobId, @Nullable Long jobId, Instant requestedAt) {
     }
 }

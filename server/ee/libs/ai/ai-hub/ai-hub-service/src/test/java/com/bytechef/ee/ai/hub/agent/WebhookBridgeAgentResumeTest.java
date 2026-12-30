@@ -82,6 +82,8 @@ class WebhookBridgeAgentResumeTest {
     private JobFacade jobFacade;
     private InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
 
+    private final WorkflowChatRequestFollower workflowChatRequestFollower = mock(WorkflowChatRequestFollower.class);
+
     @BeforeEach
     void setUp() {
         webhookWorkflowExecutor = mock(WebhookWorkflowExecutor.class);
@@ -541,7 +543,7 @@ class WebhookBridgeAgentResumeTest {
         return new WebhookBridgeAgent(
             webhookWorkflowExecutor, aiHubChatService, webhookResumeRegistry, jsonMapper,
             new AiHubSessionMemory(sessionRepository, null),
-            workflowChatGuard, jobFacade, inFlightAiHubRunRegistry);
+            workflowChatGuard, jobFacade, inFlightAiHubRunRegistry, workflowChatRequestFollower);
     }
 
     private static AiHubChat createWorkflowChat() {

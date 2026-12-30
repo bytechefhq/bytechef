@@ -21,13 +21,16 @@ import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongConsumer;
+import java.util.function.LongFunction;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +58,7 @@ public class AgUiStreamBridge implements SseStreamBridge {
     private final LongConsumer onJobId;
     private final Runnable onStreamError;
     private final Runnable onFinalize;
+    private final LongFunction<Optional<Map<String, Object>>> waitingRequestLookup;
 
     private final AtomicBoolean started = new AtomicBoolean(false);
     private final AtomicBoolean completed = new AtomicBoolean(false);
@@ -70,7 +74,7 @@ public class AgUiStreamBridge implements SseStreamBridge {
     public AgUiStreamBridge(
         AgentSubscriber subscriber, String messageId, String threadId, String runId,
         WebhookResumeRegistry webhookResumeRegistry, LongConsumer onJobId, Runnable onStreamError,
-        Runnable onFinalize) {
+        Runnable onFinalize, LongFunction<Optional<Map<String, Object>>> waitingRequestLookup) {
 
         this.subscriber = subscriber;
         this.messageId = messageId;
@@ -80,6 +84,7 @@ public class AgUiStreamBridge implements SseStreamBridge {
         this.onJobId = onJobId;
         this.onStreamError = onStreamError;
         this.onFinalize = onFinalize;
+        this.waitingRequestLookup = waitingRequestLookup;
     }
 
     public void resumeJob(long jobId) {
@@ -140,6 +145,27 @@ public class AgUiStreamBridge implements SseStreamBridge {
             }
 
             dispatchEvent(WAITING_MESSAGE);
+        }
+    }
+
+    private void sendWaitingRequest() {
+        Long currentJobId = jobId;
+
+        if (completed.get() || currentJobId == null || askedQuestion != null || !approvalRequests.isEmpty()) {
+            return;
+        }
+
+        try {
+            waitingRequestLookup.apply(currentJobId)
+                .ifPresent(waitingRequest -> {
+                    Map<String, Object> event = new HashMap<>(waitingRequest);
+
+                    event.put(AiAgentSseEventType.EVENT_TYPE, AiAgentSseEventType.APPROVAL_REQUEST);
+
+                    onEvent(event);
+                });
+        } catch (RuntimeException exception) {
+            log.warn("Failed to look up what run {} of thread {} waits for", currentJobId, threadId, exception);
         }
     }
 
@@ -206,6 +232,7 @@ public class AgUiStreamBridge implements SseStreamBridge {
 
     @Override
     public void onSuspend() {
+        sendWaitingRequest();
         sendWaitingMessage();
 
         onComplete();

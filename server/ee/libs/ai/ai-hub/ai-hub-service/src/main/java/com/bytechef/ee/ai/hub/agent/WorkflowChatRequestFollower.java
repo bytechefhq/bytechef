@@ -32,14 +32,21 @@ import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.token.ApprovalFormUrls;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,7 +61,10 @@ public class WorkflowChatRequestFollower {
 
     private static final Logger log = LoggerFactory.getLogger(WorkflowChatRequestFollower.class);
 
+    private static final String APPROVAL_TASK_COMPONENT_NAME = "approvalTask";
     private static final String CHAT_COMPONENT_NAME = "chat";
+    private static final String FIRST_REQUEST_TITLE = "The workflow needs an answer";
+    private static final int MAX_LOOKED_AT_JOBS = 200;
     private static final String NEXT_REQUEST_TITLE = "The workflow needs another answer";
     private static final Outcome OPEN = new Outcome(State.OPEN, null, null, null, null);
     private static final Outcome WORKING = new Outcome(State.WORKING, null, null, null, null);
@@ -106,6 +116,26 @@ public class WorkflowChatRequestFollower {
         }
 
         return toUpdate(threadId, openRequests, workingResumeIds);
+    }
+
+    public Optional<Map<String, Object>> fetchWaitingRequest(String threadId, long jobId) {
+        Optional<Job> jobOptional = jobService.fetchJob(jobId);
+
+        if (jobOptional.isEmpty() || isEnded(jobOptional.get())) {
+            return Optional.empty();
+        }
+
+        List<OpenRequest> openRequests = workflowChatHistory.getOpenRequests(threadId);
+
+        for (Job waitingJob : getJobsWaitingForPerson(jobOptional.get())) {
+            String jobResumeId = getJobResumeId(waitingJob);
+
+            if (!isAlreadyInChat(jobResumeId, openRequests)) {
+                return fetchRequest(waitingJob, jobResumeId, FIRST_REQUEST_TITLE, Instant.now());
+            }
+        }
+
+        return Optional.empty();
     }
 
     private Outcome decide(OpenRequest openRequest, List<OpenRequest> openRequests, Look look) {
@@ -181,36 +211,131 @@ public class WorkflowChatRequestFollower {
         return taskExecution.getMetadata();
     }
 
-    private Optional<Map<String, Object>> fetchNextRequest(
-        Job job, String currentJobResumeId, Map<String, ?> suspendedMetadata, Instant requestedAt) {
+    private Optional<Map<String, Object>> fetchRequest(
+        Job job, String jobResumeId, String title, Instant requestedAt) {
+
+        Map<String, ?> suspendedMetadata = fetchSuspendedMetadata(job);
+
+        List<String> deliveredChannels = SuspendUtils.extractDeliveredChannels(suspendedMetadata);
+        Instant expiresAt = SuspendUtils.extractSuspendExpiresAt(suspendedMetadata);
+
+        Map<String, Object> request = toRequest(job, title, requestedAt, expiresAt);
+
+        if (!deliveredChannels.contains(CHAT_COMPONENT_NAME)) {
+            request.put(WorkflowChatHistory.ASKED_IN, toAskedIn(deliveredChannels));
+            request.put(WorkflowChatHistory.ASKED_JOB_ID, job.getId());
+            request.put(ApprovalChannelFunction.RESUME_ID, toNoticeId(jobResumeId));
+
+            return Optional.of(request);
+        }
 
         if (publicUrl == null || publicUrl.isBlank()) {
             return Optional.empty();
         }
 
-        Instant expiresAt = SuspendUtils.extractSuspendExpiresAt(suspendedMetadata);
-
-        return ApprovalFormUrls.buildResumeToken(currentJobResumeId, approvalTokens, expiresAt)
+        return ApprovalFormUrls.buildResumeToken(jobResumeId, approvalTokens, expiresAt)
             .map(token -> {
-                Map<String, Object> nextRequest = toNextRequest(job, token, publicUrl, requestedAt, expiresAt);
+                request.put("formUrl", ApprovalFormUrls.toFormUrl(publicUrl, token));
+                request.put(ApprovalChannelFunction.RESUME_ID, token);
+                request.put(ApprovalChannelFunction.RESUME_URL, ApprovalFormUrls.toResumeUrl(publicUrl, token));
 
-                addRespondentsAsked(nextRequest, job, token, suspendedMetadata);
+                addRespondentsAsked(request, job, token, suspendedMetadata);
 
-                return nextRequest;
+                return request;
             });
     }
 
-    private boolean isAlreadyInChat(String currentJobResumeId, List<OpenRequest> openRequests) {
-        return openRequests.stream()
-            .map(openRequest -> approvalTokens.resolveJobResumeIdForComparison(openRequest.token()))
-            .flatMap(Optional::stream)
-            .anyMatch(jobResumeId -> jobResumeId.matches(currentJobResumeId));
+    private Optional<Job> fetchAskedJob(Job job, long askedJobId) {
+        return askedJobId == Objects.requireNonNull(job.getId()) ? Optional.of(job) : jobService.fetchJob(askedJobId);
     }
 
-    private static boolean isUsed(Job job, JobResumeId jobResumeId) {
-        return jobResumeId.matches((String) job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID)) ||
-            jobResumeId.matches((String) job.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID)) ||
-            jobResumeId.matches((String) job.getMetadata(MetadataConstants.EXPIRED_JOB_RESUME_ID));
+    private static String getJobResumeId(Job job) {
+        return (String) Objects.requireNonNull(job.getMetadata(MetadataConstants.JOB_RESUME_ID));
+    }
+
+    private List<Job> getJobsWaitingForPerson(Job job) {
+        List<Job> waitingJobs = new ArrayList<>();
+        Set<Long> seenJobIds = new HashSet<>();
+        Deque<Job> remainingJobs = new ArrayDeque<>();
+
+        seenJobIds.add(job.getId());
+        remainingJobs.add(job);
+
+        while (!remainingJobs.isEmpty()) {
+            Job currentJob = remainingJobs.remove();
+
+            if (isWaitingForPerson(currentJob)) {
+                waitingJobs.add(currentJob);
+            }
+
+            Set<Long> calledJobIds = new LinkedHashSet<>(
+                jobService.getChildJobIds(Objects.requireNonNull(currentJob.getId())));
+
+            calledJobIds.addAll(JobSuspends.fetchRunningSubflowJobIds(currentJob));
+
+            for (Long calledJobId : calledJobIds) {
+                if (seenJobIds.size() >= MAX_LOOKED_AT_JOBS) {
+                    log.warn(
+                        "Run {} called more than {} workflows, so a request may be missing in its chat", job.getId(),
+                        MAX_LOOKED_AT_JOBS);
+
+                    return waitingJobs;
+                }
+
+                if (seenJobIds.add(calledJobId)) {
+                    jobService.fetchJob(calledJobId)
+                        .filter(calledJob -> !isEnded(calledJob))
+                        .ifPresent(remainingJobs::add);
+                }
+            }
+        }
+
+        return waitingJobs;
+    }
+
+    private boolean isAlreadyInChat(String jobResumeId, List<OpenRequest> openRequests) {
+        return openRequests.stream()
+            .anyMatch(openRequest -> isRequestFor(openRequest, jobResumeId));
+    }
+
+    private static boolean isEnded(Job job) {
+        return switch (job.getStatus()) {
+            case CANCELLED, COMPLETED, FAILED, PAYMENT_REQUIRED, STOPPED -> true;
+            case CREATED, STARTED, WAITING -> false;
+        };
+    }
+
+    private boolean isRequestFor(OpenRequest openRequest, @Nullable String jobResumeId) {
+        if (jobResumeId == null) {
+            return false;
+        }
+
+        if (openRequest.askedJobId() != null) {
+            return toNoticeId(jobResumeId).equals(openRequest.resumeId());
+        }
+
+        return approvalTokens.resolveJobResumeIdForComparison(openRequest.token())
+            .filter(askedJobResumeId -> askedJobResumeId.matches(jobResumeId))
+            .isPresent();
+    }
+
+    private boolean isUsed(Job job, OpenRequest openRequest) {
+        if (isEnded(job)) {
+            return true;
+        }
+
+        boolean used = Stream.of(
+            MetadataConstants.CONSUMED_JOB_RESUME_ID, MetadataConstants.CANCELLED_JOB_RESUME_ID,
+            MetadataConstants.EXPIRED_JOB_RESUME_ID)
+            .anyMatch(key -> isRequestFor(openRequest, (String) job.getMetadata(key)));
+
+        if (used || openRequest.askedJobId() == null) {
+            return used;
+        }
+
+        return JobSuspends.getJobResumeIds(job)
+            .stream()
+            .noneMatch(jobResumeId -> isRequestFor(openRequest, jobResumeId));
     }
 
     private static boolean isWaitingForPerson(Job job) {
@@ -257,9 +382,7 @@ public class WorkflowChatRequestFollower {
             Map<String, Object> nextRequest = outcome.nextRequest();
             String nextRequestId = outcome.nextRequestId();
 
-            if (nextRequestId != null && nextRequest == null) {
-                workflowChatHistory.appendWaitingMessage(threadId, nextRequestId);
-            } else if (nextRequestId != null) {
+            if (nextRequestId != null && nextRequest != null) {
                 workflowChatHistory.appendRequest(threadId, nextRequestId, nextRequest, jobId);
             }
 
@@ -286,66 +409,78 @@ public class WorkflowChatRequestFollower {
             .orElseGet(() -> toClosed(ClosedRun.FINISHED));
     }
 
-    private static Map<String, Object> toNextRequest(
-        Job job, String token, String publicUrl, Instant requestedAt, @Nullable Instant expiresAt) {
+    private static String toAskedIn(List<String> deliveredChannels) {
+        return deliveredChannels.contains(APPROVAL_TASK_COMPONENT_NAME)
+            ? WorkflowChatHistory.ASKED_IN_APPROVAL_TASKS : WorkflowChatHistory.ASKED_IN_ELSEWHERE;
+    }
 
-        Map<String, Object> nextRequest = new HashMap<>();
+    private static String toNoticeId(String jobResumeId) {
+        UUID noticeId = UUID.nameUUIDFromBytes(jobResumeId.getBytes(StandardCharsets.UTF_8));
 
-        nextRequest.put(ApprovalChannelFunction.FORM_TITLE, NEXT_REQUEST_TITLE);
-        nextRequest.put("formUrl", ApprovalFormUrls.toFormUrl(publicUrl, token));
-        nextRequest.put("hasInputs", true);
-        nextRequest.put(ApprovalRequestEvents.REQUESTED_AT, requestedAt.toString());
-        nextRequest.put(ApprovalChannelFunction.RESUME_ID, token);
-        nextRequest.put(ApprovalChannelFunction.RESUME_URL, ApprovalFormUrls.toResumeUrl(publicUrl, token));
+        return noticeId.toString();
+    }
+
+    private static Map<String, Object> toRequest(
+        Job job, String title, Instant requestedAt, @Nullable Instant expiresAt) {
+
+        Map<String, Object> request = new HashMap<>();
+
+        request.put(ApprovalChannelFunction.FORM_TITLE, title);
+        request.put("hasInputs", true);
+        request.put(ApprovalRequestEvents.REQUESTED_AT, requestedAt.toString());
 
         if (expiresAt != null) {
-            nextRequest.put(ApprovalChannelFunction.EXPIRES_AT, expiresAt.toString());
+            request.put(ApprovalChannelFunction.EXPIRES_AT, expiresAt.toString());
         }
 
         if (JobSuspends.isAwaitingQuestion(job)) {
-            nextRequest.put(ApprovalChannelFunction.REQUEST_KIND, ApprovalChannelFunction.REQUEST_KIND_QUESTION);
+            request.put(ApprovalChannelFunction.REQUEST_KIND, ApprovalChannelFunction.REQUEST_KIND_QUESTION);
         }
 
-        return nextRequest;
+        return request;
     }
 
     private Outcome toUnfinished(
         Job job, OpenRequest openRequest, List<OpenRequest> openRequests, Instant lookedAt) {
 
-        Optional<JobResumeId> jobResumeIdOptional =
-            approvalTokens.resolveJobResumeIdForComparison(openRequest.token());
+        Long askedJobId = openRequest.askedJobId();
 
-        if (jobResumeIdOptional.isEmpty()) {
+        if (askedJobId == null) {
+            askedJobId = approvalTokens.resolveJobResumeIdForComparison(openRequest.token())
+                .map(JobResumeId::getJobId)
+                .orElse(null);
+        }
+
+        if (askedJobId == null) {
             return OPEN;
         }
 
-        JobResumeId jobResumeId = jobResumeIdOptional.get();
+        Optional<Job> askedJobOptional = fetchAskedJob(job, askedJobId);
 
-        if (!isUsed(job, jobResumeId)) {
+        if (askedJobOptional.isPresent() && !isUsed(askedJobOptional.get(), openRequest)) {
             return OPEN;
         }
 
-        String currentJobResumeId = (String) job.getMetadata(MetadataConstants.JOB_RESUME_ID);
+        List<Job> waitingJobs = getJobsWaitingForPerson(job)
+            .stream()
+            .filter(waitingJob -> !isRequestFor(openRequest, getJobResumeId(waitingJob)))
+            .toList();
 
-        if (currentJobResumeId == null || jobResumeId.matches(currentJobResumeId) || !isWaitingForPerson(job)) {
+        if (waitingJobs.isEmpty()) {
             return WORKING;
         }
 
-        if (isAlreadyInChat(currentJobResumeId, openRequests)) {
-            return toClosed(null);
+        for (Job waitingJob : waitingJobs) {
+            String jobResumeId = getJobResumeId(waitingJob);
+
+            if (!isAlreadyInChat(jobResumeId, openRequests)) {
+                return fetchRequest(waitingJob, jobResumeId, NEXT_REQUEST_TITLE, lookedAt)
+                    .map(nextRequest -> new Outcome(State.CLOSED, null, null, jobResumeId, nextRequest))
+                    .orElse(WORKING);
+            }
         }
 
-        Map<String, ?> suspendedMetadata = fetchSuspendedMetadata(job);
-
-        List<String> deliveredChannels = SuspendUtils.extractDeliveredChannels(suspendedMetadata);
-
-        if (!deliveredChannels.contains(CHAT_COMPONENT_NAME)) {
-            return new Outcome(State.CLOSED, null, null, currentJobResumeId, null);
-        }
-
-        return fetchNextRequest(job, currentJobResumeId, suspendedMetadata, lookedAt)
-            .map(nextRequest -> new Outcome(State.CLOSED, null, null, currentJobResumeId, nextRequest))
-            .orElse(WORKING);
+        return toClosed(null);
     }
 
     private WorkflowChatRequestUpdate toUpdate(

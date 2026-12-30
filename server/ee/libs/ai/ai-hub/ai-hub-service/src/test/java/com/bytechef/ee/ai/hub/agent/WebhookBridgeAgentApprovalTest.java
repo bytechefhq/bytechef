@@ -89,6 +89,8 @@ class WebhookBridgeAgentApprovalTest {
     private WebhookBridgeAgent webhookBridgeAgent;
     private WebhookWorkflowExecutor webhookWorkflowExecutor;
 
+    private final WorkflowChatRequestFollower workflowChatRequestFollower = mock(WorkflowChatRequestFollower.class);
+
     @BeforeEach
     void setUp() throws AGUIException {
         inFlightAiHubRunRegistry = mock(InFlightAiHubRunRegistry.class);
@@ -106,7 +108,7 @@ class WebhookBridgeAgentApprovalTest {
             webhookWorkflowExecutor, mock(AiHubChatService.class),
             new WebhookResumeRegistry(new ConcurrentMapCacheManager(WebhookResumeRegistry.CACHE_NAME)), JSON_MAPPER,
             new AiHubSessionMemory(sessionRepository, null), mock(WorkflowChatGuard.class), jobFacade,
-            inFlightAiHubRunRegistry);
+            inFlightAiHubRunRegistry, workflowChatRequestFollower);
 
         givenApprovalRequest();
     }

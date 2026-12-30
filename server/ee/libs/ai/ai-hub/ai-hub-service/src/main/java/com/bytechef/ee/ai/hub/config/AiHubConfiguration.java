@@ -226,12 +226,13 @@ public class AiHubConfiguration {
         WebhookWorkflowExecutor webhookWorkflowExecutor, AiHubChatService aiHubChatService,
         WebhookResumeRegistry webhookResumeRegistry, JsonMapper jsonMapper,
         AiHubSessionMemory aiHubSessionMemory, WorkflowChatGuard workflowChatGuard,
-        ObjectProvider<JobFacade> jobFacadeProvider, InFlightAiHubRunRegistry inFlightAiHubRunRegistry)
-        throws AGUIException {
+        ObjectProvider<JobFacade> jobFacadeProvider, InFlightAiHubRunRegistry inFlightAiHubRunRegistry,
+        WorkflowChatRequestFollower workflowChatRequestFollower) throws AGUIException {
 
         return new WebhookBridgeAgent(
             webhookWorkflowExecutor, aiHubChatService, webhookResumeRegistry, jsonMapper,
-            aiHubSessionMemory, workflowChatGuard, jobFacadeProvider.getIfAvailable(), inFlightAiHubRunRegistry);
+            aiHubSessionMemory, workflowChatGuard, jobFacadeProvider.getIfAvailable(), inFlightAiHubRunRegistry,
+            workflowChatRequestFollower);
     }
 
     @Bean

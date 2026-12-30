@@ -97,6 +97,8 @@ class WebhookBridgeAgentTest {
     private SessionRepository sessionRepository;
     private AgentSubscriber subscriber;
 
+    private final WorkflowChatRequestFollower workflowChatRequestFollower = mock(WorkflowChatRequestFollower.class);
+
     @BeforeEach
     void setUp() {
         executor = mock(WebhookWorkflowExecutor.class);
@@ -524,6 +526,39 @@ class WebhookBridgeAgentTest {
     }
 
     @Test
+    void testStreamingPathPersistsWhereARequestThatDidNotComeToTheChatWasAsked() throws AGUIException {
+        givenStreamingChat();
+
+        when(workflowChatRequestFollower.fetchWaitingRequest(anyString(), eq(77L))).thenReturn(
+            Optional.of(Map.of("askedIn", "APPROVAL_TASKS", "askedJobId", 78, "resumeId", "notice-1")));
+
+        ArgumentCaptor<SseStreamBridge> bridgeCaptor = ArgumentCaptor.forClass(SseStreamBridge.class);
+
+        createAgent().runAgent(parametersOf(buildInput("send the report")), subscriber);
+
+        verify(executor, timeout(2000)).stream(any(), any(), any(), bridgeCaptor.capture());
+
+        SseStreamBridge bridge = bridgeCaptor.getValue();
+
+        bridge.onEvent(Map.of("event", "start", "payload", Map.of("jobId", 77)));
+        bridge.onSuspend();
+
+        verify(subscriber, timeout(2000)).onRunFinalized(any());
+
+        ToolResponseMessage toolResponseMessage = (ToolResponseMessage) sessionMessages().getLast();
+
+        ToolResponseMessage.ToolResponse toolResponse = toolResponseMessage.getResponses()
+            .getFirst();
+
+        assertThat(JsonMapper.builder()
+            .build()
+            .readValue(toolResponse.responseData(), Map.class)).isEqualTo(
+                Map.of(
+                    "askedIn", "APPROVAL_TASKS", "askedJobId", 78, "hasInputs", false, "jobId", 77, "kind",
+                    "approval-request", "resumeId", "notice-1"));
+    }
+
+    @Test
     void testStreamingPathKeepsTheRequestKindOfTheApprovalRequest() throws AGUIException {
         givenStreamingChat();
 
@@ -768,7 +803,7 @@ class WebhookBridgeAgentTest {
             executor, aiHubChatService, webhookResumeRegistry, JsonMapper.builder()
                 .build(),
             new AiHubSessionMemory(sessionRepository, null), workflowChatGuard, jobFacade,
-            inFlightAiHubRunRegistry);
+            inFlightAiHubRunRegistry, workflowChatRequestFollower);
     }
 
     private void givenChat(AiHubChat aiHubChat) {
