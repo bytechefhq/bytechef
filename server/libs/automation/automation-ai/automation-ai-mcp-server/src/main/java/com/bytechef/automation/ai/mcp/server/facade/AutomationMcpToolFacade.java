@@ -1020,10 +1020,6 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
 
         try {
             return new RemoteTools(List.copyOf(remoteToolsLister.apply(remoteToolsKey)), false);
-        } catch (ComponentDisabledException exception) {
-            log.debug("MCP tool {} offers no tools: {}", remoteToolsKey.mcpToolId(), exception.getMessage());
-
-            return new RemoteTools(List.of(), false);
         } catch (RuntimeException exception) {
             log.warn(
                 "Listing the tools of MCP tool {} ({}/{}) failed, next attempt in {}: {}", remoteToolsKey.mcpToolId(),
@@ -1035,12 +1031,21 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         }
     }
 
-    private List<McpRemoteTool> listRemoteTools(RemoteToolsKey remoteToolsKey) {
+    List<McpRemoteTool> listRemoteTools(RemoteToolsKey remoteToolsKey) {
         return TenantContext.callWithTenantId(
             remoteToolsKey.tenantId(),
-            () -> clusterElementDefinitionFacade.listMcpTools(
-                remoteToolsKey.componentName(), remoteToolsKey.componentVersion(),
-                remoteToolsKey.clusterElementName(), remoteToolsKey.parameters(), remoteToolsKey.connectionId()));
+            () -> {
+                try {
+                    return clusterElementDefinitionFacade.listMcpTools(
+                        remoteToolsKey.componentName(), remoteToolsKey.componentVersion(),
+                        remoteToolsKey.clusterElementName(), remoteToolsKey.parameters(),
+                        remoteToolsKey.connectionId());
+                } catch (ComponentDisabledException exception) {
+                    log.debug("MCP tool {} offers no tools: {}", remoteToolsKey.mcpToolId(), exception.getMessage());
+
+                    return List.of();
+                }
+            });
     }
 
     record RemoteTools(List<McpRemoteTool> mcpRemoteTools, boolean loadFailed) {
