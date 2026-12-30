@@ -80,6 +80,52 @@ public class ApplicationPropertiesAllowedPrivateHostsBindingTest {
             List.of(), List.of("alerts.internal", "chat.internal", "10.0.0.5"));
     }
 
+    @Test
+    public void testComponentHttpListBinds() {
+        assertComponentHttpHosts(applicationContextRunner, List.of());
+        assertComponentHttpHosts(
+            applicationContextRunner.withPropertyValues("bytechef.component.http.allowed-private-hosts="), List.of());
+        assertComponentHttpHosts(
+            withEnvironmentVariables(
+                Map.of("BYTECHEF_COMPONENT_HTTP_ALLOWED_PRIVATE_HOSTS", "jira.internal,*.corp.local,10.0.0.0/8")),
+            List.of("jira.internal", "*.corp.local", "10.0.0.0/8"));
+    }
+
+    @Test
+    public void testAnInvalidEntryStopsTheStartup() {
+        for (String prefix : List.of(
+            "bytechef.ai.agent-utils", "bytechef.component.http", "bytechef.oauth2.discovery",
+            "bytechef.webhook-delivery")) {
+
+            applicationContextRunner
+                .withPropertyValues(prefix + ".allowed-private-hosts=https://jira.internal")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+
+                    assertThat(context.getStartupFailure()).rootCause()
+                        .hasMessageContaining("https:");
+                    assertThat(context.getStartupFailure()).hasStackTraceContaining(
+                        prefix + ".allowed-private-hosts is not valid");
+                });
+        }
+    }
+
+    private static void assertComponentHttpHosts(
+        ApplicationContextRunner applicationContextRunner, List<String> hosts) {
+
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            ApplicationProperties applicationProperties = context.getBean(ApplicationProperties.class);
+
+            ApplicationProperties.Component component = applicationProperties.getComponent();
+
+            ApplicationProperties.Component.Http http = component.getHttp();
+
+            assertThat(http.getAllowedPrivateHosts()).isEqualTo(hosts);
+        });
+    }
+
     private ApplicationContextRunner withEnvironmentVariables(Map<String, Object> environmentVariables) {
         return applicationContextRunner.withInitializer(
             applicationContext -> applicationContext.getEnvironment()

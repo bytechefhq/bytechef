@@ -29,6 +29,8 @@ import static com.bytechef.platform.ai.llm.Provider.PERPLEXITY;
 import static com.bytechef.platform.ai.llm.Provider.STABILITY;
 import static com.bytechef.platform.ai.llm.Provider.VERTEX_GEMINI;
 
+import com.bytechef.commons.util.UrlValidationException;
+import com.bytechef.commons.util.UrlValidatorUtils;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
@@ -313,6 +315,15 @@ public class ApplicationProperties implements InitializingBean {
         if (!embedded.isEnabled()) {
             log.info("Embedded is disabled by bytechef.embedded.enabled, its triggers do not start workflows");
         }
+
+        Ai.AgentUtils agentUtils = ai.getAgentUtils();
+        Component.Http http = component.getHttp();
+        Oauth2.Discovery discovery = oauth2.getDiscovery();
+
+        validateAllowedPrivateHosts("bytechef.ai.agent-utils", agentUtils.getAllowedPrivateHosts());
+        validateAllowedPrivateHosts("bytechef.component.http", http.getAllowedPrivateHosts());
+        validateAllowedPrivateHosts("bytechef.oauth2.discovery", discovery.getAllowedPrivateHosts());
+        validateAllowedPrivateHosts("bytechef.webhook-delivery", webhookDelivery.getAllowedPrivateHosts());
     }
 
     public Ai getAi() {
@@ -699,6 +710,16 @@ public class ApplicationProperties implements InitializingBean {
         this.workflowTemplates = workflowTemplates;
     }
 
+    private static void validateAllowedPrivateHosts(String prefix, List<String> allowedPrivateHosts) {
+        try {
+            UrlValidatorUtils.validateAllowedHosts(allowedPrivateHosts);
+        } catch (UrlValidationException urlValidationException) {
+            throw new IllegalStateException(
+                prefix + ".allowed-private-hosts is not valid. " + urlValidationException.getMessage(),
+                urlValidationException);
+        }
+    }
+
     /**
      * Observability and logging configuration for monitoring and diagnostics.
      */
@@ -1043,9 +1064,9 @@ public class ApplicationProperties implements InitializingBean {
 
             /**
              * Hosts the web fetch and A2A agent tools and the API connector documentation fetch may reach even though
-             * they resolve to a private or loopback address.
+             * they resolve to a private or loopback address, given as names, wildcards or ranges.
              */
-            private List<String> allowedPrivateHosts;
+            private List<String> allowedPrivateHosts = List.of();
 
             private FileSystem fileSystem = new FileSystem();
             private Shell shell = new Shell();
