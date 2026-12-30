@@ -30,6 +30,11 @@ class CustomComponentFacadeAuthorizationTest {
     }
 
     @Test
+    void testGetCustomComponentDefinitionRequiresAdmin() {
+        assertAdminOnly("getCustomComponentDefinition");
+    }
+
+    @Test
     void testGetCustomComponentSourceRequiresAdmin() {
         assertAdminOnly("getCustomComponentSource");
     }

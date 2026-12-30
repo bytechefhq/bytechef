@@ -146,6 +146,7 @@ public class CustomComponentFacadeImpl implements CustomComponentFacade {
 
     @Transactional(readOnly = true)
     @Override
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public CustomComponentDefinitionRecord getCustomComponentDefinition(Long id) {
         CustomComponent customComponent = customComponentService.getCustomComponent(id);
 
