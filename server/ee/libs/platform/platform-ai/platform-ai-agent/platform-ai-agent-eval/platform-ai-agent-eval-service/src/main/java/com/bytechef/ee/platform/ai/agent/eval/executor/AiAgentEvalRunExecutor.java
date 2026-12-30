@@ -45,7 +45,9 @@ import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
@@ -69,6 +71,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -90,6 +93,10 @@ public class AiAgentEvalRunExecutor {
 
     private static final Logger log = LoggerFactory.getLogger(AiAgentEvalRunExecutor.class);
 
+    private static final String MODEL_CHECK_FAILED_TEXT =
+        "The result was not judged because ByteChef could not check whether an administrator disabled the model " +
+            "'%s'. Try again later.";
+
     private final AiAgentEvalFileStorage agentEvalFileStorage;
     private final AiAgentEvalResultService agentEvalResultService;
     private final AiAgentEvalRunService agentEvalRunService;
@@ -100,6 +107,7 @@ public class AiAgentEvalRunExecutor {
     private final AiAgentScenarioJudgeService agentScenarioJudgeService;
     private final AiAgentScenarioToolSimulationService agentScenarioToolSimulationService;
     private final AiAgentTestFacade aiAgentTestFacade;
+    private final ClusterElementDefinitionFacade clusterElementDefinitionFacade;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final ConnectionService connectionService;
     private final WorkflowService workflowService;
@@ -111,7 +119,8 @@ public class AiAgentEvalRunExecutor {
         AiAgentJudgeFactory agentJudgeFactory, AiAgentJudgeService agentJudgeService,
         AiAgentJudgeVerdictService agentJudgeVerdictService, AiAgentScenarioJudgeService agentScenarioJudgeService,
         AiAgentScenarioToolSimulationService agentScenarioToolSimulationService,
-        AiAgentTestFacade aiAgentTestFacade, ClusterElementDefinitionService clusterElementDefinitionService,
+        AiAgentTestFacade aiAgentTestFacade, ClusterElementDefinitionFacade clusterElementDefinitionFacade,
+        ClusterElementDefinitionService clusterElementDefinitionService,
         ConnectionService connectionService, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
@@ -125,6 +134,7 @@ public class AiAgentEvalRunExecutor {
         this.agentScenarioJudgeService = agentScenarioJudgeService;
         this.agentScenarioToolSimulationService = agentScenarioToolSimulationService;
         this.aiAgentTestFacade = aiAgentTestFacade;
+        this.clusterElementDefinitionFacade = clusterElementDefinitionFacade;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.connectionService = connectionService;
         this.workflowService = workflowService;
@@ -156,7 +166,7 @@ public class AiAgentEvalRunExecutor {
 
         evalRun = agentEvalRunService.updateAgentEvalRun(evalRun);
 
-        ChatClient.Builder judgeChatClientBuilder = buildJudgeChatClientBuilder(evalRun);
+        JudgeModel judgeModel = createAgentJudgeModel(evalRun);
 
         List<AiAgentEvalScenario> allScenarios = agentEvalScenarioService.getAgentEvalScenarios(
             evalRun.getAgentEvalTestId());
@@ -194,7 +204,7 @@ public class AiAgentEvalRunExecutor {
 
                 try {
                     ScenarioExecutionResult executionResult = executeScenario(
-                        evalRun, scenario, evalRunId, judgeChatClientBuilder);
+                        evalRun, scenario, evalRunId, judgeModel);
 
                     String agentResponse = executionResult.agentResponse();
                     String transcriptJson = executionResult.transcriptJson();
@@ -211,8 +221,7 @@ public class AiAgentEvalRunExecutor {
                             transcriptJson.getBytes(StandardCharsets.UTF_8)));
 
                     evalResult = judgeResult(
-                        evalRun, scenario, evalResult, agentResponse, transcriptJson,
-                        judgeChatClientBuilder, aiAgentJudgeIds);
+                        evalRun, scenario, evalResult, agentResponse, transcriptJson, judgeModel, aiAgentJudgeIds);
 
                     Double score = evalResult.getScore();
 
@@ -245,8 +254,7 @@ public class AiAgentEvalRunExecutor {
         finalizeRun(evalRunId, resultScores, totalInputTokens, totalOutputTokens);
     }
 
-    @Nullable
-    private ChatClient.Builder buildJudgeChatClientBuilder(AiAgentEvalRun aiAgentEvalRun) {
+    private JudgeModel createAgentJudgeModel(AiAgentEvalRun aiAgentEvalRun) {
         try {
             Workflow workflow = workflowService.getWorkflow(aiAgentEvalRun.getWorkflowId());
 
@@ -281,7 +289,15 @@ public class AiAgentEvalRunExecutor {
                         "LLM judges will not be functional.",
                     modelClusterElement.getWorkflowNodeName(), aiAgentEvalRun.getWorkflowId());
 
-                return null;
+                return JudgeModel.MISSING;
+            }
+
+            Optional<RuntimeException> refusalOptional = fetchModelRefusal(
+                modelClusterElement.getComponentName(), modelClusterElement.getComponentVersion(),
+                modelClusterElement.getClusterElementName());
+
+            if (refusalOptional.isPresent()) {
+                return new JudgeModel(null, refusalOptional.get());
             }
 
             Connection connection = connectionService.getConnection(connectionId);
@@ -298,23 +314,24 @@ public class AiAgentEvalRunExecutor {
                 ParametersFactory.create(modelClusterElement.getParameters()),
                 ParametersFactory.create(componentConnection.getParameters()), false);
 
-            return ChatClient.builder(chatModel)
-                .defaultAdvisors(new TextGenerationFirstAdvisor());
+            return new JudgeModel(
+                ChatClient.builder(chatModel)
+                    .defaultAdvisors(new TextGenerationFirstAdvisor()),
+                null);
         } catch (Exception exception) {
             log.warn(
                 "Failed to build ChatClient for LLM judges in eval run {}. LLM judges will not be functional.",
                 aiAgentEvalRun.getId(), exception);
 
-            return null;
+            return JudgeModel.MISSING;
         }
     }
 
-    @Nullable
-    private ChatClient.Builder buildChatClientBuilderFromConfiguration(Map<String, Object> configuration) {
+    private JudgeModel createJudgeModel(Map<String, Object> configuration) {
         Object connectionIdValue = configuration.get("connectionId");
 
         if (!(connectionIdValue instanceof Number connectionIdNumber)) {
-            return null;
+            return JudgeModel.MISSING;
         }
 
         long connectionId = connectionIdNumber.longValue();
@@ -334,6 +351,12 @@ public class AiAgentEvalRunExecutor {
                 ? ((Number) configuration.get("componentVersion")).intValue()
                 : connection.getConnectionVersion();
 
+            Optional<RuntimeException> refusalOptional = fetchModelRefusal(componentName, componentVersion, "model");
+
+            if (refusalOptional.isPresent()) {
+                return new JudgeModel(null, refusalOptional.get());
+            }
+
             ModelFunction modelFunction = clusterElementDefinitionService.getClusterElement(
                 componentName, componentVersion, "model");
 
@@ -347,19 +370,37 @@ public class AiAgentEvalRunExecutor {
                 ParametersFactory.create(modelParameters),
                 ParametersFactory.create(componentConnection.getParameters()), false);
 
-            return ChatClient.builder(chatModel)
-                .defaultAdvisors(new TextGenerationFirstAdvisor());
+            return new JudgeModel(
+                ChatClient.builder(chatModel)
+                    .defaultAdvisors(new TextGenerationFirstAdvisor()),
+                null);
         } catch (Exception exception) {
             log.warn(
                 "Failed to build ChatClient from connection {}. LLM judge will not be functional.",
                 connectionId, exception);
 
-            return null;
+            return JudgeModel.MISSING;
+        }
+    }
+
+    private Optional<RuntimeException> fetchModelRefusal(
+        String componentName, int componentVersion, String clusterElementName) {
+
+        try {
+            clusterElementDefinitionFacade.checkToolEnabled(componentName, componentVersion, clusterElementName);
+
+            return Optional.empty();
+        } catch (ComponentDisabledException componentDisabledException) {
+            return Optional.of(componentDisabledException);
+        } catch (RuntimeException exception) {
+            log.warn("Could not check whether the model {} of a judge is disabled", componentName, exception);
+
+            return Optional.of(new IllegalStateException(MODEL_CHECK_FAILED_TEXT.formatted(componentName)));
         }
     }
 
     private List<Judge> collectJudges(
-        AiAgentEvalRun evalRun, AiAgentEvalScenario scenario, @Nullable ChatClient.Builder defaultChatClientBuilder,
+        AiAgentEvalRun evalRun, AiAgentEvalScenario scenario, JudgeModel defaultJudgeModel,
         List<Long> aiAgentJudgeIds, Supplier<CompletionEvidence> evidence) {
 
         List<Judge> judges = new ArrayList<>();
@@ -373,7 +414,7 @@ public class AiAgentEvalRunExecutor {
             }
 
             ChatClient.Builder chatClientBuilder = resolveJudgeChatClientBuilder(
-                agentJudge.getConfiguration(), defaultChatClientBuilder);
+                agentJudge.getType(), agentJudge.getConfiguration(), defaultJudgeModel);
 
             if (agentJudge.getType() == AiAgentJudgeType.LLM_RULE && chatClientBuilder == null) {
                 log.warn("Skipping LLM judge '{}' — no ChatClient available", agentJudge.getName());
@@ -391,7 +432,7 @@ public class AiAgentEvalRunExecutor {
 
         for (AiAgentScenarioJudge scenarioJudge : scenarioJudges) {
             ChatClient.Builder chatClientBuilder = resolveJudgeChatClientBuilder(
-                scenarioJudge.getConfiguration(), defaultChatClientBuilder);
+                scenarioJudge.getType(), scenarioJudge.getConfiguration(), defaultJudgeModel);
 
             if (scenarioJudge.getType() == AiAgentJudgeType.LLM_RULE && chatClientBuilder == null) {
                 log.warn("Skipping LLM judge '{}' — no ChatClient available", scenarioJudge.getName());
@@ -409,11 +450,10 @@ public class AiAgentEvalRunExecutor {
     }
 
     private ScenarioExecutionResult executeScenario(
-        AiAgentEvalRun evalRun, AiAgentEvalScenario scenario, long evalRunId,
-        @Nullable ChatClient.Builder chatClientBuilder) {
+        AiAgentEvalRun evalRun, AiAgentEvalScenario scenario, long evalRunId, JudgeModel judgeModel) {
 
         if (scenario.getType() == AiAgentScenarioType.MULTI_TURN) {
-            return executeMultiTurnScenario(evalRun, scenario, evalRunId, chatClientBuilder);
+            return executeMultiTurnScenario(evalRun, scenario, evalRunId, judgeModel);
         }
 
         UUID uuid = UUID.randomUUID();
@@ -436,8 +476,9 @@ public class AiAgentEvalRunExecutor {
     }
 
     private ScenarioExecutionResult executeMultiTurnScenario(
-        AiAgentEvalRun evalRun, AiAgentEvalScenario scenario, long evalRunId,
-        @Nullable ChatClient.Builder chatClientBuilder) {
+        AiAgentEvalRun evalRun, AiAgentEvalScenario scenario, long evalRunId, JudgeModel judgeModel) {
+
+        ChatClient.Builder chatClientBuilder = judgeModel.getChatClientBuilder();
 
         if (chatClientBuilder == null) {
             throw new IllegalStateException(
@@ -549,7 +590,7 @@ public class AiAgentEvalRunExecutor {
 
     private AiAgentEvalResult judgeResult(
         AiAgentEvalRun evalRun, AiAgentEvalScenario scenario, AiAgentEvalResult evalResult, String agentResponse,
-        String transcriptJson, @Nullable ChatClient.Builder judgeChatClientBuilder, List<Long> aiAgentJudgeIds) {
+        String transcriptJson, JudgeModel judgeModel, List<Long> aiAgentJudgeIds) {
 
         CompletionEvidence completionEvidence = CompletionEvidence.builder()
             .request(scenario.getName())
@@ -563,7 +604,7 @@ public class AiAgentEvalRunExecutor {
             .build();
 
         List<Judge> judges = collectJudges(
-            evalRun, scenario, judgeChatClientBuilder, aiAgentJudgeIds, () -> completionEvidence);
+            evalRun, scenario, judgeModel, aiAgentJudgeIds, () -> completionEvidence);
 
         if (judges.isEmpty()) {
             evalResult.setConclusion(AiAgentEvalResultConclusion.NOT_APPLICABLE);
@@ -677,17 +718,23 @@ public class AiAgentEvalRunExecutor {
 
     @Nullable
     private ChatClient.Builder resolveJudgeChatClientBuilder(
-        Map<String, Object> configuration, @Nullable ChatClient.Builder defaultChatClientBuilder) {
+        AiAgentJudgeType judgeType, Map<String, Object> configuration, JudgeModel defaultJudgeModel) {
+
+        if (judgeType != AiAgentJudgeType.LLM_RULE) {
+            return null;
+        }
 
         if (configuration.containsKey("connectionId")) {
-            ChatClient.Builder perJudgeBuilder = buildChatClientBuilderFromConfiguration(configuration);
+            JudgeModel judgeModel = createJudgeModel(configuration);
 
-            if (perJudgeBuilder != null) {
-                return perJudgeBuilder;
+            ChatClient.Builder chatClientBuilder = judgeModel.getChatClientBuilder();
+
+            if (chatClientBuilder != null) {
+                return chatClientBuilder;
             }
         }
 
-        return defaultChatClientBuilder;
+        return defaultJudgeModel.getChatClientBuilder();
     }
 
     private void finalizeRun(
@@ -709,6 +756,21 @@ public class AiAgentEvalRunExecutor {
         }
 
         agentEvalRunService.updateAgentEvalRun(evalRun);
+    }
+
+    private record JudgeModel(
+        @Nullable ChatClient.Builder chatClientBuilder, @Nullable RuntimeException refusal) {
+
+        private static final JudgeModel MISSING = new JudgeModel(null, null);
+
+        @Nullable
+        private ChatClient.Builder getChatClientBuilder() {
+            if (refusal != null) {
+                throw refusal;
+            }
+
+            return chatClientBuilder;
+        }
     }
 
     private record ScenarioExecutionResult(String agentResponse, String transcriptJson, int inputTokens,
