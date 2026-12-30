@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.task.dispatcher.agentsubflow.event.listener;
+package com.bytechef.platform.workflow.execution.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -27,7 +27,6 @@ import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
-import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +44,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 @ExtendWith(MockitoExtension.class)
 class SubflowJobStopperTest {
 
-    private static final long AGENT_JOB_ID = 1L;
+    private static final long CALLER_JOB_ID = 1L;
     private static final long CHILD_JOB_ID = 2L;
 
     @Mock
@@ -97,7 +96,7 @@ class SubflowJobStopperTest {
         when(jobResumeFacade.cancelSuspendedJob(CHILD_JOB_ID))
             .thenThrow(new OptimisticLockingFailureException("The child job changed"));
 
-        subflowJobStopper.stop(AGENT_JOB_ID, CHILD_JOB_ID);
+        subflowJobStopper.stop(CALLER_JOB_ID, CHILD_JOB_ID);
 
         ILoggingEvent gaveUpLoggingEvent = listAppender.list.stream()
             .filter(loggingEvent -> {
@@ -131,7 +130,7 @@ class SubflowJobStopperTest {
         boolean interrupted;
 
         try {
-            subflowJobStopper.stop(AGENT_JOB_ID, CHILD_JOB_ID);
+            subflowJobStopper.stop(CALLER_JOB_ID, CHILD_JOB_ID);
         } finally {
             interrupted = Thread.interrupted();
         }
