@@ -75,6 +75,17 @@ class TypeSafeGuardrailTest {
     }
 
     @Test
+    void testScreenRejectsAThresholdAboveOne() {
+        Parameters parameters = MockParametersFactory.create(Map.of("actionThreshold", 70));
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> TypeSafeGuardrail.screen("jevInputGuardrail", true, parameters, "text", decisionModel));
+
+        verifyNoInteractions(decisionModel);
+    }
+
+    @Test
     void testScreenFlagsSelfHarmForSupport() {
         mockAnswers(Map.of("self_harm", 0.9));
 
