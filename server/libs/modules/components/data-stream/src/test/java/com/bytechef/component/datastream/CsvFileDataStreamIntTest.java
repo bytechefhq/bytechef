@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -116,6 +117,9 @@ class CsvFileDataStreamIntTest {
             "jsonFile", new JsonFileComponentHandler().getDefinition());
 
         when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenAnswer(invocation -> getClusterElement(
+                componentDefinitions.get(invocation.<String>getArgument(0)), invocation.getArgument(2)));
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString(), eq(PROCESSOR)))
             .thenAnswer(invocation -> getClusterElement(
                 componentDefinitions.get(invocation.<String>getArgument(0)), invocation.getArgument(2)));
 

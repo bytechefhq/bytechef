@@ -164,6 +164,11 @@ class RemoteClusterElementDefinitionServiceClientTest {
         assertThatThrownBy(() -> remoteClusterElementDefinitionServiceClient.getClusterElement("ollama", 1, "tool"))
             .isInstanceOf(UnsupportedOperationException.class)
             .hasMessageContaining("can only be used on a worker");
+        assertThatThrownBy(
+            () -> remoteClusterElementDefinitionServiceClient.getClusterElement(
+                "ollama", 1, "tool", BaseToolFunction.TOOLS))
+                    .isInstanceOf(UnsupportedOperationException.class)
+                    .hasMessageContaining("can only be used on a worker");
     }
 
     private void mockClusterElementDefinition(String name, ClusterElementType clusterElementType) {

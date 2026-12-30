@@ -17,6 +17,7 @@
 package com.bytechef.platform.component.service;
 
 import static com.bytechef.component.definition.ComponentDsl.action;
+import static com.bytechef.component.definition.ComponentDsl.component;
 import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.tool;
@@ -47,11 +48,13 @@ import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.component.definition.ClusterElementDefinition.OptionsFunction;
 import com.bytechef.component.definition.ComponentDefinition;
+import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.exception.ProviderException;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
@@ -962,6 +965,45 @@ class ClusterElementDefinitionServiceTest {
         assertFalse(
             clusterElementDefinitionService.clusterElementDefinesConnection(
                 COMPONENT_NAME, COMPONENT_VERSION, "vectorStore"));
+    }
+
+    @Test
+    void testGetClusterElementOfATypeReturnsTheElementOfThatTypeWhenAnotherOneHasTheSameName() {
+        Object processor = new Object();
+        ClusterElementType processorType = new ClusterElementType("PROCESSOR", "processor", "Processor");
+        ToolFunction toolFunction = (inputParameters, connectionParameters, context) -> null;
+        ComponentDefinition componentDefinition = component(COMPONENT_NAME)
+            .clusterElements(
+                ComponentDsl.<ToolFunction>clusterElement("javaScript")
+                    .type(ToolFunction.TOOLS)
+                    .object(() -> toolFunction),
+                ComponentDsl.<Object>clusterElement("javaScript")
+                    .type(processorType)
+                    .object(() -> processor));
+
+        ApplicationProperties.Component component = new ApplicationProperties.Component();
+
+        component.setRegistry(new ApplicationProperties.Component.Registry());
+
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        applicationProperties.setComponent(component);
+
+        clusterElementDefinitionService = new ClusterElementDefinitionServiceImpl(
+            new ComponentDefinitionRegistry(
+                applicationProperties, List.of(() -> componentDefinition), List::of, List.of()),
+            contextFactory, List.of(), mock());
+
+        Object untypedElement = clusterElementDefinitionService.getClusterElement(
+            COMPONENT_NAME, COMPONENT_VERSION, "javaScript");
+        Object toolElement = clusterElementDefinitionService.getClusterElement(
+            COMPONENT_NAME, COMPONENT_VERSION, "javaScript", ToolFunction.TOOLS);
+        Object processorElement = clusterElementDefinitionService.getClusterElement(
+            COMPONENT_NAME, COMPONENT_VERSION, "javaScript", processorType);
+
+        assertSame(toolFunction, untypedElement);
+        assertSame(toolFunction, toolElement);
+        assertSame(processor, processorElement);
     }
 
     @Test
