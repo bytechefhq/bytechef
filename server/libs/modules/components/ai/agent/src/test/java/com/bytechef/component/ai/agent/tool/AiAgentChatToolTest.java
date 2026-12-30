@@ -105,6 +105,7 @@ import com.bytechef.platform.component.service.ActionDefinitionServiceImpl;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionServiceImpl;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.component.visibility.ComponentVisibilityProvider;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
@@ -127,10 +128,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -211,6 +214,7 @@ class AiAgentChatToolTest {
     private final List<ToolCall> checkedToolCalls = new ArrayList<>();
     private final List<ToolCall> recordedToolCalls = new ArrayList<>();
     private final List<ClusterElementContext> sendMessageContexts = new ArrayList<>();
+    private final Set<String> disabledActions = new HashSet<>();
     private final EditorLogFileStorage editorLogFileStorage = mock(EditorLogFileStorage.class);
     private final LogFileStorage logFileStorage = mock(LogFileStorage.class);
     private final ContextFactory contextFactory = createContextFactory();
@@ -576,6 +580,40 @@ class AiAgentChatToolTest {
     }
 
     @Test
+    void testADisabledToolOfANestedAgentIsRefusedBeforeAnyRuleOrApproval() throws Exception {
+        List<Map<String, Object>> tools = List.of(
+            createSendMessageElement(),
+            createTool("approval_1", "approval/v1/requestApproval", Map.of("formTitle", "Refund order 42")),
+            createTool("mcpTools_1", "mcpClient/v1/mcpTools", Map.of()),
+            createTool(
+                "aiAgentUtils_1", "aiAgentUtils/v1/approvalToolGate", Map.of("name", "Gate"),
+                Map.of("tools", List.of(createSendMessageElement()))));
+
+        for (Map<String, Object> tool : tools) {
+            String[] type = String.valueOf(tool.get("type"))
+                .split("/");
+
+            String componentName = type[0];
+            String actionName = type[2];
+
+            Map<String, String> refusals = Map.of(
+                componentName, "Component '%s' is disabled by an administrator".formatted(componentName),
+                componentName + "/" + actionName,
+                "Action '%s' of component '%s' is disabled by an administrator".formatted(actionName, componentName));
+
+            for (Map.Entry<String, String> refusal : refusals.entrySet()) {
+                disabledActions.clear();
+                disabledActions.add(refusal.getKey());
+
+                assertDisabledToolIsRefused(tool, actionName, refusal.getValue());
+            }
+        }
+
+        assertThat(remoteToolCalls).hasValue(0);
+        assertThat(sendMessageContexts).isEmpty();
+    }
+
+    @Test
     void testToolsThatPauseOrStartRunsHaveNoPowerInANestedAgent() throws Exception {
         when(subflowAiAgentDataSource.resolveAgent(any(), any(), anyBoolean())).thenReturn(
             new ResolvedAiAgent("workflow-1", "Agent", "An agent"));
@@ -843,6 +881,34 @@ class AiAgentChatToolTest {
         }
     }
 
+    private void assertDisabledToolIsRefused(Map<String, Object> tool, String actionName, String refusal)
+        throws Exception {
+
+        Function<ToolCall, Decision> decisionFunction = toolCall -> actionName.equals(toolCall.toolName())
+            ? requireApproval() : new Decision.Allow();
+
+        for (Function<ToolCall, Decision> function : Arrays.asList(decisionFunction, null)) {
+            for (boolean editorEnvironment : List.of(false, true)) {
+                for (int depth = 1; depth <= 3; depth++) {
+                    checkedToolCalls.clear();
+
+                    ActionContextAware actionContext = createRunContext(editorEnvironment);
+
+                    assertThat(String.valueOf(runAgent(actionContext, depth, function, tool)))
+                        .contains(refusal)
+                        .doesNotContain(APPROVAL_DENIAL);
+                    assertThat(String.valueOf(streamAgent(actionContext, depth, function, tool)))
+                        .contains(refusal)
+                        .doesNotContain(APPROVAL_DENIAL);
+                    assertThat(actionContext.getSuspend()).isNull();
+                    assertThat(checkedToolCalls)
+                        .extracting(ToolCall::toolName)
+                        .doesNotContain(actionName);
+                }
+            }
+        }
+    }
+
     private static void assertSendMessageFacts(List<ToolCall> toolCalls) {
         List<ToolCall> sendMessageToolCalls = toolCalls.stream()
             .filter(AiAgentChatToolTest::isSendMessage)
@@ -939,7 +1005,7 @@ class AiAgentChatToolTest {
         ComponentDefinitionRegistry componentDefinitionRegistry = mock(ComponentDefinitionRegistry.class);
 
         ClusterElementDefinitionServiceImpl clusterElementDefinitionService = new ClusterElementDefinitionServiceImpl(
-            componentDefinitionRegistry, contextFactory, List.of(), mock());
+            componentDefinitionRegistry, contextFactory, List.of(createComponentVisibilityProvider()), mock());
 
         AiAgentToolFacade aiAgentToolFacade = new AiAgentToolFacade(
             clusterElementDefinitionService,
@@ -1193,6 +1259,21 @@ class AiAgentChatToolTest {
             "tools", List.of(tools));
     }
 
+    private ComponentVisibilityProvider createComponentVisibilityProvider() {
+        return new ComponentVisibilityProvider() {
+
+            @Override
+            public boolean isVisible(String componentName) {
+                return !disabledActions.contains(componentName);
+            }
+
+            @Override
+            public boolean isActionVisible(String componentName, String actionName) {
+                return isVisible(componentName) && !disabledActions.contains(componentName + "/" + actionName);
+            }
+        };
+    }
+
     private ContextFactory createContextFactory() {
         ApplicationProperties applicationProperties = mock(ApplicationProperties.class);
 
@@ -1249,6 +1330,10 @@ class AiAgentChatToolTest {
             return new Decision.Allow();
         }
 
+        return requireApproval();
+    }
+
+    private static Decision requireApproval() {
         return new Decision.RequireApproval(
             List.of(7L), "Approve tool call", "Requires approval", Instant.now()
                 .plusSeconds(60),
