@@ -157,7 +157,8 @@ Tasks inbox section). Load-bearing pieces:
     request gets no second one. The approval-task channel asks everyone; without an active account it creates one row
     without an assignee. The chat channel asks only when the person who chats is not on the list. When creating the
     rows fails, the chat channel fails too, so the other channels or the fallback run. It still sends the card when that
-    person is listed or unknown. `ApprovalTask.ofRequest` builds the row of both channels and shortens a title that does
+    person is listed or unknown. It asks `fetchRespondentApprovalTasks` whether the person is listed, because the login
+    can differ from the email. `ApprovalTask.ofRequest` builds the row of both channels and shortens a title that does
     not fit into the column.
   - The person who chats is `MetadataConstants.STARTED_BY` in the metadata of the job. AI Hub sets it from the
     signed-in user (`AiHubStateKeys.AUTHENTICATED_LOGIN`, then `WebhookWorkflowExecutor.stream` with metadata). Without
@@ -171,7 +172,8 @@ Tasks inbox section). Load-bearing pieces:
     then visible only to administrators, who still have to be on the list to answer. migration-app runs with the context
     `mono`, so a distributed deployment has the key too.
   - `ApprovalTaskCompletionListener` completes every open row of the answered request, as `ApprovalTaskExpiryListener`
-    expires them.
+    expires them. Both read only the open rows with the `job_id` of the run and those without one, which were created
+    before the column existed.
   - An assignee reads own rows and their `decisionRoute` and answers through the hosted form. `decideApprovalTask`,
     updating and deleting stay as they were. Nobody gets an email.
   - Mattermost and Rocket.Chat escape characters that form markdown links.
