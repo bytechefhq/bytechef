@@ -21,12 +21,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.ActionContext;
@@ -37,6 +39,7 @@ import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.log.EditorLogFileStorage;
 import com.bytechef.platform.component.log.LogFileStorage;
 import com.bytechef.platform.component.log.TriggerLogFileStorage;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.file.storage.TempFileStorage;
@@ -44,6 +47,7 @@ import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -58,6 +62,8 @@ import org.springframework.context.ApplicationEventPublisher;
  * @author Ivica Cardic
  */
 class ActionContextTest {
+
+    private final ApplicationEventPublisher applicationEventPublisher = mock(ApplicationEventPublisher.class);
 
     @Test
     void testGetApprovalLinksSignsTheTokenUntilTheApprovalExpires() {
@@ -223,6 +229,104 @@ class ActionContextTest {
         ActionContextImpl actionContext = createActionContext();
 
         assertSame(actionContext, actionContext.withoutTestRunPause());
+    }
+
+    @Test
+    void testContextWithoutRunControlKeepsTheFactsOfTheRun() {
+        ActionContextAware actionContext = createRunContext();
+
+        for (ActionContextAware contextWithoutRunControl : createContextsWithoutRunControl(actionContext)) {
+            assertEquals(5L, contextWithoutRunControl.getJobPrincipalId());
+            assertEquals(6L, contextWithoutRunControl.getJobPrincipalWorkflowId());
+            assertEquals(200L, contextWithoutRunControl.getJobId());
+            assertEquals(10L, contextWithoutRunControl.getTaskExecutionId());
+            assertEquals("workflow1", contextWithoutRunControl.getWorkflowId());
+            assertEquals(2L, contextWithoutRunControl.getEnvironmentId());
+            assertEquals(PlatformType.AUTOMATION, contextWithoutRunControl.getPlatformType());
+            assertTrue(contextWithoutRunControl.isEditorEnvironment());
+        }
+    }
+
+    @Test
+    void testContextWithoutRunControlCannotPauseTheRun() {
+        ActionContextAware actionContext = createRunContext();
+
+        ActionContext.Suspend suspend = new ActionContext.Suspend(Map.of(), null);
+
+        for (ActionContextAware contextWithoutRunControl : createContextsWithoutRunControl(actionContext)) {
+            IllegalStateException exception = assertThrows(
+                IllegalStateException.class, () -> contextWithoutRunControl.suspend(suspend));
+
+            assertEquals(
+                "A tool of an agent that another agent calls cannot pause the run.",
+                exception.getMessage());
+            assertNull(contextWithoutRunControl.getSuspend());
+            assertNull(actionContext.getSuspend());
+        }
+
+        actionContext.suspend(suspend);
+
+        for (ActionContextAware contextWithoutRunControl : createContextsWithoutRunControl(actionContext)) {
+            assertNull(contextWithoutRunControl.getSuspend());
+        }
+    }
+
+    @Test
+    void testContextWithoutRunControlHasNoLinksAndPublishesNoEvents() {
+        ActionContextAware actionContext = createRunContext();
+
+        for (ActionContextAware contextWithoutRunControl : createContextsWithoutRunControl(actionContext)) {
+            contextWithoutRunControl.event(event -> event.publishActionProgressEvent(50));
+
+            assertFalse(contextWithoutRunControl.isPausableTestRun());
+            assertNull(contextWithoutRunControl.getApprovalLinks(Instant.now()));
+            assertNull(contextWithoutRunControl.getResumeUrl());
+            assertNull(contextWithoutRunControl.getJobResumeId());
+            assertThrows(
+                IllegalStateException.class,
+                () -> contextWithoutRunControl.approval(ActionContext.Approval::generateLinks));
+        }
+
+        verifyNoInteractions(applicationEventPublisher);
+        assertNull(actionContext.getJobResumeId());
+        assertTrue(actionContext.isPausableTestRun());
+        assertNotNull(actionContext.getResumeUrl());
+    }
+
+    private static List<ActionContextAware> createContextsWithoutRunControl(ActionContextAware actionContext) {
+        ActionContextAware contextWithoutRunControl = actionContext.withoutRunControl();
+
+        ClusterElementContextAware clusterElementContext =
+            (ClusterElementContextAware) contextWithoutRunControl.toClusterElementContext("aiAgent", 1, "aiAgent",
+                null);
+        ClusterElementContextAware nestedClusterElementContext =
+            (ClusterElementContextAware) clusterElementContext.toClusterElementContext("slack", 1, "send", null);
+
+        return List.of(
+            contextWithoutRunControl,
+            (ActionContextAware) contextWithoutRunControl.toActionContext("wait", 1, "pause", null),
+            (ActionContextAware) clusterElementContext.toActionContext("wait", 1, "pause", null),
+            (ActionContextAware) nestedClusterElementContext.toActionContext("wait", 1, "pause", null),
+            contextWithoutRunControl.withoutTestRunPause(),
+            contextWithoutRunControl.withoutRunControl());
+    }
+
+    private ActionContextAware createRunContext() {
+        ApplicationProperties applicationProperties = mock(ApplicationProperties.class);
+
+        when(applicationProperties.getPublicUrl()).thenReturn("https://example.com");
+
+        @SuppressWarnings("unchecked")
+        ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
+
+        ContextFactory contextFactory = new ContextFactoryImpl(
+            mock(ApplicationContext.class), applicationProperties, mock(CacheManager.class), mock(DataStorage.class),
+            mock(EditorLogFileStorage.class), mock(EditorTempFileStorage.class), applicationEventPublisher,
+            approvalTokensProvider, mock(LogFileStorage.class), mock(TempFileStorage.class), mock(Tracer.class),
+            mock(TriggerLogFileStorage.class));
+
+        return (ActionContextAware) contextFactory.createActionContext(
+            "aiAgent", 1, "chat", 5L, 6L, 200L, 10L, "workflow1", null, 2L, PlatformType.AUTOMATION, true, true);
     }
 
     private static ContextFactory createContextFactory() {
