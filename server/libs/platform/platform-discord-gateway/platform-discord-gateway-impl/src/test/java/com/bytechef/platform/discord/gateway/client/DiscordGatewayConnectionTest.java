@@ -64,6 +64,7 @@ class DiscordGatewayConnectionTest {
     private final JsonMapper jsonMapper = JsonMapper.builder()
         .build();
     private final ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+    private final BlockingQueue<Map<String, ?>> interactions = new LinkedBlockingQueue<>();
     private final BlockingQueue<Map<String, ?>> messages = new LinkedBlockingQueue<>();
     private final ScheduledExecutorService scheduledExecutorService = Executors.newScheduledThreadPool(2);
     private final AtomicReference<String> token = new AtomicReference<>("token-1");
@@ -570,6 +571,16 @@ class DiscordGatewayConnectionTest {
     }
 
     @Test
+    void testAButtonPressReachesTheListener() throws InterruptedException {
+        FakeDiscord.Client client = connect();
+
+        client.send("{\"op\": 0, \"s\": 2, \"t\": \"INTERACTION_CREATE\", \"d\": {\"id\": \"i1\", \"type\": 3}}");
+
+        assertThat(interactions.poll(10, TimeUnit.SECONDS)).isEqualTo(Map.of("id", "i1", "type", 3));
+        assertThat(messages).isEmpty();
+    }
+
+    @Test
     void testAFailingListenerDoesNotCloseTheConnection() throws InterruptedException {
         FakeDiscord.Client client = connect();
 
@@ -667,13 +678,8 @@ class DiscordGatewayConnectionTest {
 
         return new DiscordGatewayConnection(
             "bot-1", token::get, new DiscordRestClient(fakeDiscord.getBaseUri(), httpClient, jsonMapper), httpClient,
-            jsonMapper, executorService, connectionScheduledExecutorService, discordGatewayTimings, message -> {
-                if ("fail".equals(message.get("id"))) {
-                    throw new IllegalStateException("message-text");
-                }
-
-                messages.add(message);
-            });
+            jsonMapper, executorService, connectionScheduledExecutorService, discordGatewayTimings,
+            new QueueingGatewayListener());
     }
 
     private static Logger getClientLogger() {
@@ -693,5 +699,22 @@ class DiscordGatewayConnectionTest {
         assertThat(message).isNotNull();
 
         return Map.copyOf(message);
+    }
+
+    private final class QueueingGatewayListener implements DiscordGatewayListener {
+
+        @Override
+        public void onInteraction(Map<String, ?> interaction) {
+            interactions.add(interaction);
+        }
+
+        @Override
+        public void onMessage(Map<String, ?> message) {
+            if ("fail".equals(message.get("id"))) {
+                throw new IllegalStateException("message-text");
+            }
+
+            messages.add(message);
+        }
     }
 }

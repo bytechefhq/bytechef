@@ -24,7 +24,9 @@ import com.bytechef.platform.discord.gateway.bot.DiscordBotConnection;
 import com.bytechef.platform.discord.gateway.bot.DiscordBotMessageListener;
 import com.bytechef.platform.discord.gateway.client.DiscordRestClient;
 import com.bytechef.platform.discord.gateway.domain.DiscordBot;
+import com.bytechef.platform.discord.gateway.domain.DiscordTypedMessage;
 import com.bytechef.platform.discord.gateway.exception.DiscordRestException;
+import com.bytechef.platform.discord.gateway.handler.DiscordEventHandler;
 import com.bytechef.platform.discord.gateway.message.DiscordMessage.Place;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -35,6 +37,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,6 +53,8 @@ public class DiscordMessageHandler implements DiscordBotMessageListener {
     private static final String MIME_TYPE = "application/json";
 
     private final DiscordConversationQueue discordConversationQueue;
+    private final Supplier<@Nullable DiscordEventHandler> discordEventHandlerSupplier;
+    private final DiscordInteractionHandler discordInteractionHandler;
     private final DiscordMessageRetry discordMessageRetry;
     private final DiscordRestClient discordRestClient;
     private final DiscordThreadOwners discordThreadOwners;
@@ -58,15 +64,23 @@ public class DiscordMessageHandler implements DiscordBotMessageListener {
     @SuppressFBWarnings("EI")
     public DiscordMessageHandler(
         DiscordConversationQueue discordConversationQueue, DiscordMessageRetry discordMessageRetry,
-        DiscordRestClient discordRestClient, ObjectMapper objectMapper,
-        WebhookWorkflowExecutor webhookWorkflowExecutor) {
+        DiscordRestClient discordRestClient, Supplier<@Nullable DiscordEventHandler> discordEventHandlerSupplier,
+        Executor executor, ObjectMapper objectMapper, WebhookWorkflowExecutor webhookWorkflowExecutor) {
 
         this.discordConversationQueue = discordConversationQueue;
+        this.discordEventHandlerSupplier = discordEventHandlerSupplier;
+        this.discordInteractionHandler = new DiscordInteractionHandler(
+            discordEventHandlerSupplier, discordRestClient, executor);
         this.discordMessageRetry = discordMessageRetry;
         this.discordRestClient = discordRestClient;
         this.discordThreadOwners = new DiscordThreadOwners(discordRestClient);
         this.objectMapper = objectMapper;
         this.webhookWorkflowExecutor = webhookWorkflowExecutor;
+    }
+
+    @Override
+    public void onInteraction(DiscordBotConnection discordBotConnection, Map<String, ?> interaction) {
+        discordInteractionHandler.handle(discordBotConnection, interaction);
     }
 
     @Override
@@ -135,6 +149,7 @@ public class DiscordMessageHandler implements DiscordBotMessageListener {
         private final DiscordBot discordBot;
         private final DiscordBotConnection discordBotConnection;
         private final DiscordMessage discordMessage;
+        private boolean passedOn;
         private final long receivedNanoTime;
 
         private RunStart(
@@ -151,7 +166,9 @@ public class DiscordMessageHandler implements DiscordBotMessageListener {
         public void run() {
             WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.parse(discordBot.workflowExecutionId());
 
-            if (!isForBot()) {
+            boolean forBot = isForBot();
+
+            if (!forBot && !discordMessage.repliesToBot()) {
                 return;
             }
 
@@ -160,6 +177,10 @@ public class DiscordMessageHandler implements DiscordBotMessageListener {
                     "A message to Discord bot {} is not answered, because its workflow is switched off",
                     discordBot.botId());
 
+                return;
+            }
+
+            if (isAnswer() || !forBot || discordMessage.answerOnly()) {
                 return;
             }
 
@@ -192,6 +213,40 @@ public class DiscordMessageHandler implements DiscordBotMessageListener {
                 }
 
                 throw exception;
+            }
+        }
+
+        private boolean isAnswer() {
+            String text = discordMessage.text();
+            List<Map<String, Object>> files = discordMessage.files();
+
+            if (passedOn || text.isEmpty() || !files.isEmpty()) {
+                return false;
+            }
+
+            DiscordEventHandler discordEventHandler = discordEventHandlerSupplier.get();
+
+            boolean taken = discordEventHandler != null && offer(discordEventHandler);
+
+            passedOn = !taken;
+
+            return taken;
+        }
+
+        private boolean offer(DiscordEventHandler discordEventHandler) {
+            try {
+                return discordEventHandler.onMessage(
+                    discordBot,
+                    new DiscordTypedMessage(
+                        discordMessage.channelId(), discordMessage.id(), discordMessage.personId(),
+                        discordMessage.personName(), discordMessage.text(), discordMessage.repliedMessageId(),
+                        discordMessage.repliesToBot(), discordMessage.place() == Place.CHANNEL));
+            } catch (RuntimeException exception) {
+                log.warn(
+                    "Unable to check whether a message to Discord bot {} answers a question: {}", discordBot.botId(),
+                    DiscordRestException.describe(exception));
+
+                return false;
             }
         }
 

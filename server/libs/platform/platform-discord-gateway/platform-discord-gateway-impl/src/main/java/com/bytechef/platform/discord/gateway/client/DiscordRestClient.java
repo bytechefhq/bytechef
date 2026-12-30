@@ -64,6 +64,16 @@ public final class DiscordRestClient {
         this.requestTimeout = requestTimeout;
     }
 
+    public void answerInteraction(String interactionId, String interactionToken, Map<String, Object> answer) {
+        HttpRequest.Builder builder = createRequest(
+            "/interactions/%s/%s/callback".formatted(interactionId, interactionToken));
+
+        builder.header("Content-Type", "application/json")
+            .POST(BodyPublishers.ofString(objectMapper.writeValueAsString(answer)));
+
+        send(builder.build());
+    }
+
     public String createThread(String token, String channelId, String messageId, String name) {
         HttpRequest.Builder builder = createRequest(
             token, "/channels/%s/messages/%s/threads".formatted(channelId, messageId));
@@ -111,8 +121,11 @@ public final class DiscordRestClient {
     }
 
     private HttpRequest.Builder createRequest(String token, String path) {
+        return createRequest(path).header("Authorization", "Bot " + token);
+    }
+
+    private HttpRequest.Builder createRequest(String path) {
         return HttpRequest.newBuilder(URI.create(baseUri + path))
-            .header("Authorization", "Bot " + token)
             .header("User-Agent", USER_AGENT)
             .timeout(requestTimeout);
     }
