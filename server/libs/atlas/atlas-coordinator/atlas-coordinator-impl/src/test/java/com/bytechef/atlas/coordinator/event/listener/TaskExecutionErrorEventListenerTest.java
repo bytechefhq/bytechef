@@ -178,7 +178,7 @@ public class TaskExecutionErrorEventListenerTest {
         when(jobService.fetchJob(4567L)).thenReturn(Optional.of(stoppedJob));
 
         TaskExecution erroredTaskExecution = createTaskExecution(
-            11L, null, "subflow/v1", TaskExecution.Status.CANCELLED);
+            11L, null, "subflow/v1", TaskExecution.Status.STARTED);
 
         erroredTaskExecution.setError(new ExecutionError("something bad happened", List.of()));
 
@@ -186,7 +186,34 @@ public class TaskExecutionErrorEventListenerTest {
 
         assertThat(stoppedJob.getStatus()).isEqualTo(Job.Status.STOPPED);
 
-        verifyNoInteractions(eventPublisher, taskDispatcher, taskExecutionService);
+        verify(jobService, never()).update(any());
+        verify(taskExecutionService, never()).update(any());
+        verifyNoInteractions(eventPublisher, taskDispatcher);
+    }
+
+    @Test
+    public void testFailureOfACancelledTaskOfARunningJobIsDropped() {
+        TaskExecutionErrorEventListener taskExecutionErrorEventListener = new TaskExecutionErrorEventListener(
+            eventPublisher, contextService, jobService, taskDispatcher, taskExecutionService, taskFileStorage);
+
+        Job startedJob = new Job(4567L);
+
+        startedJob.setStatus(Job.Status.STARTED);
+
+        when(jobService.fetchJob(4567L)).thenReturn(Optional.of(startedJob));
+        when(taskExecutionService.fetchTaskExecution(11L)).thenReturn(
+            Optional.of(createTaskExecution(11L, null, "subflow/v1", TaskExecution.Status.CANCELLED)));
+
+        TaskExecution erroredTaskExecution = createTaskExecution(
+            11L, null, "subflow/v1", TaskExecution.Status.STARTED);
+
+        erroredTaskExecution.setError(new ExecutionError("something bad happened", List.of()));
+
+        taskExecutionErrorEventListener.onErrorEvent(new TaskExecutionErrorEvent(erroredTaskExecution));
+
+        verify(jobService, never()).update(any());
+        verify(taskExecutionService, never()).update(any());
+        verifyNoInteractions(eventPublisher, taskDispatcher);
     }
 
     @Test
