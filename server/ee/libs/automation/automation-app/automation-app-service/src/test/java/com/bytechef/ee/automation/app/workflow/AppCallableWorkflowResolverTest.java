@@ -17,6 +17,8 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -283,6 +285,32 @@ class AppCallableWorkflowResolverTest {
         assertThat(bindableWorkflow.workflowUuid()).isEqualTo(WORKFLOW_UUID);
         assertThat(bindableWorkflow.callableWorkflow()
             .workflowId()).isEqualTo("wf-2");
+    }
+
+    @Test
+    void testBindableWorkflowsMarkAgents() {
+        ProjectDeployment projectDeployment = deployment(DEPLOYMENT_ID, Environment.PRODUCTION, true);
+        ProjectWorkflow agentWorkflow = new ProjectWorkflow(PROJECT_ID, 1, "wf-2", ProjectWorkflowType.AI_AGENT);
+        ProjectWorkflow projectWorkflow = new ProjectWorkflow(PROJECT_ID, 1, "wf-3", ProjectWorkflowType.WORKFLOW);
+
+        when(projectDeploymentService.getProjectDeployments(false, Environment.PRODUCTION, null, null, WORKSPACE_ID))
+            .thenReturn(List.of(projectDeployment));
+        when(projectService.fetchProject(PROJECT_ID)).thenReturn(Optional.of(project(WORKSPACE_ID)));
+        when(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(DEPLOYMENT_ID)).thenReturn(
+            List.of(
+                deploymentWorkflow("wf-2", true, DEPLOYMENT_ID), deploymentWorkflow("wf-3", true, DEPLOYMENT_ID)));
+        when(workflowService.fetchWorkflow("wf-2"))
+            .thenReturn(Optional.of(workflow("wf-2", INPUT_SCHEMA, "workflow/v1/newWorkflowCall")));
+        when(workflowService.fetchWorkflow("wf-3"))
+            .thenReturn(Optional.of(workflow("wf-3", INPUT_SCHEMA, "workflow/v1/newWorkflowCall")));
+        when(projectWorkflowService.getProjectWorkflowUuid(DEPLOYMENT_ID, "wf-2")).thenReturn(WORKFLOW_UUID);
+        when(projectWorkflowService.getProjectWorkflowUuid(DEPLOYMENT_ID, "wf-3")).thenReturn("other-uuid");
+        when(projectWorkflowService.fetchWorkflowProjectWorkflow("wf-2")).thenReturn(Optional.of(agentWorkflow));
+        when(projectWorkflowService.fetchWorkflowProjectWorkflow("wf-3")).thenReturn(Optional.of(projectWorkflow));
+
+        assertThat(resolver.getBindableWorkflows(WORKSPACE_ID, Environment.PRODUCTION))
+            .extracting(BindableWorkflow::agent)
+            .containsExactly(true, false);
     }
 
     @Test

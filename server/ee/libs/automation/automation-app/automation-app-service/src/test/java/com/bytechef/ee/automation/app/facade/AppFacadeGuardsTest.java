@@ -57,7 +57,8 @@ class AppFacadeGuardsTest {
         List<Class<?>> facadeClasses = getFacadeClasses();
 
         assertThat(facadeClasses).contains(
-            AppApiCollectionFacadeImpl.class, AppDataTableFacadeImpl.class, AppDeploymentFacadeImpl.class,
+            AppAgentFacadeImpl.class, AppApiCollectionFacadeImpl.class, AppDataTableFacadeImpl.class,
+            AppDeploymentFacadeImpl.class,
             AppDraftFacadeImpl.class, AppFacadeImpl.class, AppInstanceFacadeImpl.class, AppPortalFacadeImpl.class,
             AppSharingFacadeImpl.class,
             AppWorkflowFacadeImpl.class, ByteChefAppBuilderFacadeImpl.class,

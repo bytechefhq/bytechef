@@ -1,0 +1,28 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+package com.bytechef.ee.automation.app.facade;
+
+import com.bytechef.ee.automation.app.dto.AppAgentDTO;
+import com.bytechef.ee.automation.app.dto.AppBindableAgentDTO;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+public interface AppAgentFacade {
+
+    List<AppAgentDTO> getAppAgents(long appId);
+
+    List<AppAgentDTO> getAppInstanceAgents(long appInstanceId);
+
+    List<AppBindableAgentDTO> getBindableAgents(long appInstanceId);
+
+    List<AppBindableAgentDTO> getWorkspaceAgents(long workspaceId, @Nullable Long projectId);
+}

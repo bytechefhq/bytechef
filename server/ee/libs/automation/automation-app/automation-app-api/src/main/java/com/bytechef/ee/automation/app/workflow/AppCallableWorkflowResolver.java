@@ -45,6 +45,6 @@ public interface AppCallableWorkflowResolver {
     @SuppressFBWarnings("EI")
     record BindableWorkflow(
         ProjectDeployment projectDeployment, Project project, String workflowUuid,
-        CallableWorkflow callableWorkflow) {
+        CallableWorkflow callableWorkflow, boolean agent) {
     }
 }

@@ -28,6 +28,7 @@ dependencies {
     testImplementation("org.springframework.security:spring-security-config")
     testImplementation("org.springframework.security:spring-security-oauth2-authorization-server")
     testImplementation("org.springframework.security:spring-security-test")
+    testImplementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-api"))
     testImplementation(project(":server:libs:automation:automation-asset-file:automation-asset-file-api"))
     testImplementation(project(":server:libs:automation:automation-asset-file:automation-asset-file-file-storage:automation-asset-file-file-storage-api"))
     testImplementation(project(":server:libs:automation:automation-asset-file:automation-asset-file-file-storage:automation-asset-file-file-storage-impl"))

@@ -135,9 +135,9 @@ class AppWorkflowFacadeTest {
 
         BindableWorkflow visibleWorkflow = new BindableWorkflow(
             projectDeployment(11L, 3L, "Refunds"), visibleProject, FIRST_UUID,
-            callableWorkflow("Approve refund", "Approves a refund"));
+            callableWorkflow("Approve refund", "Approves a refund"), false);
         BindableWorkflow hiddenWorkflow = new BindableWorkflow(
-            projectDeployment(12L, 4L, "Secrets"), hiddenProject, SECOND_UUID, callableWorkflow("Leak", null));
+            projectDeployment(12L, 4L, "Secrets"), hiddenProject, SECOND_UUID, callableWorkflow("Leak", null), false);
 
         when(appInstanceService.getAppInstance(1L)).thenReturn(appInstance);
         when(appCallableWorkflowResolver.getBindableWorkflows(7L, Environment.PRODUCTION))
@@ -161,6 +161,38 @@ class AppWorkflowFacadeTest {
     }
 
     @Test
+    void testAgentIsNotOfferedButStillResolves() {
+        Project project = project(3L, "Refund project", ResourceVisibility.WORKSPACE, "alice");
+        BindableWorkflow agent = new BindableWorkflow(
+            projectDeployment(11L, 3L, "Refunds"), project, FIRST_UUID, callableWorkflow("Helper", null), true);
+
+        when(appInstanceService.getAppInstance(1L)).thenReturn(appInstance);
+        when(appCallableWorkflowResolver.getBindableWorkflows(7L, Environment.PRODUCTION)).thenReturn(List.of(agent));
+        lenient().when(resourceVisibilityResolver.filterVisibleIds(eq("Project"), eq(7L), any()))
+            .thenReturn(Set.of(3L));
+        when(appWorkflowService.getBindings(1L)).thenReturn(List.of(appWorkflow(5L, "helper", 11L, FIRST_UUID)));
+        when(appCallableWorkflowResolver.resolve(7L, Environment.PRODUCTION, 11L, FIRST_UUID))
+            .thenReturn(Optional.of(callableWorkflow("Helper", null)));
+
+        assertThat(appWorkflowFacade.getBindableWorkflows(1L)).isEmpty();
+        assertThat(appWorkflowFacade.getWorkflowBindings(1L))
+            .extracting(AppWorkflowBindingDTO::available)
+            .containsExactly(true);
+    }
+
+    @Test
+    void testCallableWorkflowsStillListAgents() {
+        Project project = project(3L, "Refund project", ResourceVisibility.WORKSPACE, "alice");
+
+        when(appCallableWorkflowResolver.getBindableWorkflows(7L, Environment.DEVELOPMENT)).thenReturn(List.of(
+            new BindableWorkflow(
+                projectDeployment(11L, 3L, "Refunds"), project, FIRST_UUID, callableWorkflow("Helper", null), true)));
+        when(resourceVisibilityResolver.filterVisibleIds(eq("Project"), eq(7L), any())).thenReturn(Set.of(3L));
+
+        assertThat(appWorkflowFacade.getCallableWorkflows(7L, null)).hasSize(1);
+    }
+
+    @Test
     void testGetBindableWorkflowsDoesNotAskTheResolverWhenThereAreNone() {
         when(appInstanceService.getAppInstance(1L)).thenReturn(appInstance);
         when(appCallableWorkflowResolver.getBindableWorkflows(7L, Environment.PRODUCTION)).thenReturn(List.of());
@@ -178,9 +210,10 @@ class AppWorkflowFacadeTest {
         when(appCallableWorkflowResolver.getBindableWorkflows(7L, Environment.DEVELOPMENT)).thenReturn(List.of(
             new BindableWorkflow(
                 projectDeployment(11L, 3L, "Refunds"), visibleProject, FIRST_UUID,
-                new CallableWorkflow("wf-2", "trigger_1", "Approve refund", null, "{}", null, Map.of())),
+                new CallableWorkflow("wf-2", "trigger_1", "Approve refund", null, "{}", null, Map.of()), false),
             new BindableWorkflow(
-                projectDeployment(12L, 4L, "Secrets"), hiddenProject, SECOND_UUID, callableWorkflow("Leak", null))));
+                projectDeployment(12L, 4L, "Secrets"), hiddenProject, SECOND_UUID, callableWorkflow("Leak", null),
+                false)));
         when(resourceVisibilityResolver.filterVisibleIds(eq("Project"), eq(7L), any())).thenReturn(Set.of(3L));
 
         assertThat(appWorkflowFacade.getCallableWorkflows(7L, null)).containsExactly(
@@ -194,9 +227,9 @@ class AppWorkflowFacadeTest {
 
         when(appCallableWorkflowResolver.getBindableWorkflows(7L, Environment.DEVELOPMENT)).thenReturn(List.of(
             new BindableWorkflow(
-                projectDeployment(11L, 3L, "Refunds"), refunds, FIRST_UUID, callableWorkflow("Refund", null)),
+                projectDeployment(11L, 3L, "Refunds"), refunds, FIRST_UUID, callableWorkflow("Refund", null), false),
             new BindableWorkflow(
-                projectDeployment(12L, 4L, "Orders"), orders, SECOND_UUID, callableWorkflow("Order", null))));
+                projectDeployment(12L, 4L, "Orders"), orders, SECOND_UUID, callableWorkflow("Order", null), false)));
         when(resourceVisibilityResolver.filterVisibleIds(eq("Project"), eq(7L), any())).thenReturn(Set.of(3L, 4L));
 
         assertThat(appWorkflowFacade.getCallableWorkflows(7L, 4L))

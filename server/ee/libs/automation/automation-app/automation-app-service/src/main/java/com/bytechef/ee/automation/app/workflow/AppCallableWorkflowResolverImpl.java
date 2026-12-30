@@ -13,6 +13,8 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -155,7 +157,7 @@ public class AppCallableWorkflowResolverImpl
                         projectDeployment, project.get(),
                         projectWorkflowService.getProjectWorkflowUuid(
                             projectDeploymentId, projectDeploymentWorkflow.getWorkflowId()),
-                        callableWorkflow)));
+                        callableWorkflow, isAgent(projectDeploymentWorkflow.getWorkflowId()))));
             }
         }
 
@@ -369,5 +371,12 @@ public class AppCallableWorkflowResolverImpl
         boolean readable() {
             return problems.isEmpty();
         }
+    }
+
+    private boolean isAgent(String workflowId) {
+        return projectWorkflowService.fetchWorkflowProjectWorkflow(workflowId)
+            .map(ProjectWorkflow::getType)
+            .filter(type -> type == ProjectWorkflowType.AI_AGENT)
+            .isPresent();
     }
 }

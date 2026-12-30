@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.facade;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.ai.agent.service.AiAgentService;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
@@ -29,6 +30,8 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
+import com.bytechef.ee.automation.app.agent.AppAgentAbilitiesReader;
+import com.bytechef.ee.automation.app.agent.AppAgentResolver;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentStatusJob;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizerImpl;
@@ -126,6 +129,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  */
 @EnableMethodSecurity
 @Import({
+    AppAgentFacadeImpl.class,
     AppApiCollectionFacadeImpl.class, AppBindableApiCollectionsImpl.class, AppConfirmedNeedsFacadeImpl.class,
     AppCallRateLimiterImpl.class, AppConnectionUsabilityImpl.class, AppPreviewFacadeImpl.class,
     AppDataTableFacadeImpl.class, AppDeploymentFacadeImpl.class, AppDeploymentSynchronizerImpl.class,
@@ -160,6 +164,21 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     ApiCollectionService apiCollectionService() {
         return resettingMock(ApiCollectionService.class);
+    }
+
+    @Bean
+    AiAgentService aiAgentService() {
+        return resettingMock(AiAgentService.class);
+    }
+
+    @Bean
+    AppAgentAbilitiesReader appAgentAbilitiesReader() {
+        return resettingMock(AppAgentAbilitiesReader.class);
+    }
+
+    @Bean
+    AppAgentResolver appAgentResolver() {
+        return resettingMock(AppAgentResolver.class);
     }
 
     @Bean
