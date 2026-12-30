@@ -109,6 +109,16 @@ Before you upgrade, look for steps whose type starts with `bash/v1` or `filesyst
 - Replace Bash steps with the Script component's Bash action, which needs an enabled runner. See
   [Migrating from the Bash component](/platform/automation/build/workflows/task-runners#migrating-from-the-bash-component).
 
+### S3 Vector Store uses Amazon S3 Vectors
+
+The **S3 Vector Store** component now keeps embeddings in an Amazon S3 vector bucket instead of a JSON file in a regular
+bucket. Workflows keep their steps, but existing connections no longer work:
+
+1. Create a vector bucket in Amazon S3.
+2. Create a new S3 Vector Store connection with the vector bucket and an index name, and select it in your workflows. The
+   index is created on first use.
+3. Load your documents again. The content of the former JSON file is not carried over.
+
 ## Before every upgrade
 
 - Take a database backup - and confirm you have a *tested* restore procedure, not just a dump file.
