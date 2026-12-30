@@ -117,6 +117,18 @@ public class ClusterElementToolCallback implements ToolCallback {
         return clusterElementName;
     }
 
+    public Optional<String> fetchRefusal() {
+        try {
+            clusterElementDefinitionFacade.checkToolEnabled(componentName, componentVersion, clusterElementName);
+
+            return Optional.empty();
+        } catch (ComponentDisabledException exception) {
+            return Optional.of(ToolErrors.toolError(String.valueOf(exception.getMessage())));
+        } catch (RuntimeException exception) {
+            return Optional.of(ToolErrors.runtimeFailure(ClusterElementToolCallback.class, toolName, exception));
+        }
+    }
+
     @Override
     public String call(String toolInput) {
         return call(toolInput, null);
@@ -125,6 +137,12 @@ public class ClusterElementToolCallback implements ToolCallback {
     @Override
     @SuppressWarnings("unchecked")
     public String call(String toolInput, @Nullable ToolContext toolContext) {
+        Optional<String> refusalOptional = fetchRefusal();
+
+        if (refusalOptional.isPresent()) {
+            return refusalOptional.get();
+        }
+
         try {
             Map<String, Object> inputParameters = toolInput == null || toolInput.isBlank()
                 ? new LinkedHashMap<>()
