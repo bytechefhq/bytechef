@@ -301,6 +301,37 @@ class CsvFileItemWriterTest {
     }
 
     @Test
+    void testWriteFailsWhenTheHeaderDiffersFromTheFieldsOnlyInCase() {
+        ByteArrayOutputStream file = createFile("Name,Age\n");
+
+        assertThatThrownBy(() -> write(file, createRow("age", 30, "name", "John")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("[age, name]")
+            .hasMessageContaining("[Name, Age]");
+
+        assertThat(file.toString(StandardCharsets.UTF_8)).isEqualTo("Name,Age\n");
+    }
+
+    @Test
+    void testWriteFailsWhenTheFieldsHaveTheQuotesOfTheHeader() {
+        ByteArrayOutputStream file = createFile("\"full name\",\"city\"\n");
+
+        assertThatThrownBy(() -> write(file, createRow("\"city\"", "Zagreb", "\"full name\"", "John")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("[\"city\", \"full name\"]")
+            .hasMessageContaining("[full name, city]");
+
+        assertThat(file.toString(StandardCharsets.UTF_8)).isEqualTo("\"full name\",\"city\"\n");
+    }
+
+    @Test
+    void testWriteFailsWhenOneHeaderNameDiffersFromAFieldOnlyInCase() {
+        assertThatThrownBy(() -> write(createFile("Name,Town\n"), createRow("city", "Zagreb", " name ", "John")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("[Name, Town]");
+    }
+
+    @Test
     void testWriteAppendsToAnExistingFileWithoutHeader() throws Exception {
         ByteArrayOutputStream file = createFile("Ann,40\n");
 
