@@ -30,6 +30,7 @@ import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeams
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.CHANNEL_ID;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.CONVERSATION_TYPE;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.FROM_AAD_OBJECT_ID;
+import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.FROM_ID;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.FROM_NAME;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.ID;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.NAME;
@@ -81,6 +82,8 @@ public class MicrosoftTeamsBotNewMessageTrigger {
                         .description("Microsoft Teams address to send replies to."),
                     string(ACTIVITY_ID)
                         .description("ID of the message."),
+                    string(FROM_ID)
+                        .description("Microsoft Teams ID of the user."),
                     string(FROM_AAD_OBJECT_ID)
                         .description("Microsoft Entra object ID of the user; empty when Teams does not send it."),
                     string(FROM_NAME)
@@ -91,6 +94,7 @@ public class MicrosoftTeamsBotNewMessageTrigger {
                         .description("ID of the channel; empty outside a channel."))))
         .agentRequest(
             agentRequest()
+                .personId(FROM_ID)
                 .threadId(SERVICE_URL))
         .webhookRequest(MicrosoftTeamsBotNewMessageTrigger::webhookRequest)
         .webhookValidateWithConnection(
@@ -127,6 +131,7 @@ public class MicrosoftTeamsBotNewMessageTrigger {
                 ATTACHMENTS, List.of(),
                 SERVICE_URL, getString(activity, SERVICE_URL),
                 ACTIVITY_ID, getString(activity, ID),
+                FROM_ID, getString(from, ID),
                 FROM_AAD_OBJECT_ID, getString(from, "aadObjectId"),
                 FROM_NAME, getString(from, NAME),
                 CONVERSATION_TYPE, getString(conversation, "conversationType"),

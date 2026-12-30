@@ -2459,9 +2459,27 @@ class AiAgentWorkflowUtilsTest {
     }
 
     @Test
-    void testChannelsWithoutAPersonAskOverNoChannel() {
-        assertNoQuestionChannel(
-            "microsoftTeamsBot", createComponentChannelResolver(new MicrosoftTeamsBotComponentHandler()));
+    void testMicrosoftTeamsAgentAsksInItsConversation() {
+        Map<String, Object> clusterElements = generateClusterElements(
+            createAgent(), List.of(createChannel("microsoftTeamsBot", 20L, 0, Map.of())), List.of(),
+            createComponentChannelResolver(new MicrosoftTeamsBotComponentHandler()));
+
+        List<Map<String, Object>> questionChannels = approvalChannels(
+            toolByType(clusterElements, "aiAgentUtils/v1/askUserQuestionTool"));
+
+        assertThat(questionChannels).hasSize(1);
+
+        Map<String, Object> questionChannel = questionChannels.getFirst();
+
+        assertThat(questionChannel.get("type")).isEqualTo("microsoftTeamsBot/v1/microsoftTeamsBot");
+        assertThat(parameters(questionChannel)).containsOnly(
+            entry("conversationId", "${microsoftTeamsBot_1.conversationId}"),
+            entry("questionConversationId", "${microsoftTeamsBot_1.conversationId}"),
+            entry("questionPersonId", "${microsoftTeamsBot_1.fromId}"),
+            entry("questionTriggerName", "microsoftTeamsBot_1"),
+            entry("serviceUrl", "${microsoftTeamsBot_1.serviceUrl}"));
+
+        assertClusterElementConnectionsBlock(questionChannel, "microsoftTeamsBot");
     }
 
     @Test

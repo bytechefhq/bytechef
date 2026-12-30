@@ -66,7 +66,7 @@ class MicrosoftTeamsBotCardsTest {
 
     @Test
     void testExpiryIsShown() {
-        Request request = new Request("Pay", "Pay?", "2027-01-01T00:00:00Z", null, "signed-id", FORM_URL);
+        Request request = new Request("Pay", "Pay?", "2027-01-01T00:00:00Z", null, "signed-id", FORM_URL, null);
 
         assertEquals(
             List.of("Pay", "Pay?", "Expires: 2027-01-01T00:00:00Z"),
@@ -295,9 +295,9 @@ class MicrosoftTeamsBotCardsTest {
 
     @Test
     void testMissingResumeIdIsALink() {
-        Request approvalRequest = new Request("Pay", "Pay?", null, null, " ", FORM_URL);
+        Request approvalRequest = new Request("Pay", "Pay?", null, null, " ", FORM_URL, null);
         Request questionRequest = new Request(
-            "Question", "Size?", null, ApprovalChannelFunction.REQUEST_KIND_QUESTION, null, FORM_URL);
+            "Question", "Size?", null, ApprovalChannelFunction.REQUEST_KIND_QUESTION, null, FORM_URL, null);
 
         assertLink("Open Approval Form", MicrosoftTeamsBotCards.approval(approvalRequest));
         assertLink("Answer", MicrosoftTeamsBotCards.question(questionRequest, createQuestions(1)));
@@ -305,7 +305,7 @@ class MicrosoftTeamsBotCardsTest {
 
     @Test
     void testMissingPageAddressIsSaid() {
-        Request request = new Request("Pay", "Pay?", null, null, "signed-id", null);
+        Request request = new Request("Pay", "Pay?", null, null, "signed-id", null, null);
 
         Map<String, Object> card = MicrosoftTeamsBotCards.approval(request);
 
@@ -562,7 +562,7 @@ class MicrosoftTeamsBotCardsTest {
     }
 
     private static Request createRequest(String requestKind, String title, String description) {
-        return new Request(title, description, null, requestKind, "signed-id", FORM_URL);
+        return new Request(title, description, null, requestKind, "signed-id", FORM_URL, null);
     }
 
     @SuppressWarnings("unchecked")
