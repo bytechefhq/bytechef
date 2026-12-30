@@ -181,9 +181,9 @@ Every request carries these headers:
 
 The URL must use `http` or `https` and must resolve to a public address: loopback, private,
 link-local and carrier-grade NAT ranges are refused. On a self-hosted instance, to reach an internal
-receiver, list its host in `bytechef.webhook-delivery.allowed-hosts` (comma-separated, for example
-`alerts.internal,10.0.0.5`). A listed host must match the URL's host exactly and skips the address
-check. The same list applies to Slack notifications and to job status and task started webhooks. Each request has a 10-second connect timeout and
+receiver, list its host in `bytechef.webhook-delivery.allowed-private-hosts` (comma-separated, for example
+`alerts.internal,10.0.0.5`). Wildcards such as `*.corp.local` and ranges such as
+`10.0.0.0/8` work too. A listed host skips the address check. The same list applies to Slack notifications and to job status and task started webhooks. Each request has a 10-second connect timeout and
 a 30-second read timeout, and a `4xx` or `5xx` response counts as a failure. A failed delivery is
 logged and not retried.
 
