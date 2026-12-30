@@ -40,6 +40,14 @@ class MicroserviceConfigImportTest {
         assertThat(environment.getProperty("logging.level.com.bytechef")).isEqualTo("DEBUG");
     }
 
+    @Test
+    void testOnlyEndpointsWithoutSensitiveDataAreExposed() {
+        ConfigurableEnvironment environment = environment();
+
+        assertThat(environment.getProperty("management.endpoints.web.exposure.include"))
+            .isEqualTo("health,info,metrics,prometheus");
+    }
+
     private ConfigurableEnvironment environment(String... profiles) {
         SpringApplicationBuilder springApplicationBuilder = new SpringApplicationBuilder(TestConfiguration.class)
             .web(WebApplicationType.NONE)
