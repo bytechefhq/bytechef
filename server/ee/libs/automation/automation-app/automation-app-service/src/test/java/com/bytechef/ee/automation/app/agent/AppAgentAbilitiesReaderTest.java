@@ -162,7 +162,7 @@ class AppAgentAbilitiesReaderTest {
                 State.AVAILABLE, Source.DRAFT, "Helper", true, false, false, true,
                 List.of(
                     new Tool(
-                        Kind.TOOL, "Slack: Send Message", "slack", "sendMessage", Approval.NONE, Block.NEVER, null,
+                        Kind.TOOL, "Slack: Send Message", "slack", "sendMessage", Approval.NONE, Block.NEVER, null, 0,
                         State.AVAILABLE))));
     }
 
@@ -220,7 +220,7 @@ class AppAgentAbilitiesReaderTest {
 
         assertThat(read().tools()).containsExactly(
             new Tool(
-                Kind.MCP_SERVER, "mcpClient_1", "mcpClient", "mcpTools", approval, Block.NEVER, null,
+                Kind.MCP_SERVER, "mcpClient_1", "mcpClient", "mcpTools", approval, Block.NEVER, null, 0,
                 State.AVAILABLE));
     }
 
@@ -445,11 +445,11 @@ class AppAgentAbilitiesReaderTest {
         stubTools(callAgent(HELPER_AGENT_UUID), SLACK);
 
         assertThat(read().tools())
-            .extracting(Tool::kind, Tool::label, Tool::approval, Tool::viaAgent, Tool::state)
+            .extracting(Tool::kind, Tool::label, Tool::approval, Tool::viaAgent, Tool::depth, Tool::state)
             .containsExactly(
-                tuple(Kind.AGENT, "Second", Approval.NONE, null, State.AVAILABLE),
-                tuple(Kind.TOOL, "stripe: createRefund", Approval.ASKS, "Second", State.AVAILABLE),
-                tuple(Kind.TOOL, "slack: sendMessage", Approval.NONE, null, State.AVAILABLE));
+                tuple(Kind.AGENT, "Second", Approval.NONE, null, 0, State.AVAILABLE),
+                tuple(Kind.TOOL, "stripe: createRefund", Approval.ASKS, "Second", 1, State.AVAILABLE),
+                tuple(Kind.TOOL, "slack: sendMessage", Approval.NONE, null, 0, State.AVAILABLE));
     }
 
     @Test
@@ -553,7 +553,59 @@ class AppAgentAbilitiesReaderTest {
             .when(workflowService.fetchWorkflow(WORKFLOW_ID))
             .thenThrow(new IllegalStateException("cannot be parsed"));
 
+        assertThat(read()).isEqualTo(AppAgentAbilitiesDTO.unreadable(null));
+    }
+
+    @Test
+    void testWorkflowThatIsGone() {
         assertThat(read()).isEqualTo(AppAgentAbilitiesDTO.unavailable(null));
+    }
+
+    @Test
+    void testDefinitionOfANestedAgentThatCannotBeRead() {
+        stubHelperAgent(true, WORKSPACE_ID);
+        stubTools(callAgent(HELPER_AGENT_UUID));
+
+        lenient()
+            .when(workflowService.fetchWorkflow("helper-published"))
+            .thenThrow(new IllegalStateException("cannot be parsed"));
+
+        assertThat(read().tools())
+            .extracting(Tool::label, Tool::state)
+            .containsExactly(tuple("Second", State.UNREADABLE));
+    }
+
+    @Test
+    void testUnknownElementsOfAnAgentAreListedByTheirNames() {
+        stubDefinition(
+            WORKFLOW_ID,
+            "\"tools\": [" + SLACK + "], \"futureThings\": [" + element("future_1", "future/v1/act", "") + "], " +
+                "\"guardrails\": [" + element("guardrails_1", "guardrails/v1/checkForViolations", "") + "], " +
+                "\"typingIndicators\": [" + element("slack_2", "slack/v1/typing", "") + "], " + MEMORY);
+
+        assertThat(read().tools())
+            .extracting(Tool::kind, Tool::label)
+            .containsExactly(
+                tuple(Kind.TOOL, "slack: sendMessage"), tuple(Kind.TOOL, "future: act"));
+    }
+
+    @Test
+    void testUnknownElementsOfAToolAreListed() {
+        String subagents = """
+            {"name": "utils_1", "type": "aiAgentUtils/v1/subagentTool", "parameters": {}, "clusterElements": { \
+                "model": {"name": "openAi_1", "type": "openAi/v1/model", "parameters": {}}, \
+                "subagent": [{"name": "utils_2", "type": "aiAgentUtils/v1/subagent", "parameters": {}, \
+                    "clusterElements": {"tools": [%s]}}] \
+            }} \
+            """.formatted(SLACK);
+
+        stubTools(gate(subagents));
+
+        assertThat(read().tools())
+            .extracting(Tool::name, Tool::approval)
+            .containsExactly(
+                tuple("subagentTool", Approval.ASKS), tuple("subagent", Approval.ASKS),
+                tuple("sendMessage", Approval.ASKS));
     }
 
     private AppAgentAbilitiesDTO read() {

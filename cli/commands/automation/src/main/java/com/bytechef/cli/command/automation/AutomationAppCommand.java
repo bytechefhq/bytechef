@@ -474,7 +474,8 @@ public class AutomationAppCommand {
         return new AgentStatus(
             appAgentModel.getKey(), abilities.getLabel(), appAgentModel.getProjectDeploymentId(),
             appAgentModel.getWorkflowUuid(),
-            state == AppAgentStateModel.HIDDEN ? null : state == AppAgentStateModel.AVAILABLE);
+            state == AppAgentStateModel.HIDDEN || state == AppAgentStateModel.UNREADABLE
+                ? null : state == AppAgentStateModel.AVAILABLE);
     }
 
     private static WorkflowBindingStatus toWorkflowBindingStatus(AppWorkflowBindingModel appWorkflowBindingModel) {

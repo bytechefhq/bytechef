@@ -168,6 +168,8 @@ class AutomationAppCommandTest {
             "abilities":{"state":"UNAVAILABLE","label":"Old helper"}},\
             {"key":"secret","workflowUuid":"a-3","projectDeploymentId":13,"usedAsWorkflow":false,\
             "abilities":{"state":"HIDDEN","label":"Secret helper"}},\
+            {"key":"broken","workflowUuid":"a-5","usedAsWorkflow":false,\
+            "abilities":{"state":"UNREADABLE","label":"Broken helper"}},\
             {"key":"onboard-customer","workflowUuid":"a-4","usedAsWorkflow":true,\
             "abilities":{"state":"AVAILABLE","label":"Onboarding"}}]""";
 
@@ -504,7 +506,7 @@ class AutomationAppCommandTest {
             JsonNode agents = OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8))
                 .get("agents");
 
-            assertEquals(3, agents.size());
+            assertEquals(4, agents.size());
             assertEquals("helper", agents.at("/0/key")
                 .asText());
             assertEquals("Order helper", agents.at("/0/label")
@@ -516,6 +518,8 @@ class AutomationAppCommandTest {
             assertFalse(agents.at("/1/available")
                 .asBoolean());
             assertTrue(agents.at("/2/available")
+                .isNull());
+            assertTrue(agents.at("/3/available")
                 .isNull());
 
             stdout.reset();

@@ -98,6 +98,7 @@ enum AppAgentState {
     AVAILABLE
     HIDDEN
     UNAVAILABLE
+    UNREADABLE
 }
 
 enum AppAgentToolKind {
@@ -572,6 +573,7 @@ type AppAgentTool {
     approval: AppAgentApproval!
     block: AppAgentBlock!
     viaAgent: String
+    depth: Int!
     state: AppAgentState!
 }
 

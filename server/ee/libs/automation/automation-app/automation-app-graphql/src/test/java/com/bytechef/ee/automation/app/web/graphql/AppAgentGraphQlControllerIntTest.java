@@ -74,7 +74,7 @@ class AppAgentGraphQlControllerIntTest {
         key projectUuid projectName workflowUuid projectDeploymentId usedAsWorkflow
         abilities {
             state source label chatMemory mayAskByItself notesAndSkillChangesOff rulesRead
-            tools { kind label componentName name approval block viaAgent state }
+            tools { kind label componentName name approval block viaAgent depth state }
         }
         """;
     private static final UUID PROJECT_UUID = UUID.fromString("5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0001");
@@ -369,6 +369,9 @@ class AppAgentGraphQlControllerIntTest {
         assertValue(response, path + ".abilities.tools[0].approval", "MAY_ASK");
         assertValue(response, path + ".abilities.tools[0].block", "MAY");
         assertValue(response, path + ".abilities.tools[0].viaAgent", "Researcher");
+        response.path(path + ".abilities.tools[0].depth")
+            .entity(Integer.class)
+            .isEqualTo(1);
         assertValue(response, path + ".abilities.tools[0].state", "AVAILABLE");
     }
 
@@ -412,7 +415,7 @@ class AppAgentGraphQlControllerIntTest {
                 List.of(
                     new Tool(
                         Kind.TOOL, "Slack: Send message", "slack", "sendMessage", Approval.MAY_ASK, Block.MAY,
-                        "Researcher", State.AVAILABLE))));
+                        "Researcher", 1, State.AVAILABLE))));
     }
 
     private static AppDraftDTO newAppDraft(AppNeeds needs) {

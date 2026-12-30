@@ -73,6 +73,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
@@ -94,6 +95,10 @@ public class AppAgentAbilitiesReader {
 
     private static final String AGENT_LABEL = "Agent";
     private static final String ALWAYS = "true";
+    private static final Set<String> CLUSTER_KEYS_WITHOUT_TOOLS = Set.of(
+        "approvalChannels", "chatMemory", "checkForViolations", "dataSource", "documentJoiner", "embedding",
+        "guardrails", "model", "processor", "queryAugmenter", "queryExpander", "rag", "sanitizeText",
+        "typingIndicators", "vectorStore");
     private static final String KNOWLEDGE_BASE_LABEL = "Knowledge base";
     private static final String MODEL_WEB_SEARCH_LABEL = "Web search by the model";
 
@@ -143,7 +148,9 @@ public class AppAgentAbilitiesReader {
         ClusterElementMap clusterElementMap = agentDefinition.clusterElementMap();
 
         if (clusterElementMap == null) {
-            return AppAgentAbilitiesDTO.unavailable(agentDefinition.label());
+            return agentDefinition.failed()
+                ? AppAgentAbilitiesDTO.unreadable(agentDefinition.label())
+                : AppAgentAbilitiesDTO.unavailable(agentDefinition.label());
         }
 
         Reading reading = new Reading(workspaceId, agentVisible);
@@ -152,16 +159,16 @@ public class AppAgentAbilitiesReader {
             .map(ProjectWorkflow::getUuidAsString)
             .ifPresent(reading.visitedWorkflowUuids::add);
 
-        addAgent(reading, clusterElementMap, null);
+        addAgent(reading, clusterElementMap, Caller.NONE);
 
         return new AppAgentAbilitiesDTO(
             State.AVAILABLE, source, agentDefinition.label(), clusterElementMap.get(CLUSTER_KEY_CHAT_MEMORY) != null,
             reading.mayAskByItself, reading.notesAndSkillChangesOff, reading.rulesRead, reading.tools);
     }
 
-    private void addAgent(Reading reading, ClusterElementMap clusterElementMap, @Nullable String viaAgent) {
+    private void addAgent(Reading reading, ClusterElementMap clusterElementMap, Caller caller) {
         for (ClusterElement clusterElement : getClusterElements(clusterElementMap, CLUSTER_KEY_TOOLS)) {
-            addTool(reading, clusterElement, false, viaAgent);
+            addTool(reading, clusterElement, false, caller);
         }
 
         for (ClusterElement clusterElement : getClusterElements(clusterElementMap, CLUSTER_KEY_MODEL)) {
@@ -169,22 +176,24 @@ public class AppAgentAbilitiesReader {
 
             if (Boolean.TRUE.equals(parameters.get(MODEL_PARAM_WEB_SEARCH))) {
                 reading.add(
-                    Kind.TOOL, MODEL_WEB_SEARCH_LABEL, clusterElement, Restriction.NONE, viaAgent, State.AVAILABLE);
+                    Kind.TOOL, MODEL_WEB_SEARCH_LABEL, clusterElement, Restriction.NONE, caller, State.AVAILABLE);
             }
         }
 
         for (ClusterElement clusterElement : getClusterElements(clusterElementMap, CLUSTER_KEY_RAG)) {
-            addKnowledgeBase(reading, clusterElement, viaAgent);
+            addKnowledgeBase(reading, clusterElement, caller);
         }
+
+        addUnknownElements(reading, clusterElementMap, false, caller);
     }
 
     private void addCalledAgent(
-        Reading reading, ClusterElement clusterElement, Restriction restriction, @Nullable String viaAgent) {
+        Reading reading, ClusterElement clusterElement, Restriction restriction, Caller caller) {
 
         AiAgent aiAgent = fetchAgent(clusterElement).orElse(null);
 
         if (aiAgent == null) {
-            reading.add(Kind.AGENT, AGENT_LABEL, clusterElement, restriction, viaAgent, State.UNAVAILABLE);
+            reading.add(Kind.AGENT, AGENT_LABEL, clusterElement, restriction, caller, State.UNAVAILABLE);
 
             return;
         }
@@ -193,7 +202,7 @@ public class AppAgentAbilitiesReader {
             .orElse(null);
 
         if (project == null || !Objects.equals(project.getWorkspaceId(), reading.workspaceId)) {
-            reading.add(Kind.AGENT, AGENT_LABEL, clusterElement, restriction, viaAgent, State.UNAVAILABLE);
+            reading.add(Kind.AGENT, AGENT_LABEL, clusterElement, restriction, caller, State.UNAVAILABLE);
 
             return;
         }
@@ -201,7 +210,7 @@ public class AppAgentAbilitiesReader {
         String title = aiAgent.getTitle();
 
         if (!reading.agentVisible.test(project)) {
-            reading.add(Kind.AGENT, title, clusterElement, restriction, viaAgent, State.HIDDEN);
+            reading.add(Kind.AGENT, title, clusterElement, restriction, caller, State.HIDDEN);
 
             return;
         }
@@ -209,29 +218,32 @@ public class AppAgentAbilitiesReader {
         String workflowUuid = String.valueOf(aiAgent.getProjectWorkflowUuid());
 
         if (reading.visitedWorkflowUuids.contains(workflowUuid)) {
-            reading.add(Kind.AGENT, title, clusterElement, restriction, viaAgent, State.AVAILABLE);
+            reading.add(Kind.AGENT, title, clusterElement, restriction, caller, State.AVAILABLE);
 
             return;
         }
 
-        ClusterElementMap clusterElementMap = fetchPublishedWorkflowId(project, workflowUuid)
+        AgentDefinition agentDefinition = fetchPublishedWorkflowId(project, workflowUuid)
             .map(this::readDefinition)
-            .map(AgentDefinition::clusterElementMap)
-            .orElse(null);
+            .orElse(AgentDefinition.MISSING);
+
+        ClusterElementMap clusterElementMap = agentDefinition.clusterElementMap();
 
         if (clusterElementMap == null) {
-            reading.add(Kind.AGENT, title, clusterElement, restriction, viaAgent, State.UNAVAILABLE);
+            reading.add(
+                Kind.AGENT, title, clusterElement, restriction, caller,
+                agentDefinition.failed() ? State.UNREADABLE : State.UNAVAILABLE);
 
             return;
         }
 
         reading.visitedWorkflowUuids.add(workflowUuid);
-        reading.add(Kind.AGENT, title, clusterElement, restriction, viaAgent, State.AVAILABLE);
+        reading.add(Kind.AGENT, title, clusterElement, restriction, caller, State.AVAILABLE);
 
-        addAgent(reading, clusterElementMap, title);
+        addAgent(reading, clusterElementMap, new Caller(title, caller.depth() + 1));
     }
 
-    private void addKnowledgeBase(Reading reading, ClusterElement clusterElement, @Nullable String viaAgent) {
+    private void addKnowledgeBase(Reading reading, ClusterElement clusterElement, Caller caller) {
         String label = KNOWLEDGE_BASE_LABEL;
 
         for (ClusterElement vectorStore : getClusterElements(
@@ -244,10 +256,10 @@ public class AppAgentAbilitiesReader {
                 .orElse(KNOWLEDGE_BASE_LABEL);
         }
 
-        reading.add(Kind.KNOWLEDGE_BASE, label, clusterElement, Restriction.NONE, viaAgent, State.AVAILABLE);
+        reading.add(Kind.KNOWLEDGE_BASE, label, clusterElement, Restriction.NONE, caller, State.AVAILABLE);
     }
 
-    private void addSkills(Reading reading, ClusterElement clusterElement, @Nullable String viaAgent) {
+    private void addSkills(Reading reading, ClusterElement clusterElement, Caller caller) {
         Map<String, ?> parameters = clusterElement.getParameters();
 
         if (!(parameters.get(SKILLS_PARAM) instanceof List<?> skillIds)) {
@@ -259,29 +271,32 @@ public class AppAgentAbilitiesReader {
                 .flatMap(aiSkillService::fetchAiSkill)
                 .map(AiSkill::getName)
                 .ifPresent(name -> reading.add(
-                    Kind.SKILL, name, clusterElement, Restriction.NONE, viaAgent, State.AVAILABLE));
+                    Kind.SKILL, name, clusterElement, Restriction.NONE, caller, State.AVAILABLE));
         }
     }
 
     private void addTool(
-        Reading reading, ClusterElement clusterElement, boolean gated, @Nullable String viaAgent) {
+        Reading reading, ClusterElement clusterElement, boolean gated, Caller caller) {
 
         String componentName = clusterElement.getComponentName();
         String name = clusterElement.getClusterElementName();
-        List<ClusterElement> nestedElements = getClusterElements(
-            ClusterElementMap.of(clusterElement.getExtensions()), CLUSTER_KEY_TOOLS);
+        ClusterElementMap nestedElementMap = ClusterElementMap.of(clusterElement.getExtensions());
+
+        List<ClusterElement> nestedElements = getClusterElements(nestedElementMap, CLUSTER_KEY_TOOLS);
 
         if (AI_AGENT_UTILS_COMPONENT.equals(componentName)) {
             if (APPROVAL_TOOL_GATE_ELEMENT_NAME.equals(name)) {
                 for (ClusterElement nestedElement : nestedElements) {
-                    addTool(reading, nestedElement, true, viaAgent);
+                    addTool(reading, nestedElement, true, caller);
                 }
+
+                addUnknownElements(reading, nestedElementMap, true, caller);
 
                 return;
             }
 
             if (SKILLS_TOOL_ELEMENT_NAME.equals(name)) {
-                addSkills(reading, clusterElement, viaAgent);
+                addSkills(reading, clusterElement, caller);
 
                 return;
             }
@@ -306,7 +321,7 @@ public class AppAgentAbilitiesReader {
         Restriction restriction = getRestriction(reading, clusterElement, gated);
 
         if (WORKFLOW_COMPONENT.equals(componentName) && CALL_AI_AGENT_ELEMENT_NAME.equals(name)) {
-            addCalledAgent(reading, clusterElement, restriction, viaAgent);
+            addCalledAgent(reading, clusterElement, restriction, caller);
 
             return;
         }
@@ -316,15 +331,31 @@ public class AppAgentAbilitiesReader {
 
             reading.add(
                 Kind.MCP_SERVER, label == null ? clusterElement.getWorkflowNodeName() : label, clusterElement,
-                restriction, viaAgent, State.AVAILABLE);
+                restriction, caller, State.AVAILABLE);
 
             return;
         }
 
-        reading.add(Kind.TOOL, getToolLabel(clusterElement), clusterElement, restriction, viaAgent, State.AVAILABLE);
+        reading.add(Kind.TOOL, getToolLabel(clusterElement), clusterElement, restriction, caller, State.AVAILABLE);
 
         for (ClusterElement nestedElement : nestedElements) {
-            addTool(reading, nestedElement, gated, viaAgent);
+            addTool(reading, nestedElement, gated, caller);
+        }
+
+        addUnknownElements(reading, nestedElementMap, gated, caller);
+    }
+
+    private void addUnknownElements(
+        Reading reading, ClusterElementMap clusterElementMap, boolean gated, Caller caller) {
+
+        for (String key : new TreeSet<>(clusterElementMap.keySet())) {
+            if (CLUSTER_KEY_TOOLS.equals(key) || CLUSTER_KEYS_WITHOUT_TOOLS.contains(key)) {
+                continue;
+            }
+
+            for (ClusterElement clusterElement : getClusterElements(clusterElementMap, key)) {
+                addTool(reading, clusterElement, gated, caller);
+            }
         }
     }
 
@@ -461,21 +492,24 @@ public class AppAgentAbilitiesReader {
                 .orElse(null);
 
             if (workflow == null) {
-                return new AgentDefinition(null, null);
+                return AgentDefinition.MISSING;
             }
 
             label = workflow.getLabel();
 
             for (WorkflowTask workflowTask : workflow.getTasks()) {
                 if (AI_AGENT_NODE_NAME.equals(workflowTask.getName())) {
-                    return new AgentDefinition(label, ClusterElementMap.of(workflowTask.getExtensions()));
+                    return new AgentDefinition(
+                        label, ClusterElementMap.of(workflowTask.getExtensions()), false);
                 }
             }
         } catch (RuntimeException exception) {
             log.warn("Could not read the agent of the workflow {}", workflowId, exception);
+
+            return new AgentDefinition(label, null, true);
         }
 
-        return new AgentDefinition(label, null);
+        return new AgentDefinition(label, null, false);
     }
 
     private List<ComponentRule> readRules(Reading reading, String componentName) {
@@ -508,7 +542,15 @@ public class AppAgentAbilitiesReader {
         }
     }
 
-    private record AgentDefinition(@Nullable String label, @Nullable ClusterElementMap clusterElementMap) {
+    private record AgentDefinition(
+        @Nullable String label, @Nullable ClusterElementMap clusterElementMap, boolean failed) {
+
+        private static final AgentDefinition MISSING = new AgentDefinition(null, null, false);
+    }
+
+    private record Caller(@Nullable String agent, int depth) {
+
+        private static final Caller NONE = new Caller(null, 0);
     }
 
     private static final class Reading {
@@ -529,12 +571,12 @@ public class AppAgentAbilitiesReader {
 
         private void add(
             Kind kind, String label, ClusterElement clusterElement, Restriction restriction,
-            @Nullable String viaAgent, State state) {
+            Caller caller, State state) {
 
             tools.add(
                 new Tool(
                     kind, label, clusterElement.getComponentName(), clusterElement.getClusterElementName(),
-                    restriction.approval(), restriction.block(), viaAgent, state));
+                    restriction.approval(), restriction.block(), caller.agent(), caller.depth(), state));
         }
     }
 

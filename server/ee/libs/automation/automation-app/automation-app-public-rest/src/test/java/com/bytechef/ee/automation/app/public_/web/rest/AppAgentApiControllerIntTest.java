@@ -73,7 +73,7 @@ class AppAgentApiControllerIntTest {
     void testGetAppInstanceAgentsMapsEveryField() throws Exception {
         Tool tool = new Tool(
             Kind.TOOL, "Slack: Send message", "slack", "sendMessage", Approval.MAY_ASK, Block.MAY, "Researcher",
-            State.AVAILABLE);
+            1, State.AVAILABLE);
 
         AppAgentAbilitiesDTO abilities = new AppAgentAbilitiesDTO(
             State.AVAILABLE, Source.DEPLOYED, "Order helper", true, true, true, true, List.of(tool));

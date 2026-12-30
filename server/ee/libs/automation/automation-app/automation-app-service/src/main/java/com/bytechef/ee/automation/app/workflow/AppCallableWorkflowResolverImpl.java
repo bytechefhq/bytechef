@@ -255,6 +255,13 @@ public class AppCallableWorkflowResolverImpl
             "Workflow '%s' is unavailable: %s".formatted(workflowKey, reason), AppErrorType.APP_WORKFLOW_UNAVAILABLE);
     }
 
+    private boolean isAgent(String workflowId) {
+        return projectWorkflowService.fetchWorkflowProjectWorkflow(workflowId)
+            .map(ProjectWorkflow::getType)
+            .filter(type -> type == ProjectWorkflowType.AI_AGENT)
+            .isPresent();
+    }
+
     private boolean isFeatureOwned(ProjectDeployment projectDeployment) {
         List<Long> projectDeploymentIds = List.of(Objects.requireNonNull(projectDeployment.getId()));
 
@@ -371,12 +378,5 @@ public class AppCallableWorkflowResolverImpl
         boolean readable() {
             return problems.isEmpty();
         }
-    }
-
-    private boolean isAgent(String workflowId) {
-        return projectWorkflowService.fetchWorkflowProjectWorkflow(workflowId)
-            .map(ProjectWorkflow::getType)
-            .filter(type -> type == ProjectWorkflowType.AI_AGENT)
-            .isPresent();
     }
 }

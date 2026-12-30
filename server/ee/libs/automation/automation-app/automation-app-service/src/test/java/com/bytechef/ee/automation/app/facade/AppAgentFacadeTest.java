@@ -610,7 +610,7 @@ class AppAgentFacadeTest {
             State.AVAILABLE, source, "Current title", true, false, false, true,
             List.of(
                 new Tool(
-                    Kind.TOOL, toolName, "slack", toolName, Approval.NONE, Block.NEVER, null, State.AVAILABLE)));
+                    Kind.TOOL, toolName, "slack", toolName, Approval.NONE, Block.NEVER, null, 0, State.AVAILABLE)));
     }
 
     private static AppAgent agentRow(String key, AgentNeed need, @Nullable Long projectDeploymentId) {

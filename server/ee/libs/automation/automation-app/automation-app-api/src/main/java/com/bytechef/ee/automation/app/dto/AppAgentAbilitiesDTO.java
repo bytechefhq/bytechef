@@ -31,6 +31,10 @@ public record AppAgentAbilitiesDTO(
         return new AppAgentAbilitiesDTO(State.UNAVAILABLE, null, label, false, false, false, true, List.of());
     }
 
+    public static AppAgentAbilitiesDTO unreadable(@Nullable String label) {
+        return new AppAgentAbilitiesDTO(State.UNREADABLE, null, label, false, false, false, true, List.of());
+    }
+
     public enum Approval {
         NONE, MAY_ASK, ASKS
     }
@@ -48,11 +52,11 @@ public record AppAgentAbilitiesDTO(
     }
 
     public enum State {
-        AVAILABLE, HIDDEN, UNAVAILABLE
+        AVAILABLE, HIDDEN, UNAVAILABLE, UNREADABLE
     }
 
     public record Tool(
         Kind kind, String label, String componentName, String name, Approval approval, Block block,
-        @Nullable String viaAgent, State state) {
+        @Nullable String viaAgent, int depth, State state) {
     }
 }
