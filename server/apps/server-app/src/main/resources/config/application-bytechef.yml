@@ -215,7 +215,9 @@ bytechef:
         max-size: 1GB
     custom-component:
       java:
-        enabled: true
+        # Lets admins upload Java (jar) custom components, which run on the server JVM with full host access and no
+        # sandbox. Disabled by default; enable it only on a trusted single-tenant installation.
+        enabled: false
   coordinator:
     # Whether this instance runs the coordinator (orchestrates job and trigger execution)
     enabled: true
@@ -425,8 +427,8 @@ bytechef:
       max-heap-memory: 512MB
     trusted:
       # Lets a script task ask for mode: trusted, which runs it with full host access and no resource limits.
-      # Self-hosted default; set it to false on a multi-tenant deployment.
-      enabled: true
+      # Disabled by default; enable it only on a trusted single-tenant installation.
+      enabled: false
     # Ceilings on what a remote task runner may cost this server: a held worker permit, captured log bytes, and
     # bytes moved in or out of the execution. A runner may override them under its own properties.
     runner-limits:
@@ -510,7 +512,9 @@ bytechef:
   workflow:
     code-workflow:
       java:
-        enabled: true
+        # Lets Java (jar) code workflows be uploaded; they run on the server JVM with full host access and no sandbox.
+        # Disabled by default; enable it only on a trusted single-tenant installation.
+        enabled: false
     config:
       # Property-name prefixes the config() workflow expression function may read (comma-separated); empty denies every
       # lookup

@@ -85,7 +85,7 @@ info:
     enabled: ${bytechef.user-guiding.enabled:false}
   workflow:
     codeWorkflow:
-      javaEnabled: ${bytechef.workflow.code-workflow.java.enabled:true}
+      javaEnabled: ${bytechef.workflow.code-workflow.java.enabled:false}
   workflowTemplates:
     enabled: ${bytechef.workflow-templates.enabled:true}
 
@@ -427,7 +427,9 @@ bytechef:
         max-size: 1GB
     custom-component:
       java:
-        enabled: true
+        # Lets admins upload Java (jar) custom components, which run on the server JVM with full host access and no
+        # sandbox. Disabled by default; enable it only on a trusted single-tenant installation.
+        enabled: false
   coordinator:
     # Whether this instance runs the coordinator (orchestrates job and trigger execution)
     enabled: true
@@ -595,8 +597,8 @@ bytechef:
       max-heap-memory: 512MB
     trusted:
       # Lets a script task ask for mode: trusted, which runs it with full host access and no resource limits.
-      # Self-hosted default; set it to false on a multi-tenant deployment.
-      enabled: true
+      # Disabled by default; enable it only on a trusted single-tenant installation.
+      enabled: false
   security:
     content-security-policy: "default-src 'self'; frame-src 'self' https://*.command.ai data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.command.ai https://*.commandbar.com https://t.bytechef.io https://*.i.posthog.com https://cdn.jsdelivr.net https://storage.googleapis.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://*.commandbar.com https://cdn.jsdelivr.net https://*.command.ai https://unpkg.com; img-src 'self' https://*.command.ai data:; font-src 'self' data:; media-src 'self' https://*.command.ai; connect-src 'self' https://*.command.ai https://t.bytechef.io https://*.i.posthog.com https://*.commandbar.com; worker-src blob: 'self';"
     login:
@@ -644,7 +646,9 @@ bytechef:
   workflow:
     code-workflow:
       java:
-        enabled: true
+        # Lets Java (jar) code workflows be uploaded; they run on the server JVM with full host access and no sandbox.
+        # Disabled by default; enable it only on a trusted single-tenant installation.
+        enabled: false
     config:
       # Property-name prefixes the config() workflow expression function may read (comma-separated); empty denies every
       # lookup
