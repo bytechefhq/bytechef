@@ -231,7 +231,7 @@ class ByteChefAppUiSourceToolsTest {
             new NeededAgent("draft", newAbilities(Source.DRAFT, false, false)),
             new NeededAgent("other", newAbilities(Source.PUBLISHED, false, false)),
             new NeededAgent("gone", AppAgentAbilitiesDTO.unavailable("Gone")),
-            new NeededAgent("hidden", AppAgentAbilitiesDTO.hidden(null)),
+            new NeededAgent("hidden", AppAgentAbilitiesDTO.hidden("Secret")),
             new NeededAgent("unread", AppAgentAbilitiesDTO.unreadable("Unread")));
 
         assertThat(appContext.agents()).containsExactly(

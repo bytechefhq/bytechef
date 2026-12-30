@@ -178,9 +178,11 @@ public class ByteChefAppUiSourceTools {
         for (NeededAgent neededAgent : state.neededAgents()) {
             AppAgentAbilitiesDTO abilities = neededAgent.abilities();
 
+            String label = abilities.state() == State.HIDDEN ? null : abilities.label();
+
             agents.add(
                 new AppContextAgent(
-                    neededAgent.key(), abilities.label(), getAgentStatus(abilities), abilities.chatMemory(),
+                    neededAgent.key(), label, getAgentStatus(abilities), abilities.chatMemory(),
                     mayPause(abilities)));
         }
 
