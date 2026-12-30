@@ -22,6 +22,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -81,7 +82,7 @@ public final class UrlValidatorUtils {
         try {
             uri = URI.create(url);
         } catch (IllegalArgumentException illegalArgumentException) {
-            throw new UrlValidationException("Malformed URL: " + url, illegalArgumentException);
+            throw new UrlValidationException("Malformed URL", illegalArgumentException);
         }
 
         String scheme = uri.getScheme();
@@ -97,37 +98,77 @@ public final class UrlValidatorUtils {
             throw new UrlValidationException("URL must contain a valid host");
         }
 
-        if (isAllowlisted(host, allowedHosts) || isInAllowedRange(host, allowedHosts)) {
-            return;
-        }
+        validateHost(host, allowedHosts, requireHttps && !"https".equalsIgnoreCase(scheme));
+    }
 
-        if (requireHttps && !"https".equalsIgnoreCase(scheme)) {
-            throw new UrlValidationException("URL must use https: " + url);
-        }
+    public static void validateAllowedHosts(Collection<String> allowedHosts) {
+        toAllowedRanges(allowedHosts);
+    }
 
-        try {
-            InetAddress[] addresses = InetAddress.getAllByName(host);
+    public static void validateHost(String host, Set<String> allowedHosts) {
+        validateHost(host, allowedHosts, false);
+    }
 
-            if (addresses.length == 0) {
-                throw new UrlValidationException("Cannot resolve URL host: " + url);
+    static boolean isInAllowedRange(InetAddress[] addresses, List<AddressRange> allowedRanges) {
+        return addresses.length > 0 && Arrays.stream(addresses)
+            .allMatch(address -> isInAllowedRange(address, allowedRanges));
+    }
+
+    static List<AddressRange> toAllowedRanges(Collection<String> allowedHosts) {
+        return allowedHosts.stream()
+            .filter(allowedHost -> allowedHost.contains("/"))
+            .map(AddressRange::parse)
+            .toList();
+    }
+
+    static void validateAddresses(String host, InetAddress[] addresses, List<AddressRange> allowedRanges) {
+        for (InetAddress address : addresses) {
+            String privateAddressReason = getPrivateAddressReason(address);
+
+            if (privateAddressReason != null && !isInAllowedRange(address, allowedRanges)) {
+                throw new UrlValidationException(
+                    "URL host '" + host + "' resolves to " + privateAddressReason + ", which is not allowed");
             }
-
-            for (InetAddress address : addresses) {
-                String privateAddressReason = getPrivateAddressReason(address);
-
-                if (privateAddressReason != null) {
-                    throw new UrlValidationException(
-                        "URL host '" + host + "' resolves to " + privateAddressReason + ", which is not allowed");
-                }
-            }
-        } catch (UnknownHostException unknownHostException) {
-            throw new UrlValidationException("Cannot resolve URL host: " + url, unknownHostException);
         }
     }
 
+    private static void validateHost(String host, Set<String> allowedHosts, boolean insecureScheme) {
+        if (isAllowlisted(host, allowedHosts)) {
+            return;
+        }
+
+        List<AddressRange> allowedRanges = toAllowedRanges(allowedHosts);
+
+        if (insecureScheme && allowedRanges.isEmpty()) {
+            throw new UrlValidationException("URL must use https for the host '" + host + "'");
+        }
+
+        InetAddress[] addresses;
+
+        try {
+            addresses = InetAddress.getAllByName(host);
+        } catch (UnknownHostException unknownHostException) {
+            throw new UrlValidationException("Cannot resolve URL host '" + host + "'", unknownHostException);
+        }
+
+        if (isInAllowedRange(addresses, allowedRanges)) {
+            return;
+        }
+
+        if (insecureScheme) {
+            throw new UrlValidationException("URL must use https for the host '" + host + "'");
+        }
+
+        validateAddresses(host, addresses, allowedRanges);
+    }
+
     private static boolean isAllowlisted(String host, Set<String> allowedHosts) {
+        String unbracketedHost = removeBrackets(host);
+
         for (String allowedHost : allowedHosts) {
-            if (allowedHost.equalsIgnoreCase(host) || matchesWildcard(host, allowedHost)) {
+            String unbracketedAllowedHost = removeBrackets(allowedHost);
+
+            if (unbracketedAllowedHost.equalsIgnoreCase(unbracketedHost) || matchesWildcard(host, allowedHost)) {
                 return true;
             }
         }
@@ -135,57 +176,9 @@ public final class UrlValidatorUtils {
         return false;
     }
 
-    private static boolean isInAllowedRange(String host, Set<String> allowedHosts) {
-        List<String> allowedRanges = allowedHosts.stream()
-            .filter(allowedHost -> allowedHost.contains("/"))
-            .toList();
-
-        if (allowedRanges.isEmpty()) {
-            return false;
-        }
-
-        try {
-            InetAddress[] addresses = InetAddress.getAllByName(host);
-
-            return addresses.length > 0 && Arrays.stream(addresses)
-                .allMatch(address -> allowedRanges.stream()
-                    .anyMatch(allowedRange -> isInRange(address, allowedRange)));
-        } catch (UnknownHostException unknownHostException) {
-            return false;
-        }
-    }
-
-    private static boolean isInRange(InetAddress address, String range) {
-        int separatorIndex = range.indexOf('/');
-
-        byte[] networkBytes;
-        int prefixLength;
-
-        try {
-            InetAddress networkAddress = InetAddress.ofLiteral(range.substring(0, separatorIndex));
-
-            networkBytes = networkAddress.getAddress();
-            prefixLength = Integer.parseInt(range.substring(separatorIndex + 1));
-        } catch (IllegalArgumentException illegalArgumentException) {
-            throw new UrlValidationException("Invalid allowed address range: " + range, illegalArgumentException);
-        }
-
-        if (prefixLength < 0 || prefixLength > networkBytes.length * 8) {
-            throw new UrlValidationException("Invalid allowed address range: " + range);
-        }
-
-        byte[] addressBytes = address.getAddress();
-
-        if (addressBytes.length != networkBytes.length) {
-            return false;
-        }
-
-        int hostBitCount = networkBytes.length * 8 - prefixLength;
-
-        BigInteger networkPrefix = new BigInteger(1, networkBytes).shiftRight(hostBitCount);
-        BigInteger addressPrefix = new BigInteger(1, addressBytes).shiftRight(hostBitCount);
-
-        return networkPrefix.equals(addressPrefix);
+    private static boolean isInAllowedRange(InetAddress address, List<AddressRange> allowedRanges) {
+        return allowedRanges.stream()
+            .anyMatch(allowedRange -> allowedRange.contains(address));
     }
 
     private static boolean matchesWildcard(String host, String allowedHost) {
@@ -229,6 +222,10 @@ public final class UrlValidatorUtils {
         }
 
         return true;
+    }
+
+    private static String removeBrackets(String host) {
+        return host.startsWith("[") && host.endsWith("]") ? host.substring(1, host.length() - 1) : host;
     }
 
     private static @Nullable InetAddress toEmbeddedIpv4Address(byte[] bytes) {
@@ -286,5 +283,53 @@ public final class UrlValidatorUtils {
         InetAddress embeddedIpv4Address = toEmbeddedIpv4Address(bytes);
 
         return embeddedIpv4Address == null ? null : getPrivateAddressReason(embeddedIpv4Address);
+    }
+
+    record AddressRange(BigInteger networkPrefix, int addressLength, int hostBitCount) {
+
+        static AddressRange parse(String range) {
+            int separatorIndex = range.indexOf('/');
+
+            byte[] networkBytes;
+            int prefixLength;
+
+            try {
+                InetAddress networkAddress = InetAddress.ofLiteral(removeBrackets(range.substring(0, separatorIndex)));
+
+                networkBytes = networkAddress.getAddress();
+                prefixLength = Integer.parseInt(range.substring(separatorIndex + 1));
+            } catch (IllegalArgumentException illegalArgumentException) {
+                throw createException(range, illegalArgumentException);
+            }
+
+            int hostBitCount = networkBytes.length * 8 - prefixLength;
+
+            if (prefixLength < 0 || hostBitCount < 0) {
+                throw createException(range, null);
+            }
+
+            BigInteger networkAddress = new BigInteger(1, networkBytes);
+
+            return new AddressRange(networkAddress.shiftRight(hostBitCount), networkBytes.length, hostBitCount);
+        }
+
+        boolean contains(InetAddress address) {
+            byte[] addressBytes = address.getAddress();
+
+            if (addressBytes.length != addressLength) {
+                return false;
+            }
+
+            BigInteger addressPrefix = new BigInteger(1, addressBytes).shiftRight(hostBitCount);
+
+            return networkPrefix.equals(addressPrefix);
+        }
+
+        private static UrlValidationException createException(String range, @Nullable Throwable cause) {
+            return new UrlValidationException(
+                "Invalid allowed address range '" + range + "'. Use a host name without a scheme, port or path, or a " +
+                    "range such as 10.0.0.0/8",
+                cause);
+        }
     }
 }

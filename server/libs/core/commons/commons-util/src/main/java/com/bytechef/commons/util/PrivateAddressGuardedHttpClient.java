@@ -28,6 +28,7 @@ import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -42,8 +43,9 @@ import javax.net.ssl.SSLParameters;
  */
 public class PrivateAddressGuardedHttpClient extends HttpClient {
 
-    private static final String AUTHORIZATION = "Authorization";
     private static final int MAX_REDIRECTS = 5;
+    private static final Set<String> ORIGIN_BOUND_HEADERS = Set.of(
+        "authorization", "cookie", "host", "origin", "referer");
 
     private final Set<String> allowedPrivateHosts;
     private final HttpClient delegate;
@@ -141,18 +143,26 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
 
             HttpResponse<T> response = delegate.send(currentRequest, responseBodyHandler);
 
-            Optional<URI> location = getRedirectLocation(currentRequest.uri(), response);
+            Optional<URI> location;
+
+            try {
+                location = getRedirectLocation(currentRequest.uri(), response);
+            } catch (IllegalArgumentException illegalArgumentException) {
+                closeBody(response);
+
+                throw new IOException("Invalid redirect location", illegalArgumentException);
+            }
 
             if (location.isEmpty()) {
                 return response;
             }
 
-            if (response.body() instanceof Closeable closeable) {
-                closeable.close();
-            }
+            closeBody(response);
 
             if (redirectCount >= MAX_REDIRECTS) {
-                throw new IOException("Too many redirects for " + request.uri());
+                URI uri = request.uri();
+
+                throw new IOException("Too many redirects for the host '" + uri.getHost() + "'");
             }
 
             currentRequest = createRedirectRequest(currentRequest, response.statusCode(), location.get());
@@ -211,6 +221,12 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
         return delegate.version();
     }
 
+    private static void closeBody(HttpResponse<?> response) throws IOException {
+        if (response.body() instanceof Closeable closeable) {
+            closeable.close();
+        }
+    }
+
     private static HttpRequest createRedirectRequest(HttpRequest request, int statusCode, URI location) {
         URI uri = request.uri();
 
@@ -218,10 +234,10 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
             Objects.equals(uri.getRawAuthority(), location.getRawAuthority());
 
         HttpRequest.Builder builder = HttpRequest.newBuilder(
-            request, (name, value) -> sameOrigin || !AUTHORIZATION.equalsIgnoreCase(name))
+            request, (name, value) -> sameOrigin || !ORIGIN_BOUND_HEADERS.contains(name.toLowerCase(Locale.ROOT)))
             .uri(location);
 
-        if (statusCode == 303 || ((statusCode == 301 || statusCode == 302) && !"GET".equals(request.method()))) {
+        if (statusCode == 303 || ((statusCode == 301 || statusCode == 302) && "POST".equals(request.method()))) {
             builder.GET();
         }
 
