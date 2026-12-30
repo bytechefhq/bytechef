@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.tenant.TenantContext;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +31,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * @author Ivica Cardic
  */
+@SuppressFBWarnings("RV_RETURN_VALUE_IGNORED_INFERRED")
 class WorkflowExecutionIdTest {
 
     @AfterEach
@@ -92,6 +94,32 @@ class WorkflowExecutionIdTest {
     })
     void testParseRejectsAnUndecodableId(String id) {
         assertThatThrownBy(() -> WorkflowExecutionId.parse(id))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void testWithTriggerNameKeepsEveryOtherPart() {
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 3L, "uuid", "trigger_1");
+
+        WorkflowExecutionId renamedWorkflowExecutionId = workflowExecutionId.withTriggerName("trigger_2");
+
+        assertThat(renamedWorkflowExecutionId.getTenantId()).isEqualTo(workflowExecutionId.getTenantId());
+        assertThat(renamedWorkflowExecutionId.getType()).isEqualTo(PlatformType.AUTOMATION);
+        assertThat(renamedWorkflowExecutionId.getJobPrincipalId()).isEqualTo(3L);
+        assertThat(renamedWorkflowExecutionId.getWorkflowUuid()).isEqualTo("uuid");
+        assertThat(renamedWorkflowExecutionId.getTriggerName()).isEqualTo("trigger_2");
+        assertThat(WorkflowExecutionId.parse(renamedWorkflowExecutionId.toString()))
+            .usingRecursiveComparison()
+            .isEqualTo(renamedWorkflowExecutionId);
+    }
+
+    @Test
+    void testWithTriggerNameRejectsABlankName() {
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 3L, "uuid", "trigger_1");
+
+        assertThatThrownBy(() -> workflowExecutionId.withTriggerName(" "))
             .isInstanceOf(IllegalArgumentException.class);
     }
 

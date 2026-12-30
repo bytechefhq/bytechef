@@ -27,6 +27,7 @@ import com.bytechef.ee.embedded.configuration.util.InternalOnlyInputUtils;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalSummary;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -37,6 +38,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -57,6 +59,7 @@ public class IntegrationJobPrincipalAccessor implements JobPrincipalAccessor {
     private final IntegrationInstanceWorkflowService integrationInstanceWorkflowService;
     private final IntegrationService integrationService;
     private final IntegrationWorkflowService integrationWorkflowService;
+    private final ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider;
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
@@ -66,7 +69,8 @@ public class IntegrationJobPrincipalAccessor implements JobPrincipalAccessor {
         IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService,
         IntegrationInstanceService integrationInstanceService,
         IntegrationInstanceWorkflowService integrationInstanceWorkflowService, IntegrationService integrationService,
-        IntegrationWorkflowService integrationWorkflowService, WorkflowService workflowService) {
+        IntegrationWorkflowService integrationWorkflowService, WorkflowService workflowService,
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider) {
 
         ApplicationProperties.Embedded embedded = applicationProperties.getEmbedded();
 
@@ -78,6 +82,7 @@ public class IntegrationJobPrincipalAccessor implements JobPrincipalAccessor {
         this.integrationService = integrationService;
         this.integrationWorkflowService = integrationWorkflowService;
         this.workflowService = workflowService;
+        this.workflowVariablesResolverObjectProvider = workflowVariablesResolverObjectProvider;
     }
 
     @Override
@@ -168,7 +173,10 @@ public class IntegrationJobPrincipalAccessor implements JobPrincipalAccessor {
                 integrationInstance.getIntegrationInstanceConfigurationId(), missingInputName, workflowId);
         }
 
-        return IntegrationWorkflowInputUtils.mergeInputs(workflow, configurationInputs, connectedUserInputs);
+        return WorkflowVariablesResolver.withVariables(
+            workflowVariablesResolverObjectProvider.getIfAvailable(),
+            IntegrationWorkflowInputUtils.mergeInputs(workflow, configurationInputs, connectedUserInputs),
+            jobPrincipalId, PlatformType.EMBEDDED);
     }
 
     @Override

@@ -24,12 +24,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.service.ConnectedUserProjectDeploymentResolver;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.constant.JobInputConstants;
+import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,6 +69,12 @@ class ProjectDeploymentJobPrincipalAccessorTest {
 
     @Mock
     private ProjectWorkflowService projectWorkflowService;
+
+    @Mock
+    private WorkflowVariablesResolver workflowVariablesResolver;
+
+    @Mock
+    private ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider;
 
     @BeforeEach
     void beforeEach() {
@@ -138,6 +149,42 @@ class ProjectDeploymentJobPrincipalAccessorTest {
         verify(projectDeploymentService).isProjectDeploymentEnabled(PROJECT_DEPLOYMENT_ID);
     }
 
+    @Test
+    void testGetInputMapAddsTheDeploymentVariables() {
+        mockProjectDeploymentWorkflowInputs();
+
+        when(workflowVariablesResolverObjectProvider.getIfAvailable()).thenReturn(workflowVariablesResolver);
+        when(workflowVariablesResolver.resolveForJobPrincipal(PROJECT_DEPLOYMENT_ID, PlatformType.AUTOMATION))
+            .thenReturn(Map.of("CHANNEL", "alerts"));
+
+        ProjectDeploymentJobPrincipalAccessor accessor = createAccessor(true, true);
+
+        assertThat(Map.<String, Object>copyOf(accessor.getInputMap(PROJECT_DEPLOYMENT_ID, WORKFLOW_UUID)))
+            .containsEntry("channel", "general")
+            .containsEntry(JobInputConstants.VARIABLES_INPUT, Map.of("CHANNEL", "alerts"));
+    }
+
+    @Test
+    void testGetInputMapWithoutAResolverReturnsTheStoredInputs() {
+        mockProjectDeploymentWorkflowInputs();
+
+        ProjectDeploymentJobPrincipalAccessor accessor = createAccessor(true, true);
+
+        assertThat(Map.<String, Object>copyOf(accessor.getInputMap(PROJECT_DEPLOYMENT_ID, WORKFLOW_UUID)))
+            .containsExactly(Map.entry("channel", "general"));
+    }
+
+    private void mockProjectDeploymentWorkflowInputs() {
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
+
+        projectDeploymentWorkflow.setInputs(Map.of("channel", "general"));
+
+        when(projectWorkflowService.getProjectWorkflowWorkflowId(PROJECT_DEPLOYMENT_ID, WORKFLOW_UUID))
+            .thenReturn("workflow");
+        when(projectDeploymentWorkflowService.getProjectDeploymentWorkflow(PROJECT_DEPLOYMENT_ID, "workflow"))
+            .thenReturn(projectDeploymentWorkflow);
+    }
+
     private ProjectDeploymentJobPrincipalAccessor createAccessor(boolean automationEnabled, boolean embeddedEnabled) {
         ApplicationProperties applicationProperties = new ApplicationProperties();
 
@@ -149,6 +196,7 @@ class ProjectDeploymentJobPrincipalAccessorTest {
 
         return new ProjectDeploymentJobPrincipalAccessor(
             applicationProperties, connectedUserProjectDeploymentResolverProvider, projectDeploymentService,
-            projectDeploymentWorkflowService, projectService, projectWorkflowService);
+            projectDeploymentWorkflowService, projectService, projectWorkflowService,
+            workflowVariablesResolverObjectProvider);
     }
 }
