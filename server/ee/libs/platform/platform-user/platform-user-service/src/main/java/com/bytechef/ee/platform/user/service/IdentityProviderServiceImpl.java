@@ -13,7 +13,9 @@ import com.bytechef.ee.platform.user.util.ScimKeyUtils;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.user.constant.UserConstants;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -37,12 +39,15 @@ public class IdentityProviderServiceImpl implements IdentityProviderService {
 
     private final Encryption encryption;
     private final IdentityProviderRepository identityProviderRepository;
+    private final UserService userService;
 
+    @SuppressFBWarnings("EI")
     public IdentityProviderServiceImpl(
-        Encryption encryption, IdentityProviderRepository identityProviderRepository) {
+        Encryption encryption, IdentityProviderRepository identityProviderRepository, UserService userService) {
 
         this.encryption = encryption;
         this.identityProviderRepository = identityProviderRepository;
+        this.userService = userService;
     }
 
     @Override
@@ -60,6 +65,8 @@ public class IdentityProviderServiceImpl implements IdentityProviderService {
 
     @Override
     public void delete(long id) {
+        userService.unbindIdentityProvider(id);
+
         identityProviderRepository.deleteById(id);
     }
 

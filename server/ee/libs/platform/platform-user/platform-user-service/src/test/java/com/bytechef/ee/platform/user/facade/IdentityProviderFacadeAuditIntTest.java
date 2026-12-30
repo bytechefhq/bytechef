@@ -26,6 +26,7 @@ import com.bytechef.ee.platform.user.service.IdentityProviderServiceImpl;
 import com.bytechef.encryption.EncryptionImpl;
 import com.bytechef.encryption.EncryptionKey;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
@@ -51,6 +52,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * @version ee
@@ -73,6 +75,9 @@ class IdentityProviderFacadeAuditIntTest {
 
     @Autowired
     private IdentityProviderFacade identityProviderFacade;
+
+    @MockitoBean
+    private UserService userService;
 
     @Autowired
     private IdentityProviderRepository identityProviderRepository;

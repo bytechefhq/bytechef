@@ -9,7 +9,7 @@ package com.bytechef.ee.security.sso.oauth2;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
-import com.bytechef.ee.security.sso.SsoEmailPolicy;
+import com.bytechef.ee.platform.user.util.SsoEmailPolicy;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.Authority;
@@ -103,9 +103,10 @@ public class CustomOidcUserService extends OidcUserService {
 
         boolean autoProvision = false;
         String defaultAuthority = AuthorityConstants.USER;
+        Long identityProviderId = null;
 
         if (registrationId.startsWith(SSO_PREFIX)) {
-            long identityProviderId = Long.parseLong(registrationId.substring(SSO_PREFIX.length()));
+            identityProviderId = Long.valueOf(registrationId.substring(SSO_PREFIX.length()));
 
             IdentityProvider identityProvider = identityProviderService.getIdentityProvider(identityProviderId);
 
@@ -121,7 +122,7 @@ public class CustomOidcUserService extends OidcUserService {
 
         User user = SocialUserResolver.resolveUser(
             userService, email, oidcUser.getGivenName(), oidcUser.getFamilyName(), oidcUser.getPicture(), authProvider,
-            oidcUser.getSubject(), autoProvision, defaultAuthority);
+            oidcUser.getSubject(), autoProvision, defaultAuthority, identityProviderId);
 
         List<SimpleGrantedAuthority> grantedAuthorities = user.getAuthorityIds()
             .stream()

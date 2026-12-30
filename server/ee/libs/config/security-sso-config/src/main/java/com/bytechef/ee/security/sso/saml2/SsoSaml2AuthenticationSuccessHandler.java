@@ -9,7 +9,7 @@ package com.bytechef.ee.security.sso.saml2;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
-import com.bytechef.ee.security.sso.SsoEmailPolicy;
+import com.bytechef.ee.platform.user.util.SsoEmailPolicy;
 import com.bytechef.ee.security.sso.SsoTenantUserResolver;
 import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
@@ -119,7 +119,8 @@ public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSucce
 
         User user = userService.findOrCreateSocialUser(
             email, firstName, lastName, null, UserConstants.AUTH_PROVIDER_SAML + "-" + identityProvider.getId(),
-            principal.getName(), identityProvider.isAutoProvision(), identityProvider.getDefaultAuthority());
+            principal.getName(), identityProvider.isAutoProvision(), identityProvider.getDefaultAuthority(),
+            identityProvider.getId());
 
         Optional<TenantUser> optionalTenantUser = ssoTenantUserResolver.resolveTenantUser(user);
 

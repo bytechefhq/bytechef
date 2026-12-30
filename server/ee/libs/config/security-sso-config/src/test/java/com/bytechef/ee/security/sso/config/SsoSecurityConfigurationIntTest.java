@@ -9,6 +9,7 @@ package com.bytechef.ee.security.sso.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -196,7 +197,7 @@ class SsoSecurityConfigurationIntTest {
 
             verify(userService).findOrCreateSocialUser(
                 eq(EMAIL), any(), any(), any(), eq("SSO-" + OIDC_PROVIDER_ID), eq("subject"), eq(false),
-                eq(AuthorityConstants.USER));
+                eq(AuthorityConstants.USER), eq(OIDC_PROVIDER_ID));
         }
 
         @ParameterizedTest
@@ -216,7 +217,7 @@ class SsoSecurityConfigurationIntTest {
 
             verify(userService).findOrCreateSocialUser(
                 eq(EMAIL), any(), any(), any(), eq("SAML-" + SAML_PROVIDER_ID), eq("name-id"), eq(false),
-                eq(AuthorityConstants.USER));
+                eq(AuthorityConstants.USER), eq(SAML_PROVIDER_ID));
         }
 
         @ParameterizedTest
@@ -375,7 +376,8 @@ class SsoSecurityConfigurationIntTest {
             when(userService.fetchUserByLogin(LOGIN)).thenReturn(Optional.of(user));
             when(
                 userService.findOrCreateSocialUser(
-                    anyString(), any(), any(), any(), anyString(), anyString(), eq(false), anyString()))
+                    anyString(), any(), any(), any(), anyString(), anyString(), eq(false), anyString(),
+                    anyLong()))
                         .thenReturn(user);
         }
 

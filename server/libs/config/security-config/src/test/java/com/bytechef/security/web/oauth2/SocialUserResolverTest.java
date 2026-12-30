@@ -20,6 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -46,7 +49,7 @@ class SocialUserResolverTest {
         when(
             userService.findOrCreateSocialUser(
                 anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyBoolean(),
-                anyString()))
+                anyString(), nullable(Long.class)))
                     .thenReturn(new User());
 
         SocialUserResolver.resolveInvitedUser(
@@ -57,7 +60,7 @@ class SocialUserResolverTest {
 
         verify(userService).findOrCreateSocialUser(
             anyString(), anyString(), anyString(), anyString(), anyString(), anyString(),
-            autoProvisionCaptor.capture(), defaultAuthorityCaptor.capture());
+            autoProvisionCaptor.capture(), defaultAuthorityCaptor.capture(), isNull());
 
         assertThat(autoProvisionCaptor.getValue())
             .as("auto-provisioning must stay off: this path asks for %s, so provisioning through social login would "
@@ -77,19 +80,19 @@ class SocialUserResolverTest {
         when(
             userService.findOrCreateSocialUser(
                 anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyBoolean(),
-                anyString()))
+                anyString(), nullable(Long.class)))
                     .thenReturn(new User());
 
         SocialUserResolver.resolveUser(
             userService, EMAIL, "Some", "One", "https://example.com/avatar.png", "SSO", "provider-id", true,
-            AuthorityConstants.USER);
+            AuthorityConstants.USER, 5L);
 
         ArgumentCaptor<Boolean> autoProvisionCaptor = ArgumentCaptor.forClass(Boolean.class);
         ArgumentCaptor<String> defaultAuthorityCaptor = ArgumentCaptor.forClass(String.class);
 
         verify(userService).findOrCreateSocialUser(
             anyString(), anyString(), anyString(), anyString(), anyString(), anyString(),
-            autoProvisionCaptor.capture(), defaultAuthorityCaptor.capture());
+            autoProvisionCaptor.capture(), defaultAuthorityCaptor.capture(), eq(5L));
 
         // The enterprise SSO path reads both from the tenant's IdentityProvider record; overriding either here would
         // silently ignore what the administrator configured.
@@ -111,7 +114,7 @@ class SocialUserResolverTest {
         when(
             userService.findOrCreateSocialUser(
                 anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyBoolean(),
-                anyString()))
+                anyString(), nullable(Long.class)))
                     .thenThrow(illegalStateException);
 
         // The failure has to arrive as an AuthenticationException, or OAuth2AuthenticationFailureHandler never sees it
@@ -133,7 +136,7 @@ class SocialUserResolverTest {
         when(
             userService.findOrCreateSocialUser(
                 anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyBoolean(),
-                anyString()))
+                anyString(), nullable(Long.class)))
                     .thenThrow(dataIntegrityViolationException);
 
         assertThatThrownBy(

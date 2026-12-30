@@ -93,11 +93,12 @@ class CustomOidcUserServiceTest {
         when(
             userService.findOrCreateSocialUser(
                 anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), eq(true),
-                eq(AuthorityConstants.USER)))
+                eq(AuthorityConstants.USER), eq(1L)))
                     .thenReturn(user);
         when(
             userService.findOrCreateSocialUser(
-                anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), eq(false), any()))
+                anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), eq(false), any(),
+                any()))
                     .thenThrow(new IllegalStateException("Auto-provisioning is disabled"));
     }
 
