@@ -787,6 +787,53 @@ class WorkflowChatRequestFollowerTest {
         assertUpdate(follow(), List.of(firstJobResumeId), List.of(secondJobResumeId), List.of());
     }
 
+    @Test
+    void testAnAnswerFromBeforeTheCardWasStoredIsShown() {
+        Instant requestedAt = Instant.now()
+            .minusSeconds(60);
+
+        Map<String, Object> approvalRequest = toApprovalRequest(firstJobResumeId);
+
+        approvalRequest.put("requestedAt", requestedAt.toString());
+
+        workflowChatHistory.appendRequest(THREAD_ID, firstJobResumeId, approvalRequest, JOB_ID);
+
+        TaskExecution earlierTaskExecution = taskExecution(1L, "aiAgent/v1/streamChat", "Streamed before");
+        TaskExecution taskExecution = taskExecution(2L, "aiAgent/v1/streamChat", "Streamed text");
+
+        earlierTaskExecution.setEndDate(requestedAt.minusSeconds(1));
+        taskExecution.setEndDate(requestedAt.plusSeconds(1));
+
+        givenJob(job(Job.Status.COMPLETED, Map.of()));
+        givenTaskExecutions(earlierTaskExecution, taskExecution);
+
+        assertUpdate(follow(), List.of(firstJobResumeId), List.of(), List.of());
+
+        assertThat(getDecision()).doesNotContainKey("closedRun");
+        assertThat(getTexts()).containsExactly("Streamed text");
+    }
+
+    @Test
+    void testTheNextRequestIsAsOldAsTheLookThatFoundIt() {
+        givenRequest(firstJobResumeId);
+        givenSuspend(Map.of(MetadataConstants.DELIVERED_CHANNELS, List.of("chat")), Instant.now());
+
+        AtomicReference<Instant> lookedAtReference = new AtomicReference<>();
+
+        when(jobService.fetchJob(JOB_ID)).thenAnswer(invocation -> {
+            lookedAtReference.set(Instant.now());
+
+            return Optional.of(approvalJob(secondJobResumeId, firstJobResumeId));
+        });
+
+        follow();
+
+        OpenRequest openRequest = workflowChatHistory.getOpenRequests(THREAD_ID)
+            .getFirst();
+
+        assertThat(openRequest.requestedAt()).isBeforeOrEqualTo(lookedAtReference.get());
+    }
+
     private SessionEvent append(Message message) {
         SessionEvent sessionEvent = SessionEvent.builder()
             .sessionId(THREAD_ID)

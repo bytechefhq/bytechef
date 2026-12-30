@@ -13,6 +13,7 @@ import com.bytechef.ee.ai.hub.agent.WorkflowChatHistory.ApprovalRequest;
 import com.bytechef.ee.ai.hub.agent.WorkflowChatHistory.ClosedRun;
 import com.bytechef.ee.ai.hub.agent.WorkflowChatHistory.OpenRequest;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -257,6 +258,28 @@ class WorkflowChatHistoryTest {
                     "resumeUrl", "https://bytechef.example.com/job/resume/token-" + RESUME_ID));
     }
 
+    @Test
+    void testARequestKeepsTheTimeItWasRaised() {
+        Map<String, Object> approvalRequest = new HashMap<>(approvalRequest(RESUME_ID));
+
+        approvalRequest.put("requestedAt", "2026-01-01T00:00:00Z");
+
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest, JOB_ID);
+
+        assertThat(getRequestedAt()).isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
+    }
+
+    @Test
+    void testARequestWithAnUnreadableTimeIsAsOldAsItsCard() {
+        Map<String, Object> approvalRequest = new HashMap<>(approvalRequest(RESUME_ID));
+
+        approvalRequest.put("requestedAt", "yesterday");
+
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest, JOB_ID);
+
+        assertThat(getRequestedAt()).isEqualTo(lastEvent().getTimestamp());
+    }
+
     private void append(Message message) {
         sessionRepository.appendEvent(
             SessionEvent.builder()
@@ -278,6 +301,13 @@ class WorkflowChatHistoryTest {
     private static Map<String, Object> approvalRequest(String resumeId) {
         return Map.of(
             "resumeId", resumeId, "resumeUrl", "https://bytechef.example.com/job/resume/token-" + resumeId);
+    }
+
+    private Instant getRequestedAt() {
+        OpenRequest openRequest = workflowChatHistory.getOpenRequests(THREAD_ID)
+            .getFirst();
+
+        return openRequest.requestedAt();
     }
 
     private List<String> getTexts() {
