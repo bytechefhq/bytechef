@@ -437,6 +437,33 @@ class ByteChefAppChatRunIntTest {
         assertNextMessageWorks(resolvedAgent, "conversation");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "=1+1", "${x}", "Say ${chat_1.message} and =fromAi('a')", "{\"a\": \"${x}\"}"
+    })
+    void testUserTextIsNotEvaluated(String text) {
+        ResolvedAgent resolvedAgent = deploy(createAgent("Teller"));
+
+        scriptedModelServer.answerText("Fine.");
+
+        long jobId = send(resolvedAgent, "conversation", text, new RecordingBridge());
+
+        awaitStatus(jobId, Job.Status.COMPLETED);
+
+        List<ChatRequest> requests = scriptedModelServer.getRequests();
+
+        ChatRequest request = requests.getFirst();
+
+        List<Message> messages = request.messages();
+
+        Message userMessage = messages.getLast();
+
+        assertThat(userMessage.role()).isEqualTo("user");
+        assertThat(userMessage.content()).isEqualTo(
+            text.replace('{', ' ')
+                .replace('}', ' '));
+    }
+
     @Test
     void testCalledAgentKeepsTheStream() {
         AiAgentDTO calledAgent = createAgent("Helper");

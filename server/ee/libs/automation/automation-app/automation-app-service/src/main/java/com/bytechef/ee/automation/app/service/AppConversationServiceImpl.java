@@ -103,7 +103,7 @@ public class AppConversationServiceImpl implements AppConversationService {
     @Override
     public boolean finishAnswer(long answerId, AppConversationMessageState state, String text) {
         int updatedRows = appConversationMessageRepository.updateState(
-            answerId, state.ordinal(), text, Instant.now());
+            answerId, state.ordinal(), withoutNul(text), Instant.now());
 
         if (updatedRows == 0) {
             return false;
@@ -220,7 +220,7 @@ public class AppConversationServiceImpl implements AppConversationService {
 
     @Override
     public boolean updateText(long answerId, String text, Instant heartbeatDate) {
-        return appConversationMessageRepository.updateText(answerId, text, heartbeatDate) == 1;
+        return appConversationMessageRepository.updateText(answerId, withoutNul(text), heartbeatDate) == 1;
     }
 
     private static boolean isOpenFor(
@@ -249,8 +249,12 @@ public class AppConversationServiceImpl implements AppConversationService {
         message.setPublicId(String.valueOf(UUID.randomUUID()));
         message.setRole(role);
         message.setState(state);
-        message.setText(text);
+        message.setText(withoutNul(text));
 
         return message;
+    }
+
+    private static String withoutNul(String text) {
+        return text.replace('\u0000', '?');
     }
 }

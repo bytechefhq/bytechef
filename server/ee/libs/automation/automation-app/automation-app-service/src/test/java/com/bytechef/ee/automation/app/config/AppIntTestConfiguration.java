@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.config;
 
 import com.bytechef.async.config.AsyncConfiguration;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
@@ -79,7 +80,9 @@ import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.tenant.concurrent.TenantTaskDecorator;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
@@ -169,6 +172,18 @@ public class AppIntTestConfiguration {
         workflow.setDefaultWait(Duration.ofSeconds(30));
         workflow.setMaxWait(Duration.ofSeconds(60));
 
+        ApplicationProperties.App.Chat chat = applicationProperties.getApp()
+            .getChat();
+
+        chat.setAnswerTimeLimit(Duration.ofMinutes(10));
+        chat.setMaxAnswerLength(200);
+        chat.setMaxMessageLength(8000);
+        chat.setMaxRunningAnswers(3);
+        chat.setMessagesPerDay(200);
+        chat.setMessagesPerDayOfApp(2000);
+        chat.setMessagesPerMinute(1000);
+        chat.setRetentionDays(90);
+
         ApplicationProperties.DataTable dataTable = applicationProperties.getDataTable();
 
         ApplicationProperties.DataTable.File dataTableFile = dataTable.getFile();
@@ -233,9 +248,18 @@ public class AppIntTestConfiguration {
         return Mockito.mock(ComponentDefinitionService.class);
     }
 
+    @Bean(AsyncConfiguration.APP_CHAT_EXECUTOR)
+    SimpleAsyncTaskExecutor appChatExecutor() {
+        return newExecutor("app-chat-");
+    }
+
     @Bean(AsyncConfiguration.APP_EXECUTOR)
     SimpleAsyncTaskExecutor appExecutor() {
-        SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor("app-");
+        return newExecutor("app-");
+    }
+
+    private static SimpleAsyncTaskExecutor newExecutor(String threadNamePrefix) {
+        SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor(threadNamePrefix);
 
         TenantTaskDecorator tenantTaskDecorator = new TenantTaskDecorator();
         ContextPropagatingTaskDecorator contextPropagatingTaskDecorator = new ContextPropagatingTaskDecorator();
@@ -337,6 +361,16 @@ public class AppIntTestConfiguration {
     @Bean
     JobCompletionAwaiter jobCompletionAwaiter() {
         return Mockito.mock(JobCompletionAwaiter.class);
+    }
+
+    @Bean
+    JobFacade jobFacade() {
+        return Mockito.mock(JobFacade.class);
+    }
+
+    @Bean
+    JobResumeFacade jobResumeFacade() {
+        return Mockito.mock(JobResumeFacade.class);
     }
 
     @Bean
@@ -474,6 +508,11 @@ public class AppIntTestConfiguration {
     @Bean
     WorkspaceConnectionService workspaceConnectionService() {
         return Mockito.mock(WorkspaceConnectionService.class);
+    }
+
+    @Bean
+    WebhookWorkflowExecutor webhookWorkflowExecutor() {
+        return Mockito.mock(WebhookWorkflowExecutor.class);
     }
 
     @Bean

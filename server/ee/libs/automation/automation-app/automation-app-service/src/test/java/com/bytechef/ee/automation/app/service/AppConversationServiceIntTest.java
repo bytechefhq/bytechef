@@ -415,6 +415,20 @@ class AppConversationServiceIntTest {
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM app_conversation", Long.class)).isEqualTo(1);
     }
 
+    @Test
+    void testNulIsReplaced() {
+        AppConversation appConversation = createConversation(userId, AGENT_WORKFLOW_UUID);
+
+        AppConversationMessage answer = startAnswer(appConversation, "a\u0000b");
+
+        appConversationService.updateText(answer.getId(), "\u0000", Instant.now());
+        appConversationService.finishAnswer(answer.getId(), AppConversationMessageState.COMPLETED, "c\u0000");
+
+        assertThat(appConversationService.getMessages(appConversation.getId(), 200))
+            .extracting(AppConversationMessage::getText)
+            .containsExactly("a?b", "c?");
+    }
+
     private static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {
         assertThatThrownBy(throwingCallable).isInstanceOfSatisfying(
             ConfigurationException.class,
