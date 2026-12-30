@@ -20,6 +20,7 @@ const hoisted = vi.hoisted(() => ({
     agentsRefetchFailing: false,
     appInstanceAgents: [] as AppAgentType[],
     bindableAgents: [] as Record<string, unknown>[],
+    bindableAgentsFailing: false,
     dataTables: [] as {baseName: string; columns: {name: string; type: string}[]; id: string}[],
     failing: false,
     getInstanceAgents: undefined as ((choices?: AppNeedChoicesInput) => AppAgentType[]) | undefined,
@@ -33,6 +34,7 @@ const hoisted = vi.hoisted(() => ({
         projects: true,
         tables: true,
     },
+    refetchBindableAgents: vi.fn(),
     refetchInstanceAgents: vi.fn(),
 }));
 
@@ -43,7 +45,11 @@ vi.mock('@/pages/automation/apps/hooks/useAppNeedListScopes', () => ({
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
     useAppAgentsQuery: vi.fn(() => ({data: undefined, isError: false})),
-    useAppBindableAgentsQuery: vi.fn(() => ({data: {appBindableAgents: hoisted.bindableAgents}, isError: false})),
+    useAppBindableAgentsQuery: vi.fn(() => ({
+        data: hoisted.bindableAgentsFailing ? undefined : {appBindableAgents: hoisted.bindableAgents},
+        isError: hoisted.bindableAgentsFailing,
+        refetch: hoisted.refetchBindableAgents,
+    })),
     useAppConfirmedNeedsQuery: vi.fn(() => ({
         data: {
             appConfirmedNeeds: {
@@ -223,6 +229,7 @@ describe('AppNeedsConfirmDialog', () => {
             {baseName: 'stock', columns: [], id: '42'},
         ];
         hoisted.agentsFailing = false;
+        hoisted.bindableAgentsFailing = false;
         hoisted.agentsRefetchFailing = false;
         hoisted.appInstanceAgents = [];
         hoisted.bindableAgents = [bindableAgent('91', 'Shared Production')];
@@ -407,6 +414,18 @@ describe('AppNeedsConfirmDialog', () => {
             await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
 
             expect(hoisted.refetchInstanceAgents).toHaveBeenCalledTimes(1);
+        });
+
+        it('loads the deployments of agents again too when they could not be loaded', async () => {
+            hoisted.agentsFailing = true;
+            hoisted.bindableAgentsFailing = true;
+
+            renderDialog(true, [agentNeed('support', 'project-4')]);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
+
+            expect(hoisted.refetchInstanceAgents).toHaveBeenCalledTimes(1);
+            expect(hoisted.refetchBindableAgents).toHaveBeenCalledTimes(1);
         });
 
         it('does not confirm an agent whose list could not be loaded again', () => {
