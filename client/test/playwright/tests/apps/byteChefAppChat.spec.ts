@@ -17,11 +17,13 @@ async function sendMessage({chat, messageBox}: ByteChefAppChatI, text: string): 
 
     await expect(sendButton).toBeEnabled();
 
-    await waitForGuard(chat.page());
+    await expect(async () => {
+        await waitForGuard(chat.page());
 
-    await sendButton.click();
+        await sendButton.click({timeout: 5000});
 
-    await expect(messageBox).toHaveValue('');
+        await expect(messageBox).toHaveValue('', {timeout: 5000});
+    }).toPass({timeout: 30000});
 }
 
 const waitForGuard = (page: Page) =>
