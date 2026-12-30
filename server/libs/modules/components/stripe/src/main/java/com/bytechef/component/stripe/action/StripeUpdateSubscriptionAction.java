@@ -29,6 +29,7 @@ import static com.bytechef.component.stripe.constant.StripeConstants.COUPON_ID;
 import static com.bytechef.component.stripe.constant.StripeConstants.CUSTOMER_ID;
 import static com.bytechef.component.stripe.constant.StripeConstants.DAYS_UNTIL_DUE;
 import static com.bytechef.component.stripe.constant.StripeConstants.DEFAULT_PAYMENT_METHOD;
+import static com.bytechef.component.stripe.constant.StripeConstants.IDEMPOTENCY_KEY_HEADER;
 import static com.bytechef.component.stripe.constant.StripeConstants.ITEMS;
 import static com.bytechef.component.stripe.constant.StripeConstants.METADATA;
 import static com.bytechef.component.stripe.constant.StripeConstants.PRICE_ID;
@@ -36,9 +37,9 @@ import static com.bytechef.component.stripe.constant.StripeConstants.QUANTITY;
 import static com.bytechef.component.stripe.constant.StripeConstants.SUBSCRIPTION_ID;
 import static com.bytechef.component.stripe.constant.StripeConstants.SUBSCRIPTION_OUTPUT;
 
+import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
-import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Context.Http.Body;
 import com.bytechef.component.definition.Context.Http.BodyContentType;
 import com.bytechef.component.definition.Context.Http.ResponseType;
@@ -118,7 +119,7 @@ public class StripeUpdateSubscriptionAction {
     private StripeUpdateSubscriptionAction() {
     }
 
-    public static Object perform(Parameters inputParameters, Parameters connectionParameters, Context context) {
+    public static Object perform(Parameters inputParameters, Parameters connectionParameters, ActionContext context) {
 
         Map<String, Object> body = new HashMap<>();
 
@@ -157,6 +158,7 @@ public class StripeUpdateSubscriptionAction {
         }
 
         return context.http(http -> http.post("/subscriptions/" + inputParameters.getRequiredString(SUBSCRIPTION_ID)))
+            .header(IDEMPOTENCY_KEY_HEADER, context.getIdempotencyKey())
             .configuration(responseType(ResponseType.JSON))
             .body(Body.of(body, BodyContentType.FORM_URL_ENCODED))
             .execute()

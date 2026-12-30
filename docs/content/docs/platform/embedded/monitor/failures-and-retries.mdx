@@ -39,9 +39,12 @@ Retries suit transient faults: a provider timeout, a 5xx response, or a rate-lim
 
 A step can fail after its write reached the provider, for example when the connection drops before the answer arrives. The retry then writes again. Many APIs prevent the second write when both requests carry the same **idempotency key**.
 
-**HTTP Client version 2 is the only component that sends the key, and only when you turn it on.** No other component sends it, and version 1 of HTTP Client does not have the option.
+Two components send the key:
 
-To turn it on:
+- **Stripe** - every action that creates or updates something sends it. There is nothing to turn on. The custom API call of the component does not send it.
+- **HTTP Client version 2** - sends it only when you turn it on. Version 1 does not have the option.
+
+To turn it on in HTTP Client:
 
 1. Check in the provider's API documentation that the endpoint supports idempotency keys, and which header it reads.
 2. In the **POST**, **PUT**, **PATCH** or **DELETE** action of HTTP Client version 2, expand **Show Advanced Properties** and turn on **Send Idempotency Key**.
@@ -78,15 +81,15 @@ The steps of a workflow called by a [Subflow](/platform/automation/build/workflo
 - **APIs without support for the key.** They ignore the header, and duplicates remain possible. Add a step before the write that checks whether the record already exists.
 - **Late restarts.** APIs forget a key after some time. A restart after that writes again.
 - **Scripts and code workflows.** A component called from code gets a new key on every call.
-- **AI Agent tools.** HTTP Client shows the option as a tool too, but the key is new on every call.
+- **AI Agent tools.** Stripe and HTTP Client send a key as tools too, but it is new on every call.
 - **Workflows that an AI Agent calls as tools.** Their steps get new keys each time the agent calls the workflow. An automatic retry of a step inside such a workflow is still protected.
 - **`pre`, `post` and `finalize` tasks.** Their key is new each time they run.
 - **Single actions.** A test of one action in the editor and an action called directly through the embedded API get a new key each time.
 - **Runs created before the upgrade to a version with idempotency keys.** Automatic retries keep the key, but a restart gets a new one.
 
-Some APIs store the first answer for a key even when it is an error. Every retry and restart then fails the same way until the API forgets the key. A new run gets a new key.
+Some APIs store the first answer for a key even when it is an error. Every retry and restart then fails the same way until the API forgets the key. A new run gets a new key. Stripe does this for errors that happen after it began to process the request, and keeps keys for at least 24 hours.
 
-The execution detail shows the **Idempotency key** of each step, also when the step did not send it. For an HTTP Client step that sends it, use it to find the request at the provider. Calls made inside a script, a code workflow or an AI Agent use other keys, which are not shown.
+The execution detail shows the **Idempotency key** of each step, also when the step did not send it. For a Stripe step, or an HTTP Client step that sends it, use it to find the request at the provider. Calls made inside a script, a code workflow or an AI Agent use other keys, which are not shown.
 
 ## Error branches
 

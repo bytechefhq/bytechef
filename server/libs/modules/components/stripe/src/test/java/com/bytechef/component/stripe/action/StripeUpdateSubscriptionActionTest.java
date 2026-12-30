@@ -30,9 +30,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.component.definition.Context;
+import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Context.ContextFunction;
 import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Context.Http.Body;
@@ -70,11 +71,15 @@ class StripeUpdateSubscriptionActionTest {
 
     @Test
     void testPerform(
-        Context mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp,
+        ActionContext mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp,
         ArgumentCaptor<ContextFunction<Http, Executor>> httpFunctionArgumentCaptor,
         ArgumentCaptor<ConfigurationBuilder> configurationBuilderArgumentCaptor) {
 
+        when(mockedContext.getIdempotencyKey())
+            .thenReturn("step-key");
         when(mockedHttp.post(stringArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedExecutor.header("Idempotency-Key", "step-key"))
             .thenReturn(mockedExecutor);
         when(mockedExecutor.body(bodyArgumentCaptor.capture()))
             .thenReturn(mockedExecutor);
@@ -84,6 +89,8 @@ class StripeUpdateSubscriptionActionTest {
         Object result = StripeUpdateSubscriptionAction.perform(mockedParameters, null, mockedContext);
 
         assertEquals(responseMap, result);
+
+        verify(mockedExecutor).header("Idempotency-Key", "step-key");
 
         assertNotNull(httpFunctionArgumentCaptor.getValue());
 

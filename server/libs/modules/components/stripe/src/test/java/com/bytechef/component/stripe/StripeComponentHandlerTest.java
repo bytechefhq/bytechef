@@ -16,8 +16,42 @@
 
 package com.bytechef.component.stripe;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.bytechef.component.definition.ActionDefinition;
+import com.bytechef.component.definition.ComponentDefinition;
+import java.util.Map;
+import java.util.TreeMap;
+import org.junit.jupiter.api.Test;
+
 /**
  * @generated
  */
 public class StripeComponentHandlerTest extends AbstractStripeComponentHandlerTest {
+
+    @Test
+    void testGeneratedWriteActionsSendTheIdempotencyKey() {
+        StripeComponentHandler stripeComponentHandler = new StripeComponentHandler();
+
+        ComponentDefinition componentDefinition = stripeComponentHandler.getDefinition();
+
+        Map<String, Object> idempotencyKeyHeaders = new TreeMap<>();
+
+        for (ActionDefinition actionDefinition : componentDefinition.getActions()) {
+            Map<String, Object> metadata = actionDefinition.getMetadata();
+
+            if (actionDefinition.getPerform()
+                .isEmpty()) {
+
+                idempotencyKeyHeaders.put(
+                    actionDefinition.getName(), String.valueOf(metadata.get("idempotencyKeyHeader")));
+            }
+        }
+
+        assertEquals(
+            Map.of(
+                "createCustomer", "Idempotency-Key", "createInvoice", "Idempotency-Key", "createPayout",
+                "Idempotency-Key"),
+            idempotencyKeyHeaders);
+    }
 }

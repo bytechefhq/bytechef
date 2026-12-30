@@ -35,9 +35,11 @@ import com.bytechef.component.stripe.action.StripeCreateSubscriptionAction;
 import com.bytechef.component.stripe.action.StripeGetPaymentIntentAction;
 import com.bytechef.component.stripe.action.StripeListRefundsAction;
 import com.bytechef.component.stripe.action.StripeUpdateSubscriptionAction;
+import com.bytechef.component.stripe.constant.StripeConstants;
 import com.bytechef.component.stripe.trigger.StripeNewCustomerTrigger;
 import com.bytechef.component.stripe.trigger.StripeNewInvoiceTrigger;
 import com.google.auto.service.AutoService;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -68,6 +70,19 @@ public class StripeComponentHandler extends AbstractStripeComponentHandler {
     @Override
     public List<ModifiableTriggerDefinition> getTriggers() {
         return List.of(StripeNewCustomerTrigger.TRIGGER_DEFINITION, StripeNewInvoiceTrigger.TRIGGER_DEFINITION);
+    }
+
+    @Override
+    public ModifiableActionDefinition modifyAction(ModifiableActionDefinition modifiableActionDefinition) {
+        Map<String, Object> metadata = new HashMap<>(modifiableActionDefinition.getMetadata());
+
+        if ("POST".equals(metadata.get("method"))) {
+            metadata.put(IDEMPOTENCY_KEY_HEADER, StripeConstants.IDEMPOTENCY_KEY_HEADER);
+
+            modifiableActionDefinition.metadata(metadata);
+        }
+
+        return modifiableActionDefinition;
     }
 
     @Override

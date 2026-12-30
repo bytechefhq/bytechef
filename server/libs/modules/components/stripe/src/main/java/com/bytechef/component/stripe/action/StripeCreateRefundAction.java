@@ -24,13 +24,14 @@ import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.Context.Http.responseType;
 import static com.bytechef.component.stripe.constant.StripeConstants.AMOUNT;
+import static com.bytechef.component.stripe.constant.StripeConstants.IDEMPOTENCY_KEY_HEADER;
 import static com.bytechef.component.stripe.constant.StripeConstants.METADATA;
 import static com.bytechef.component.stripe.constant.StripeConstants.PAYMENT_INTENT_ID;
 import static com.bytechef.component.stripe.constant.StripeConstants.REASON;
 import static com.bytechef.component.stripe.constant.StripeConstants.REFUND_OUTPUT;
 
+import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
-import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Context.Http.Body;
 import com.bytechef.component.definition.Context.Http.BodyContentType;
 import com.bytechef.component.definition.Context.Http.ResponseType;
@@ -78,7 +79,7 @@ public class StripeCreateRefundAction {
     private StripeCreateRefundAction() {
     }
 
-    public static Object perform(Parameters inputParameters, Parameters connectionParameters, Context context) {
+    public static Object perform(Parameters inputParameters, Parameters connectionParameters, ActionContext context) {
         Map<String, Object> body = new HashMap<>();
 
         body.put(PAYMENT_INTENT_ID, inputParameters.getRequiredString(PAYMENT_INTENT_ID));
@@ -102,6 +103,7 @@ public class StripeCreateRefundAction {
         }
 
         return context.http(http -> http.post("/refunds"))
+            .header(IDEMPOTENCY_KEY_HEADER, context.getIdempotencyKey())
             .configuration(responseType(ResponseType.JSON))
             .body(Body.of(body, BodyContentType.FORM_URL_ENCODED))
             .execute()
