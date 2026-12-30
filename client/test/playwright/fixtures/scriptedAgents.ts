@@ -29,7 +29,7 @@ import {
 } from '../utils/deploymentUtils';
 import getRandomString from '../utils/getRandomString';
 import {type TestProjectI} from '../utils/projectUtils';
-import {SCRIPTED_MODEL_NAME, startScriptedModel} from '../utils/scriptedModel';
+import {type HeldAnswerI, SCRIPTED_MODEL_NAME, startScriptedModel} from '../utils/scriptedModel';
 
 export const ADDER_MODEL_NAME = SCRIPTED_MODEL_NAME;
 
@@ -59,6 +59,7 @@ export interface ScriptedAgentsHelperI {
     createListener: (title: string) => Promise<AiAgentI>;
     createProject: () => Promise<TestProjectI>;
     deploy: (projectId?: string) => Promise<DeployedProjectI>;
+    holdNextAnswer: () => HeldAnswerI;
     project: TestProjectI;
     sum: number;
     toolArguments: string;
@@ -168,6 +169,7 @@ export const scriptedAgentsTest = base.extend<ScriptedAgentsFixturesType>({
             },
             deploy: (projectId = project.id) =>
                 deployProject({connectionIdResolver: async () => connectionId, page, projectId}),
+            holdNextAnswer: model.holdNextAnswer,
             project,
             sum: numbers.firstNumber + numbers.secondNumber,
             toolArguments: JSON.stringify(numbers),

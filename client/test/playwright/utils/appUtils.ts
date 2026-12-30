@@ -18,7 +18,7 @@ const DEVELOPMENT_ENVIRONMENT_ID = String(ENVIRONMENT_IDS.DEVELOPMENT);
 
 export type AppKindType = 'BYTECHEF' | 'STANDALONE';
 
-export type AppNeedGroupType = 'apiCollections' | 'connections' | 'projectDeployments' | 'tables';
+export type AppNeedGroupType = 'agents' | 'apiCollections' | 'connections' | 'projectDeployments' | 'tables';
 
 export type AppNeedChoicesType = Partial<Record<AppNeedGroupType, {id: string; key: string}[]>>;
 
@@ -53,6 +53,7 @@ export interface AppInstanceI {
 }
 
 export interface AppNeedsInputI {
+    agents?: {key: string; projectUuid: string; workflowUuid: string}[];
     apiCollections?: Record<string, unknown>[];
     connections?: Record<string, unknown>[];
     tables?: AppTableNeedInputI[];
@@ -449,16 +450,24 @@ export async function getAppPreviewInstanceId(apiContext: APIRequestContext, app
     return appPreview.appInstance.id;
 }
 
+export async function chooseAppPreviewNeeds(
+    apiContext: APIRequestContext,
+    appId: string,
+    choices: AppNeedChoicesType
+): Promise<void> {
+    await graphql(
+        apiContext,
+        'mutation setAppPreviewChoices($appId: ID!, $choices: AppNeedChoicesInput!) { setAppPreviewChoices(appId: $appId, choices: $choices) { appInstance { id } } }',
+        {appId, choices}
+    );
+}
+
 export async function chooseAppPreviewTables(
     apiContext: APIRequestContext,
     appId: string,
     tables: {id: string; key: string}[]
 ): Promise<void> {
-    await graphql(
-        apiContext,
-        'mutation setAppPreviewChoices($appId: ID!, $choices: AppNeedChoicesInput!) { setAppPreviewChoices(appId: $appId, choices: $choices) { appInstance { id } } }',
-        {appId, choices: {tables}}
-    );
+    await chooseAppPreviewNeeds(apiContext, appId, {tables});
 }
 
 export async function getProjectApps(apiContext: APIRequestContext, projectId: number): Promise<AppI[]> {

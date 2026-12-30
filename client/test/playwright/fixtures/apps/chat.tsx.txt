@@ -1,0 +1,36 @@
+import {Button, Chat, Input, Page, Stack, useChatAnswered, useTable} from '@bytechef/app';
+import {useState} from 'react';
+
+export default function App() {
+    const requests = useTable('requests');
+    const [isAlone, setIsAlone] = useState(false);
+    const [note, setNote] = useState('');
+    const [width, setWidth] = useState(30);
+
+    useChatAnswered(() => requests.reload());
+
+    return (
+        <Page title="Requests">
+            <Chat
+                agent="helper"
+                side={isAlone ? 'full' : 'left'}
+                suggestions={['Which requests are open?']}
+                width={width}
+            />
+
+            <Stack gap={12}>
+                <p>{`Requests: ${requests.rows.length}`}</p>
+
+                <Input label="Note" onChange={(event) => setNote(event.target.value)} value={note} />
+
+                <Button onClick={() => setIsAlone(true)}>Only the chat</Button>
+
+                <Button onClick={() => setWidth(60)}>Widen the chat</Button>
+
+                <Button onClick={() => setWidth(30)}>Narrow the chat</Button>
+
+                <Button onClick={() => setTimeout(() => setWidth(60), 1500)}>Widen the chat later</Button>
+            </Stack>
+        </Page>
+    );
+}

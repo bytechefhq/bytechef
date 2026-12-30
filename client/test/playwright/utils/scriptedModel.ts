@@ -24,11 +24,25 @@ export interface ScriptedToolCallI {
     name: string;
 }
 
+export interface HeldAnswerI {
+    release: () => void;
+}
+
 export interface ScriptedModelI {
     baseUrl: string;
     close: () => Promise<void>;
     countToolRequests: (path: string) => number;
+    holdNextAnswer: () => HeldAnswerI;
 }
+
+const toResponseLine = (message: object, isDone: boolean) =>
+    `${JSON.stringify({
+        created_at: new Date().toISOString(),
+        done: isDone,
+        message,
+        model: SCRIPTED_MODEL_NAME,
+        ...(isDone && {done_reason: 'stop', eval_count: 1, prompt_eval_count: 1}),
+    })}\n`;
 
 function buildReply({messages, tools}: ChatRequestI, toolCall: ScriptedToolCallI) {
     const lastMessage = messages.at(-1);
@@ -50,6 +64,8 @@ function buildReply({messages, tools}: ChatRequestI, toolCall: ScriptedToolCallI
 
 export async function startScriptedModel(toolCall: ScriptedToolCallI): Promise<ScriptedModelI> {
     const toolRequestPaths: string[] = [];
+
+    let heldAnswer: Promise<void> | undefined;
 
     const server = createServer((incomingMessage: IncomingMessage, serverResponse: ServerResponse) => {
         const bodyChunks: Buffer[] = [];
@@ -73,17 +89,24 @@ export async function startScriptedModel(toolCall: ScriptedToolCallI): Promise<S
             serverResponse.writeHead(200, {
                 'Content-Type': chatRequest.stream ? 'application/x-ndjson' : 'application/json',
             });
-            serverResponse.end(
-                `${JSON.stringify({
-                    created_at: new Date().toISOString(),
-                    done: true,
-                    done_reason: 'stop',
-                    eval_count: 1,
-                    message: buildReply(chatRequest, toolCall),
-                    model: SCRIPTED_MODEL_NAME,
-                    prompt_eval_count: 1,
-                })}\n`
+
+            const reply = buildReply(chatRequest, toolCall);
+
+            if (!heldAnswer || !chatRequest.stream) {
+                serverResponse.end(toResponseLine(reply, true));
+
+                return;
+            }
+
+            const firstPieceLength = reply.content.indexOf(':') + 1;
+
+            serverResponse.write(toResponseLine({...reply, content: reply.content.slice(0, firstPieceLength)}, false));
+
+            heldAnswer.then(() =>
+                serverResponse.end(toResponseLine({...reply, content: reply.content.slice(firstPieceLength)}, true))
             );
+
+            heldAnswer = undefined;
         });
     });
 
@@ -100,5 +123,14 @@ export async function startScriptedModel(toolCall: ScriptedToolCallI): Promise<S
                 server.closeAllConnections();
             }),
         countToolRequests: (path) => toolRequestPaths.filter((toolRequestPath) => toolRequestPath === path).length,
+        holdNextAnswer: () => {
+            let release = () => {};
+
+            heldAnswer = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+
+            return {release};
+        },
     };
 }
