@@ -3516,7 +3516,8 @@ Everything below is still true. Add a limit here, not in the section it came fro
 ### Chats of apps run by ByteChef
 
 - The answer arrives as a whole; the routes have no live text yet.
-- On a distributed deployment every message ends `FAILED` for now.
+- When `server-app` runs with separate coordinator, worker and execution apps, every message ends `FAILED` for now. The other
+  apps do not contain the app modules.
 - An approval or a question ends the answer. A question of a called agent is not asked at all (`.agents/hitl-approvals.md`).
 - Only the memory of the built-in Chat Memory is deleted with a conversation.
 - After a stop, an open tool call is dropped from the memory only by version 2 of Chat Memory (`SessionMemoryAdvisor`).
