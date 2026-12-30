@@ -30,7 +30,7 @@ import org.springframework.ai.tool.execution.ToolExecutionException;
  */
 public final class ToolEnabledUtils {
 
-    static final String CHECK_FAILED_MESSAGE =
+    public static final String CHECK_FAILED_MESSAGE =
         "The tool was not run because ByteChef could not check whether an administrator disabled it. Try again later.";
 
     private static final Logger log = LoggerFactory.getLogger(ToolEnabledUtils.class);

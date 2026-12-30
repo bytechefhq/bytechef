@@ -153,8 +153,8 @@ class ClusterElementToolCallbackTest {
         String result = clusterElementToolCallback.call("{}", toolContext(WORKSPACE_ID));
 
         assertThat(result)
-            .contains("\"error\"")
-            .doesNotContain("component_policy");
+            .contains("The tool was not run because ByteChef could not check whether an administrator disabled it.")
+            .doesNotContain("component_policy", "IllegalStateException");
         verifyNoInteractions(workspaceConnectionFacade);
         verifyNothingExecuted();
     }

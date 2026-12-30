@@ -14,6 +14,7 @@ import com.bytechef.ai.tool.connection.AgentConnectionLister.AgentConnectionRequ
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MemoizationUtils;
+import com.bytechef.component.ai.llm.util.ToolEnabledUtils;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
@@ -54,6 +55,8 @@ public class ClusterElementToolCallback implements ToolCallback {
     static final String NON_SUSPENDABLE_APPROVAL_REASON =
         "an AI Hub chat cannot pause for an approval. Ask an administrator to change the rule, or run the tool from " +
             "a workflow agent instead.";
+
+    public static final String TOOL_CONTEXT_THROW_REFUSAL_KEY = "bytechef.aiHub.throwRefusal";
 
     private static final Logger log = LoggerFactory.getLogger(ClusterElementToolCallback.class);
 
@@ -118,15 +121,8 @@ public class ClusterElementToolCallback implements ToolCallback {
     }
 
     public Optional<String> fetchRefusal() {
-        try {
-            clusterElementDefinitionFacade.checkToolEnabled(componentName, componentVersion, clusterElementName);
-
-            return Optional.empty();
-        } catch (ComponentDisabledException exception) {
-            return Optional.of(ToolErrors.toolError(String.valueOf(exception.getMessage())));
-        } catch (RuntimeException exception) {
-            return Optional.of(ToolErrors.runtimeFailure(ClusterElementToolCallback.class, toolName, exception));
-        }
+        return fetchRefusalException()
+            .map(refusal -> ToolErrors.toolError(String.valueOf(refusal.getMessage())));
     }
 
     @Override
@@ -137,10 +133,10 @@ public class ClusterElementToolCallback implements ToolCallback {
     @Override
     @SuppressWarnings("unchecked")
     public String call(String toolInput, @Nullable ToolContext toolContext) {
-        Optional<String> refusalOptional = fetchRefusal();
+        Optional<RuntimeException> refusalOptional = fetchRefusalException();
 
         if (refusalOptional.isPresent()) {
-            return refusalOptional.get();
+            return refuse(refusalOptional.get(), toolContext);
         }
 
         try {
@@ -187,11 +183,49 @@ public class ClusterElementToolCallback implements ToolCallback {
             return JsonUtils.write(result);
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
-        } catch (ComponentDisabledException | IllegalArgumentException exception) {
+        } catch (ComponentDisabledException exception) {
+            return refuse(exception, toolContext);
+        } catch (IllegalArgumentException exception) {
             return ToolErrors.toolError(String.valueOf(exception.getMessage()));
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(ClusterElementToolCallback.class, toolName, exception);
         }
+    }
+
+    private Optional<RuntimeException> fetchRefusalException() {
+        try {
+            clusterElementDefinitionFacade.checkToolEnabled(componentName, componentVersion, clusterElementName);
+
+            return Optional.empty();
+        } catch (ComponentDisabledException exception) {
+            return Optional.of(exception);
+        } catch (RuntimeException exception) {
+            log.warn("Could not check whether tool {} is disabled", toolName, exception);
+
+            return Optional.of(new IllegalStateException(ToolEnabledUtils.CHECK_FAILED_MESSAGE, exception));
+        }
+    }
+
+    private static String refuse(RuntimeException refusal, @Nullable ToolContext toolContext) {
+        if (!isRefusalThrown(toolContext)) {
+            return ToolErrors.toolError(String.valueOf(refusal.getMessage()));
+        }
+
+        if (refusal instanceof ComponentDisabledException) {
+            throw new IllegalStateException(refusal.getMessage() + " The tool was not run.", refusal);
+        }
+
+        throw refusal;
+    }
+
+    private static boolean isRefusalThrown(@Nullable ToolContext toolContext) {
+        if (toolContext == null) {
+            return false;
+        }
+
+        Map<String, Object> context = toolContext.getContext();
+
+        return Boolean.TRUE.equals(context.get(TOOL_CONTEXT_THROW_REFUSAL_KEY));
     }
 
     private ConnectionResolution resolveConnection(
