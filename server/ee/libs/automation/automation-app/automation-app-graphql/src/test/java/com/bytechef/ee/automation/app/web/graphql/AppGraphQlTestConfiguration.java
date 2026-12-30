@@ -40,7 +40,7 @@ import org.springframework.test.context.bean.override.mockito.MockReset;
  */
 @ComponentScan("com.bytechef.graphql.error")
 @Import({
-    AppApiCollectionGraphQlController.class, AppAuthorizationTestConfiguration.class,
+    AppAgentGraphQlController.class, AppApiCollectionGraphQlController.class, AppAuthorizationTestConfiguration.class,
     AppConfirmedNeedsGraphQlController.class, AppDataTableGraphQlController.class,
     AppDeploymentGraphQlController.class, AppDraftGraphQlController.class, AppGraphQlController.class,
     AppInstanceGraphQlController.class, AppPortalGraphQlController.class, AppPreviewGraphQlController.class,

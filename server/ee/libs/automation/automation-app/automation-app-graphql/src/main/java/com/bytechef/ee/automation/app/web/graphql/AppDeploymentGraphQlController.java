@@ -16,6 +16,7 @@ import com.bytechef.ee.automation.app.dto.MovedLinkDTO;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
@@ -207,8 +208,15 @@ class AppDeploymentGraphQlController {
 
         return new AppVersionResponse(
             appVersion.id(), appVersion.appId(), appVersion.projectVersion(), appVersion.gitRef(),
-            appVersion.gitCommitSha(), neededWorkflows, toNeededTables(needs.tables()), appVersion.createdBy(),
+            appVersion.gitCommitSha(), toNeededAgents(needs.agents()), neededWorkflows, toNeededTables(needs.tables()),
+            appVersion.createdBy(),
             AppGraphQlMapper.toDateString(appVersion.createdDate()));
+    }
+
+    private static List<AppNeededAgent> toNeededAgents(Map<String, AgentNeed> agentNeeds) {
+        return AppDraftGraphQlController.toList(
+            agentNeeds, (key, agentNeed) -> new AppNeededAgent(
+                key, String.valueOf(agentNeed.projectUuid()), agentNeed.workflowUuid(), agentNeed.label()));
     }
 
     private static List<AppNeededTable> toNeededTables(Map<String, TableNeed> tableNeeds) {
@@ -247,6 +255,10 @@ class AppDeploymentGraphQlController {
     record AppDeploymentsResponse(List<AppDeploymentResponse> deployments) {
     }
 
+    public record AppNeededAgent(
+        String key, String projectUuid, String workflowUuid, @Nullable String label) {
+    }
+
     @SuppressFBWarnings("EI")
     public record AppNeededTable(
         String key, List<AppDataTableOperation> operations, @Nullable String ownerColumn,
@@ -260,7 +272,8 @@ class AppDeploymentGraphQlController {
     @SuppressFBWarnings("EI")
     public record AppVersionResponse(
         long id, long appId, int projectVersion, @Nullable String gitRef, @Nullable String gitCommitSha,
-        List<AppNeededWorkflow> neededWorkflows, List<AppNeededTable> neededTables, String createdBy,
+        List<AppNeededAgent> neededAgents, List<AppNeededWorkflow> neededWorkflows, List<AppNeededTable> neededTables,
+        String createdBy,
         @Nullable String createdDate) {
     }
 

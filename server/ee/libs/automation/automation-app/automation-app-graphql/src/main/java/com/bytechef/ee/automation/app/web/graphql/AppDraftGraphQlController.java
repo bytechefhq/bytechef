@@ -15,6 +15,7 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -129,7 +130,10 @@ class AppDraftGraphQlController {
                     need.proxyEnabled(), need.proxyAllowedMethods())),
             toMap(
                 needs.apiCollections(), AppApiCollectionNeed::key,
-                need -> new ApiCollectionNeed(need.name(), need.endpoints())));
+                need -> new ApiCollectionNeed(need.name(), need.endpoints())),
+            toMap(
+                needs.agents(), AppAgentNeedInput::key,
+                need -> new AgentNeed(toProjectUuid(need.projectUuid()), need.workflowUuid(), null)));
     }
 
     private static UUID toProjectUuid(String projectUuid) {
@@ -169,7 +173,11 @@ class AppDraftGraphQlController {
                     need.proxyEnabled(), need.proxyAllowedMethods())),
             toList(
                 needs.apiCollections(),
-                (key, need) -> new AppApiCollectionNeed(key, need.name(), need.endpoints())));
+                (key, need) -> new AppApiCollectionNeed(key, need.name(), need.endpoints())),
+            toList(
+                needs.agents(),
+                (key, need) -> new AppAgentNeedResponse(
+                    key, String.valueOf(need.projectUuid()), need.workflowUuid(), need.label())));
     }
 
     private static AppDataTableNeedResponse toResponse(String key, TableNeed need) {
@@ -197,6 +205,13 @@ class AppDraftGraphQlController {
             link -> new LinkNeed(
                 link.tableName(), toMap(link.columns(), AppDataTableNeedColumn::name, AppDataTableNeedColumn::type),
                 link.labelColumn()));
+    }
+
+    public record AppAgentNeedInput(String key, String projectUuid, String workflowUuid) {
+    }
+
+    public record AppAgentNeedResponse(
+        String key, String projectUuid, String workflowUuid, @Nullable String label) {
     }
 
     @SuppressFBWarnings("EI")
@@ -244,13 +259,13 @@ class AppDraftGraphQlController {
     @SuppressFBWarnings("EI")
     public record AppNeedsInput(
         List<AppWorkflowNeed> workflows, List<AppDataTableNeedInput> tables, List<AppConnectionNeed> connections,
-        List<AppApiCollectionNeed> apiCollections) {
+        List<AppApiCollectionNeed> apiCollections, List<AppAgentNeedInput> agents) {
     }
 
     @SuppressFBWarnings("EI")
     public record AppNeedsResponse(
         List<AppWorkflowNeed> workflows, List<AppDataTableNeedResponse> tables, List<AppConnectionNeed> connections,
-        List<AppApiCollectionNeed> apiCollections) {
+        List<AppApiCollectionNeed> apiCollections, List<AppAgentNeedResponse> agents) {
     }
 
     @SuppressFBWarnings("EI")

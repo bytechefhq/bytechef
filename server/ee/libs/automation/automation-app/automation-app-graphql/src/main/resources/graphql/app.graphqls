@@ -1,5 +1,6 @@
 extend type Query {
     app(id: ID!): App!
+    appAgents(appId: ID!): [AppAgent!]!
     appCategories(workspaceId: ID!): [Category!]!
     appConfirmedNeeds(appInstanceId: ID!): AppConfirmedNeeds!
     appApiCollections(appInstanceId: ID!): [AppApiCollectionBinding!]!
@@ -11,6 +12,7 @@ extend type Query {
     appDataTables(appInstanceId: ID!): [AppDataTableBinding!]!
     appDraft(appId: ID!): AppDraft!
     appInstance(id: ID!): AppInstance!
+    appInstanceAgents(appInstanceId: ID!): [AppAgent!]!
     appInstanceGrants(workspaceId: ID!, appInstanceId: ID!): [Long!]!
     appMissingNeeds(appInstanceId: ID!, projectVersion: Int!): [AppMissingNeed!]!
     appPreview(appId: ID!): AppPreview!
@@ -32,6 +34,7 @@ extend type Query {
     projectAppPublishReview(projectId: ID!): [AppPublishReview!]!
     projectApps(projectId: ID!): [App!]!
     projectDeploymentApps(projectDeploymentId: ID!): [AppInstance!]!
+    workspaceAppAgents(workspaceId: ID!, projectId: ID): [WorkspaceAppAgent!]!
 }
 
 extend type Mutation {
@@ -72,7 +75,40 @@ extend type Mutation {
     withdrawAppNeed(appInstanceId: ID!, kind: AppNeedKind!, key: String!, needHash: String!): AppConfirmedNeeds!
 }
 
+enum AppAgentApproval {
+    NONE
+    MAY_ASK
+    ASKS
+}
+
+enum AppAgentBlock {
+    NEVER
+    MAY
+    ALWAYS
+}
+
+enum AppAgentSource {
+    DEPLOYED
+    DRAFT
+    PUBLISHED
+}
+
+enum AppAgentState {
+    AVAILABLE
+    HIDDEN
+    UNAVAILABLE
+}
+
+enum AppAgentToolKind {
+    AGENT
+    KNOWLEDGE_BASE
+    MCP_SERVER
+    SKILL
+    TOOL
+}
+
 enum AppNeedKind {
+    AGENT
     API_COLLECTION
     CONNECTION
     TABLE
@@ -201,10 +237,18 @@ type AppVersion {
     projectVersion: Int!
     gitRef: String
     gitCommitSha: String
+    neededAgents: [AppNeededAgent!]!
     neededWorkflows: [AppNeededWorkflow!]!
     neededTables: [AppNeededTable!]!
     createdBy: String
     createdDate: String
+}
+
+type AppNeededAgent {
+    key: String!
+    projectUuid: ID!
+    workflowUuid: String!
+    label: String
 }
 
 type AppNeededTable {
@@ -348,6 +392,14 @@ type AppNeeds {
     tables: [AppDataTableNeed!]!
     connections: [AppConnectionNeed!]!
     apiCollections: [AppApiCollectionNeed!]!
+    agents: [AppAgentNeed!]!
+}
+
+type AppAgentNeed {
+    key: String!
+    projectUuid: String!
+    workflowUuid: String!
+    label: String
 }
 
 type AppWorkflowNeed {
@@ -490,6 +542,48 @@ type ByteChefAppSourceDiff {
     acceptedSourceAvailable: Boolean!
 }
 
+type AppAgent {
+    key: String!
+    projectUuid: ID!
+    projectName: String
+    workflowUuid: String!
+    projectDeploymentId: ID
+    usedAsWorkflow: Boolean!
+    abilities: AppAgentAbilities!
+}
+
+type AppAgentAbilities {
+    state: AppAgentState!
+    source: AppAgentSource
+    label: String
+    chatMemory: Boolean!
+    mayAskByItself: Boolean!
+    notesAndSkillChangesOff: Boolean!
+    rulesRead: Boolean!
+    tools: [AppAgentTool!]!
+}
+
+type AppAgentTool {
+    kind: AppAgentToolKind!
+    label: String!
+    componentName: String
+    name: String
+    approval: AppAgentApproval!
+    block: AppAgentBlock!
+    viaAgent: String
+    state: AppAgentState!
+}
+
+type WorkspaceAppAgent {
+    projectDeploymentId: ID
+    projectDeploymentName: String
+    projectId: ID!
+    projectUuid: ID!
+    projectName: String!
+    workflowUuid: String!
+    label: String!
+}
+
 type AppBindableWorkflow {
     projectDeploymentId: ID!
     projectDeploymentName: String!
@@ -562,6 +656,13 @@ input AppNeedsInput {
     tables: [AppDataTableNeedInput!]!
     connections: [AppConnectionNeedInput!]!
     apiCollections: [AppApiCollectionNeedInput!]!
+    agents: [AppAgentNeedInput!]!
+}
+
+input AppAgentNeedInput {
+    key: String!
+    projectUuid: String!
+    workflowUuid: String!
 }
 
 input AppWorkflowNeedInput {
@@ -655,6 +756,7 @@ enum AppPublishReviewState {
     CHANGED
     SOURCE_UNREAD
     WORKFLOW_MISSING
+    AGENT_MISSING
 }
 
 type AppPublishReview {
@@ -678,4 +780,5 @@ input AppNeedChoicesInput {
     connections: [AppNeedChoiceInput!]
     projectDeployments: [AppNeedChoiceInput!]
     apiCollections: [AppNeedChoiceInput!]
+    agents: [AppNeedChoiceInput!]
 }

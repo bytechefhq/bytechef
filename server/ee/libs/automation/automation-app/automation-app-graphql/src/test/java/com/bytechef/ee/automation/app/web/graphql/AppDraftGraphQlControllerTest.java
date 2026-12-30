@@ -25,6 +25,7 @@ import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -34,6 +35,8 @@ import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.web.graphql.AppDataTableGraphQlController.AppServerSetValueInput;
 import com.bytechef.ee.automation.app.web.graphql.AppDataTableGraphQlController.AppServerSetValueResponse;
+import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppAgentNeedInput;
+import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppAgentNeedResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppApiCollectionNeed;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppConnectionNeed;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDataTableNeedColumn;
@@ -75,6 +78,10 @@ class AppDraftGraphQlControllerTest {
     private static final AppConnectionNeed CONNECTION_NEED = new AppConnectionNeed(
         "chat", "slack", 1, List.of("sendMessage"), List.of("search"), true, List.of("GET"));
     private static final UUID PROJECT_UUID = UUID.fromString("5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0001");
+    private static final AppAgentNeedInput AGENT_NEED_INPUT = new AppAgentNeedInput(
+        "helper", PROJECT_UUID.toString(), "agent-uuid");
+    private static final AppAgentNeedResponse AGENT_NEED_RESPONSE = new AppAgentNeedResponse(
+        "helper", PROJECT_UUID.toString(), "agent-uuid", null);
     private static final AppNeeds NEEDS = new AppNeeds(
         Map.of("approve", new WorkflowNeed(PROJECT_UUID, "workflow-uuid", Map.of("type", "object"), null)),
         Map.of(
@@ -85,7 +92,8 @@ class AppDraftGraphQlControllerTest {
                 Map.of("status", new AppServerSetValue(AppServerSetValueType.CONSTANT, "Waiting")))),
         Map.of(
             "chat", new ConnectionNeed("slack", 1, List.of("sendMessage"), List.of("search"), true, List.of("GET"))),
-        Map.of("billing", new ApiCollectionNeed("Billing", List.of("GET /invoices"))));
+        Map.of("billing", new ApiCollectionNeed("Billing", List.of("GET /invoices"))),
+        Map.of("helper", new AgentNeed(PROJECT_UUID, "agent-uuid", null)));
     private static final AppWorkflowNeed WORKFLOW_NEED = new AppWorkflowNeed(
         "approve", PROJECT_UUID.toString(), "workflow-uuid", Map.of("type", "object"), null);
 
@@ -118,7 +126,7 @@ class AppDraftGraphQlControllerTest {
                     List.of("item"),
                     List.of(new AppServerSetValueResponse("status", AppServerSetValueType.CONSTANT, "Waiting")),
                     List.of())),
-            List.of(CONNECTION_NEED), List.of(API_COLLECTION_NEED));
+            List.of(CONNECTION_NEED), List.of(API_COLLECTION_NEED), List.of(AGENT_NEED_RESPONSE));
 
         assertThat(controller.appDraft(APP_ID)).isEqualTo(
             new AppDraftResponse(
@@ -161,7 +169,7 @@ class AppDraftGraphQlControllerTest {
                         null, List.of("item"),
                         List.of(new AppServerSetValueInput("status", AppServerSetValueType.CONSTANT, "Waiting")),
                         null)),
-                List.of(CONNECTION_NEED), List.of(API_COLLECTION_NEED)));
+                List.of(CONNECTION_NEED), List.of(API_COLLECTION_NEED), List.of(AGENT_NEED_INPUT)));
 
         verify(appDraftFacade).updateNeeds(APP_ID, NEEDS);
     }
@@ -197,7 +205,7 @@ class AppDraftGraphQlControllerTest {
     @Test
     void testUpdateAppNeedsRefusesAKeyListedTwice() {
         AppNeedsInput needs = new AppNeedsInput(
-            List.of(), List.of(), List.of(CONNECTION_NEED, CONNECTION_NEED), List.of());
+            List.of(), List.of(), List.of(CONNECTION_NEED, CONNECTION_NEED), List.of(), List.of());
 
         assertThatThrownBy(() -> controller.updateAppNeeds(APP_ID, needs)).isInstanceOfSatisfying(
             ConfigurationException.class,
@@ -231,7 +239,7 @@ class AppDraftGraphQlControllerTest {
                         new AppDataTableNeedColumn("customer", ColumnType.LINK),
                         new AppDataTableNeedColumn("product", ColumnType.LINK)),
                     List.of(AppDataTableOperation.READ), null, List.of(), List.of(), links)),
-            List.of(), List.of());
+            List.of(), List.of(), List.of());
     }
 
     private static AppDraftDTO newAppDraft() {
