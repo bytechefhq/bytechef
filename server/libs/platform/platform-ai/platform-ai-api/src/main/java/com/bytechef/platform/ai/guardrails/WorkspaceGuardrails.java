@@ -34,5 +34,13 @@ public interface WorkspaceGuardrails {
 
     boolean isMemoryRedacted();
 
+    default boolean isSamePolicy(WorkspaceGuardrails workspaceGuardrails) {
+        return this == workspaceGuardrails;
+    }
+
+    default List<Message> maskUserMessages(List<Message> messages) {
+        return checkUserMessages(messages);
+    }
+
     List<Message> redactForMemory(List<Message> messages);
 }

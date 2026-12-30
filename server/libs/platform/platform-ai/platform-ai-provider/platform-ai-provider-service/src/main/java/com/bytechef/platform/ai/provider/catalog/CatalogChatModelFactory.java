@@ -36,11 +36,15 @@ import com.bytechef.component.ai.llm.ollama.action.OllamaChatAction;
 import com.bytechef.component.ai.llm.openai.action.OpenAiChatAction;
 import com.bytechef.component.ai.llm.perplexity.action.PerplexityChatAction;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.ai.guardrails.CatalogGuardedChatModel;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.llm.Provider;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.usage.AiUsageRecordingChatModel;
 import com.bytechef.platform.component.definition.ParametersFactory;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ChatModel;
@@ -51,6 +55,13 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class CatalogChatModelFactory {
+
+    private final List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders;
+
+    @SuppressFBWarnings("EI")
+    public CatalogChatModelFactory(List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
+        this.workspaceGuardrailsProviders = workspaceGuardrailsProviders;
+    }
 
     public @Nullable ChatModel createChatModel(
         Provider provider, String model, @Nullable String apiKey, @Nullable String url) {
@@ -78,7 +89,8 @@ public class CatalogChatModelFactory {
 
         ChatModel chatModel = chatModelFactory.createChatModel(inputParameters, connectionParameters, false);
 
-        return AiUsageRecordingChatModel.of(chatModel, provider.getName());
+        return CatalogGuardedChatModel.of(
+            AiUsageRecordingChatModel.of(chatModel, provider.getName()), workspaceGuardrailsProviders);
     }
 
     static Map<String, Object> createInputParameters(

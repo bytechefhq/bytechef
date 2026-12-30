@@ -16,10 +16,10 @@
 
 package com.bytechef.ai.tool;
 
-import com.bytechef.platform.ai.guardrails.GuardrailsRun;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.ai.usage.AiUsageSource;
+import com.bytechef.platform.ai.usage.GuardrailsRun;
 import java.util.function.Supplier;
 
 /**
@@ -31,8 +31,10 @@ public final class SubAgentAiUsageContext {
     }
 
     public static <T> T callInInstallation(String toolName, Supplier<T> supplier) {
-        if (AiUsageContextHolder.fetchCurrent() != null) {
-            return supplier.get();
+        AiUsageContext currentAiUsageContext = AiUsageContextHolder.fetchCurrent();
+
+        if (currentAiUsageContext != null) {
+            return callWith(currentAiUsageContext, supplier);
         }
 
         AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.COPILOT);
@@ -41,14 +43,14 @@ public final class SubAgentAiUsageContext {
             .guardrailsRun(GuardrailsRun.ofInstallation())
             .build();
 
-        return AiUsageContextHolder.callWith(aiUsageContext, supplier);
+        return callWith(aiUsageContext, supplier);
     }
 
     public static <T> T callInWorkspace(String toolName, long workspaceId, Supplier<T> supplier) {
         AiUsageContext currentAiUsageContext = AiUsageContextHolder.fetchCurrent();
 
         if (currentAiUsageContext != null) {
-            return AiUsageContextHolder.callWith(currentAiUsageContext.inWorkspace(workspaceId), supplier);
+            return callWith(currentAiUsageContext.inWorkspace(workspaceId), supplier);
         }
 
         AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.COPILOT);
@@ -57,6 +59,16 @@ public final class SubAgentAiUsageContext {
             .workspaceId(workspaceId)
             .build();
 
-        return AiUsageContextHolder.callWith(aiUsageContext, supplier);
+        return callWith(aiUsageContext, supplier);
+    }
+
+    private static <T> T callWith(AiUsageContext aiUsageContext, Supplier<T> supplier) {
+        T result = AiUsageContextHolder.callWith(aiUsageContext, supplier);
+
+        GuardrailsRun guardrailsRun = aiUsageContext.guardrailsRun();
+
+        guardrailsRun.throwIfFailed();
+
+        return result;
     }
 }

@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.sun.net.httpserver.HttpServer;
@@ -110,6 +111,20 @@ class ApiConnectorAiServiceTest {
 
         assertThat(aiUsageContext.guardrailsRun()
             .isInstallationScoped()).isTrue();
+    }
+
+    @Test
+    void testGenerateOpenApiSpecificationShowsWhyTheGuardrailsStoppedIt() {
+        ChatModel chatModel = mock(ChatModel.class);
+
+        when(chatModel.call(any(Prompt.class)))
+            .thenThrow(new GuardrailsException("The workspace guardrails could not be read"));
+
+        ApiConnectorAiService apiConnectorAiService = createApiConnectorAiService(List.of(), chatModel);
+
+        assertThatThrownBy(() -> apiConnectorAiService.generateOpenApiSpecificationFromContent("GET /pets", null))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("The workspace guardrails could not be read");
     }
 
     private static ApiConnectorAiService createApiConnectorAiService(List<String> allowedPrivateHosts) {

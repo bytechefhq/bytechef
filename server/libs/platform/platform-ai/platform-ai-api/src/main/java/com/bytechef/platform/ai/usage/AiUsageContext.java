@@ -16,7 +16,6 @@
 
 package com.bytechef.platform.ai.usage;
 
-import com.bytechef.platform.ai.guardrails.GuardrailsRun;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;

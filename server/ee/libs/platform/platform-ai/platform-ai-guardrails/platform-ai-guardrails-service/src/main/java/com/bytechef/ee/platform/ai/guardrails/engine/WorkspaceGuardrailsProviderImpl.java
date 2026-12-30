@@ -44,6 +44,14 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnEEVersion
 public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvider {
 
+    static final Set<String> DEFINITION_WRITING_TOOL_NAMES = Set.of(
+        "addAiAgentElement", "createApiConnector", "createCodeWorkflow", "createCustomComponent",
+        "createEmbeddedAutomationCodeWorkflow", "createIntegrationCodeWorkflow", "createIntegrationWorkflow",
+        "createProjectWorkflow", "setDataSyncElement", "updateAiAgent", "updateAiAgentElement", "updateApiConnector",
+        "updateApiConnectorEndpoints", "updateCodeWorkflowSource", "updateCustomComponentSource",
+        "updateDataSyncElement", "updateEmbeddedAutomationCodeWorkflowSource", "updateIntegrationCodeWorkflowSource",
+        "updateScriptComponentCode", "updateWorkflow");
+
     private static final Logger log = LoggerFactory.getLogger(WorkspaceGuardrailsProviderImpl.class);
 
     private final ApplicationProperties.Ai.Guardrails guardrailsProperties;
@@ -76,7 +84,8 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
 
     @Override
     public Optional<WorkspaceGuardrails> getWorkspaceGuardrails(GuardrailsTarget guardrailsTarget) {
-        return createWorkspaceGuardrails(createPolicy(guardrailsTarget));
+        return createWorkspaceGuardrails(
+            createPolicy(guardrailsTarget), guardrailsTarget.isAssistant() ? DEFINITION_WRITING_TOOL_NAMES : Set.of());
     }
 
     @Override
@@ -84,7 +93,7 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
         @Nullable PlatformType platformType, @Nullable Long jobPrincipalId, @Nullable String workflowId) {
 
         return createWorkspaceGuardrails(
-            createPolicy(fetchSettings(platformType, jobPrincipalId, workflowId).orElse(null)));
+            createPolicy(fetchSettings(platformType, jobPrincipalId, workflowId).orElse(null)), Set.of());
     }
 
     private void checkUnresolvedTarget() {
@@ -106,13 +115,16 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
         }
     }
 
-    private Optional<WorkspaceGuardrails> createWorkspaceGuardrails(GuardrailsPolicy guardrailsPolicy) {
+    private Optional<WorkspaceGuardrails> createWorkspaceGuardrails(
+        GuardrailsPolicy guardrailsPolicy, Set<String> secretRestoringToolNames) {
+
         if (guardrailsPolicy.isEmpty()) {
             return Optional.empty();
         }
 
         return Optional.of(
-            new WorkspaceGuardrailsImpl(guardrailsPolicy, sensitiveDataRedactor, guardrailsMetrics, objectMapper));
+            new WorkspaceGuardrailsImpl(
+                guardrailsPolicy, sensitiveDataRedactor, guardrailsMetrics, objectMapper, secretRestoringToolNames));
     }
 
     private GuardrailsPolicy createPolicy(GuardrailsTarget guardrailsTarget) {
@@ -168,12 +180,27 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
 
         Long workspaceId = guardrailsTarget.workspaceId();
 
-        if (guardrailsTarget.jobPrincipalId() == null && workspaceId != null) {
+        if (guardrailsTarget.jobPrincipalId() == null && workspaceId != null &&
+            !isWorkflowOfAnotherWorkspace(guardrailsTarget, workspaceId)) {
+
             return workspaceGuardrailsSettingsService.fetchWorkspaceGuardrailsSettings(workspaceId);
         }
 
         return fetchSettings(
             guardrailsTarget.platformType(), guardrailsTarget.jobPrincipalId(), guardrailsTarget.workflowId());
+    }
+
+    private boolean isWorkflowOfAnotherWorkspace(GuardrailsTarget guardrailsTarget, Long workspaceId) {
+        String workflowId = guardrailsTarget.workflowId();
+
+        if (workflowId == null) {
+            return false;
+        }
+
+        Long workflowWorkspaceId = jobPrincipalWorkspaceResolver.resolveByWorkflowId(
+            guardrailsTarget.platformType(), workflowId);
+
+        return workflowWorkspaceId != null && !workflowWorkspaceId.equals(workspaceId);
     }
 
     private Optional<WorkspaceGuardrailsSettings> fetchSettings(

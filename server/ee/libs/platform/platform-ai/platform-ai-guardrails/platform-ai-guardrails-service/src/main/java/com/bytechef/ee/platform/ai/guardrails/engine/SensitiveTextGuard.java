@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -66,15 +67,18 @@ final class SensitiveTextGuard {
     private final PiiTokenSession piiTokenSession = PiiTokenSession.create();
     private final Duration promptTimeout;
     private final Set<SensitiveKind> redactedKinds;
+    private final Set<String> secretRestoringToolNames;
     private final Set<SensitiveKind> scannedReplyKinds;
     private final boolean secretMasked;
+    private final @Nullable SecretTokenSession secretTokenSession;
     private final SensitiveDataRedactor sensitiveDataRedactor;
     private final Set<String> stringTokens = ConcurrentHashMap.newKeySet();
     private final Set<String> unresolvedTokens = ConcurrentHashMap.newKeySet();
 
     SensitiveTextGuard(
         GuardrailsPolicy guardrailsPolicy, SensitiveDataRedactor sensitiveDataRedactor,
-        GuardrailsMetrics guardrailsMetrics, ObjectMapper objectMapper, Duration promptTimeout) {
+        GuardrailsMetrics guardrailsMetrics, ObjectMapper objectMapper, Duration promptTimeout,
+        Set<String> secretRestoringToolNames) {
 
         this.guardrailsMetrics = guardrailsMetrics;
         this.objectMapper = objectMapper;
@@ -85,6 +89,8 @@ final class SensitiveTextGuard {
         this.redactedKinds = guardrailsPolicy.redactedKinds();
         this.scannedReplyKinds = guardrailsPolicy.scannedReplyKinds();
         this.secretMasked = guardrailsPolicy.isSecretMasked();
+        this.secretRestoringToolNames = Set.copyOf(secretRestoringToolNames);
+        this.secretTokenSession = secretRestoringToolNames.isEmpty() ? null : new SecretTokenSession();
         this.sensitiveDataRedactor = sensitiveDataRedactor;
     }
 
@@ -141,6 +147,12 @@ final class SensitiveTextGuard {
     List<String> label(List<String> texts) {
         List<String> hiddenTexts = hide(texts);
 
+        if (secretTokenSession != null) {
+            hiddenTexts = hiddenTexts.stream()
+                .map(secretTokenSession::label)
+                .toList();
+        }
+
         String sessionId = getSessionId();
 
         if (sessionId == null) {
@@ -175,7 +187,17 @@ final class SensitiveTextGuard {
         return sb.toString();
     }
 
-    String restoreArguments(String arguments) {
+    String restoreArguments(String toolName, String arguments) {
+        String restoredArguments = restoreArguments(arguments);
+
+        if (secretTokenSession == null || !secretRestoringToolNames.contains(toolName)) {
+            return restoredArguments;
+        }
+
+        return restoreSecrets(secretTokenSession, restoredArguments);
+    }
+
+    private String restoreArguments(String arguments) {
         if (!containsTokenTrace(arguments)) {
             return arguments;
         }
@@ -186,7 +208,8 @@ final class SensitiveTextGuard {
             throw createUnresolvedTokenException();
         }
 
-        JsonNode restoredJsonNode = mapStrings(jsonNode, this::restoreArgument);
+        JsonNode restoredJsonNode = mapStrings(
+            jsonNode, this::restoreArgument, name -> restore(name, false));
         String restoredArguments = objectMapper.writeValueAsString(restoredJsonNode);
 
         if (containsTokenTrace(restoredArguments)) {
@@ -313,7 +336,7 @@ final class SensitiveTextGuard {
         SensitiveDataRedactor.RedactionResult redactionResult = runDetection(
             () -> sensitiveDataRedactor.redactWithSpans(text, redactedKinds, guardrailsMetrics));
 
-        List<SensitiveSpan> sensitiveSpans = redactionResult.accepted();
+        List<SensitiveSpan> sensitiveSpans = withoutSecretTokens(text, redactionResult.accepted());
 
         Function<SensitiveSpan, String> replacer = piiTokenSession.replacerFor(text);
 
@@ -327,7 +350,16 @@ final class SensitiveTextGuard {
             boolean partOfWord = KnownValues.isInsideWord(text, sensitiveSpan.start()) ||
                 KnownValues.isInsideWord(text, sensitiveSpan.end());
 
-            knownValues.add(sensitiveValue, replacer.apply(sensitiveSpan), partOfWord);
+            if (secretTokenSession != null && sensitiveSpan.kind() == SensitiveKind.SECRET) {
+                String secret = parse(value) == null ? sensitiveValue : unescape(sensitiveValue);
+
+                String secretToken = secretTokenSession.tokenFor(secret);
+
+                knownValues.add(sensitiveValue, secretToken, partOfWord);
+                knownValues.add(secret, secretToken, partOfWord);
+            } else {
+                knownValues.add(sensitiveValue, replacer.apply(sensitiveSpan), partOfWord);
+            }
 
             guardrailsMetrics.record(
                 sensitiveSpan.kind() == SensitiveKind.SECRET ? "secret_redacted" : "pii_tokenized");
@@ -406,7 +438,8 @@ final class SensitiveTextGuard {
     }
 
     private List<int[]> getTokenRanges(String text) {
-        List<int[]> ranges = new ArrayList<>();
+        List<int[]> ranges = secretTokenSession == null
+            ? new ArrayList<>() : secretTokenSession.getTokenRanges(text);
         Pattern tokenPattern = getTokenPattern();
 
         if (tokenPattern == null) {
@@ -513,14 +546,17 @@ final class SensitiveTextGuard {
         }
     }
 
-    private JsonNode mapStrings(JsonNode jsonNode, Function<String, JsonNode> function) {
+    private JsonNode mapStrings(
+        JsonNode jsonNode, Function<String, JsonNode> function, UnaryOperator<String> nameMapper) {
+
         JsonNodeFactory jsonNodeFactory = objectMapper.getNodeFactory();
 
         if (jsonNode.isObject()) {
             ObjectNode objectNode = jsonNodeFactory.objectNode();
 
             for (Map.Entry<String, JsonNode> property : jsonNode.properties()) {
-                objectNode.set(restore(property.getKey(), false), mapStrings(property.getValue(), function));
+                objectNode.set(
+                    nameMapper.apply(property.getKey()), mapStrings(property.getValue(), function, nameMapper));
             }
 
             return objectNode;
@@ -530,7 +566,7 @@ final class SensitiveTextGuard {
             ArrayNode arrayNode = jsonNodeFactory.arrayNode();
 
             for (JsonNode elementJsonNode : jsonNode) {
-                arrayNode.add(mapStrings(elementJsonNode, function));
+                arrayNode.add(mapStrings(elementJsonNode, function, nameMapper));
             }
 
             return arrayNode;
@@ -570,10 +606,33 @@ final class SensitiveTextGuard {
 
         if (nestedJsonNode != null) {
             return jsonNodeFactory.stringNode(
-                objectMapper.writeValueAsString(mapStrings(nestedJsonNode, this::restoreArgument)));
+                objectMapper.writeValueAsString(
+                    mapStrings(nestedJsonNode, this::restoreArgument, name -> restore(name, false))));
         }
 
         return jsonNodeFactory.stringNode(restore(argument, false));
+    }
+
+    private JsonNode restoreSecret(SecretTokenSession tokenSession, String argument) {
+        JsonNodeFactory jsonNodeFactory = objectMapper.getNodeFactory();
+
+        return jsonNodeFactory.stringNode(
+            parse(argument) == null ? tokenSession.restore(argument) : restoreSecrets(tokenSession, argument));
+    }
+
+    private String restoreSecrets(SecretTokenSession tokenSession, String json) {
+        if (!tokenSession.containsToken(json)) {
+            return json;
+        }
+
+        JsonNode jsonNode = parse(json);
+
+        if (jsonNode == null) {
+            return json;
+        }
+
+        return objectMapper.writeValueAsString(
+            mapStrings(jsonNode, argument -> restoreSecret(tokenSession, argument), tokenSession::restore));
     }
 
     private static <T> T runDetection(Supplier<T> detection) {
@@ -624,5 +683,29 @@ final class SensitiveTextGuard {
         String escapedValue = objectMapper.writeValueAsString(value);
 
         return openingQuote + escapedValue.substring(1, escapedValue.length() - 1) + closingQuote;
+    }
+
+    private String unescape(String jsonText) {
+        try {
+            JsonNode jsonNode = objectReader.readTree("\"" + jsonText + "\"");
+
+            return jsonNode.asString();
+        } catch (JacksonException _) {
+            return jsonText;
+        }
+    }
+
+    private List<SensitiveSpan> withoutSecretTokens(String text, List<SensitiveSpan> sensitiveSpans) {
+        if (secretTokenSession == null) {
+            return sensitiveSpans;
+        }
+
+        List<int[]> tokenRanges = secretTokenSession.getTokenRanges(text);
+
+        return sensitiveSpans.stream()
+            .filter(
+                sensitiveSpan -> tokenRanges.stream()
+                    .noneMatch(range -> sensitiveSpan.start() >= range[0] && sensitiveSpan.end() <= range[1]))
+            .toList();
     }
 }

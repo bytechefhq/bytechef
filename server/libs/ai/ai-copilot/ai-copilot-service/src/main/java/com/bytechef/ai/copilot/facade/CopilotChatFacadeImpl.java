@@ -120,6 +120,10 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
 
         authorizeWorkspaceAccess(stateMap, build);
 
+        if (!source.isEmbedded() && stateMap.get(CopilotConstants.STATE_WORKSPACE_ID) == null) {
+            throw new AccessDeniedException("The Copilot run has no workspace");
+        }
+
         stateMap.remove(CopilotConstants.STATE_AUTHENTICATED_USER_ID);
         stateMap.remove(CopilotConstants.STATE_CONVERSATION_SCOPE);
         stateMap.remove(CopilotConstants.STATE_EMBEDDED);

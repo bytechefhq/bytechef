@@ -24,6 +24,7 @@ import com.bytechef.ai.copilot.property.PropertyCopilotRequest;
 import com.bytechef.ai.copilot.property.PropertyCopilotResult;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.graphql.error.GraphQlBadRequestException;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -53,7 +54,7 @@ public class PropertyCopilotGraphQlController {
 
         try {
             explanation = propertyCopilotFacade.explainPropertyValue(request);
-        } catch (ChatModelUnavailableException exception) {
+        } catch (ChatModelUnavailableException | GuardrailsException exception) {
             throw new GraphQlBadRequestException(exception.getMessage(), exception);
         }
 
@@ -70,7 +71,7 @@ public class PropertyCopilotGraphQlController {
 
         try {
             result = propertyCopilotFacade.generatePropertyValue(request);
-        } catch (ChatModelUnavailableException exception) {
+        } catch (ChatModelUnavailableException | GuardrailsException exception) {
             throw new GraphQlBadRequestException(exception.getMessage(), exception);
         }
 

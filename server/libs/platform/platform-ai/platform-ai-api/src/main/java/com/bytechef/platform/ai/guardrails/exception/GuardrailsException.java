@@ -16,13 +16,14 @@
 
 package com.bytechef.platform.ai.guardrails.exception;
 
+import com.bytechef.platform.ai.usage.RunEndingFailure;
 import com.bytechef.platform.component.definition.ai.agent.UnattributedFailure;
 import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
  */
-public class GuardrailsException extends RuntimeException implements UnattributedFailure {
+public class GuardrailsException extends RuntimeException implements RunEndingFailure, UnattributedFailure {
 
     private static final long serialVersionUID = 1L;
 

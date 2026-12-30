@@ -22,11 +22,11 @@ import com.bytechef.ee.platform.ai.guardrails.exception.GuardrailsViolationExcep
 import com.bytechef.ee.platform.ai.guardrails.service.WorkspaceGuardrailsSettingsService;
 import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceAccessor;
 import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceResolver;
-import com.bytechef.platform.ai.guardrails.GuardrailsRun;
 import com.bytechef.platform.ai.guardrails.GuardrailsTarget;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageSource;
+import com.bytechef.platform.ai.usage.GuardrailsRun;
 import com.bytechef.platform.constant.PlatformType;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

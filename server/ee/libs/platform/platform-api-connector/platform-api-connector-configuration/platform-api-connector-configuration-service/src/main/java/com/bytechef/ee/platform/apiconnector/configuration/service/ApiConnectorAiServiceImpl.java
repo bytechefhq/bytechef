@@ -12,10 +12,11 @@ import com.bytechef.commons.util.PrivateAddressGuardedHttpClient;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.apiconnector.configuration.exception.ApiConnectorErrorType;
 import com.bytechef.exception.ConfigurationException;
-import com.bytechef.platform.ai.guardrails.GuardrailsRun;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.ai.usage.AiUsageSource;
+import com.bytechef.platform.ai.usage.GuardrailsRun;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -103,8 +104,16 @@ public class ApiConnectorAiServiceImpl implements ApiConnectorAiService {
                 .orElse(null))
             .build();
 
-        String response = extractResponseText(
-            AiUsageContextHolder.callWith(aiUsageContext, () -> chatModel.call(prompt)));
+        ChatResponse chatResponse;
+
+        try {
+            chatResponse = AiUsageContextHolder.callWith(aiUsageContext, () -> chatModel.call(prompt));
+        } catch (GuardrailsException exception) {
+            throw new ConfigurationException(
+                exception.getMessage(), exception, ApiConnectorErrorType.INVALID_API_CONNECTOR_DEFINITION);
+        }
+
+        String response = extractResponseText(chatResponse);
 
         return cleanOpenApiResponse(response);
     }

@@ -18,7 +18,6 @@ package com.bytechef.platform.ai.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bytechef.platform.ai.guardrails.GuardrailsRun;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 

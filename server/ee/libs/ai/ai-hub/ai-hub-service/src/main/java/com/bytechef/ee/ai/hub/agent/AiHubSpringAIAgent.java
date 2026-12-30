@@ -51,6 +51,7 @@ import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
@@ -563,6 +564,17 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     @Override
     protected boolean splitsTextAtToolCalls() {
         return true;
+    }
+
+    @Override
+    protected String runErrorMessage(RunAgentInput input, Throwable throwable) {
+        GuardrailsException guardrailsException = GuardrailsException.findCause(throwable);
+
+        if (guardrailsException != null) {
+            return guardrailsException.getMessage();
+        }
+
+        return super.runErrorMessage(input, throwable);
     }
 
     @Override

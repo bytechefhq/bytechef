@@ -12,6 +12,7 @@ import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
@@ -78,6 +79,13 @@ public class AiHubChatTitleGenerator {
             log.warn(
                 "Title generation chat-model call failed for {} message(s): {}",
                 selectedMessages.size(), exception.getMessage(), exception);
+
+            GuardrailsException guardrailsException = GuardrailsException.findCause(exception);
+
+            if (guardrailsException != null) {
+                throw new ExecutionException(
+                    guardrailsException.getMessage(), exception, AiHubChatErrorType.GENERATE_TITLE);
+            }
 
             throw new ExecutionException(
                 "Chat title generation is temporarily unavailable.", exception, AiHubChatErrorType.GENERATE_TITLE);

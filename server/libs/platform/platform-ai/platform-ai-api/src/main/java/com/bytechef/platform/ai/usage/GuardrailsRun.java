@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.ai.guardrails;
+package com.bytechef.platform.ai.usage;
 
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,7 +27,10 @@ import org.jspecify.annotations.Nullable;
  */
 public final class GuardrailsRun {
 
+    private final AtomicReference<@Nullable RuntimeException> failureReference = new AtomicReference<>();
+    private volatile @Nullable List<?> guardrails;
     private final boolean installationScoped;
+    private final ReentrantLock lock = new ReentrantLock();
     private final @Nullable GuardrailsRun parent;
     private final @Nullable Long workspaceId;
 
@@ -41,6 +48,10 @@ public final class GuardrailsRun {
         return new GuardrailsRun(true, null, null);
     }
 
+    public @Nullable List<?> fetchGuardrails() {
+        return guardrails;
+    }
+
     public GuardrailsRun forWorkspace(long workspaceId) {
         return new GuardrailsRun(false, this, workspaceId);
     }
@@ -55,6 +66,40 @@ public final class GuardrailsRun {
 
     public boolean isInstallationScoped() {
         return installationScoped;
+    }
+
+    public void recordFailure(RuntimeException exception) {
+        failureReference.compareAndSet(null, exception);
+
+        if (parent != null) {
+            parent.recordFailure(exception);
+        }
+    }
+
+    public List<?> resolveGuardrails(Supplier<List<?>> supplier) {
+        lock.lock();
+
+        try {
+            List<?> currentGuardrails = guardrails;
+
+            if (currentGuardrails == null) {
+                currentGuardrails = supplier.get();
+
+                guardrails = currentGuardrails;
+            }
+
+            return currentGuardrails;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public void throwIfFailed() {
+        RuntimeException exception = failureReference.get();
+
+        if (exception != null) {
+            throw exception;
+        }
     }
 
     @Override

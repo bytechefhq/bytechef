@@ -53,13 +53,20 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
         GuardrailsPolicy guardrailsPolicy, SensitiveDataRedactor sensitiveDataRedactor,
         GuardrailsMetrics guardrailsMetrics, ObjectMapper objectMapper) {
 
+        this(guardrailsPolicy, sensitiveDataRedactor, guardrailsMetrics, objectMapper, Set.of());
+    }
+
+    public WorkspaceGuardrailsImpl(
+        GuardrailsPolicy guardrailsPolicy, SensitiveDataRedactor sensitiveDataRedactor,
+        GuardrailsMetrics guardrailsMetrics, ObjectMapper objectMapper, Set<String> secretRestoringToolNames) {
+
         this.blockedTermPattern = createTermPattern(guardrailsPolicy.blockedTerms());
         this.guardrailsMetrics = guardrailsMetrics;
         this.guardrailsPolicy = guardrailsPolicy;
         this.maskedTermPattern = createTermPattern(guardrailsPolicy.maskedTerms());
         this.sensitiveTextGuard = new SensitiveTextGuard(
             guardrailsPolicy, sensitiveDataRedactor, guardrailsMetrics, objectMapper,
-            SensitiveTextGuard.DEFAULT_PROMPT_TIMEOUT);
+            SensitiveTextGuard.DEFAULT_PROMPT_TIMEOUT, secretRestoringToolNames);
     }
 
     @Override
@@ -104,6 +111,20 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
     }
 
     @Override
+    public boolean isSamePolicy(WorkspaceGuardrails workspaceGuardrails) {
+        return workspaceGuardrails instanceof WorkspaceGuardrailsImpl workspaceGuardrailsImpl &&
+            guardrailsPolicy.equals(workspaceGuardrailsImpl.guardrailsPolicy);
+    }
+
+    @Override
+    public List<Message> maskUserMessages(List<Message> messages) {
+        return messages.stream()
+            .map(message -> message instanceof UserMessage
+                ? GuardedChatModel.mapTexts(message, this::maskTerms) : message)
+            .toList();
+    }
+
+    @Override
     public List<Message> redactForMemory(List<Message> messages) {
         return GuardedChatModel.mapMessages(messages, sensitiveTextGuard::label);
     }
@@ -118,11 +139,19 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
                 "The message was blocked by the workspace guardrails because it contains a blocked term");
         }
 
-        if (maskedTermPattern == null) {
+        return maskTerms(maskedTermPattern, text);
+    }
+
+    private String maskTerms(String text) {
+        return maskTerms(maskedTermPattern, maskTerms(blockedTermPattern, text));
+    }
+
+    private String maskTerms(@Nullable Pattern termPattern, String text) {
+        if (termPattern == null) {
             return text;
         }
 
-        Matcher matcher = maskedTermPattern.matcher(text);
+        Matcher matcher = termPattern.matcher(text);
 
         if (!matcher.find()) {
             return text;

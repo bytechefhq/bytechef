@@ -5,6 +5,7 @@ dependencies {
     implementation(project(":server:libs:ai:ai-agent-api"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-api"))
     implementation(project(":server:libs:core:graphql:graphql-api"))
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-api"))
     implementation(project(":server:libs:platform:platform-api"))
 
     testImplementation("org.springframework.boot:spring-boot-starter-graphql-test")

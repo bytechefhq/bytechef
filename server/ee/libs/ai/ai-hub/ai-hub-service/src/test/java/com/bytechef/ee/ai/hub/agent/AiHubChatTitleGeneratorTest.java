@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
 import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -105,6 +106,21 @@ class AiHubChatTitleGeneratorTest {
         assertThatThrownBy(() -> aiHubChatTitleGenerator.generateTitle(messages))
             .isInstanceOf(ExecutionException.class)
             .hasCauseReference(upstream);
+    }
+
+    @Test
+    void testGenerateTitleShowsWhyTheGuardrailsStoppedIt() {
+        stubDefaultChatOptions();
+
+        when(chatModel.call(any(Prompt.class))).thenThrow(
+            new IllegalStateException(new GuardrailsException("The workspace guardrails could not be read")));
+
+        List<AiHubChatMessage> messages = List.of(
+            new AiHubChatMessage("event-1", "USER", "Hello", Instant.now(), null));
+
+        assertThatThrownBy(() -> aiHubChatTitleGenerator.generateTitle(messages))
+            .isInstanceOf(ExecutionException.class)
+            .hasMessage("The workspace guardrails could not be read");
     }
 
     private void stubDefaultChatOptions() {

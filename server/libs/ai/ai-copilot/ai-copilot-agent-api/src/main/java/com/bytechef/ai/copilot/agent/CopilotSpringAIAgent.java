@@ -40,10 +40,11 @@ import com.bytechef.ai.tool.advisor.UnknownToolRecoveringToolCallingManager;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
-import com.bytechef.platform.ai.guardrails.GuardrailsRun;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.ai.usage.AiUsageSource;
+import com.bytechef.platform.ai.usage.GuardrailsRun;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.tenant.TenantContext;
@@ -343,6 +344,12 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
 
     @Override
     protected String runErrorMessage(RunAgentInput input, Throwable throwable) {
+        GuardrailsException guardrailsException = GuardrailsException.findCause(throwable);
+
+        if (guardrailsException != null) {
+            return guardrailsException.getMessage();
+        }
+
         if (isScopedRun(input)) {
             String description = CopilotRunFailures.describe(throwable);
 

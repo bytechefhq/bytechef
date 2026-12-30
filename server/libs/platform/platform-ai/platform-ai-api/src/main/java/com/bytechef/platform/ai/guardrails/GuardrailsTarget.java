@@ -17,6 +17,8 @@
 package com.bytechef.platform.ai.guardrails;
 
 import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageSource;
+import com.bytechef.platform.ai.usage.GuardrailsRun;
 import com.bytechef.platform.constant.PlatformType;
 import org.jspecify.annotations.Nullable;
 
@@ -24,14 +26,15 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public record GuardrailsTarget(
-    boolean installationScoped, @Nullable PlatformType platformType, @Nullable Long workspaceId,
+    boolean installationScoped, @Nullable AiUsageSource source, @Nullable PlatformType platformType,
+    @Nullable Long workspaceId,
     @Nullable String workflowId, @Nullable Long connectedUserId, @Nullable Long jobPrincipalId,
     @Nullable GuardrailsTarget parent) {
 
     private static final GuardrailsTarget INSTALLATION = new GuardrailsTarget(
-        true, null, null, null, null, null, null);
+        true, null, null, null, null, null, null, null);
     private static final GuardrailsTarget UNRESOLVED = new GuardrailsTarget(
-        false, null, null, null, null, null, null);
+        false, null, null, null, null, null, null, null);
 
     public static GuardrailsTarget of(@Nullable AiUsageContext aiUsageContext) {
         return aiUsageContext == null ? UNRESOLVED : of(aiUsageContext, aiUsageContext.guardrailsRun());
@@ -39,6 +42,10 @@ public record GuardrailsTarget(
 
     public static GuardrailsTarget ofInstallation() {
         return INSTALLATION;
+    }
+
+    public boolean isAssistant() {
+        return source == AiUsageSource.AI_HUB || source == AiUsageSource.COPILOT;
     }
 
     public boolean isUnresolved() {
@@ -51,12 +58,13 @@ public record GuardrailsTarget(
 
         if (parentGuardrailsRun != null) {
             return new GuardrailsTarget(
-                false, aiUsageContext.platformType(), guardrailsRun.getWorkspaceId(), null,
+                false, aiUsageContext.source(), aiUsageContext.platformType(), guardrailsRun.getWorkspaceId(), null,
                 aiUsageContext.connectedUserId(), null, of(aiUsageContext, parentGuardrailsRun));
         }
 
         return new GuardrailsTarget(
-            guardrailsRun.isInstallationScoped(), aiUsageContext.platformType(), aiUsageContext.workspaceId(),
+            guardrailsRun.isInstallationScoped(), aiUsageContext.source(), aiUsageContext.platformType(),
+            aiUsageContext.workspaceId(),
             aiUsageContext.workflowId(), aiUsageContext.connectedUserId(), aiUsageContext.jobPrincipalId(), null);
     }
 }

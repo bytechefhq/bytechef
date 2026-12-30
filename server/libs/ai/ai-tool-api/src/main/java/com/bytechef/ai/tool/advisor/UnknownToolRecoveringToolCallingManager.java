@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.tool.advisor;
 
+import com.bytechef.platform.ai.guardrails.RunGuardrails;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -64,7 +65,7 @@ public final class UnknownToolRecoveringToolCallingManager implements ToolCallin
         AssistantMessage assistantMessage = findToolCallMessage(chatResponse);
 
         if (assistantMessage == null) {
-            return delegate.executeToolCalls(prompt, chatResponse);
+            return delegate.executeToolCalls(RunGuardrails.guardToolCallbacks(prompt), chatResponse);
         }
 
         Set<String> promptToolNames = getPromptToolNames(prompt);
@@ -79,7 +80,7 @@ public final class UnknownToolRecoveringToolCallingManager implements ToolCallin
         }
 
         if (unknownToolNames.isEmpty()) {
-            return delegate.executeToolCalls(prompt, chatResponse);
+            return delegate.executeToolCalls(RunGuardrails.guardToolCallbacks(prompt), chatResponse);
         }
 
         List<Message> instructions = prompt.getInstructions();
