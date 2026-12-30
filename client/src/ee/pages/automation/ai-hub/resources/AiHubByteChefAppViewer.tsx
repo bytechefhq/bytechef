@@ -34,6 +34,12 @@ const BUILD_TOOL_NAME = 'buildByteChefAppUi';
 
 const ASSET_FILE_EDIT_SCOPE = 'ASSET_FILE_EDIT';
 
+interface PlannedAgentI {
+    key: string;
+    projectDeploymentId: number | null;
+    workflowUuid: string;
+}
+
 interface PlannedTableI {
     dataTableId: number | null;
     key: string;
@@ -86,6 +92,11 @@ const getFrameKey = (
         ),
         toSorted(
             (plan.workflows as PlannedWorkflowI[]).map(({key, projectDeploymentId, workflowUuid}) =>
+                JSON.stringify([key, workflowUuid, projectDeploymentId])
+            )
+        ),
+        toSorted(
+            ((plan.agents ?? []) as PlannedAgentI[]).map(({key, projectDeploymentId, workflowUuid}) =>
                 JSON.stringify([key, workflowUuid, projectDeploymentId])
             )
         ),

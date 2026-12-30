@@ -181,6 +181,21 @@ describe('ProjectWithAppsPublishApprovalBody', () => {
         expect(within(dialog).getByText('a \u2192 b<U+2066>')).toBeInTheDocument();
     });
 
+    it('names an app whose agent is missing and lets a person publish anyway', async () => {
+        stubGraphQl({
+            ...answers,
+            projectAppPublishReview: () => ({
+                projectAppPublishReview: [reviews[0], {...reviews[1], state: 'AGENT_MISSING'}],
+            }),
+        });
+
+        const onBlockedChange = renderBody();
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+        expect(screen.getByText('An agent it needs is not in the draft of the project.')).toBeInTheDocument();
+    });
+
     it('compares the keys as sets', async () => {
         const onBlockedChange = renderBody({...args, contentKeys: [OUTDATED_KEY, OUTDATED_KEY]});
 

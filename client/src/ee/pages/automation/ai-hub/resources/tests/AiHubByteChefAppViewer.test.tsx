@@ -233,6 +233,7 @@ describe('AiHubByteChefAppViewer', () => {
         ['the workflow', {plan: {...plan, workflows: [{...plan.workflows[0], workflowUuid: 'workflow-2'}]}}],
         ['the deployment', {plan: {...plan, workflows: [{...plan.workflows[0], projectDeploymentId: 10}]}}],
         ['the input of a workflow', {workflows: [{...workflow, inputSchema: '{}'}]}],
+        ['the agents', {plan: {...plan, agents: [{key: 'helper', projectDeploymentId: null, workflowUuid: 'a-1'}]}}],
         ['the workflow needs', {plan: {...plan, workflows: []}, workflows: []}],
     ])('loads the frame again when %s changes', (_, change) => {
         const rerender = renderViewer();

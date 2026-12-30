@@ -64,6 +64,7 @@ const describeProject = (
 
 const toBeforeDescription = (currentPlan: ByteChefAppPlanType, builderState: BuilderStateType) =>
     describePlan(currentPlan, {
+        agents: builderState.neededAgents,
         fileColumnNames: Object.fromEntries(
             builderState.tables.map(({columns, key}) => [
                 key,
@@ -91,9 +92,17 @@ interface PlanViewProps {
     planArguments: ByteChefAppPlanArgumentsI;
     planReview?: PlanReviewType;
     planReviewCurrent?: boolean;
+    planReviewFailed?: boolean;
 }
 
-const PlanView = ({builderState, currentPlan, planArguments, planReview, planReviewCurrent = false}: PlanViewProps) => {
+const PlanView = ({
+    builderState,
+    currentPlan,
+    planArguments,
+    planReview,
+    planReviewCurrent = false,
+    planReviewFailed = false,
+}: PlanViewProps) => {
     const {appId, plan} = planArguments;
 
     const builtWorkflowUuids = Object.fromEntries(
@@ -104,6 +113,8 @@ const PlanView = ({builderState, currentPlan, planArguments, planReview, planRev
 
     const description = describePlan(plan, {
         ...planReview,
+        abilitiesFailed: planReviewFailed,
+        abilitiesShown: planReviewCurrent,
         builtWorkflowUuids,
         fileColumnNames: planReviewCurrent ? planReview?.fileColumnNames : undefined,
         links: planReviewCurrent ? planReview?.links : undefined,
@@ -260,6 +271,7 @@ const PendingPlan = ({args, blockedReasonId, onBlockedChange, planArguments}: Pe
                 planArguments={planArguments}
                 planReview={planReview}
                 planReviewCurrent={!planReviewFailed && !planReviewFetching && !planReplaced}
+                planReviewFailed={planReviewFailed}
             />
 
             {problems.length > 0 && (
