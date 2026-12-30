@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.MutablePropertySources;
@@ -61,6 +62,26 @@ class BytechefProfileSecurityLimitsTest {
         StandardEnvironment standardEnvironment = loadEnvironment();
 
         assertThat(standardEnvironment.getProperty("bytechef.workflow.config.allowed-prefixes")).isBlank();
+    }
+
+    @Test
+    void testTheBytechefProfileAllowsNoPrivateHost() throws IOException {
+        StandardEnvironment standardEnvironment = loadEnvironment();
+
+        for (String name : List.of(
+            "bytechef.ai.agent-utils", "bytechef.component.http", "bytechef.oauth2.discovery",
+            "bytechef.webhook-delivery")) {
+
+            Binder binder = Binder.get(standardEnvironment);
+
+            List<String> allowedPrivateHosts = binder
+                .bind(name + ".allowed-private-hosts", Bindable.listOf(String.class))
+                .orElse(List.of());
+
+            assertThat(allowedPrivateHosts)
+                .as(name)
+                .isEmpty();
+        }
     }
 
     private static <T> T bind(String name, Class<T> type) throws IOException {

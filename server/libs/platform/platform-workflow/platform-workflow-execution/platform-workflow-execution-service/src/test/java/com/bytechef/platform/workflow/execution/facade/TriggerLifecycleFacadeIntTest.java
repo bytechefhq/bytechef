@@ -27,10 +27,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
@@ -232,6 +234,33 @@ class TriggerLifecycleFacadeIntTest {
     }
 
     @Test
+    void testExecuteTriggerEnableRefusesTheDiscordAgentTriggerInEmbedded() {
+        assertThatThrownBy(() -> enableDiscordAgentTrigger(WORKFLOW_EXECUTION_ID))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("This trigger works only in Automation");
+
+        verifyNoInteractions(triggerDefinitionFacade);
+    }
+
+    @Test
+    void testExecuteTriggerEnableAcceptsTheDiscordAgentTriggerInAutomation() {
+        TriggerDefinition triggerDefinition = mock(TriggerDefinition.class);
+
+        when(triggerDefinition.getType()).thenReturn(TriggerType.DYNAMIC_WEBHOOK);
+        when(triggerDefinitionService.getTriggerDefinition("discord", 1, "newAgentMessage"))
+            .thenReturn(triggerDefinition);
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "4f1c4b0e-8f53-4c41-9c33-5d4c2b8a1f10", "trigger_1");
+
+        enableDiscordAgentTrigger(workflowExecutionId);
+
+        verify(triggerDefinitionFacade).executeWebhookEnable(
+            "discord", 1, "newAgentMessage", Map.of(), workflowExecutionId.toString(), 7L,
+            "https://bytechef.test/webhooks/1", 1L);
+    }
+
+    @Test
     void testPerformTriggerDisable() {
         triggerStateFacade.save(
             WORKFLOW_EXECUTION_ID, new WebhookEnableOutput(Map.of("webhookId", "hook-1"), null));
@@ -253,6 +282,12 @@ class TriggerLifecycleFacadeIntTest {
         verify(triggerScheduler).cancelDynamicWebhookTriggerRefresh(WORKFLOW_EXECUTION_ID.toString());
 
         assertThat(triggerStateRepository.count()).isZero();
+    }
+
+    private void enableDiscordAgentTrigger(WorkflowExecutionId workflowExecutionId) {
+        triggerLifecycleFacade.executeTriggerEnable(
+            "workflow-1", workflowExecutionId, WorkflowNodeType.ofType("discord/v1/newAgentMessage"), Map.of(), 7L,
+            "https://bytechef.test/webhooks/1", 1L);
     }
 
     private void executeTriggerEnable() {

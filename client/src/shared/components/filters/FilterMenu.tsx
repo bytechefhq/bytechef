@@ -8,7 +8,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
-import {CheckIcon, SlidersHorizontalIcon, XIcon} from 'lucide-react';
+import {CheckIcon, SlidersHorizontalIcon} from 'lucide-react';
 
 export interface FilterOptionI {
     /** Omitted where the page cannot count without a second round trip — a count is never guessed. */
@@ -67,11 +67,9 @@ const FilterMenu = ({groups, title}: FilterMenuPropsI) => {
             </DropdownMenuTrigger>
 
             <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel>{title}</DropdownMenuLabel>
-
-                {groups.map((group) => (
+                {groups.map((group, index) => (
                     <div key={group.key}>
-                        <DropdownMenuSeparator />
+                        {index > 0 && <DropdownMenuSeparator />}
 
                         <DropdownMenuGroup>
                             <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
@@ -96,15 +94,6 @@ const FilterMenu = ({groups, title}: FilterMenuPropsI) => {
                         </DropdownMenuGroup>
                     </div>
                 ))}
-
-                <DropdownMenuSeparator />
-
-                <DropdownMenuItem
-                    disabled={!active}
-                    icon={<XIcon />}
-                    label="Clear all filters"
-                    onClick={() => resetFilterGroups(groups)}
-                />
             </DropdownMenuContent>
         </DropdownMenu>
     );

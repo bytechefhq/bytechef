@@ -11,7 +11,6 @@ import com.bytechef.ee.embedded.configuration.web.rest.model.ConfigurationMoveIm
 import com.bytechef.ee.embedded.configuration.web.rest.model.ConfigurationMoveRequestModel;
 import com.bytechef.ee.embedded.configuration.web.rest.model.ConfigurationMoveResultModel;
 import com.bytechef.ee.embedded.configuration.web.rest.model.ConfigurationUpgradeRequestModel;
-import com.bytechef.ee.embedded.configuration.web.rest.model.CreateIntegrationInstanceConfigurationWorkflowJob200ResponseModel;
 import com.bytechef.ee.embedded.configuration.web.rest.model.IntegrationInstanceConfigurationModel;
 import com.bytechef.ee.embedded.configuration.web.rest.model.IntegrationInstanceConfigurationWorkflowModel;
 import org.springframework.lang.Nullable;
@@ -43,7 +42,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-20T18:11:33.751124+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-29T21:52:53.811806+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "integration-instance-configuration", description = "the integration-instance-configuration API")
 public interface IntegrationInstanceConfigurationApi {
@@ -124,49 +123,6 @@ public interface IntegrationInstanceConfigurationApi {
     default ResponseEntity<Long> createIntegrationInstanceConfiguration(
         @Parameter(name = "IntegrationInstanceConfigurationModel", description = "", required = true) @Valid @RequestBody IntegrationInstanceConfigurationModel integrationInstanceConfigurationModel
     ) {
-        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
-
-    }
-
-
-    String PATH_CREATE_INTEGRATION_INSTANCE_CONFIGURATION_WORKFLOW_JOB = "/integration-instance-configurations/{id}/workflows/{workflowId}/jobs";
-    /**
-     * POST /integration-instance-configurations/{id}/workflows/{workflowId}/jobs : Create a request for running a new job
-     * Create a request for running a new job.
-     *
-     * @param id The id of an integration instance configuration. (required)
-     * @param workflowId The id of the workflow to execute. (required)
-     * @return The id of a created job. (status code 200)
-     */
-    @Operation(
-        operationId = "createIntegrationInstanceConfigurationWorkflowJob",
-        summary = "Create a request for running a new job",
-        description = "Create a request for running a new job.",
-        tags = { "integration-instance-configuration" },
-        responses = {
-            @ApiResponse(responseCode = "200", description = "The id of a created job.", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = CreateIntegrationInstanceConfigurationWorkflowJob200ResponseModel.class))
-            })
-        }
-    )
-    @RequestMapping(
-        method = RequestMethod.POST,
-        value = IntegrationInstanceConfigurationApi.PATH_CREATE_INTEGRATION_INSTANCE_CONFIGURATION_WORKFLOW_JOB,
-        produces = { "application/json" }
-    )
-    default ResponseEntity<CreateIntegrationInstanceConfigurationWorkflowJob200ResponseModel> createIntegrationInstanceConfigurationWorkflowJob(
-        @Parameter(name = "id", description = "The id of an integration instance configuration.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
-        @Parameter(name = "workflowId", description = "The id of the workflow to execute.", required = true, in = ParameterIn.PATH) @PathVariable("workflowId") String workflowId
-    ) {
-        getRequest().ifPresent(request -> {
-            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"jobId\" : 0 }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-            }
-        });
         return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
 
     }

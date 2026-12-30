@@ -9,9 +9,12 @@ import CustomComponentRow2 from '../components/CustomComponentRow2';
 const hoisted = vi.hoisted(() => ({
     mockDeleteMutate: vi.fn(),
     mockEnableMutate: vi.fn(),
+    mockIsAdmin: vi.fn(),
     mockNavigate: vi.fn(),
     mockUseCustomComponentDefinitionQuery: vi.fn(),
 }));
+
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({useIsTenantAdmin: () => hoisted.mockIsAdmin()}));
 
 vi.mock('react-router-dom', async () => {
     const actual = await vi.importActual<Record<string, unknown>>('react-router-dom');
@@ -72,6 +75,7 @@ const renderRow = (customComponent: CustomComponent) =>
     );
 
 beforeEach(() => {
+    hoisted.mockIsAdmin.mockReturnValue(true);
     hoisted.mockUseCustomComponentDefinitionQuery.mockReturnValue({data: undefined, isError: false, isLoading: false});
 });
 
@@ -81,6 +85,17 @@ afterEach(() => {
 });
 
 describe('CustomComponentRow2', () => {
+    it('does not offer or load the actions and triggers for a user who is not an admin', async () => {
+        hoisted.mockIsAdmin.mockReturnValue(false);
+
+        renderRow(createCustomComponent(CustomComponentLanguage.Java));
+
+        await userEvent.click(screen.getByText('my-component'));
+
+        expect(screen.queryByRole('button', {name: 'Show actions and triggers'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    });
+
     it('links the title of a non-Java component to the existing detail page', () => {
         renderRow(createCustomComponent(CustomComponentLanguage.Javascript));
 

@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package bytechef.embedded.workflow.execution.remote.v1;
+
+option java_multiple_files = true;
+option java_package = "com.bytechef.ee.embedded.workflow.execution.remote.grpc.proto";
+
+service AppEventDispatchRemoteService {
+  rpc Dispatch(AppEventDispatchRequest) returns (AppEventDispatchResponse);
+}
+
+message AppEventDispatchRequest {
+  int64 connected_user_id = 1;
+  int64 app_event_id = 2;
+  string idempotency_key = 3;
+  bytes payload = 4;
+  repeated string workflow_execution_ids = 5;
+}
+
+message AppEventDispatchResponse {
+  bool payload_conflict = 1;
+  repeated string failed_workflow_execution_ids = 2;
+}

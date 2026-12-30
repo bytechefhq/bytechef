@@ -52,6 +52,12 @@ public interface JdbcJobRepository
         @Param("id") long id, @Param("currentStatus") int currentStatus, @Param("newStatus") int newStatus);
 
     @Override
+    @Modifying
+    @Query("UPDATE job SET status = 1, current_task = 0, start_date = :startDate, last_modified_date = :startDate, " +
+        "version = version + 1 WHERE id = :id AND status = 0")
+    int updateStatusToStartedIfCreated(@Param("id") long id, @Param("startDate") Instant startDate);
+
+    @Override
     @Query("SELECT COUNT(*) FROM job WHERE status=2 AND end_date >= current_date-1 AND end_date < current_date")
     int countCompletedJobsYesterday();
 

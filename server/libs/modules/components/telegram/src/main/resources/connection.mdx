@@ -23,7 +23,22 @@ When the **New Message** trigger is enabled, ByteChef registers its webhook with
 
 People can approve requests and choose answers with the buttons of a Telegram message. Without this setup, the message has links to a page instead.
 
-Use a separate bot for this. A Telegram bot has only one webhook, and the **New Message** trigger uses it for its own messages. If the bot of the connection also starts a workflow or is the channel of an agent, leave **Webhook Secret Token** empty, because its buttons would not work.
+A Telegram bot has only one webhook, so the setup depends on what the bot already does.
+
+### The bot is the channel of an agent
+
+You do not have to set up anything. The buttons work, and people can also [type the answer](/platform/automation/build/ai-agents#answer-a-question-in-telegram) to a question of the agent. An agent that was published before this was available needs one more publish and deployment.
+
+### The bot starts a workflow
+
+The **New Message** trigger uses the webhook of the bot, and it takes the button presses too.
+
+1. Enter a secret token of up to 256 characters in **Webhook Secret Token** of the connection. Use only letters, digits, `_` and `-`. It turns the buttons on.
+2. Disable and enable the workflow once, so that Telegram sends the button presses to the trigger.
+
+Do not run the command from the next section for this bot. It replaces the webhook of the trigger, and the workflow gets no messages any more.
+
+### The bot starts nothing
 
 1. Choose a secret token of up to 256 characters. Use only letters, digits, `_` and `-`.
 2. Enter it in **Webhook Secret Token** of the connection.
@@ -37,5 +52,7 @@ curl "https://api.telegram.org/bot<bot-token>/setWebhook" \
 ```
 
 Telegram must be able to reach the address from the internet over HTTPS.
+
+### What people see
 
 For what a message can show, see [Resolving in place](/platform/automation/build/workflows/human-in-the-loop#resolving-in-place).

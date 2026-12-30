@@ -11,6 +11,8 @@ import com.bytechef.ee.embedded.execution.public_.web.rest.model.ExecuteAction40
 import org.springframework.lang.Nullable;
 import java.time.OffsetDateTime;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionModel;
+import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionRestartProblemModel;
+import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionSourceModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionStatusModel;
 import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,7 +41,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-13T20:00:53.205340+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-28T13:30:04.988869+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "workflow-execution", description = "The Embedded Workflow Execution Public API")
 public interface WorkflowExecutionApi {
@@ -51,10 +53,11 @@ public interface WorkflowExecutionApi {
     String PATH_GET_WORKFLOW_EXECUTION = "/{externalUserId}/workflow-executions/{id}";
     /**
      * GET /{externalUserId}/workflow-executions/{id} : Get a workflow execution by id
-     * Get a workflow execution by id, including its inputs, outputs, error and task executions. Only executions of the connected user&#39;s own integration instances are returned.
+     * Get a workflow execution by id, including its inputs, outputs, error and task executions. Covers the executions of the connected user&#39;s integration instances and of their automations.
      *
      * @param externalUserId The external user id. (required)
      * @param id The id of a workflow execution. (required)
+     * @param xEnvironment The environment. (optional)
      * @return The workflow execution object. (status code 200)
      *         or Bad request (status code 400)
      *         or Unauthorized (status code 401)
@@ -65,7 +68,7 @@ public interface WorkflowExecutionApi {
     @Operation(
         operationId = "getWorkflowExecution",
         summary = "Get a workflow execution by id",
-        description = "Get a workflow execution by id, including its inputs, outputs, error and task executions. Only executions of the connected user's own integration instances are returned.",
+        description = "Get a workflow execution by id, including its inputs, outputs, error and task executions. Covers the executions of the connected user's integration instances and of their automations.",
         tags = { "workflow-execution" },
         responses = {
             @ApiResponse(responseCode = "200", description = "The workflow execution object.", content = {
@@ -95,12 +98,13 @@ public interface WorkflowExecutionApi {
     )
     default ResponseEntity<WorkflowExecutionModel> getWorkflowExecution(
         @Parameter(name = "externalUserId", description = "The external user id.", required = true, in = ParameterIn.PATH) @PathVariable("externalUserId") String externalUserId,
-        @Parameter(name = "id", description = "The id of a workflow execution.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id
+        @Parameter(name = "id", description = "The id of a workflow execution.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
+        @Parameter(name = "X-Environment", description = "The environment.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
     ) {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : 0, \"status\" : \"CREATED\", \"startDate\" : \"2000-01-23T04:56:07.000+00:00\", \"endDate\" : \"2000-01-23T04:56:07.000+00:00\", \"error\" : { \"message\" : \"message\", \"stackTrace\" : [ \"stackTrace\", \"stackTrace\" ] }, \"inputs\" : { \"key\" : \"\" }, \"outputs\" : { \"key\" : \"\" }, \"integration\" : { \"id\" : 6, \"componentName\" : \"componentName\" }, \"workflow\" : { \"label\" : \"label\" }, \"taskExecutions\" : [ { \"id\" : \"id\", \"name\" : \"name\", \"title\" : \"title\", \"type\" : \"type\", \"status\" : \"CREATED\", \"startDate\" : \"2000-01-23T04:56:07.000+00:00\", \"endDate\" : \"2000-01-23T04:56:07.000+00:00\", \"error\" : { \"message\" : \"message\", \"stackTrace\" : [ \"stackTrace\", \"stackTrace\" ] }, \"input\" : { \"key\" : \"\" }, \"output\" : \"\" }, { \"id\" : \"id\", \"name\" : \"name\", \"title\" : \"title\", \"type\" : \"type\", \"status\" : \"CREATED\", \"startDate\" : \"2000-01-23T04:56:07.000+00:00\", \"endDate\" : \"2000-01-23T04:56:07.000+00:00\", \"error\" : { \"message\" : \"message\", \"stackTrace\" : [ \"stackTrace\", \"stackTrace\" ] }, \"input\" : { \"key\" : \"\" }, \"output\" : \"\" } ] }";
+                    String exampleString = "{ \"id\" : 0, \"source\" : \"INTEGRATION\", \"status\" : \"CREATED\", \"startDate\" : \"2000-01-23T04:56:07.000+00:00\", \"endDate\" : \"2000-01-23T04:56:07.000+00:00\", \"error\" : { \"message\" : \"message\", \"stackTrace\" : [ \"stackTrace\", \"stackTrace\" ] }, \"inputs\" : { \"key\" : \"\" }, \"outputs\" : { \"key\" : \"\" }, \"integration\" : { \"id\" : 6, \"componentName\" : \"componentName\" }, \"workflow\" : { \"label\" : \"label\" }, \"taskExecutions\" : [ { \"id\" : \"id\", \"name\" : \"name\", \"title\" : \"title\", \"type\" : \"type\", \"status\" : \"CREATED\", \"startDate\" : \"2000-01-23T04:56:07.000+00:00\", \"endDate\" : \"2000-01-23T04:56:07.000+00:00\", \"error\" : { \"message\" : \"message\", \"stackTrace\" : [ \"stackTrace\", \"stackTrace\" ] }, \"input\" : { \"key\" : \"\" }, \"output\" : \"\" }, { \"id\" : \"id\", \"name\" : \"name\", \"title\" : \"title\", \"type\" : \"type\", \"status\" : \"CREATED\", \"startDate\" : \"2000-01-23T04:56:07.000+00:00\", \"endDate\" : \"2000-01-23T04:56:07.000+00:00\", \"error\" : { \"message\" : \"message\", \"stackTrace\" : [ \"stackTrace\", \"stackTrace\" ] }, \"input\" : { \"key\" : \"\" }, \"output\" : \"\" } ] }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
@@ -146,8 +150,9 @@ public interface WorkflowExecutionApi {
      * @param status The status of an execution. (optional)
      * @param startDate Return only executions that started on the calendar date of this instant, in the server&#39;s time zone. (optional)
      * @param endDate Return only executions that ended on the calendar date of this instant, in the server&#39;s time zone. A running execution has not ended. (optional)
-     * @param integrationInstanceConfigurationId The id of an integration instance configuration. (optional)
+     * @param integrationInstanceConfigurationId The id of an integration instance configuration. Matches no automation execution. (optional)
      * @param pageNumber The number of the page to return. (optional, default to 0)
+     * @param source Which executions to return: the ones of the connected user&#39;s integration instances (INTEGRATION, the default) or of their automations (AUTOMATION). (optional, default to INTEGRATION)
      * @return The page of workflow executions. (status code 200)
      *         or Bad request (status code 400)
      *         or Unauthorized (status code 401)
@@ -188,8 +193,9 @@ public interface WorkflowExecutionApi {
         @Parameter(name = "status", description = "The status of an execution.", in = ParameterIn.QUERY) @Valid @RequestParam(value = "status", required = false) @Nullable WorkflowExecutionStatusModel status,
         @Parameter(name = "startDate", description = "Return only executions that started on the calendar date of this instant, in the server's time zone.", in = ParameterIn.QUERY) @Valid @RequestParam(value = "startDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable OffsetDateTime startDate,
         @Parameter(name = "endDate", description = "Return only executions that ended on the calendar date of this instant, in the server's time zone. A running execution has not ended.", in = ParameterIn.QUERY) @Valid @RequestParam(value = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable OffsetDateTime endDate,
-        @Parameter(name = "integrationInstanceConfigurationId", description = "The id of an integration instance configuration.", in = ParameterIn.QUERY) @Valid @RequestParam(value = "integrationInstanceConfigurationId", required = false) @Nullable Long integrationInstanceConfigurationId,
-        @Parameter(name = "pageNumber", description = "The number of the page to return.", in = ParameterIn.QUERY) @Valid @RequestParam(value = "pageNumber", required = false, defaultValue = "0") Integer pageNumber
+        @Parameter(name = "integrationInstanceConfigurationId", description = "The id of an integration instance configuration. Matches no automation execution.", in = ParameterIn.QUERY) @Valid @RequestParam(value = "integrationInstanceConfigurationId", required = false) @Nullable Long integrationInstanceConfigurationId,
+        @Parameter(name = "pageNumber", description = "The number of the page to return.", in = ParameterIn.QUERY) @Valid @RequestParam(value = "pageNumber", required = false, defaultValue = "0") Integer pageNumber,
+        @Parameter(name = "source", description = "Which executions to return: the ones of the connected user's integration instances (INTEGRATION, the default) or of their automations (AUTOMATION).", in = ParameterIn.QUERY) @Valid @RequestParam(value = "source", required = false, defaultValue = "INTEGRATION") WorkflowExecutionSourceModel source
     ) {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
@@ -210,6 +216,101 @@ public interface WorkflowExecutionApi {
                 }
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
                     String exampleString = "{ \"errors\" : [ { \"id\" : \"9366efb4-8fb1-4a28-bfb0-8d6f9cc6b5c5\", \"detail\" : \"detail\", \"problem_type\" : \"MISSING_REQUIRED_FIELD\", \"title\" : \"Property values were not valid\\n\", \"code\" : \"MISSING_REQUIRED_FIELD\", \"status\" : \"400\", \"meta\" : { \"cause\" : { }, \"origin\" : \"remote-provider\", \"application_name\" : \"MyCompany Production\" } }, { \"id\" : \"9366efb4-8fb1-4a28-bfb0-8d6f9cc6b5c5\", \"detail\" : \"detail\", \"problem_type\" : \"MISSING_REQUIRED_FIELD\", \"title\" : \"Property values were not valid\\n\", \"code\" : \"MISSING_REQUIRED_FIELD\", \"status\" : \"400\", \"meta\" : { \"cause\" : { }, \"origin\" : \"remote-provider\", \"application_name\" : \"MyCompany Production\" } } ] }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"errors\" : [ { \"id\" : \"9366efb4-8fb1-4a28-bfb0-8d6f9cc6b5c5\", \"detail\" : \"detail\", \"problem_type\" : \"MISSING_REQUIRED_FIELD\", \"title\" : \"Property values were not valid\\n\", \"code\" : \"MISSING_REQUIRED_FIELD\", \"status\" : \"400\", \"meta\" : { \"cause\" : { }, \"origin\" : \"remote-provider\", \"application_name\" : \"MyCompany Production\" } }, { \"id\" : \"9366efb4-8fb1-4a28-bfb0-8d6f9cc6b5c5\", \"detail\" : \"detail\", \"problem_type\" : \"MISSING_REQUIRED_FIELD\", \"title\" : \"Property values were not valid\\n\", \"code\" : \"MISSING_REQUIRED_FIELD\", \"status\" : \"400\", \"meta\" : { \"cause\" : { }, \"origin\" : \"remote-provider\", \"application_name\" : \"MyCompany Production\" } } ] }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+            }
+        });
+        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
+
+    }
+
+
+    String PATH_RESTART_WORKFLOW_EXECUTION = "/{externalUserId}/workflow-executions/{id}/restart";
+    /**
+     * POST /{externalUserId}/workflow-executions/{id}/restart : Restart a failed workflow execution
+     * Restarts a failed workflow execution of the connected user. The same execution continues with the same id, trigger input and completed outputs, and keeps its original workflow version. The failed task runs again and can repeat a write that had already succeeded at the provider. A restart sets a new startDate and clears the error, so the execution can move in a list filtered by date. Only a call authenticated with an API key can restart an execution.
+     *
+     * @param externalUserId The external user id. (required)
+     * @param id The id of a workflow execution. (required)
+     * @param xEnvironment The environment. (optional)
+     * @return The restart was accepted. Poll GET /{externalUserId}/workflow-executions/{id} to follow the execution. (status code 202)
+     *         or Bad request (status code 400)
+     *         or Unauthorized (status code 401)
+     *         or Billing refused the restart. The execution stays FAILED and the same call works after payment. (status code 402)
+     *         or Forbidden (status code 403)
+     *         or The execution cannot be restarted and reason says why. reason is absent when other writes kept changing the execution; send the request again. (status code 409)
+     *         or Internal server error (status code 500)
+     */
+    @Operation(
+        operationId = "restartWorkflowExecution",
+        summary = "Restart a failed workflow execution",
+        description = "Restarts a failed workflow execution of the connected user. The same execution continues with the same id, trigger input and completed outputs, and keeps its original workflow version. The failed task runs again and can repeat a write that had already succeeded at the provider. A restart sets a new startDate and clears the error, so the execution can move in a list filtered by date. Only a call authenticated with an API key can restart an execution.",
+        tags = { "workflow-execution" },
+        responses = {
+            @ApiResponse(responseCode = "202", description = "The restart was accepted. Poll GET /{externalUserId}/workflow-executions/{id} to follow the execution."),
+            @ApiResponse(responseCode = "400", description = "Bad request", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ExecuteAction400ResponseModel.class))
+            }),
+            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ExecuteAction400ResponseModel.class))
+            }),
+            @ApiResponse(responseCode = "402", description = "Billing refused the restart. The execution stays FAILED and the same call works after payment.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = WorkflowExecutionRestartProblemModel.class))
+            }),
+            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ExecuteAction400ResponseModel.class))
+            }),
+            @ApiResponse(responseCode = "409", description = "The execution cannot be restarted and reason says why. reason is absent when other writes kept changing the execution; send the request again.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = WorkflowExecutionRestartProblemModel.class))
+            }),
+            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ExecuteAction400ResponseModel.class))
+            })
+        },
+        security = {
+            @SecurityRequirement(name = "bearerAuth")
+        }
+    )
+    @RequestMapping(
+        method = RequestMethod.POST,
+        value = WorkflowExecutionApi.PATH_RESTART_WORKFLOW_EXECUTION,
+        produces = { "application/json" }
+    )
+    default ResponseEntity<Void> restartWorkflowExecution(
+        @Parameter(name = "externalUserId", description = "The external user id.", required = true, in = ParameterIn.PATH) @PathVariable("externalUserId") String externalUserId,
+        @Parameter(name = "id", description = "The id of a workflow execution.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
+        @Parameter(name = "X-Environment", description = "The environment.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
+    ) {
+        getRequest().ifPresent(request -> {
+            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"errors\" : [ { \"id\" : \"9366efb4-8fb1-4a28-bfb0-8d6f9cc6b5c5\", \"detail\" : \"detail\", \"problem_type\" : \"MISSING_REQUIRED_FIELD\", \"title\" : \"Property values were not valid\\n\", \"code\" : \"MISSING_REQUIRED_FIELD\", \"status\" : \"400\", \"meta\" : { \"cause\" : { }, \"origin\" : \"remote-provider\", \"application_name\" : \"MyCompany Production\" } }, { \"id\" : \"9366efb4-8fb1-4a28-bfb0-8d6f9cc6b5c5\", \"detail\" : \"detail\", \"problem_type\" : \"MISSING_REQUIRED_FIELD\", \"title\" : \"Property values were not valid\\n\", \"code\" : \"MISSING_REQUIRED_FIELD\", \"status\" : \"400\", \"meta\" : { \"cause\" : { }, \"origin\" : \"remote-provider\", \"application_name\" : \"MyCompany Production\" } } ] }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"errors\" : [ { \"id\" : \"9366efb4-8fb1-4a28-bfb0-8d6f9cc6b5c5\", \"detail\" : \"detail\", \"problem_type\" : \"MISSING_REQUIRED_FIELD\", \"title\" : \"Property values were not valid\\n\", \"code\" : \"MISSING_REQUIRED_FIELD\", \"status\" : \"400\", \"meta\" : { \"cause\" : { }, \"origin\" : \"remote-provider\", \"application_name\" : \"MyCompany Production\" } }, { \"id\" : \"9366efb4-8fb1-4a28-bfb0-8d6f9cc6b5c5\", \"detail\" : \"detail\", \"problem_type\" : \"MISSING_REQUIRED_FIELD\", \"title\" : \"Property values were not valid\\n\", \"code\" : \"MISSING_REQUIRED_FIELD\", \"status\" : \"400\", \"meta\" : { \"cause\" : { }, \"origin\" : \"remote-provider\", \"application_name\" : \"MyCompany Production\" } } ] }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"title\" : \"title\", \"status\" : 0, \"detail\" : \"detail\", \"reason\" : \"NOT_FAILED\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"errors\" : [ { \"id\" : \"9366efb4-8fb1-4a28-bfb0-8d6f9cc6b5c5\", \"detail\" : \"detail\", \"problem_type\" : \"MISSING_REQUIRED_FIELD\", \"title\" : \"Property values were not valid\\n\", \"code\" : \"MISSING_REQUIRED_FIELD\", \"status\" : \"400\", \"meta\" : { \"cause\" : { }, \"origin\" : \"remote-provider\", \"application_name\" : \"MyCompany Production\" } }, { \"id\" : \"9366efb4-8fb1-4a28-bfb0-8d6f9cc6b5c5\", \"detail\" : \"detail\", \"problem_type\" : \"MISSING_REQUIRED_FIELD\", \"title\" : \"Property values were not valid\\n\", \"code\" : \"MISSING_REQUIRED_FIELD\", \"status\" : \"400\", \"meta\" : { \"cause\" : { }, \"origin\" : \"remote-provider\", \"application_name\" : \"MyCompany Production\" } } ] }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"title\" : \"title\", \"status\" : 0, \"detail\" : \"detail\", \"reason\" : \"NOT_FAILED\" }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }

@@ -16,12 +16,17 @@ import com.bytechef.atlas.coordinator.event.StartJobEvent;
 import com.bytechef.atlas.coordinator.message.route.TaskCoordinatorMessageRoute;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
+import com.bytechef.ee.embedded.workflow.execution.facade.AppEventDispatchFacade;
+import com.bytechef.ee.embedded.workflow.execution.facade.AppEventDispatchFacadeImpl;
+import com.bytechef.ee.embedded.workflow.execution.job.AppEventDispatchJob;
 import com.bytechef.ee.platform.audit.job.AuditEventRetentionJob;
+import com.bytechef.ee.platform.connection.remote.client.service.RemoteConnectionServiceClient;
 import com.bytechef.ee.platform.external.invocation.log.domain.ExternalInvocationLog;
 import com.bytechef.ee.platform.external.invocation.log.job.ExternalInvocationLogRetentionJob;
 import com.bytechef.ee.platform.external.invocation.log.service.ExternalInvocationLogService;
 import com.bytechef.ee.platform.openquestion.remote.grpc.OpenQuestionRemoteServiceGrpcServer;
 import com.bytechef.message.broker.memory.MemoryMessageBroker;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
 import com.bytechef.platform.external.invocation.ExternalInvocationKind;
@@ -33,6 +38,7 @@ import com.bytechef.platform.openquestion.listener.OpenQuestionCloseListener;
 import com.bytechef.platform.openquestion.monitor.OpenQuestionCleanupMonitor;
 import com.bytechef.platform.openquestion.repository.OpenQuestionRepository;
 import com.bytechef.platform.openquestion.service.OpenQuestionService;
+import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.platform.workflow.execution.web.rest.model.JobBasicModel;
 import com.bytechef.platform.workflow.execution.web.rest.model.JobModel;
@@ -41,7 +47,9 @@ import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import io.grpc.BindableService;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
@@ -101,6 +109,9 @@ public class ExecutionApplicationIntTest {
     private Environment environment;
 
     @Autowired
+    private JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
+
+    @Autowired
     private MemoryMessageBroker memoryMessageBroker;
 
     @Autowired
@@ -126,6 +137,37 @@ public class ExecutionApplicationIntTest {
 
     @Autowired
     private ObjectProvider<OpenQuestionRemoteServiceGrpcServer> openQuestionRemoteServiceGrpcServerProvider;
+
+    @Test
+    void testAppEventsAreDispatchedHere() {
+        Map<String, AppEventDispatchFacade> appEventDispatchFacadeMap = applicationContext.getBeansOfType(
+            AppEventDispatchFacade.class);
+
+        Collection<AppEventDispatchFacade> appEventDispatchFacades = appEventDispatchFacadeMap.values();
+
+        assertThat(appEventDispatchFacades).hasSize(1)
+            .allSatisfy(appEventDispatchFacade -> assertThat(AopUtils.getTargetClass(appEventDispatchFacade))
+                .isEqualTo(AppEventDispatchFacadeImpl.class));
+        assertThat(applicationContext.getBeansOfType(AppEventDispatchJob.class)).hasSize(1);
+
+        for (PlatformType platformType : List.of(PlatformType.AUTOMATION, PlatformType.EMBEDDED)) {
+            assertThat(jobPrincipalAccessorRegistry.fetchJobPrincipalAccessor(platformType)).isPresent();
+        }
+    }
+
+    @Test
+    void testAppEventDispatchGrpcServiceIsServed() {
+        List<String> serviceNames = applicationContext.getBeansOfType(BindableService.class)
+            .values()
+            .stream()
+            .map(bindableService -> bindableService.bindService()
+                .getServiceDescriptor()
+                .getName())
+            .toList();
+
+        assertThat(serviceNames).contains(
+            "bytechef.embedded.workflow.execution.remote.v1.AppEventDispatchRemoteService");
+    }
 
     @Test
     void testApprovalLinksCanBeSigned() {
@@ -260,6 +302,14 @@ public class ExecutionApplicationIntTest {
             "bytechef.platform.component.remote.v1.ComponentDefinitionRemoteService",
             "bytechef.platform.workflow.task.dispatcher.remote.v1.TaskDispatcherDefinitionRemoteService",
             "bytechef.platform.scheduler.remote.v1.TriggerSchedulerRemoteService");
+    }
+
+    @Test
+    void testConnectionServiceIsCalledRemotely() {
+        assertThat(applicationContext.getBeansOfType(ConnectionService.class)
+            .values())
+                .singleElement()
+                .isInstanceOf(RemoteConnectionServiceClient.class);
     }
 
     @Test

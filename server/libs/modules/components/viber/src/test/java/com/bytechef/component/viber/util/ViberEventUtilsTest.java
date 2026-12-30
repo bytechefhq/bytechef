@@ -123,7 +123,7 @@ class ViberEventUtilsTest {
 
         when(mockedHttp.get("https://media.example.com/p.jpg"))
             .thenReturn(mockedExecutor);
-        when(mockedResponse.getBody())
+        when(mockedResponse.getBody(FileEntry.class))
             .thenReturn(fileEntry);
 
         Map<String, Object> event = Map.of(

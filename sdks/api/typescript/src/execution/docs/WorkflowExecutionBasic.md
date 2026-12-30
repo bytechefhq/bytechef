@@ -8,6 +8,7 @@ A workflow execution list row. Never carries execution data - fetch the executio
 Name | Type
 ------------ | -------------
 `id` | number
+`source` | [WorkflowExecutionSource](WorkflowExecutionSource.md)
 `status` | [WorkflowExecutionStatus](WorkflowExecutionStatus.md)
 `startDate` | Date
 `endDate` | Date
@@ -23,6 +24,7 @@ import type { WorkflowExecutionBasic } from ''
 // TODO: Update the object below with actual values
 const example = {
   "id": null,
+  "source": null,
   "status": null,
   "startDate": null,
   "endDate": null,

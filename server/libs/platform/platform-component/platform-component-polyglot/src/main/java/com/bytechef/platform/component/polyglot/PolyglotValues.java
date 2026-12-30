@@ -28,7 +28,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Date;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -59,7 +59,7 @@ public final class PolyglotValues {
                 return null;
             }
             case Map<?, ?> map -> {
-                Map<String, Object> hashMap = new HashMap<>();
+                Map<String, Object> hashMap = new LinkedHashMap<>();
 
                 for (Map.Entry<?, ?> entry : map.entrySet()) {
                     hashMap.put((String) entry.getKey(), copyFromPolyglotContext(entry.getValue()));
@@ -148,7 +148,7 @@ public final class PolyglotValues {
     }
 
     private static Map<String, Object> copyHashEntriesToJavaValue(Value value) {
-        Map<String, Object> map = new HashMap<>();
+        Map<String, Object> map = new LinkedHashMap<>();
 
         Value iterator = value.getHashEntriesIterator();
 
@@ -167,7 +167,7 @@ public final class PolyglotValues {
     }
 
     private static Map<String, Object> copyMembersToJavaValue(Value value) {
-        Map<String, Object> map = new HashMap<>();
+        Map<String, Object> map = new LinkedHashMap<>();
 
         for (String key : value.getMemberKeys()) {
             map.put(key, copyToJavaValue(value.getMember(key)));
@@ -214,7 +214,7 @@ public final class PolyglotValues {
         } else if (value instanceof LocalTime localTime) {
             return ProxyTime.from(localTime);
         } else if (value instanceof Map<?, ?> map) {
-            Map<String, Object> proxyMap = new HashMap<>();
+            Map<String, Object> proxyMap = new LinkedHashMap<>();
 
             for (Map.Entry<?, ?> entry : map.entrySet()) {
                 proxyMap.put((String) entry.getKey(), copyToGuestValue(entry.getValue(), languageId));
@@ -228,7 +228,7 @@ public final class PolyglotValues {
         } else if (value instanceof String string) {
             return string;
         } else if (ConvertUtils.canConvert(value, Map.class)) {
-            Map<String, Object> proxyMap = new HashMap<>();
+            Map<String, Object> proxyMap = new LinkedHashMap<>();
 
             Map<?, ?> map = ConvertUtils.convertValue(value, Map.class);
 
@@ -243,7 +243,7 @@ public final class PolyglotValues {
     }
 
     public static Object copyToGuestMemberAndHashMap(Map<String, ?> map, String languageId) {
-        Map<String, Object> proxyMap = new HashMap<>();
+        Map<String, Object> proxyMap = new LinkedHashMap<>();
 
         for (Map.Entry<String, ?> entry : map.entrySet()) {
             Object value = entry.getValue();
@@ -285,7 +285,7 @@ public final class PolyglotValues {
     }
 
     private static Map<String, Object> toStringKeyMap(Map<?, ?> map) {
-        Map<String, Object> stringKeyMap = new HashMap<>();
+        Map<String, Object> stringKeyMap = new LinkedHashMap<>();
 
         for (Map.Entry<?, ?> entry : map.entrySet()) {
             stringKeyMap.put((String) entry.getKey(), entry.getValue());

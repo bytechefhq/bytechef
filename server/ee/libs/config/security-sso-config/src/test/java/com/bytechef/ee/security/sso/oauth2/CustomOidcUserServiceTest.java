@@ -16,12 +16,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
+import com.bytechef.ee.platform.user.domain.IdentityProviderDomain;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import java.time.Instant;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -79,6 +81,7 @@ class CustomOidcUserServiceTest {
 
         when(identityProvider.isAutoProvision()).thenReturn(autoProvision);
         when(identityProvider.getDefaultAuthority()).thenReturn(AuthorityConstants.USER);
+        when(identityProvider.getDomains()).thenReturn(Set.of(new IdentityProviderDomain("example.com")));
         when(identityProviderService.getIdentityProvider(1L)).thenReturn(identityProvider);
     }
 

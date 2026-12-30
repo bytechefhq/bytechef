@@ -13,9 +13,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Modifier;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -63,6 +66,37 @@ class LocalAgentTest {
         assertThatExceptionOfType(AGUIException.class)
             .isThrownBy(() -> new TestAgent(null, new State(), null, null))
             .withMessage("Either SystemMessage or SystemMessageProvider should be set.");
+    }
+
+    @Test
+    public void shouldRunWithTheContextClassLoaderOfTheCaller() throws Exception {
+        var classLoader = new URLClassLoader(new URL[0], getClass().getClassLoader());
+        var runClassLoader = new CompletableFuture<ClassLoader>();
+        var childClassLoader = new CompletableFuture<ClassLoader>();
+
+        var agent = new LocalAgent("agent", new State(), null, "System", List.of()) {
+            @Override
+            protected void run(RunAgentInput input, AgentSubscriber subscriber) {
+                runClassLoader.complete(Thread.currentThread().getContextClassLoader());
+
+                Thread.ofVirtual()
+                    .start(() -> childClassLoader.complete(Thread.currentThread().getContextClassLoader()));
+            }
+        };
+
+        var thread = Thread.currentThread();
+        var previousClassLoader = thread.getContextClassLoader();
+
+        thread.setContextClassLoader(classLoader);
+
+        try {
+            agent.runAgent(RunAgentParameters.empty(), new AgentSubscriber() {}).get(5, TimeUnit.SECONDS);
+        } finally {
+            thread.setContextClassLoader(previousClassLoader);
+        }
+
+        assertThat(runClassLoader.get(5, TimeUnit.SECONDS)).isSameAs(classLoader);
+        assertThat(childClassLoader.get(5, TimeUnit.SECONDS)).isSameAs(classLoader);
     }
 
     @Test

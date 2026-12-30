@@ -30,6 +30,7 @@ import io.grpc.Status;
 import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.BlockingClientCall;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -109,6 +110,11 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
                 .build());
 
         return boolResponse.getValue();
+    }
+
+    @Override
+    public void restartFailedJob(long jobId, @Nullable Instant failedStartDate) {
+        throw new UnsupportedOperationException();
     }
 
     @Override
@@ -211,6 +217,35 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
     public JobResumeOutcome resumeJobStreaming(
         String id, Map<String, Object> data, LongConsumer jobIdConsumer) {
 
+        return resumeJobStreaming(
+            ResumeJobRequest.newBuilder()
+                .setData(platformWorkflowExecutionProtoMapper.toBytes(data))
+                .setId(id)
+                .build(),
+            jobIdConsumer);
+    }
+
+    @Override
+    public JobResumeOutcome resumeJobStreaming(
+        String id, Map<String, Object> data, Responder responder, LongConsumer jobIdConsumer) {
+
+        return resumeJobStreaming(
+            ResumeJobRequest.newBuilder()
+                .setData(platformWorkflowExecutionProtoMapper.toBytes(data))
+                .setId(id)
+                .setResponder(platformWorkflowExecutionProtoMapper.toProto(responder))
+                .build(),
+            jobIdConsumer);
+    }
+
+    @Override
+    public JobResumeOutcome resumeRestrictedJob(String id, Map<String, Object> data, Responder responder) {
+        throw new UnsupportedOperationException();
+    }
+
+    private JobResumeOutcome resumeJobStreaming(ResumeJobRequest resumeJobRequest, LongConsumer jobIdConsumer) {
+        String id = resumeJobRequest.getId();
+
         BlockingClientCall<ResumeJobStreamingRequest, ResumeJobStreamingResponse> blockingClientCall =
             JobResumeFacadeRemoteServiceGrpc.newBlockingV2Stub(grpcChannels.getChannel(EXECUTION_APP))
                 .resumeJobStreaming();
@@ -218,10 +253,7 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
         try {
             blockingClientCall.write(
                 ResumeJobStreamingRequest.newBuilder()
-                    .setResumeJob(
-                        ResumeJobRequest.newBuilder()
-                            .setData(platformWorkflowExecutionProtoMapper.toBytes(data))
-                            .setId(id))
+                    .setResumeJob(resumeJobRequest)
                     .build());
 
             ResumeJobStreamingResponse resumeJobStreamingResponse = blockingClientCall.read();
@@ -259,11 +291,6 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
 
             throw exception;
         }
-    }
-
-    @Override
-    public JobResumeOutcome resumeRestrictedJob(String id, Map<String, Object> data, Responder responder) {
-        throw new UnsupportedOperationException();
     }
 
     private static JobResumeOutcome resume(Supplier<ResumeJobResponse> resumeJobResponseSupplier) {

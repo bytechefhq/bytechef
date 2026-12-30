@@ -5,7 +5,7 @@ description: Call one of a connected user's workflows from your application over
 
 ![The Request trigger in the workflow editor, with the Await Workflow and Respond operation and its Timeout (ms) property](request-triggers/request-trigger-properties.png)
 
-A **Request trigger** lets your application start one specific workflow for a connected user and, if you want, wait for the workflow's answer. Where an [App Event](/platform/embedded/build/app-events) fans out to every subscribed workflow and returns nothing, a request addresses a single workflow by its uuid and returns what that workflow produces.
+A **Request trigger** lets your application start one specific workflow for a connected user and, if you want, wait for the workflow's answer. Where an [App Event](/platform/embedded/build/app-events) starts every workflow that selected the event and returns no result, a request addresses a single workflow by its uuid and returns what that workflow produces.
 
 ## Key Features
 

@@ -61,7 +61,8 @@ public class WhatsAppNewIncomingMessageTrigger {
         .title("Message Received")
         .description(
             "Triggers when your WhatsApp number receives a new message: text, a photo, document, video, audio or a " +
-                "reply to a button. Status updates, reactions and answers to approval requests are ignored.")
+                "reply to a button. Status updates, reactions and button replies to approval requests and questions " +
+                "are ignored.")
         .type(TriggerType.DYNAMIC_WEBHOOK)
         .properties(
             string(SENDER_NUMBER)
@@ -93,7 +94,8 @@ public class WhatsAppNewIncomingMessageTrigger {
         .agentRequest(
             agentRequest()
                 .attachments(ATTACHMENTS)
-                .messageId(MESSAGE_ID))
+                .messageId(MESSAGE_ID)
+                .personId(CONVERSATION_ID))
         .webhookDisable(WhatsAppNewIncomingMessageTrigger::webhookDisable)
         .webhookEnable(WhatsAppNewIncomingMessageTrigger::webhookEnable)
         .webhookRequest(WhatsAppNewIncomingMessageTrigger::webhookRequest)

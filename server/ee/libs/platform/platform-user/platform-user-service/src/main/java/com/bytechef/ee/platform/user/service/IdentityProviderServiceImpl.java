@@ -11,9 +11,12 @@ import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.repository.IdentityProviderRepository;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.user.constant.UserConstants;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class IdentityProviderServiceImpl implements IdentityProviderService {
 
+    private static final String OIDC_IDENTITY_PROVIDER = "an OIDC identity provider";
+    private static final String SAML_IDENTITY_PROVIDER = "a SAML identity provider";
+
     private final Encryption encryption;
     private final IdentityProviderRepository identityProviderRepository;
 
@@ -39,7 +45,13 @@ public class IdentityProviderServiceImpl implements IdentityProviderService {
 
     @Override
     public IdentityProvider create(IdentityProvider identityProvider) {
-        identityProvider.setClientSecret(encryption.encrypt(identityProvider.getClientSecret()));
+        validate(identityProvider);
+
+        String clientSecret = identityProvider.getClientSecret();
+
+        if (StringUtils.isNotEmpty(clientSecret)) {
+            identityProvider.setClientSecret(encryption.encrypt(clientSecret));
+        }
 
         return identityProviderRepository.save(identityProvider);
     }
@@ -92,6 +104,8 @@ public class IdentityProviderServiceImpl implements IdentityProviderService {
             identityProvider.setClientSecret(existingIdentityProvider.getClientSecret());
         }
 
+        validate(identityProvider);
+
         return identityProviderRepository.save(identityProvider);
     }
 
@@ -99,5 +113,23 @@ public class IdentityProviderServiceImpl implements IdentityProviderService {
     @Transactional(readOnly = true)
     public String getDecryptedClientSecret(IdentityProvider identityProvider) {
         return encryption.decrypt(identityProvider.getClientSecret());
+    }
+
+    private static void checkRequired(@Nullable String value, String name, String identityProviderDescription) {
+        if (StringUtils.isBlank(value)) {
+            throw new IllegalArgumentException(name + " is required for " + identityProviderDescription);
+        }
+    }
+
+    private static void validate(IdentityProvider identityProvider) {
+        if (UserConstants.AUTH_PROVIDER_SAML.equals(identityProvider.getType())) {
+            checkRequired(identityProvider.getMetadataUri(), "metadataUri", SAML_IDENTITY_PROVIDER);
+
+            return;
+        }
+
+        checkRequired(identityProvider.getClientId(), "clientId", OIDC_IDENTITY_PROVIDER);
+        checkRequired(identityProvider.getClientSecret(), "clientSecret", OIDC_IDENTITY_PROVIDER);
+        checkRequired(identityProvider.getIssuerUri(), "issuerUri", OIDC_IDENTITY_PROVIDER);
     }
 }

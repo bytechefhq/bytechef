@@ -69,7 +69,7 @@ public final class SecretPatternCatalog {
             0.9),
         new SecretPattern(
             "JWT",
-            Pattern.compile("\\bey[0-9A-Za-z_-]+\\.[0-9A-Za-z_-]+\\.[0-9A-Za-z_-]+\\b"),
+            Pattern.compile("\\beyJ[0-9A-Za-z_-]{5,}\\.[0-9A-Za-z_-]+\\.[0-9A-Za-z_-]+\\b"),
             0.9));
 
     private SecretPatternCatalog() {

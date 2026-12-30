@@ -19,10 +19,13 @@ package com.bytechef.component.discord;
 import static com.bytechef.component.definition.Authorization.AUTHORIZATION;
 import static com.bytechef.component.definition.Authorization.ApplyResponse.ofHeaders;
 import static com.bytechef.component.definition.Authorization.TOKEN;
+import static com.bytechef.component.definition.ComponentDsl.agentChannel;
 import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.component.definition.ComponentDsl.tool;
 import static com.bytechef.component.discord.constant.DiscordConstants.CONTENT;
+import static com.bytechef.component.discord.constant.DiscordConstants.DISCORD;
 import static com.bytechef.component.discord.constant.DiscordConstants.GUILD_ID_PROPERTY;
+import static com.bytechef.component.discord.constant.DiscordConstants.TYPING_INDICATOR;
 
 import com.bytechef.component.OpenApiComponentHandler;
 import com.bytechef.component.definition.ActionDefinition;
@@ -38,8 +41,11 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableProperty;
 import com.bytechef.component.definition.ComponentDsl.ModifiableStringProperty;
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.Property;
+import com.bytechef.component.discord.action.DiscordSendAgentReplyAction;
 import com.bytechef.component.discord.action.DiscordSendDirectMessageAction;
 import com.bytechef.component.discord.cluster.DiscordApprovalChannel;
+import com.bytechef.component.discord.cluster.DiscordTypingIndicator;
+import com.bytechef.component.discord.trigger.DiscordNewAgentMessageTrigger;
 import com.bytechef.component.discord.trigger.DiscordNewMessageTrigger;
 import com.google.auto.service.AutoService;
 import java.util.ArrayList;
@@ -56,19 +62,22 @@ public class DiscordComponentHandler extends AbstractDiscordComponentHandler {
 
     @Override
     public List<ModifiableActionDefinition> getCustomActions() {
-        return List.of(DiscordSendDirectMessageAction.ACTION_DEFINITION);
+        return List.of(
+            DiscordSendAgentReplyAction.ACTION_DEFINITION, DiscordSendDirectMessageAction.ACTION_DEFINITION);
     }
 
     @Override
     public List<ModifiableClusterElementDefinition<?>> getCustomClusterElements() {
         return List.of(
-            DiscordApprovalChannel.CLUSTER_ELEMENT_DEFINITION,
+            DiscordApprovalChannel.CLUSTER_ELEMENT_DEFINITION, DiscordTypingIndicator.CLUSTER_ELEMENT_DEFINITION,
+            tool(DiscordSendAgentReplyAction.ACTION_DEFINITION),
             tool(DiscordSendDirectMessageAction.ACTION_DEFINITION));
     }
 
     @Override
     public List<ModifiableTriggerDefinition> getTriggers() {
-        return List.of(DiscordNewMessageTrigger.TRIGGER_DEFINITION);
+        return List.of(
+            DiscordNewAgentMessageTrigger.TRIGGER_DEFINITION, DiscordNewMessageTrigger.TRIGGER_DEFINITION);
     }
 
     @Override
@@ -90,6 +99,13 @@ public class DiscordComponentHandler extends AbstractDiscordComponentHandler {
     @Override
     public ModifiableComponentDefinition modifyComponent(ModifiableComponentDefinition modifiableComponentDefinition) {
         return modifiableComponentDefinition
+            .agentChannels(
+                agentChannel(
+                    DISCORD, DiscordNewAgentMessageTrigger.TRIGGER_DEFINITION,
+                    DiscordSendAgentReplyAction.ACTION_DEFINITION)
+                        .title("Discord")
+                        .approvalChannel(DISCORD)
+                        .typingIndicator(TYPING_INDICATOR))
             .customAction(true)
             .icon("path:assets/discord.svg")
             .categories(ComponentCategory.COMMUNICATION);

@@ -1,0 +1,12 @@
+---
+label: "Child with a slow step"
+outputs:
+- name: "result"
+  value: "${slowStep}"
+tasks:
+- name: "slowStep"
+  type: "slow/v1"
+- name: "afterSlowStep"
+  type: "var/v1/set"
+  parameters:
+    value: "the child went on"

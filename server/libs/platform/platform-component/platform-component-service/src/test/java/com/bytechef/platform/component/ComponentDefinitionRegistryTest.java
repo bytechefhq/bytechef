@@ -436,6 +436,40 @@ public class ComponentDefinitionRegistryTest {
         }
 
         @Test
+        public void testExcludedComponentIsHiddenForAnyLetterCase() {
+            ComponentDefinitionRegistry componentDefinitionRegistry = createRegistry(
+                createSlackIndex(), List.of("slack"), List::of);
+
+            assertThat(componentDefinitionRegistry.getComponentDefinitions("Slack")).isEmpty();
+            assertThat(componentDefinitionRegistry.hasComponentDefinition("SLACK", 1)).isFalse();
+            assertThat(componentDefinitionRegistry.fetchComponentDefinition("Slack", 1)).isEmpty();
+        }
+
+        @Test
+        public void testExcludeListIgnoresLetterCase() {
+            ComponentDefinitionRegistry componentDefinitionRegistry = createRegistry(
+                createSlackIndex(), List.of("SLACK"), List::of);
+
+            assertThat(componentDefinitionRegistry.getStaticComponentDefinitions())
+                .extracting(ComponentDefinition::getName)
+                .doesNotContain("slack");
+
+            assertThat(componentDefinitionRegistry.getComponentDefinitions("slack")).isEmpty();
+        }
+
+        @Test
+        public void testGetComponentDefinitionNamesTheSettingOfATurnedOffComponent() {
+            ComponentDefinitionRegistry componentDefinitionRegistry = createRegistry(createSlackIndex());
+
+            assertThatThrownBy(() -> componentDefinitionRegistry.getComponentDefinition("bash", 1))
+                .hasMessageContaining("bytechef.component.bash.enabled=true");
+            assertThatThrownBy(() -> componentDefinitionRegistry.getComponentDefinition("filesystem", 1))
+                .hasMessageContaining("bytechef.component.filesystem.enabled=true");
+            assertThatThrownBy(() -> componentDefinitionRegistry.getComponentDefinition("nonexistent", 1))
+                .hasMessage("Component definition with name 'nonexistent' and version '1' not found");
+        }
+
+        @Test
         public void testIndexEntryWithMissingProviderClassIsSkipped() {
             ComponentIndex componentIndex = new ComponentIndex(
                 List.of(

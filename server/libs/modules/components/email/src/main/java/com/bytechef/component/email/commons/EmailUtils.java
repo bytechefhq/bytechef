@@ -36,7 +36,6 @@ public class EmailUtils {
         Properties props = new Properties();
 
         props.setProperty("mail.store.protocol", protocol.name());
-        props.setProperty("mail.debug", "true");
 
         switch (connectionParameters.getString(CRYPTOGRAPHIC_PROTOCOL, "")) {
             case TLS -> props.put(String.format("mail.%s.starttls.enable", protocol), "true");

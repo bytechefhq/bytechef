@@ -17,6 +17,7 @@
 package com.bytechef.security.web.rest.filter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
@@ -29,6 +30,7 @@ import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.web.config.AuthorizeHttpRequestContributor;
 import com.bytechef.platform.security.web.config.SecurityConfigurerContributor;
 import com.bytechef.platform.security.web.config.SpaWebFilterContributor;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.config.RememberMeKey;
 import com.bytechef.security.config.SecurityConfiguration;
 import jakarta.servlet.http.Cookie;
@@ -88,6 +90,9 @@ public class SpaCsrfCookieIntTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private UserService userService;
 
     @Test
     void testPageLoadIssuesXsrfCookie() throws Exception {
@@ -167,6 +172,8 @@ public class SpaCsrfCookieIntTest {
     @Test
     @WithMockUser(authorities = AuthorityConstants.USER)
     void testMethodSecurityDenialIsNotMarkedAsCsrfRejection() throws Exception {
+        when(userService.isUserActivated("user")).thenReturn(true);
+
         mockMvc
             .perform(
                 post("/api/public-admin-only")

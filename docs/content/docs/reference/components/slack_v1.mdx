@@ -76,6 +76,8 @@ Copy the **Signing Secret** from **Basic Information** > **App Credentials** of 
 
 People can approve requests, answer questions and fill in short forms inside a Slack message. Without this setup, the message has links to a page instead.
 
+When a Slack message starts an agent, the person who wrote it can also [type the answer](/platform/automation/build/ai-agents#answer-a-question-in-slack) to a question of the agent. This needs the **Signing Secret** too.
+
 1. Copy the **Signing Secret** from **Basic Information** > **App Credentials** of your Slack app into the connection's **Signing Secret**.
 2. In the Slack app, open **Interactivity & Shortcuts** and turn on **Interactivity**.
 3. Set the **Request URL** to `<public-url>/slack/interactivity`, where `<public-url>` is the public address of your ByteChef server. Slack must be able to reach it from the internet.

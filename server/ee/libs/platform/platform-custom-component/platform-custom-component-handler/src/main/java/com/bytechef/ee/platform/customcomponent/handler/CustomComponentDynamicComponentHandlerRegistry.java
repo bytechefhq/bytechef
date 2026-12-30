@@ -11,6 +11,7 @@ import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ComponentDefinition;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.customcomponent.configuration.domain.CustomComponent;
 import com.bytechef.ee.platform.customcomponent.configuration.service.CustomComponentService;
 import com.bytechef.ee.platform.customcomponent.file.storage.CustomComponentFileStorage;
@@ -45,15 +46,24 @@ public class CustomComponentDynamicComponentHandlerRegistry implements DynamicCo
     private final CacheManager cacheManager;
     private final CustomComponentFileStorage customComponentFileStorage;
     private final CustomComponentService customComponentService;
+    private final boolean javaEnabled;
 
     @SuppressFBWarnings("EI")
     public CustomComponentDynamicComponentHandlerRegistry(
-        CacheManager cacheManager, CustomComponentFileStorage customComponentFileStorage,
-        CustomComponentService customComponentService) {
+        ApplicationProperties applicationProperties, CacheManager cacheManager,
+        CustomComponentFileStorage customComponentFileStorage, CustomComponentService customComponentService) {
 
         this.cacheManager = cacheManager;
         this.customComponentFileStorage = customComponentFileStorage;
         this.customComponentService = customComponentService;
+
+        ApplicationProperties.Component component = applicationProperties.getComponent();
+
+        ApplicationProperties.Component.CustomComponent customComponent = component.getCustomComponent();
+
+        ApplicationProperties.Component.CustomComponent.Java java = customComponent.getJava();
+
+        this.javaEnabled = java.isEnabled();
     }
 
     @Override
@@ -74,6 +84,14 @@ public class CustomComponentDynamicComponentHandlerRegistry implements DynamicCo
                 continue;
             }
 
+            if (isJavaDisabled(customComponent)) {
+                log.debug(
+                    "Skipping Java custom component {} (version {}): Java custom components are disabled",
+                    customComponent.getName(), customComponent.getComponentVersion());
+
+                continue;
+            }
+
             try {
                 componentHandlers.add(
                     loadComponentHandler(customComponent, customComponent.getComponentVersion()));
@@ -91,7 +109,23 @@ public class CustomComponentDynamicComponentHandlerRegistry implements DynamicCo
     public Optional<ComponentHandler> fetchComponentHandler(String name, int componentVersion) {
         return customComponentService.fetchCustomComponent(name, componentVersion)
             .filter(customComponent -> customComponent.getStatus() == CustomComponent.Status.PUBLISHED)
+            .filter(customComponent -> {
+                if (isJavaDisabled(customComponent)) {
+                    log.warn(
+                        "Java custom component {} (version {}) is not loaded: Java custom components are disabled; " +
+                            "set bytechef.component.custom-component.java.enabled=true to load them",
+                        name, componentVersion);
+
+                    return false;
+                }
+
+                return true;
+            })
             .map(customComponent -> loadComponentHandler(customComponent, componentVersion));
+    }
+
+    private boolean isJavaDisabled(CustomComponent customComponent) {
+        return !javaEnabled && customComponent.getLanguage() == CustomComponent.Language.JAVA;
     }
 
     private ComponentHandler loadComponentHandler(CustomComponent customComponent, int componentVersion) {

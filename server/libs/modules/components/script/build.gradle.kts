@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-worker:platform-workflow-worker-api"))
     implementation(project(":server:libs:platform:platform-component:platform-component-context:platform-component-context-api"))
 
+    testImplementation("org.springframework.batch:spring-batch-core")
     testImplementation(project(":server:libs:config:app-config"))
     testImplementation(project(":server:libs:atlas:atlas-execution:atlas-execution-api"))
     testImplementation(project(":server:libs:atlas:atlas-worker:atlas-worker-api"))
@@ -22,6 +23,8 @@ dependencies {
     testImplementation(project(":server:libs:core:evaluator:evaluator-impl"))
     testImplementation(project(":server:libs:modules:components:ai:agent"))
     testImplementation(project(":server:libs:modules:components:ai:llm"))
+    testImplementation(project(":server:libs:modules:components:approval"))
+    testImplementation(project(":server:libs:modules:components:data-stream"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-runner:platform-component-runner-docker"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-test-int-support"))
     testImplementation(project(":server:libs:platform:platform-connection:platform-connection-api"))

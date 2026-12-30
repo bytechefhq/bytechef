@@ -19,8 +19,11 @@ package com.bytechef.platform.webhook.web.rest.config;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.platform.webhook.web.rest.handler.ApprovalResolutionLookup;
+import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver;
 import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
+import com.bytechef.platform.webhook.web.rest.handler.WhatsAppTypedAnswerHandler;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import java.time.Duration;
@@ -37,7 +40,10 @@ import org.springframework.web.client.RestClient;
 @ConditionalOnCoordinator
 public class WhatsAppInteractivityConfiguration {
 
+    private static final Duration PAUSE_TIME = Duration.ofMillis(500);
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration TYPED_ANSWER_TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration WAIT_TIME = Duration.ofSeconds(3);
 
     @Bean
     WhatsAppInteractivityHandler whatsAppInteractivityHandler(
@@ -45,17 +51,34 @@ public class WhatsAppInteractivityConfiguration {
         ObjectProvider<ApprovalTokens> approvalTokensObjectProvider) {
 
         ApprovalTokens approvalTokens = approvalTokensObjectProvider.getIfAvailable();
-        SimpleClientHttpRequestFactory clientHttpRequestFactory = new SimpleClientHttpRequestFactory();
-
-        clientHttpRequestFactory.setConnectTimeout(TIMEOUT);
-        clientHttpRequestFactory.setReadTimeout(TIMEOUT);
-
-        RestClient restClient = RestClient.builder()
-            .requestFactory(clientHttpRequestFactory)
-            .build();
 
         return new WhatsAppInteractivityHandler(
             new ApprovalResolutionLookup(jobService, approvalTokens), connectionService, jobResumeFacade,
-            approvalTokens, restClient);
+            approvalTokens, createRestClient(TIMEOUT));
+    }
+
+    @Bean
+    WhatsAppTypedAnswerHandler whatsAppTypedAnswerHandler(
+        ConnectionService connectionService, JobResumeFacade jobResumeFacade, JobService jobService,
+        OpenQuestionService openQuestionService, ObjectProvider<ApprovalTokens> approvalTokensObjectProvider) {
+
+        ApprovalTokens approvalTokens = approvalTokensObjectProvider.getIfAvailable();
+
+        return new WhatsAppTypedAnswerHandler(
+            connectionService, openQuestionService,
+            new TypedAnswerResolver(
+                new ApprovalResolutionLookup(jobService, approvalTokens), jobResumeFacade, openQuestionService),
+            createRestClient(TYPED_ANSWER_TIMEOUT), WAIT_TIME, PAUSE_TIME);
+    }
+
+    private static RestClient createRestClient(Duration timeout) {
+        SimpleClientHttpRequestFactory clientHttpRequestFactory = new SimpleClientHttpRequestFactory();
+
+        clientHttpRequestFactory.setConnectTimeout(timeout);
+        clientHttpRequestFactory.setReadTimeout(timeout);
+
+        return RestClient.builder()
+            .requestFactory(clientHttpRequestFactory)
+            .build();
     }
 }

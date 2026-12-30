@@ -23,6 +23,8 @@ import com.bytechef.file.storage.domain.FileEntry;
  */
 public interface TriggerFileStorage {
 
+    void deleteTriggerExecutionOutput(FileEntry fileEntry);
+
     Object readTriggerExecutionOutput(FileEntry fileEntry);
 
     FileEntry storeTriggerExecutionOutput(long triggerExecutionId, Object output);

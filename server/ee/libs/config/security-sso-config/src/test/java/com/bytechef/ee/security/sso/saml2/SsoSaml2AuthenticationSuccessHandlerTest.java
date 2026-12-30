@@ -18,8 +18,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ee.platform.user.domain.IdentityProvider;
+import com.bytechef.ee.platform.user.domain.IdentityProviderDomain;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
+import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.tenant.TenantContext;
@@ -31,13 +35,15 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.saml2.provider.service.authentication.Saml2AssertionAuthentication;
 import org.springframework.security.saml2.provider.service.authentication.Saml2AuthenticatedPrincipal;
+import org.springframework.security.saml2.provider.service.authentication.Saml2ResponseAssertionAccessor;
 import org.springframework.security.web.authentication.RememberMeServices;
 
 /**
@@ -52,6 +58,7 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
     private static final String TENANT_ID = "000003";
     private static final String TENANT_LOGIN = "someone";
 
+    private final AuthorityService authorityService = mock(AuthorityService.class);
     private final IdentityProviderService identityProviderService = mock(IdentityProviderService.class);
     private final RememberMeServices rememberMeServices = mock(RememberMeServices.class);
     private final TenantService tenantService = mock(TenantService.class);
@@ -140,7 +147,6 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
 
         when(tenantService.isMultiTenantEnabled()).thenReturn(false);
         when(tenantService.getTenantIdsByUserEmail(anyString())).thenThrow(new UnsupportedOperationException());
-        when(userService.fetchUserByEmail(EMAIL)).thenReturn(Optional.of(createUser()));
         when(request.getSession()).thenReturn(session);
 
         handler().onAuthenticationSuccess(request, response, authentication());
@@ -149,6 +155,48 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
         verify(session, never()).invalidate();
 
         assertThat(captureRememberMePrincipal().getUsername()).isEqualTo(TENANT_LOGIN);
+    }
+
+    @Test
+    void testProvisioningFollowsTheSettingsOfTheIdentityProvider() throws IOException {
+        stubProvisioning();
+
+        when(request.getSession()).thenReturn(session);
+
+        handler().onAuthenticationSuccess(request, response, authentication());
+
+        verify(userService).findOrCreateSocialUser(
+            EMAIL, null, null, null, "SAML-7", "saml-name-id", false,
+            AuthorityConstants.USER);
+    }
+
+    @Test
+    void testSignInThatNamesNoIdentityProviderIsRejected() throws IOException {
+        when(request.getSession(false)).thenReturn(session);
+
+        handler().onAuthenticationSuccess(request, response, authentication("other"));
+
+        verify(userService, never()).findOrCreateSocialUser(
+            any(), any(), any(), any(), any(), any(), anyBoolean(), any());
+        verify(session).invalidate();
+        verify(response).sendRedirect("/login?error=saml");
+    }
+
+    @Test
+    void testDeactivatedUserIsRejected() throws IOException {
+        User user = createUser();
+
+        user.setActivated(false);
+
+        stubProvisioning(user);
+
+        when(request.getSession(false)).thenReturn(session);
+
+        handler().onAuthenticationSuccess(request, response, authentication());
+
+        verify(session).invalidate();
+        verify(rememberMeServices, never()).loginSuccess(any(), any(), any());
+        verify(response).sendRedirect("/login?error=saml");
     }
 
     private TenantUser captureRememberMePrincipal() {
@@ -182,25 +230,42 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
     }
 
     private void stubProvisioning() {
+        stubProvisioning(createUser());
+    }
+
+    private void stubProvisioning(User user) {
         when(
             userService.findOrCreateSocialUser(
                 anyString(), nullable(String.class), nullable(String.class), nullable(String.class), anyString(),
                 anyString(), anyBoolean(), anyString()))
-                    .thenReturn(new User());
+                    .thenReturn(user);
     }
 
     private Authentication authentication() {
+        return authentication("saml-7");
+    }
+
+    private Authentication authentication(String registrationId) {
+        IdentityProvider identityProvider = new IdentityProvider();
+
+        identityProvider.setAutoProvision(false);
+        identityProvider.setDefaultAuthority(AuthorityConstants.USER);
+        identityProvider.setDomains(Set.of(new IdentityProviderDomain("example.com")));
+        identityProvider.setId(7L);
+
+        when(identityProviderService.getIdentityProvider(7)).thenReturn(identityProvider);
+
         Saml2AuthenticatedPrincipal principal = mock(Saml2AuthenticatedPrincipal.class);
 
         when(principal.getAttribute(EMAIL_CLAIM)).thenReturn(List.of(EMAIL));
         when(principal.getName()).thenReturn("saml-name-id");
-        when(principal.getRelyingPartyRegistrationId()).thenReturn(null);
 
-        return new TestingAuthenticationToken(principal, "credentials");
+        return new Saml2AssertionAuthentication(
+            principal, mock(Saml2ResponseAssertionAccessor.class), List.of(), registrationId);
     }
 
     private SsoSaml2AuthenticationSuccessHandler handler() {
         return new SsoSaml2AuthenticationSuccessHandler(
-            identityProviderService, rememberMeServices, tenantService, userService);
+            authorityService, identityProviderService, rememberMeServices, tenantService, userService);
     }
 }
