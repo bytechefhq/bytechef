@@ -99,8 +99,16 @@ public class User {
     @Column
     private String login;
 
+    @Column("failed_password_attempts")
+    @ReadOnlyProperty
+    private int failedPasswordAttempts;
+
     @Column("password_hash")
     private String password;
+
+    @Column("password_lockout_until")
+    @ReadOnlyProperty
+    private Instant passwordLockoutUntil;
 
     @Column("provider_id")
     private String providerId;
@@ -186,6 +194,10 @@ public class User {
         return externalId;
     }
 
+    public int getFailedPasswordAttempts() {
+        return failedPasswordAttempts;
+    }
+
     public int getFailedTotpAttempts() {
         return failedTotpAttempts;
     }
@@ -228,6 +240,10 @@ public class User {
 
     public String getPassword() {
         return password;
+    }
+
+    public Instant getPasswordLockoutUntil() {
+        return passwordLockoutUntil;
     }
 
     public String getProviderId() {

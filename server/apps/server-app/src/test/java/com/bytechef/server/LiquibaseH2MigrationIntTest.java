@@ -19,11 +19,14 @@ package com.bytechef.server;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.platform.user.repository.UserRepository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.lang.reflect.Method;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,7 +45,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 /**
@@ -132,6 +137,52 @@ class LiquibaseH2MigrationIntTest {
         assertThat(
             jdbcTemplate.queryForObject("SELECT COUNT(*) FROM approval_task WHERE job_id IS NULL", Integer.class))
                 .isEqualTo(2);
+    }
+
+    @Test
+    void testPasswordAttemptsAreCounted() throws Exception {
+        liquibase.update(CONTEXTS, LABEL_EXPRESSION);
+
+        long userId = 1000;
+
+        jdbcTemplate.update(
+            "INSERT INTO \"user\" (id, uuid, login, password_hash, activated, created_by, created_date, " +
+                "last_modified_date) VALUES (?, ?, 'user1', 'hash', TRUE, 'system', NOW(), NOW())",
+            userId, UUID.randomUUID());
+
+        Instant now = Instant.now();
+
+        assertThat(registerPasswordAttempt(userId, now)).isEqualTo(1);
+        assertThat(getPasswordLockoutUntil(userId)).isNull();
+        assertThat(registerPasswordAttempt(userId, now)).isEqualTo(1);
+        assertThat(getPasswordLockoutUntil(userId)).isNotNull();
+        assertThat(registerPasswordAttempt(userId, now)).isZero();
+        assertThat(registerPasswordAttempt(userId, now.plusSeconds(120))).isEqualTo(1);
+        assertThat(getPasswordLockoutUntil(userId)).isNull();
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT failed_password_attempts FROM \"user\" WHERE id = ?", Integer.class, userId))
+                    .isEqualTo(1);
+    }
+
+    private Timestamp getPasswordLockoutUntil(Long userId) {
+        return jdbcTemplate.queryForObject(
+            "SELECT password_lockout_until FROM \"user\" WHERE id = ?", Timestamp.class, userId);
+    }
+
+    private int registerPasswordAttempt(Long userId, Instant now) throws NoSuchMethodException {
+        Method method = UserRepository.class.getMethod(
+            "registerPasswordAttempt", long.class, int.class, Instant.class, Instant.class);
+
+        Query query = method.getAnnotation(Query.class);
+
+        NamedParameterJdbcTemplate namedParameterJdbcTemplate = new NamedParameterJdbcTemplate(jdbcTemplate);
+
+        return namedParameterJdbcTemplate.update(
+            query.value(),
+            Map.of(
+                "id", userId, "maxFailedAttempts", 2, "now", Timestamp.from(now), "lockoutUntil",
+                Timestamp.from(now.plusSeconds(60))));
     }
 
     @Test

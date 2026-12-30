@@ -96,6 +96,7 @@ public class UserServiceImpl implements UserService {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final AuthorityRepository authorityRepository;
     private final CacheManager cacheManager;
+    private final ApplicationProperties.Security.Login passwordLogin;
     private final ApplicationProperties.Security.TwoFactorAuthentication twoFactorAuthentication;
     private final PasswordEncoder passwordEncoder;
     private final PersistentTokenRepository persistentTokenRepository;
@@ -117,6 +118,7 @@ public class UserServiceImpl implements UserService {
         this.applicationEventPublisher = applicationEventPublisher;
         this.authorityRepository = authorityRepository;
         this.cacheManager = cacheManager;
+        this.passwordLogin = getPasswordLogin(applicationProperties);
         this.twoFactorAuthentication = getTwoFactorAuthentication(applicationProperties);
         this.passwordEncoder = passwordEncoder;
         this.persistentTokenRepository = persistentTokenRepository;
@@ -267,6 +269,8 @@ public class UserServiceImpl implements UserService {
 
                 user = userRepository.save(user);
 
+                userRepository.resetPasswordAttempts(Objects.requireNonNull(user.getId()));
+
                 this.clearUserCaches(user);
 
                 return user;
@@ -285,14 +289,12 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = InvalidPasswordException.class)
     public void changePassword(String currentClearTextPassword, String newPassword) {
         SecurityUtils.fetchCurrentUserLogin()
             .flatMap(userRepository::findStoredByLogin)
             .ifPresent(user -> {
-                String currentEncryptedPassword = user.getPassword();
-
-                if (!passwordEncoder.matches(currentClearTextPassword, currentEncryptedPassword)) {
+                if (!isPasswordCorrect(user, currentClearTextPassword)) {
                     throw new InvalidPasswordException();
                 }
 
@@ -946,6 +948,47 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean isPasswordLocked(String login) {
+        if (!isPasswordLockoutEnabled()) {
+            return false;
+        }
+
+        return userRepository.findStoredByLogin(login)
+            .map(user -> isPasswordLocked(Objects.requireNonNull(user.getId())))
+            .orElse(false);
+    }
+
+    @Override
+    public boolean registerPasswordAttempt(String login) {
+        if (!isPasswordLockoutEnabled()) {
+            return true;
+        }
+
+        return userRepository.findStoredByLogin(login)
+            .map(user -> registerPasswordAttempt(Objects.requireNonNull(user.getId())))
+            .orElse(false);
+    }
+
+    @Override
+    public void resetPasswordAttempts(String login) {
+        if (!isPasswordLockoutEnabled()) {
+            return;
+        }
+
+        userRepository.findStoredByLogin(login)
+            .ifPresent(user -> userRepository.resetPasswordAttempts(Objects.requireNonNull(user.getId())));
+    }
+
+    @Override
+    public boolean verifyPassword(String login, String password) {
+        return userRepository.findStoredByLogin(login)
+            .filter(User::isActivated)
+            .map(user -> isPasswordCorrect(user, password))
+            .orElse(false);
+    }
+
+    @Override
     public boolean verifyTotpCode(String login, String code) {
         User user = userRepository.findByLogin(login)
             .flatMap(cachedUser -> userRepository.findById(Objects.requireNonNull(cachedUser.getId())))
@@ -990,6 +1033,26 @@ public class UserServiceImpl implements UserService {
 
                     deleteUser(user);
                 }));
+    }
+
+    private static ApplicationProperties.Security.Login getPasswordLogin(ApplicationProperties applicationProperties) {
+        ApplicationProperties.Security security = applicationProperties.getSecurity();
+
+        if (security == null) {
+            return new ApplicationProperties.Security.Login();
+        }
+
+        ApplicationProperties.Security.Login passwordLogin = security.getLogin();
+
+        Duration lockoutDuration = passwordLogin.getLockoutDuration();
+
+        if (passwordLogin.getMaxFailedAttempts() > 0 && (lockoutDuration == null || !lockoutDuration.isPositive())) {
+            throw new IllegalStateException(
+                "bytechef.security.login.lockout-duration must be positive when " +
+                    "bytechef.security.login.max-failed-attempts is set");
+        }
+
+        return passwordLogin;
     }
 
     private static ApplicationProperties.Security.TwoFactorAuthentication getTwoFactorAuthentication(
@@ -1152,6 +1215,48 @@ public class UserServiceImpl implements UserService {
 
     private boolean isTotpLockoutEnabled() {
         return twoFactorAuthentication.getMaxFailedAttempts() > 0;
+    }
+
+    private boolean isPasswordCorrect(User user, String password) {
+        long userId = Objects.requireNonNull(user.getId());
+        boolean lockoutEnabled = isPasswordLockoutEnabled();
+
+        boolean attemptAllowed = !lockoutEnabled || registerPasswordAttempt(userId);
+        boolean passwordMatched = passwordEncoder.matches(password, user.getPassword());
+
+        if (attemptAllowed && passwordMatched) {
+            if (lockoutEnabled) {
+                userRepository.resetPasswordAttempts(userId);
+            }
+
+            return true;
+        }
+
+        if (attemptAllowed && lockoutEnabled && isPasswordLocked(userId)) {
+            log.warn("The password of user {} is locked after repeated wrong attempts", userId);
+        }
+
+        return false;
+    }
+
+    private boolean isPasswordLocked(long userId) {
+        return userRepository.findById(userId)
+            .map(User::getPasswordLockoutUntil)
+            .filter(passwordLockoutUntil -> passwordLockoutUntil.isAfter(Instant.now()))
+            .isPresent();
+    }
+
+    private boolean isPasswordLockoutEnabled() {
+        return passwordLogin.getMaxFailedAttempts() > 0;
+    }
+
+    private boolean registerPasswordAttempt(long userId) {
+        Instant now = Instant.now();
+
+        int updatedCount = userRepository.registerPasswordAttempt(
+            userId, passwordLogin.getMaxFailedAttempts(), now, now.plus(passwordLogin.getLockoutDuration()));
+
+        return updatedCount > 0;
     }
 
     private void logTotpLockout(long userId) {

@@ -110,5 +110,13 @@ public interface UserService {
 
     void update(String firstName, String lastName, String email, String langKey, String imageUrl);
 
+    boolean isPasswordLocked(String login);
+
+    boolean registerPasswordAttempt(String login);
+
+    void resetPasswordAttempts(String login);
+
+    boolean verifyPassword(String login, String password);
+
     boolean verifyTotpCode(String login, String code);
 }
