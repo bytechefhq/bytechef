@@ -683,7 +683,7 @@ class AiHubTurnEndingToolResultHistoryTest {
             .build()
             .prompt()
             .user(userText)
-            .toolCallbacks(toolCallbacks)
+            .tools((Object[]) toolCallbacks)
             .advisors(
                 aiHubSessionMemory.createSessionMemoryAdvisor(),
                 aiHubSessionMemory.createTurnEndingToolResultAdvisor(this::recordApprovalToolCall),

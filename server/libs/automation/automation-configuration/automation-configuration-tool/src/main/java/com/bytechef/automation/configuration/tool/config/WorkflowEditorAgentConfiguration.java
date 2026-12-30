@@ -349,7 +349,7 @@ public class WorkflowEditorAgentConfiguration {
 
         builder.defaultTools(tools.toArray());
 
-        builder.defaultToolCallbacks(webSearchToolCallbacks);
+        builder.defaultTools(webSearchToolCallbacks);
 
         return builder.build();
     }
@@ -410,8 +410,8 @@ public class WorkflowEditorAgentConfiguration {
             .defaultSystem(buildWorkflowSubAgentSystemPrompt(askToolAvailable))
             .defaultAdvisors(new TokenUsageLoggerAdvisor(AutomationConfigurationAgentType.BUILD_WORKFLOW.key()))
             .defaultTools(
-                projectWorkflowTools, taskTools, scriptTools, workflowValidatorTools, workflowInstructionTools)
-            .defaultToolCallbacks(toolCallbacks)
+                projectWorkflowTools, taskTools, scriptTools, workflowValidatorTools, workflowInstructionTools,
+                toolCallbacks)
             .build();
     }
 
