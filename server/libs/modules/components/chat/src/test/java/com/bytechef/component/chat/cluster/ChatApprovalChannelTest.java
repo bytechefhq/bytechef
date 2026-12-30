@@ -288,6 +288,32 @@ class ChatApprovalChannelTest {
     }
 
     @Test
+    void testAFailedTaskStillSendsTheCardToAListedPersonWhoseLoginIsNotTheEmail() {
+        givenFailingApprovalTasks();
+
+        when(approvalTaskFacade.fetchRespondentApprovalTasks("abc123", EMAILS))
+            .thenReturn(RespondentApprovalTasks.NOT_NEEDED);
+
+        assertThat(deliver(STARTED_BY_ANA, listParameters(Map.of())))
+            .containsEntry("resumeId", "abc123")
+            .doesNotContainKey("respondentsAsked");
+    }
+
+    @Test
+    void testAFailedTaskFailsTheChannelWhenThePersonCannotBeLookedUp() {
+        givenFailingApprovalTasks();
+
+        when(approvalTaskFacade.fetchRespondentApprovalTasks("abc123", EMAILS))
+            .thenThrow(new IllegalStateException("still down"));
+
+        assertThatThrownBy(() -> deliver(STARTED_BY_ANA, listParameters(Map.of())))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("down");
+
+        verifyNoInteractions(messageBroker);
+    }
+
+    @Test
     void testAFailedTaskStillSendsTheCardToAListedOrUnknownPerson() {
         givenFailingApprovalTasks();
 
