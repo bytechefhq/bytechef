@@ -13,6 +13,7 @@ import com.bytechef.ee.automation.app.agent.AppAgentResolver.ResolvedAgent;
 import com.bytechef.ee.automation.app.chat.AppChatAgentReader;
 import com.bytechef.ee.automation.app.chat.AppChatAgentReader.BuiltInMemory;
 import com.bytechef.ee.automation.app.chat.AppChatAgentReader.ChatMemory;
+import com.bytechef.ee.automation.app.chat.AppChatAnswerFinisher;
 import com.bytechef.ee.automation.app.chat.AppChatJobStopper;
 import com.bytechef.ee.automation.app.domain.AppConversation;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
@@ -83,6 +84,7 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
 
     private final AppAgentResolver appAgentResolver;
     private final AppChatAgentReader appChatAgentReader;
+    private final AppChatAnswerFinisher appChatAnswerFinisher;
     private final AppChatJobStopper appChatJobStopper;
     private final AppChatRateLimiter appChatRateLimiter;
     private final AppChatUsageService appChatUsageService;
@@ -99,7 +101,8 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     @Autowired
     @SuppressFBWarnings("EI")
     public AppConversationFacadeImpl(
-        AppAgentResolver appAgentResolver, AppChatAgentReader appChatAgentReader, AppChatJobStopper appChatJobStopper,
+        AppAgentResolver appAgentResolver, AppChatAgentReader appChatAgentReader,
+        AppChatAnswerFinisher appChatAnswerFinisher, AppChatJobStopper appChatJobStopper,
         AppChatRateLimiter appChatRateLimiter, AppChatUsageService appChatUsageService,
         AppConversationService appConversationService, AppInstanceService appInstanceService,
         ApplicationProperties applicationProperties, AppReachResolver appReachResolver, AppService appService,
@@ -107,14 +110,16 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         WebhookWorkflowExecutor webhookWorkflowExecutor) {
 
         this(
-            appAgentResolver, appChatAgentReader, appChatJobStopper, appChatRateLimiter, appChatUsageService,
-            appConversationService, appInstanceService, applicationProperties, appReachResolver, appService,
+            appAgentResolver, appChatAgentReader, appChatAnswerFinisher, appChatJobStopper, appChatRateLimiter,
+            appChatUsageService, appConversationService, appInstanceService, applicationProperties, appReachResolver,
+            appService,
             Clock.systemUTC(), externalInvocationRecorder, platformTransactionManager, webhookWorkflowExecutor);
     }
 
     @SuppressFBWarnings("EI")
     AppConversationFacadeImpl(
-        AppAgentResolver appAgentResolver, AppChatAgentReader appChatAgentReader, AppChatJobStopper appChatJobStopper,
+        AppAgentResolver appAgentResolver, AppChatAgentReader appChatAgentReader,
+        AppChatAnswerFinisher appChatAnswerFinisher, AppChatJobStopper appChatJobStopper,
         AppChatRateLimiter appChatRateLimiter, AppChatUsageService appChatUsageService,
         AppConversationService appConversationService, AppInstanceService appInstanceService,
         ApplicationProperties applicationProperties, AppReachResolver appReachResolver, AppService appService,
@@ -123,6 +128,7 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
 
         this.appAgentResolver = appAgentResolver;
         this.appChatAgentReader = appChatAgentReader;
+        this.appChatAnswerFinisher = appChatAnswerFinisher;
         this.appChatJobStopper = appChatJobStopper;
         this.appChatRateLimiter = appChatRateLimiter;
         this.appChatUsageService = appChatUsageService;
@@ -258,10 +264,7 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
             return;
         }
 
-        appConversationService.finishAnswer(
-            answerId,
-            answer.getEndReason() == null ? AppConversationMessageState.FAILED : AppConversationMessageState.STOPPED,
-            "");
+        appChatAnswerFinisher.finishWithoutJob(answer);
 
         Long jobId = answer.getJobId();
 

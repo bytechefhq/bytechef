@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
@@ -40,10 +42,29 @@ import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.ee.automation.app.agent.AppAgentResolver;
 import com.bytechef.ee.automation.app.agent.AppAgentResolver.ResolvedAgent;
+import com.bytechef.ee.automation.app.chat.AppChatAnswerSweepJob;
+import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
+import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
+import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.bytechef.ee.automation.app.domain.AppHostingTarget;
+import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.domain.AppVersion;
+import com.bytechef.ee.automation.app.dto.AppChatDTO;
+import com.bytechef.ee.automation.app.dto.AppConversationDTO;
+import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
+import com.bytechef.ee.automation.app.facade.AppConversationFacade;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppRunMetadata;
 import com.bytechef.ee.automation.app.security.AppUser;
+import com.bytechef.ee.automation.app.service.AppAgentService;
+import com.bytechef.ee.automation.app.service.AppInstanceService;
+import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
@@ -51,7 +72,9 @@ import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
@@ -74,6 +97,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.LongConsumer;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -84,6 +108,7 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestInstance.Lifecycle;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -93,6 +118,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -107,6 +134,7 @@ import tools.jackson.databind.ObjectMapper;
 class ByteChefAppChatRunIntTest {
 
     private static final String ADDITION_TOOL_NAME = "MATHHELPER_ADDITION";
+    private static final String AGENT_KEY = "assistant";
     private static final String APP_USER_LOGIN = "ana@example.com";
     private static final String GET_TOOL_NAME = "HTTPCLIENT_GET";
     private static final Map<String, Object> NUMBERS = Map.of("firstNumber", 40, "secondNumber", 2);
@@ -127,6 +155,24 @@ class ByteChefAppChatRunIntTest {
 
     @Autowired
     private AppAgentResolver appAgentResolver;
+
+    @Autowired
+    private AppAgentService appAgentService;
+
+    @Autowired
+    private AppChatAnswerSweepJob appChatAnswerSweepJob;
+
+    @Autowired
+    private AppConversationFacade appConversationFacade;
+
+    @Autowired
+    private AppInstanceService appInstanceService;
+
+    @Autowired
+    private AppService appService;
+
+    @Autowired
+    private AppVersionService appVersionService;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -150,6 +196,9 @@ class ByteChefAppChatRunIntTest {
     private ProjectFacade projectFacade;
 
     @Autowired
+    private SseStreamBridgeRegistry sseStreamBridgeRegistry;
+
+    @Autowired
     private TaskExecutionService taskExecutionService;
 
     @Autowired
@@ -159,8 +208,12 @@ class ByteChefAppChatRunIntTest {
     private WebhookWorkflowExecutor webhookWorkflowExecutor;
 
     @Autowired
+    private WorkflowService workflowService;
+
+    @Autowired
     private WorkspaceConnectionFacade workspaceConnectionFacade;
 
+    private @Nullable AppPrincipal appPrincipal;
     private long connectionId;
     private @Nullable Long projectDeploymentId;
     private long projectId;
@@ -197,6 +250,7 @@ class ByteChefAppChatRunIntTest {
 
         scriptedModelServer.reset();
 
+        appPrincipal = null;
         projectDeploymentId = null;
 
         Project project = new Project();
@@ -212,6 +266,11 @@ class ByteChefAppChatRunIntTest {
         scriptedModelServer.reset();
 
         try {
+            if (appPrincipal != null) {
+                appInstanceService.delete(appPrincipal.appInstanceId());
+                appService.delete(appPrincipal.appId());
+            }
+
             if (projectDeploymentId != null) {
                 projectDeploymentFacade.deleteProjectDeployment(projectDeploymentId);
             }
@@ -512,6 +571,272 @@ class ByteChefAppChatRunIntTest {
         assertThat(scriptedModelServer.getRequests()).isEmpty();
     }
 
+    @Test
+    void testAnswerIsStored() {
+        AiAgentDTO aiAgent = createAgent("Adder");
+
+        addTool(aiAgent, "addition", false);
+
+        createApp(aiAgent);
+
+        AppChatDTO chat = asPerson(() -> appConversationFacade.getChat(AGENT_KEY));
+
+        assertThat(chat.agentLabel()).isEqualTo("Adder");
+        assertThat(chat.conversation()).isNull();
+        assertThat(chat.remembers()).isTrue();
+
+        scriptedModelServer.answerTextAndToolCalls("Let me add.", new ToolCall(ADDITION_TOOL_NAME, NUMBERS));
+        scriptedModelServer.answerText("The sum", " is 42.");
+
+        String conversationId = newId();
+
+        AppConversationMessageDTO answer = sendToApp(conversationId, "Add 40 and 2");
+
+        assertThat(answer.role()).isEqualTo(AppConversationMessageRole.ASSISTANT);
+
+        assertAnswer(conversationId, AppConversationMessageState.COMPLETED, null, "The sum is 42.");
+
+        scriptedModelServer.answerText("Still here.");
+
+        sendToApp(conversationId, "Are you there?");
+
+        assertAnswer(conversationId, AppConversationMessageState.COMPLETED, null, "Still here.");
+
+        AppChatDTO continuedChat = asPerson(() -> appConversationFacade.getChat(AGENT_KEY));
+
+        AppConversationDTO conversation = Objects.requireNonNull(continuedChat.conversation());
+
+        assertThat(conversation.id()).isEqualTo(conversationId);
+        assertThat(conversation.messages()).extracting(AppConversationMessageDTO::text)
+            .containsExactly("Add 40 and 2", "The sum is 42.", "Are you there?", "Still here.");
+        assertThat(getLastModelMessages()).contains("Add 40 and 2", "The sum is 42.", "Are you there?");
+    }
+
+    @Test
+    void testApprovalStopsTheAnswer() {
+        createApp(createApprovalAgent());
+
+        scriptedModelServer.answerToolCalls(new ToolCall(ADDITION_TOOL_NAME, NUMBERS));
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Add 40 and 2");
+
+        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.APPROVAL, "");
+
+        Job job = jobService.getJob(getAnswerJobId(conversationId));
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(JobSuspends.isStoppedWhileWaiting(job)).isTrue();
+
+        assertNextAnswerWorks(conversationId);
+    }
+
+    @Test
+    void testQuestionStopsTheAnswer() {
+        createApp(createAgent("Asker"));
+
+        scriptedModelServer.answerToolCalls(new ToolCall(QUESTION_TOOL_NAME, QUESTION));
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Paint it");
+
+        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.QUESTION, "");
+        assertThat(getStatus(getAnswerJobId(conversationId))).isEqualTo(Job.Status.STOPPED);
+
+        assertNextAnswerWorks(conversationId);
+    }
+
+    @Test
+    void testQuestionWithoutABridgeEnds() throws InterruptedException {
+        AiAgentDTO aiAgent = createAgent("Fetcher");
+
+        addGetTool(aiAgent);
+
+        createApp(aiAgent);
+
+        Hold hold = scriptedModelServer.holdTool();
+
+        scriptedModelServer.answerToolCalls(new ToolCall(GET_TOOL_NAME, Map.of()));
+        scriptedModelServer.answerToolCalls(new ToolCall(QUESTION_TOOL_NAME, QUESTION));
+        scriptedModelServer.answerText("Without an answer.");
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Fetch it and ask");
+
+        assertThat(hold.awaitReached()).isTrue();
+
+        Object bridgeCache = Objects.requireNonNull(ReflectionTestUtils.getField(sseStreamBridgeRegistry, "bridges"));
+
+        Map<?, ?> bridges = Objects.requireNonNull(ReflectionTestUtils.invokeMethod(bridgeCache, "asMap"));
+
+        assertThat(bridges).isNotEmpty();
+
+        bridges.clear();
+
+        hold.release();
+
+        await().atMost(Duration.ofSeconds(90))
+            .untilAsserted(() -> {
+                AppConversationMessageDTO answer = getLastMessage(conversationId);
+
+                assertThat(answer.state()).isIn(
+                    AppConversationMessageState.COMPLETED, AppConversationMessageState.STOPPED);
+                assertThat(answer.endReason()).isEqualTo(
+                    answer.state() == AppConversationMessageState.STOPPED ? AppConversationEndReason.QUESTION : null);
+            });
+    }
+
+    @Test
+    void testApprovalInACalledAgentStopsTheAnswer() {
+        AiAgentDTO calledAgent = createApprovalAgent();
+
+        createApp(createCallingAgent(calledAgent));
+
+        scriptedModelServer.answerToolCalls(new ToolCall(getAgentToolName(calledAgent), Map.of("message", "Add")));
+        scriptedModelServer.answerToolCalls(new ToolCall(ADDITION_TOOL_NAME, NUMBERS));
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Ask the other agent");
+
+        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.APPROVAL, "");
+
+        long jobId = getAnswerJobId(conversationId);
+
+        long calledJobId = getLastJobId();
+
+        assertThat(calledJobId).isGreaterThan(jobId);
+        assertThat(getStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+
+        awaitStatus(calledJobId, Job.Status.STOPPED);
+
+        assertThat(JobSuspends.isStoppedWhileWaiting(jobService.getJob(calledJobId))).isTrue();
+        assertThat(resume(getJobResumeId(calledJobId))).isEqualTo(JobResumeOutcome.GONE);
+    }
+
+    @Test
+    void testTimeLimitStopsTheCalledAgentToo() throws InterruptedException {
+        AiAgentDTO calledAgent = createAgent("Fetcher");
+
+        addGetTool(calledAgent);
+
+        createApp(createCallingAgent(calledAgent));
+
+        Hold hold = scriptedModelServer.holdTool();
+
+        scriptedModelServer.answerToolCalls(new ToolCall(getAgentToolName(calledAgent), Map.of("message", "Fetch")));
+        scriptedModelServer.answerToolCalls(new ToolCall(GET_TOOL_NAME, Map.of()));
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Ask the other agent");
+
+        assertThat(hold.awaitReached()).isTrue();
+
+        long jobId = getAnswerJobId(conversationId);
+
+        long calledJobId = awaitCalledJob(jobId);
+
+        sweepAnswers();
+
+        assertThat(getStatus(calledJobId)).isEqualTo(Job.Status.STARTED);
+
+        jdbcTemplate.update(
+            "UPDATE app_conversation_message SET created_date = created_date - INTERVAL '11 minutes' WHERE job_id = ?",
+            jobId);
+
+        sweepAnswers();
+
+        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.TIME_LIMIT, "");
+        awaitStatus(calledJobId, Job.Status.STOPPED);
+
+        hold.release();
+    }
+
+    @Test
+    void testStoppedAnswerIsFollowedByAnother() throws InterruptedException {
+        createApp(createAgent("Teller"));
+
+        Hold hold = scriptedModelServer.answerTextWithHoldAfterTheFirstPiece("One", " two");
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Count");
+
+        assertThat(hold.awaitReached()).isTrue();
+
+        asPerson(() -> {
+            appConversationFacade.stopAnswer(conversationId);
+
+            return true;
+        });
+
+        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.PERSON, "");
+
+        hold.release();
+
+        assertNextAnswerWorks(conversationId);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "chatMemory/v2, chatMemory/v2, true", "chatMemory/v2, chatMemory/v1, true",
+        "chatMemory/v2, inMemoryChatMemory/v1, false", "chatMemory/v2, inMemoryChatMemory/v2, false"
+    })
+    void testMemoryOfEachKindWorksAndTheBuiltInOneIsDeletedWithTheConversation(
+        String generatedType, String type, boolean deleted) {
+
+        AiAgentDTO aiAgent = createApprovalAgent();
+
+        ResolvedAgent resolvedAgent = createApp(aiAgent);
+
+        replaceInWorkflow(resolvedAgent, "\"" + generatedType, "\"" + type);
+
+        String conversationId = newId();
+
+        scriptedModelServer.answerToolCalls(
+            new ToolCall(SUBTRACTION_TOOL_NAME, Map.of("firstNumber", 44, "secondNumber", 2)));
+        scriptedModelServer.answerText("The difference is 42.");
+
+        sendToApp(conversationId, "Subtract 2 from 44");
+
+        assertAnswer(conversationId, AppConversationMessageState.COMPLETED, null, "The difference is 42.");
+
+        scriptedModelServer.answerToolCalls(new ToolCall(ADDITION_TOOL_NAME, NUMBERS));
+
+        sendToApp(conversationId, "Add 40 and 2");
+
+        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.APPROVAL, "");
+
+        assertNextAnswerWorks(conversationId);
+
+        assertThat(getLastModelMessages()).contains("Subtract 2 from 44", "The difference is 42.");
+
+        String memoryKey = jdbcTemplate.queryForObject(
+            "SELECT memory_key FROM app_conversation WHERE public_id = ?", String.class, conversationId);
+
+        if (!deleted) {
+            assertThat(memoryKey).isNull();
+
+            return;
+        }
+
+        assertThat(countMemoryRows(memoryKey)).isPositive();
+
+        jdbcTemplate.update(
+            "UPDATE app_conversation SET app_instance_id = NULL WHERE public_id = ?", conversationId);
+
+        sweepAnswers();
+
+        assertThat(countMemoryRows(memoryKey)).isZero();
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM app_conversation WHERE public_id = ?", Long.class, conversationId)).isZero();
+    }
+
     private void
         addElement(AiAgentDTO aiAgent, String kind, @Nullable Long referenceId, Map<String, Object> parameters) {
         AiAgent agent = aiAgent.agent();
@@ -562,6 +887,44 @@ class ByteChefAppChatRunIntTest {
             .contains("Subtract 2 from 44", "The difference is 42.", "Are you there?");
         assertThat(findBrokenToolCalls(messages)).as("messages %s", messages)
             .isEmpty();
+    }
+
+    private void assertAnswer(
+        String conversationId, AppConversationMessageState state, @Nullable AppConversationEndReason endReason,
+        String text) {
+
+        await().atMost(TIMEOUT)
+            .untilAsserted(() -> {
+                AppConversationMessageDTO answer = getLastMessage(conversationId);
+
+                assertThat(answer.state()).isEqualTo(state);
+                assertThat(answer.endReason()).isEqualTo(endReason);
+                assertThat(answer.text()).isEqualTo(text);
+            });
+    }
+
+    private void assertNextAnswerWorks(String conversationId) {
+        scriptedModelServer.answerText("Still", " here.");
+
+        sendToApp(conversationId, "Are you there?");
+
+        assertAnswer(conversationId, AppConversationMessageState.COMPLETED, null, "Still here.");
+
+        List<ChatRequest> requests = scriptedModelServer.getRequests();
+
+        ChatRequest lastRequest = requests.getLast();
+
+        List<Message> messages = lastRequest.messages();
+
+        assertThat(findBrokenToolCalls(messages)).as("messages %s", messages)
+            .isEmpty();
+    }
+
+    private <T> T asPerson(Supplier<T> supplier) {
+        return SecurityUtils.runAs(
+            UsernamePasswordAuthenticationToken.authenticated(
+                Objects.requireNonNull(appPrincipal), null, List.of(new SimpleGrantedAuthority("ROLE_APP"))),
+            supplier);
     }
 
     private static List<String> findBrokenToolCalls(List<Message> messages) {
@@ -623,6 +986,14 @@ class ByteChefAppChatRunIntTest {
         return Objects.requireNonNull(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM job", Long.class));
     }
 
+    private long countMemoryRows(@Nullable String memoryKey) {
+        return Objects.requireNonNull(
+            jdbcTemplate.queryForObject(
+                "SELECT (SELECT COUNT(*) FROM ai_session WHERE id = ?) + " +
+                    "(SELECT COUNT(*) FROM spring_ai_chat_memory WHERE conversation_id = ?)",
+                Long.class, memoryKey, memoryKey));
+    }
+
     private long countPrincipalJobs() {
         return Objects.requireNonNull(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM principal_job", Long.class));
     }
@@ -635,6 +1006,60 @@ class ByteChefAppChatRunIntTest {
             Map.of("model", ScriptedModelServer.MODEL_NAME, "provider", "ollama"));
 
         return aiAgent;
+    }
+
+    private ResolvedAgent createApp(AiAgentDTO aiAgent) {
+        ResolvedAgent resolvedAgent = deploy(aiAgent);
+
+        ProjectDTO project = projectFacade.getProject(projectId);
+
+        AgentNeed agentNeed = new AgentNeed(UUID.fromString(project.uuid()), getWorkflowUuid(aiAgent), null);
+
+        AppNeeds needs = new AppNeeds(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(AGENT_KEY, agentNeed));
+
+        long deploymentId = resolvedAgent.projectDeploymentId();
+        long userId = Objects.requireNonNull(
+            jdbcTemplate.queryForObject("SELECT MIN(id) FROM \"user\"", Long.class));
+
+        App app = new App();
+
+        app.setKind(AppKind.BYTECHEF);
+        app.setName("Chat " + UUID.randomUUID());
+        app.setOwnerUserId(userId);
+        app.setProjectId(projectId);
+
+        App savedApp = appService.create(app);
+
+        AppVersion appVersion = new AppVersion();
+
+        appVersion.setAppId(savedApp.getId());
+        appVersion.setNeeds(needs);
+        appVersion.setProjectVersion(
+            Objects.requireNonNull(
+                jdbcTemplate.queryForObject(
+                    "SELECT project_version FROM project_deployment WHERE id = ?", Integer.class, deploymentId)));
+
+        appVersionService.create(appVersion);
+
+        AppInstance appInstance = new AppInstance();
+
+        appInstance.setAppId(savedApp.getId());
+        appInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
+        appInstance.setOwnerUserId(userId);
+        appInstance.setProjectDeploymentId(deploymentId);
+        appInstance.setUserAuthMode(AppUserAuthMode.REQUIRED);
+        appInstance.setVisibility(ResourceVisibility.WORKSPACE);
+
+        AppInstance savedAppInstance = appInstanceService.create(appInstance);
+
+        appAgentService.confirm(savedAppInstance.getId(), AGENT_KEY, agentNeed, null);
+        appInstanceService.updateEnabled(savedAppInstance.getId(), true);
+
+        appPrincipal = new AppPrincipal(
+            TenantContext.getCurrentTenantId(), savedApp.getId(), savedAppInstance.getId(),
+            Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT, new AppUser(userId, APP_USER_LOGIN));
+
+        return resolvedAgent;
     }
 
     private AiAgentDTO createApprovalAgent() {
@@ -694,6 +1119,38 @@ class ByteChefAppChatRunIntTest {
         return name.replace('-', '_');
     }
 
+    private long getAnswerJobId(String conversationId) {
+        return Objects.requireNonNull(
+            jdbcTemplate.queryForObject(
+                "SELECT MAX(job_id) FROM app_conversation_message WHERE conversation_id = " +
+                    "(SELECT id FROM app_conversation WHERE public_id = ?)",
+                Long.class, conversationId));
+    }
+
+    private long getLastJobId() {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject("SELECT MAX(id) FROM job", Long.class));
+    }
+
+    private AppConversationMessageDTO getLastMessage(String conversationId) {
+        AppConversationDTO conversation = asPerson(() -> appConversationFacade.getConversation(conversationId));
+
+        List<AppConversationMessageDTO> messages = conversation.messages();
+
+        return messages.getLast();
+    }
+
+    private List<String> getLastModelMessages() {
+        List<ChatRequest> requests = scriptedModelServer.getRequests();
+
+        ChatRequest lastRequest = requests.getLast();
+
+        List<Message> messages = lastRequest.messages();
+
+        return messages.stream()
+            .map(Message::content)
+            .toList();
+    }
+
     private String getJobResumeId(long jobId) {
         Job job = jobService.getJob(jobId);
 
@@ -715,8 +1172,7 @@ class ByteChefAppChatRunIntTest {
     private boolean isWaitingForAnAnswerInTheChat(long jobId) {
         Job job = jobService.getJob(jobId);
 
-        return JobSuspends.isWaitingOnSuspend(job) &&
-            Boolean.TRUE.equals(job.getMetadata(MetadataConstants.STREAMING_RESUME));
+        return JobSuspends.isAwaitingQuestionInStream(job);
     }
 
     private @Nullable Object readReply(long jobId) {
@@ -725,6 +1181,17 @@ class ByteChefAppChatRunIntTest {
 
         return output.map(outputValue -> ((Map<?, ?>) outputValue).get("message"))
             .orElse(null);
+    }
+
+    private void replaceInWorkflow(ResolvedAgent resolvedAgent, String text, String replacement) {
+        Workflow workflow = workflowService.getWorkflow(resolvedAgent.workflowId());
+
+        String definition = workflow.getDefinition();
+
+        assertThat(definition).contains(text);
+
+        workflowService.update(
+            resolvedAgent.workflowId(), definition.replace(text, replacement), workflow.getVersion());
     }
 
     private JobResumeOutcome resume(String jobResumeId) {
@@ -760,6 +1227,10 @@ class ByteChefAppChatRunIntTest {
             () -> webhookWorkflowExecutor.executeStreamed(
                 resolvedAgent.workflowId(), resolvedAgent.projectDeploymentId(), PlatformType.AUTOMATION, inputs,
                 AppRunMetadata.of(appPrincipal), sseStreamBridge, jobCreatedCallback));
+    }
+
+    private AppConversationMessageDTO sendToApp(String conversationId, String text) {
+        return asPerson(() -> appConversationFacade.sendMessage(AGENT_KEY, conversationId, newId(), text));
     }
 
     private long sendUntilApproval(
@@ -808,6 +1279,12 @@ class ByteChefAppChatRunIntTest {
         });
     }
 
+    private void sweepAnswers() {
+        AppChatAnswerSweepJob targetAppChatAnswerSweepJob = AopTestUtils.getTargetObject(appChatAnswerSweepJob);
+
+        targetAppChatAnswerSweepJob.sweepAnswers();
+    }
+
     private void updateSettings(AiAgentDTO aiAgent, Map<String, Object> settings) {
         AiAgent agent = aiAgent.agent();
 
@@ -816,6 +1293,10 @@ class ByteChefAppChatRunIntTest {
 
     private static AppUser newAppUser() {
         return new AppUser(1L, APP_USER_LOGIN);
+    }
+
+    private static String newId() {
+        return String.valueOf(UUID.randomUUID());
     }
 
     private static final class RecordingBridge implements SseStreamBridge {

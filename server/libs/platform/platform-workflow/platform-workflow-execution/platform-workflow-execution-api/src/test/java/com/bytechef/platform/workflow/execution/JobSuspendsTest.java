@@ -231,6 +231,46 @@ class JobSuspendsTest {
         assertThat(JobSuspends.isAwaitingQuestion(job)).isFalse();
     }
 
+    @Test
+    void testAQuestionInTheStreamIsAwaitedOnlyThere() {
+        Job job = job(
+            Job.Status.WAITING,
+            Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.STREAMING_RESUME, true));
+
+        assertThat(JobSuspends.isAwaitingQuestionInStream(job)).isTrue();
+        assertThat(JobSuspends.isAwaitingQuestion(job)).isFalse();
+        assertThat(JobSuspends.isAwaitingApproval(job)).isFalse();
+    }
+
+    @Test
+    void testAnApprovalATimerAndASubflowAreNoQuestionInTheStream() {
+        Job approvalJob = job(
+            Job.Status.WAITING,
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.APPROVAL_RESUME, true,
+                MetadataConstants.STREAMING_RESUME, true));
+        Job timerJob = job(
+            Job.Status.WAITING,
+            Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.STREAMING_RESUME, false));
+        Job subflowJob = job(
+            Job.Status.WAITING,
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.STREAMING_RESUME, true,
+                MetadataConstants.SUBFLOW_RESUME, true));
+
+        assertThat(List.of(approvalJob, timerJob, subflowJob))
+            .noneMatch(JobSuspends::isAwaitingQuestionInStream);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = "WAITING", mode = EnumSource.Mode.EXCLUDE)
+    void testAJobThatDoesNotWaitAwaitsNoQuestionInTheStream(Job.Status status) {
+        Job job = job(
+            status, Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.STREAMING_RESUME, true));
+
+        assertThat(JobSuspends.isAwaitingQuestionInStream(job)).isFalse();
+    }
+
     private static Job job(Job.Status status, Map<String, ?> metadata) {
         Job job = new Job();
 

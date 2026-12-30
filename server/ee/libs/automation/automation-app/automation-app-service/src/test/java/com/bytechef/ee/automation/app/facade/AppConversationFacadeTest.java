@@ -23,12 +23,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.execution.service.TaskExecutionService;
+import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.agent.AppAgentResolver;
 import com.bytechef.ee.automation.app.agent.AppAgentResolver.ResolvedAgent;
 import com.bytechef.ee.automation.app.chat.AppChatAgentReader;
 import com.bytechef.ee.automation.app.chat.AppChatAgentReader.BuiltInMemory;
 import com.bytechef.ee.automation.app.chat.AppChatAgentReader.ChatMemory;
+import com.bytechef.ee.automation.app.chat.AppChatAnswerFinisher;
 import com.bytechef.ee.automation.app.chat.AppChatJobStopper;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConversation;
@@ -146,8 +149,12 @@ class AppConversationFacadeTest {
         chat.setMessagesPerMinute(10);
 
         appConversationFacade = new AppConversationFacadeImpl(
-            appAgentResolver, appChatAgentReader, appChatJobStopper, new AppChatRateLimiter(applicationProperties),
-            appChatUsageService, appConversationService, appInstanceService, applicationProperties, appReachResolver,
+            appAgentResolver, appChatAgentReader,
+            new AppChatAnswerFinisher(
+                appConversationService, applicationProperties, mock(TaskExecutionService.class),
+                mock(TaskFileStorage.class)),
+            appChatJobStopper, new AppChatRateLimiter(applicationProperties), appChatUsageService,
+            appConversationService, appInstanceService, applicationProperties, appReachResolver,
             appService, Clock.fixed(NOW, ZoneOffset.ofHours(5)), externalInvocationRecorder,
             platformTransactionManager, webhookWorkflowExecutor);
 
