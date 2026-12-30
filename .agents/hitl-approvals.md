@@ -345,8 +345,9 @@ Tasks inbox section). Load-bearing pieces:
   lost in the subagent's own ChatClient.
 - **No approval in a nested agent.** An `aiAgent` element used as a tool cannot pause, and only the run checks it.
   `requestApproval` fails there with a `ToolSuspensionException`, which `AbstractAiAgentChatAction` turns into a denial
-  for the model when its context is not `ActionContextAware`, so the outer agent goes on. The main agent still rethrows
-  that exception and fails the run. An `approvalToolGate` throws while the tools of the nested agent are built, so that
+  for the model when its context is not `ActionContextAware`, so the outer agent goes on. The step log gets the refusal and
+  the tool name only; the exception with the real cause goes to the server log. An editor test run refuses in the same
+  way (`AiAgentToolFacade`). The main agent still rethrows that exception and fails the run. An `approvalToolGate` throws while the tools of the nested agent are built, so that
   agent does not start and the outer agent gets the reason. `AiAgentChatToolTest` pins both through the real agents,
   streamed and not streamed.
 - **Chat-only channel validation.** `WorkflowValidator.validateChatOnlyApprovalChannels` adds a warning, attributed
