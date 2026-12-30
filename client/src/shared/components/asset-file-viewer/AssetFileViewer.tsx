@@ -1,7 +1,8 @@
 import MonacoEditorWrapper from '@/shared/components/MonacoEditorWrapper';
 import {markdownComponents} from '@/shared/components/markdown/markdownComponents';
+import LazyLoadWrapper from '@/shared/error/LazyLoadWrapper';
 import {DownloadIcon, FileTextIcon} from 'lucide-react';
-import {Suspense, lazy, useMemo} from 'react';
+import {lazy, useMemo} from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -142,6 +143,17 @@ interface PanePropsI {
 
 const LoadingPane = () => (
     <div className="flex size-full items-center justify-center text-sm text-muted-foreground">Loading…</div>
+);
+
+const ChartErrorPane = () => (
+    <div
+        className="flex size-full flex-col items-center justify-center gap-2 p-8 text-center"
+        data-testid="asset-file-chart-failure"
+    >
+        <p className="text-sm font-medium">This chart could not be drawn.</p>
+
+        <p className="text-xs text-muted-foreground">Change its values, or reload the page to try again.</p>
+    </div>
 );
 
 const EditorPane = ({content, mimeType, name, onContentChange}: PanePropsI) => {
@@ -289,9 +301,9 @@ const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePro
 
     if (isChartFile(name)) {
         return (
-            <Suspense fallback={<LoadingPane />}>
+            <LazyLoadWrapper errorFallback={<ChartErrorPane />} fallback={<LoadingPane />} resetKey={content}>
                 <AssetFileChartPane content={content} />
-            </Suspense>
+            </LazyLoadWrapper>
         );
     }
 

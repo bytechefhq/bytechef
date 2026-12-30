@@ -7,13 +7,14 @@ interface LazyLoadWrapperProps {
     errorFallback?: ReactNode;
     fallback?: ReactNode;
     onReset?: () => void;
+    resetKey?: string;
 }
 
 /**
  * A component that combines ErrorBoundary and Suspense to handle both
  * lazy loading states and errors in one wrapper.
  */
-const LazyLoadWrapper: FC<LazyLoadWrapperProps> = ({children, errorFallback, fallback, onReset}) => {
+const LazyLoadWrapper: FC<LazyLoadWrapperProps> = ({children, errorFallback, fallback, onReset, resetKey}) => {
     const defaultFallback = (
         <div className="flex size-full items-center justify-center p-8">
             <div className="flex animate-pulse space-x-2">
@@ -29,7 +30,7 @@ const LazyLoadWrapper: FC<LazyLoadWrapperProps> = ({children, errorFallback, fal
     );
 
     return (
-        <ErrorBoundary fallback={errorFallback} onReset={onReset}>
+        <ErrorBoundary fallback={errorFallback} onReset={onReset} resetKey={resetKey}>
             <Suspense fallback={fallback || defaultFallback}>{children}</Suspense>
         </ErrorBoundary>
     );

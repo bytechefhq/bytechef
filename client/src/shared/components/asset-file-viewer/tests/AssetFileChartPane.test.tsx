@@ -25,10 +25,10 @@ describe('AssetFileChartPane', () => {
     });
 
     it.each([
-        ['area', '.recharts-area'],
-        ['bar', '.recharts-bar'],
-        ['line', '.recharts-line'],
-    ])('draws one %s series per column with a legend', (type, selector) => {
+        ['area', '.recharts-area', 'Area chart: Sales'],
+        ['bar', '.recharts-bar', 'Bar chart: Sales'],
+        ['line', '.recharts-line', 'Line chart: Sales'],
+    ])('draws one %s series per column with a legend', (type, selector, name) => {
         const {container} = renderChart({
             data: [
                 {costs: 4, month: 'Jan', revenue: 10},
@@ -42,6 +42,7 @@ describe('AssetFileChartPane', () => {
 
         expect(container.querySelectorAll(selector)).toHaveLength(2);
         expect(screen.getByRole('heading', {name: 'Sales'})).toBeInTheDocument();
+        expect(screen.getByRole('application', {name})).toBeInTheDocument();
         expect(screen.getByText('Feb')).toBeInTheDocument();
         expect(screen.getByText('revenue')).toBeInTheDocument();
         expect(screen.getByText('costs')).toBeInTheDocument();
@@ -59,8 +60,50 @@ describe('AssetFileChartPane', () => {
         });
 
         expect(container.querySelectorAll('.recharts-pie-sector')).toHaveLength(2);
+        expect(screen.getByRole('application', {name: 'Pie chart: Direct, Partner'})).toBeInTheDocument();
         expect(screen.getByText('Direct')).toBeInTheDocument();
         expect(screen.getByText('Partner')).toBeInTheDocument();
+    });
+
+    it.each(['area', 'line'])('marks a lone value of a long %s chart with a dot', (type) => {
+        const {container} = renderChart({
+            data: Array.from({length: 60}, (_value, index) => ({
+                month: index,
+                revenue: index === 0 || (index > 28 && index !== 30 && index !== 32) ? index : null,
+            })),
+            type,
+            xKey: 'month',
+            yKeys: ['revenue'],
+        });
+
+        expect(container.querySelectorAll('circle[r="3"]')).toHaveLength(3);
+    });
+
+    it('lists the slices of a pie chart in their own order', () => {
+        const labels = Array.from({length: 12}, (_value, index) => `Slice ${index}`);
+
+        renderChart({
+            data: labels.map((name) => ({name, share: 1})),
+            labelKey: 'name',
+            type: 'pie',
+            valueKey: 'share',
+        });
+
+        expect(screen.getAllByTitle(/^Slice/).map((label) => label.textContent)).toEqual(labels);
+    });
+
+    it('keeps a long legend small and shows its full labels as titles', () => {
+        const label = 'A very long label '.repeat(20).trim();
+
+        renderChart({
+            data: [{name: label, share: 3}],
+            labelKey: 'name',
+            type: 'pie',
+            valueKey: 'share',
+        });
+
+        expect(screen.getByTitle(label)).toHaveClass('truncate');
+        expect(screen.getByTitle(label).parentElement?.parentElement).toHaveClass('max-h-20', 'overflow-y-auto');
     });
 
     it('keeps column names out of the style sheet', () => {

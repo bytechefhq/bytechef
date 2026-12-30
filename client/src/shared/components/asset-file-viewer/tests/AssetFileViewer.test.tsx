@@ -398,6 +398,20 @@ describe('AssetFileViewer charts', () => {
         expect(screen.getByTestId('monaco-editor-mock')).toHaveAttribute('data-language', 'json');
     });
 
+    it('keeps the editor when the chart library cannot draw the values', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 600, 400));
+
+        const content = '{"type":"bar","xKey":"x","yKeys":["y"],"data":[{"x":"a","y":0},{"x":"b","y":5e-324}]}';
+
+        mockContent(content, 'application/json');
+
+        render(<AssetFileViewer fileId="15" name="sales.chart.json" viewMode="split" />);
+
+        expect(await screen.findByTestId('asset-file-chart-failure')).toBeInTheDocument();
+        expect(screen.getByTestId('monaco-editor-mock')).toHaveTextContent('5e-324');
+    });
+
     it('shows the JSON of a chart in the editor and other JSON files as text', () => {
         mockContent(CHART_CONTENT, 'application/json');
 

@@ -1,4 +1,4 @@
-const CHART_FILE_NAME_PATTERN = /\.chart(-\d+)?\.json$/i;
+const CHART_FILE_NAME_PATTERN = /\.chart(-\d+)*\.json$/i;
 
 const MAX_ROWS = 1000;
 const MAX_SERIES = 8;
@@ -78,10 +78,24 @@ const toPieChart = (chart: ChartRowType, rows: ChartRowType[], title?: string): 
     const labelKey = requireColumn(rows, 'labelKey', chart.labelKey);
     const valueKey = requireColumn(rows, 'valueKey', chart.valueKey);
 
-    const slices = rows.map((row) => ({label: toLabel(row, labelKey), value: toNumber(row, valueKey) ?? 0}));
+    const slices = rows.map((row) => {
+        const value = toNumber(row, valueKey);
+
+        if (value === null) {
+            throw new InvalidChartError(`A pie chart needs a number in "${valueKey}" of every row.`);
+        }
+
+        return {label: toLabel(row, labelKey), value};
+    });
 
     if (slices.some((slice) => slice.value < 0)) {
         throw new InvalidChartError(`A pie chart cannot show the negative values of "${valueKey}".`);
+    }
+
+    const sum = slices.reduce((total, slice) => total + slice.value, 0);
+
+    if (sum <= 0 || !Number.isFinite(sum)) {
+        throw new InvalidChartError(`The values of "${valueKey}" must add up to a finite number above 0.`);
     }
 
     return {slices, title, type: 'pie'};
@@ -105,6 +119,10 @@ const toSeriesChart = (
 
     const xKey = requireColumn(rows, 'xKey', chart.xKey);
     const seriesLabels = yKeys.map((yKey) => requireColumn(rows, 'yKeys', yKey));
+
+    if (new Set(seriesLabels).size < seriesLabels.length) {
+        throw new InvalidChartError('yKeys must not contain a column twice.');
+    }
 
     return {
         rows: rows.map((row) => {

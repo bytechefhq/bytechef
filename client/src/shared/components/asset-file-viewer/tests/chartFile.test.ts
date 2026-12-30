@@ -10,9 +10,12 @@ const ROWS = [
 const parse = (chart: unknown) => parseChart(JSON.stringify(chart));
 
 describe('isChartFile', () => {
-    it.each(['sales.chart.json', 'sales.chart-2.json', 'SALES.CHART.JSON'])('accepts %s', (name) => {
-        expect(isChartFile(name)).toBe(true);
-    });
+    it.each(['sales.chart.json', 'sales.chart-2.json', 'sales.chart-2-2.json', 'SALES.CHART.JSON'])(
+        'accepts %s',
+        (name) => {
+            expect(isChartFile(name)).toBe(true);
+        }
+    );
 
     it.each(['sales.json', 'chart.json', 'sales.chart.json.txt', 'sales.chart-copy.json'])('refuses %s', (name) => {
         expect(isChartFile(name)).toBe(false);
@@ -52,7 +55,7 @@ describe('parseChart', () => {
             parse({
                 data: [
                     {name: 'A', share: 3},
-                    {name: 'B', share: null},
+                    {name: 'B', share: 0},
                 ],
                 labelKey: 'name',
                 title: 5,
@@ -114,12 +117,49 @@ describe('parseChart', () => {
             'A pie chart can have at most 50 rows of data.',
         ],
         [
+            'a column twice',
+            {data: ROWS, type: 'bar', xKey: 'month', yKeys: ['revenue', 'revenue']},
+            'yKeys must not contain a column twice.',
+        ],
+        [
+            'an empty slice',
+            {data: ROWS, labelKey: 'month', type: 'pie', valueKey: 'costs'},
+            'A pie chart needs a number in "costs" of every row.',
+        ],
+        [
+            'slices without a size',
+            {data: [{name: 'A', share: 0}], labelKey: 'name', type: 'pie', valueKey: 'share'},
+            'The values of "share" must add up to a finite number above 0.',
+        ],
+        [
+            'slices whose sum is too large',
+            {
+                data: Array(2).fill({name: 'A', share: Number.MAX_VALUE}),
+                labelKey: 'name',
+                type: 'pie',
+                valueKey: 'share',
+            },
+            'The values of "share" must add up to a finite number above 0.',
+        ],
+        [
             'a negative slice',
             {data: ROWS, labelKey: 'month', type: 'pie', valueKey: 'revenue'},
             'A pie chart cannot show the negative values of "revenue".',
         ],
     ])('refuses %s', (_description, chart, error) => {
         expect(parse(chart)).toEqual({error});
+    });
+
+    it('accepts the limits', () => {
+        const yKeys = Array.from({length: 8}, (_value, index) => `column${index}`);
+        const row = {month: 'Jan', ...Object.fromEntries(yKeys.map((yKey) => [yKey, 1]))};
+
+        expect(parse({data: Array(1000).fill(row), type: 'bar', xKey: 'month', yKeys})).toEqual({
+            chart: expect.objectContaining({seriesLabels: yKeys}),
+        });
+        expect(parse({data: Array(50).fill(row), labelKey: 'month', type: 'pie', valueKey: 'column0'})).toEqual({
+            chart: expect.objectContaining({type: 'pie'}),
+        });
     });
 
     it('refuses text that is not JSON and a number that is too large', () => {

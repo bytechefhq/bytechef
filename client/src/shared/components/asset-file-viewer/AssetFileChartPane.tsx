@@ -22,7 +22,7 @@ import {
     YAxis,
 } from 'recharts';
 
-import {type ChartType, parseChart} from './chartFile';
+import {type ChartType, type SeriesChartRowType, parseChart} from './chartFile';
 
 const CHART_COLORS = [
     {dark: '#338ced', light: '#257de0'},
@@ -35,12 +35,31 @@ const CHART_COLORS = [
     {dark: '#eb6263', light: '#ec4647'},
 ];
 
+const CHART_NAMES: Record<ChartType['type'], string> = {
+    area: 'Area chart',
+    bar: 'Bar chart',
+    line: 'Line chart',
+    pie: 'Pie chart',
+};
+
+const LEGEND_CLASS_NAME = 'max-h-20 flex-wrap content-start gap-y-1 overflow-y-auto';
+
 const MAX_ROWS_WITH_DOTS = 50;
 const MAX_TICK_LENGTH = 20;
 
 const toChartConfig = (labels: string[]): ChartConfigType =>
     Object.fromEntries(
-        labels.map((label, index) => [`series${index}`, {label, theme: CHART_COLORS[index % CHART_COLORS.length]}])
+        labels.map((label, index) => [
+            `series${index}`,
+            {
+                label: (
+                    <span className="max-w-48 truncate" title={label}>
+                        {label}
+                    </span>
+                ),
+                theme: CHART_COLORS[index % CHART_COLORS.length],
+            },
+        ])
     );
 
 const formatTick = (category: string): string =>
@@ -48,7 +67,22 @@ const formatTick = (category: string): string =>
 
 const formatTooltipLabel = (_label: unknown, payload: TooltipPayloadType) => payload[0]?.payload?.category;
 
-const renderChart = (chart: ChartType) => {
+const createDot = (rows: SeriesChartRowType[], seriesIndex: number) => {
+    if (rows.length <= MAX_ROWS_WITH_DOTS) {
+        return true;
+    }
+
+    const hasValue = (rowIndex: number) => rows[rowIndex]?.[`series${seriesIndex}`] != null;
+
+    const IsolatedDot = ({cx, cy, index}: {cx?: number; cy?: number; index: number}) =>
+        hasValue(index) && !hasValue(index - 1) && !hasValue(index + 1) ? (
+            <circle cx={cx} cy={cy} fill={`var(--color-series${seriesIndex})`} r={3} />
+        ) : null;
+
+    return IsolatedDot;
+};
+
+const renderChart = (chart: ChartType, name: string) => {
     if (chart.type === 'pie') {
         const slices = chart.slices.map(({value}, index) => ({
             fill: `var(--color-series${index})`,
@@ -57,7 +91,7 @@ const renderChart = (chart: ChartType) => {
         }));
 
         return (
-            <PieChart>
+            <PieChart aria-label={name}>
                 <Pie
                     data={slices}
                     dataKey="value"
@@ -70,14 +104,15 @@ const renderChart = (chart: ChartType) => {
 
                 <ChartTooltip content={<ChartTooltipContent hideLabel nameKey="slice" />} />
 
-                <ChartLegend content={<ChartLegendContent className="flex-wrap gap-y-1" nameKey="slice" />} />
+                <ChartLegend
+                    content={<ChartLegendContent className={LEGEND_CLASS_NAME} nameKey="slice" />}
+                    itemSorter={null}
+                />
             </PieChart>
         );
     }
 
     const {rows, seriesLabels, type} = chart;
-
-    const showDots = rows.length <= MAX_ROWS_WITH_DOTS;
 
     const sharedElements = (
         <>
@@ -89,13 +124,13 @@ const renderChart = (chart: ChartType) => {
 
             <ChartTooltip content={<ChartTooltipContent labelFormatter={formatTooltipLabel} />} />
 
-            <ChartLegend content={<ChartLegendContent className="flex-wrap gap-y-1" />} />
+            <ChartLegend content={<ChartLegendContent className={LEGEND_CLASS_NAME} />} />
         </>
     );
 
     if (type === 'bar') {
         return (
-            <BarChart data={rows}>
+            <BarChart aria-label={name} data={rows}>
                 {sharedElements}
 
                 {seriesLabels.map((_seriesLabel, index) => (
@@ -113,13 +148,13 @@ const renderChart = (chart: ChartType) => {
 
     if (type === 'line') {
         return (
-            <LineChart data={rows}>
+            <LineChart aria-label={name} data={rows}>
                 {sharedElements}
 
                 {seriesLabels.map((_seriesLabel, index) => (
                     <Line
                         dataKey={`series${index}`}
-                        dot={showDots}
+                        dot={createDot(rows, index)}
                         isAnimationActive={false}
                         key={index}
                         stroke={`var(--color-series${index})`}
@@ -131,13 +166,13 @@ const renderChart = (chart: ChartType) => {
     }
 
     return (
-        <AreaChart data={rows}>
+        <AreaChart aria-label={name} data={rows}>
             {sharedElements}
 
             {seriesLabels.map((_seriesLabel, index) => (
                 <Area
                     dataKey={`series${index}`}
-                    dot={showDots}
+                    dot={createDot(rows, index)}
                     fill={`var(--color-series${index})`}
                     fillOpacity={0.2}
                     isAnimationActive={false}
@@ -172,12 +207,14 @@ const AssetFileChartPane = ({content}: {content: string}) => {
 
     const labels = chart.type === 'pie' ? chart.slices.map((slice) => slice.label) : chart.seriesLabels;
 
+    const name = `${CHART_NAMES[chart.type]}: ${chart.title || labels.join(', ')}`;
+
     return (
         <div className="flex size-full flex-col gap-4 p-4" data-testid="asset-file-chart">
             {chart.title && <h3 className="text-sm font-semibold break-words">{chart.title}</h3>}
 
             <ChartContainer className="aspect-auto min-h-0 w-full flex-1" config={toChartConfig(labels)}>
-                {renderChart(chart)}
+                {renderChart(chart, name)}
             </ChartContainer>
         </div>
     );

@@ -7,6 +7,7 @@ interface Props {
     children: ReactNode;
     fallback?: ReactNode;
     onReset?: () => void;
+    resetKey?: string;
 }
 
 interface StateI {
@@ -29,6 +30,12 @@ class ErrorBoundary extends Component<Props, StateI> {
         console.error('ErrorBoundary caught an error:', error, errorInfo);
 
         void captureRenderError(error, {componentStack: errorInfo.componentStack, source: 'error_boundary'});
+    }
+
+    componentDidUpdate(previousProps: Props, previousState: StateI): void {
+        if (this.state.hasError && previousState.hasError && previousProps.resetKey !== this.props.resetKey) {
+            this.handleReset();
+        }
     }
 
     handleReset = (): void => {
