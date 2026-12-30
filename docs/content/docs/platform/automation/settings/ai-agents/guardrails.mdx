@@ -5,8 +5,8 @@ ee: true
 comingSoon: true
 ---
 
-**Current Workspace → AI → Agents → Guardrails** holds one policy per workspace. It decides what the AI Agent steps of
-that workspace may send to a model provider. The page is marked **Beta**.
+**Current Workspace → AI → Agents → Guardrails** holds one policy per workspace. It decides what the AI Agent steps, the
+AI Hub chats and the Copilot of that workspace may send to a model provider. The page is marked **Beta**.
 
 Only organization admins can see the page and change the policy.
 
@@ -26,7 +26,8 @@ Everything is off until you switch it on.
 | **Blocked terms** | Words or phrases that must not appear in a user's message, one per line. |
 
 An AI Agent step reads the policy when it starts, so a change applies to the next run and not to a step that is already
-running. A run that waits for an approval or an answer uses the policy that applies when it continues.
+running. A run that waits for an approval or an answer uses the policy that applies when it continues. AI Hub and Copilot
+read the policy at the start of each turn.
 
 ### Hide personal data
 
@@ -44,6 +45,11 @@ pass a secret on to a tool. When the model puts the label into a tool call, Byte
 for an approval, and tells the model why. The run continues, so the model can try without the secret. Keep the secrets
 that a tool needs in the connection of the tool.
 
+AI Hub and Copilot use a numbered label, such as `[REDACTED_SECRET_1_a1b2c3d4]`. They put the real secret back in one
+case only: when a tool saves a workflow, a code workflow, a custom component, an API connector, or the settings of an
+agent or a data sync. A definition that you ask them to change therefore keeps its secrets. Every other tool that gets such
+a label is not run, and a reply shows the label instead of the secret.
+
 ### Chat memory
 
 When **Hide personal data** or **Hide secrets** is on, the agent's chat memory stores labels such as
@@ -53,6 +59,10 @@ are.
 
 This covers the chat memory only. Tools work with the real values, so anything an agent saves through a tool, for example
 in a file or a data table, is stored unchanged.
+
+AI Hub and Copilot conversations are different. They keep the real values, because the stored messages are the chat that
+you see, edit and send again. The values are hidden each time the conversation goes to the provider. Facts that the AI Hub
+remembers about you, and its approval requests, also keep the real values.
 
 ### Check replies
 
@@ -79,6 +89,11 @@ The user messages of the step, text files attached to them, and what a person ty
 checked. For an AI Agent used as a tool, that is the message the other agent sends to it. System prompts, tool results
 and knowledge base documents are not checked.
 
+In AI Hub, Copilot and the AI help for a property, only the message that you just sent can stop the run. A stopped message
+is not stored. With **Hide the term and continue**, the chat stores the message with `[BLOCKED]`. In a Copilot chat,
+blocked terms in your earlier messages are replaced with `[BLOCKED]`. If a term is added later, sending an earlier AI Hub
+message again stores it a second time, with the term hidden.
+
 ---
 
 ## Where it applies
@@ -89,7 +104,12 @@ and knowledge base documents are not checked.
 | **An AI Agent used as a tool** of another agent, and **sub-agents** of the Task tool | Yes. |
 | The model of the **Smart Web Fetch** tool | Yes. |
 | **Workflows of connected users** (Embedded) | No. Only the defaults of the installation apply. |
-| **AI Hub chats**, the **Copilot** and the **AI Gateway** | No. |
+| **AI Hub chats**, including their helpers, chat titles and the turn that follows an approval | Yes. |
+| The **Copilot**, and the AI help for properties, workflow descriptions and API connectors | Yes. API connectors belong to no workspace, so only the defaults of the installation apply. |
+| The specialists of the **management MCP server** | Yes. Tools that are not tied to a workspace get only the defaults of the installation. |
+| The search queries that AI Hub and Copilot send to the **embedding provider** | Yes. Personal data and secrets become labels. |
+| The **Embedded** editors of integrations and automations | Only the defaults of the installation apply. |
+| **AI Gateway** and the **judge models of agent evaluations** | No. |
 | **AI Text** and other AI components | No. |
 
 Inside an AI Agent step, these parts are not covered:
@@ -98,12 +118,26 @@ Inside an AI Agent step, these parts are not covered:
 - models that a knowledge base step uses to rewrite a question, and the calls that create embeddings
 - models that a guardrail on the agent itself uses for its checks
 - the model that shortens older messages in the **Session** chat memory
-- the judge model of agent evaluations
 - the user name that some router models receive
+
+In AI Hub and Copilot, these parts are not covered:
+
+- images and PDF files
+- AI components that run as tools, and the queries of web search and knowledge base tools
+- the results that the management MCP server returns to an outside MCP client
+- conversations that are already stored, which keep their real values in ByteChef
+
+A helper can work in another workspace than the chat that started it. It then follows the policies of both workspaces. Its
+answer goes back to the model of the chat, which follows the policy of the chat's workspace.
+
+A Copilot run needs a workspace and is refused without one. When the run is about a workflow, the policy of the workspace
+that owns the workflow applies. When it is not, the policy of the workspace that is open applies, so a person who belongs to
+several workspaces can choose the one with fewer checks.
 
 <Callout type="warn">
 The policy protects data from model providers, not from people who can use ByteChef. Run logs, tool call records and
-approval requests still show the real values.
+approval requests still show the real values. If you set the log level of the Spring AI `SimpleLoggerAdvisor` to `DEBUG`,
+the server log contains prompts with real values.
 </Callout>
 
 ## When a check cannot run
@@ -112,6 +146,9 @@ An agent step fails, and the unchecked prompt is not sent to the provider, when 
 policy, cannot look up the workspace, or cannot finish checking a prompt within 15 seconds. The step also fails when this happens in a sub-agent,
 an agent used as a tool, or the Smart Web Fetch tool. If a sub-agent runs in the background, the step fails when the
 agent next uses the Task tool or asks for the result.
+
+An AI Hub or Copilot turn ends with an error in the same cases, also when the failure happens in a helper. A model call
+without a workspace fails when the installation or any workspace has a check switched on.
 
 Detection is based on patterns and can miss a value, so treat the policy as an extra layer and not as a guarantee.
 
