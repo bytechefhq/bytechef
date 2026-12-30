@@ -80,6 +80,14 @@ public class RemotePrincipalJobFacadeClient implements PrincipalJobFacade {
     }
 
     @Override
+    public long createJob(
+        JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType platformType,
+        LongConsumer jobCreatedCallback) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public Job createSyncJob(JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type) {
         return platformWorkflowExecutionProtoMapper.toJob(
             getStub().createSyncJob(toCreatePrincipalJobRequest(jobParametersDTO, jobPrincipalId, type)));

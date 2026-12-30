@@ -20,6 +20,7 @@ import com.bytechef.component.definition.ActionDefinition.WebhookResponse;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.trigger.WebhookRequest;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -104,6 +105,10 @@ public interface WebhookWorkflowExecutor {
 
     @Nullable
     Object executeSync(WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, Map<String, ?> metadata);
+
+    long executeStreamed(
+        String workflowId, long jobPrincipalId, PlatformType platformType, Map<String, ?> inputs,
+        Map<String, ?> metadata, SseStreamBridge sseStreamBridge, LongConsumer jobCreatedCallback);
 
     void stopSyncJob(long jobId);
 

@@ -96,6 +96,19 @@ public class PrincipalJobFacadeImpl implements PrincipalJobFacade {
     }
 
     @Override
+    public long createJob(
+        JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType platformType,
+        LongConsumer jobCreatedCallback) {
+
+        return jobFacade.createJob(
+            jobParametersDTO, jobId -> {
+                principalJobService.create(jobId, jobPrincipalId, platformType);
+
+                jobCreatedCallback.accept(jobId);
+            });
+    }
+
+    @Override
     public long createPrincipalLinkedJob(
         long referenceJobId, JobParametersDTO jobParametersDTO, PlatformType platformType) {
 

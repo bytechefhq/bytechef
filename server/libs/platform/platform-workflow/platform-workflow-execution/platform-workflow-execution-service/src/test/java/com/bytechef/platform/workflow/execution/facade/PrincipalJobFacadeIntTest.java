@@ -156,6 +156,41 @@ class PrincipalJobFacadeIntTest {
     }
 
     @Test
+    void testCreateJobRunsBothCallbacks() {
+        List<Optional<Long>> principalIdsInCallback = new ArrayList<>();
+        List<Boolean> startedInCallback = new ArrayList<>();
+
+        long jobId = principalJobFacade.createJob(
+            newJobParameters(), PRINCIPAL_ID, PlatformType.AUTOMATION, createdJobId -> {
+                Map<Long, Optional<Long>> principalIdsAtStart = startedJobPrincipalRecorder.principalIdsAtStart();
+
+                principalIdsInCallback.add(
+                    principalJobService.fetchJobPrincipalId(createdJobId, PlatformType.AUTOMATION));
+                startedInCallback.add(principalIdsAtStart.containsKey(createdJobId));
+            });
+
+        assertThat(principalIdsInCallback).containsExactly(Optional.of(PRINCIPAL_ID));
+        assertThat(startedInCallback).containsExactly(false);
+        assertThat(startedJobPrincipalRecorder.principalIdsAtStart()).containsExactly(
+            Map.entry(jobId, Optional.of(PRINCIPAL_ID)));
+    }
+
+    @Test
+    void testCreateJobRollsBackTheJobAndItsPrincipalLinkWhenTheCallbackFails() {
+        assertThatThrownBy(
+            () -> principalJobFacade.createJob(
+                newJobParameters(), PRINCIPAL_ID, PlatformType.AUTOMATION, createdJobId -> {
+                    throw new IllegalStateException("callback failed");
+                }))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("callback failed");
+
+        assertThat(countJobs()).isZero();
+        assertThat(countPrincipalJobs()).isZero();
+        assertThat(startedJobPrincipalRecorder.principalIdsAtStart()).isEmpty();
+    }
+
+    @Test
     void testCreateChildJobCommitsTheParentPrincipalLinkBeforeTheJobStarts() {
         long parentJobId = createReferenceJob(PRINCIPAL_ID);
 
@@ -237,6 +272,10 @@ class PrincipalJobFacadeIntTest {
 
     private long countJobs() {
         return Objects.requireNonNull(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM job", Long.class));
+    }
+
+    private long countPrincipalJobs() {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM principal_job", Long.class));
     }
 
     private long createJob() {
