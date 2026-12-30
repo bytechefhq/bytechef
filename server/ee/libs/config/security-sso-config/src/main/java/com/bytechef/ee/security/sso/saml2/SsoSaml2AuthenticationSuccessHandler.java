@@ -10,9 +10,10 @@ package com.bytechef.ee.security.sso.saml2;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.ee.platform.user.util.SsoEmailPolicy;
+import com.bytechef.ee.platform.user.util.SsoRegistration;
 import com.bytechef.ee.security.sso.SsoSecurityContextUtils;
 import com.bytechef.ee.security.sso.SsoTenantUserResolver;
-import com.bytechef.platform.user.constant.UserConstants;
+import com.bytechef.ee.security.sso.SsoTenants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
@@ -48,6 +49,7 @@ public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSucce
     private final IdentityProviderService identityProviderService;
     private final RememberMeServices rememberMeServices;
     private final SsoTenantUserResolver ssoTenantUserResolver;
+    private final SsoTenants ssoTenants;
     private final TenantService tenantService;
     private final UserService userService;
 
@@ -59,6 +61,7 @@ public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSucce
         this.identityProviderService = identityProviderService;
         this.rememberMeServices = rememberMeServices;
         this.ssoTenantUserResolver = new SsoTenantUserResolver(authorityService, tenantService, userService);
+        this.ssoTenants = new SsoTenants(tenantService);
         this.tenantService = tenantService;
         this.userService = userService;
     }
@@ -88,37 +91,7 @@ public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSucce
     }
 
     private boolean signIn(HttpServletRequest request, HttpServletResponse response, Authentication authentication) {
-        Optional<IdentityProvider> optionalIdentityProvider = fetchIdentityProvider(authentication);
-
-        if (optionalIdentityProvider.isEmpty()) {
-            return false;
-        }
-
-        IdentityProvider identityProvider = optionalIdentityProvider.get();
-        Saml2AuthenticatedPrincipal principal = (Saml2AuthenticatedPrincipal) Objects.requireNonNull(
-            authentication.getPrincipal(), "principal");
-
-        String email = extractEmail(principal);
-
-        if (!SsoEmailPolicy.isAccepted(identityProvider, email)) {
-            log.warn(
-                "Refusing a SAML sign-in: the email is missing or outside the domains of identity provider {}",
-                identityProvider.getId());
-
-            return false;
-        }
-
-        String firstName = extractFirstAttribute(
-            principal, "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname");
-        String lastName = extractFirstAttribute(
-            principal, "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname");
-
-        User user = userService.findOrCreateSocialUser(
-            email, firstName, lastName, null, UserConstants.AUTH_PROVIDER_SAML + "-" + identityProvider.getId(),
-            principal.getName(), identityProvider.isAutoProvision(), identityProvider.getDefaultAuthority(),
-            identityProvider.getId());
-
-        Optional<TenantUser> optionalTenantUser = ssoTenantUserResolver.resolveTenantUser(user);
+        Optional<TenantUser> optionalTenantUser = resolveTenantUser(authentication);
 
         if (optionalTenantUser.isEmpty()) {
             return false;
@@ -142,23 +115,61 @@ public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSucce
         return true;
     }
 
-    private Optional<IdentityProvider> fetchIdentityProvider(Authentication authentication) {
-        if (!(authentication instanceof Saml2AssertionAuthentication saml2AssertionAuthentication)) {
+    private static Optional<SsoRegistration> fetchSsoRegistration(Authentication authentication) {
+        if (authentication instanceof Saml2AssertionAuthentication saml2AssertionAuthentication) {
+            return SsoRegistration.parse(saml2AssertionAuthentication.getRelyingPartyRegistrationId())
+                .filter(SsoRegistration::saml);
+        }
+
+        return Optional.empty();
+    }
+
+    private Optional<TenantUser> resolveTenantUser(Authentication authentication) {
+        Optional<SsoRegistration> ssoRegistrationOptional = fetchSsoRegistration(authentication);
+
+        if (ssoRegistrationOptional.isEmpty()) {
             return Optional.empty();
         }
 
-        String registrationId = saml2AssertionAuthentication.getRelyingPartyRegistrationId();
+        SsoRegistration ssoRegistration = ssoRegistrationOptional.get();
+        Saml2AuthenticatedPrincipal principal = (Saml2AuthenticatedPrincipal) Objects.requireNonNull(
+            authentication.getPrincipal(), "principal");
 
-        if (registrationId == null
-            || !registrationId.startsWith(DynamicRelyingPartyRegistrationRepository.SAML_PREFIX)) {
+        String tenantId = ssoRegistration.tenantId();
+
+        return SsoTenants.callInTenant(tenantId, () -> findOrCreateUser(ssoRegistration, principal))
+            .flatMap(user -> ssoTenantUserResolver.resolveTenantUser(user, tenantId));
+    }
+
+    private Optional<User> findOrCreateUser(SsoRegistration ssoRegistration, Saml2AuthenticatedPrincipal principal) {
+        IdentityProvider identityProvider = identityProviderService.getIdentityProvider(
+            ssoRegistration.identityProviderId());
+
+        String email = extractEmail(principal);
+
+        if (!SsoEmailPolicy.isAccepted(identityProvider, email)) {
+            log.warn(
+                "Refusing a SAML sign-in: the email is missing or outside the domains of identity provider {}",
+                identityProvider.getId());
 
             return Optional.empty();
         }
 
-        long identityProviderId = Long.parseLong(
-            registrationId.substring(DynamicRelyingPartyRegistrationRepository.SAML_PREFIX.length()));
+        if (ssoTenants.isUsedInAnotherTenant(email, ssoRegistration.tenantId())) {
+            log.warn("Refusing a SAML sign-in: the email is used in another tenant");
 
-        return Optional.of(identityProviderService.getIdentityProvider(identityProviderId));
+            return Optional.empty();
+        }
+
+        String firstName = extractFirstAttribute(
+            principal, "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname");
+        String lastName = extractFirstAttribute(
+            principal, "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname");
+
+        return Optional.of(
+            userService.findOrCreateSocialUser(
+                email, firstName, lastName, null, ssoRegistration.getAuthProvider(), principal.getName(),
+                identityProvider.isAutoProvision(), identityProvider.getDefaultAuthority(), identityProvider.getId()));
     }
 
     private void rejectSignIn(HttpServletRequest request, HttpServletResponse response) throws IOException {

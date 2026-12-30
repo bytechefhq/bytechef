@@ -9,8 +9,10 @@ package com.bytechef.ee.security.sso.web.rest;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
+import com.bytechef.ee.platform.user.util.SsoRegistration;
+import com.bytechef.ee.security.sso.SsoTenants;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.user.constant.UserConstants;
+import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
@@ -36,74 +38,53 @@ import org.springframework.web.bind.annotation.RestController;
 final class SsoDiscoveryController {
 
     private final IdentityProviderService identityProviderService;
+    private final SsoTenants ssoTenants;
 
     @SuppressFBWarnings("EI")
-    SsoDiscoveryController(ObjectProvider<IdentityProviderService> identityProviderServiceProvider) {
+    SsoDiscoveryController(
+        ObjectProvider<IdentityProviderService> identityProviderServiceProvider, TenantService tenantService) {
+
         this.identityProviderService = identityProviderServiceProvider.getIfAvailable();
+        this.ssoTenants = new SsoTenants(tenantService);
     }
 
     @PostMapping("/sso/discover")
     ResponseEntity<SsoDiscoveryResponse> discover(@RequestBody SsoDiscoveryRequest request) {
-        if (identityProviderService == null) {
-            return ResponseEntity.ok(new SsoDiscoveryResponse(null, null));
-        }
-
         String email = request.email();
 
-        if (email == null || !email.contains("@")) {
+        if (identityProviderService == null || email == null || !email.contains("@")) {
             return ResponseEntity.ok(new SsoDiscoveryResponse(null, null));
         }
 
         String domain = email.substring(email.lastIndexOf('@') + 1);
 
-        Optional<IdentityProvider> identityProvider = identityProviderService.fetchByDomain(domain);
+        SsoDiscoveryResponse response = ssoTenants.fetchTenantIdByUsername(email)
+            .map(tenantId -> SsoTenants.callInTenant(
+                tenantId, () -> createResponse(identityProviderService.fetchByDomain(domain))))
+            .orElseGet(() -> new SsoDiscoveryResponse(null, null));
 
-        if (identityProvider.isPresent() && identityProvider.get()
-            .isEnabled()) {
-            IdentityProvider idp = identityProvider.get();
-
-            String redirectUrl;
-
-            if (UserConstants.AUTH_PROVIDER_SAML.equals(idp.getType())) {
-                redirectUrl = "/saml2/authenticate/saml-" + idp.getId();
-            } else {
-                redirectUrl = "/oauth2/authorization/sso-" + idp.getId();
-            }
-
-            return ResponseEntity.ok(new SsoDiscoveryResponse(redirectUrl, idp.getName()));
-        }
-
-        return ResponseEntity.ok(new SsoDiscoveryResponse(null, null));
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/sso/discover-by-name")
     ResponseEntity<SsoDiscoveryResponse> discoverByName(@RequestParam String company) {
-        if (identityProviderService == null) {
+        if (identityProviderService == null || company == null || company.isBlank() ||
+            ssoTenants.isMultiTenantEnabled()) {
+
             return ResponseEntity.ok(new SsoDiscoveryResponse(null, null));
         }
 
-        if (company == null || company.isBlank()) {
-            return ResponseEntity.ok(new SsoDiscoveryResponse(null, null));
-        }
+        return ResponseEntity.ok(createResponse(identityProviderService.fetchByName(company.trim())));
+    }
 
-        Optional<IdentityProvider> identityProviderOptional = identityProviderService.fetchByName(company.trim());
+    private static SsoDiscoveryResponse createResponse(Optional<IdentityProvider> identityProviderOptional) {
+        return identityProviderOptional.filter(IdentityProvider::isEnabled)
+            .map(identityProvider -> {
+                SsoRegistration ssoRegistration = SsoRegistration.of(identityProvider);
 
-        if (identityProviderOptional.isPresent()) {
-            IdentityProvider identityProvider = identityProviderOptional.get();
-            if (identityProvider.isEnabled()) {
-                String redirectUrl;
-
-                if (UserConstants.AUTH_PROVIDER_SAML.equals(identityProvider.getType())) {
-                    redirectUrl = "/saml2/authenticate/saml-" + identityProvider.getId();
-                } else {
-                    redirectUrl = "/oauth2/authorization/sso-" + identityProvider.getId();
-                }
-
-                return ResponseEntity.ok(new SsoDiscoveryResponse(redirectUrl, identityProvider.getName()));
-            }
-        }
-
-        return ResponseEntity.ok(new SsoDiscoveryResponse(null, null));
+                return new SsoDiscoveryResponse(ssoRegistration.getSignInPath(), identityProvider.getName());
+            })
+            .orElseGet(() -> new SsoDiscoveryResponse(null, null));
     }
 
     record SsoDiscoveryRequest(String email) {
