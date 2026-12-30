@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.tenant.TenantContext;
@@ -340,6 +341,37 @@ class AsyncConfigurationTest {
         }
 
         assertEquals(6, recordingContextPropagatingTaskDecorator.decorateCount.get());
+    }
+
+    @Test
+    @Timeout(15)
+    void testEveryExecutorRunsWithTheApplicationClassLoaderWhenSubmittedFromAForeignThread() throws Exception {
+        List<TaskExecutor> executors = List.of(
+            asyncConfiguration.getAsyncExecutor(), asyncConfiguration.messageEventExecutor(),
+            asyncConfiguration.syncWorkerExecutor(), asyncConfiguration.testRunExecutor(),
+            asyncConfiguration.webhookDeliveryExecutor(), asyncConfiguration.workerExecutor());
+
+        Thread currentThread = Thread.currentThread();
+
+        ClassLoader applicationClassLoader = currentThread.getContextClassLoader();
+
+        for (TaskExecutor executor : executors) {
+            CompletableFuture<ClassLoader> classLoaderSeenByTask = new CompletableFuture<>();
+
+            currentThread.setContextClassLoader(ClassLoader.getPlatformClassLoader());
+
+            try {
+                executor.execute(() -> {
+                    Thread taskThread = Thread.currentThread();
+
+                    classLoaderSeenByTask.complete(taskThread.getContextClassLoader());
+                });
+            } finally {
+                currentThread.setContextClassLoader(applicationClassLoader);
+            }
+
+            assertSame(applicationClassLoader, classLoaderSeenByTask.get(5, TimeUnit.SECONDS));
+        }
     }
 
     @Test
