@@ -61,7 +61,11 @@ public interface ProjectDeploymentFacade {
 
     void enableProjectDeployment(long id, boolean enable);
 
+    void enableProjectDeployment(long id, int projectVersion);
+
     void enableProjectDeploymentWorkflow(long projectDeploymentId, String workflowId, boolean enable);
+
+    void enableProjectDeploymentWorkflow(long projectDeploymentId, String workflowId, int projectVersion);
 
     void enableProjectDeploymentWorkflow(long projectId, String workflowId, boolean enable, Environment environment);
 

@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.ai.mcp.facade;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -29,10 +30,17 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.ai.mcp.config.McpMethodSecurityTestConfiguration;
 import com.bytechef.automation.ai.mcp.config.McpProjectIntTestConfiguration;
 import com.bytechef.automation.ai.mcp.config.McpProjectIntTestConfigurationSharedMocks;
+import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.WorkspaceMcpServer;
+import com.bytechef.automation.ai.mcp.repository.McpProjectRepository;
 import com.bytechef.automation.ai.mcp.repository.WorkspaceMcpServerRepository;
+import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpComponent;
@@ -81,6 +89,15 @@ public class WorkspaceMcpServerFacadeIntTest {
     private McpToolRepository mcpToolRepository;
 
     @Autowired
+    private McpProjectRepository mcpProjectRepository;
+
+    @Autowired
+    private ProjectDeploymentRepository projectDeploymentRepository;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     private Long testWorkspaceId;
@@ -89,6 +106,9 @@ public class WorkspaceMcpServerFacadeIntTest {
     void setUp() {
         // Clean up before each test
         workspaceMcpServerRepository.deleteAll();
+        mcpProjectRepository.deleteAll();
+        projectDeploymentRepository.deleteAll();
+        projectRepository.deleteAll();
         mcpToolRepository.deleteAll();
         mcpComponentRepository.deleteAll();
         mcpServerRepository.deleteAll();
@@ -110,6 +130,9 @@ public class WorkspaceMcpServerFacadeIntTest {
     void tearDown() {
         // Clean up after each test
         workspaceMcpServerRepository.deleteAll();
+        mcpProjectRepository.deleteAll();
+        projectDeploymentRepository.deleteAll();
+        projectRepository.deleteAll();
         mcpToolRepository.deleteAll();
         mcpComponentRepository.deleteAll();
         mcpServerRepository.deleteAll();
@@ -249,7 +272,7 @@ public class WorkspaceMcpServerFacadeIntTest {
             "Old name", PlatformType.AUTOMATION, Environment.DEVELOPMENT, false, null, testWorkspaceId);
 
         McpServer updatedServer = workspaceMcpServerFacade.updateWorkspaceMcpServer(
-            createdServer.getId(), "New name", true);
+            createdServer.getId(), "New name", true, Map.of());
 
         assertEquals(createdServer.getId(), updatedServer.getId());
         assertEquals("New name", updatedServer.getName());
@@ -261,6 +284,50 @@ public class WorkspaceMcpServerFacadeIntTest {
         assertEquals("New name", persistedServer.getName());
         assertTrue(persistedServer.isEnabled());
         assertEquals(Environment.DEVELOPMENT, persistedServer.getEnvironment());
+    }
+
+    @Test
+    void testUpdateWorkspaceMcpServerRejectsAProjectVersionThatWasNotChecked() {
+        McpServer mcpServer = workspaceMcpServerFacade.createWorkspaceMcpServer(
+            "Support", PlatformType.AUTOMATION, Environment.DEVELOPMENT, false, null, testWorkspaceId);
+
+        Project project = projectRepository.save(
+            Project.builder()
+                .name("Support")
+                .workspaceId(testWorkspaceId)
+                .build());
+
+        ProjectDeployment projectDeployment = new ProjectDeployment();
+
+        projectDeployment.setEnvironment(Environment.DEVELOPMENT);
+        projectDeployment.setName("Support");
+        projectDeployment.setProjectId(project.getId());
+        projectDeployment.setProjectVersion(2);
+
+        projectDeployment = projectDeploymentRepository.save(projectDeployment);
+
+        long mcpServerId = mcpServer.getId();
+        long projectDeploymentId = projectDeployment.getId();
+
+        mcpProjectRepository.save(new McpProject(projectDeploymentId, mcpServerId));
+
+        assertThatThrownBy(
+            () -> workspaceMcpServerFacade.updateWorkspaceMcpServer(
+                mcpServerId, null, true, Map.of(projectDeploymentId, 1)))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "Project deployment %d was changed in the meantime. Try again.", projectDeploymentId);
+
+        assertThat(mcpServerRepository.findById(mcpServerId)).hasValueSatisfying(
+            storedMcpServer -> assertThat(storedMcpServer.isEnabled()).isFalse());
+        assertThat(projectDeploymentRepository.findById(projectDeploymentId)).hasValueSatisfying(
+            storedProjectDeployment -> assertThat(storedProjectDeployment.isEnabled()).isFalse());
+
+        workspaceMcpServerFacade.updateWorkspaceMcpServer(
+            mcpServerId, null, true, Map.of(projectDeploymentId, 2));
+
+        assertThat(projectDeploymentRepository.findById(projectDeploymentId)).hasValueSatisfying(
+            storedProjectDeployment -> assertThat(storedProjectDeployment.isEnabled()).isTrue());
     }
 
     @Nested

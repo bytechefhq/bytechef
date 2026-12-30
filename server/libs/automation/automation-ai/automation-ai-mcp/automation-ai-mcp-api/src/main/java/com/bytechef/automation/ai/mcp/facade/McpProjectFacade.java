@@ -76,5 +76,5 @@ public interface McpProjectFacade {
 
     List<McpProject> getMcpServerMcpProjects(long mcpServerId);
 
-    McpProject cloneMcpProject(long mcpProjectId, long targetMcpServerId);
+    McpProject cloneMcpProject(long mcpProjectId, long targetMcpServerId, int projectVersion);
 }

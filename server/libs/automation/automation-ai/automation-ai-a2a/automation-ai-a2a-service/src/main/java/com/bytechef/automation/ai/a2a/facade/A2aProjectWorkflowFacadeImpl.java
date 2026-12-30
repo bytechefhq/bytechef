@@ -101,22 +101,52 @@ public class A2aProjectWorkflowFacadeImpl implements A2aProjectWorkflowFacade {
     })
     @PreAuthorize("hasPermission(#a2aProjectWorkflowId, 'A2aProjectWorkflow', 'A2A_EDIT')")
     public A2aProjectWorkflow updateA2aProjectWorkflowEnabled(long a2aProjectWorkflowId, boolean enabled) {
+        return updateEnabled(a2aProjectWorkflowId, enabled, null);
+    }
+
+    @Override
+    @Audited(event = A2aAuditEvents.A2A_PROJECT_WORKFLOW_ENABLED_UPDATED, data = {
+        @AuditData(key = "a2aProjectWorkflowId", value = "#a2aProjectWorkflowId"),
+        @AuditData(key = "a2aProjectId", value = "#result?.a2aProjectId"),
+        @AuditData(key = "enabled", value = "#enabled")
+    })
+    @PreAuthorize("hasPermission(#a2aProjectWorkflowId, 'A2aProjectWorkflow', 'A2A_EDIT')")
+    public A2aProjectWorkflow updateA2aProjectWorkflowEnabled(
+        long a2aProjectWorkflowId, boolean enabled, int projectVersion) {
+
+        return updateEnabled(a2aProjectWorkflowId, enabled, projectVersion);
+    }
+
+    private A2aProjectWorkflow updateEnabled(
+        long a2aProjectWorkflowId, boolean enabled, @Nullable Integer projectVersion) {
+
         A2aProjectWorkflow a2aProjectWorkflow = a2aProjectWorkflowService.updateEnabled(a2aProjectWorkflowId, enabled);
 
         if (enabled) {
-            enableProjectDeploymentWorkflow(a2aProjectWorkflow.getProjectDeploymentWorkflowId());
+            enableProjectDeploymentWorkflow(a2aProjectWorkflow.getProjectDeploymentWorkflowId(), projectVersion);
         }
 
         return a2aProjectWorkflow;
     }
 
-    private void enableProjectDeploymentWorkflow(long projectDeploymentWorkflowId) {
+    private void enableProjectDeploymentWorkflow(
+        long projectDeploymentWorkflowId, @Nullable Integer projectVersion) {
+
         ProjectDeploymentWorkflow projectDeploymentWorkflow =
             projectDeploymentWorkflowService.getProjectDeploymentWorkflow(projectDeploymentWorkflowId);
 
-        if (!projectDeploymentWorkflow.isEnabled()) {
+        if (projectDeploymentWorkflow.isEnabled()) {
+            return;
+        }
+
+        long projectDeploymentId = projectDeploymentWorkflow.getProjectDeploymentId();
+        String workflowId = projectDeploymentWorkflow.getWorkflowId();
+
+        if (projectVersion == null) {
+            projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, true);
+        } else {
             projectDeploymentFacade.enableProjectDeploymentWorkflow(
-                projectDeploymentWorkflow.getProjectDeploymentId(), projectDeploymentWorkflow.getWorkflowId(), true);
+                projectDeploymentId, workflowId, projectVersion.intValue());
         }
     }
 

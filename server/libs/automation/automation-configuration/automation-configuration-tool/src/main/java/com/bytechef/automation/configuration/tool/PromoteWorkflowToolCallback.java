@@ -243,7 +243,8 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
 
             boolean enable = Boolean.TRUE.equals(input.enable()) && deployedWorkflows.stream()
                 .anyMatch(DeployedWorkflow::enabled);
-            String enableError = enable ? enableProjectDeployment(deployedProjectDeploymentId) : null;
+            String enableError =
+                enable ? enableProjectDeployment(deployedProjectDeploymentId, input.projectVersion()) : null;
 
             return writeResult(
                 new PromoteWorkflowOutput(
@@ -298,7 +299,8 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
 
             addedWorkflowOutputs = addedWorkflows.stream()
                 .map(addedWorkflow -> AddedWorkflowOutputs.enable(
-                    projectDeploymentFacade::enableProjectDeploymentWorkflow, projectDeploymentId, addedWorkflow))
+                    projectDeploymentFacade::enableProjectDeploymentWorkflow, projectDeploymentId,
+                    input.projectVersion(), addedWorkflow))
                 .toList();
         }
 
@@ -306,7 +308,7 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
         String enableError = null;
 
         if (!enabled && Boolean.TRUE.equals(input.enable())) {
-            enableError = enableProjectDeployment(projectDeploymentId);
+            enableError = enableProjectDeployment(projectDeploymentId, input.projectVersion());
             enabled = enableError == null;
         }
 
@@ -317,9 +319,9 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
                 promotedDependencies.warnings()));
     }
 
-    private @Nullable String enableProjectDeployment(long projectDeploymentId) {
+    private @Nullable String enableProjectDeployment(long projectDeploymentId, int projectVersion) {
         try {
-            projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
+            projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, projectVersion);
 
             return null;
         } catch (RuntimeException exception) {

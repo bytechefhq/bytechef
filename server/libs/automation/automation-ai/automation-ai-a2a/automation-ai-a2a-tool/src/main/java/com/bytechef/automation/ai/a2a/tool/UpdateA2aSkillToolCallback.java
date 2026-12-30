@@ -21,6 +21,7 @@ import com.bytechef.automation.ai.a2a.domain.A2aProjectWorkflow;
 import com.bytechef.automation.ai.a2a.domain.A2aServer;
 import com.bytechef.automation.ai.a2a.facade.A2aProjectWorkflowFacade;
 import com.bytechef.automation.ai.a2a.tool.A2aServerToolSupport.A2aSkillSummary;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -90,20 +91,30 @@ public class UpdateA2aSkillToolCallback extends AbstractA2aServerToolCallback {
         A2aProjectWorkflow a2aProjectWorkflow = a2aServerToolSupport.getWorkspaceA2aProjectWorkflow(
             workspaceId, a2aServerId, a2aProjectWorkflowId);
 
+        Integer projectVersion = null;
+
         if (Boolean.TRUE.equals(enabled)) {
             A2aServer a2aServer = a2aServerToolSupport.getWorkspaceA2aServer(workspaceId, a2aServerId);
             A2aProject a2aProject = a2aServerToolSupport.getWorkspaceA2aProject(
                 workspaceId, a2aServerId, a2aProjectWorkflow.getA2aProjectId());
 
+            ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(
+                a2aProject.getProjectDeploymentId());
+
+            projectVersion = projectDeployment.projectVersion();
+
             Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
-                a2aProject.getProjectDeploymentId(), a2aServer.getEnvironment());
+                projectDeployment.projectId(), a2aServer.getEnvironment(), projectVersion);
 
             if (approvalLockReasonOptional.isPresent()) {
                 throw new IllegalArgumentException(approvalLockReasonOptional.get());
             }
         }
 
-        if (enabled != null) {
+        if (projectVersion != null) {
+            a2aProjectWorkflow = a2aProjectWorkflowFacade.updateA2aProjectWorkflowEnabled(
+                a2aProjectWorkflowId, true, projectVersion);
+        } else if (enabled != null) {
             a2aProjectWorkflow = a2aProjectWorkflowFacade.updateA2aProjectWorkflowEnabled(
                 a2aProjectWorkflowId, enabled);
         }

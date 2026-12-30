@@ -34,6 +34,7 @@ public class ProjectDeploymentErrorType extends AbstractErrorType {
     public static final ProjectDeploymentErrorType DEPLOYMENT_OF_ANOTHER_PROJECT = new ProjectDeploymentErrorType(106);
     public static final ProjectDeploymentErrorType TEAMS_BOT_IN_USE = new ProjectDeploymentErrorType(107);
     public static final ProjectDeploymentErrorType DISCORD_BOT_IN_USE = new ProjectDeploymentErrorType(108);
+    public static final ProjectDeploymentErrorType DEPLOYMENT_CHANGED = new ProjectDeploymentErrorType(109);
 
     private ProjectDeploymentErrorType(int errorKey) {
         super(ProjectDeployment.class, errorKey);

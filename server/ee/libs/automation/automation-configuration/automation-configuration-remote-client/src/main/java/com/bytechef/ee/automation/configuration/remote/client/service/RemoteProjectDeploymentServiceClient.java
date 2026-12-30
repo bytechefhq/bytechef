@@ -201,6 +201,11 @@ public class RemoteProjectDeploymentServiceClient implements ProjectDeploymentSe
     }
 
     @Override
+    public void confirmProjectVersion(long id, int projectVersion) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void disableAllProjectDeployments() {
         throw new UnsupportedOperationException();
     }

@@ -149,7 +149,7 @@ public class RollbackProjectDeploymentToolCallback implements ToolCallback {
             List<AddedWorkflowOutput> addedWorkflowOutputs = addedWorkflows.stream()
                 .map(addedWorkflow -> AddedWorkflowOutputs.enable(
                     projectDeploymentFacade::enableProjectDeploymentWorkflow, projectDeploymentId,
-                    addedWorkflow))
+                    input.projectVersion(), addedWorkflow))
                 .toList();
 
             return writeResult(
