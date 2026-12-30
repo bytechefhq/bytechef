@@ -20,7 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,6 +31,7 @@ import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.CopilotGenerationException;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.platform.configuration.workflow.WorkflowUpdateGuard;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.web.authentication.AbstractApiKeyAuthenticationToken;
 import com.bytechef.platform.security.web.authentication.CredentialType;
@@ -56,6 +59,7 @@ class WorkflowDescriptionCopilotGeneratorTest {
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final OverrideChatClientResolver overrideChatClientResolver = mock(OverrideChatClientResolver.class);
     private final WorkflowService workflowService = mock(WorkflowService.class);
+    private final WorkflowUpdateGuard workflowUpdateGuard = mock(WorkflowUpdateGuard.class);
 
     @AfterEach
     void tearDown() {
@@ -137,6 +141,21 @@ class WorkflowDescriptionCopilotGeneratorTest {
             .hasMessageContaining("returned no description");
     }
 
+    @Test
+    void testGenerateRefusesAWorkflowThatAGuardRefuses() {
+        WorkflowDescriptionCopilotGeneratorImpl generator = generatorReturning("{}", "unused");
+        IllegalStateException refusal = new IllegalStateException("generated");
+
+        doThrow(refusal).when(workflowUpdateGuard)
+            .checkAccessible("wf1");
+
+        assertThatThrownBy(() -> generator.generate(new WorkflowDescriptionCopilotRequest("wf1", null, 0)))
+            .isSameAs(refusal);
+
+        verify(workflowService, never()).getWorkflow(any());
+        verify(chatModel, never()).call(any(Prompt.class));
+    }
+
     @SuppressWarnings("unchecked")
     private WorkflowDescriptionCopilotGeneratorImpl generatorReturning(String definition, String llmText) {
         when(chatModel.call(any(Prompt.class))).thenReturn(
@@ -156,7 +175,7 @@ class WorkflowDescriptionCopilotGeneratorTest {
 
         return new WorkflowDescriptionCopilotGeneratorImpl(
             overrideChatClientResolver, workflowService, new WorkflowDescriptionPromptBuilder(),
-            meterRegistryProvider);
+            meterRegistryProvider, List.of(workflowUpdateGuard));
     }
 
     private static final class TestApiKeyAuthenticationToken extends AbstractApiKeyAuthenticationToken {
