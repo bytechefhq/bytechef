@@ -80,6 +80,8 @@ import tools.jackson.databind.json.JsonMapper;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class CopilotAgentGuardrailsTest {
 
+    private static final Logger log = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+
     private static final String DEFINITION = "{\"definition\":\"%s\"}";
     private static final String LISTED_TOOL_NAME = "updateWorkflow";
     private static final String SECRET = "AKIAIOSFODNN7EXAMPLE";
@@ -88,7 +90,6 @@ class CopilotAgentGuardrailsTest {
     private static final long WORKSPACE_ID = 7L;
 
     private final ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
-    private final Logger rootLogger = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
 
     private WorkspaceGuardrailsProviderImpl workspaceGuardrailsProvider;
 
@@ -101,7 +102,7 @@ class CopilotAgentGuardrailsTest {
         Hooks.enableAutomaticContextPropagation();
 
         listAppender.start();
-        rootLogger.addAppender(listAppender);
+        log.addAppender(listAppender);
 
         JobPrincipalWorkspaceAccessor jobPrincipalWorkspaceAccessor = mock(JobPrincipalWorkspaceAccessor.class);
         WorkspaceGuardrailsSettingsService workspaceGuardrailsSettingsService = mock(
@@ -120,7 +121,7 @@ class CopilotAgentGuardrailsTest {
 
     @AfterEach
     void afterEach() {
-        rootLogger.detachAppender(listAppender);
+        log.detachAppender(listAppender);
 
         Hooks.disableAutomaticContextPropagation();
     }

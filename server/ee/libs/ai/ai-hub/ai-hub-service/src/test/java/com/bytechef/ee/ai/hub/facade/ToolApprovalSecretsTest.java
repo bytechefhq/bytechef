@@ -63,6 +63,16 @@ class ToolApprovalSecretsTest {
     }
 
     @Test
+    void testSecretsWithoutTextBetweenThemAreHiddenTogether() {
+        AiHubToolApproval aiHubToolApproval = createApproval(
+            "{\"text\":\"" + SECRET + "hunter2-secret\",\"name\":\"job\"}",
+            "{\"text\":\"" + LABEL + OTHER_LABEL + "\",\"name\":\"job\"}");
+
+        assertThat(ToolApprovalSecrets.hide(aiHubToolApproval, "Saved " + SECRET + "hunter2-secret"))
+            .isEqualTo("Saved [REDACTED_SECRET]");
+    }
+
+    @Test
     void testTextIsWithheldWhenTheSecretsCannotBeToldApart() {
         AiHubToolApproval aiHubToolApproval = createApproval(
             "{\"text\":\"one two three\"}", "{\"text\":\"" + LABEL + " " + OTHER_LABEL + "\"}");

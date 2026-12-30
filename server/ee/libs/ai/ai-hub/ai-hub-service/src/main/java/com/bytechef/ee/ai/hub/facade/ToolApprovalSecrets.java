@@ -28,7 +28,7 @@ final class ToolApprovalSecrets {
 
     static final String WITHHELD_TEXT = "The output of the tool is not shown because it can contain a secret";
 
-    private static final Pattern LABELS_PATTERN = Pattern.compile("(?:\\[REDACTED_SECRET_\\d+_[0-9a-f]+])+");
+    private static final Pattern LABEL_PATTERN = Pattern.compile("\\[REDACTED_SECRET_\\d+_[0-9a-f]+]");
     private static final int MAX_ESCAPE_DEPTH = 3;
     private static final String REPLACEMENT = "[REDACTED_SECRET]";
 
@@ -123,14 +123,22 @@ final class ToolApprovalSecrets {
 
     private static Pattern toPattern(String labelledArguments, String quantifier) {
         Map<String, String> groupNames = new LinkedHashMap<>();
-        Matcher matcher = LABELS_PATTERN.matcher(labelledArguments);
+        Matcher matcher = LABEL_PATTERN.matcher(labelledArguments);
         StringBuilder sb = new StringBuilder();
         int start = 0;
+        boolean found = matcher.find();
 
-        while (matcher.find()) {
-            sb.append(Pattern.quote(labelledArguments.substring(start, matcher.start())));
+        while (found) {
+            int labelsStart = matcher.start();
 
-            String labels = matcher.group();
+            sb.append(Pattern.quote(labelledArguments.substring(start, labelsStart)));
+
+            do {
+                start = matcher.end();
+                found = matcher.find();
+            } while (found && matcher.start() == start);
+
+            String labels = labelledArguments.substring(labelsStart, start);
             String groupName = groupNames.get(labels);
 
             if (groupName == null) {
@@ -142,8 +150,6 @@ final class ToolApprovalSecrets {
             } else {
                 sb.append("\\k<%s>".formatted(groupName));
             }
-
-            start = matcher.end();
         }
 
         sb.append(Pattern.quote(labelledArguments.substring(start)));
