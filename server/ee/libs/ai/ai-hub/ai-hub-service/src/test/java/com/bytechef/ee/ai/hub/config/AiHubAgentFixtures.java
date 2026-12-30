@@ -375,6 +375,8 @@ public final class AiHubAgentFixtures {
                 availableProvider(() -> List.of(stubToolCallback("reportProblem")))),
             new AiAgentAgentToolCallbackContributorConfiguration().aiAgentAgentToolCallbackContributor(
                 aiAgentToolCallbacksFactoryProvider()),
+            new ArtifactAgentToolCallbackContributorConfiguration().artifactAgentToolCallbackContributor(
+                availableProvider(mock(AssetFileFacade.class)), availableProvider(artifactRecorder)),
             new AssetFileAgentToolCallbackContributorConfiguration().assetFileAgentToolCallbackContributor(
                 availableProvider(assetFileToolCallbacksFactory)),
             new DataSyncAgentToolCallbackContributorConfiguration().dataSyncAgentToolCallbackContributor(

@@ -93,6 +93,7 @@ class AiHubConfigurationToolSetTest {
             .askToolCallbacks();
 
         assertThat(contributedToolNames(askToolCallbacks.toolCallbacks())).doesNotContain(
+            "createChart", "createPresentation", "createWordDocument",
             "createProject", "deleteProject", "createProjectDeployment", "selectConnection", "buildWorkflow",
             "updateWorkflow", "listChatWorkflows", "createWorkflowChat", "createAiAgent", "addAiAgentElement",
             "deleteAiAgentChannel", "importWorkflow", "buildCustomComponent",
@@ -142,9 +143,11 @@ class AiHubConfigurationToolSetTest {
             "buildCustomComponent", "buildWorkflow", "checkWorkflow",
             "cloneAssetFile", "cloneDataTable", "cloneKnowledgeBase", "createAiAgent", "createApiCollection",
             "createApiConnector", "createAssetFile", "createAssetFileFromUrl", "createBinaryAssetFile",
-            "createComponentRule",
-            "createConnection", "createDataTable", "createDataTableFromCsv", "createKnowledgeBase", "createProject",
-            "createProjectWorkflow", "describeComponentToolParameters", "getAiAgent", "getAssetFileContent",
+            "createChart", "createComponentRule",
+            "createConnection", "createDataTable", "createDataTableFromCsv", "createKnowledgeBase",
+            "createPresentation", "createProject",
+            "createProjectWorkflow", "createWordDocument", "describeComponentToolParameters", "getAiAgent",
+            "getAssetFileContent",
             "getWorkflow", "importWorkflow", "listAiAgents", "listApiCollections", "listApiConnectors",
             "listAssetFiles",
             "listComponentRules", "listConnectionsForComponent", "listDataTables", "listKnowledgeBases", "listProjects",

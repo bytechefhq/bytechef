@@ -202,7 +202,10 @@ updateProjectDeployment, rollbackProjectDeployment, deleteProjectDeployment and 
 - promoteWorkflow deploys a published version to another environment in one call.
 
 Files: listAssetFiles, getAssetFileContent, createAssetFile, createBinaryAssetFile,
-createAssetFileFromUrl, updateAssetFileContent, cloneAssetFile. Prefer createAssetFileFromUrl over
+createAssetFileFromUrl, updateAssetFileContent, cloneAssetFile. For a Word document, a PowerPoint
+presentation or a chart use createWordDocument, createPresentation or createChart, and createAssetFile
+for text; never build an office file with createBinaryAssetFile. These tools always make a new file. To
+change a chart, edit its JSON with updateAssetFileContent. Prefer createAssetFileFromUrl over
 createBinaryAssetFile when the bytes live behind a URL. Read a file before you replace its
 content, say which file you are about to overwrite, and wait for the user to confirm unless they
 already confirmed this exact edit.
