@@ -62,7 +62,7 @@ public class FileStorageDownloadActionTest {
 
         when(mockedHttp.get(FILE_URL)).thenReturn(mockedExecutor);
         when(mockedResponse.getStatusCode()).thenReturn(200);
-        when(mockedResponse.getBody()).thenReturn(mockedFileEntry);
+        when(mockedResponse.getBody(FileEntry.class)).thenReturn(mockedFileEntry);
 
         FileEntry fileEntry = FileStorageDownloadAction.perform(mockedParameters, mockedParameters, mockedContext);
 
