@@ -80,8 +80,9 @@ public class TaskRunnerPropertyFactory {
                 .description(
                     "Where this task runs. Built-in runs JavaScript or Python inside the server on GraalVM and is " +
                         "the only runner that gives the code a context, with component and log. Process " +
-                        "starts the interpreter as a program on the server's machine. Docker, Kubernetes " +
-                        "and AWS Batch run the code in a container. Bash scripts and commands need " +
+                        "starts the interpreter as a program on the server's machine. Docker, Kubernetes, " +
+                        "AWS Batch, Azure Batch, Google Batch and Google Cloud Run run the code in a container. " +
+                        "Bash scripts and commands need " +
                         "Process or a container runner. Only the runners an operator has enabled are listed; " +
                         "an operator enables one with bytechef.script.runners.<type>.enabled=true (see Task " +
                         "Runners in the docs).")

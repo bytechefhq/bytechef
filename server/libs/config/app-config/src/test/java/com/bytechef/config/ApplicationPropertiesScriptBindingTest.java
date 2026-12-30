@@ -84,6 +84,7 @@ public class ApplicationPropertiesScriptBindingTest {
                 "bytechef.script.runners.aws-batch.enabled=false",
                 "bytechef.script.runners.aws-batch.properties.max-log-bytes=1MB",
                 "bytechef.script.runners.aws-batch.properties.max-wait=PT1H",
+                "bytechef.script.runners.google-cloud-run.enabled=false",
                 "bytechef.script.runners.kubernetes.enabled=true")
             .withInitializer(applicationContext -> applicationContext.getEnvironment()
                 .getPropertySources()
@@ -91,6 +92,7 @@ public class ApplicationPropertiesScriptBindingTest {
                     StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
                     Map.of(
                         "BYTECHEF_SCRIPT_RUNNERS_AWSBATCH_ENABLED", "true",
+                        "BYTECHEF_SCRIPT_RUNNERS_GOOGLECLOUDRUN_ENABLED", "true",
                         "BYTECHEF_SCRIPT_RUNNERS_KUBERNETES_PROPERTIES_MAXWAIT", "PT3H",
                         "BYTECHEF_SCRIPT_RUNNERS_AWSBATCH_PROPERTIES_MAXWAIT", "PT2H"))))
             .run(context -> {
@@ -106,6 +108,10 @@ public class ApplicationPropertiesScriptBindingTest {
                 assertThat(awsBatchRunner.propertiesByCanonicalName())
                     .containsEntry("max-wait", "PT2H")
                     .containsEntry("max-log-bytes", "1MB");
+
+                assertThat(script.findRunner("google-cloud-run")).isNotNull()
+                    .extracting(ApplicationProperties.Script.Runner::isEnabled)
+                    .isEqualTo(true);
 
                 ApplicationProperties.Script.Runner kubernetesRunner = script.findRunner("kubernetes");
 

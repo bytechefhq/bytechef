@@ -28,6 +28,7 @@ public record RemoteJobSpec(
     public static final String INPUT_FILE_NAME = "input.json";
     public static final String OUTPUT_DIRECTORY_NAME = "output";
     public static final String STDERR_FILE_NAME = ".stderr";
+    public static final String STDOUT_FILE_NAME = ".stdout";
 
     public RemoteJobSpec {
         if (!remoteWorkingDirectory.startsWith("/")) {
@@ -55,5 +56,9 @@ public record RemoteJobSpec(
 
     public String remoteStderrPath() {
         return remoteWorkingDirectory + "/" + STDERR_FILE_NAME;
+    }
+
+    public String remoteStdoutPath() {
+        return remoteWorkingDirectory + "/" + STDOUT_FILE_NAME;
     }
 }
