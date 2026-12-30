@@ -14,6 +14,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
@@ -60,6 +62,7 @@ class AppChatAnswerSweepJobTest {
     private static final Instant NOW = Instant.parse("2026-12-30T10:00:00Z");
 
     private final AppChatAnswerFinisher appChatAnswerFinisher = mock(AppChatAnswerFinisher.class);
+    private final AppChatAnswerRegistry appChatAnswerRegistry = mock(AppChatAnswerRegistry.class);
     private final AppChatJobStopper appChatJobStopper = mock(AppChatJobStopper.class);
     private final AppChatPauseHandler appChatPauseHandler = mock(AppChatPauseHandler.class);
     private final AppConversationRemover appConversationRemover = mock(AppConversationRemover.class);
@@ -82,7 +85,8 @@ class AppChatAnswerSweepJobTest {
         chat.setAnswerTimeLimit(Duration.ofMinutes(10));
 
         appChatAnswerSweepJob = new AppChatAnswerSweepJob(
-            appChatAnswerFinisher, appChatJobStopper, appChatPauseHandler, appConversationRemover,
+            appChatAnswerFinisher, appChatAnswerRegistry, appChatJobStopper, appChatPauseHandler,
+            appConversationRemover,
             appConversationService, applicationProperties, Clock.fixed(NOW, ZoneOffset.UTC), jobService,
             tenantServiceObjectProvider);
     }
@@ -104,6 +108,23 @@ class AppChatAnswerSweepJobTest {
 
         verify(appChatAnswerFinisher).finish(answer, job);
         verifyNoInteractions(appChatJobStopper);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "true, 5, false", "true, 11, true", "false, 5, true"
+    })
+    void testFreshEndIsLeftToTheListenerWhileItsTextIsPending(boolean pending, long secondsAgo, boolean finished) {
+        AppConversationMessage answer = stubAnswer(JOB_ID, Duration.ofSeconds(30));
+        Job job = stubJob(Job.Status.COMPLETED);
+
+        job.setEndDate(NOW.minusSeconds(secondsAgo));
+
+        when(appChatAnswerRegistry.isTextPending(answer)).thenReturn(pending);
+
+        appChatAnswerSweepJob.sweepAnswers();
+
+        verify(appChatAnswerFinisher, times(finished ? 1 : 0)).finish(answer, job);
     }
 
     @Test

@@ -9,21 +9,28 @@ package com.bytechef.ee.automation.app.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.agent.AppAgentResolver;
 import com.bytechef.ee.automation.app.agent.AppAgentResolver.ResolvedAgent;
+import com.bytechef.ee.automation.app.chat.AppChatAnswerRegistry;
+import com.bytechef.ee.automation.app.chat.AppChatListener;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
@@ -42,6 +49,7 @@ import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -60,6 +68,8 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -85,6 +95,9 @@ class AppConversationFacadeIntTest {
 
     @MockitoBean
     private AppAgentResolver appAgentResolver;
+
+    @Autowired
+    private AppChatAnswerRegistry appChatAnswerRegistry;
 
     @Autowired
     private AppConversationFacade appConversationFacade;
@@ -250,6 +263,81 @@ class AppConversationFacadeIntTest {
             .state()).isEqualTo(AppConversationMessageState.FAILED);
     }
 
+    @Test
+    void testListenerGetsTheTextOfTheRunAndItsEnd() {
+        AppChatListener appChatListener = mock(AppChatListener.class);
+        String conversationId = newUuid();
+
+        AppConversationMessageDTO answer = sendMessage(conversationId, newUuid());
+
+        appConversationFacade.listen(conversationId, appChatListener);
+
+        verify(appChatListener, timeout(10_000)).onSnapshot(answer);
+
+        ArgumentCaptor<SseStreamBridge> sseStreamBridgeArgumentCaptor = ArgumentCaptor.forClass(SseStreamBridge.class);
+
+        verify(webhookWorkflowExecutor).executeStreamed(
+            anyString(), anyLong(), any(), any(), any(), sseStreamBridgeArgumentCaptor.capture(), any());
+
+        SseStreamBridge sseStreamBridge = sseStreamBridgeArgumentCaptor.getValue();
+
+        sseStreamBridge.onEvent("Hello");
+
+        verify(appChatListener, timeout(10_000)).onText(0, "Hello");
+
+        sseStreamBridge.onSuspend();
+
+        await().pollInSameThread()
+            .untilAsserted(() -> assertThat(getStoredText(conversationId)).isEqualTo("Hello"));
+
+        jdbcTemplate.update("UPDATE app_conversation_message SET state = 2 WHERE state = 0");
+
+        appChatAnswerRegistry.saveTexts();
+
+        verify(appChatListener, timeout(10_000)).onEnd(
+            new AppConversationMessageDTO(
+                answer.id(), AppConversationMessageRole.ASSISTANT, AppConversationMessageState.STOPPED, null,
+                "Hello"));
+    }
+
+    @Test
+    void testListeningAfterTheEndGivesTheLastAnswerOnce() {
+        AppChatListener appChatListener = mock(AppChatListener.class);
+        String conversationId = newUuid();
+
+        AppConversationMessageDTO answer = sendMessage(conversationId, newUuid());
+
+        jdbcTemplate.update("UPDATE app_conversation_message SET state = 1, text = 'Hi' WHERE state = 0");
+        jdbcTemplate.update("UPDATE app_conversation SET running_message_id = NULL");
+
+        appConversationFacade.listen(conversationId, appChatListener);
+
+        InOrder inOrder = inOrder(appChatListener);
+
+        inOrder.verify(appChatListener)
+            .onSnapshot(
+                new AppConversationMessageDTO(
+                    answer.id(), AppConversationMessageRole.ASSISTANT, AppConversationMessageState.COMPLETED, null,
+                    "Hi"));
+        inOrder.verify(appChatListener)
+            .onClose();
+        inOrder.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void testListeningToAnotherPersonsAnswerIsNotFound() {
+        AppChatListener appChatListener = mock(AppChatListener.class);
+        String conversationId = newUuid();
+
+        sendMessage(conversationId, newUuid());
+
+        authenticate(insertUser("ben@example.com"));
+
+        assertNotFound(() -> appConversationFacade.listen(conversationId, appChatListener));
+
+        verifyNoInteractions(appChatListener);
+    }
+
     private static void assertNotFound(ThrowingCallable throwingCallable) {
         assertThatThrownBy(throwingCallable)
             .isInstanceOfSatisfying(
@@ -288,6 +376,16 @@ class AppConversationFacadeIntTest {
     private int countMessagesOfToday() {
         return Objects.requireNonNull(
             jdbcTemplate.queryForObject("SELECT SUM(message_count) FROM app_chat_usage", Integer.class));
+    }
+
+    private String getStoredText(String conversationId) {
+        AppConversationDTO conversation = appConversationFacade.getConversation(conversationId);
+
+        List<AppConversationMessageDTO> messages = conversation.messages();
+
+        AppConversationMessageDTO message = messages.getLast();
+
+        return message.text();
     }
 
     private long insertUser(String login) {

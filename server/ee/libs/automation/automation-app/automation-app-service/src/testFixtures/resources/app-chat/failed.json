@@ -1,0 +1,40 @@
+{
+  "bridge": [ {
+    "text": "Let me look."
+  }, {
+    "end": "error"
+  } ],
+  "reply": null,
+  "state": "FAILED",
+  "endReason": null,
+  "text": "Let me look.",
+  "stream": [ {
+    "event": "snapshot",
+    "data": {
+      "message": {
+        "id": "m2",
+        "role": "ASSISTANT",
+        "state": "RUNNING",
+        "endReason": null,
+        "text": ""
+      }
+    }
+  }, {
+    "event": "text",
+    "data": {
+      "offset": 0,
+      "text": "Let me look."
+    }
+  }, {
+    "event": "failed",
+    "data": {
+      "message": {
+        "id": "m2",
+        "role": "ASSISTANT",
+        "state": "FAILED",
+        "endReason": null,
+        "text": "Let me look."
+      }
+    }
+  } ]
+}

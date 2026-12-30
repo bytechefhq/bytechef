@@ -1,0 +1,70 @@
+{
+  "bridge": [ {
+    "text": "Let me add."
+  }, {
+    "other": {
+      "__eventType": "tool_execution",
+      "confidence": null,
+      "inputs": {
+        "firstNumber": 40,
+        "secondNumber": 2
+      },
+      "output": "42.0",
+      "reasoning": null,
+      "toolName": "MATHHELPER_ADDITION"
+    }
+  }, {
+    "text": "\n\nThe sum"
+  }, {
+    "text": " is 42."
+  }, {
+    "end": "complete"
+  }, {
+    "end": "complete"
+  } ],
+  "reply": "The sum is 42.",
+  "state": "COMPLETED",
+  "endReason": null,
+  "text": "Let me add.\n\nThe sum is 42.",
+  "stream": [ {
+    "event": "snapshot",
+    "data": {
+      "message": {
+        "id": "m2",
+        "role": "ASSISTANT",
+        "state": "RUNNING",
+        "endReason": null,
+        "text": ""
+      }
+    }
+  }, {
+    "event": "text",
+    "data": {
+      "offset": 0,
+      "text": "Let me add."
+    }
+  }, {
+    "event": "text",
+    "data": {
+      "offset": 11,
+      "text": "\n\nThe sum"
+    }
+  }, {
+    "event": "text",
+    "data": {
+      "offset": 20,
+      "text": " is 42."
+    }
+  }, {
+    "event": "done",
+    "data": {
+      "message": {
+        "id": "m2",
+        "role": "ASSISTANT",
+        "state": "COMPLETED",
+        "endReason": null,
+        "text": "Let me add.\n\nThe sum is 42."
+      }
+    }
+  } ]
+}

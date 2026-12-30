@@ -1078,6 +1078,8 @@ public class ApplicationProperties implements InitializingBean {
 
             private int maxMessageLength;
 
+            private int maxOpenStreams;
+
             private int maxRunningAnswers;
 
             private int messagesPerDay;
@@ -1089,6 +1091,8 @@ public class ApplicationProperties implements InitializingBean {
             private String retentionCron;
 
             private int retentionDays;
+
+            private Duration saveInterval;
 
             private String sweepCron;
 
@@ -1106,6 +1110,10 @@ public class ApplicationProperties implements InitializingBean {
 
             public int getMaxMessageLength() {
                 return maxMessageLength;
+            }
+
+            public int getMaxOpenStreams() {
+                return maxOpenStreams;
             }
 
             public int getMaxRunningAnswers() {
@@ -1132,6 +1140,10 @@ public class ApplicationProperties implements InitializingBean {
                 return retentionDays;
             }
 
+            public Duration getSaveInterval() {
+                return saveInterval;
+            }
+
             public String getSweepCron() {
                 return sweepCron;
             }
@@ -1150,6 +1162,10 @@ public class ApplicationProperties implements InitializingBean {
 
             public void setMaxMessageLength(int maxMessageLength) {
                 this.maxMessageLength = maxMessageLength;
+            }
+
+            public void setMaxOpenStreams(int maxOpenStreams) {
+                this.maxOpenStreams = maxOpenStreams;
             }
 
             public void setMaxRunningAnswers(int maxRunningAnswers) {
@@ -1174,6 +1190,10 @@ public class ApplicationProperties implements InitializingBean {
 
             public void setRetentionDays(int retentionDays) {
                 this.retentionDays = retentionDays;
+            }
+
+            public void setSaveInterval(Duration saveInterval) {
+                this.saveInterval = saveInterval;
             }
 
             public void setSweepCron(String sweepCron) {

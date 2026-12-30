@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.ee.automation.app.chat.AppChatListener;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
@@ -21,6 +22,8 @@ public interface AppConversationFacade {
     AppChatDTO getChat(String agentKey);
 
     AppConversationDTO getConversation(String conversationId);
+
+    Runnable listen(String conversationId, AppChatListener appChatListener);
 
     AppConversationMessageDTO sendMessage(
         String agentKey, String conversationId, String clientMessageId, String text);

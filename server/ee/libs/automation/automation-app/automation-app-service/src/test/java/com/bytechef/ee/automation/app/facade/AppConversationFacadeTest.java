@@ -32,6 +32,7 @@ import com.bytechef.ee.automation.app.chat.AppChatAgentReader;
 import com.bytechef.ee.automation.app.chat.AppChatAgentReader.BuiltInMemory;
 import com.bytechef.ee.automation.app.chat.AppChatAgentReader.ChatMemory;
 import com.bytechef.ee.automation.app.chat.AppChatAnswerFinisher;
+import com.bytechef.ee.automation.app.chat.AppChatAnswerRegistry;
 import com.bytechef.ee.automation.app.chat.AppChatJobStopper;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConversation;
@@ -116,6 +117,7 @@ class AppConversationFacadeTest {
 
     private final AppAgentResolver appAgentResolver = mock(AppAgentResolver.class);
     private final AppChatAgentReader appChatAgentReader = mock(AppChatAgentReader.class);
+    private final AppChatAnswerRegistry appChatAnswerRegistry = mock(AppChatAnswerRegistry.class);
     private final AppChatJobStopper appChatJobStopper = mock(AppChatJobStopper.class);
     private final AppChatUsageService appChatUsageService = mock(AppChatUsageService.class);
     private final AppConversationService appConversationService = mock(AppConversationService.class);
@@ -128,6 +130,7 @@ class AppConversationFacadeTest {
     private final PlatformTransactionManager platformTransactionManager = mock(PlatformTransactionManager.class);
     private final TransactionStatus transactionStatus = mock(TransactionStatus.class);
     private final AtomicBoolean transactionOpen = new AtomicBoolean();
+    private final SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
     private final WebhookWorkflowExecutor webhookWorkflowExecutor = mock(WebhookWorkflowExecutor.class);
 
     private AppConversationMessage answer;
@@ -152,13 +155,15 @@ class AppConversationFacadeTest {
         appConversationFacade = new AppConversationFacadeImpl(
             appAgentResolver, appChatAgentReader,
             new AppChatAnswerFinisher(
-                appConversationService, applicationProperties, mock(TaskExecutionService.class),
+                appChatAnswerRegistry, appConversationService, applicationProperties, mock(TaskExecutionService.class),
                 mock(TaskFileStorage.class)),
-            appChatJobStopper, new AppChatRateLimiter(applicationProperties), appChatUsageService,
+            appChatAnswerRegistry, appChatJobStopper, new AppChatRateLimiter(applicationProperties),
+            appChatUsageService,
             appConversationService, appInstanceService, applicationProperties, appReachResolver,
             appService, Clock.fixed(NOW, ZoneOffset.ofHours(5)), externalInvocationRecorder,
             platformTransactionManager, webhookWorkflowExecutor);
 
+        when(appChatAnswerRegistry.open(ANSWER_ID)).thenReturn(sseStreamBridge);
         when(platformTransactionManager.getTransaction(any())).thenAnswer(invocation -> {
             transactionOpen.set(true);
 
@@ -257,7 +262,7 @@ class AppConversationFacadeTest {
                 "region", "eu", "chat_1",
                 Map.of("attachments", List.of(), "conversationId", MEMORY_ID, "message", "Hello"),
                 JobInputConstants.TRIGGER_NAME_INPUT, "chat_1")),
-            eq(AppRunMetadata.of(appPrincipal)), any(SseStreamBridge.class), any(LongConsumer.class));
+            eq(AppRunMetadata.of(appPrincipal)), eq(sseStreamBridge), any(LongConsumer.class));
         verify(appConversationService).linkJob(ANSWER_ID, JOB_ID);
     }
 
@@ -499,7 +504,7 @@ class AppConversationFacadeTest {
 
         AppConversationMessage failedAnswer = newAnswer(AppConversationMessageState.FAILED, null);
 
-        when(appConversationService.finishAnswer(ANSWER_ID, AppConversationMessageState.FAILED, ""))
+        when(appConversationService.finishAnswer(ANSWER_ID, AppConversationMessageState.FAILED))
             .thenAnswer(invocation -> {
                 answer = failedAnswer;
 
@@ -527,7 +532,7 @@ class AppConversationFacadeTest {
 
         sendMessage("Hello");
 
-        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.STOPPED, "");
+        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.STOPPED);
     }
 
     @Test
@@ -542,7 +547,7 @@ class AppConversationFacadeTest {
 
         sendMessage("Hello");
 
-        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.FAILED, "");
+        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.FAILED);
         verify(appChatJobStopper).stop(JOB_ID);
     }
 

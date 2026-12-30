@@ -44,12 +44,14 @@ public class AppChatAnswerSweepJob {
 
     private static final Logger log = LoggerFactory.getLogger(AppChatAnswerSweepJob.class);
 
+    private static final Duration LISTENER_TIME_LIMIT = Duration.ofSeconds(10);
     private static final int MAX_OWNERLESS_CONVERSATIONS = 100;
     private static final Set<Job.Status> OPEN_STATUSES = EnumSet.of(
         Job.Status.CREATED, Job.Status.STARTED, Job.Status.WAITING);
     private static final Duration START_TIME_LIMIT = Duration.ofMinutes(2);
 
     private final AppChatAnswerFinisher appChatAnswerFinisher;
+    private final AppChatAnswerRegistry appChatAnswerRegistry;
     private final AppChatJobStopper appChatJobStopper;
     private final AppChatPauseHandler appChatPauseHandler;
     private final AppConversationRemover appConversationRemover;
@@ -62,25 +64,28 @@ public class AppChatAnswerSweepJob {
     @Autowired
     @SuppressFBWarnings("EI")
     public AppChatAnswerSweepJob(
-        AppChatAnswerFinisher appChatAnswerFinisher, AppChatJobStopper appChatJobStopper,
+        AppChatAnswerFinisher appChatAnswerFinisher, AppChatAnswerRegistry appChatAnswerRegistry,
+        AppChatJobStopper appChatJobStopper,
         AppChatPauseHandler appChatPauseHandler, AppConversationRemover appConversationRemover,
         AppConversationService appConversationService, ApplicationProperties applicationProperties,
         JobService jobService, ObjectProvider<TenantService> tenantServiceObjectProvider) {
 
         this(
-            appChatAnswerFinisher, appChatJobStopper, appChatPauseHandler, appConversationRemover,
-            appConversationService, applicationProperties, Clock.systemUTC(), jobService,
+            appChatAnswerFinisher, appChatAnswerRegistry, appChatJobStopper, appChatPauseHandler,
+            appConversationRemover, appConversationService, applicationProperties, Clock.systemUTC(), jobService,
             tenantServiceObjectProvider);
     }
 
     @SuppressFBWarnings("EI")
     AppChatAnswerSweepJob(
-        AppChatAnswerFinisher appChatAnswerFinisher, AppChatJobStopper appChatJobStopper,
+        AppChatAnswerFinisher appChatAnswerFinisher, AppChatAnswerRegistry appChatAnswerRegistry,
+        AppChatJobStopper appChatJobStopper,
         AppChatPauseHandler appChatPauseHandler, AppConversationRemover appConversationRemover,
         AppConversationService appConversationService, ApplicationProperties applicationProperties, Clock clock,
         JobService jobService, ObjectProvider<TenantService> tenantServiceObjectProvider) {
 
         this.appChatAnswerFinisher = appChatAnswerFinisher;
+        this.appChatAnswerRegistry = appChatAnswerRegistry;
         this.appChatJobStopper = appChatJobStopper;
         this.appChatPauseHandler = appChatPauseHandler;
         this.appConversationRemover = appConversationRemover;
@@ -123,6 +128,13 @@ public class AppChatAnswerSweepJob {
 
             appChatAnswerFinisher.finishWithoutJob(answer);
         }
+    }
+
+    private boolean isLeftToTheListener(AppConversationMessage answer, Job job, Instant now) {
+        Instant endDate = job.getEndDate();
+
+        return endDate != null && endDate.isAfter(now.minus(LISTENER_TIME_LIMIT)) &&
+            appChatAnswerRegistry.isTextPending(answer);
     }
 
     private boolean isOverTimeLimit(AppConversationMessage answer, Instant now) {
@@ -181,7 +193,9 @@ public class AppChatAnswerSweepJob {
         }
 
         if (!OPEN_STATUSES.contains(job.getStatus())) {
-            finish(answer, job, now);
+            if (!isLeftToTheListener(answer, job, now)) {
+                finish(answer, job, now);
+            }
 
             return;
         }

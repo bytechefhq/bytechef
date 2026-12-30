@@ -9,7 +9,9 @@ package com.bytechef.ee.automation.app.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -25,10 +27,14 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.tenant.TenantContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -43,15 +49,28 @@ class AppChatJobStatusListenerTest {
     private static final int EVENT_CONCURRENCY_LIMIT = 2;
     private static final long JOB_ID = 7L;
 
+    private final AppChatAnswerRegistry appChatAnswerRegistry = mock(AppChatAnswerRegistry.class);
     private final AppChatAnswerFinisher appChatAnswerFinisher = mock(AppChatAnswerFinisher.class);
     private final AppChatPauseHandler appChatPauseHandler = mock(AppChatPauseHandler.class);
     private final AppConversationService appConversationService = mock(AppConversationService.class);
     private final JobService jobService = mock(JobService.class);
     private final List<Runnable> tasks = new ArrayList<>();
 
-    private final AppChatJobStatusListener appChatJobStatusListener = new AppChatJobStatusListener(
-        appChatAnswerFinisher, task -> tasks.add(task), appChatPauseHandler, newApplicationProperties(),
-        appConversationService, jobService);
+    private AppChatJobStatusListener appChatJobStatusListener;
+
+    @BeforeEach
+    void beforeEach() {
+        appChatJobStatusListener = new AppChatJobStatusListener(
+            appChatAnswerFinisher, appChatAnswerRegistry, tasks::add, appChatPauseHandler, newApplicationProperties(),
+            appConversationService, jobService);
+
+        when(appChatAnswerRegistry.whenTextIsStored(any())).thenReturn(CompletableFuture.completedFuture(null));
+    }
+
+    @AfterEach
+    void afterEach() {
+        TenantContext.resetCurrentTenantId();
+    }
 
     @Test
     void testEventThreadMakesNoQuery() {
@@ -157,6 +176,66 @@ class AppChatJobStatusListenerTest {
         publish(Job.Status.COMPLETED);
 
         verify(appChatAnswerFinisher).finish(answer, job);
+    }
+
+    @Test
+    void testEndWaitsForTheTextWithoutAPermit() {
+        AppConversationMessage answer = new AppConversationMessage();
+        Job job = stubJob(Job.Status.COMPLETED, Map.of(MetadataConstants.STARTED_FROM_APP, true));
+        CompletableFuture<Void> textStored = new CompletableFuture<>();
+
+        when(appConversationService.fetchAnswerByJobId(JOB_ID)).thenReturn(Optional.of(answer));
+        when(appChatAnswerRegistry.whenTextIsStored(answer)).thenReturn(textStored);
+
+        for (int count = 0; count <= EVENT_CONCURRENCY_LIMIT; count++) {
+            tasks.clear();
+
+            publish(Job.Status.COMPLETED);
+        }
+
+        verify(jobService, times(EVENT_CONCURRENCY_LIMIT + 1)).fetchJob(JOB_ID);
+        verifyNoInteractions(appChatAnswerFinisher);
+
+        tasks.clear();
+
+        textStored.complete(null);
+
+        assertThat(tasks).hasSize(EVENT_CONCURRENCY_LIMIT + 1);
+
+        verifyNoInteractions(appChatAnswerFinisher);
+
+        Runnable task = tasks.getFirst();
+
+        task.run();
+
+        verify(appChatAnswerFinisher).finish(answer, job);
+    }
+
+    @Test
+    void testEndAfterTheWaitRunsInTheTenantOfTheJob() {
+        CompletableFuture<Void> textStored = new CompletableFuture<>();
+        List<String> tenantIds = new ArrayList<>();
+
+        stubJob(Job.Status.COMPLETED, Map.of(MetadataConstants.STARTED_FROM_APP, true));
+
+        when(appConversationService.fetchAnswerByJobId(JOB_ID)).thenReturn(Optional.of(new AppConversationMessage()));
+        when(appChatAnswerRegistry.whenTextIsStored(any())).thenReturn(textStored);
+        doAnswer(invocation -> tenantIds.add(TenantContext.getCurrentTenantId())).when(appChatAnswerFinisher)
+            .finish(any(), any());
+
+        TenantContext.setCurrentTenantId("000001");
+
+        publish(Job.Status.COMPLETED);
+
+        TenantContext.resetCurrentTenantId();
+
+        textStored.complete(null);
+
+        Runnable task = tasks.getLast();
+
+        task.run();
+
+        assertThat(tenantIds).containsExactly("000001");
     }
 
     @Test

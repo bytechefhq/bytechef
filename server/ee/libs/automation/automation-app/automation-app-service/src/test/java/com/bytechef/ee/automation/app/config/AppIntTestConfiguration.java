@@ -178,11 +178,13 @@ public class AppIntTestConfiguration {
         chat.setAnswerTimeLimit(Duration.ofMinutes(10));
         chat.setMaxAnswerLength(200);
         chat.setMaxMessageLength(8000);
+        chat.setMaxOpenStreams(5);
         chat.setMaxRunningAnswers(3);
         chat.setMessagesPerDay(200);
         chat.setMessagesPerDayOfApp(2000);
         chat.setMessagesPerMinute(1000);
         chat.setRetentionDays(90);
+        chat.setSaveInterval(Duration.ofSeconds(2));
 
         ApplicationProperties.DataTable dataTable = applicationProperties.getDataTable();
 

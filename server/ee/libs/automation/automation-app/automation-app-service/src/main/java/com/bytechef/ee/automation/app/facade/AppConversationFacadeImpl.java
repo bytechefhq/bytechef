@@ -14,10 +14,13 @@ import com.bytechef.ee.automation.app.chat.AppChatAgentReader;
 import com.bytechef.ee.automation.app.chat.AppChatAgentReader.BuiltInMemory;
 import com.bytechef.ee.automation.app.chat.AppChatAgentReader.ChatMemory;
 import com.bytechef.ee.automation.app.chat.AppChatAnswerFinisher;
+import com.bytechef.ee.automation.app.chat.AppChatAnswerRegistry;
 import com.bytechef.ee.automation.app.chat.AppChatJobStopper;
+import com.bytechef.ee.automation.app.chat.AppChatListener;
 import com.bytechef.ee.automation.app.domain.AppConversation;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
+import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
@@ -45,7 +48,6 @@ import com.bytechef.platform.external.invocation.ExternalInvocationKind;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
-import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Clock;
@@ -86,6 +88,7 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     private final AppAgentResolver appAgentResolver;
     private final AppChatAgentReader appChatAgentReader;
     private final AppChatAnswerFinisher appChatAnswerFinisher;
+    private final AppChatAnswerRegistry appChatAnswerRegistry;
     private final AppChatJobStopper appChatJobStopper;
     private final AppChatRateLimiter appChatRateLimiter;
     private final AppChatUsageService appChatUsageService;
@@ -103,7 +106,8 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     @SuppressFBWarnings("EI")
     public AppConversationFacadeImpl(
         AppAgentResolver appAgentResolver, AppChatAgentReader appChatAgentReader,
-        AppChatAnswerFinisher appChatAnswerFinisher, AppChatJobStopper appChatJobStopper,
+        AppChatAnswerFinisher appChatAnswerFinisher, AppChatAnswerRegistry appChatAnswerRegistry,
+        AppChatJobStopper appChatJobStopper,
         AppChatRateLimiter appChatRateLimiter, AppChatUsageService appChatUsageService,
         AppConversationService appConversationService, AppInstanceService appInstanceService,
         ApplicationProperties applicationProperties, AppReachResolver appReachResolver, AppService appService,
@@ -111,8 +115,9 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         WebhookWorkflowExecutor webhookWorkflowExecutor) {
 
         this(
-            appAgentResolver, appChatAgentReader, appChatAnswerFinisher, appChatJobStopper, appChatRateLimiter,
-            appChatUsageService, appConversationService, appInstanceService, applicationProperties, appReachResolver,
+            appAgentResolver, appChatAgentReader, appChatAnswerFinisher, appChatAnswerRegistry, appChatJobStopper,
+            appChatRateLimiter, appChatUsageService, appConversationService, appInstanceService, applicationProperties,
+            appReachResolver,
             appService,
             Clock.systemUTC(), externalInvocationRecorder, platformTransactionManager, webhookWorkflowExecutor);
     }
@@ -120,7 +125,8 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     @SuppressFBWarnings("EI")
     AppConversationFacadeImpl(
         AppAgentResolver appAgentResolver, AppChatAgentReader appChatAgentReader,
-        AppChatAnswerFinisher appChatAnswerFinisher, AppChatJobStopper appChatJobStopper,
+        AppChatAnswerFinisher appChatAnswerFinisher, AppChatAnswerRegistry appChatAnswerRegistry,
+        AppChatJobStopper appChatJobStopper,
         AppChatRateLimiter appChatRateLimiter, AppChatUsageService appChatUsageService,
         AppConversationService appConversationService, AppInstanceService appInstanceService,
         ApplicationProperties applicationProperties, AppReachResolver appReachResolver, AppService appService,
@@ -130,6 +136,7 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         this.appAgentResolver = appAgentResolver;
         this.appChatAgentReader = appChatAgentReader;
         this.appChatAnswerFinisher = appChatAnswerFinisher;
+        this.appChatAnswerRegistry = appChatAnswerRegistry;
         this.appChatJobStopper = appChatJobStopper;
         this.appChatRateLimiter = appChatRateLimiter;
         this.appChatUsageService = appChatUsageService;
@@ -167,6 +174,18 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     @Override
     public AppConversationDTO getConversation(String conversationId) {
         return toConversationDTO(getConversation(getCaller(), conversationId));
+    }
+
+    @Override
+    public Runnable listen(String conversationId, AppChatListener appChatListener) {
+        Caller caller = getCaller();
+
+        AppConversation appConversation = getConversation(caller, conversationId);
+
+        AppConversationMessage answer = fetchLastAnswer(appConversation)
+            .orElseThrow(AppConversationFacadeImpl::newConversationNotFoundException);
+
+        return appChatAnswerRegistry.listen(answer, caller.userId(), appChatListener);
     }
 
     @Override
@@ -273,6 +292,20 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         }
     }
 
+    private Optional<AppConversationMessage> fetchLastAnswer(AppConversation appConversation) {
+        Long answerId = appConversation.getRunningMessageId();
+
+        if (answerId != null) {
+            return appConversationService.fetchAnswer(answerId);
+        }
+
+        List<AppConversationMessage> messages = appConversationService.getMessages(appConversation.getId(), 1);
+
+        return messages.stream()
+            .filter(message -> message.getRole() == AppConversationMessageRole.ASSISTANT)
+            .findFirst();
+    }
+
     private Optional<AppConversationMessage> fetchStoredAnswer(
         Caller caller, String agentKey, String conversationId, String clientMessageId) {
 
@@ -305,8 +338,7 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
 
     private AppConversation getConversation(Caller caller, String conversationId) {
         return appConversationService.fetchConversation(conversationId, caller.appInstanceId(), caller.userId())
-            .orElseThrow(() -> new ConfigurationException(
-                "Conversation not found", AppErrorType.APP_CONVERSATION_NOT_FOUND));
+            .orElseThrow(AppConversationFacadeImpl::newConversationNotFoundException);
     }
 
     private ReachedAgent getReachedAgent(AppInstance appInstance, String agentKey) {
@@ -374,6 +406,10 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         return appConversation;
     }
 
+    private static ConfigurationException newConversationNotFoundException() {
+        return new ConfigurationException("Conversation not found", AppErrorType.APP_CONVERSATION_NOT_FOUND);
+    }
+
     private static ConfigurationException newInvalidMessageException(String message) {
         return new ConfigurationException(message, AppErrorType.APP_CHAT_MESSAGE_INVALID);
     }
@@ -433,7 +469,7 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         try {
             jobId = webhookWorkflowExecutor.executeStreamed(
                 resolvedAgent.workflowId(), resolvedAgent.projectDeploymentId(), PlatformType.AUTOMATION, inputs,
-                AppRunMetadata.of(caller.appPrincipal()), new DroppingSseStreamBridge(),
+                AppRunMetadata.of(caller.appPrincipal()), appChatAnswerRegistry.open(answerId),
                 createdJobId -> appConversationService.linkJob(answerId, createdJobId));
         } catch (RuntimeException runtimeException) {
             failure = runtimeException;
@@ -513,24 +549,6 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
             appConversation.getPublicId(), messages.stream()
                 .map(AppConversationMessageDTO::new)
                 .toList());
-    }
-
-    private static final class DroppingSseStreamBridge implements SseStreamBridge {
-
-        @Override
-        public void onEvent(Object payload) {
-            log.trace("Dropped an event of an app chat");
-        }
-
-        @Override
-        public void onComplete() {
-            log.trace("The stream of an app chat is complete");
-        }
-
-        @Override
-        public void onError(Throwable throwable) {
-            log.debug("The stream of an app chat failed", throwable);
-        }
     }
 
     private record Caller(AppPrincipal appPrincipal, AppInstance appInstance, long userId) {

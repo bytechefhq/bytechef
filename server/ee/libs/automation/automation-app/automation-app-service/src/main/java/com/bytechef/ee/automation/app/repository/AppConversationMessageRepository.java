@@ -69,11 +69,19 @@ public interface AppConversationMessageRepository extends ListCrudRepository<App
 
     @Modifying
     @Query("""
+        UPDATE app_conversation_message SET state = :state, finished_date = :finishedDate,
+               end_reason = CASE WHEN :state = 1 AND end_reason <> 4 THEN NULL ELSE end_reason END
+         WHERE id = :id AND state = 0
+        """)
+    int updateState(@Param("id") long id, @Param("state") int state, @Param("finishedDate") Instant finishedDate);
+
+    @Modifying
+    @Query("""
         UPDATE app_conversation_message SET state = :state, text = :text, finished_date = :finishedDate,
                end_reason = CASE WHEN :state = 1 AND end_reason <> 4 THEN NULL ELSE end_reason END
          WHERE id = :id AND state = 0
         """)
-    int updateState(
+    int updateStateAndText(
         @Param("id") long id, @Param("state") int state, @Param("text") String text,
         @Param("finishedDate") Instant finishedDate);
 

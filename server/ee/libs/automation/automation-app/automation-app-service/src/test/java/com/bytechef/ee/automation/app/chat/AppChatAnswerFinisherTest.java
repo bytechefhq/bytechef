@@ -29,7 +29,12 @@ import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,18 +63,22 @@ class AppChatAnswerFinisherTest {
     private static final long ANSWER_ID = 71L;
     private static final long JOB_ID = 7L;
 
+    private static final Instant NOW = Instant.parse("2026-12-30T10:00:00Z");
+    private static final String REPLY = "The sum is 42.";
+
     private final AppConversationMessage answer = new AppConversationMessage();
+    private final AppChatAnswerRegistry appChatAnswerRegistry = mock(AppChatAnswerRegistry.class);
     private final AppConversationService appConversationService = mock(AppConversationService.class);
     private final TaskExecutionService taskExecutionService = mock(TaskExecutionService.class);
     private final TaskFileStorage taskFileStorage = mock(TaskFileStorage.class);
+
+    private final ApplicationProperties applicationProperties = new ApplicationProperties();
 
     private AppChatAnswerFinisher appChatAnswerFinisher;
     private ApplicationProperties.App.Chat chat;
 
     @BeforeEach
     void beforeEach() {
-        ApplicationProperties applicationProperties = new ApplicationProperties();
-
         ApplicationProperties.App app = applicationProperties.getApp();
 
         chat = app.getChat();
@@ -77,7 +86,8 @@ class AppChatAnswerFinisherTest {
         chat.setMaxAnswerLength(20);
 
         appChatAnswerFinisher = new AppChatAnswerFinisher(
-            appConversationService, applicationProperties, taskExecutionService, taskFileStorage);
+            appChatAnswerRegistry, appConversationService, applicationProperties, taskExecutionService,
+            taskFileStorage);
 
         answer.setId(ANSWER_ID);
         answer.setText("written so far");
@@ -101,10 +111,10 @@ class AppChatAnswerFinisherTest {
             inOrder.verify(appConversationService)
                 .updateEndReason(ANSWER_ID, endReason);
             inOrder.verify(appConversationService)
-                .finishAnswer(ANSWER_ID, state, "written so far");
+                .finishAnswer(ANSWER_ID, state);
         }
 
-        verify(appConversationService).finishAnswer(ANSWER_ID, state, "written so far");
+        verify(appConversationService).finishAnswer(ANSWER_ID, state);
         verifyNoInteractions(taskFileStorage);
     }
 
@@ -149,7 +159,7 @@ class AppChatAnswerFinisherTest {
 
         appChatAnswerFinisher.finish(answer, newJob(Job.Status.COMPLETED));
 
-        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.FAILED, "written so far");
+        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.FAILED);
     }
 
     @ParameterizedTest
@@ -188,20 +198,152 @@ class AppChatAnswerFinisherTest {
 
         appChatAnswerFinisher.finish(answer, job);
 
-        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.FAILED, "written so far");
+        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.FAILED);
     }
 
     @Test
     void testAnswerWithoutAJob() {
         appChatAnswerFinisher.finishWithoutJob(answer);
 
-        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.FAILED, "written so far");
+        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.FAILED);
 
         answer.setEndReason(AppConversationEndReason.PERSON);
 
         appChatAnswerFinisher.finishWithoutJob(answer);
 
-        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.STOPPED, "written so far");
+        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.STOPPED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = {
+        "FAILED", "STOPPED", "CANCELLED", "PAYMENT_REQUIRED"
+    })
+    void testEndKeepsTextThatWasStoredAfterTheAnswerWasRead(Job.Status status) {
+        AppChatAnswerTable appChatAnswerTable = new AppChatAnswerTable(NOW);
+
+        AppConversationMessage readAnswer = appChatAnswerTable.read();
+
+        appChatAnswerTable.updateText("Let me", NOW);
+
+        newFinisher(newRegistry(appChatAnswerTable), appChatAnswerTable).finish(readAnswer, newJob(status));
+
+        AppConversationMessage endedAnswer = appChatAnswerTable.read();
+
+        assertThat(endedAnswer.getText()).isEqualTo("Let me");
+        assertThat(endedAnswer.getState()).isIn(
+            AppConversationMessageState.FAILED, AppConversationMessageState.STOPPED);
+    }
+
+    @Test
+    void testStopStoresTheLiveTextOfThisNode() {
+        AppChatAnswerTable appChatAnswerTable = new AppChatAnswerTable(NOW);
+
+        AppChatAnswerRegistry registry = newRegistry(appChatAnswerTable);
+        RecordingAppChatListener listener = new RecordingAppChatListener();
+
+        SseStreamBridge sseStreamBridge = registry.open(ANSWER_ID);
+
+        registry.listen(appChatAnswerTable.read(), 5L, listener);
+
+        sseStreamBridge.onEvent("Let me h");
+
+        newFinisher(registry, appChatAnswerTable).finish(appChatAnswerTable.read(), newJob(Job.Status.STOPPED));
+
+        assertThat(appChatAnswerTable.read()
+            .getText()).isEqualTo("Let me h");
+        assertThat(listener.getEvents()).last()
+            .isEqualTo("end STOPPED Let me h");
+    }
+
+    @Test
+    void testCompletedAnswerKeepsTheLiveTextBeforeATool() {
+        AppChatAnswerTable appChatAnswerTable = new AppChatAnswerTable(NOW);
+
+        chat.setMaxAnswerLength(200);
+
+        AppChatAnswerRegistry registry = newRegistry(appChatAnswerTable);
+
+        SseStreamBridge sseStreamBridge = registry.open(ANSWER_ID);
+
+        sseStreamBridge.onEvent("Let me add. ");
+        sseStreamBridge.onEvent(REPLY);
+
+        stubOutput(Map.of("message", REPLY));
+
+        newFinisher(registry, appChatAnswerTable).finish(appChatAnswerTable.read(), newJob(Job.Status.COMPLETED));
+
+        assertThat(appChatAnswerTable.read()
+            .getText()).isEqualTo("Let me add. " + REPLY);
+        assertThat(registry.fetchText(ANSWER_ID)).isEmpty();
+    }
+
+    @Test
+    void testEndOnAnotherNodeKeepsTheTextBeforeATool() {
+        AppChatAnswerTable appChatAnswerTable = new AppChatAnswerTable(NOW);
+
+        chat.setMaxAnswerLength(200);
+
+        AppChatAnswerRegistry holdingRegistry = newRegistry(appChatAnswerTable);
+
+        SseStreamBridge sseStreamBridge = holdingRegistry.open(ANSWER_ID);
+
+        sseStreamBridge.onEvent("Let me");
+
+        holdingRegistry.saveTexts();
+
+        sseStreamBridge.onEvent(" add. ");
+        sseStreamBridge.onEvent(REPLY);
+
+        AppChatAnswerRegistry endingRegistry = newRegistry(appChatAnswerTable);
+        AppConversationMessage readAnswer = appChatAnswerTable.read();
+
+        assertThat(readAnswer.getText()).isEqualTo("Let me");
+        assertThat(endingRegistry.isTextPending(readAnswer)).isTrue();
+
+        sseStreamBridge.onComplete();
+
+        stubOutput(Map.of("message", REPLY));
+
+        newFinisher(endingRegistry, appChatAnswerTable).finish(readAnswer, newJob(Job.Status.COMPLETED));
+
+        assertThat(appChatAnswerTable.read()
+            .getText()).isEqualTo("Let me add. " + REPLY);
+    }
+
+    @Test
+    void testAddressInTheReplyMatchesTheLiveText() {
+        AppChatAnswerTable appChatAnswerTable = new AppChatAnswerTable(NOW);
+
+        chat.setMaxAnswerLength(200);
+
+        AppChatAnswerRegistry registry = newRegistry(appChatAnswerTable);
+
+        SseStreamBridge sseStreamBridge = registry.open(ANSWER_ID);
+
+        sseStreamBridge.onEvent("Let me look. See https://bc.example/file-entries/abc/content");
+        sseStreamBridge.onComplete();
+
+        stubOutput(Map.of("message", "See https://bc.example/file-entries/abc/content"));
+
+        newFinisher(registry, appChatAnswerTable).finish(appChatAnswerTable.read(), newJob(Job.Status.COMPLETED));
+
+        assertThat(appChatAnswerTable.read()
+            .getText()).isEqualTo("Let me look. See [file]");
+    }
+
+    private AppChatAnswerFinisher newFinisher(AppChatAnswerRegistry registry, AppChatAnswerTable appChatAnswerTable) {
+        return new AppChatAnswerFinisher(
+            registry, appChatAnswerTable.getAppConversationService(), applicationProperties, taskExecutionService,
+            taskFileStorage);
+    }
+
+    private AppChatAnswerRegistry newRegistry(AppChatAnswerTable appChatAnswerTable) {
+        chat.setAnswerTimeLimit(Duration.ofMinutes(10));
+        chat.setMaxOpenStreams(5);
+
+        return new AppChatAnswerRegistry(
+            Runnable::run, mock(AppChatJobStopper.class), appChatAnswerTable.getAppConversationService(),
+            applicationProperties, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static Job newJob(Job.Status status) {
