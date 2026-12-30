@@ -765,12 +765,20 @@ export type AppQuery = { app: { id: string, uuid: string, name: string, descript
 
 export type AppAgentsQueryVariables = Exact<{
   appId: string | number;
+  agents?: Array<Types.AppAgentNeedInput> | Types.AppAgentNeedInput | null | undefined;
 }>;
 
 
-export type AppAgentsQuery = { appAgents: Array<{ key: string, projectUuid: string, projectName: string | null, workflowUuid: string, projectDeploymentId: string | null, usedAsWorkflow: boolean, abilities: { state: Types.AppAgentState, source: Types.AppAgentSource | null, label: string | null, chatMemory: boolean, mayAskByItself: boolean, notesAndSkillChangesOff: boolean, rulesRead: boolean, tools: Array<{ kind: Types.AppAgentToolKind, label: string, componentName: string | null, name: string | null, approval: Types.AppAgentApproval, block: Types.AppAgentBlock, viaAgent: string | null, state: Types.AppAgentState }> } }> };
+export type AppAgentsQuery = { appAgents: Array<{ key: string, projectUuid: string, projectName: string | null, workflowUuid: string, projectDeploymentId: string | null, usedAsWorkflow: boolean, abilities: { state: Types.AppAgentState, source: Types.AppAgentSource | null, label: string | null, chatMemory: boolean, mayAskByItself: boolean, notesAndSkillChangesOff: boolean, rulesRead: boolean, tools: Array<{ kind: Types.AppAgentToolKind, label: string, componentName: string | null, name: string | null, approval: Types.AppAgentApproval, block: Types.AppAgentBlock, viaAgent: string | null, depth: number, state: Types.AppAgentState }> } }> };
 
-export type AppAgentFieldsFragment = { key: string, projectUuid: string, projectName: string | null, workflowUuid: string, projectDeploymentId: string | null, usedAsWorkflow: boolean, abilities: { state: Types.AppAgentState, source: Types.AppAgentSource | null, label: string | null, chatMemory: boolean, mayAskByItself: boolean, notesAndSkillChangesOff: boolean, rulesRead: boolean, tools: Array<{ kind: Types.AppAgentToolKind, label: string, componentName: string | null, name: string | null, approval: Types.AppAgentApproval, block: Types.AppAgentBlock, viaAgent: string | null, state: Types.AppAgentState }> } };
+export type AppAgentFieldsFragment = { key: string, projectUuid: string, projectName: string | null, workflowUuid: string, projectDeploymentId: string | null, usedAsWorkflow: boolean, abilities: { state: Types.AppAgentState, source: Types.AppAgentSource | null, label: string | null, chatMemory: boolean, mayAskByItself: boolean, notesAndSkillChangesOff: boolean, rulesRead: boolean, tools: Array<{ kind: Types.AppAgentToolKind, label: string, componentName: string | null, name: string | null, approval: Types.AppAgentApproval, block: Types.AppAgentBlock, viaAgent: string | null, depth: number, state: Types.AppAgentState }> } };
+
+export type AppBindableAgentsQueryVariables = Exact<{
+  appInstanceId: string | number;
+}>;
+
+
+export type AppBindableAgentsQuery = { appBindableAgents: Array<{ projectDeploymentId: string, projectDeploymentName: string | null, projectName: string, projectUuid: string, workflowUuid: string }> };
 
 export type AppBindableConnectionsQueryVariables = Exact<{
   appInstanceId: string | number;
@@ -821,10 +829,12 @@ export type AppInstanceQuery = { appInstance: { id: string, uuid: string, worksp
 
 export type AppInstanceAgentsQueryVariables = Exact<{
   appInstanceId: string | number;
+  projectVersion?: number | null | undefined;
+  choices?: Types.AppNeedChoicesInput | null | undefined;
 }>;
 
 
-export type AppInstanceAgentsQuery = { appInstanceAgents: Array<{ key: string, projectUuid: string, projectName: string | null, workflowUuid: string, projectDeploymentId: string | null, usedAsWorkflow: boolean, abilities: { state: Types.AppAgentState, source: Types.AppAgentSource | null, label: string | null, chatMemory: boolean, mayAskByItself: boolean, notesAndSkillChangesOff: boolean, rulesRead: boolean, tools: Array<{ kind: Types.AppAgentToolKind, label: string, componentName: string | null, name: string | null, approval: Types.AppAgentApproval, block: Types.AppAgentBlock, viaAgent: string | null, state: Types.AppAgentState }> } }> };
+export type AppInstanceAgentsQuery = { appInstanceAgents: Array<{ key: string, projectUuid: string, projectName: string | null, workflowUuid: string, projectDeploymentId: string | null, usedAsWorkflow: boolean, abilities: { state: Types.AppAgentState, source: Types.AppAgentSource | null, label: string | null, chatMemory: boolean, mayAskByItself: boolean, notesAndSkillChangesOff: boolean, rulesRead: boolean, tools: Array<{ kind: Types.AppAgentToolKind, label: string, componentName: string | null, name: string | null, approval: Types.AppAgentApproval, block: Types.AppAgentBlock, viaAgent: string | null, depth: number, state: Types.AppAgentState }> } }> };
 
 export type AppInstanceConfigurationQueryVariables = Exact<{
   id: string | number;
@@ -1210,7 +1220,7 @@ export type WorkspaceAppAgentsQueryVariables = Exact<{
 }>;
 
 
-export type WorkspaceAppAgentsQuery = { workspaceAppAgents: Array<{ projectDeploymentId: string | null, projectDeploymentName: string | null, projectId: string, projectUuid: string, projectName: string, workflowUuid: string, label: string }> };
+export type WorkspaceAppAgentsQuery = { workspaceAppAgents: Array<{ projectId: string, projectUuid: string, projectName: string, workflowUuid: string, label: string }> };
 
 export type WorkspaceAppsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -4829,6 +4839,7 @@ export const AppAgentFieldsFragmentDoc = new TypedDocumentString(`
       approval
       block
       viaAgent
+      depth
       state
     }
   }
@@ -7664,8 +7675,8 @@ export const useAppQuery = <
     )};
 
 export const AppAgentsDocument = new TypedDocumentString(`
-    query appAgents($appId: ID!) {
-  appAgents(appId: $appId) {
+    query appAgents($appId: ID!, $agents: [AppAgentNeedInput!]) {
+  appAgents(appId: $appId, agents: $agents) {
     ...AppAgentFields
   }
 }
@@ -7692,6 +7703,7 @@ export const AppAgentsDocument = new TypedDocumentString(`
       approval
       block
       viaAgent
+      depth
       state
     }
   }
@@ -7709,6 +7721,34 @@ export const useAppAgentsQuery = <
       {
     queryKey: ['appAgents', variables],
     queryFn: fetcher<AppAgentsQuery, AppAgentsQueryVariables>(AppAgentsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppBindableAgentsDocument = new TypedDocumentString(`
+    query appBindableAgents($appInstanceId: ID!) {
+  appBindableAgents(appInstanceId: $appInstanceId) {
+    projectDeploymentId
+    projectDeploymentName
+    projectName
+    projectUuid
+    workflowUuid
+  }
+}
+    `);
+
+export const useAppBindableAgentsQuery = <
+      TData = AppBindableAgentsQuery,
+      TError = unknown
+    >(
+      variables: AppBindableAgentsQueryVariables,
+      options?: Omit<UseQueryOptions<AppBindableAgentsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppBindableAgentsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppBindableAgentsQuery, TError, TData>(
+      {
+    queryKey: ['appBindableAgents', variables],
+    queryFn: fetcher<AppBindableAgentsQuery, AppBindableAgentsQueryVariables>(AppBindableAgentsDocument, variables),
     ...options
   }
     )};
@@ -7981,8 +8021,12 @@ export const useAppInstanceQuery = <
     )};
 
 export const AppInstanceAgentsDocument = new TypedDocumentString(`
-    query appInstanceAgents($appInstanceId: ID!) {
-  appInstanceAgents(appInstanceId: $appInstanceId) {
+    query appInstanceAgents($appInstanceId: ID!, $projectVersion: Int, $choices: AppNeedChoicesInput) {
+  appInstanceAgents(
+    appInstanceId: $appInstanceId
+    projectVersion: $projectVersion
+    choices: $choices
+  ) {
     ...AppAgentFields
   }
 }
@@ -8009,6 +8053,7 @@ export const AppInstanceAgentsDocument = new TypedDocumentString(`
       approval
       block
       viaAgent
+      depth
       state
     }
   }
@@ -9722,8 +9767,6 @@ export const useWithdrawAppNeedMutation = <
 export const WorkspaceAppAgentsDocument = new TypedDocumentString(`
     query workspaceAppAgents($workspaceId: ID!, $projectId: ID) {
   workspaceAppAgents(workspaceId: $workspaceId, projectId: $projectId) {
-    projectDeploymentId
-    projectDeploymentName
     projectId
     projectUuid
     projectName
