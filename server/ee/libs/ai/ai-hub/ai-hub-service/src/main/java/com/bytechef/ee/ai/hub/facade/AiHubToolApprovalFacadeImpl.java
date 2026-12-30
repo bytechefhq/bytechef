@@ -10,6 +10,7 @@ package com.bytechef.ee.ai.hub.facade;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ScopedToolContextKeys;
+import com.bytechef.component.ai.llm.tool.DelegatingToolCallback;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubContinuationStarter;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
@@ -26,6 +27,7 @@ import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.ai.hub.tool.AiHubClusterElementToolCallbacks;
 import com.bytechef.ee.ai.hub.tool.AiHubDisabledToolPolicy;
+import com.bytechef.ee.ai.hub.tool.ClusterElementToolCallback;
 import com.bytechef.ee.ai.hub.tool.NonEmptyToolCallback;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
@@ -296,7 +298,13 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
 
         ToolCallback callback = RehydrateContextToolCallback.wrap(
             NonEmptyToolCallback.wrap(resolvedCallback), securityContextRehydrator);
-        ToolContext toolContext = new ToolContext(toolContextFor(aiHubToolApproval, aiHubChat, workspaceId));
+        Map<String, Object> toolContextMap = toolContextFor(aiHubToolApproval, aiHubChat, workspaceId);
+
+        if (DelegatingToolCallback.unwrap(resolvedCallback) instanceof ClusterElementToolCallback) {
+            toolContextMap.put(ClusterElementToolCallback.TOOL_CONTEXT_THROW_REFUSAL_KEY, true);
+        }
+
+        ToolContext toolContext = new ToolContext(toolContextMap);
 
         try {
             return callback.call(aiHubToolApproval.getArguments(), toolContext);
