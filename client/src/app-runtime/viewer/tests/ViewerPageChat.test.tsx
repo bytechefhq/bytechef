@@ -4,6 +4,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ViewerPage} from '../ViewerPage';
 import {type AppSessionOptionsI, startAppSession} from '../appSession';
+
+import '../chat/ChatPane';
 import {QUESTION, RUNNING_ANSWER, createFakeChatServer} from '../chat/tests/fakeChatServer';
 import {FakeEventSource} from '../chat/tests/fakeEventSource';
 import {compileInWorker} from '../compile';

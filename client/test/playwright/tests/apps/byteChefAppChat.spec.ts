@@ -228,6 +228,12 @@ test.describe('The chat of an app run by ByteChef', () => {
         await expect(chat.getByText(heardReply('Is anything open?'))).toBeVisible({timeout: 60000});
 
         await expect(messageBox).toHaveValue('Then close it');
+
+        await page.setViewportSize({height: 700, width: 360});
+
+        await expect(page.getByRole('button', {name: 'Show the app'})).toBeInViewport({ratio: 1});
+        await expect(page.getByRole('button', {exact: true, name: 'Stop'})).toBeInViewport({ratio: 1});
+        await expect(messageBox).toBeInViewport({ratio: 1});
     });
 
     test('changes nothing when the app moves the chat under the pointer', async ({chatApp}) => {
