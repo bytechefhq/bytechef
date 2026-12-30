@@ -16,6 +16,7 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.security.util.SecurityUtils;
 import java.util.List;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.CacheControl;
@@ -29,6 +30,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.util.DisconnectedClientHelper;
 
 /**
  * @version ee
@@ -69,7 +71,14 @@ abstract class AbstractByteChefAppApiController {
     }
 
     @ExceptionHandler
+    @Nullable
     ResponseEntity<ProblemDetail> handleException(Exception exception) {
+        if (DisconnectedClientHelper.isClientDisconnectedException(exception)) {
+            log.debug("The browser of an app run by ByteChef is gone", exception);
+
+            return null;
+        }
+
         log.error("A call of an app run by ByteChef failed", exception);
 
         return toResponse(

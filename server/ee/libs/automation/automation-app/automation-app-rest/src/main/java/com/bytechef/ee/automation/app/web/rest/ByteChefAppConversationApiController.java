@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.chat.AppChatListener;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
@@ -16,17 +17,25 @@ import com.bytechef.ee.automation.app.facade.AppConversationFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizer;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.InputStream;
+import java.time.Duration;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -40,7 +49,10 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnEEVersion
 public class ByteChefAppConversationApiController extends AbstractByteChefAppApiController {
 
+    private static final Duration STREAM_TIME_RESERVE = Duration.ofMinutes(1);
+
     private final AppConversationFacade appConversationFacade;
+    private final ApplicationProperties applicationProperties;
     private final ByteChefAppCallAuthorizer byteChefAppCallAuthorizer;
     private final ByteChefAppCallRequestReader byteChefAppCallRequestReader;
 
@@ -50,6 +62,7 @@ public class ByteChefAppConversationApiController extends AbstractByteChefAppApi
         ByteChefAppCallAuthorizer byteChefAppCallAuthorizer, ObjectMapper objectMapper) {
 
         this.appConversationFacade = appConversationFacade;
+        this.applicationProperties = applicationProperties;
         this.byteChefAppCallAuthorizer = byteChefAppCallAuthorizer;
         this.byteChefAppCallRequestReader = new ByteChefAppCallRequestReader(applicationProperties, objectMapper);
     }
@@ -69,6 +82,39 @@ public class ByteChefAppConversationApiController extends AbstractByteChefAppApi
 
         return toJsonResponse(
             HttpStatus.OK, runAs(appPrincipal, () -> appConversationFacade.getConversation(conversationId)));
+    }
+
+    @GetMapping(path = "/{id}/conversations/{conversationId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> getEvents(@PathVariable long id, @PathVariable String conversationId) {
+        AppPrincipal appPrincipal = byteChefAppCallAuthorizer.authorize(id);
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        Authentication authentication = securityContext.getAuthentication();
+
+        Duration streamTimeLimit = getStreamTimeLimit();
+
+        SseEmitter sseEmitter = new SseEmitter(streamTimeLimit.toMillis());
+
+        AppChatListener appChatListener = new AppChatEmitterListener(
+            sseEmitter, () -> canUse(id, appPrincipal.tenantId(), authentication));
+
+        Runnable closeListener = runAs(
+            appPrincipal, () -> appConversationFacade.listen(conversationId, appChatListener));
+
+        sseEmitter.onCompletion(closeListener);
+        sseEmitter.onError(throwable -> closeListener.run());
+        sseEmitter.onTimeout(() -> {
+            closeListener.run();
+
+            sseEmitter.complete();
+        });
+
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
+            .contentType(MediaType.TEXT_EVENT_STREAM)
+            .header("X-Accel-Buffering", "no")
+            .body(sseEmitter);
     }
 
     @PostMapping(
@@ -105,6 +151,28 @@ public class ByteChefAppConversationApiController extends AbstractByteChefAppApi
         return ResponseEntity.noContent()
             .cacheControl(CacheControl.noStore())
             .build();
+    }
+
+    private boolean canUse(long id, String tenantId, Authentication authentication) {
+        return TenantContext.callWithTenantId(tenantId, () -> SecurityUtils.runAs(authentication, () -> {
+            try {
+                byteChefAppCallAuthorizer.authorizeWithoutCounting(id);
+
+                return true;
+            } catch (AccessDeniedException accessDeniedException) {
+                return false;
+            }
+        }));
+    }
+
+    private Duration getStreamTimeLimit() {
+        ApplicationProperties.App app = applicationProperties.getApp();
+
+        ApplicationProperties.App.Chat chat = app.getChat();
+
+        Duration answerTimeLimit = chat.getAnswerTimeLimit();
+
+        return answerTimeLimit.plus(STREAM_TIME_RESERVE);
     }
 
     private static <T> ResponseEntity<T> toJsonResponse(HttpStatus httpStatus, T body) {
