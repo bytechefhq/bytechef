@@ -40,6 +40,7 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
@@ -74,22 +75,20 @@ public class CsvFileItemWriter implements ItemWriter {
     private SequenceWriter sequenceWriter;
 
     @Override
-    @SuppressWarnings("PMD.EmptyCatchBlock")
     public void close() {
-        if (bufferedWriter != null) {
-            try {
-                bufferedWriter.close();
-            } catch (Exception e) {
-                // Ignore
-            }
+        if (bufferedWriter == null) {
+            return;
         }
 
-        if (sequenceWriter != null) {
-            try {
-                sequenceWriter.close();
-            } catch (Exception e) {
-                // Ignore
-            }
+        BufferedWriter openBufferedWriter = bufferedWriter;
+
+        bufferedWriter = null;
+        sequenceWriter = null;
+
+        try {
+            openBufferedWriter.close();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to save the CSV file", e);
         }
     }
 
