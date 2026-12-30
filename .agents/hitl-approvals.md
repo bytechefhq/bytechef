@@ -132,6 +132,13 @@ Tasks inbox section). Load-bearing pieces:
   channel fails, and the step error lists each channel's root cause. `ClusterElementDefinitionServiceImpl.executeApprovalChannel`
   counts deliveries in `bytechef_approval_request` and failures in `bytechef_approval_delivery_failure`; a delivery whose input
   carries an answer request kind (QUESTION or FORM) counts in `bytechef_question_request` and `bytechef_question_delivery_failure` instead.
+  `executeApprovalChannel` is also the one place that refuses a channel of a disabled component (component policy), so
+  every loop sees a disabled channel, or a check that failed, as a failed delivery, and the metrics count it as one.
+  The required approval task of a component rule and the default chat card of a gate have no other channel, so there
+  the request fails and the tool never runs.
+  Answers are not checked: the interactivity handlers update messages through their own HTTP client, after the
+  decision, and never through the component service. When nobody could be asked, `DeliveryResult.describeFailure` adds
+  the texts of the disabled channels only; other failures can hold an address and stay in the log.
   The shared loop is `ApprovalChannelDeliveryUtils`, which never lets a channel's own parameters set `requestKind`.
   `TokenRefreshAspect` refreshes only the connection of the failing component, and surfaces the HTTP error when it
   cannot refresh.
