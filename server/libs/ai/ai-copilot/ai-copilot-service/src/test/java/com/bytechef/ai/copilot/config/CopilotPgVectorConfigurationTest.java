@@ -23,6 +23,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.config.ApplicationProperties.Ai.Copilot.Embedding.Provider;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.provider.facade.AiProviderFacade;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreProperties;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 /**
  * @author Ivica Cardic
@@ -130,7 +132,8 @@ class CopilotPgVectorConfigurationTest {
         when(aiProviderFacade.getUrl("ai.provider.ollama", Environment.DEVELOPMENT.ordinal())).thenReturn(url);
 
         EmbeddingModel embeddingModel = new CopilotPgVectorConfiguration().copilotQueryEmbeddingModel(
-            applicationProperties, aiProviderFacade, new PgVectorStoreProperties());
+            applicationProperties, aiProviderFacade, new PgVectorStoreProperties(),
+            new StaticListableBeanFactory().getBeanProvider(WorkspaceGuardrailsProvider.class));
 
         EnvironmentContext.set(Environment.DEVELOPMENT);
 
@@ -155,7 +158,8 @@ class CopilotPgVectorConfigurationTest {
             .getProvider()).thenReturn(Provider.OPENAI);
 
         EmbeddingModel embeddingModel = new CopilotPgVectorConfiguration().copilotQueryEmbeddingModel(
-            applicationProperties, mock(AiProviderFacade.class), new PgVectorStoreProperties());
+            applicationProperties, mock(AiProviderFacade.class), new PgVectorStoreProperties(),
+            new StaticListableBeanFactory().getBeanProvider(WorkspaceGuardrailsProvider.class));
 
         assertThat(embeddingModel).isInstanceOf(CopilotQueryEmbeddingModel.class);
     }

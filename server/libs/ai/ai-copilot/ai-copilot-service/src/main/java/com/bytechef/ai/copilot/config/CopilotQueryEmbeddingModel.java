@@ -16,10 +16,13 @@
 
 package com.bytechef.ai.copilot.config;
 
+import com.bytechef.platform.ai.guardrails.RunGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.llm.Provider;
 import com.bytechef.platform.ai.provider.facade.AiProviderFacade;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,34 +43,57 @@ class CopilotQueryEmbeddingModel implements EmbeddingModel {
     private final int dimensions;
     private final Function<Credentials, EmbeddingModel> embeddingModelFactory;
     private final Provider provider;
+    private final List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders;
 
     CopilotQueryEmbeddingModel(
         AiProviderFacade aiProviderFacade, Provider provider,
-        Function<Credentials, EmbeddingModel> embeddingModelFactory, int dimensions) {
+        Function<Credentials, EmbeddingModel> embeddingModelFactory, int dimensions,
+        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
 
         this.aiProviderFacade = aiProviderFacade;
         this.dimensions = dimensions;
         this.embeddingModelFactory = embeddingModelFactory;
         this.provider = provider;
+        this.workspaceGuardrailsProviders = workspaceGuardrailsProviders;
     }
 
     @Override
     public EmbeddingResponse call(EmbeddingRequest request) {
         EmbeddingModel delegate = resolveDelegate();
 
-        return delegate.call(request);
+        List<String> instructions = request.getInstructions();
+
+        List<String> redactedInstructions = instructions.stream()
+            .map(this::redact)
+            .toList();
+
+        return delegate.call(new EmbeddingRequest(redactedInstructions, request.getOptions()));
     }
 
     @Override
     public float[] embed(Document document) {
         EmbeddingModel delegate = resolveDelegate();
 
-        return delegate.embed(document);
+        String text = document.getText();
+
+        if (text == null) {
+            return delegate.embed(document);
+        }
+
+        Document.Builder builder = document.mutate();
+
+        return delegate.embed(
+            builder.text(redact(text))
+                .build());
     }
 
     @Override
     public int dimensions() {
         return dimensions;
+    }
+
+    private String redact(String text) {
+        return RunGuardrails.redactQuery(workspaceGuardrailsProviders, text);
     }
 
     private EmbeddingModel resolveDelegate() {

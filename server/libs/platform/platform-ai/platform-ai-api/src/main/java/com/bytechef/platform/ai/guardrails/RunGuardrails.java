@@ -85,6 +85,29 @@ public final class RunGuardrails {
             .getText());
     }
 
+    public static String redactQuery(List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders, String query) {
+        if (workspaceGuardrailsProviders.isEmpty()) {
+            return query;
+        }
+
+        AiUsageContext aiUsageContext = AiUsageContextHolder.fetchCurrent();
+
+        GuardrailsTarget guardrailsTarget = GuardrailsTarget.of(aiUsageContext);
+
+        List<WorkspaceGuardrails> queryWorkspaceGuardrails = guardrailsTarget.isUnresolved()
+            ? resolve(workspaceGuardrailsProviders, GuardrailsTarget.ofInstallation())
+            : resolve(workspaceGuardrailsProviders, aiUsageContext);
+
+        List<Message> messages = List.of(new UserMessage(query));
+
+        for (WorkspaceGuardrails curWorkspaceGuardrails : queryWorkspaceGuardrails) {
+            messages = curWorkspaceGuardrails.redactForMemory(messages);
+        }
+
+        return String.valueOf(messages.getFirst()
+            .getText());
+    }
+
     static List<WorkspaceGuardrails> resolve(
         List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders, @Nullable AiUsageContext aiUsageContext) {
 
