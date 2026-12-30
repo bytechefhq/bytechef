@@ -12,6 +12,7 @@ import {
     PINNED_STRIPED_CELL_CLASS_NAME,
 } from '@/shared/components/workflow-executions/workflowExecutionsTableClassNames';
 import {
+    BotIcon,
     GlobeIcon,
     type LucideIcon,
     PuzzleIcon,
@@ -65,6 +66,7 @@ const SOURCE_TYPES: Record<string, InvocationTypeI> = {
     API_ACTION: {icon: ZapIcon, label: 'Action'},
     API_TRIGGER: {icon: RadioTowerIcon, label: 'Trigger'},
     APP_ACTION: {icon: ZapIcon, label: 'Action'},
+    APP_AGENT: {icon: BotIcon, label: 'Agent'},
     APP_DATA_TABLE: {icon: TableIcon, label: 'Data table'},
 };
 

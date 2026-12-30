@@ -108,6 +108,7 @@ describe('ExternalInvocations', () => {
             expect.arrayContaining([
                 'A2A_SERVER',
                 'APP_ACTION',
+                'APP_AGENT',
                 'APP_API',
                 'APP_DATA_TABLE',
                 'APP_PROXY',

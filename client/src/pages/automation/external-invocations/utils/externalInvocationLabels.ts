@@ -10,6 +10,7 @@ export const SOURCE_LABELS: Record<string, string> = {
     API_TOOL: 'API (Tool)',
     API_TRIGGER: 'API (Trigger)',
     APP_ACTION: 'App (Action)',
+    APP_AGENT: 'App (Agent)',
     APP_API: 'App (API)',
     APP_DATA_TABLE: 'App (Data table)',
     APP_PROXY: 'App (Proxy)',

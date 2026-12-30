@@ -19,6 +19,7 @@ export const EXTERNAL_INVOCATION_SOURCE_OPTIONS: Record<PlatformType, Array<Comb
         {label: 'MCP Servers', value: 'MCP_SERVER'},
         {label: 'A2A Servers', value: 'A2A_SERVER'},
         {label: 'App (Action)', value: 'APP_ACTION'},
+        {label: 'App (Agent)', value: 'APP_AGENT'},
         {label: 'App (API)', value: 'APP_API'},
         {label: 'App (Data table)', value: 'APP_DATA_TABLE'},
         {label: 'App (Tool)', value: 'APP_TOOL'},
