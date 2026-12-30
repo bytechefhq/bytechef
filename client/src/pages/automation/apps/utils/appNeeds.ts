@@ -581,6 +581,10 @@ export const diffAppNeeds = (
             const description = describeAppNeed(group, need, options);
 
             if (previousNeed === undefined) {
+                if (!need.key && !description.some(Boolean)) {
+                    continue;
+                }
+
                 changes.push({
                     after: description,
                     change: 'added',

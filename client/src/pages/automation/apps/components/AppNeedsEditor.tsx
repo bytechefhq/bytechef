@@ -51,6 +51,8 @@ import {
     AppKind,
     ColumnType,
     DataTablesQuery,
+    WorkspaceAppAgentsQuery,
+    useAiAgentsQuery,
     useAppComponentOperationsQuery,
     useAppDraftQuery,
     useDataTablesQuery,
@@ -531,6 +533,29 @@ interface AppAgentItemI {
     value: string;
 }
 
+type WorkspaceAgentType = WorkspaceAppAgentsQuery['workspaceAppAgents'][number];
+
+const getAgentName = ({label, projectName}: WorkspaceAgentType) => `${projectName} / ${label}`;
+
+const getCollidingAgentNames = (workspaceAgents: WorkspaceAgentType[]) =>
+    new Set(
+        workspaceAgents
+            .filter((workspaceAgent) =>
+                workspaceAgents.some(
+                    (otherAgent) =>
+                        otherAgent.workflowUuid !== workspaceAgent.workflowUuid &&
+                        getAgentName(otherAgent) === getAgentName(workspaceAgent)
+                )
+            )
+            .map(getAgentName)
+    );
+
+const describeLastModified = (lastModifiedDate: string) => {
+    const date = new Date(lastModifiedDate);
+
+    return `modified at ${date.toLocaleDateString()} ${date.toLocaleTimeString()}`;
+};
+
 interface AgentNeedEditorProps {
     agentItems: AppAgentItemI[];
     agentLabel: string;
@@ -812,6 +837,15 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
         {enabled: agentPickerOpened}
     );
 
+    const workspaceAgents = useMemo(() => workspaceAgentsData?.workspaceAppAgents ?? [], [workspaceAgentsData]);
+
+    const collidingAgentNames = useMemo(() => getCollidingAgentNames(workspaceAgents), [workspaceAgents]);
+
+    const {data: aiAgentsData} = useAiAgentsQuery(
+        {workspaceId: app.workspaceId},
+        {enabled: collidingAgentNames.size > 0}
+    );
+
     const updateAppNeedsMutation = useUpdateAppNeedsMutation({
         onSuccess: () => {
             setAddedNeed(undefined);
@@ -846,20 +880,31 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
         () =>
             [
                 ...new Map(
-                    (workspaceAgentsData?.workspaceAppAgents ?? []).map(
-                        ({label, projectName, projectUuid, workflowUuid}) => [
+                    workspaceAgents.map((workspaceAgent) => {
+                        const {label, projectUuid, workflowUuid} = workspaceAgent;
+
+                        const agentName = getAgentName(workspaceAgent);
+
+                        const lastModifiedDate = collidingAgentNames.has(agentName)
+                            ? aiAgentsData?.aiAgents?.find((aiAgent) => aiAgent?.projectWorkflowUuid === workflowUuid)
+                                  ?.lastModifiedDate
+                            : undefined;
+
+                        return [
                             workflowUuid,
                             {
                                 agentLabel: label,
-                                label: `${projectName} / ${label}`,
+                                label: lastModifiedDate
+                                    ? `${agentName} (${describeLastModified(lastModifiedDate)})`
+                                    : agentName,
                                 projectUuid,
                                 value: workflowUuid,
                             },
-                        ]
-                    )
+                        ];
+                    })
                 ).values(),
             ].sort((first, second) => first.label.localeCompare(second.label)),
-        [workspaceAgentsData]
+        [aiAgentsData, collidingAgentNames, workspaceAgents]
     );
 
     const updateNeed = <GroupType extends AppNeedGroupType>(
@@ -984,6 +1029,14 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
             savedTextRef.current?.focus();
         }
     }, [saved]);
+
+    useEffect(() => {
+        const savedText = savedTextRef.current;
+
+        if (saved && savedText && document.activeElement === savedText) {
+            savedText.scrollIntoView({block: 'center'});
+        }
+    }, [appAgents, data, saved]);
 
     return (
         <PageLoader errors={[error as Error | null]} loading={isLoading}>
