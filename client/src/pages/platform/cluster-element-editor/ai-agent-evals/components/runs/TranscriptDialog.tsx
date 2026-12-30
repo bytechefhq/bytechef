@@ -123,9 +123,9 @@ const TranscriptDialog = ({onClose, resultId, scenarioName}: TranscriptDialogPro
                                                                                 'hover:text-gray-800'
                                                                             )}
                                                                         >
-                                                                            Tool: {toolCall.toolName}
-                                                                            {toolCall.agentName &&
-                                                                                ` (${toolCall.agentName})`}
+                                                                            {toolCall.agentName
+                                                                                ? `Tool: ${toolCall.toolName} (${toolCall.agentName})`
+                                                                                : `Tool: ${toolCall.toolName}`}
                                                                         </summary>
 
                                                                         <div className="space-y-1 border-t border-gray-100 px-2.5 py-2">
