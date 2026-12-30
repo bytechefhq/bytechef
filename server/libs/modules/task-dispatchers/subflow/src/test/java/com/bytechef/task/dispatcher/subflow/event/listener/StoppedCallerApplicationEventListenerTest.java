@@ -32,6 +32,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -52,7 +53,17 @@ class StoppedCallerApplicationEventListenerTest {
     private final JobService jobService = mock(JobService.class);
     private final TaskExecutionService taskExecutionService = mock(TaskExecutionService.class);
 
-    private final StoppedCallerApplicationEventListener listener = createListener();
+    private StoppedCallerApplicationEventListener listener;
+
+    @BeforeEach
+    void beforeEach() {
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+
+        beanFactory.addBean("jobResumeFacade", jobResumeFacade);
+
+        listener = new StoppedCallerApplicationEventListener(
+            jobFacade, beanFactory.getBeanProvider(JobResumeFacade.class), jobService, taskExecutionService);
+    }
 
     @Test
     void testStoppedCallerStopsItsRunningWorkflow() {
@@ -160,15 +171,6 @@ class StoppedCallerApplicationEventListenerTest {
         publish(CALLER_JOB_ID, status);
 
         verifyNoInteractions(jobFacade, jobResumeFacade, jobService, taskExecutionService);
-    }
-
-    private StoppedCallerApplicationEventListener createListener() {
-        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
-
-        beanFactory.addBean("jobResumeFacade", jobResumeFacade);
-
-        return new StoppedCallerApplicationEventListener(
-            jobFacade, beanFactory.getBeanProvider(JobResumeFacade.class), jobService, taskExecutionService);
     }
 
     private void mockCaller(Job.Status callerJobStatus, TaskExecution.Status parentTaskExecutionStatus) {
