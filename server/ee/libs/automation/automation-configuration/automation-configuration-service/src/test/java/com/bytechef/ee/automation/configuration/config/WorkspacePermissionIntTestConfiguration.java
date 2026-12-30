@@ -7,6 +7,8 @@
 
 package com.bytechef.ee.automation.configuration.config;
 
+import static org.mockito.Mockito.mock;
+
 import com.bytechef.automation.configuration.callback.ProjectCallback;
 import com.bytechef.automation.configuration.callback.ProjectWorkflowCallback;
 import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
@@ -32,6 +34,7 @@ import com.bytechef.platform.user.repository.PersistentTokenRepository;
 import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.service.UserServiceImpl;
+import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -99,7 +102,7 @@ public class WorkspacePermissionIntTestConfiguration {
 
         return new UserServiceImpl(
             applicationEventPublisher, new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder,
-            persistentTokenRepository, transactionManager, userRepository);
+            persistentTokenRepository, transactionManager, mock(TenantService.class), userRepository);
     }
 
     @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")

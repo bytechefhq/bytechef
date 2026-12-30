@@ -94,6 +94,10 @@ The version that adds SCIM keys to the **Identity Providers** page changes these
 - SCIM groups are stored with their members and give no access. If your IdP sends groups, it creates them again after the upgrade: the IDs of groups that it saved before answer `404`.
 - The last active administrator can no longer be removed, deactivated or changed to another role.
 
+### SSO addresses with several tenants
+
+In a multi-tenant deployment, the addresses of an identity provider now contain its tenant, for example `/login/oauth2/code/sso-000001-5`. After the upgrade, open each provider on **Settings → Identity Providers**, copy the addresses from its **Addresses** section and enter them in your IdP. The addresses of a single-tenant deployment stay the same. See [Deployments with several tenants](/platform/settings/identity-providers#deployments-with-several-tenants).
+
 ### Components that are off by default
 
 The **Bash** and **Filesystem** components give workflows direct access to the server, so they are off unless you turn

@@ -103,6 +103,12 @@ class MultiTenantServiceIntTest {
         assertThat(multiTenantService.tenantIdsByUserLoginExist("pending")).isTrue();
         assertThat(multiTenantService.tenantIdsByUserEmailExist("other@example.com")).isFalse();
         assertThat(multiTenantService.tenantIdsByUserLoginExist("other")).isFalse();
+        assertThat(multiTenantService.getTenantIdsByUserIdentityIncludingPendingDeletion("pending@example.com"))
+            .containsExactly("000002");
+        assertThat(multiTenantService.getTenantIdsByUserIdentityIncludingPendingDeletion("pending"))
+            .containsExactly("000002");
+        assertThat(multiTenantService.getTenantIdsByUserIdentityIncludingPendingDeletion("other@example.com"))
+            .isEmpty();
         assertThat(multiTenantService.getTenantIdsByUserEmail("pending@example.com")).isEmpty();
         assertThat(multiTenantService.getTenantIdsByUserLogin("pending")).isEmpty();
     }

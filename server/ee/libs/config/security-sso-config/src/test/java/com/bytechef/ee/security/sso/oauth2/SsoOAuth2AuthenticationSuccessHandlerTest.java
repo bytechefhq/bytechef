@@ -44,6 +44,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.oidc.StandardClaimNames;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.authentication.RememberMeServices;
@@ -370,6 +371,33 @@ class SsoOAuth2AuthenticationSuccessHandlerTest {
             request, response, new TestingAuthenticationToken(customOAuth2User, null, List.of()));
     }
 
+    @Test
+    void testSsoSignInUsesTheTenantOfTheIdentityProvider() throws IOException {
+        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
+        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID));
+        when(userService.fetchUserByLogin(TENANT_LOGIN)).thenAnswer(invocation -> fetchTenantUser());
+
+        handler().onAuthenticationSuccess(request, response, ssoAuthentication("sso-000003-1"));
+
+        assertThat(request.getSession()
+            .getAttribute(TenantConstants.CURRENT_TENANT_ID)).isEqualTo(TENANT_ID);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/oauth2/redirect");
+        assertThat(captureRememberMePrincipal().getTenantId()).isEqualTo(TENANT_ID);
+    }
+
+    @Test
+    void testSsoSignInOfAUserInAnotherTenantIsRejected() throws IOException {
+        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
+        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of("000004"));
+        when(userService.fetchUserByLogin(TENANT_LOGIN)).thenReturn(Optional.of(createUser()));
+
+        handler().onAuthenticationSuccess(request, response, ssoAuthentication("sso-000003-1"));
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth2");
+
+        verify(rememberMeServices, never()).loginSuccess(any(), any(), any());
+    }
+
     private TenantUser captureRememberMePrincipal() {
         ArgumentCaptor<Authentication> authenticationArgumentCaptor = ArgumentCaptor.forClass(Authentication.class);
 
@@ -423,5 +451,15 @@ class SsoOAuth2AuthenticationSuccessHandlerTest {
         CustomOidcUser customOidcUser = new CustomOidcUser(TENANT_LOGIN, List.of(), oidcUser);
 
         return new TestingAuthenticationToken(customOidcUser, null, List.of());
+    }
+
+    private static Authentication ssoAuthentication(String registrationId) {
+        OidcUser oidcUser = mock(OidcUser.class);
+
+        when(oidcUser.getClaims()).thenReturn(Map.of(StandardClaimNames.EMAIL, EMAIL));
+
+        CustomOidcUser customOidcUser = new CustomOidcUser(TENANT_LOGIN, List.of(), oidcUser);
+
+        return new OAuth2AuthenticationToken(customOidcUser, List.of(), registrationId);
     }
 }

@@ -9,6 +9,7 @@ package com.bytechef.ee.security.sso.saml2;
 
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -17,6 +18,8 @@ import org.springframework.security.saml2.provider.service.metadata.OpenSaml5Met
 import org.springframework.security.saml2.provider.service.metadata.Saml2MetadataResolver;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistration;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrationRepository;
+import org.springframework.security.saml2.provider.service.web.DefaultRelyingPartyRegistrationResolver;
+import org.springframework.security.saml2.provider.service.web.RelyingPartyRegistrationResolver;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -37,16 +40,17 @@ import org.springframework.web.bind.annotation.RestController;
 class Saml2MetadataController {
 
     private final Saml2MetadataResolver metadataResolver = new OpenSaml5MetadataResolver();
-    private final RelyingPartyRegistrationRepository relyingPartyRegistrationRepository;
+    private final RelyingPartyRegistrationResolver relyingPartyRegistrationResolver;
 
     @SuppressFBWarnings("EI")
     Saml2MetadataController(RelyingPartyRegistrationRepository relyingPartyRegistrationRepository) {
-        this.relyingPartyRegistrationRepository = relyingPartyRegistrationRepository;
+        this.relyingPartyRegistrationResolver = new DefaultRelyingPartyRegistrationResolver(
+            relyingPartyRegistrationRepository);
     }
 
     @GetMapping("/{registrationId}")
-    ResponseEntity<String> getMetadata(@PathVariable String registrationId) {
-        RelyingPartyRegistration registration = relyingPartyRegistrationRepository.findByRegistrationId(registrationId);
+    ResponseEntity<String> getMetadata(@PathVariable String registrationId, HttpServletRequest request) {
+        RelyingPartyRegistration registration = relyingPartyRegistrationResolver.resolve(request, registrationId);
 
         if (registration == null) {
             return ResponseEntity.notFound()

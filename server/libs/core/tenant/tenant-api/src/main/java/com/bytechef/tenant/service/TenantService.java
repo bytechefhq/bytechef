@@ -34,6 +34,13 @@ public interface TenantService {
 
     List<String> getTenantIdsByUserEmail(String email);
 
+    /**
+     * Returns the ids of the tenants that have a user with the given email or login. Includes the tenants whose
+     * deletion was requested, because their users come back when the deletion is cancelled. Use it to find out whether
+     * an email or a login is taken, and never to sign a user in.
+     */
+    List<String> getTenantIdsByUserIdentityIncludingPendingDeletion(String identity);
+
     List<String> getTenantIdsByUserLogin(String login);
 
     String getTenantIdByUserResetKey(String key);
@@ -53,6 +60,8 @@ public interface TenantService {
     boolean isMultiTenantEnabled();
 
     void loadChangelog(List<String> tenantIds, Tenancy tenancy);
+
+    void lockUserIdentity(String identity);
 
     /**
      * Also counts the tenants whose deletion was requested, so that their emails cannot be registered again while the
