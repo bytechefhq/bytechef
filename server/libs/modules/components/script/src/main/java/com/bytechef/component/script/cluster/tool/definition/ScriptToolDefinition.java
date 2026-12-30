@@ -68,6 +68,11 @@ public class ScriptToolDefinition
             (ClusterElementContextAware) context);
     }
 
+    @Override
+    public String actionName() {
+        return "js".equals(languageId) ? "javascript" : languageId;
+    }
+
     @JsonIgnore
     @Override
     public ScriptToolDefinition getElement() {
