@@ -342,7 +342,9 @@ public class ByteChefAppTools {
                 "app's project, {key, workflowUuid, projectDeploymentId} for one of another project. An agent answers "
                 +
                 "people in a chat; a workflow does one job and returns a result. Agents are chosen from " +
-                "listByteChefAppAgents, never built here. An app shows a chat with one of them at a time. Keys "
+                "listByteChefAppAgents, never built here. The app shows a chat with an agent when its source has a Chat component, "
+                +
+                "with one agent at a time. Keys "
                 +
                 "are lower case and unique among the tables, among the workflows and among the agents.") Map<String, Object> plan,
         @ToolParam(required = false, description = "The id of the app whose plan changes") @Nullable Long appId,

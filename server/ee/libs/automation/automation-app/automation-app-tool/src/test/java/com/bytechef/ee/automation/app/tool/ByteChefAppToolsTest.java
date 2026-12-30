@@ -1129,7 +1129,8 @@ class ByteChefAppToolsTest {
 
         assertThat(toolDefinition.description()).contains("AGENT_MISSING");
         assertThat(getInputSchema("reviewByteChefAppPlan")).contains(
-            "Agents are chosen from listByteChefAppAgents, never built here.");
+            "Agents are chosen from listByteChefAppAgents, never built here. The app shows a chat with an agent when " +
+                "its source has a Chat component, with one agent at a time.");
     }
 
     private void allowChange() {
