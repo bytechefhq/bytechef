@@ -44,6 +44,8 @@ public interface TenantService {
 
     void loadChangelog(List<String> tenantIds, Tenancy tenancy);
 
+    void lockUserIdentity(String identity);
+
     boolean tenantIdsByUserEmailExist(String email);
 
     boolean tenantIdsByUserLoginExist(String email);

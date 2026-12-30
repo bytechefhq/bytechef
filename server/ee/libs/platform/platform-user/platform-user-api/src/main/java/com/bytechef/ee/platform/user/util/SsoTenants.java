@@ -13,7 +13,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -63,19 +62,6 @@ public final class SsoTenants {
 
     public boolean isMultiTenantEnabled() {
         return tenantService.isMultiTenantEnabled();
-    }
-
-    public boolean isUsedInAnotherTenant(String email, String tenantId) {
-        if (!tenantService.isMultiTenantEnabled()) {
-            return false;
-        }
-
-        return Stream.concat(
-            tenantService.getTenantIdsByUserEmail(email)
-                .stream(),
-            tenantService.getTenantIdsByUserLogin(email)
-                .stream())
-            .anyMatch(userTenantId -> !userTenantId.equals(tenantId));
     }
 
     private boolean isKnownTenant(String tenantId) {

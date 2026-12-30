@@ -49,7 +49,6 @@ public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSucce
     private final IdentityProviderService identityProviderService;
     private final RememberMeServices rememberMeServices;
     private final SsoTenantUserResolver ssoTenantUserResolver;
-    private final SsoTenants ssoTenants;
     private final TenantService tenantService;
     private final UserService userService;
 
@@ -61,7 +60,6 @@ public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSucce
         this.identityProviderService = identityProviderService;
         this.rememberMeServices = rememberMeServices;
         this.ssoTenantUserResolver = new SsoTenantUserResolver(authorityService, tenantService, userService);
-        this.ssoTenants = new SsoTenants(tenantService);
         this.tenantService = tenantService;
         this.userService = userService;
     }
@@ -151,12 +149,6 @@ public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSucce
             log.warn(
                 "Refusing a SAML sign-in: the email is missing or outside the domains of identity provider {}",
                 identityProvider.getId());
-
-            return Optional.empty();
-        }
-
-        if (ssoTenants.isUsedInAnotherTenant(email, ssoRegistration.tenantId())) {
-            log.warn("Refusing a SAML sign-in: the email is used in another tenant");
 
             return Optional.empty();
         }

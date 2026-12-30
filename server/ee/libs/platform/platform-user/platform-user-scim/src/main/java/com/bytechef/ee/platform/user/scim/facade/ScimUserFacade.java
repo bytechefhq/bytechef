@@ -29,11 +29,8 @@ import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
-import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.util.UserIdentifierUtils;
-import com.bytechef.tenant.TenantContext;
-import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Comparator;
 import java.util.List;
@@ -67,17 +64,14 @@ public class ScimUserFacade {
 
     private final IdentityProviderService identityProviderService;
     private final ScimUserService scimUserService;
-    private final TenantService tenantService;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public ScimUserFacade(
-        IdentityProviderService identityProviderService, ScimUserService scimUserService, TenantService tenantService,
-        UserService userService) {
+        IdentityProviderService identityProviderService, ScimUserService scimUserService, UserService userService) {
 
         this.identityProviderService = identityProviderService;
         this.scimUserService = scimUserService;
-        this.tenantService = tenantService;
         this.userService = userService;
     }
 
@@ -125,8 +119,12 @@ public class ScimUserFacade {
 
         checkDomain(identityProvider, USER_NAME, userName);
         checkDomain(identityProvider, EMAILS, email);
-        checkNoOtherTenant(userName);
-        checkNoOtherTenant(email);
+
+        Stream.of(userName, email)
+            .map(identity -> identity.toLowerCase(Locale.ROOT))
+            .distinct()
+            .sorted()
+            .forEach(userService::reserveIdentity);
 
         User account = scimUserService.fetchAccountByEmail(email)
             .orElseGet(() -> createAccount(userName, email));
@@ -282,32 +280,14 @@ public class ScimUserFacade {
         IdentityProvider identityProvider = identityProviderService.getIdentityProvider(user.getIdentityProviderId());
 
         checkDomain(identityProvider, attributeName, value);
-        checkNoOtherTenant(value);
+
+        userService.reserveIdentity(value);
     }
 
     private static void checkDomain(IdentityProvider identityProvider, String attributeName, String value) {
         if (!SsoEmailPolicy.isAccepted(identityProvider, value)) {
             throw ScimBadRequestException.invalidValue(
                 attributeName + " must be an email in one of the domains of the identity provider");
-        }
-    }
-
-    private void checkNoOtherTenant(String value) {
-        if (!tenantService.isMultiTenantEnabled()) {
-            return;
-        }
-
-        String currentTenantId = TenantContext.getCurrentTenantId();
-
-        boolean usedInOtherTenant = Stream.concat(
-            tenantService.getTenantIdsByUserEmail(value)
-                .stream(),
-            tenantService.getTenantIdsByUserLogin(value)
-                .stream())
-            .anyMatch(tenantId -> !tenantId.equals(currentTenantId));
-
-        if (usedInOtherTenant) {
-            throw new IdentityProviderConflictException();
         }
     }
 

@@ -9,6 +9,7 @@ package com.bytechef.ee.security.sso.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -32,6 +33,7 @@ import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.repository.UserRepository;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.web.security.config.UserAuthorizeHttpRequestContributor;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
@@ -39,11 +41,16 @@ import com.bytechef.tenant.sql.BaseDataSource;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.zaxxer.hikari.HikariDataSource;
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -68,6 +75,7 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.AbstractJdbcConfiguration;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -78,6 +86,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.util.UriComponents;
@@ -123,10 +133,16 @@ class SsoMultiTenantSignInIntTest {
     private IdentityProviderService identityProviderService;
 
     @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private MultiTenantService multiTenantService;
+
+    @Autowired
+    private PlatformTransactionManager platformTransactionManager;
 
     @MockitoBean
     private RememberMeServices rememberMeServices;
@@ -138,6 +154,9 @@ class SsoMultiTenantSignInIntTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private UserService userService;
 
     @BeforeEach
     void beforeEach() throws Exception {
@@ -213,6 +232,37 @@ class SsoMultiTenantSignInIntTest {
         assertThat(getUsers(SECOND_TENANT_ID))
             .extracting(User::getAuthProvider)
             .containsExactly("LOCAL");
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void testConcurrentFirstSignInsInTwoTenantsCreateOneUser(Protocol protocol) throws Exception {
+        String email = "someone@example.com";
+        long identityProviderId = createIdentityProvider(FIRST_TENANT_ID, protocol, "example.com", false);
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Future<ResultActions> future = callInTenant(
+                SECOND_TENANT_ID, () -> transactionTemplate.execute(transactionStatus -> {
+                    userService.findOrCreateSocialUser(
+                        email, "Some", "One", null, "SSO-9", "subject", true, AuthorityConstants.USER, 9L);
+
+                    Future<ResultActions> signInFuture = executorService.submit(
+                        () -> signIn(protocol, FIRST_TENANT_ID, identityProviderId, email));
+
+                    await().atMost(Duration.ofSeconds(60))
+                        .until(() -> signInFuture.isDone() || isWaitingForAdvisoryLock());
+
+                    return signInFuture;
+                }));
+
+            ResultActions resultActions = future.get(60, TimeUnit.SECONDS);
+
+            resultActions.andExpect(redirectedUrl(protocol.failureUrl));
+        }
+
+        assertThat(getUsers(FIRST_TENANT_ID)).isEmpty();
+        assertThat(getUsers(SECOND_TENANT_ID)).hasSize(1);
     }
 
     @ParameterizedTest
@@ -402,6 +452,13 @@ class SsoMultiTenantSignInIntTest {
 
     private List<User> getUsers(String tenantId) {
         return callInTenant(tenantId, () -> List.copyOf(userRepository.findAll()));
+    }
+
+    private boolean isWaitingForAdvisoryLock() {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted", Integer.class);
+
+        return count != null && count > 0;
     }
 
     private ResultActions postSamlResponse(

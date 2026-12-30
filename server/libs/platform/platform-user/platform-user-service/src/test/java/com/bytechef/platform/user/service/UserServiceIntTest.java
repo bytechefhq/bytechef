@@ -42,6 +42,7 @@ import com.bytechef.platform.user.exception.UserDeactivatedException;
 import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
 import com.bytechef.platform.user.repository.UserRepository;
+import com.bytechef.tenant.service.TenantService;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import dev.samstevens.totp.code.DefaultCodeGenerator;
 import dev.samstevens.totp.exceptions.CodeGenerationException;
@@ -151,6 +152,9 @@ class UserServiceIntTest {
 
     @Autowired
     private PersistentTokenService persistentTokenService;
+
+    @Autowired
+    private TenantService tenantService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -1396,7 +1400,7 @@ class UserServiceIntTest {
 
         UserService unlimitedUserService = new UserServiceImpl(
             applicationEventPublisher, applicationProperties, authorityRepository, cacheManager, passwordEncoder,
-            persistentTokenRepository, transactionManager, userRepository);
+            persistentTokenRepository, transactionManager, tenantService, userRepository);
 
         for (int attempt = 0; attempt < 5; attempt++) {
             assertThat(unlimitedUserService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE)).isFalse();
@@ -1428,7 +1432,7 @@ class UserServiceIntTest {
 
         assertThatThrownBy(() -> new UserServiceImpl(
             applicationEventPublisher, applicationProperties, authorityRepository, cacheManager, passwordEncoder,
-            persistentTokenRepository, transactionManager, userRepository))
+            persistentTokenRepository, transactionManager, tenantService, userRepository))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("lockout-duration");
     }

@@ -10,6 +10,7 @@ package com.bytechef.ee.platform.user.scim.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
@@ -57,6 +58,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
@@ -1169,6 +1171,13 @@ class ScimUserFacadeIntTest {
         User createdUser = scimUserFacade.createUser(identityProviderId, createScimUser("jane@example.com", true));
 
         assertThat(createdUser.getId()).isEqualTo(account.getId());
+
+        InOrder inOrder = inOrder(tenantService);
+
+        inOrder.verify(tenantService)
+            .lockUserIdentity("jane@example.com");
+        inOrder.verify(tenantService)
+            .getTenantIdsByUserEmail("jane@example.com");
     }
 
     @ParameterizedTest

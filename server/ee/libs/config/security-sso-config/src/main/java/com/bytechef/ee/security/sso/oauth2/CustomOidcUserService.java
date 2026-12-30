@@ -20,7 +20,6 @@ import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.oauth2.CustomOidcUser;
 import com.bytechef.security.web.oauth2.SocialUserResolver;
-import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Locale;
@@ -55,17 +54,15 @@ public class CustomOidcUserService extends OidcUserService {
 
     private final AuthorityService authorityService;
     private final IdentityProviderService identityProviderService;
-    private final SsoTenants ssoTenants;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public CustomOidcUserService(
         AuthorityService authorityService, IdentityProviderService identityProviderService,
-        TenantService tenantService, UserService userService) {
+        UserService userService) {
 
         this.authorityService = authorityService;
         this.identityProviderService = identityProviderService;
-        this.ssoTenants = new SsoTenants(tenantService);
         this.userService = userService;
     }
 
@@ -126,11 +123,6 @@ public class CustomOidcUserService extends OidcUserService {
             throw new OAuth2AuthenticationException(
                 new OAuth2Error(EMAIL_NOT_ACCEPTED_ERROR_CODE),
                 "The email is not verified or outside the domains of identity provider " + identityProviderId);
-        }
-
-        if (ssoTenants.isUsedInAnotherTenant(email, ssoRegistration.tenantId())) {
-            throw new OAuth2AuthenticationException(
-                new OAuth2Error(EMAIL_NOT_ACCEPTED_ERROR_CODE), "The email is used in another tenant");
         }
 
         User user = SocialUserResolver.resolveUser(

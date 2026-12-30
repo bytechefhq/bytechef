@@ -7,6 +7,8 @@
 
 package com.bytechef.ee.platform.user.remote.client.config;
 
+import static org.mockito.Mockito.mock;
+
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.user.callback.UserCallback;
@@ -17,6 +19,7 @@ import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.AuthorityServiceImpl;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.service.UserServiceImpl;
+import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import org.springframework.boot.SpringBootConfiguration;
@@ -68,7 +71,7 @@ public class PlatformUserRemoteClientIntTestConfiguration {
 
         return new UserServiceImpl(
             applicationEventPublisher, new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder,
-            persistentTokenRepository, transactionManager, userRepository);
+            persistentTokenRepository, transactionManager, mock(TenantService.class), userRepository);
     }
 
     @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")
