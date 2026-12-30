@@ -3220,8 +3220,9 @@ Everything below is still true. Add a limit here, not in the section it came fro
 
 - Nothing was run against a real Vercel account; the deploy hook provider is tested with mocks and the reference agent
   on its own.
-- The project files (export and Git) do not carry the agents of an app yet, so an imported or pulled app loses them and
-  counts as changed. GraphQL, REST and the CLI neither show nor accept them.
+- Nothing outside the server knows the agents of an app yet, and saving through such a way **removes** them: saving the
+  needs through GraphQL, REST or the CLI writes the needs without agents, and a Git pull or an import over an existing
+  app does the same, because the project files do not carry them. The app then counts as changed.
 - Deleting an agent does not warn that an app uses it, as deleting a workflow does not.
 - GraphQL `appVersions(appId)` lists the versions of an app; no REST route and no CLI command does. `release record`
   takes the commit, and the version is the one of the instance's project version.
