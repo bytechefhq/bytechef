@@ -27,7 +27,10 @@ import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.polyglot.ComponentActionInvoker;
 import com.bytechef.platform.component.service.ActionDefinitionService;
+import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.definition.WorkflowNodeType;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import javax.annotation.Nullable;
@@ -85,10 +88,25 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
 
         ClusterElementComposer.ComposedClusterElements composedClusterElements = ClusterElementComposer.compose(
             new WorkflowNodeType(componentDefinition.getName(), componentDefinition.getVersion(), actionName),
-            clusterElements, componentConnections, this::getFirstComponentConnection);
+            clusterElements, componentConnections, this::getClusterElementComponentConnection);
+
+        Map<String, ComponentConnection> callComponentConnections = composedClusterElements.connections();
+
+        if (scriptCaller.isAgent()) {
+            callComponentConnections = new HashMap<>();
+
+            checkClusterElements(
+                composedClusterElements.extensions(), composedClusterElements.connections(), callComponentConnections);
+
+            if (!componentDefinition.isClusterRoot()) {
+                callComponentConnections = Map.of();
+            }
+        }
+
+        JobContextAware callContextAware = getCallContextAware();
 
         ActionContext newActionContext = CodeCallSuspension.rejectSuspend(
-            jobContextAware.toActionContext(
+            callContextAware.toActionContext(
                 componentDefinition.getName(), componentDefinition.getVersion(), actionName, componentConnection));
 
         Object result = actionDefinitionService.executePerformForPolyglot(

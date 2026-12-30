@@ -727,7 +727,7 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             ConversationState deferredConversation = agentRunJournal.fetchDeferredConversation(runId);
 
             return deferredConversation == null
-                ? null : ResumedTurn.withDeferredToolCalls(deferredConversation.toMessages());
+                ? null : ResumedTurn.withDeferredToolCalls(deferredConversation.toMessages(), Map.of());
         }
 
         private Parameters withToolSimulations(Parameters memberParameters) {

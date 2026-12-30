@@ -285,9 +285,8 @@ public abstract class AbstractAiAgentChatAction {
                 .tools(
                     concatToolCallbacks(
                         getToolCallbacks(
-                            clusterElementMap.getClusterElements(BaseToolFunction.TOOLS),
-                            connectionParameters, toolExecutionListener, toolSimulations, providerChatModel,
-                            conversationId, true, context),
+                            clusterElementMap, connectionParameters, toolExecutionListener, toolSimulations,
+                            providerChatModel, conversationId, true, context, toolWorkflowNodeNames),
                         chatMemoryResult, toolExecutionListener, context)
                             .toArray());
 
@@ -337,8 +336,9 @@ public abstract class AbstractAiAgentChatAction {
             .defaultAdvisors(new TextGenerationFirstAdvisor())
             .defaultToolCallbacks(
                 getToolCallbacks(
-                    clusterElementMap.getClusterElements(BaseToolFunction.TOOLS), connectionParameters,
-                    toolExecutionListener, toolSimulations, providerChatModel, null, suspendable, context))
+                    clusterElementMap, connectionParameters, toolExecutionListener, toolSimulations,
+                    providerChatModel, null, suspendable, context,
+                    resumedTurn == null ? Map.of() : resumedTurn.toolWorkflowNodeNames()))
             .defaultToolContext(new AiAgentToolContext(context).toMap());
 
         if (isResponseFormatRequired(inputParameters)) {
@@ -739,7 +739,8 @@ public abstract class AbstractAiAgentChatAction {
 
         return getChatClientRequestSpec(
             inputParameters, connectionParameters, extensions, toolExecutionListener, context,
-            resumedTurn.conversation(), true, resumedTurn.deferredToolCallReplay());
+            resumedTurn.conversation(), true, resumedTurn.deferredToolCallReplay(),
+            resumedTurn.toolWorkflowNodeNames());
     }
 
     protected @Nullable ResumedTurn resolveResumedTurn(
@@ -828,10 +829,10 @@ public abstract class AbstractAiAgentChatAction {
         List<Message> resumedConversation = agentToolSuspension.resumeConversation(toolResults);
 
         if (questionSuspensionOptional.isPresent() || Boolean.FALSE.equals(resumeData.get(APPROVED))) {
-            return new ResumedTurn(resumedConversation, null);
+            return new ResumedTurn(resumedConversation, null, agentToolSuspension.toolWorkflowNodeNames());
         }
 
-        return ResumedTurn.withDeferredToolCalls(resumedConversation);
+        return ResumedTurn.withDeferredToolCalls(resumedConversation, agentToolSuspension.toolWorkflowNodeNames());
     }
 
     private @Nullable ResumedTurn resumeToolCall(
@@ -846,7 +847,8 @@ public abstract class AbstractAiAgentChatAction {
         ConversationState.ToolCallEntry toolCallEntry = toolCallEntries.getFirst();
 
         AgentTool agentTool = findAgentTool(
-            toolCallEntry.name(), ClusterElementMap.of(extensions), connectionParameters, context);
+            toolCallEntry.name(), ClusterElementMap.of(extensions), connectionParameters,
+            getSuspendedCallRef(pendingToolCall), agentToolSuspension.toolWorkflowNodeNames(), context);
 
         if (agentTool == null) {
             throw new IllegalStateException(
@@ -892,16 +894,19 @@ public abstract class AbstractAiAgentChatAction {
             notifyResumedToolExecutions(agentToolSuspension, toolResults, toolExecutionListener, context);
         }
 
-        return ResumedTurn.withDeferredToolCalls(agentToolSuspension.resumeConversation(toolResults));
+        return ResumedTurn.withDeferredToolCalls(
+            agentToolSuspension.resumeConversation(toolResults), agentToolSuspension.toolWorkflowNodeNames());
     }
 
     private @Nullable AgentTool findAgentTool(
         String toolName, ClusterElementMap clusterElementMap, Map<String, ComponentConnection> connectionParameters,
+        @Nullable ClusterElementCallRef suspendedCallRef, Map<String, String> toolWorkflowNodeNames,
         ActionContext context) {
 
         for (ClusterElement clusterElement : clusterElementMap.getClusterElements(BaseToolFunction.TOOLS)) {
             for (ToolCallback toolCallback : clusterElementToolCallbacks.build(
-                clusterElement, connectionParameters, context)) {
+                clusterElement, ClusterElementConnections.of(clusterElementMap, clusterElement, connectionParameters),
+                context)) {
 
                 ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
@@ -911,7 +916,9 @@ public abstract class AbstractAiAgentChatAction {
             }
         }
 
-        return null;
+        return fetchDisabledToolCallback(clusterElementMap, toolName, suspendedCallRef, toolWorkflowNodeNames)
+            .map(toolCallback -> new AgentTool(null, toolCallback))
+            .orElse(null);
     }
 
     private static String getQuestionToolResult(QuestionSuspension questionSuspension, Map<String, ?> resumeData) {
@@ -1065,7 +1072,7 @@ public abstract class AbstractAiAgentChatAction {
     @SuppressWarnings("unchecked")
     String resolveGatedToolResumeData(
         Parameters inputParameters, Parameters continueParameters, GatedToolSuspension gatedToolSuspension,
-        GateDecision gateDecision, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
+        GateDecision gateDecision, Map<String, ComponentConnection> connectionParameters, Map<String, ?> extensions,
         ActionContext context, @Nullable ClusterElementCallRef suspendedCallRef,
         Map<String, String> toolWorkflowNodeNames)
         throws Exception {
@@ -1115,7 +1122,8 @@ public abstract class AbstractAiAgentChatAction {
 
         ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
 
-        AgentTool agentTool = findAgentTool(gatedToolName, clusterElementMap, connectionParameters, context);
+        AgentTool agentTool = findAgentTool(
+            gatedToolName, clusterElementMap, connectionParameters, suspendedCallRef, toolWorkflowNodeNames, context);
 
         if (agentTool == null) {
             throw new IllegalStateException(
@@ -1724,18 +1732,22 @@ public abstract class AbstractAiAgentChatAction {
         ClusterElementMap clusterElementMap, Map<String, ComponentConnection> connectionParameters,
         @Nullable ToolExecutionListener toolExecutionListener,
         @Nullable Map<String, Map<String, String>> toolSimulations, ChatModel chatModel,
-        @Nullable String conversationId, boolean suspendable, ActionContext context) {
+        @Nullable String conversationId, boolean suspendable, ActionContext context,
+        Map<String, String> suspendedToolWorkflowNodeNames) {
 
         AtomicReference<@Nullable AgentThinking> thinkingReference = new AtomicReference<>();
         List<ToolCallback> toolCallbacks = new ArrayList<>();
         Map<String, String> toolWorkflowNodeNames = new HashMap<>();
 
-        for (ClusterElement clusterElement : toolClusterElements) {
+        for (ClusterElement clusterElement : clusterElementMap.getClusterElements(BaseToolFunction.TOOLS)) {
+            Map<String, ComponentConnection> clusterElementConnections = ClusterElementConnections.of(
+                clusterElementMap, clusterElement, connectionParameters);
+
             List<ToolCallback> clusterElementCallbacks = suspendable
                 ? clusterElementToolCallbacks.build(
-                    clusterElement, connectionParameters, getSubagentConversationId(clusterElement, conversationId),
-                    context)
-                : clusterElementToolCallbacks.buildNonSuspending(clusterElement, connectionParameters, context);
+                    clusterElement, clusterElementConnections,
+                    getSubagentConversationId(clusterElement, conversationId), context)
+                : clusterElementToolCallbacks.buildNonSuspending(clusterElement, clusterElementConnections, context);
 
             for (ToolCallback clusterElementCallback : clusterElementCallbacks) {
                 AttributedToolCallback attributedToolCallback = findDelegate(
@@ -1999,6 +2011,6 @@ public abstract class AbstractAiAgentChatAction {
         return parentConversationId + ":" + clusterElement.getWorkflowNodeName();
     }
 
-    private record AgentTool(ClusterElement clusterElement, ToolCallback toolCallback) {
+    private record AgentTool(@Nullable ClusterElement clusterElement, ToolCallback toolCallback) {
     }
 }

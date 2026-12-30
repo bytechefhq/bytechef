@@ -139,6 +139,42 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
             .build();
     }
 
+    private static Map<String, String> getToolWorkflowNodeNames(Prompt prompt, List<Message> conversation) {
+        if (!(prompt.getOptions() instanceof ToolCallingChatOptions toolCallingChatOptions)) {
+            return Map.of();
+        }
+
+        List<ToolCallback> toolCallbacks = toolCallingChatOptions.getToolCallbacks();
+
+        if (toolCallbacks == null) {
+            return Map.of();
+        }
+
+        Set<String> calledToolNames = new HashSet<>();
+
+        for (Message message : conversation) {
+            if (message instanceof AssistantMessage assistantMessage) {
+                for (AssistantMessage.ToolCall toolCall : assistantMessage.getToolCalls()) {
+                    calledToolNames.add(toolCall.name());
+                }
+            }
+        }
+
+        Map<String, String> toolWorkflowNodeNames = new HashMap<>();
+
+        for (ToolCallback toolCallback : toolCallbacks) {
+            ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+            if (toolCallback instanceof WorkflowNodeToolCallback workflowNodeToolCallback &&
+                calledToolNames.contains(toolDefinition.name())) {
+
+                toolWorkflowNodeNames.put(toolDefinition.name(), workflowNodeToolCallback.getWorkflowNodeName());
+            }
+        }
+
+        return toolWorkflowNodeNames;
+    }
+
     private ToolExecutionResult deferConversation(List<Message> conversation) {
         ToolResponseMessage toolResponseMessage = (ToolResponseMessage) conversation.getLast();
 

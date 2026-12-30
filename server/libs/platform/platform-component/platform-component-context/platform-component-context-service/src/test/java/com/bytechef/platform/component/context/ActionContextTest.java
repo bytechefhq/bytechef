@@ -107,7 +107,8 @@ class ActionContextTest {
         ContextFactory contextFactory = createContextFactory(eventPublisher, "https://example.com");
 
         ActionContextAware actionContext = (ActionContextAware) contextFactory.createActionContext(
-            "aiAgent", 1, "chat", 5L, 6L, 200L, 10L, "workflow1", null, 2L, PlatformType.AUTOMATION, true, true);
+            "aiAgent", 1, "chat", 5L, 6L, 200L, 10L, "workflow1", null, 2L, PlatformType.AUTOMATION, true, true,
+            null);
 
         ClusterElementContextAware clusterElementContext =
             (ClusterElementContextAware) actionContext.toClusterElementContext("script", 1, "javaScript", null);
@@ -377,28 +378,6 @@ class ActionContextTest {
     }
 
     @Test
-    void testAMemberContextKeepsItsOwnSuspend() {
-        ActionContextImpl actionContext = createActionContext();
-
-        ActionContextAware memberContext = actionContext.createMemberContext(() -> true);
-        ActionContextAware otherMemberContext = actionContext.createMemberContext(() -> false);
-
-        assertEquals(actionContext.getJobId(), memberContext.getJobId());
-        assertFalse(memberContext.mustDeferSuspend());
-
-        memberContext.suspend(new ActionContext.Suspend(Map.of("key", "value"), null));
-
-        assertNotNull(memberContext.getSuspend());
-        assertNull(actionContext.getSuspend());
-        assertNull(otherMemberContext.getSuspend());
-        assertFalse(memberContext.isSuspendDeferred());
-        assertFalse(otherMemberContext.isSuspendDeferred());
-        assertTrue(otherMemberContext.mustDeferSuspend());
-        assertTrue(otherMemberContext.isSuspendDeferred());
-        assertFalse(actionContext.mustDeferSuspend());
-    }
-
-    @Test
     void testContextWithoutRunControlKeepsTheFactsOfTheRun() {
         ActionContextAware actionContext = createRunContext();
 
@@ -515,7 +494,30 @@ class ActionContextTest {
             mock(TriggerLogFileStorage.class));
 
         return (ActionContextAware) contextFactory.createActionContext(
-            "aiAgent", 1, "chat", 5L, 6L, 200L, 10L, "workflow1", null, 2L, PlatformType.AUTOMATION, true, true);
+            "aiAgent", 1, "chat", 5L, 6L, 200L, 10L, "workflow1", null, 2L, PlatformType.AUTOMATION, true, true,
+            null);
+    }
+
+    @Test
+    void testAMemberContextKeepsItsOwnSuspend() {
+        ActionContextImpl actionContext = createActionContext();
+
+        ActionContextAware memberContext = actionContext.createMemberContext(() -> true);
+        ActionContextAware otherMemberContext = actionContext.createMemberContext(() -> false);
+
+        assertEquals(actionContext.getJobId(), memberContext.getJobId());
+        assertFalse(memberContext.mustDeferSuspend());
+
+        memberContext.suspend(new ActionContext.Suspend(Map.of("key", "value"), null));
+
+        assertNotNull(memberContext.getSuspend());
+        assertNull(actionContext.getSuspend());
+        assertNull(otherMemberContext.getSuspend());
+        assertFalse(memberContext.isSuspendDeferred());
+        assertFalse(otherMemberContext.isSuspendDeferred());
+        assertTrue(otherMemberContext.mustDeferSuspend());
+        assertTrue(otherMemberContext.isSuspendDeferred());
+        assertFalse(actionContext.mustDeferSuspend());
     }
 
     private static ContextFactory createContextFactory() {

@@ -1363,7 +1363,7 @@ class AiAgentChatToolTest {
         return (ActionContextAware) contextFactory.createActionContext(
             "aiAgent", 1, "chat", editorEnvironment ? null : JOB_PRINCIPAL_ID, null, JOB_ID, TASK_EXECUTION_ID,
             WORKFLOW_ID, null, 2L, editorEnvironment ? null : PlatformType.AUTOMATION, editorEnvironment,
-            editorEnvironment);
+            editorEnvironment, null);
     }
 
     private static AgentToolCallingManagerFactory createToolCallingManagerFactory() {

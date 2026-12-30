@@ -195,7 +195,7 @@ public final class RuleEnforcingToolCallback implements ToolCallback {
         String result = delegate.call(toolInput, toolContext);
 
         if (ToolSuspension.isDeferredToolResult(result) ||
-            ToolSuspension.isSuspendedToolResult(result, actionContext.getSuspend())) {
+            ToolSuspension.isSuspendedToolResult(result, runContext.getSuspend())) {
 
             return result;
         }

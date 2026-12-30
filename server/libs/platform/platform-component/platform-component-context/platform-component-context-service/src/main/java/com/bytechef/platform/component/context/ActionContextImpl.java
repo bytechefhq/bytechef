@@ -140,7 +140,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         this.jobId = builder.jobId;
         this.publicUrl = builder.publicUrl;
         this.suspendReservation = builder.suspendReservation;
-        this.suspendTarget = builder.suspendTarget;
+        this.suspendTarget = builder.runControlDisabled ? null : builder.suspendTarget;
         this.type = builder.type;
         this.workflowId = builder.workflowId;
     }
@@ -193,6 +193,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .parentContext(this, suspendReservation)
                 .pausableTestRun(isPausableTestRun())
                 .publicUrl(publicUrl)
+                .runControlDisabled(runControlDisabled)
                 .taskExecutionId(taskExecutionId)
                 .taskKey(taskKey)
                 .tracer(tracer)
@@ -255,6 +256,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         private @Nullable ActionContextImpl parentContext;
         private boolean pausableTestRun;
         private @Nullable String publicUrl;
+        private boolean runControlDisabled;
         private @Nullable BooleanSupplier suspendReservation;
         private @Nullable ActionContextAware suspendTarget;
         private long taskExecutionId;
@@ -701,7 +703,6 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .runControlDisabled(runControlDisabled)
                 .taskExecutionId(taskExecutionId)
                 .taskKey(taskKey)
-                .testRunPauseDisabled(true)
                 .tracer(tracer)
                 .type(type)
                 .workflowId(workflowId);

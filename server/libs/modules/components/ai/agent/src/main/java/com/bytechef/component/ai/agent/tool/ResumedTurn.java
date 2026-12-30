@@ -17,6 +17,7 @@
 package com.bytechef.component.ai.agent.tool;
 
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -24,16 +25,21 @@ import org.springframework.ai.chat.messages.UserMessage;
 /**
  * @author Ivica Cardic
  */
-public record ResumedTurn(List<Message> conversation, @Nullable DeferredToolCallReplay deferredToolCallReplay) {
+public record ResumedTurn(
+    List<Message> conversation, @Nullable DeferredToolCallReplay deferredToolCallReplay,
+    Map<String, String> toolWorkflowNodeNames) {
 
     public ResumedTurn {
         conversation = List.copyOf(conversation);
+        toolWorkflowNodeNames = Map.copyOf(toolWorkflowNodeNames);
     }
 
-    public static ResumedTurn withDeferredToolCalls(List<Message> conversation) {
+    public static ResumedTurn withDeferredToolCalls(
+        List<Message> conversation, Map<String, String> toolWorkflowNodeNames) {
+
         DeferredToolCallReplay deferredToolCallReplay = DeferredToolCallReplay.of(conversation);
 
-        return new ResumedTurn(deferredToolCallReplay.conversation(), deferredToolCallReplay);
+        return new ResumedTurn(deferredToolCallReplay.conversation(), deferredToolCallReplay, toolWorkflowNodeNames);
     }
 
     public List<Message> getToolRounds() {
