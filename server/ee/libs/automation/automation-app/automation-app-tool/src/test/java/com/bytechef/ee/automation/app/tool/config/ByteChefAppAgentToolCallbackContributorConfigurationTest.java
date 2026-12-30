@@ -21,6 +21,7 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO.State;
+import com.bytechef.ee.automation.app.facade.AppAgentFacade;
 import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
@@ -51,7 +52,7 @@ class ByteChefAppAgentToolCallbackContributorConfigurationTest {
     void testBuildOffersEveryTool() {
         assertThat(getToolNames(AgentToolScope.AI_HUB, contributedToolCallback -> true)).containsExactlyInAnyOrder(
             "createByteChefApp", "deployByteChefAppWorkflows", "getByteChefApp", "getByteChefAppPreviewErrors",
-            "getProjectPublishReview", "listByteChefApps", "publishProjectWithApps",
+            "getProjectPublishReview", "listByteChefAppAgents", "listByteChefApps", "publishProjectWithApps",
             "requestByteChefAppChange", "reviewByteChefAppPlan", "updateByteChefAppPlan");
     }
 
@@ -105,7 +106,7 @@ class ByteChefAppAgentToolCallbackContributorConfigurationTest {
     @Test
     void testAskOffersOnlyTheReads() {
         assertThat(getToolNames(AgentToolScope.AI_HUB_ASK, contributedToolCallback -> true))
-            .containsExactlyInAnyOrder("getByteChefApp", "listByteChefApps");
+            .containsExactlyInAnyOrder("getByteChefApp", "listByteChefAppAgents", "listByteChefApps");
         assertThat(getToolNames(AgentToolScope.AI_HUB_ASK, ContributedToolCallback::approvalRequired)).isEmpty();
     }
 
@@ -135,7 +136,8 @@ class ByteChefAppAgentToolCallbackContributorConfigurationTest {
 
         AgentToolCallbackContributor agentToolCallbackContributor =
             new ByteChefAppAgentToolCallbackContributorConfiguration().byteChefAppAgentToolCallbackContributor(
-                newProvider(new ByteChefAppReadTools(byteChefAppBuilderFacade)), newProvider(byteChefAppTools));
+                newProvider(new ByteChefAppReadTools(mock(AppAgentFacade.class), byteChefAppBuilderFacade)),
+                newProvider(byteChefAppTools));
 
         return agentToolCallbackContributor.getToolCallbacks(agentToolScope);
     }

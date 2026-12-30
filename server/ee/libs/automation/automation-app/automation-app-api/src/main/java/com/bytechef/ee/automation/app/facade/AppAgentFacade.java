@@ -32,5 +32,7 @@ public interface AppAgentFacade {
 
     List<AppBindableAgentDTO> getBindableAgents(long appInstanceId);
 
+    List<AppBindableAgentDTO> getWorkspaceAgentDeployments(long workspaceId, @Nullable Long projectId);
+
     List<AppBindableAgentDTO> getWorkspaceAgents(long workspaceId, @Nullable Long projectId);
 }

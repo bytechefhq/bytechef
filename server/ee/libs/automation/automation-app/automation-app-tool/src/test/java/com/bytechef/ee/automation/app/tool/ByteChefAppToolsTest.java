@@ -35,6 +35,7 @@ import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.AppColumnTypes;
+import com.bytechef.ee.automation.app.dto.AppBindableAgentDTO;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
@@ -48,6 +49,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO.Outcome;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppAgentFacade;
 import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
@@ -117,6 +119,7 @@ class ByteChefAppToolsTest {
     private static final long USER_ID = 3;
     private static final long WORKSPACE_ID = 2;
 
+    private final AppAgentFacade appAgentFacade = mock(AppAgentFacade.class);
     private final AppPublishReviewFacade appPublishReviewFacade = mock(AppPublishReviewFacade.class);
     private final ByteChefAppBuilderFacade byteChefAppBuilderFacade = mock(ByteChefAppBuilderFacade.class);
     private final ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade = mock(
@@ -126,7 +129,8 @@ class ByteChefAppToolsTest {
     private final ToolArtifactRecorder toolArtifactRecorder = mock(ToolArtifactRecorder.class);
     private final InMemoryToolChangeConsents toolChangeConsents = new InMemoryToolChangeConsents();
 
-    private final ByteChefAppReadTools byteChefAppReadTools = new ByteChefAppReadTools(byteChefAppBuilderFacade);
+    private final ByteChefAppReadTools byteChefAppReadTools = new ByteChefAppReadTools(
+        appAgentFacade, byteChefAppBuilderFacade);
     private final ByteChefAppTools byteChefAppTools = newTools(Duration.ofMillis(60));
 
     @BeforeEach
@@ -142,7 +146,7 @@ class ByteChefAppToolsTest {
         ToolContext toolContext = newToolContext(environment);
         List<ToolCallback> toolCallbacks = getToolCallbacks();
 
-        assertThat(toolCallbacks).hasSize(10);
+        assertThat(toolCallbacks).hasSize(11);
 
         for (ToolCallback toolCallback : toolCallbacks) {
             assertThatThrownBy(() -> toolCallback.call(getArguments(toolCallback, APP_ID), toolContext))
@@ -580,8 +584,8 @@ class ByteChefAppToolsTest {
         givenReport(ByteChefAppPreviewReportDTO.State.RUNNING, List.of());
 
         for (String toolName : List.of(
-            "getByteChefApp", "getByteChefAppPreviewErrors", "getProjectPublishReview", "listByteChefApps",
-            "reviewByteChefAppPlan")) {
+            "getByteChefApp", "getByteChefAppPreviewErrors", "getProjectPublishReview", "listByteChefAppAgents",
+            "listByteChefApps", "reviewByteChefAppPlan")) {
 
             ToolCallback toolCallback = getToolCallback(toolName);
 
@@ -1091,6 +1095,43 @@ class ByteChefAppToolsTest {
             .containsExactly(APP_ID);
     }
 
+    @Test
+    void testAgentsAreListedForTheWorkspaceOfTheChat() {
+        AppBindableAgentDTO agent = new AppBindableAgentDTO(
+            91L, "Shared dev", 4, "0f7c1c5e-3d0b-4a53-9a0e-6f0f5b0c2d11", "Shared", "agent-41", "Order helper");
+
+        when(appAgentFacade.getWorkspaceAgentDeployments(WORKSPACE_ID, null)).thenReturn(List.of(agent));
+        when(appAgentFacade.getWorkspaceAgentDeployments(WORKSPACE_ID, 4L)).thenReturn(List.of());
+
+        ToolCallback toolCallback = getToolCallback("listByteChefAppAgents");
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        assertThat(toolDefinition.description()).contains("The app cannot show a chat yet.");
+        assertThat(toolDefinition.inputSchema()).doesNotContain("workspaceId");
+        assertThat(toolCallback.call("{}", newToolContext())).contains("agent-41", "Order helper", "91");
+        assertThat(toolCallback.call("{\"projectId\": 4}", newToolContext())).isEqualTo("[]");
+    }
+
+    @Test
+    void testRefusedAgentListReachesTheModel() {
+        when(appAgentFacade.getWorkspaceAgentDeployments(WORKSPACE_ID, null)).thenThrow(
+            new AccessDeniedException("Access Denied"));
+
+        assertThat(callAsModel(getToolCallback("listByteChefAppAgents"))).contains("list the agents");
+    }
+
+    @Test
+    void testPlanAndPublishReviewNameTheAgents() {
+        ToolCallback toolCallback = getToolCallback("getProjectPublishReview");
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        assertThat(toolDefinition.description()).contains("AGENT_MISSING");
+        assertThat(getInputSchema("reviewByteChefAppPlan")).contains(
+            "Agents are chosen from listByteChefAppAgents, never built here.");
+    }
+
     private void allowChange() {
         when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(newState());
 
@@ -1134,7 +1175,7 @@ class ByteChefAppToolsTest {
             case "requestByteChefAppChange" -> Map.of("appId", appId, "request", "Add a form");
             case "getByteChefAppPreviewErrors" -> Map.of("appId", appId, "sourceSha256", SOURCE_SHA_256);
             case "getProjectPublishReview" -> Map.of("projectId", PROJECT_ID);
-            case "listByteChefApps" -> Map.of();
+            case "listByteChefAppAgents", "listByteChefApps" -> Map.of();
             case "publishProjectWithApps" -> Map.of(
                 "projectId", PROJECT_ID, "contentKeys", List.of(), "unreadKeys", List.of());
             default -> throw new IllegalArgumentException(toolName);

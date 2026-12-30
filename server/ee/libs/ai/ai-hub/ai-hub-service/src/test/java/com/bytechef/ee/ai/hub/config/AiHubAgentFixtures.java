@@ -82,6 +82,7 @@ import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.config.ApiCollectionAgentToolCallbackContributorConfiguration;
+import com.bytechef.ee.automation.app.facade.AppAgentFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
@@ -221,7 +222,8 @@ public final class AiHubAgentFixtures {
         mock(ScopedProjectGuard.class), workspaceFacade);
     public final ProjectWorkflowLifecycleTools projectWorkflowLifecycleTools =
         new ProjectWorkflowLifecycleTools(projectWorkflowTools);
-    public final ByteChefAppReadTools byteChefAppReadTools = new ByteChefAppReadTools(byteChefAppBuilderFacade);
+    public final ByteChefAppReadTools byteChefAppReadTools = new ByteChefAppReadTools(
+        mock(AppAgentFacade.class), byteChefAppBuilderFacade);
     public final ByteChefAppTools byteChefAppTools = new ByteChefAppTools(
         mock(AppPublishReviewFacade.class), byteChefAppBuilderFacade, byteChefAppPreviewReportFacade,
         projectDeploymentFacade, projectFacade, artifactRecorder, new NoOpToolChangeConsents());

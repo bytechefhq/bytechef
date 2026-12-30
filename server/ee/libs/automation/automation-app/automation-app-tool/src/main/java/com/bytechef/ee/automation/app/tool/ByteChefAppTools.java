@@ -230,7 +230,7 @@ public class ByteChefAppTools {
     @Tool(
         description = "Get the state of each app before its project is published: PUBLISHED, LEFT_OUT " +
             "(never accepted), CHANGED (the last accepted version would be published), SOURCE_UNREAD (no " +
-            "person has read the source) or WORKFLOW_MISSING. An app can be listed more than once. " +
+            "person has read the source), WORKFLOW_MISSING or AGENT_MISSING. An app can be listed more than once. " +
             "publishArguments are the arguments of publishProjectWithApps, which shows the person what they confirm.")
     public ProjectPublishReview getProjectPublishReview(
         @ToolParam(description = "The id of the project") long projectId, ToolContext toolContext) {
@@ -341,7 +341,8 @@ public class ByteChefAppTools {
                 "projectDeploymentId for one in another project. agents: {key, workflowUuid} for an agent of the " +
                 "app's project, {key, workflowUuid, projectDeploymentId} for one of another project. An agent answers "
                 +
-                "people in a chat; a workflow does one job and returns a result. The app cannot show a chat yet. Keys "
+                "people in a chat; a workflow does one job and returns a result. Agents are chosen from " +
+                "listByteChefAppAgents, never built here. The app cannot show a chat yet. Keys "
                 +
                 "are lower case and unique among the tables, among the workflows and among the agents.") Map<String, Object> plan,
         @ToolParam(required = false, description = "The id of the app whose plan changes") @Nullable Long appId,
@@ -371,7 +372,8 @@ public class ByteChefAppTools {
     @Tool(
         description = "Change the plan of an app after reviewByteChefAppPlan found no problem in it. The " +
             "plan replaces the one getByteChefApp returns, so change that one and keep the rest: a table, " +
-            "workflow, restriction or description left out is lost to the app. If the app was changed since, call " +
+            "workflow, agent, restriction or description left out is lost to the app. If the app was changed since, call "
+            +
             "getByteChefApp again and apply the change to the new plan. Tables and workflows are not deleted. The " +
             "person approves the change first. When changeAllowed is false, follow nextStep first.")
     public PlannedAppState updateByteChefAppPlan(

@@ -181,15 +181,16 @@ class AppWorkflowFacadeTest {
     }
 
     @Test
-    void testCallableWorkflowsStillListAgents() {
+    void testCallableWorkflowsLeaveAgentsOut() {
         Project project = project(3L, "Refund project", ResourceVisibility.WORKSPACE, "alice");
 
         when(appCallableWorkflowResolver.getBindableWorkflows(7L, Environment.DEVELOPMENT)).thenReturn(List.of(
             new BindableWorkflow(
                 projectDeployment(11L, 3L, "Refunds"), project, FIRST_UUID, callableWorkflow("Helper", null), true)));
-        when(resourceVisibilityResolver.filterVisibleIds(eq("Project"), eq(7L), any())).thenReturn(Set.of(3L));
+        lenient().when(resourceVisibilityResolver.filterVisibleIds(eq("Project"), eq(7L), any()))
+            .thenReturn(Set.of(3L));
 
-        assertThat(appWorkflowFacade.getCallableWorkflows(7L, null)).hasSize(1);
+        assertThat(appWorkflowFacade.getCallableWorkflows(7L, null)).isEmpty();
     }
 
     @Test

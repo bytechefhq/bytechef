@@ -119,6 +119,7 @@ public class AppWorkflowFacadeImpl implements AppWorkflowFacade {
         List<BindableWorkflow> bindableWorkflows = appCallableWorkflowResolver
             .getBindableWorkflows(workspaceId, Environment.DEVELOPMENT)
             .stream()
+            .filter(bindableWorkflow -> !bindableWorkflow.agent())
             .filter(bindableWorkflow -> projectId == null || Objects.equals(getProjectId(bindableWorkflow), projectId))
             .toList();
 

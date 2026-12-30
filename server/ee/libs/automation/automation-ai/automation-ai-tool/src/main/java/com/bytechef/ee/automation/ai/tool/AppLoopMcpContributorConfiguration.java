@@ -17,6 +17,7 @@ import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
+import com.bytechef.ee.automation.app.facade.AppAgentFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowFacade;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
@@ -31,7 +32,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * Registers the Apps agent loop's tools on the management MCP server, each wrapped in
- * {@link WorkspaceScopedFlatToolCallback}: {@code deployProject}, {@code listAppConnections} and
+ * {@link WorkspaceScopedFlatToolCallback}: {@code deployProject}, {@code listAppAgents}, {@code listAppConnections} and
  * {@code listAppCallableWorkflows}, plus the API Platform and data-table tools of {@link AppApiPlatformLoopTools}.
  * Every collaborator is optional: a deployment without the app module, or CE, contributes nothing, and one without the
  * API Platform or data tables contributes only the deploy tools.
@@ -46,7 +47,8 @@ public class AppLoopMcpContributorConfiguration {
 
     @Bean
     McpServerToolCallbackContributor appLoopMcpContributor(
-        ObjectProvider<ApiCollectionFacade> apiCollectionFacadeProvider, ObjectProvider<AppFacade> appFacadeProvider,
+        ObjectProvider<ApiCollectionFacade> apiCollectionFacadeProvider,
+        ObjectProvider<AppAgentFacade> appAgentFacadeProvider, ObjectProvider<AppFacade> appFacadeProvider,
         ObjectProvider<AppWorkflowFacade> appWorkflowFacadeProvider,
         ObjectProvider<CallableWorkflowChecker> callableWorkflowCheckerProvider,
         ObjectProvider<ComponentConnectionFacade> componentConnectionFacadeProvider,
@@ -65,6 +67,7 @@ public class AppLoopMcpContributorConfiguration {
 
             @Override
             public List<ToolCallback> getToolCallbacks() {
+                AppAgentFacade appAgentFacade = appAgentFacadeProvider.getIfAvailable();
                 AppFacade appFacade = appFacadeProvider.getIfAvailable();
                 AppWorkflowFacade appWorkflowFacade = appWorkflowFacadeProvider.getIfAvailable();
                 CallableWorkflowChecker callableWorkflowChecker = callableWorkflowCheckerProvider.getIfAvailable();
@@ -72,8 +75,9 @@ public class AppLoopMcpContributorConfiguration {
                 ProjectFacade projectFacade = projectFacadeProvider.getIfAvailable();
                 ProjectWorkflowFacade projectWorkflowFacade = projectWorkflowFacadeProvider.getIfAvailable();
 
-                if (appFacade == null || appWorkflowFacade == null || callableWorkflowChecker == null ||
-                    projectDeploymentFacade == null || projectFacade == null || projectWorkflowFacade == null) {
+                if (appAgentFacade == null || appFacade == null || appWorkflowFacade == null ||
+                    callableWorkflowChecker == null || projectDeploymentFacade == null || projectFacade == null
+                    || projectWorkflowFacade == null) {
 
                     return List.of();
                 }
@@ -83,8 +87,8 @@ public class AppLoopMcpContributorConfiguration {
                 addToolCallbacks(
                     toolCallbacks,
                     new AppLoopTools(
-                        appFacade, appWorkflowFacade, callableWorkflowChecker, projectDeploymentFacade, projectFacade,
-                        projectWorkflowFacade),
+                        appAgentFacade, appFacade, appWorkflowFacade, callableWorkflowChecker,
+                        projectDeploymentFacade, projectFacade, projectWorkflowFacade),
                     workspaceFacade);
 
                 ApiCollectionFacade apiCollectionFacade = apiCollectionFacadeProvider.getIfAvailable();

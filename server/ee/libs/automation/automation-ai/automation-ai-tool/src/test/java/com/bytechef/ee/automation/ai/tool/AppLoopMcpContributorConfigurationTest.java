@@ -20,6 +20,7 @@ import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
+import com.bytechef.ee.automation.app.facade.AppAgentFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowFacade;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
@@ -45,9 +46,10 @@ class AppLoopMcpContributorConfigurationTest {
     private final AppLoopMcpContributorConfiguration configuration = new AppLoopMcpContributorConfiguration();
 
     @Test
-    void testContributesEightWrappedTools() {
+    void testContributesNineWrappedTools() {
         McpServerToolCallbackContributor contributor = configuration.appLoopMcpContributor(
-            present(mock(ApiCollectionFacade.class)), present(mock(AppFacade.class)),
+            present(mock(ApiCollectionFacade.class)), present(mock(AppAgentFacade.class)),
+            present(mock(AppFacade.class)),
             present(mock(AppWorkflowFacade.class)), present(mock(CallableWorkflowChecker.class)),
             present(mock(ComponentConnectionFacade.class)), present(mock(ProjectDeploymentFacade.class)),
             present(mock(ProjectFacade.class)), present(mock(ProjectWorkflowFacade.class)),
@@ -57,8 +59,9 @@ class AppLoopMcpContributorConfigurationTest {
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .containsExactlyInAnyOrder(
-                "deployProject", "listAppConnections", "listAppCallableWorkflows", "createAppApiCollection",
-                "createAppApiEndpoint", "updateAppApiCollectionVersion", "listAppApiCollections",
+                "deployProject", "listAppAgents", "listAppConnections", "listAppCallableWorkflows",
+                "createAppApiCollection", "createAppApiEndpoint", "updateAppApiCollectionVersion",
+                "listAppApiCollections",
                 "createAppDataTable");
         assertThat(contributor.getToolCallbacks())
             .allSatisfy(toolCallback -> assertThat(toolCallback.getToolDefinition()
@@ -73,7 +76,8 @@ class AppLoopMcpContributorConfigurationTest {
     @Test
     void testDeployProjectSchemaRequiresEveryConnectionChoiceField() {
         McpServerToolCallbackContributor contributor = configuration.appLoopMcpContributor(
-            present(mock(ApiCollectionFacade.class)), present(mock(AppFacade.class)),
+            present(mock(ApiCollectionFacade.class)), present(mock(AppAgentFacade.class)),
+            present(mock(AppFacade.class)),
             present(mock(AppWorkflowFacade.class)), present(mock(CallableWorkflowChecker.class)),
             present(mock(ComponentConnectionFacade.class)), present(mock(ProjectDeploymentFacade.class)),
             present(mock(ProjectFacade.class)), present(mock(ProjectWorkflowFacade.class)),
@@ -101,7 +105,7 @@ class AppLoopMcpContributorConfigurationTest {
     @Test
     void testContributesNothingWithoutTheAppModule() {
         McpServerToolCallbackContributor contributor = configuration.appLoopMcpContributor(
-            present(mock(ApiCollectionFacade.class)), absent(), absent(), absent(),
+            present(mock(ApiCollectionFacade.class)), absent(), absent(), absent(), absent(),
             present(mock(ComponentConnectionFacade.class)), present(mock(ProjectDeploymentFacade.class)),
             present(mock(ProjectFacade.class)), present(mock(ProjectWorkflowFacade.class)),
             present(mock(WorkspaceDataTableFacade.class)), mock(WorkspaceFacade.class));
@@ -112,7 +116,8 @@ class AppLoopMcpContributorConfigurationTest {
     @Test
     void testContributesOnlyTheDeployToolsWithoutApiPlatformOrDataTables() {
         McpServerToolCallbackContributor contributor = configuration.appLoopMcpContributor(
-            absent(), present(mock(AppFacade.class)), present(mock(AppWorkflowFacade.class)),
+            absent(), present(mock(AppAgentFacade.class)), present(mock(AppFacade.class)),
+            present(mock(AppWorkflowFacade.class)),
             present(mock(CallableWorkflowChecker.class)), present(mock(ComponentConnectionFacade.class)),
             present(mock(ProjectDeploymentFacade.class)), present(mock(ProjectFacade.class)),
             present(mock(ProjectWorkflowFacade.class)), absent(), mock(WorkspaceFacade.class));
@@ -120,13 +125,15 @@ class AppLoopMcpContributorConfigurationTest {
         assertThat(contributor.getToolCallbacks())
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
-            .containsExactlyInAnyOrder("deployProject", "listAppConnections", "listAppCallableWorkflows");
+            .containsExactlyInAnyOrder(
+                "deployProject", "listAppAgents", "listAppConnections", "listAppCallableWorkflows");
     }
 
     @Test
     void testEndpointConnectionChoiceSchemaRequiresFields() {
         McpServerToolCallbackContributor contributor = configuration.appLoopMcpContributor(
-            present(mock(ApiCollectionFacade.class)), present(mock(AppFacade.class)),
+            present(mock(ApiCollectionFacade.class)), present(mock(AppAgentFacade.class)),
+            present(mock(AppFacade.class)),
             present(mock(AppWorkflowFacade.class)), present(mock(CallableWorkflowChecker.class)),
             present(mock(ComponentConnectionFacade.class)), present(mock(ProjectDeploymentFacade.class)),
             present(mock(ProjectFacade.class)), present(mock(ProjectWorkflowFacade.class)),

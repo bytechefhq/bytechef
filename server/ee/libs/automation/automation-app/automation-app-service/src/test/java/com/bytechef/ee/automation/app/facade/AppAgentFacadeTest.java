@@ -605,6 +605,32 @@ class AppAgentFacadeTest {
             .containsExactly("Helper");
     }
 
+    @Test
+    void testWorkspaceAgentDeployments() {
+        Project hiddenProject = stubProject(5L, UUID.randomUUID(), "Secret");
+
+        lenient()
+            .when(appProjectAccess.isAgentVisible(hiddenProject))
+            .thenReturn(false);
+        stubWorkspaceAgents(hiddenProject);
+        lenient()
+            .when(appCallableWorkflowResolver.getBindableWorkflows(WORKSPACE_ID, Environment.DEVELOPMENT))
+            .thenReturn(
+                List.of(
+                    bindable(11L, "Support dev", otherProject, OTHER_UUID, "Other", true),
+                    bindable(12L, "Support test", otherProject, OTHER_UUID, "Other", true),
+                    bindable(13L, "Secret dev", hiddenProject, "hidden-uuid", "Hidden", true)));
+
+        assertThat(appAgentFacade.getWorkspaceAgentDeployments(WORKSPACE_ID, null))
+            .extracting(AppBindableAgentDTO::label, AppBindableAgentDTO::projectDeploymentId)
+            .containsExactly(tuple("Helper", null), tuple("Other", 11L), tuple("Other", 12L));
+        assertThat(appAgentFacade.getWorkspaceAgentDeployments(WORKSPACE_ID, OWN_PROJECT_ID))
+            .extracting(AppBindableAgentDTO::label, AppBindableAgentDTO::projectDeploymentId)
+            .containsExactly(tuple("Helper", null));
+
+        verifyNoInteractions(appAgentAbilitiesReader);
+    }
+
     private static AppAgentAbilitiesDTO abilities(Source source, String toolName) {
         return new AppAgentAbilitiesDTO(
             State.AVAILABLE, source, "Current title", true, false, false, true,
