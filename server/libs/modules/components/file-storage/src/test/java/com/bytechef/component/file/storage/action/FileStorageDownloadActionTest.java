@@ -16,17 +16,79 @@
 
 package com.bytechef.component.file.storage.action;
 
-import org.junit.jupiter.api.Disabled;
+import static com.bytechef.component.file.storage.constant.FileStorageConstants.FILENAME;
+import static com.bytechef.component.file.storage.constant.FileStorageConstants.URL;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.Context.Http;
+import com.bytechef.component.definition.Context.Http.Configuration;
+import com.bytechef.component.definition.Context.Http.Configuration.ConfigurationBuilder;
+import com.bytechef.component.definition.Context.Http.Executor;
+import com.bytechef.component.definition.Context.Http.Response;
+import com.bytechef.component.definition.Context.Http.ResponseType;
+import com.bytechef.component.definition.FileEntry;
+import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.component.test.definition.extension.MockContextSetupExtension;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(MockContextSetupExtension.class)
 public class FileStorageDownloadActionTest {
 
-    @Disabled
+    private static final String FILE_URL = "https://example.com/report.pdf";
+
+    private final Parameters mockedParameters = MockParametersFactory.create(
+        Map.of(FILENAME, "report.pdf", URL, FILE_URL));
+
     @Test
-    public void testPerformDownload() {
-        // TODO
+    void testPerformStoresTheResponseUnderTheGivenFilename(
+        ActionContext mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp,
+        ArgumentCaptor<ConfigurationBuilder> configurationBuilderArgumentCaptor) {
+
+        FileEntry mockedFileEntry = mock(FileEntry.class);
+
+        when(mockedHttp.get(FILE_URL)).thenReturn(mockedExecutor);
+        when(mockedResponse.getStatusCode()).thenReturn(200);
+        when(mockedResponse.getBody()).thenReturn(mockedFileEntry);
+
+        FileEntry fileEntry = FileStorageDownloadAction.perform(mockedParameters, mockedParameters, mockedContext);
+
+        assertSame(mockedFileEntry, fileEntry);
+
+        ConfigurationBuilder configurationBuilder = configurationBuilderArgumentCaptor.getValue();
+
+        Configuration configuration = configurationBuilder.build();
+
+        assertEquals("report.pdf", configuration.getFilename());
+        assertEquals(ResponseType.BINARY, configuration.getResponseType());
+        assertTrue(configuration.isFollowRedirect());
+        assertFalse(configuration.isFollowAllRedirects());
+    }
+
+    @Test
+    void testPerformFailsWhenTheServerReturnsAnErrorStatus(
+        ActionContext mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp) {
+
+        when(mockedHttp.get(FILE_URL)).thenReturn(mockedExecutor);
+        when(mockedResponse.getStatusCode()).thenReturn(404);
+
+        IllegalStateException exception = assertThrows(
+            IllegalStateException.class,
+            () -> FileStorageDownloadAction.perform(mockedParameters, mockedParameters, mockedContext));
+
+        assertEquals("Server returned responseCode=404", exception.getMessage());
     }
 }
