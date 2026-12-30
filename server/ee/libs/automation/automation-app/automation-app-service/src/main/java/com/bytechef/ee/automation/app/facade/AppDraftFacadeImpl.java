@@ -45,6 +45,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -236,7 +237,9 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
 
         try {
             return readTransactionTemplate.execute(transactionStatus -> readDraftSource(app, assetFileId));
-        } catch (ConfigurationException | FileStorageException | UncheckedIOException exception) {
+        } catch (AccessDeniedException | ConfigurationException | FileStorageException
+            | UncheckedIOException exception) {
+
             Class<?> exceptionClass = exception.getClass();
 
             log.warn("The source draft of app {} cannot be read ({})", app.getId(), exceptionClass.getName());
