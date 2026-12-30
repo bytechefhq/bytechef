@@ -81,6 +81,10 @@ class PrivateAddressGuardedHttpClientTest {
             "/to-other-origin",
             httpExchange -> respond(httpExchange, 302, "http://127.0.0.1:" + port + "/public", ""));
 
+        httpServer.createContext(
+            "/to-same-host-in-upper-case",
+            httpExchange -> respond(httpExchange, 302, "HTTP://LOCALHOST:" + port + "/public", ""));
+
         httpServer.start();
     }
 
@@ -230,6 +234,36 @@ class PrivateAddressGuardedHttpClientTest {
     }
 
     @Test
+    void testRedirectToTheSameHostInUpperCaseKeepsTheHeaders() throws Exception {
+        HttpClient httpClient = createHttpClient(Set.of("localhost"));
+
+        httpClient.send(
+            createRequestWithHeaders("/to-same-host-in-upper-case"), HttpResponse.BodyHandlers.ofString());
+
+        assertThat(requestedPaths).containsExactly("/to-same-host-in-upper-case", "/public");
+        assertThat(requestedHeaders.getLast()).containsKeys("Authorization", "Cookie", "Origin", "Referer");
+    }
+
+    @Test
+    void testSameOriginIgnoresLetterCaseAndTheDefaultPort() {
+        assertThat(isSameOrigin("https://api.example.com/file", "https://api.example.com:443/file")).isTrue();
+        assertThat(isSameOrigin("http://api.example.com:80/file", "http://api.example.com/other")).isTrue();
+        assertThat(isSameOrigin("https://api.example.com/file", "HTTPS://API.Example.com/file")).isTrue();
+    }
+
+    @Test
+    void testAnotherSchemeHostOrPortIsAnotherOrigin() {
+        assertThat(isSameOrigin("http://api.example.com/file", "https://api.example.com/file")).isFalse();
+        assertThat(isSameOrigin("http://api.example.com:443/file", "https://api.example.com/file")).isFalse();
+        assertThat(isSameOrigin("https://api.example.com/file", "https://api.example.com:8443/file")).isFalse();
+        assertThat(isSameOrigin("https://api.example.com/file", "https://example.com/file")).isFalse();
+        assertThat(isSameOrigin("https://api.example.com/file", "https://api.example.com.attacker.test/file"))
+            .isFalse();
+        assertThat(isSameOrigin("https://api.example.com/file", "https://api.example.com@attacker.test/file"))
+            .isFalse();
+    }
+
+    @Test
     void testReplaceHttpClientKeepsTheConnectTimeout() throws Exception {
         HttpClientOwner httpClientOwner = new HttpClientOwner();
 
@@ -251,6 +285,10 @@ class PrivateAddressGuardedHttpClientTest {
 
     private static HttpClient createHttpClient(Set<String> allowedPrivateHosts) {
         return new PrivateAddressGuardedHttpClient(HttpClient.newBuilder(), allowedPrivateHosts);
+    }
+
+    private static boolean isSameOrigin(String url, String location) {
+        return PrivateAddressGuardedHttpClient.isSameOrigin(URI.create(url), URI.create(location));
     }
 
     private HttpRequest createRequestWithHeaders(String path) {

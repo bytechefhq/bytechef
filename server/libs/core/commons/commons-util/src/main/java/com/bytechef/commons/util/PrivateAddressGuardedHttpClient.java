@@ -29,7 +29,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -228,10 +227,7 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
     }
 
     private static HttpRequest createRedirectRequest(HttpRequest request, int statusCode, URI location) {
-        URI uri = request.uri();
-
-        boolean sameOrigin = Objects.equals(uri.getScheme(), location.getScheme()) &&
-            Objects.equals(uri.getRawAuthority(), location.getRawAuthority());
+        boolean sameOrigin = isSameOrigin(request.uri(), location);
 
         HttpRequest.Builder builder = HttpRequest.newBuilder(
             request, (name, value) -> sameOrigin || !ORIGIN_BOUND_HEADERS.contains(name.toLowerCase(Locale.ROOT)))
@@ -259,6 +255,14 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
             "%s has no HttpClient field named %s".formatted(type.getName(), fieldName));
     }
 
+    private static int getEffectivePort(URI uri) {
+        if (uri.getPort() != -1) {
+            return uri.getPort();
+        }
+
+        return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+    }
+
     private <T> Optional<URI> getRedirectLocation(URI uri, HttpResponse<T> response) {
         if (redirect == Redirect.NEVER) {
             return Optional.empty();
@@ -279,6 +283,14 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
 
     private static boolean isDowngrade(URI uri, URI location) {
         return "https".equalsIgnoreCase(uri.getScheme()) && "http".equalsIgnoreCase(location.getScheme());
+    }
+
+    static boolean isSameOrigin(URI uri, URI location) {
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+
+        return scheme != null && host != null && scheme.equalsIgnoreCase(location.getScheme()) &&
+            host.equalsIgnoreCase(location.getHost()) && getEffectivePort(uri) == getEffectivePort(location);
     }
 
     private void validate(URI uri) throws IOException {
