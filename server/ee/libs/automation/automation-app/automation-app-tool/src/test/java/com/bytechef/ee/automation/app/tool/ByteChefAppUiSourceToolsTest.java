@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -20,8 +21,16 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.Approval;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.Block;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.Kind;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.Source;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.State;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.Tool;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
@@ -35,6 +44,8 @@ import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContext;
+import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextAgent;
+import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextAgentStatus;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextColumn;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextLink;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiSourceTools.AppContextTable;
@@ -204,6 +215,62 @@ class ByteChefAppUiSourceToolsTest {
                 OUTPUT_SCHEMA),
             new AppContextWorkflow("broken", null, null, Status.UNAVAILABLE, null, null),
             new AppContextWorkflow("notify", null, "Notify the requester", Status.PLANNED, null, null));
+    }
+
+    @Test
+    void testGetAppContextOfAnAppWithoutAgentsHasNone() {
+        AppContext appContext = byteChefAppUiSourceTools.getAppContext(newToolContext());
+
+        assertThat(appContext.agents()).isEmpty();
+    }
+
+    @Test
+    void testGetAppContextTellsWhichAgentsAChatCanUse() {
+        AppContext appContext = getAppContext(
+            new NeededAgent("ready", newAbilities(Source.DEPLOYED, true, false)),
+            new NeededAgent("draft", newAbilities(Source.DRAFT, false, false)),
+            new NeededAgent("other", newAbilities(Source.PUBLISHED, false, false)),
+            new NeededAgent("gone", AppAgentAbilitiesDTO.unavailable("Gone")),
+            new NeededAgent("hidden", AppAgentAbilitiesDTO.hidden(null)),
+            new NeededAgent("unread", AppAgentAbilitiesDTO.unreadable("Unread")));
+
+        assertThat(appContext.agents()).containsExactly(
+            new AppContextAgent("ready", "Helper", AppContextAgentStatus.READY, true, false),
+            new AppContextAgent("draft", "Helper", AppContextAgentStatus.NOT_DEPLOYED, false, false),
+            new AppContextAgent("other", "Helper", AppContextAgentStatus.NOT_CONFIRMED, false, false),
+            new AppContextAgent("gone", "Gone", AppContextAgentStatus.UNAVAILABLE, false, true),
+            new AppContextAgent("hidden", null, AppContextAgentStatus.UNAVAILABLE, false, true),
+            new AppContextAgent("unread", "Unread", AppContextAgentStatus.UNAVAILABLE, false, true));
+    }
+
+    @Test
+    void testGetAppContextTellsWhichAgentsMayPause() {
+        AppContext appContext = getAppContext(
+            new NeededAgent("asks", newAbilities(Source.DEPLOYED, false, true)),
+            new NeededAgent(
+                "gate", newAbilities(newAgentTool(Kind.TOOL, Approval.MAY_ASK, null, State.AVAILABLE))),
+            new NeededAgent(
+                "nested", newAbilities(
+                    newAgentTool(Kind.AGENT, Approval.NONE, null, State.AVAILABLE),
+                    newAgentTool(Kind.TOOL, Approval.ASKS, "Sales", State.AVAILABLE))),
+            new NeededAgent(
+                "covered", newAbilities(newAgentTool(Kind.AGENT, Approval.NONE, null, State.HIDDEN))),
+            new NeededAgent(
+                "free", newAbilities(newAgentTool(Kind.TOOL, Approval.NONE, null, State.AVAILABLE))));
+
+        assertThat(appContext.agents()).extracting(AppContextAgent::key, AppContextAgent::mayPause)
+            .containsExactly(
+                tuple("asks", true), tuple("gate", true), tuple("nested", true), tuple("covered", true),
+                tuple("free", false));
+    }
+
+    @Test
+    void testGetAppContextNamesNoToolOfAnAgent() {
+        AppContext appContext = getAppContext(
+            new NeededAgent(
+                "gate", newAbilities(newAgentTool(Kind.TOOL, Approval.ASKS, null, State.AVAILABLE))));
+
+        assertThat(JsonUtils.write(appContext.agents())).doesNotContain("sendMessage", "Send a message", "slack");
     }
 
     @Test
@@ -409,6 +476,32 @@ class ByteChefAppUiSourceToolsTest {
                 new NeededWorkflow("broken", null, null, null)),
             List.of(), acceptedSourceSha256 != null, true, acceptedSourceSha256, false, false, false, false,
             false, List.of());
+    }
+
+    private AppContext getAppContext(NeededAgent... neededAgents) {
+        when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(
+            new ByteChefAppBuilderStateDTO(
+                APP_ID, 9, 7, "Requests", new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), "plan-hash",
+                List.of(), List.of(), List.of(), List.of(), true, true, SHA_256, false, false, null, false, false,
+                List.of(neededAgents)));
+
+        return byteChefAppUiSourceTools.getAppContext(newToolContext());
+    }
+
+    private static AppAgentAbilitiesDTO newAbilities(Source source, boolean chatMemory, boolean mayAskByItself) {
+        return new AppAgentAbilitiesDTO(
+            State.AVAILABLE, source, "Helper", chatMemory, mayAskByItself, false, true, List.of());
+    }
+
+    private static AppAgentAbilitiesDTO newAbilities(Tool... tools) {
+        return new AppAgentAbilitiesDTO(
+            State.AVAILABLE, Source.DEPLOYED, "Helper", false, false, false, true, List.of(tools));
+    }
+
+    private static Tool newAgentTool(Kind kind, Approval approval, @Nullable String viaAgent, State state) {
+        return new Tool(
+            kind, "Send a message", "slack", "sendMessage", approval, Block.NEVER, viaAgent, viaAgent == null ? 0 : 1,
+            state);
     }
 
     private static ToolContext newToolContext() {
