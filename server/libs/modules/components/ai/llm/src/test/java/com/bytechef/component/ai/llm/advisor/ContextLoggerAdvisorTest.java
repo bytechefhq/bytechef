@@ -110,10 +110,10 @@ class ContextLoggerAdvisorTest {
                     .topK(5)
                     .build()));
 
-        Map<String, ?> requestLogEntry = JsonUtils.readMap(logMessages.getFirst());
+        Map<String, Object> requestLogEntry = JsonUtils.readMap(logMessages.getFirst(), Object.class);
 
-        assertThat(requestLogEntry.get("chatOptions")).isEqualTo(
-            Map.of("frequencyPenalty", 0.1, "presencePenalty", 0.2, "topK", 5));
+        assertThat(requestLogEntry).containsEntry(
+            "chatOptions", Map.of("frequencyPenalty", 0.1, "presencePenalty", 0.2, "topK", 5));
     }
 
     @Test
