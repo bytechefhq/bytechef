@@ -7,6 +7,7 @@ dependencies {
     implementation("org.apache.commons:commons-lang3")
     implementation(rootProject.libs.com.google.auto.service.auto.service.annotations)
     implementation(libs.net.javacrumbs.shedlock.shedlock.spring)
+    implementation(libs.org.apache.poi.poi.ooxml)
     implementation(libs.org.springaicommunity.spring.ai.session)
     implementation("org.springframework.ai:spring-ai-autoconfigure-vector-store-pgvector")
     implementation("org.springframework.ai:spring-ai-pgvector-store")
