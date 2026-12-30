@@ -23,11 +23,11 @@ vi.mock('@/pages/automation/agents/components/AgentDialog', () => ({
 const mockImportAgentMutate = vi.fn();
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useImportAiAgentMutation: (options: {onSuccess?: () => void}) => ({
+    useImportAiAgentMutation: (options: {onSuccess?: (data: {importAiAgent: {hasRespondents: boolean}}) => void}) => ({
         isPending: false,
         mutate: (variables: unknown) => {
             mockImportAgentMutate(variables);
-            options.onSuccess?.();
+            options.onSuccess?.({importAiAgent: {hasRespondents: false}});
         },
     }),
 }));
