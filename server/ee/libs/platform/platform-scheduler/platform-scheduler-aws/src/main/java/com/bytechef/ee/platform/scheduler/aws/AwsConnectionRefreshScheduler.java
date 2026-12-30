@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.services.scheduler.SchedulerClient;
 import software.amazon.awssdk.services.scheduler.model.ConflictException;
 import software.amazon.awssdk.services.scheduler.model.FlexibleTimeWindowMode;
+import software.amazon.awssdk.services.scheduler.model.ResourceNotFoundException;
 import software.amazon.awssdk.services.scheduler.model.Target;
 
 /**
@@ -55,6 +56,10 @@ public class AwsConnectionRefreshScheduler implements ConnectionRefreshScheduler
                 .name(getScheduleName(connectionId, tenantId)));
 
             log.info("Canceling connection refresh for connection: {}, tenant: {}", connectionId, tenantId);
+        } catch (ResourceNotFoundException e) {
+            if (log.isDebugEnabled()) {
+                log.debug("Connection {} of tenant {} has no scheduled refresh", connectionId, tenantId);
+            }
         } catch (RuntimeException e) {
             log.error("Unable to cancel connection refresh trigger");
 

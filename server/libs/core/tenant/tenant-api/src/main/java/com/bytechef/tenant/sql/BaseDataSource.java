@@ -139,7 +139,8 @@ public abstract class BaseDataSource implements DataSource {
      * <p>
      * The {@code public} schema is always appended as a fallback so that objects installed there (e.g. the pgvector
      * extension's {@code vector} type and its operators such as {@code <=>}) remain resolvable without explicit schema
-     * qualification, even when the tenant schema is searched first.
+     * qualification, even when the tenant schema is searched first. The exception is the teardown of a deleted tenant,
+     * see {@link TenantAccessGuard#runAsTeardown}, which must never reach the rows of {@code public}.
      * </p>
      */
     @SuppressFBWarnings({
@@ -151,7 +152,10 @@ public abstract class BaseDataSource implements DataSource {
         String currentDatabaseSchema = StringUtils.lowerCase(
             TenantContext.getCurrentDatabaseSchema(getVectorSchemaSuffix()), Locale.ROOT);
 
-        String searchPath = Objects.equals(currentDatabaseSchema, TenantContext.DEFAULT_TENANT_ID)
+        boolean tenantSchemaOnly = Objects.equals(currentDatabaseSchema, TenantContext.DEFAULT_TENANT_ID) ||
+            TenantAccessGuard.isTeardown();
+
+        String searchPath = tenantSchemaOnly
             ? SqlIdentifierUtils.quoteIdentifier(currentDatabaseSchema)
             : SqlIdentifierUtils.quoteIdentifier(currentDatabaseSchema) + ", " +
                 SqlIdentifierUtils.quoteIdentifier(TenantContext.DEFAULT_TENANT_ID);

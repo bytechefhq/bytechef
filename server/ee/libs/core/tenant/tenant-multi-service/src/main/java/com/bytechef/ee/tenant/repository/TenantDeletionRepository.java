@@ -18,7 +18,9 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import javax.sql.DataSource;
@@ -45,7 +47,7 @@ public class TenantDeletionRepository {
     }
 
     public Optional<TenantDeletion> findByTenantId(String tenantId) {
-        String sql = "SELECT tenant_id, status, requested_by, requested_date, purge_after " +
+        String sql = "SELECT tenant_id, status, requested_by, requested_date, purge_after, teardown_date " +
             "FROM public.tenant_deletion WHERE tenant_id = ?";
 
         try (Connection connection = getConnection();
@@ -85,6 +87,32 @@ public class TenantDeletionRepository {
     }
 
     /**
+     * Returns the pending deletions whose teardown is not complete, the oldest request first.
+     */
+    public List<TenantDeletion> findPendingTeardowns() {
+        String sql = "SELECT tenant_id, status, requested_by, requested_date, purge_after, teardown_date " +
+            "FROM public.tenant_deletion WHERE status = ? AND teardown_date IS NULL ORDER BY requested_date";
+
+        try (Connection connection = getConnection();
+            PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
+
+            preparedStatement.setInt(1, Status.PENDING_DELETION.ordinal());
+
+            List<TenantDeletion> tenantDeletions = new ArrayList<>();
+
+            try (ResultSet resultSet = preparedStatement.executeQuery()) {
+                while (resultSet.next()) {
+                    tenantDeletions.add(toTenantDeletion(resultSet));
+                }
+            }
+
+            return tenantDeletions;
+        } catch (SQLException sqlException) {
+            throw new RuntimeException(sqlException.getMessage(), sqlException);
+        }
+    }
+
+    /**
      * Inserts a pending deletion, or renews one that was cancelled.
      *
      * @return {@code false} if the tenant is already pending deletion or purged
@@ -95,7 +123,7 @@ public class TenantDeletionRepository {
         String sql = "INSERT INTO public.tenant_deletion " +
             "(tenant_id, status, requested_by, requested_date, purge_after) VALUES (?, ?, ?, ?, ?) " +
             "ON CONFLICT (tenant_id) DO UPDATE SET status = EXCLUDED.status, requested_by = EXCLUDED.requested_by, " +
-            "requested_date = EXCLUDED.requested_date, purge_after = EXCLUDED.purge_after " +
+            "requested_date = EXCLUDED.requested_date, purge_after = EXCLUDED.purge_after, teardown_date = NULL " +
             "WHERE tenant_deletion.status = ?";
 
         try (Connection connection = getConnection();
@@ -133,6 +161,22 @@ public class TenantDeletionRepository {
         }
     }
 
+    public void updatePendingTeardownDate(String tenantId, Instant teardownDate) {
+        String sql = "UPDATE public.tenant_deletion SET teardown_date = ? WHERE tenant_id = ? AND status = ?";
+
+        try (Connection connection = getConnection();
+            PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
+
+            preparedStatement.setObject(1, toLocalDateTime(teardownDate));
+            preparedStatement.setString(2, tenantId);
+            preparedStatement.setInt(3, Status.PENDING_DELETION.ordinal());
+
+            preparedStatement.executeUpdate();
+        } catch (SQLException sqlException) {
+            throw new RuntimeException(sqlException.getMessage(), sqlException);
+        }
+    }
+
     /**
      * Opens the connection for the {@code public} tenant. The connection of a tenant that is being deleted is refused,
      * and the check for that reads this table.
@@ -151,11 +195,13 @@ public class TenantDeletionRepository {
 
     private static TenantDeletion toTenantDeletion(ResultSet resultSet) throws SQLException {
         Status[] statuses = Status.values();
+        LocalDateTime teardownDate = resultSet.getObject("teardown_date", LocalDateTime.class);
 
         return new TenantDeletion(
             resultSet.getString("tenant_id"), statuses[resultSet.getInt("status")],
             resultSet.getString("requested_by"),
             toInstant(resultSet.getObject("requested_date", LocalDateTime.class)),
-            toInstant(resultSet.getObject("purge_after", LocalDateTime.class)));
+            toInstant(resultSet.getObject("purge_after", LocalDateTime.class)),
+            teardownDate == null ? null : toInstant(teardownDate));
     }
 }

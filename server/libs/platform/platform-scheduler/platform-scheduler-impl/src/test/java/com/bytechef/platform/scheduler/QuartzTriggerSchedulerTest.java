@@ -200,4 +200,18 @@ class QuartzTriggerSchedulerTest {
         verify(scheduler).deleteJob(tenantJobKey);
         verify(scheduler, never()).deleteJob(JobKey.jobKey("7", ONE_TIME_TASK));
     }
+
+    @Test
+    void testCancelFailsWhenTheJobCannotBeDeleted() throws Exception {
+        when(scheduler.checkExists(any(JobKey.class))).thenThrow(new SchedulerException("database is down"));
+
+        QuartzConnectionRefreshScheduler quartzConnectionRefreshScheduler = new QuartzConnectionRefreshScheduler(
+            scheduler);
+
+        Assertions.assertThrows(
+            IllegalStateException.class, () -> quartzTriggerScheduler.cancelPollingTrigger("workflow"));
+        Assertions.assertThrows(
+            IllegalStateException.class,
+            () -> quartzConnectionRefreshScheduler.cancelConnectionRefresh(1L, "000001"));
+    }
 }

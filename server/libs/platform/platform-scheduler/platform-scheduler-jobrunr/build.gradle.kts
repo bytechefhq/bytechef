@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api"))
 
     testImplementation("org.awaitility:awaitility")
+    testImplementation("org.postgresql:postgresql")
     testImplementation("org.quartz-scheduler:quartz")
     testImplementation("org.springframework.boot:spring-boot-starter-jdbc-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")

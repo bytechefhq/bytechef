@@ -961,6 +961,35 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     @Test
+    public void testDisableProjectDeploymentTriggersReportsTheFailedTriggerAndDisablesTheOthers() {
+        long projectDeploymentId = createTwoTriggerProjectDeployment(false);
+
+        projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowRepository
+            .findAllByProjectDeploymentId(projectDeploymentId)
+            .getFirst();
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(
+            projectDeploymentId, projectDeploymentWorkflow.getWorkflowId(), true);
+
+        reset(triggerLifecycleFacade);
+
+        doThrow(new IllegalStateException("provider is down"))
+            .when(triggerLifecycleFacade)
+            .executeTriggerDisableOrThrow(
+                any(), argThat(workflowExecutionId -> hasTriggerName(workflowExecutionId, "trigger_1")), any(), any(),
+                any());
+
+        assertThat(projectDeploymentFacade.disableProjectDeploymentTriggers(projectDeploymentId)).containsExactly(
+            "trigger trigger_1 of workflow " + projectDeploymentWorkflow.getWorkflowId() + ": provider is down");
+
+        verify(triggerLifecycleFacade).executeTriggerDisableOrThrow(
+            any(), argThat(workflowExecutionId -> hasTriggerName(workflowExecutionId, "trigger_2")), any(), any(),
+            any());
+    }
+
+    @Test
     public void testUpdateProjectDeploymentWorkflowRestoresPreviousTriggersWhenEnableFails() {
         long projectDeploymentId = createCronInputProjectDeployment("0/5 15 * * ?");
 
