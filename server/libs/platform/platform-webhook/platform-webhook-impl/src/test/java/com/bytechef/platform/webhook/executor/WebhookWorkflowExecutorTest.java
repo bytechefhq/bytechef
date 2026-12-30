@@ -362,6 +362,27 @@ public class WebhookWorkflowExecutorTest {
     }
 
     @Test
+    public void testStreamKeepsTheGivenMetadata() {
+        assertThat(
+            streamAndCaptureMetadata(
+                () -> webhookWorkflowExecutor.stream(
+                    workflowExecutionId, webhookRequest,
+                    Map.of(MetadataConstants.STARTED_BY, "ana", MetadataConstants.STREAMED_EXECUTION, false),
+                    mock(SseStreamBridge.class))))
+                        .isEqualTo(
+                            Map.of(MetadataConstants.STARTED_BY, "ana", MetadataConstants.STREAMED_EXECUTION, true));
+    }
+
+    @Test
+    public void testStreamWithoutMetadataNamesNobody() {
+        assertThat(
+            streamAndCaptureMetadata(
+                () -> webhookWorkflowExecutor.stream(
+                    workflowExecutionId, webhookRequest, mock(SseStreamBridge.class))))
+                        .isEqualTo(Map.of(MetadataConstants.STREAMED_EXECUTION, true));
+    }
+
+    @Test
     public void testStreamOfADisabledWorkflowReportsAnErrorWithoutRunningTheTrigger() {
         SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
 
@@ -961,5 +982,27 @@ public class WebhookWorkflowExecutorTest {
 
         when(triggerDefinitionService.getWebhookTriggerFlags("whatsApp", 1, "messageReceived"))
             .thenReturn(TRIGGER_FLAGS);
+    }
+
+    private Map<String, Object> streamAndCaptureMetadata(Runnable streamRunnable) {
+        Registration registration = mock(Registration.class);
+
+        givenTrigger("trigger_1", "webhook/v1/webhook", false);
+
+        when(jobPrincipalAccessor.isWorkflowEnabled(anyLong(), anyString())).thenReturn(true);
+        when(registration.completion()).thenReturn(new CompletableFuture<>());
+        when(sseStreamBridgeRegistry.register(anyLong(), any())).thenReturn(registration);
+        when(webhookWorkflowSyncExecutor.execute(any(), any())).thenReturn(new TriggerOutput(Map.of(), null, false));
+        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(7L);
+
+        streamRunnable.run();
+
+        ArgumentCaptor<JobParametersDTO> jobParametersArgumentCaptor = ArgumentCaptor.forClass(JobParametersDTO.class);
+
+        verify(principalJobFacade).createJob(jobParametersArgumentCaptor.capture(), anyLong(), any());
+
+        JobParametersDTO jobParametersDTO = jobParametersArgumentCaptor.getValue();
+
+        return jobParametersDTO.getMetadata();
     }
 }
