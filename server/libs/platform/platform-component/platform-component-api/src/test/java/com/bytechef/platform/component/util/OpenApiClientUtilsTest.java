@@ -140,6 +140,29 @@ class OpenApiClientUtilsTest {
     }
 
     @Test
+    void testExecuteSendsTheIdempotencyKeyInTheHeaderTheMetadataNames() {
+        when(mockedContext.getIdempotencyKey())
+            .thenReturn("step-key");
+        when(mockedResponse.getStatusCode())
+            .thenReturn(200);
+
+        ModifiableStringProperty xTokenProperty = string("X-Token")
+            .metadata(Map.of("type", PropertyType.HEADER));
+
+        OpenApiClientUtils.execute(
+            Map.of("X-Token", "abc123"), List.of(xTokenProperty), null,
+            Map.of(
+                "idempotencyKeyHeader", "Idempotency-Key", "method", Http.RequestMethod.POST, "path", "/invoices",
+                "responseType", Http.ResponseType.JSON),
+            null, mockedContext);
+
+        assertEquals(
+            List.of(
+                Map.of("X-Token", List.of("abc123"), "Idempotency-Key", List.of("step-key")), Map.of()),
+            mapArgumentCaptor.getAllValues());
+    }
+
+    @Test
     void testExecuteJsonWithOneArrayProperty() {
         Object expectedResult = Map.of("ok", true);
 

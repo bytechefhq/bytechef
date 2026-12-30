@@ -20,6 +20,7 @@ import static com.bytechef.component.definition.Context.Http.RequestMethod;
 import static com.bytechef.component.definition.Context.Http.ResponseType;
 
 import com.bytechef.commons.util.MapUtils;
+import com.bytechef.component.OpenApiComponentHandler;
 import com.bytechef.component.OpenApiComponentHandler.PropertyType;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition;
@@ -74,7 +75,7 @@ public class OpenApiClientUtils {
                 createUrl(inputParameters, metadata, properties),
                 MapUtils.get(metadata, "method", RequestMethod.class)))
             .configuration(Http.responseType(responseType))
-            .headers(getValuesMap(inputParameters, properties, PropertyType.HEADER))
+            .headers(getHeaders(inputParameters, properties, metadata, context))
             .body(
                 getBody(
                     MapUtils.get(metadata, "bodyContentType", BodyContentType.class),
@@ -193,6 +194,21 @@ public class OpenApiClientUtils {
         }
 
         return null;
+    }
+
+    private static Map<String, List<String>> getHeaders(
+        Map<String, ?> inputParameters, List<? extends Property> properties, Map<String, ?> metadata,
+        ActionContext context) {
+
+        Map<String, List<String>> headers = getValuesMap(inputParameters, properties, PropertyType.HEADER);
+
+        String idempotencyKeyHeader = MapUtils.getString(metadata, OpenApiComponentHandler.IDEMPOTENCY_KEY_HEADER);
+
+        if (idempotencyKeyHeader != null) {
+            headers.put(idempotencyKeyHeader, List.of(context.getIdempotencyKey()));
+        }
+
+        return headers;
     }
 
     protected static Map<String, List<String>> getValuesMap(

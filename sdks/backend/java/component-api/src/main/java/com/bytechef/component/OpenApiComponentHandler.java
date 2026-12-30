@@ -36,6 +36,8 @@ import java.util.stream.Stream;
  */
 public interface OpenApiComponentHandler extends ComponentHandler {
 
+    String IDEMPOTENCY_KEY_HEADER = "idempotencyKeyHeader";
+
     /**
      *
      */

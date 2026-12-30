@@ -24,9 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.component.definition.Context;
+import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Context.ContextFunction;
 import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Context.Http.Body;
@@ -57,7 +58,7 @@ class StripeCreateRefundActionTest {
 
     @Test
     void testPerform(
-        Context mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp,
+        ActionContext mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp,
         ArgumentCaptor<ContextFunction<Http, Executor>> httpFunctionArgumentCaptor,
         ArgumentCaptor<ConfigurationBuilder> configurationBuilderArgumentCaptor) {
 
@@ -66,7 +67,11 @@ class StripeCreateRefundActionTest {
                 PAYMENT_INTENT_ID, "pi_123", AMOUNT, 500, REASON, "requested_by_customer",
                 METADATA, Map.of("ticket", "42")));
 
+        when(mockedContext.getIdempotencyKey())
+            .thenReturn("step-key");
         when(mockedHttp.post(stringArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedExecutor.header("Idempotency-Key", "step-key"))
             .thenReturn(mockedExecutor);
         when(mockedExecutor.body(bodyArgumentCaptor.capture()))
             .thenReturn(mockedExecutor);
@@ -76,6 +81,8 @@ class StripeCreateRefundActionTest {
         Object result = StripeCreateRefundAction.perform(parameters, null, mockedContext);
 
         assertEquals(responseMap, result);
+
+        verify(mockedExecutor).header("Idempotency-Key", "step-key");
 
         assertNotNull(httpFunctionArgumentCaptor.getValue());
         assertEquals("/refunds", stringArgumentCaptor.getValue());
@@ -96,11 +103,15 @@ class StripeCreateRefundActionTest {
 
     @Test
     void testPerformFullRefund(
-        Context mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp) {
+        ActionContext mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp) {
 
         Parameters parameters = MockParametersFactory.create(Map.of(PAYMENT_INTENT_ID, "pi_123"));
 
+        when(mockedContext.getIdempotencyKey())
+            .thenReturn("step-key");
         when(mockedHttp.post(stringArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedExecutor.header("Idempotency-Key", "step-key"))
             .thenReturn(mockedExecutor);
         when(mockedExecutor.body(bodyArgumentCaptor.capture()))
             .thenReturn(mockedExecutor);

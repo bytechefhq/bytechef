@@ -36,6 +36,7 @@ public class StripeConstants {
     public static final String DAYS_UNTIL_DUE = "days_until_due";
     public static final String DEFAULT_PAYMENT_METHOD = "default_payment_method";
     public static final String ID = "id";
+    public static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
     public static final String ITEMS = "items";
     public static final String LIMIT = "limit";
     public static final String METADATA = "metadata";
