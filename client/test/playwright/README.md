@@ -424,10 +424,10 @@ The webhook cases post to a local request catcher on `127.0.0.1`, which the serv
 host. Start the server with:
 
 ```
-BYTECHEF_WEBHOOKDELIVERY_ALLOWEDHOSTS=127.0.0.1
+BYTECHEF_WEBHOOKDELIVERY_ALLOWEDPRIVATEHOSTS=127.0.0.1
 ```
 
-or `--bytechef.webhook-delivery.allowed-hosts=127.0.0.1`. Without it the webhook cases are skipped with that message.
+or `--bytechef.webhook-delivery.allowed-private-hosts=127.0.0.1`. Without it the webhook cases are skipped with that message.
 The email case is skipped when Mailpit is not reachable at `MAILPIT_URL` (default `http://localhost:8025`).
 
 ## Copilot Specs (#1570)
