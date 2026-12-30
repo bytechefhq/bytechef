@@ -47,7 +47,9 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
@@ -63,14 +65,19 @@ import com.bytechef.component.ai.agent.tool.DeferredToolCallReplay;
 import com.bytechef.component.ai.agent.tool.PendingToolCall;
 import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
+import com.bytechef.component.approval.cluster.tool.RequestApprovalApprovalTool;
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.exception.ErrorType;
+import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
 import com.bytechef.platform.component.definition.ParametersFactory;
@@ -80,6 +87,7 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRec
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
 import com.bytechef.platform.component.definition.ai.agent.GuardrailsFunction;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
+import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.RagFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.guardrails.GuardrailCheckFunction;
@@ -88,6 +96,8 @@ import com.bytechef.platform.component.definition.ai.agent.guardrails.GuardrailS
 import com.bytechef.platform.component.definition.ai.agent.guardrails.HumanToolResponses;
 import com.bytechef.platform.component.definition.ai.agent.guardrails.Violation;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
+import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -122,7 +132,9 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.function.FunctionToolCallback;
 import reactor.core.scheduler.Scheduler;
 
 /**
@@ -1021,6 +1033,61 @@ class AiAgentChatActionTest {
     }
 
     @Test
+    void testRequestApprovalToolWithOnlyADisabledChannelFailsTheAgent() throws Exception {
+        String disabledMessage = "Component 'slack' is disabled by an administrator and cannot be executed.";
+
+        ComponentDisabledException componentDisabledException = new ComponentDisabledException(
+            disabledMessage, mock(ErrorType.class));
+
+        List<Prompt> prompts = new ArrayList<>();
+
+        ClusterElementDefinitionService clusterElementDefinitionService = createClusterElementDefinitionService(
+            createChatModel(
+                prompts,
+                callNumber -> callNumber == 1
+                    ? toolCallResponse(SUSPENDING_TOOL_NAME, FIRST_TOOL_CALL_ID) : finalAnswer()),
+            null);
+
+        ClusterElementDefinition<MultipleConnectionsToolFunction> requestApprovalToolDefinition =
+            RequestApprovalApprovalTool.of(clusterElementDefinitionService);
+
+        MultipleConnectionsToolFunction requestApprovalToolFunction = requestApprovalToolDefinition.getElement();
+
+        when(clusterElementDefinitionService.getClusterElement("approval", 1, "requestApproval"))
+            .thenReturn(requestApprovalToolFunction);
+        when(
+            clusterElementDefinitionService.executeApprovalChannel(
+                eq("slack"), eq(1), eq("slack"), any(), any(), any(), any()))
+                    .thenThrow(componentDisabledException);
+
+        AiAgentToolFacade aiAgentToolFacade = mock(AiAgentToolFacade.class);
+
+        when(aiAgentToolFacade.getFunctionToolCallback(any(), anyMap(), isNull(), any())).thenAnswer(
+            invocation -> createRequestApprovalToolCallback(
+                requestApprovalToolFunction, invocation.getArgument(0), invocation.getArgument(3)));
+
+        MultipleConnectionsPerformFunction performFunction = getPerformFunction(
+            AiAgentChatAction.of(
+                aiAgentToolFacade, clusterElementDefinitionService, createToolCallingManagerFactory(), List.of()));
+
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+        ActionContextAware actionContext = createActionContext(suspendReference);
+
+        when(actionContext.getApprovalLinks(any())).thenReturn(
+            new ActionContextAware.ApprovalLinks(
+                "https://example.com", "resume-1", "https://example.com/resume", "https://example.com/form"));
+
+        assertThatThrownBy(() -> performFunction.apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createRequestApprovalExtensions(),
+            actionContext))
+                .isInstanceOf(ToolSuspensionException.class)
+                .hasMessageContaining(disabledMessage);
+
+        assertThat(prompts).hasSize(1);
+        assertThat(suspendReference.get()).isNull();
+    }
+
+    @Test
     void testResumeStoresOnlyTheFinalAssistantMessageInChatMemory() throws Exception {
         ChatMemory chatMemory = MessageWindowChatMemory.builder()
             .chatMemoryRepository(new InMemoryChatMemoryRepository())
@@ -1408,6 +1475,43 @@ class AiAgentChatActionTest {
             mock(ActionContext.class));
 
         assertThat(performResult).isEqualTo(FINAL_ANSWER);
+    }
+
+    private static ToolCallback createRequestApprovalToolCallback(
+        MultipleConnectionsToolFunction requestApprovalToolFunction, ClusterElement clusterElement,
+        ActionContext actionContext) {
+
+        ClusterElementContextAware clusterElementContext = mock(ClusterElementContextAware.class);
+
+        when(clusterElementContext.toActionContext("approval", 1, "requestApproval", null)).thenReturn(actionContext);
+
+        Function<Map<String, Object>, Object> toolFunction = request -> {
+            try {
+                return requestApprovalToolFunction.apply(
+                    ParametersFactory.create(request), ParametersFactory.create(Map.of()),
+                    ParametersFactory.create(clusterElement.getExtensions()), Map.of(), clusterElementContext);
+            } catch (Exception exception) {
+                throw new ExecutionException(exception, mock(ErrorType.class));
+            }
+        };
+
+        return FunctionToolCallback.builder(SUSPENDING_TOOL_NAME, toolFunction)
+            .description("Request an approval")
+            .inputType(Map.class)
+            .build();
+    }
+
+    private static Parameters createRequestApprovalExtensions() {
+        Map<String, Object> channelElementMap = Map.of(
+            "name", "slack_1", "type", "slack/v1/slack", "parameters", Map.of());
+        Map<String, Object> toolElementMap = Map.of(
+            "name", "requestApproval_1", "type", "approval/v1/requestApproval", "parameters", Map.of(),
+            "clusterElements", Map.of("approvalChannels", List.of(channelElementMap)));
+        Map<String, Object> modelElementMap = Map.of(
+            "name", "model_1", "type", "testComponent/v1/testModel", "parameters", Map.of("model", "gpt-4o"));
+
+        return MockParametersFactory.create(
+            Map.of("clusterElements", Map.of("model", modelElementMap, "tools", List.of(toolElementMap))));
     }
 
     private static void assertSingleSetUpFailure(String workflowNodeName, String error) {
