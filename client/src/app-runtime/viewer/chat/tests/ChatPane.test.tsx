@@ -20,6 +20,7 @@ describe('ChatPane', () => {
             agentKey="helper"
             instanceId="7"
             isPreview={isPreview}
+            isShown
             onAnswered={vi.fn()}
             onOpenLink={vi.fn()}
             onSessionEnded={vi.fn()}

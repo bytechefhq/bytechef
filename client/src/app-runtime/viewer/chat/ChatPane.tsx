@@ -12,6 +12,7 @@ export interface ChatPaneProps {
     agentKey: string;
     instanceId: string;
     isPreview: boolean;
+    isShown: boolean;
     onAnswered: () => void;
     onOpenLink: (address: URL) => void;
     onSessionEnded: () => void;
@@ -25,6 +26,7 @@ const ChatPane = ({
     agentKey,
     instanceId,
     isPreview,
+    isShown,
     onAnswered,
     onOpenLink,
     onSessionEnded,
@@ -77,8 +79,10 @@ const ChatPane = ({
     const restartGuard = guard?.restart;
 
     useLayoutEffect(() => {
-        restartGuard?.();
-    }, [isLoading, isWorking, restartGuard]);
+        if (isShown) {
+            restartGuard?.();
+        }
+    }, [isLoading, isShown, isWorking, restartGuard]);
 
     return (
         <ChatLinkContext.Provider value={links}>

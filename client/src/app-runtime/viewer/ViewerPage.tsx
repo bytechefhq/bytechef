@@ -493,6 +493,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                                             agentKey={chatRequest.agent}
                                             instanceId={instanceId}
                                             isPreview={mode === 'preview'}
+                                            isShown={shownView !== 'app'}
                                             onAnswered={sendChatAnswered}
                                             onOpenLink={askAboutChatLink}
                                             onSessionEnded={endSession}

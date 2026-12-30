@@ -197,6 +197,24 @@ describe('ViewerPage with a chat', () => {
         expect(sendChatAnswered).toHaveBeenCalledExactlyOnceWith();
     });
 
+    it('shows the chat at once after its answer ended out of sight', async () => {
+        server.openWith([QUESTION, RUNNING_ANSWER]);
+
+        await openChat({...CHAT, side: 'full'});
+
+        fireEvent.click(getButton('Show the app'));
+
+        await passTime();
+
+        await act(async () =>
+            FakeEventSource.last.emit('done', {message: {...RUNNING_ANSWER, state: 'COMPLETED', text: '42'}})
+        );
+
+        fireEvent.click(getButton('Show the chat'));
+
+        expect(isShown(getBox())).toBe(true);
+    });
+
     it('removes the chat when the app is stopped', async () => {
         server.openWith([QUESTION, RUNNING_ANSWER]);
 
