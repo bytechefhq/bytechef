@@ -289,7 +289,7 @@ class AiAgentEvalRunExecutorTest {
         when(agentEvalScenarioService.getAgentEvalScenarios(7L)).thenReturn(List.of(aiAgentEvalScenario));
         when(agentJudgeService.getAgentJudges("workflow1", "aiAgent_1")).thenReturn(List.of(aiAgentJudge));
         when(aiAgentTestFacade.executeAiAgentActionWithUsage(any(), any(), anyLong(), any(), any(), any(), any()))
-            .thenReturn(new AiAgentTestResult("Hello", 1, 1, List.of()));
+            .thenReturn(new AiAgentTestResult("Hello", 1, 1, List.of(), List.of()));
     }
 
     private void mockAgent(List<WorkflowTestConfigurationConnection> connections) throws Exception {

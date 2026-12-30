@@ -157,7 +157,7 @@ class SyncExecutionSuspendRejectingTaskCompletionHandlerIntTest {
             taskDispatcher -> new ConditionTaskDispatcher(
                 contextService, evaluator, eventPublisher, taskDispatcher, taskExecutionService, taskFileStorage),
             taskDispatcher -> new ParallelTaskDispatcher(
-                contextService, counterService, eventPublisher, taskDispatcher, taskExecutionService,
+                contextService, counterService, evaluator, eventPublisher, taskDispatcher, taskExecutionService,
                 taskFileStorage));
 
         jobSyncExecutor = new JobSyncExecutor(
