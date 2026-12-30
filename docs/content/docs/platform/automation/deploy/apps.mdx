@@ -68,8 +68,8 @@ Development. Everyone else sees the published versions there.
 
 You can describe an app in the [AI Hub](/platform/automation/build/hub) chat, and the assistant builds it with you. It
 builds apps that **run in ByteChef**: pages with forms and lists that work with your data tables and workflows. It can
-also choose an [agent](#agents-that-an-app-uses) that already exists. It doesn't build agents for the app, and the app
-cannot show a chat yet.
+also choose an [agent](#agents-that-an-app-uses) that already exists and show a
+[chat with it](#a-chat-in-an-app-that-bytechef-runs) in the app. It doesn't build agents for the app.
 
 A workspace **Admin** in Development can do all of this. With a custom role you need these scopes in Development. Every
 step needs the first two rows, and the other rows add to them:
@@ -453,7 +453,8 @@ An app can use the AI agents of its own project and of other projects. Click **A
 one, or let the assistant [choose one in AI Hub](#build-an-app-in-ai-hub). An app that already uses an
 agent as a workflow keeps working, but agents are not offered under workflows any more.
 
-**The app cannot show a chat yet.** For now you can choose the agents of an app, confirm them and see what they can do.
+An app that runs in ByteChef can show a [chat](#a-chat-in-an-app-that-bytechef-runs) with these agents. **An app on its
+own host cannot show a chat yet.** For now you can choose its agents, confirm them and see what they can do.
 
 **Everyone who can open the app can use the agent's tools through it.** They need no rights on the agent, its tools or
 its connections. Everyone reaches the same data: the agent doesn't limit what it reads to the person who uses the app. So
@@ -511,6 +512,49 @@ none.
   A file without `agents` keeps the app's agents, and the command names them. An empty `agents` object removes them. The
   same holds for the management API. The MCP tool `listAppAgents` gives the `projectUuid` and `workflowUuid` of the agents
   and their deployments in Development. It needs `DEPLOYMENT_VIEW` there and `AGENT_VIEW` in the agent's project.
+
+### A chat in an app that ByteChef runs
+
+An app that runs in ByteChef can show a chat with one of its agents, beside the app or on the whole page. Choose the agent
+first, then ask the assistant in the chat of AI Hub, for example *Show a chat with the order helper on the left*. ByteChef
+draws the chat, not the app: the app can't read the messages, write one or press a button in the chat. When an answer
+ends, the app can load its tables again, so that it shows what the agent changed.
+
+A person sees their last conversation with the agent when they open the app again, also while an answer is still running.
+**Stop answer** ends the running answer. **New chat** starts an empty conversation, and the earlier one is no longer shown.
+In a narrow window the page shows the app or the chat, and a button above switches between them.
+
+- **An agent without memory** doesn't know the earlier messages of the conversation. The empty chat says so. Add
+  [memory](/platform/automation/build/ai-agents) to the agent when people should be able to ask further questions.
+- **An agent that needs a person** is stopped. When a tool **asks first**, or the agent asks a question, the answer ends
+  there and the chat says why.
+- **Text, links and tables** are shown. A picture in an answer becomes a link, and HTML is shown as text. A link opens
+  only after the person has confirmed the address.
+- **In the preview** the chat works when the agent is deployed in Development. For an agent of the app's own project,
+  deploy the project first.
+
+**Limits.** They are the same for the preview and the deployed app:
+
+| Limit | Value |
+|---|---|
+| Messages of one person in one app | 10 a minute, 200 a day |
+| Messages of all people in one app | 2,000 a day |
+| Answers of one person that run at the same time | 3 |
+| Length of a message | 8,000 characters |
+| Length of an answer | 200,000 characters |
+| Time for an answer | 10 minutes |
+
+A day starts at midnight UTC. Who runs the server can change these values under `bytechef.app.chat`.
+
+**Who can read the messages.** In the app, each person sees only their own conversation, and an administrator doesn't see
+the conversations of others there. Each message also runs the agent as a workflow execution, so **people who can see the
+project's executions can read these messages**. The chat says this below the box. People who build workflows with the
+[Chat Memory](/reference/components/chat-memory_v2) component can read what an agent remembers there.
+
+**How long messages are kept.** Conversations are deleted 90 days after the last message, together with what the agent
+remembers of them. The workflow executions of these messages are not deleted with them. They follow the retention of your
+executions. Two things are not reached: what an agent that the agent calls keeps in its own memory, and a memory other than
+the Chat Memory component.
 
 ### Preview
 
