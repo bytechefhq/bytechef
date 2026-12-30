@@ -326,6 +326,9 @@ Tasks inbox section). Load-bearing pieces:
     compared with the newest published version and with the versions of all deployments of the project in that
     environment, the disabled ones too; one looser comparison is enough to refuse. A version change of a disabled
     deployment is compared only with its own version, because switching it on is checked again.
+  - A tool that switches on or clones a stored version passes on the version it checked. Before any trigger starts,
+    `ProjectDeploymentService.confirmProjectVersion` compares it and saves the deployment under its version field; a
+    clone compares it with its source. A deployment that was changed since the check is refused (`DEPLOYMENT_CHANGED`).
   - `ClassDependencyTest` fails for a tool that calls one of the methods in `DEPLOYED_VERSION_METHODS` without asking;
     add a new such method there. A tool that only renames a deployment calls `updateProjectDeploymentDetails`, which
     cannot take a version. `AddedWorkflowOutputs` gets the enabling method from the tool that calls it, so the test finds

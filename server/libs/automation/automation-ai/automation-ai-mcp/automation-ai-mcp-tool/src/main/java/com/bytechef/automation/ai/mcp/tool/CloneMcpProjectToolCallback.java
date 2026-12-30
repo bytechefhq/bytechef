@@ -20,6 +20,7 @@ import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.mcp.domain.McpServer;
@@ -114,14 +115,19 @@ public class CloneMcpProjectToolCallback implements ToolCallback {
             McpProject mcpProject = mcpProjectFacade.getMcpProject(mcpProjectId);
             McpServer targetMcpServer = workspaceMcpServerFacade.getWorkspaceMcpServer(targetMcpServerId);
 
+            ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(
+                mcpProject.getProjectDeploymentId());
+
+            int projectVersion = projectDeployment.projectVersion();
+
             Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
-                mcpProject.getProjectDeploymentId(), targetMcpServer.getEnvironment());
+                projectDeployment.projectId(), targetMcpServer.getEnvironment(), projectVersion);
 
             if (approvalLockReasonOptional.isPresent()) {
                 return toolError(approvalLockReasonOptional.get());
             }
 
-            McpProject clone = mcpProjectFacade.cloneMcpProject(mcpProjectId, targetMcpServerId);
+            McpProject clone = mcpProjectFacade.cloneMcpProject(mcpProjectId, targetMcpServerId, projectVersion);
 
             return writeResult(
                 new CloneMcpProjectOutput(

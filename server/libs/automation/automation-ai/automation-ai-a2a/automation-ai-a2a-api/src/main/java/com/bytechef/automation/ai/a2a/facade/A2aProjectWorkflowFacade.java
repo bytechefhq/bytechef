@@ -32,6 +32,9 @@ public interface A2aProjectWorkflowFacade {
 
     A2aProjectWorkflow updateA2aProjectWorkflowEnabled(long a2aProjectWorkflowId, boolean enabled);
 
+    A2aProjectWorkflow updateA2aProjectWorkflowEnabled(
+        long a2aProjectWorkflowId, boolean enabled, int projectVersion);
+
     A2aProjectWorkflow updateA2aProjectWorkflowSkill(
         long a2aProjectWorkflowId, @Nullable String skillName, @Nullable String skillDescription);
 

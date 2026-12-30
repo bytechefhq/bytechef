@@ -138,7 +138,7 @@ public class ToggleProjectDeploymentToolCallback implements ToolCallback {
 
             if (input.enabled()) {
                 Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
-                    projectDeploymentId, projectDeployment.environment());
+                    projectDeployment.projectId(), projectDeployment.environment(), projectDeployment.projectVersion());
 
                 if (approvalLockReasonOptional.isPresent()) {
                     return toolError(approvalLockReasonOptional.get());
@@ -146,7 +146,12 @@ public class ToggleProjectDeploymentToolCallback implements ToolCallback {
             }
 
             try {
-                projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, input.enabled());
+                if (input.enabled()) {
+                    projectDeploymentFacade.enableProjectDeployment(
+                        projectDeploymentId, projectDeployment.projectVersion());
+                } else {
+                    projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, false);
+                }
             } catch (RuntimeException exception) {
                 log.warn("Unable to change the enabled state of project deployment id={}", projectDeploymentId,
                     exception);

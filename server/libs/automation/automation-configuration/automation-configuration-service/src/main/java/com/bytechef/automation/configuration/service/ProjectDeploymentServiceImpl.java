@@ -17,15 +17,18 @@
 package com.bytechef.automation.configuration.service;
 
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.exception.ProjectDeploymentErrorType;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
 import com.bytechef.commons.util.OptionalUtils;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
@@ -179,6 +182,23 @@ public class ProjectDeploymentServiceImpl implements ProjectDeploymentService {
     }
 
     @Override
+    public void confirmProjectVersion(long id, int projectVersion) {
+        ProjectDeployment projectDeployment = getProjectDeployment(id);
+
+        if (projectDeployment.getProjectVersion() != projectVersion) {
+            throw new ConfigurationException(
+                getDeploymentChangedMessage(id), ProjectDeploymentErrorType.DEPLOYMENT_CHANGED);
+        }
+
+        try {
+            projectDeploymentRepository.save(projectDeployment);
+        } catch (OptimisticLockingFailureException exception) {
+            throw new ConfigurationException(
+                getDeploymentChangedMessage(id), exception, ProjectDeploymentErrorType.DEPLOYMENT_CHANGED);
+        }
+    }
+
+    @Override
     public void disableAllProjectDeployments() {
         for (ProjectDeployment deployment : projectDeploymentRepository.findAll()) {
             if (deployment.isEnabled()) {
@@ -203,5 +223,9 @@ public class ProjectDeploymentServiceImpl implements ProjectDeploymentService {
         projectDeployment.setUuid(uuid);
 
         projectDeploymentRepository.save(projectDeployment);
+    }
+
+    private static String getDeploymentChangedMessage(long id) {
+        return "Project deployment %d was changed in the meantime. Try again.".formatted(id);
     }
 }

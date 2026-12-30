@@ -59,6 +59,7 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectOwnershipServiceImpl;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.repository.CategoryRepository;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
@@ -656,14 +657,14 @@ class McpProjectFacadeIntTest {
         void testCloneRequiresProjectEditorAndTargetServerEditor() {
             when(permissionEvaluator.hasPermission(any(), eq(5L), eq("McpProject"), eq("MCP_EDIT"))).thenReturn(false);
 
-            assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(5L, 6L))
+            assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(5L, 6L, 1))
                 .isInstanceOf(AccessDeniedException.class);
 
             reset(permissionEvaluator);
 
             when(permissionEvaluator.hasPermission(any(), eq(6L), eq("McpServer"), eq("MCP_EDIT"))).thenReturn(false);
 
-            assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(5L, 6L))
+            assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(5L, 6L, 1))
                 .isInstanceOf(AccessDeniedException.class);
         }
     }
@@ -861,7 +862,7 @@ class McpProjectFacadeIntTest {
             long sourceMcpProjectId = sourceMcpProject.getId();
             long targetMcpServerId = targetMcpServer.getId();
 
-            assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(sourceMcpProjectId, targetMcpServerId))
+            assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(sourceMcpProjectId, targetMcpServerId, 1))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("is not published");
 
@@ -1097,7 +1098,7 @@ class McpProjectFacadeIntTest {
             stubConnection(79L, "slack", Environment.PRODUCTION);
 
             McpProject clonedMcpProject = mcpProjectFacade.cloneMcpProject(
-                sourceMcpProject.getId(), productionMcpServer.getId());
+                sourceMcpProject.getId(), productionMcpServer.getId(), 1);
 
             assertThat(projectDeploymentWorkflowRepository.findAllByProjectDeploymentId(
                 clonedMcpProject.getProjectDeploymentId()))
@@ -1385,13 +1386,35 @@ class McpProjectFacadeIntTest {
             long sourceMcpProjectId = sourceMcpProject.getId();
             long targetMcpServerId = otherWorkspaceMcpServer.getId();
 
-            assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(sourceMcpProjectId, targetMcpServerId))
+            assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(sourceMcpProjectId, targetMcpServerId, 1))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("not in the same workspace");
 
             assertThat(mcpProjectRepository.count()).isEqualTo(1);
             assertThat(projectDeploymentRepository.count()).isEqualTo(projectDeploymentCount);
             assertThat(projectDeploymentWorkflowRepository.count()).isEqualTo(projectDeploymentWorkflowCount);
+        }
+
+        @Test
+        void testCloneMcpProjectRejectsASourceVersionThatWasNotChecked() {
+            McpProject sourceMcpProject = mcpProjectFacade.createMcpProject(
+                mcpServer.getId(), project.getId(), 1, List.of(workflowId1));
+
+            McpServer targetMcpServer = saveMcpServer(
+                "target-server", Environment.DEVELOPMENT, project.getWorkspaceId());
+
+            long projectDeploymentCount = projectDeploymentRepository.count();
+            long sourceMcpProjectId = sourceMcpProject.getId();
+            long targetMcpServerId = targetMcpServer.getId();
+
+            assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(sourceMcpProjectId, targetMcpServerId, 2))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage(
+                    "Project deployment %d was changed in the meantime. Try again.",
+                    sourceMcpProject.getProjectDeploymentId());
+
+            assertThat(mcpProjectRepository.count()).isEqualTo(1);
+            assertThat(projectDeploymentRepository.count()).isEqualTo(projectDeploymentCount);
         }
 
         @Test
@@ -1403,7 +1426,7 @@ class McpProjectFacadeIntTest {
                 "target-server", Environment.DEVELOPMENT, project.getWorkspaceId());
 
             McpProject clonedMcpProject = mcpProjectFacade.cloneMcpProject(
-                sourceMcpProject.getId(), targetMcpServer.getId());
+                sourceMcpProject.getId(), targetMcpServer.getId(), 1);
 
             assertThat(clonedMcpProject.getMcpServerId()).isEqualTo(targetMcpServer.getId());
             assertThat(projectDeploymentWorkflowRepository.findAllByProjectDeploymentId(

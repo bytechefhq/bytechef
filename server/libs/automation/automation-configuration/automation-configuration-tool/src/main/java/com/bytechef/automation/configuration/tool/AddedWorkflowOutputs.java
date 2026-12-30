@@ -33,7 +33,7 @@ final class AddedWorkflowOutputs {
     }
 
     static AddedWorkflowOutput enable(
-        WorkflowEnabler workflowEnabler, long projectDeploymentId, AddedWorkflow addedWorkflow) {
+        WorkflowEnabler workflowEnabler, long projectDeploymentId, int projectVersion, AddedWorkflow addedWorkflow) {
 
         String workflowId = addedWorkflow.workflowId();
         List<String> missing = addedWorkflow.missing();
@@ -43,7 +43,7 @@ final class AddedWorkflowOutputs {
         }
 
         try {
-            workflowEnabler.enable(projectDeploymentId, workflowId, true);
+            workflowEnabler.enable(projectDeploymentId, workflowId, projectVersion);
 
             return new AddedWorkflowOutput(workflowId, addedWorkflow.workflow(), true, missing, null);
         } catch (RuntimeException exception) {
@@ -59,6 +59,6 @@ final class AddedWorkflowOutputs {
     @FunctionalInterface
     interface WorkflowEnabler {
 
-        void enable(long projectDeploymentId, String workflowId, boolean enable);
+        void enable(long projectDeploymentId, String workflowId, int projectVersion);
     }
 }

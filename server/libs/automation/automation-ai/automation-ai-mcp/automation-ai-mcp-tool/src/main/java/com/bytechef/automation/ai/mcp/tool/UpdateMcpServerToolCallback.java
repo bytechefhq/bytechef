@@ -20,10 +20,13 @@ import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.mcp.domain.McpServer;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -116,8 +119,11 @@ public class UpdateMcpServerToolCallback implements ToolCallback {
             McpServer updated;
 
             try {
+                Map<Long, Integer> projectVersions = new HashMap<>();
+
                 if (Boolean.TRUE.equals(input.enabled())) {
-                    Optional<String> approvalLockReasonOptional = fetchApprovalLockReason(mcpServerId);
+                    Optional<String> approvalLockReasonOptional = fetchApprovalLockReason(
+                        mcpServerId, projectVersions);
 
                     if (approvalLockReasonOptional.isPresent()) {
                         return toolError(approvalLockReasonOptional.get());
@@ -125,7 +131,7 @@ public class UpdateMcpServerToolCallback implements ToolCallback {
                 }
 
                 updated = workspaceMcpServerFacade.updateWorkspaceMcpServer(
-                    mcpServerId, nameSupplied ? name : null, input.enabled());
+                    mcpServerId, nameSupplied ? name : null, input.enabled(), projectVersions);
             } catch (NoSuchElementException exception) {
                 return toolError("MCP server " + mcpServerId + " not found. Check the id with listMcpServers.");
             }
@@ -141,12 +147,20 @@ public class UpdateMcpServerToolCallback implements ToolCallback {
         }
     }
 
-    private Optional<String> fetchApprovalLockReason(long mcpServerId) {
+    private Optional<String> fetchApprovalLockReason(long mcpServerId, Map<Long, Integer> projectVersions) {
         McpServer mcpServer = workspaceMcpServerFacade.getWorkspaceMcpServer(mcpServerId);
 
         for (McpProject mcpProject : mcpProjectFacade.getMcpServerMcpProjects(mcpServerId)) {
+            Long projectDeploymentId = mcpProject.getProjectDeploymentId();
+
+            ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(projectDeploymentId);
+
+            int projectVersion = projectDeployment.projectVersion();
+
+            projectVersions.put(projectDeploymentId, projectVersion);
+
             Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
-                mcpProject.getProjectDeploymentId(), mcpServer.getEnvironment());
+                projectDeployment.projectId(), mcpServer.getEnvironment(), projectVersion);
 
             if (approvalLockReasonOptional.isPresent()) {
                 return approvalLockReasonOptional;

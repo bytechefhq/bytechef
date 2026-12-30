@@ -168,7 +168,7 @@ class McpProjectAuditIntTest {
     void testCloneOfAnUnknownMcpProjectRecordsTheSourceAndTheTargetServer() {
         when(mcpProjectService.fetchMcpProject(MCP_PROJECT_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(MCP_PROJECT_ID, MCP_SERVER_ID))
+        assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(MCP_PROJECT_ID, MCP_SERVER_ID, 1))
             .isInstanceOf(IllegalArgumentException.class);
 
         PersistentAuditEvent persistentAuditEvent = findSingleEvent();

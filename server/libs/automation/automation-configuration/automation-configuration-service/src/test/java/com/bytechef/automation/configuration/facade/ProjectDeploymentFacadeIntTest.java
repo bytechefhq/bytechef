@@ -2179,6 +2179,53 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     @Test
+    public void testEnablingRejectsAVersionThatWasNotChecked() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        addCronWorkflow(projectDTO, "First", "[]");
+
+        projectFacade.publishProject(projectDTO.id(), "First version", false);
+        projectFacade.publishProject(projectDTO.id(), "Second version", false);
+
+        long projectDeploymentId = projectDeploymentFacade
+            .deployProject(projectDTO.id(), 1, Environment.DEVELOPMENT, null, null)
+            .projectDeploymentId();
+
+        projectDeploymentFacade.changeProjectDeploymentVersion(projectDeploymentId, 2);
+
+        String workflowId = getOnlyProjectDeploymentWorkflow(projectDeploymentId).getWorkflowId();
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, false);
+
+        assertThatThrownBy(
+            () -> projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, 1))
+                .hasMessageContaining("was changed in the meantime. Try again.");
+        assertThat(getOnlyProjectDeploymentWorkflow(projectDeploymentId).isEnabled()).isFalse();
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, 2);
+
+        assertThat(getOnlyProjectDeploymentWorkflow(projectDeploymentId).isEnabled()).isTrue();
+        assertThatThrownBy(() -> projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, 1))
+            .hasMessageContaining("was changed in the meantime. Try again.");
+        assertThat(projectDeploymentFacade.getProjectDeployment(projectDeploymentId)
+            .enabled()).isFalse();
+
+        verify(triggerLifecycleFacade, never()).executeTriggerEnable(
+            any(), any(), any(), any(), any(), any(), anyLong());
+
+        projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, 2);
+
+        assertThat(projectDeploymentFacade.getProjectDeployment(projectDeploymentId)
+            .enabled()).isTrue();
+        verify(triggerLifecycleFacade).executeTriggerEnable(any(), any(), any(), any(), any(), any(), anyLong());
+    }
+
+    private ProjectDeploymentWorkflow getOnlyProjectDeploymentWorkflow(long projectDeploymentId) {
+        return projectDeploymentWorkflowRepository.findAllByProjectDeploymentId(projectDeploymentId)
+            .getFirst();
+    }
+
+    @Test
     public void testEnableProjectDeploymentDisablesWhatItEnabledWhenALaterWorkflowFails() {
         ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
 
@@ -4312,7 +4359,7 @@ public class ProjectDeploymentFacadeIntTest {
 
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "createProjectDeployment")).isEqualTo(3);
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "enableProjectDeploymentWorkflow"))
-                .isEqualTo(2);
+                .isEqualTo(3);
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "updateProjectDeployment")).isEqualTo(3);
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "deployProject")).isEqualTo(2);
         }
@@ -4330,6 +4377,12 @@ public class ProjectDeploymentFacadeIntTest {
             assertRequiresScope(
                 PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
                 () -> projectDeploymentFacade.enableProjectDeployment(PROJECT_DEPLOYMENT_ID, true));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
+                () -> projectDeploymentFacade.enableProjectDeployment(PROJECT_DEPLOYMENT_ID, 1));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
+                () -> projectDeploymentFacade.enableProjectDeploymentWorkflow(PROJECT_DEPLOYMENT_ID, WORKFLOW_ID, 1));
             assertRequiresScope(
                 PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_PUSH",
                 () -> projectDeploymentFacade.changeProjectDeploymentVersion(PROJECT_DEPLOYMENT_ID, 2));

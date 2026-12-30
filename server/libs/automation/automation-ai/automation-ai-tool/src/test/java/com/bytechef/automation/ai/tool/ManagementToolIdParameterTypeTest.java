@@ -132,6 +132,7 @@ class ManagementToolIdParameterTypeTest {
         when(projectDeploymentFacade.getProjectDeployment(7L)).thenReturn(
             ProjectDeploymentDTO.builder()
                 .id(7L)
+                .projectId(42L)
                 .projectVersion(1)
                 .projectDeploymentWorkflows(
                     List.of(
@@ -151,7 +152,7 @@ class ManagementToolIdParameterTypeTest {
         assertThat(integerResult).doesNotContain("error");
         assertThat(stringResult).doesNotContain("error");
 
-        verify(projectDeploymentFacade).enableProjectDeployment(7L, true);
+        verify(projectDeploymentFacade).enableProjectDeployment(7L, 1);
         verify(projectDeploymentFacade).enableProjectDeployment(7L, false);
     }
 

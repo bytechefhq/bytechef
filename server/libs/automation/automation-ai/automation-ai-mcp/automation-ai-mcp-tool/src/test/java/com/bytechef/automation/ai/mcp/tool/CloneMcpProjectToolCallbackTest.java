@@ -17,6 +17,7 @@
 package com.bytechef.automation.ai.mcp.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -26,7 +27,10 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
+import com.bytechef.automation.configuration.exception.ProjectDeploymentErrorType;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpServer;
@@ -57,8 +61,15 @@ class CloneMcpProjectToolCallbackTest {
 
         clone.setId(6L);
 
-        when(mcpProjectFacade.cloneMcpProject(5L, 10L)).thenReturn(clone);
+        when(mcpProjectFacade.cloneMcpProject(5L, 10L, 3)).thenReturn(clone);
         when(mcpProjectFacade.getMcpProject(5L)).thenReturn(new McpProject(50L, 9L));
+        when(projectDeploymentFacade.getProjectDeployment(50L))
+            .thenReturn(
+                ProjectDeploymentDTO.builder()
+                    .id(50L)
+                    .projectId(42L)
+                    .projectVersion(3)
+                    .build());
         when(workspaceMcpServerFacade.getWorkspaceMcpServer(10L))
             .thenReturn(new McpServer("Support", PlatformType.AUTOMATION, Environment.PRODUCTION));
     }
@@ -71,11 +82,22 @@ class CloneMcpProjectToolCallbackTest {
 
     @Test
     void testRefusesACloneThatLoosensTheApprovalsOfAnAgentInTheTargetEnvironment() {
-        when(projectDeploymentFacade.fetchAgentApprovalLockReason(50L, Environment.PRODUCTION))
+        when(projectDeploymentFacade.fetchAgentApprovalLockReason(42L, Environment.PRODUCTION, 3))
             .thenReturn(Optional.of("Locked"));
 
         assertThat(callback.call(INPUT)).isEqualTo("{\"error\":\"Locked\"}");
 
-        verify(mcpProjectFacade, never()).cloneMcpProject(anyLong(), anyLong());
+        verify(mcpProjectFacade, never()).cloneMcpProject(anyLong(), anyLong(), anyInt());
+    }
+
+    @Test
+    void testSaysThatTheSourceWasChangedAfterTheCheck() {
+        when(mcpProjectFacade.cloneMcpProject(5L, 10L, 3)).thenThrow(
+            new ConfigurationException(
+                "Project deployment 50 was changed in the meantime. Try again.",
+                ProjectDeploymentErrorType.DEPLOYMENT_CHANGED));
+
+        assertThat(callback.call(INPUT))
+            .isEqualTo("{\"error\":\"Project deployment 50 was changed in the meantime. Try again.\"}");
     }
 }

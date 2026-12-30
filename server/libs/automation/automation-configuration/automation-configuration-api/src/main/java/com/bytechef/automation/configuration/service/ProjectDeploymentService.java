@@ -64,6 +64,8 @@ public interface ProjectDeploymentService {
 
     ProjectDeployment update(ProjectDeployment projectDeployment);
 
+    void confirmProjectVersion(long id, int projectVersion);
+
     void disableAllProjectDeployments();
 
     void updateEnabled(long id, boolean enabled);

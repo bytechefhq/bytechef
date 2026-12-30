@@ -25,6 +25,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.a2a.config.A2aMethodSecurityIntTestConfiguration;
@@ -93,8 +94,10 @@ class A2aProjectWorkflowFacadeIntTest {
             .isThrownBy(() -> a2aProjectWorkflowFacade.updateA2aProjectWorkflowSkill(5L, "Summarize", null));
         assertThatExceptionOfType(AccessDeniedException.class)
             .isThrownBy(() -> a2aProjectWorkflowFacade.updateA2aProjectWorkflowEnabled(5L, false));
+        assertThatExceptionOfType(AccessDeniedException.class)
+            .isThrownBy(() -> a2aProjectWorkflowFacade.updateA2aProjectWorkflowEnabled(5L, true, 3));
 
-        verify(permissionService, times(2)).hasResourceScope(5L, "A2aProjectWorkflow", "A2A_EDIT");
+        verify(permissionService, times(3)).hasResourceScope(5L, "A2aProjectWorkflow", "A2A_EDIT");
         verify(a2aProjectWorkflowRepository, never()).findById(anyLong());
         verify(a2aProjectWorkflowRepository, never()).save(any());
     }
@@ -150,6 +153,18 @@ class A2aProjectWorkflowFacadeIntTest {
         a2aProjectWorkflowFacade.updateA2aProjectWorkflowEnabled(5L, true);
 
         verify(projectDeploymentFacade).enableProjectDeploymentWorkflow(7L, "workflow1", true);
+    }
+
+    @Test
+    void testEnablingAWorkflowPassesTheCheckedProjectVersionToTheDeployment() {
+        when(permissionService.hasResourceScope(5L, "A2aProjectWorkflow", "A2A_EDIT")).thenReturn(true);
+
+        stubProjectDeploymentWorkflow(false);
+
+        a2aProjectWorkflowFacade.updateA2aProjectWorkflowEnabled(5L, true, 3);
+
+        verify(projectDeploymentFacade).enableProjectDeploymentWorkflow(7L, "workflow1", 3);
+        verifyNoMoreInteractions(projectDeploymentFacade);
     }
 
     @Test

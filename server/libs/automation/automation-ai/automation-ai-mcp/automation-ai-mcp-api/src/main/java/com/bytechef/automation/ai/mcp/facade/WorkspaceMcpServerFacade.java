@@ -23,6 +23,7 @@ import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
 import com.bytechef.platform.tag.domain.Tag;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -73,7 +74,8 @@ public interface WorkspaceMcpServerFacade {
         String name, PlatformType type, Environment environment, Boolean enabled, Boolean authenticationRequired,
         Boolean enforceToolAuthorization, Long workspaceId, @Nullable UUID uuid);
 
-    McpServer updateWorkspaceMcpServer(Long mcpServerId, String name, Boolean enabled);
+    McpServer updateWorkspaceMcpServer(
+        Long mcpServerId, String name, Boolean enabled, Map<Long, Integer> projectVersions);
 
     McpTool updateWorkspaceMcpToolEnabled(long mcpToolId, boolean enabled);
 

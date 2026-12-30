@@ -19,7 +19,6 @@ package com.bytechef.automation.configuration.tool;
 import static com.bytechef.automation.configuration.tool.DeleteProjectDeploymentToolCallbackTest.toolContext;
 import static com.bytechef.automation.configuration.tool.DeleteProjectDeploymentToolCallbackTest.workspaceFacade;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -66,7 +65,7 @@ class RollbackProjectDeploymentToolCallbackTest {
             .isEmpty()).isTrue();
 
         verify(facade).changeProjectDeploymentVersion(7L, 2);
-        verify(facade, never()).enableProjectDeploymentWorkflow(anyLong(), anyString(), anyBoolean());
+        verify(facade, never()).enableProjectDeploymentWorkflow(anyLong(), anyString(), anyInt());
     }
 
     @Test
@@ -90,8 +89,8 @@ class RollbackProjectDeploymentToolCallbackTest {
                     }
                 ]"""));
 
-        verify(facade).enableProjectDeploymentWorkflow(7L, "ready", true);
-        verify(facade, never()).enableProjectDeploymentWorkflow(7L, "unfinished", true);
+        verify(facade).enableProjectDeploymentWorkflow(7L, "ready", 4);
+        verify(facade, never()).enableProjectDeploymentWorkflow(7L, "unfinished", 4);
     }
 
     @Test
@@ -103,7 +102,7 @@ class RollbackProjectDeploymentToolCallbackTest {
                 new AddedWorkflow("rejected", "Rejected", List.of()), new AddedWorkflow("ready", "Ready", List.of())));
         doThrow(new ProviderException("Webhook limit reached"))
             .when(facade)
-            .enableProjectDeploymentWorkflow(7L, "rejected", true);
+            .enableProjectDeploymentWorkflow(7L, "rejected", 4);
 
         JsonNode node = changeVersion(facade, 4);
 
@@ -118,7 +117,7 @@ class RollbackProjectDeploymentToolCallbackTest {
         assertThat(rejectedWorkflow.get("enableError")
             .asText()).isEqualTo("Webhook limit reached");
 
-        verify(facade).enableProjectDeploymentWorkflow(7L, "ready", true);
+        verify(facade).enableProjectDeploymentWorkflow(7L, "ready", 4);
     }
 
     @Test

@@ -20,6 +20,7 @@ import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.WorkspaceMcpServer;
 import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
+import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
@@ -36,6 +37,7 @@ import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -58,6 +60,7 @@ public class WorkspaceMcpServerFacadeImpl implements WorkspaceMcpServerFacade {
     private final McpProjectService mcpProjectService;
     private final McpServerService mcpServerService;
     private final McpToolService mcpToolService;
+    private final ProjectDeploymentService projectDeploymentService;
     private final TagService tagService;
     private final WorkspaceMcpServerService workspaceMcpServerService;
 
@@ -65,13 +68,15 @@ public class WorkspaceMcpServerFacadeImpl implements WorkspaceMcpServerFacade {
     public WorkspaceMcpServerFacadeImpl(
         McpComponentService mcpComponentService, McpProjectFacade mcpProjectFacade,
         McpProjectService mcpProjectService, McpServerService mcpServerService, McpToolService mcpToolService,
-        TagService tagService, WorkspaceMcpServerService workspaceMcpServerService) {
+        ProjectDeploymentService projectDeploymentService, TagService tagService,
+        WorkspaceMcpServerService workspaceMcpServerService) {
 
         this.mcpComponentService = mcpComponentService;
         this.mcpProjectFacade = mcpProjectFacade;
         this.mcpProjectService = mcpProjectService;
         this.mcpServerService = mcpServerService;
         this.mcpToolService = mcpToolService;
+        this.projectDeploymentService = projectDeploymentService;
         this.tagService = tagService;
         this.workspaceMcpServerService = workspaceMcpServerService;
     }
@@ -174,7 +179,13 @@ public class WorkspaceMcpServerFacadeImpl implements WorkspaceMcpServerFacade {
 
     @Override
     @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_EDIT')")
-    public McpServer updateWorkspaceMcpServer(Long mcpServerId, String name, Boolean enabled) {
+    public McpServer updateWorkspaceMcpServer(
+        Long mcpServerId, String name, Boolean enabled, Map<Long, Integer> projectVersions) {
+
+        for (Map.Entry<Long, Integer> entry : projectVersions.entrySet()) {
+            projectDeploymentService.confirmProjectVersion(entry.getKey(), entry.getValue());
+        }
+
         return mcpServerService.update(mcpServerId, name, enabled);
     }
 

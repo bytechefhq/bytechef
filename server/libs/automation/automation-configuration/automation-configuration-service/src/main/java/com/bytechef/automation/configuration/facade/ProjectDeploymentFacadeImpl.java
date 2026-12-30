@@ -545,6 +545,18 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     }
 
     @Override
+    @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_ENABLED_UPDATED, data = {
+        @AuditData(key = "projectDeploymentId", value = "#projectDeploymentId"),
+        @AuditData(key = "enabled", value = "true")
+    })
+    @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'DEPLOYMENT_PUSH')")
+    public void enableProjectDeployment(long projectDeploymentId, int projectVersion) {
+        projectDeploymentService.confirmProjectVersion(projectDeploymentId, projectVersion);
+
+        enableProjectDeployment(projectDeploymentId, true);
+    }
+
+    @Override
     @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_WORKFLOW_ENABLED_UPDATED, data = {
         @AuditData(key = "projectDeploymentId", value = "#projectDeploymentId"),
         @AuditData(key = "workflowId", value = "#workflowId"),
@@ -566,6 +578,19 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         doEnableProjectDeploymentWorkflow(projectDeploymentId, workflowId, enable, !wasEnabled);
 
         projectDeploymentWorkflowService.updateEnabled(projectDeploymentWorkflow.getId(), enable);
+    }
+
+    @Override
+    @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_WORKFLOW_ENABLED_UPDATED, data = {
+        @AuditData(key = "projectDeploymentId", value = "#projectDeploymentId"),
+        @AuditData(key = "workflowId", value = "#workflowId"),
+        @AuditData(key = "enabled", value = "true")
+    })
+    @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'DEPLOYMENT_PUSH')")
+    public void enableProjectDeploymentWorkflow(long projectDeploymentId, String workflowId, int projectVersion) {
+        projectDeploymentService.confirmProjectVersion(projectDeploymentId, projectVersion);
+
+        enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, true);
     }
 
     @Override
