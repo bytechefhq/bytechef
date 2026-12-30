@@ -16,7 +16,6 @@
 
 package com.bytechef.component.ai.llm.tool;
 
-import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.ToolExecutionException;
@@ -28,14 +27,14 @@ class DisabledToolCallback implements ToolCallback {
 
     private static final String INPUT_SCHEMA = "{\"type\": \"object\", \"properties\": {}}";
 
-    private final ComponentDisabledException componentDisabledException;
+    private final RuntimeException refusal;
     private final ToolDefinition toolDefinition;
 
-    DisabledToolCallback(String toolName, ComponentDisabledException componentDisabledException) {
-        this.componentDisabledException = componentDisabledException;
+    DisabledToolCallback(String toolName, RuntimeException refusal) {
+        this.refusal = refusal;
         this.toolDefinition = ToolDefinition.builder()
             .name(toolName)
-            .description(componentDisabledException.getMessage())
+            .description(refusal.getMessage())
             .inputSchema(INPUT_SCHEMA)
             .build();
     }
@@ -47,6 +46,6 @@ class DisabledToolCallback implements ToolCallback {
 
     @Override
     public String call(String toolInput) {
-        throw new ToolExecutionException(toolDefinition, componentDisabledException);
+        throw new ToolExecutionException(toolDefinition, refusal);
     }
 }

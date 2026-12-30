@@ -22,6 +22,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
@@ -33,6 +35,7 @@ import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.ClusterElement;
@@ -127,7 +130,7 @@ class AgentToolCallingManagerFactoryTest {
         when(clusterElementDefinitionService.getClusterElementDefinition("slack", 1, "sendMessage"))
             .thenReturn(clusterElementDefinition);
         when(clusterElementDefinitionService.executeTool(
-            any(), anyInt(), any(), any(), any(), any(ActionContextAware.class))).thenThrow(componentDisabledException);
+            any(), anyInt(), any(), any(), any(), any(ActionContextAware.class))).thenReturn("sent");
 
         ToolCallbackProviderFunction toolCallbackProviderFunction = (
             inputParameters, connectionParameters, context) -> ToolCallbackProvider.from();
@@ -136,12 +139,14 @@ class AgentToolCallingManagerFactoryTest {
         when(clusterElementDefinitionService.getClusterElement("slack", 1, "slackTools"))
             .thenReturn(toolCallbackProviderFunction);
 
-        doThrow(componentDisabledException).when(clusterElementDefinitionService)
-            .checkToolEnabled("slack", 1, "slackTools");
+        for (String clusterElementName : List.of("sendMessage", "slackTools")) {
+            doThrow(componentDisabledException).when(clusterElementDefinitionService)
+                .checkToolEnabled("slack", 1, clusterElementName);
+        }
 
         ClusterElementToolCallbacks clusterElementToolCallbacks = new ClusterElementToolCallbacks(
             new AiAgentToolFacade(clusterElementDefinitionService, mock(Evaluator.class)),
-            clusterElementDefinitionService, List.of());
+            clusterElementDefinitionService, List.of(mock(ComponentRuleEnforcer.class)));
 
         List<ToolCallback> toolCallbacks = new ArrayList<>();
 
@@ -178,6 +183,9 @@ class AgentToolCallingManagerFactoryTest {
                 .extracting(ToolResponseMessage.ToolResponse::responseData)
                 .containsExactly(message);
         }
+
+        verify(clusterElementDefinitionService, never()).executeTool(
+            any(), anyInt(), any(), any(), any(), any(ActionContextAware.class));
     }
 
     private static Prompt createPrompt(int toolCallCount) {

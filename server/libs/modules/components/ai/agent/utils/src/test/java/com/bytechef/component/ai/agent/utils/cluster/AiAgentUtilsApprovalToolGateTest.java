@@ -20,20 +20,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.AttributedToolCallback;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.Property;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
+import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.definition.ParametersFactory;
@@ -43,7 +48,10 @@ import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
 import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
+import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.HashMap;
@@ -129,6 +137,57 @@ class AiAgentUtilsApprovalToolGateTest {
 
         assertThat(toolCallbacks).hasSize(2);
         assertThat(toolCallbacks).allMatch(ApprovalGateToolCallback.class::isInstance);
+    }
+
+    @Test
+    void testTheCallbacksOfAGateAreOfferedUnwrappedAndRefusedOnceTheirToolIsDisabled() {
+        ToolCallback toolCallback = mock(ToolCallback.class);
+        AiAgentToolFacade aiAgentToolFacade = mock(AiAgentToolFacade.class);
+
+        when(toolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name("SLACK_SEND_MESSAGE")
+                .description("Send a message")
+                .inputSchema("{}")
+                .build());
+        when(aiAgentToolFacade.getFunctionToolCallback(any(), nullable(ComponentConnection.class), any()))
+            .thenReturn(toolCallback);
+
+        ClusterElementToolCallbacks governedToolCallbacks = new ClusterElementToolCallbacks(
+            aiAgentToolFacade, clusterElementDefinitionService, List.of(mock(ComponentRuleEnforcer.class)));
+
+        ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> gateDefinition =
+            new AiAgentUtilsApprovalToolGate(
+                governedToolCallbacks, clusterElementDefinitionService).clusterElementDefinition;
+
+        when(clusterElementDefinitionService.<Object>getClusterElement("aiAgentUtils", 1, "approvalToolGate"))
+            .thenReturn(gateDefinition.getElement());
+        when(clusterElementDefinitionService.<Object>getClusterElement("slack", 1, "sendMessage"))
+            .thenReturn(new Object());
+
+        ActionContextAware actionContext = suspendableActionContext();
+
+        List<ToolCallback> toolCallbacks = governedToolCallbacks.build(
+            new ClusterElement(
+                null, null,
+                Map.of(
+                    "clusterElements",
+                    Map.of("tools", List.of(Map.of("name", "slack_1", "type", "slack/v1/sendMessage")))),
+                null,
+                "aiAgentUtils/v1/approvalToolGate", Map.of("name", "gate"), "approvalToolGate_1"),
+            Map.of(), actionContext);
+
+        assertThat(toolCallbacks).hasSize(1);
+        assertThat(toolCallbacks.getFirst()).isInstanceOf(ApprovalGateToolCallback.class);
+
+        doThrow(new ComponentDisabledException("disabled by an administrator", mock(ErrorType.class)))
+            .when(clusterElementDefinitionService)
+            .checkToolEnabled("slack", 1, "sendMessage");
+
+        assertThatThrownBy(() -> toolCallbacks.getFirst()
+            .call("{}")).hasMessage("disabled by an administrator");
+
+        verify(actionContext, never()).suspend(any());
     }
 
     @Test

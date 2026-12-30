@@ -23,8 +23,10 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -52,6 +54,7 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -581,28 +584,112 @@ class ClusterElementToolCallbacksTest {
     }
 
     @Test
-    void testAProviderToolOfAComponentDisabledDuringTheRunIsRefused() {
+    void testAProviderWhoseCheckFailsIsNotOpenedAndItsPlaceholderIsRefused() {
         CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
 
-        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
-            .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
+        mockProvider(closeableToolCallbackProvider);
+
+        doThrow(new IllegalStateException("ERROR: relation component_policy does not exist"))
+            .when(clusterElementDefinitionService)
+            .checkToolEnabled("mcpClient", 1, "mcpTools");
 
         List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
             clusterElement("mcpClient/v1/mcpTools", "mcpClient_1"), Map.of(), mock(ActionContext.class));
 
         ToolCallback toolCallback = toolCallbacks.getFirst();
 
-        assertThat(toolCallback.call("{}")).isEqualTo("search result for {}");
+        assertThatThrownBy(() -> toolCallback.call("{}"))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessageContaining("could not check")
+            .hasMessageNotContaining("component_policy");
+        assertThat(closeableToolCallbackProvider.openCount).hasValue(0);
+    }
+
+    @Test
+    void testEveryToolOfAProviderDisabledDuringTheRunIsRefusedAndCheckedOncePerCall() {
+        CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider(
+            "search", "fetch");
+
+        mockProvider(closeableToolCallbackProvider);
+
+        ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
+
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new Decision.Allow());
+
+        ClusterElementToolCallbacks enforcedToolCallbacks = new ClusterElementToolCallbacks(
+            aiAgentToolFacade, clusterElementDefinitionService, List.of(componentRuleEnforcer));
+
+        List<ToolCallback> toolCallbacks = enforcedToolCallbacks.build(
+            clusterElement("mcpClient/v1/mcpTools", "mcpClient_1"), Map.of(), mock(ActionContextAware.class));
+
+        assertThat(toolCallbacks)
+            .extracting(ClusterElementToolCallbacksTest::getToolName)
+            .containsExactly("search", "fetch");
+
+        clearInvocations(clusterElementDefinitionService);
+
+        for (ToolCallback toolCallback : toolCallbacks) {
+            assertThat(toolCallback.call("{}")).isEqualTo(getToolName(toolCallback) + " result for {}");
+        }
+
+        verify(clusterElementDefinitionService, times(2)).checkToolEnabled("mcpClient", 1, "mcpTools");
 
         int openCount = closeableToolCallbackProvider.openCount.get();
 
         disableMcpTools();
 
-        assertThatThrownBy(() -> toolCallback.call("{}"))
-            .isInstanceOf(ToolExecutionException.class)
-            .hasMessage(DISABLED_MESSAGE);
-        assertThat(closeableToolCallbackProvider.callCount).hasValue(1);
+        for (ToolCallback toolCallback : toolCallbacks) {
+            assertThatThrownBy(() -> toolCallback.call("{}"))
+                .isInstanceOf(ToolExecutionException.class)
+                .hasMessage(DISABLED_MESSAGE);
+        }
+
+        assertThat(closeableToolCallbackProvider.callCount).hasValue(2);
         assertThat(closeableToolCallbackProvider.openCount).hasValue(openCount);
+    }
+
+    @Test
+    void testTheMissingToolOfADisabledProviderIsRefusedUnderItsOwnName() {
+        disableMcpTools();
+
+        Optional<ToolCallback> toolCallbackOptional = clusterElementToolCallbacks.fetchDisabledToolCallback(
+            List.of(clusterElement("mcpClient/v1/mcpTools", "mcpClient_1")), "mcpClient_1", "search");
+
+        assertThat(toolCallbackOptional).hasValueSatisfying(toolCallback -> {
+            assertThat(getToolName(toolCallback)).isEqualTo("search");
+            assertThatThrownBy(() -> toolCallback.call("{}")).hasMessage(DISABLED_MESSAGE);
+        });
+    }
+
+    @Test
+    void testTheMissingToolOfAProviderDisabledInsideAGateIsRefused() {
+        disableMcpTools();
+
+        ClusterElement gateClusterElement = new ClusterElement(
+            null, null,
+            Map.of(
+                "clusterElements",
+                Map.of("tools", List.of(Map.of("name", "mcpClient_1", "type", "mcpClient/v1/mcpTools")))),
+            null, "aiAgentUtils/v1/approvalToolGate", Map.of(), "approvalToolGate_1");
+
+        Optional<ToolCallback> toolCallbackOptional = clusterElementToolCallbacks.fetchDisabledToolCallback(
+            List.of(gateClusterElement), "mcpClient_1", "search");
+
+        assertThat(toolCallbackOptional).hasValueSatisfying(
+            toolCallback -> assertThatThrownBy(() -> toolCallback.call("{}")).hasMessage(DISABLED_MESSAGE));
+    }
+
+    @Test
+    void testAMissingToolOfAnEnabledOrRemovedElementIsNotReplaced() {
+        List<ClusterElement> clusterElements = List.of(clusterElement("mcpClient/v1/mcpTools", "mcpClient_1"));
+
+        assertThat(clusterElementToolCallbacks.fetchDisabledToolCallback(clusterElements, "mcpClient_1", "search"))
+            .isEmpty();
+
+        disableMcpTools();
+
+        assertThat(clusterElementToolCallbacks.fetchDisabledToolCallback(clusterElements, "removed_1", "search"))
+            .isEmpty();
     }
 
     @Test
