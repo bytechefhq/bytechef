@@ -6730,6 +6730,52 @@
       "regex": null,
       "required": true,
       "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "TEXT",
+      "defaultValue": null,
+      "description": "Discord user who can type the answer to a question. Set for agents that Discord messages start.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": true,
+      "label": "Question Person",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "questionPersonId",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "SELECT",
+      "defaultValue": null,
+      "description": "Button presses arrive through the trigger of the bot. Set for agents that Discord messages start.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": true,
+      "label": "Answered Through Trigger",
+      "metadata": { },
+      "name": "answeredThroughTrigger",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
     } ],
     "title": "Discord",
     "type": {
@@ -8652,7 +8698,8 @@
     "agentRequestDefinition": {
       "attachmentsPath": "attachments",
       "conversationIdPath": "conversationId",
-      "messagePath": "message"
+      "messagePath": "message",
+      "personIdPath": "personId"
     },
     "batch": false,
     "deduplicate": null,
