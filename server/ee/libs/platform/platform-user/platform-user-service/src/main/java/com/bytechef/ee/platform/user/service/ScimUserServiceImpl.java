@@ -10,9 +10,9 @@ package com.bytechef.ee.platform.user.service;
 import com.bytechef.ee.platform.user.repository.ScimUserRepository;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.util.UserIdentifierUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -43,7 +43,7 @@ public class ScimUserServiceImpl implements ScimUserService {
 
     @Override
     public Optional<User> fetchAccountByEmail(String email) {
-        return scimUserRepository.findByEmailIgnoreCase(email);
+        return fetchSameEmailUser(scimUserRepository.findAllByEmailIgnoreCaseOrderById(email), email);
     }
 
     @Override
@@ -53,13 +53,16 @@ public class ScimUserServiceImpl implements ScimUserService {
 
     @Override
     public Optional<User> fetchUserByEmail(long identityProviderId, String email) {
-        return scimUserRepository.findByIdentityProviderIdAndEmailIgnoreCase(identityProviderId, email);
+        return fetchSameEmailUser(
+            scimUserRepository.findAllByIdentityProviderIdAndEmailIgnoreCaseOrderById(identityProviderId, email),
+            email);
     }
 
     @Override
     public Optional<User> fetchUserByScimUserName(long identityProviderId, String scimUserName) {
         return scimUserRepository.findByIdentityProviderIdAndScimUserNameKey(
-            identityProviderId, scimUserName.toLowerCase(Locale.ROOT));
+            identityProviderId, UserIdentifierUtils.normalize(scimUserName))
+            .filter(user -> UserIdentifierUtils.isSame(user.getScimUserName(), scimUserName));
     }
 
     @Override
@@ -70,5 +73,13 @@ public class ScimUserServiceImpl implements ScimUserService {
     @Override
     public List<User> getUsersByExternalId(long identityProviderId, String externalId) {
         return scimUserRepository.findAllByIdentityProviderIdAndExternalIdOrderById(identityProviderId, externalId);
+    }
+
+    private static Optional<User> fetchSameEmailUser(List<User> users, String email) {
+        List<User> sameEmailUsers = users.stream()
+            .filter(user -> UserIdentifierUtils.isSame(user.getEmail(), email))
+            .toList();
+
+        return sameEmailUsers.size() == 1 ? Optional.of(sameEmailUsers.getFirst()) : Optional.empty();
     }
 }

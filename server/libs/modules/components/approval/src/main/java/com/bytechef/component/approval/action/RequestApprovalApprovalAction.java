@@ -271,6 +271,9 @@ public class RequestApprovalApprovalAction {
 
             channelInputParameters.remove(REQUEST_KIND);
             channelInputParameters.putAll(Respondents.toRequestParameters(respondents));
+
+            Respondents.removeEmailsUnlessNeeded(channelInputParameters, approvalChannel.getComponentName());
+
             channelInputParameters.put(EXPIRES_AT, expiresAt.toString());
             channelInputParameters.put(PUBLIC_URL, approvalLinks.publicUrl());
             channelInputParameters.put(RESUME_ID, approvalLinks.resumeId());

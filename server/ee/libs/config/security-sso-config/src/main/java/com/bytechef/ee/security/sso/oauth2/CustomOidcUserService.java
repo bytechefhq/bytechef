@@ -29,7 +29,6 @@ import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
-import org.springframework.security.oauth2.core.oidc.StandardClaimNames;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Service;
 
@@ -72,17 +71,11 @@ public class CustomOidcUserService extends OidcUserService {
             throw new OAuth2AuthenticationException("No user returned by OIDC provider");
         }
 
-        String email = oidcUser.getEmail();
-
-        if (email == null) {
-            throw new OAuth2AuthenticationException("Email not available from OIDC provider");
-        }
-
         String registrationId = userRequest.getClientRegistration()
             .getRegistrationId();
 
         try {
-            return resolveUser(oidcUser, email, registrationId);
+            return resolveUser(oidcUser, registrationId);
         } catch (AuthenticationException authenticationException) {
             throw authenticationException;
         } catch (RuntimeException runtimeException) {
@@ -91,15 +84,11 @@ public class CustomOidcUserService extends OidcUserService {
         }
     }
 
-    private static boolean isEmailUnverified(OidcUser oidcUser) {
-        Object emailVerified = oidcUser.getClaims()
-            .get(StandardClaimNames.EMAIL_VERIFIED);
-
-        return emailVerified != null && "false".equalsIgnoreCase(emailVerified.toString());
-    }
-
-    private OidcUser resolveUser(OidcUser oidcUser, String email, String registrationId) {
+    private OidcUser resolveUser(OidcUser oidcUser, String registrationId) {
         String authProvider = registrationId.toUpperCase(Locale.ROOT);
+        String email = registrationId.startsWith(SSO_PREFIX)
+            ? SocialUserResolver.getEmailUnlessUnverified(oidcUser.getClaims())
+            : SocialUserResolver.getVerifiedEmail(oidcUser.getClaims());
 
         boolean autoProvision = false;
         String defaultAuthority = AuthorityConstants.USER;
@@ -110,7 +99,9 @@ public class CustomOidcUserService extends OidcUserService {
 
             IdentityProvider identityProvider = identityProviderService.getIdentityProvider(identityProviderId);
 
-            if (isEmailUnverified(oidcUser) || !SsoEmailPolicy.isAccepted(identityProvider, email)) {
+            if (!SsoEmailPolicy.isAccepted(identityProvider, email)) {
+                SocialUserResolver.logRefusedUnverifiedEmail(registrationId, oidcUser.getClaims());
+
                 throw new OAuth2AuthenticationException(
                     new OAuth2Error(EMAIL_NOT_ACCEPTED_ERROR_CODE),
                     "The email is not verified or outside the domains of identity provider " + identityProviderId);
@@ -132,6 +123,6 @@ public class CustomOidcUserService extends OidcUserService {
             .map(SimpleGrantedAuthority::new)
             .toList();
 
-        return new CustomOidcUser(user.getLogin(), grantedAuthorities, oidcUser);
+        return new CustomOidcUser(user.getLogin(), grantedAuthorities, oidcUser, email != null);
     }
 }

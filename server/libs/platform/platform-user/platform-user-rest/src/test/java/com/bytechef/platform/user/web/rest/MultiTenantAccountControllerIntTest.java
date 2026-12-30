@@ -993,6 +993,39 @@ class MultiTenantAccountControllerIntTest {
     }
 
     @Test
+    void testActivationThroughASocialSignInReachesOnlyTheUserOfTheCurrentTenant() {
+        String email = "two-rows@example.com";
+        String password = "Password1";
+        String tenantId = tenantService.createTenant();
+
+        User publicUser = createInvitee(email, "public-activation-1");
+        User tenantUser = createInvitee(email, "tenant-activation-1");
+
+        publicUser.setPassword(passwordEncoder.encode(password));
+        tenantUser.setPassword(passwordEncoder.encode(password));
+
+        userRepository.save(publicUser);
+
+        TenantContext.runWithTenantId(tenantId, () -> userRepository.save(tenantUser));
+
+        userService.findOrCreateSocialUser(email, "Some", "One", null, "SSO", "two-rows", false, null, null);
+
+        assertActivatedWithoutPassword(publicUser.getId(), password);
+
+        TenantContext.runWithTenantId(tenantId, () -> {
+            User unchangedUser = userRepository.findById(tenantUser.getId())
+                .orElseThrow();
+
+            assertThat(unchangedUser.isActivated()).isFalse();
+            assertThat(passwordEncoder.matches(password, unchangedUser.getPassword())).isTrue();
+
+            userService.activatePendingUser(tenantUser.getId());
+
+            assertActivatedWithoutPassword(tenantUser.getId(), password);
+        });
+    }
+
+    @Test
     void testUserCleanupRemovesExpiredInvitationsOfEveryTenant() {
         String tenantId = tenantService.createTenant();
 
@@ -1154,6 +1187,16 @@ class MultiTenantAccountControllerIntTest {
         user.setInvited(activationKey != null);
 
         return user;
+    }
+
+    private void assertActivatedWithoutPassword(long userId, String password) {
+        User activatedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(activatedUser.isActivated()).isTrue();
+        assertThat(activatedUser.isInvited()).isFalse();
+        assertThat(activatedUser.getActivationKey()).isNull();
+        assertThat(passwordEncoder.matches(password, activatedUser.getPassword())).isFalse();
     }
 
     private void assertSignUpActivatedWithTenant(User user) {

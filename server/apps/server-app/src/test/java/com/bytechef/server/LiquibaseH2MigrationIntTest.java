@@ -106,6 +106,35 @@ class LiquibaseH2MigrationIntTest {
     }
 
     @Test
+    void testDeletingAUserKeepsItsApprovalTasksWithoutAnAssignee() throws Exception {
+        updateBefore("20261230120000-1");
+
+        jdbcTemplate.update(
+            """
+                INSERT INTO "user"
+                    (id, login, password_hash, email, activated, uuid, created_by, created_date, last_modified_by,
+                     last_modified_date)
+                VALUES (21, 'ana', 'n/a', 'ana@example.com', true, RANDOM_UUID(), 'test', now(), 'test', now())
+                """);
+        jdbcTemplate.update(
+            """
+                INSERT INTO approval_task (name, status, priority, assignee_id, environment, version)
+                VALUES ('open', 0, 1, 21, 0, 0), ('finished', 2, 1, 21, 0, 0)
+                """);
+
+        liquibase.update(CONTEXTS, LABEL_EXPRESSION);
+
+        jdbcTemplate.update("DELETE FROM \"user\" WHERE id = 21");
+
+        assertThat(
+            jdbcTemplate.queryForList("SELECT name FROM approval_task WHERE assignee_id IS NULL", String.class))
+                .containsExactlyInAnyOrder("open", "finished");
+        assertThat(
+            jdbcTemplate.queryForObject("SELECT COUNT(*) FROM approval_task WHERE job_id IS NULL", Integer.class))
+                .isEqualTo(2);
+    }
+
+    @Test
     void testExistingRowsGetAUuid() throws Exception {
         Map<String, String> firstChangeSetIds = new LinkedHashMap<>();
 

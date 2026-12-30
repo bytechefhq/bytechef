@@ -38,6 +38,7 @@ dependencies {
     implementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-api"))
     implementation(project(":server:libs:automation:automation-getting-started:automation-getting-started-api"))
     implementation(project(":server:libs:automation:automation-knowledge-base:automation-knowledge-base-api"))
+    implementation(project(":server:libs:automation:automation-task:automation-task-api"))
     implementation(project(":server:libs:automation:automation-workflow:automation-workflow-execution:automation-workflow-execution-api"))
     implementation(project(":server:libs:config:app-config"))
     implementation(project(":server:libs:config:pgvector-config"))

@@ -1,4 +1,5 @@
 import Badge from '@/components/Badge/Badge';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import {handleActivationKeyDown} from '@/shared/util/keyboard-utils';
 import {AlertTriangleIcon, CalendarIcon, LinkIcon, MessageSquareIcon, PaperclipIcon} from 'lucide-react';
 import {twMerge} from 'tailwind-merge';
@@ -27,6 +28,8 @@ export default function ApprovalTaskCard({approvalTask, isSelected, onSelect, on
         getStatusIcon,
     } = useApprovalTasksStore();
 
+    const isTenantAdmin = useIsTenantAdmin();
+
     const highlightedTitle = getHighlightedTitle(approvalTask);
     const highlightedDescription = getHighlightedDescription(approvalTask);
     const highlightedAssignee = getHighlightedAssignee(approvalTask);
@@ -34,6 +37,7 @@ export default function ApprovalTaskCard({approvalTask, isSelected, onSelect, on
     const priorityColor = getPriorityColor(approvalTask);
     const formattedDueDate = getFormattedDueDate(approvalTask);
     const isOverdue = isApprovalTaskOverdue(approvalTask);
+    const statusLabel = approvalTask.status.replace('-', ' ');
 
     return (
         <div
@@ -47,16 +51,22 @@ export default function ApprovalTaskCard({approvalTask, isSelected, onSelect, on
             tabIndex={0}
         >
             <div className="flex w-full min-w-0 items-start gap-3">
-                <div
-                    className="mt-0.5 shrink-0 cursor-pointer rounded-full p-1 transition-colors hover:bg-muted"
-                    onClick={onStatusToggle}
-                    onKeyDown={handleActivationKeyDown}
-                    role="button"
-                    tabIndex={0}
-                    title={`Click to change status (currently: ${approvalTask.status.replace('-', ' ')})`}
-                >
-                    {statusIcon}
-                </div>
+                {isTenantAdmin ? (
+                    <div
+                        className="mt-0.5 shrink-0 cursor-pointer rounded-full p-1 transition-colors hover:bg-muted"
+                        onClick={onStatusToggle}
+                        onKeyDown={handleActivationKeyDown}
+                        role="button"
+                        tabIndex={0}
+                        title={`Click to change status (currently: ${statusLabel})`}
+                    >
+                        {statusIcon}
+                    </div>
+                ) : (
+                    <div className="mt-0.5 shrink-0 p-1" title={`Status: ${statusLabel}`}>
+                        {statusIcon}
+                    </div>
+                )}
 
                 <div className="min-w-0 flex-1 overflow-hidden">
                     <div className="mb-1 flex min-w-0 items-center gap-2">

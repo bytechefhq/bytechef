@@ -10,6 +10,7 @@ package com.bytechef.ee.platform.user.scim.facade;
 import com.bytechef.ee.platform.user.domain.ScimGroup;
 import com.bytechef.ee.platform.user.scim.exception.ScimBadRequestException;
 import com.bytechef.platform.user.constant.UserConstants;
+import com.bytechef.platform.user.util.UserIdentifierUtils;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -48,7 +49,7 @@ final class ScimValues {
 
         checkMaxLength(EMAILS, lowerCaseEmail, UserConstants.EMAIL_MAX_LENGTH);
 
-        if (!EMAIL_VALIDATOR.isValid(lowerCaseEmail)) {
+        if (!EMAIL_VALIDATOR.isValid(lowerCaseEmail) || !UserIdentifierUtils.isSame(email, lowerCaseEmail)) {
             throw ScimBadRequestException.invalidValue(EMAILS + " must hold a valid email");
         }
 
@@ -87,7 +88,9 @@ final class ScimValues {
         checkMaxLength(USER_NAME, userName, USER_NAME_MAX_LENGTH);
         checkMaxLength(USER_NAME, userName.toLowerCase(Locale.ROOT), USER_NAME_MAX_LENGTH);
 
-        if (!EMAIL_VALIDATOR.isValid(userName)) {
+        if (!EMAIL_VALIDATOR.isValid(userName) ||
+            !UserIdentifierUtils.isSame(userName, UserIdentifierUtils.normalize(userName))) {
+
             throw ScimBadRequestException.invalidValue(USER_NAME + " must be a valid email");
         }
 

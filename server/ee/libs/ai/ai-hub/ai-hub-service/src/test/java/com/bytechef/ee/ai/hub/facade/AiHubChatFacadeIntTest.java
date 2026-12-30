@@ -399,6 +399,23 @@ public class AiHubChatFacadeIntTest {
     }
 
     @Test
+    public void testStartTurnPassesTheLoginOfTheSignedInPerson() {
+        saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+
+        AgUiParameters agUiParameters = agUiParameters("run-1");
+
+        State state = agUiParameters.getState();
+
+        state.set(AiHubStateKeys.AUTHENTICATED_LOGIN, "forged");
+
+        startTurn(Mode.ASK, agUiParameters);
+
+        State runState = capturedParameters(askAgent).getState();
+
+        assertThat(runState.get(AiHubStateKeys.AUTHENTICATED_LOGIN)).isEqualTo("user-" + OWNER_USER_ID);
+    }
+
+    @Test
     public void testTurnOnAnExistingChatDoesNotCreateAnother() {
         AiHubChat existingChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
 

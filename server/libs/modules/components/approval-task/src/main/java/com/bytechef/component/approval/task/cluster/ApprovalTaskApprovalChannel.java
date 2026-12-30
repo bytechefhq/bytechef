@@ -20,16 +20,19 @@ import static com.bytechef.component.definition.ComponentDsl.bool;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.APPROVAL_CHANNELS;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.EXPIRES_AT;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FALLBACK;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESPONDENTS_RESTRICTED;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESUME_ID;
 
 import com.bytechef.automation.task.domain.ApprovalTask;
+import com.bytechef.automation.task.domain.RespondentApprovalTasks;
 import com.bytechef.automation.task.facade.ApprovalTaskFacade;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
-import java.time.Instant;
-import java.time.format.DateTimeParseException;
+import com.bytechef.platform.component.definition.Respondents;
+import java.util.List;
 
 /**
  * @author Ivica Cardic
@@ -51,32 +54,32 @@ public class ApprovalTaskApprovalChannel {
                     inputParameters, approvalTaskFacade));
     }
 
-    private static Object perform(Parameters inputParameters, ApprovalTaskFacade approvalTaskFacade) {
-        ApprovalTask approvalTask = ApprovalTask.builder()
-            .name(inputParameters.getString("formTitle", "ApprovalTask"))
-            .description(inputParameters.getString("formDescription"))
-            .jobResumeId(inputParameters.getRequiredString(RESUME_ID))
-            .status(ApprovalTask.Status.OPEN)
-            .priority(ApprovalTask.Priority.MEDIUM)
-            .dueDate(parseExpiresAt(inputParameters))
-            .build();
+    static Object perform(Parameters inputParameters, ApprovalTaskFacade approvalTaskFacade) {
+        ApprovalTask approvalTask = ApprovalTask.ofRequest(
+            inputParameters.getString("formTitle"), inputParameters.getString("formDescription"),
+            inputParameters.getRequiredString(RESUME_ID), inputParameters.getString(EXPIRES_AT));
 
-        approvalTaskFacade.createApprovalTask(approvalTask);
+        if (!askListedPeople(inputParameters, approvalTask, approvalTaskFacade)) {
+            approvalTaskFacade.createApprovalTask(approvalTask);
+        }
 
         return null;
     }
 
-    private static Instant parseExpiresAt(Parameters inputParameters) {
-        String expiresAt = inputParameters.getString(EXPIRES_AT);
+    private static boolean askListedPeople(
+        Parameters inputParameters, ApprovalTask approvalTask, ApprovalTaskFacade approvalTaskFacade) {
 
-        if (expiresAt == null || expiresAt.isBlank()) {
-            return null;
+        List<String> emails = inputParameters.getList(Respondents.RESPONDENT_EMAILS, String.class, List.of());
+
+        if (!inputParameters.getBoolean(RESPONDENTS_RESTRICTED, false) || emails.isEmpty() ||
+            ApprovalChannelFunction.isAnswerRequest(inputParameters.getString(REQUEST_KIND))) {
+
+            return false;
         }
 
-        try {
-            return Instant.parse(expiresAt);
-        } catch (DateTimeParseException dateTimeParseException) {
-            return null;
-        }
+        RespondentApprovalTasks respondentApprovalTasks = approvalTaskFacade.createRespondentApprovalTasks(
+            approvalTask, emails, false);
+
+        return respondentApprovalTasks == RespondentApprovalTasks.CREATED;
     }
 }

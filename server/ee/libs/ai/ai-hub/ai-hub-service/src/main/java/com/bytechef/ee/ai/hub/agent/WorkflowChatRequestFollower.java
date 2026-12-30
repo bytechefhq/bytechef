@@ -12,6 +12,8 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.automation.task.domain.RespondentApprovalTasks;
+import com.bytechef.automation.task.facade.ApprovalTaskFacade;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
@@ -21,6 +23,8 @@ import com.bytechef.ee.ai.hub.domain.WorkflowChatRequestUpdate;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.platform.ai.approval.ApprovalRequestEvents;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.Respondents.Place;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.definition.SuspendUtils;
 import com.bytechef.platform.workflow.execution.JobReplies;
 import com.bytechef.platform.workflow.execution.JobResumeId;
@@ -55,6 +59,7 @@ public class WorkflowChatRequestFollower {
     private static final Outcome OPEN = new Outcome(State.OPEN, null, null, null, null);
     private static final Outcome WORKING = new Outcome(State.WORKING, null, null, null, null);
 
+    private final ApprovalTaskFacade approvalTaskFacade;
     private final ApprovalTokens approvalTokens;
     private final InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
     private final JobService jobService;
@@ -65,10 +70,11 @@ public class WorkflowChatRequestFollower {
 
     @SuppressFBWarnings("EI")
     public WorkflowChatRequestFollower(
-        AiHubSessionMemory aiHubSessionMemory, ApprovalTokens approvalTokens,
+        AiHubSessionMemory aiHubSessionMemory, ApprovalTaskFacade approvalTaskFacade, ApprovalTokens approvalTokens,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, JobService jobService, JsonMapper jsonMapper,
         @Nullable String publicUrl, TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage) {
 
+        this.approvalTaskFacade = approvalTaskFacade;
         this.approvalTokens = approvalTokens;
         this.inFlightAiHubRunRegistry = inFlightAiHubRunRegistry;
         this.jobService = jobService;
@@ -139,6 +145,30 @@ public class WorkflowChatRequestFollower {
             taskExecutions, openRequest.requestedAt(), taskFileStorage::readTaskExecutionOutput);
     }
 
+    private void addRespondentsAsked(
+        Map<String, Object> nextRequest, Job job, String token, Map<String, ?> suspendedMetadata) {
+
+        Optional<List<Respondent>> respondentsOptional = SuspendUtils.extractRespondents(suspendedMetadata);
+
+        if (respondentsOptional.isEmpty() || !JobSuspends.isAwaitingApproval(job)) {
+            return;
+        }
+
+        RespondentApprovalTasks respondentApprovalTasks = approvalTaskFacade.fetchRespondentApprovalTasks(
+            token, toEmails(respondentsOptional.get()));
+
+        if (respondentApprovalTasks == RespondentApprovalTasks.NOT_NEEDED) {
+            return;
+        }
+
+        nextRequest.put(
+            ApprovalRequestEvents.RESPONDENTS_ASKED, respondentApprovalTasks == RespondentApprovalTasks.CREATED);
+
+        if (respondentApprovalTasks == RespondentApprovalTasks.NO_ACCOUNT) {
+            nextRequest.remove("formUrl");
+        }
+    }
+
     private Map<String, ?> fetchSuspendedMetadata(Job job) {
         Long taskExecutionId = MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID);
 
@@ -161,7 +191,13 @@ public class WorkflowChatRequestFollower {
         Instant expiresAt = SuspendUtils.extractSuspendExpiresAt(suspendedMetadata);
 
         return ApprovalFormUrls.buildResumeToken(currentJobResumeId, approvalTokens, expiresAt)
-            .map(token -> toNextRequest(job, token, publicUrl, requestedAt, expiresAt));
+            .map(token -> {
+                Map<String, Object> nextRequest = toNextRequest(job, token, publicUrl, requestedAt, expiresAt);
+
+                addRespondentsAsked(nextRequest, job, token, suspendedMetadata);
+
+                return nextRequest;
+            });
     }
 
     private boolean isAlreadyInChat(String currentJobResumeId, List<OpenRequest> openRequests) {
@@ -231,6 +267,13 @@ public class WorkflowChatRequestFollower {
         } catch (RuntimeException exception) {
             log.warn("Failed to close a workflow-chat request of run {} for threadId {}", jobId, threadId, exception);
         }
+    }
+
+    private static List<String> toEmails(List<Respondent> respondents) {
+        return respondents.stream()
+            .filter(respondent -> respondent.place() == Place.BYTECHEF)
+            .map(Respondent::id)
+            .toList();
     }
 
     private static Outcome toClosed(@Nullable ClosedRun closedRun) {

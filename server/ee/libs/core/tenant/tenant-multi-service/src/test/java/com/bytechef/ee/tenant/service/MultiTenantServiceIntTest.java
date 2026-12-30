@@ -154,6 +154,21 @@ class MultiTenantServiceIntTest {
     }
 
     @Test
+    void testUniquenessLookupsStillFindLookAlikes() {
+        jdbcTemplate.execute("CREATE TABLE bytechef_000001.\"user\" (email VARCHAR, login VARCHAR)");
+        jdbcTemplate.execute("INSERT INTO bytechef_000001.\"user\" VALUES ('sister@example.com', 'sister')");
+
+        assertThat(multiTenantService.tenantIdsByUserEmailExist("s\u0131ster@example.com")).isTrue();
+        assertThat(multiTenantService.tenantIdsByUserLoginExist("s\u0131ster")).isTrue();
+        assertThat(multiTenantService.tenantIdsByUserEmailExist("other@example.com")).isFalse();
+        assertThat(multiTenantService.getTenantIdsBySimilarUserEmail("s\u0131ster@example.com"))
+            .containsExactly("000001");
+        assertThat(multiTenantService.getTenantIdsByUserEmail("s\u0131ster@example.com")).isEmpty();
+        assertThat(multiTenantService.getTenantIdsByUserLogin("s\u0131ster")).isEmpty();
+        assertThat(multiTenantService.getTenantIdsByUserEmail("Sister@example.com")).containsExactly("000001");
+    }
+
+    @Test
     void testLoadChangelogRunsEachTenantWithinItsTenantContext() {
         multiTenantService.loadChangelog(List.of("000001", "000002"), Tenancy.MULTITENANT);
 
