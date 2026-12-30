@@ -95,7 +95,6 @@ class HttpClientExecutor {
 
     private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(4);
     private static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofMinutes(5);
-    private static final String MASK = "***";
     private static final int MAX_LOGGED_BODY_LENGTH = 32_768;
     private static final String SENSITIVE_KEY_WORDS =
         "password|passwd|passphrase|secret|token|api[_-]?key|authorization|credential|cookie";
@@ -122,38 +121,14 @@ class HttpClientExecutor {
         int componentVersion, @Nullable String componentOperationName,
         @Nullable ComponentConnection componentConnection, Context context) throws Exception {
 
-        HttpResponse<?> httpResponse;
+        try {
+            return executeRequest(
+                urlString, headers, queryParameters, body, configuration, requestMethod, componentName,
+                componentVersion, componentOperationName, componentConnection, context);
+        } catch (Exception exception) {
+            ConnectionValueMasker connectionValueMasker = getConnectionValueMasker(componentConnection, context);
 
-        try (HttpClient httpClient = createHttpClient(
-            headers, queryParameters, configuration, componentName, componentVersion, componentOperationName,
-            componentConnection, context)) {
-
-            HttpRequest httpRequest = createHttpRequestBuilder(
-                urlString, requestMethod, headers, queryParameters, body, componentName, componentConnection, context)
-                    .timeout(resolveRequestTimeout(configuration))
-                    .build();
-
-            context.log(log -> log.debug(
-                "uri: {}, requestMethod: {}, headers: {}, queryParameters: {}, responseType: {}",
-                describeUri(httpRequest.uri()), requestMethod, maskSensitiveEntries(headers),
-                maskSensitiveEntries(queryParameters), configuration.getResponseType()));
-
-            if (body != null) {
-                context.log(log -> log.trace(
-                    "bodyContentType: {}, body: {}", body.getContentType(), describeBody(body)));
-            }
-
-            try {
-                httpResponse = httpClient.send(httpRequest, createResponseBodyHandler(configuration));
-            } catch (InterruptedException interruptedException) {
-                Thread thread = Thread.currentThread();
-
-                thread.interrupt();
-
-                throw interruptedException;
-            }
-
-            return handleResponse(httpResponse, configuration, context);
+            throw connectionValueMasker.mask(exception);
         }
     }
 
@@ -185,15 +160,16 @@ class HttpClientExecutor {
 
     /**
      * Renders a request body for the execution log in the form it is sent to the target service, with the values of
-     * credential-like keys (see {@link #SENSITIVE_KEY_WORDS}) replaced by {@link #MASK}. Structured bodies (JSON, XML,
-     * form URL encoded, form data) are masked by key before they are serialized; a body that is already text is masked
-     * on a best-effort basis by pattern. Files are named instead of being read, because their content is binary and can
-     * be large.
+     * credential-like keys (see {@link #SENSITIVE_KEY_WORDS}) replaced by {@link ConnectionValueMasker#MASK}.
+     * Structured bodies (JSON, XML, form URL encoded, form data) are masked by key before they are serialized; a body
+     * that is already text is masked on a best-effort basis by pattern. Files are named instead of being read, because
+     * their content is binary and can be large.
      *
-     * @param body the request body
+     * @param body                  the request body
+     * @param connectionValueMasker the masker that hides the values of the connection
      * @return the loggable body, cut to {@link #MAX_LOGGED_BODY_LENGTH} characters
      */
-    String describeBody(Body body) {
+    String describeBody(Body body, ConnectionValueMasker connectionValueMasker) {
         Object content = body.getContent();
         Http.BodyContentType bodyContentType = body.getContentType();
         String description;
@@ -228,11 +204,24 @@ class HttpClientExecutor {
             // Cut before masking, so the cost of the patterns does not grow with the size of the body
 
             if (text.length() > MAX_LOGGED_BODY_LENGTH) {
-                return truncate(maskSensitiveText(text.substring(0, MAX_LOGGED_BODY_LENGTH)), text.length());
+                int windowLength = Math.min(
+                    text.length(), MAX_LOGGED_BODY_LENGTH + ConnectionValueMasker.MAX_MATCH_LENGTH);
+
+                String maskedText = connectionValueMasker.mask(text.substring(0, windowLength));
+
+                int visibleLength = windowLength == text.length()
+                    ? maskedText.length()
+                    : Math.max(0, maskedText.length() - ConnectionValueMasker.MAX_MATCH_LENGTH);
+
+                return truncate(
+                    maskSensitiveText(maskedText.substring(0, Math.min(MAX_LOGGED_BODY_LENGTH, visibleLength))),
+                    text.length());
             }
 
             description = maskSensitiveText(text);
         }
+
+        description = connectionValueMasker.mask(description);
 
         if (description.length() > MAX_LOGGED_BODY_LENGTH) {
             return truncate(description.substring(0, MAX_LOGGED_BODY_LENGTH), description.length());
@@ -273,7 +262,8 @@ class HttpClientExecutor {
                 getInterceptor(
                     componentName, componentVersion, componentOperationName, componentConnection.version(),
                     componentConnection.authorizationType(), componentConnection.canCredentialsBeRefreshed(),
-                    configuration.isIgnoreResponseCode(), context));
+                    configuration.isIgnoreResponseCode(), getConnectionValueMasker(componentConnection, context),
+                    context));
         }
 
         if (configuration.isFollowRedirect()) {
@@ -409,6 +399,10 @@ class HttpClientExecutor {
             context);
 
         if (applyResponse != null) {
+            ConnectionValueMasker connectionValueMasker = getConnectionValueMasker(componentConnection, context);
+
+            connectionValueMasker.addAuthorization(applyResponse);
+
             headers.putAll(applyResponse.getHeaders());
             queryParameters.putAll(applyResponse.getQueryParameters());
         }
@@ -433,6 +427,60 @@ class HttpClientExecutor {
         }
 
         return uri;
+    }
+
+    private Response executeRequest(
+        String urlString, Map<String, List<String>> headers, Map<String, List<String>> queryParameters,
+        @Nullable Body body, Configuration configuration, RequestMethod requestMethod, String componentName,
+        int componentVersion, @Nullable String componentOperationName,
+        @Nullable ComponentConnection componentConnection, Context context) throws Exception {
+
+        ConnectionValueMasker connectionValueMasker = getConnectionValueMasker(componentConnection, context);
+        HttpResponse<?> httpResponse;
+
+        try (HttpClient httpClient = createHttpClient(
+            headers, queryParameters, configuration, componentName, componentVersion, componentOperationName,
+            componentConnection, context)) {
+
+            HttpRequest httpRequest = createHttpRequestBuilder(
+                urlString, requestMethod, headers, queryParameters, body, componentName, componentConnection, context)
+                    .timeout(resolveRequestTimeout(configuration))
+                    .build();
+
+            context.log(log -> log.debug(
+                "uri: {}, requestMethod: {}, headers: {}, queryParameters: {}, responseType: {}",
+                describeUri(httpRequest.uri(), connectionValueMasker), requestMethod,
+                describeEntries(connectionValueMasker.maskHeaders(headers), connectionValueMasker),
+                describeEntries(connectionValueMasker.maskQueryParameters(queryParameters), connectionValueMasker),
+                configuration.getResponseType()));
+
+            if (body != null) {
+                context.log(log -> log.trace(
+                    "bodyContentType: {}, body: {}", body.getContentType(), describeBody(body, connectionValueMasker)));
+            }
+
+            try {
+                httpResponse = httpClient.send(httpRequest, createResponseBodyHandler(configuration));
+            } catch (InterruptedException interruptedException) {
+                Thread thread = Thread.currentThread();
+
+                thread.interrupt();
+
+                throw interruptedException;
+            }
+
+            return handleResponse(httpResponse, configuration, context);
+        }
+    }
+
+    private static ConnectionValueMasker getConnectionValueMasker(
+        @Nullable ComponentConnection componentConnection, Context context) {
+
+        if (context instanceof ContextImpl contextImpl) {
+            return contextImpl.getConnectionValueMasker();
+        }
+
+        return new ConnectionValueMasker(componentConnection);
     }
 
     private BodyPublisher getBinaryBodyPublisher(Body body, FileEntry fileEntry) {
@@ -497,15 +545,16 @@ class HttpClientExecutor {
     private static String maskSensitiveText(String text) {
         Matcher jsonPairMatcher = SENSITIVE_JSON_PAIR_PATTERN.matcher(text);
 
-        String maskedText = jsonPairMatcher.replaceAll("$1\"" + Matcher.quoteReplacement(MASK) + "\"");
+        String maskedText =
+            jsonPairMatcher.replaceAll("$1\"" + Matcher.quoteReplacement(ConnectionValueMasker.MASK) + "\"");
 
         Matcher xmlElementMatcher = SENSITIVE_XML_ELEMENT_PATTERN.matcher(maskedText);
 
-        maskedText = xmlElementMatcher.replaceAll("$1" + Matcher.quoteReplacement(MASK) + "$3");
+        maskedText = xmlElementMatcher.replaceAll("$1" + Matcher.quoteReplacement(ConnectionValueMasker.MASK) + "$3");
 
         Matcher formPairMatcher = SENSITIVE_FORM_PAIR_PATTERN.matcher(maskedText);
 
-        return formPairMatcher.replaceAll("$1" + Matcher.quoteReplacement(MASK));
+        return formPairMatcher.replaceAll("$1" + Matcher.quoteReplacement(ConnectionValueMasker.MASK));
     }
 
     private static Map<Object, Object> maskSensitiveEntries(Map<?, ?> map) {
@@ -517,7 +566,8 @@ class HttpClientExecutor {
 
             maskedMap.put(
                 entry.getKey(),
-                entryValue != null && sensitiveKeyMatcher.find() ? MASK : maskSensitiveValues(entryValue));
+                entryValue != null && sensitiveKeyMatcher.find() ? ConnectionValueMasker.MASK
+                    : maskSensitiveValues(entryValue));
         }
 
         return maskedMap;
@@ -542,13 +592,19 @@ class HttpClientExecutor {
     }
 
     /**
-     * Renders a request URI for the execution log with the values of credential-like query parameters masked, as the
-     * authorization of a connection can add its key or token to the query.
+     * Renders a request URI for the execution log with the values of credential-like query parameters and of the
+     * connection masked, as a connection can add its key or token to the query and to the path.
      */
-    private static String describeUri(URI uri) {
-        Matcher formPairMatcher = SENSITIVE_FORM_PAIR_PATTERN.matcher(uri.toString());
+    private static String describeUri(URI uri, ConnectionValueMasker connectionValueMasker) {
+        Matcher formPairMatcher = SENSITIVE_FORM_PAIR_PATTERN.matcher(
+            connectionValueMasker.maskQuery(uri.toString()));
 
-        return formPairMatcher.replaceAll("$1" + Matcher.quoteReplacement(MASK));
+        return connectionValueMasker.mask(
+            formPairMatcher.replaceAll("$1" + Matcher.quoteReplacement(ConnectionValueMasker.MASK)));
+    }
+
+    private static String describeEntries(Map<?, ?> entries, ConnectionValueMasker connectionValueMasker) {
+        return connectionValueMasker.mask(String.valueOf(maskSensitiveEntries(entries)));
     }
 
     private static String truncate(String description, int totalLength) {
@@ -590,12 +646,13 @@ class HttpClientExecutor {
      * @param credentialsBeRefreshed whether credentials can be refreshed
      * @param ignoreResponseCode     whether an error response that does not require a credentials refresh is returned
      *                               instead of thrown
+     * @param connectionValueMasker  the masker that hides the values of the connection in an error response
      * @return the Methanol interceptor
      */
     private Methanol.Interceptor getInterceptor(
         String componentName, int componentVersion, @Nullable String componentOperationName, int connectionVersion,
         AuthorizationType authorizationType, boolean credentialsBeRefreshed, boolean ignoreResponseCode,
-        Context context) {
+        ConnectionValueMasker connectionValueMasker, Context context) {
 
         return new Methanol.Interceptor() {
             @Override
@@ -627,7 +684,7 @@ class HttpClientExecutor {
 
                             throw operationDefinitionService.executeProcessErrorResponse(
                                 componentName, componentVersion, connectionVersion, componentOperationName,
-                                httpResponse.statusCode(), body, headers.map());
+                                httpResponse.statusCode(), maskBody(body), headers.map());
                         }
                     }
 
@@ -639,7 +696,7 @@ class HttpClientExecutor {
 
                 ProviderException providerException = operationDefinitionService.executeProcessErrorResponse(
                     componentName, componentVersion, connectionVersion, componentOperationName,
-                    httpResponse.statusCode(), body, headers.map());
+                    httpResponse.statusCode(), maskBody(body), headers.map());
 
                 if (ignoreResponseCode &&
                     !requiresCredentialsRefresh(connectionDefinitionService, providerException)) {
@@ -648,6 +705,10 @@ class HttpClientExecutor {
                 }
 
                 throw providerException;
+            }
+
+            private @Nullable Object maskBody(@Nullable Object body) {
+                return body instanceof String text ? connectionValueMasker.mask(text) : body;
             }
 
             private boolean requiresCredentialsRefresh(
@@ -729,11 +790,18 @@ class HttpClientExecutor {
             String contentType = contentTypeOptional.orElse(null);
             int statusCode = httpResponse.statusCode();
 
+            ConnectionValueMasker connectionValueMasker = getConnectionValueMasker(null, context);
+
+            String maskedResponseBody = connectionValueMasker.mask(responseBody);
+
+            RuntimeException loggableException = maskedResponseBody.equals(responseBody)
+                ? exception : new IllegalStateException("The body repeats a value of the connection");
+
             if ((statusCode < 200) || (statusCode > 299)) {
                 context.log(log -> log.warn(
                     "Response body of status %d with content type %s can not be read as %s, returning it as text"
                         .formatted(statusCode, contentType, responseType.getType()),
-                    exception));
+                    loggableException));
 
                 return responseBody;
             }
@@ -742,8 +810,8 @@ class HttpClientExecutor {
                 ("Response body of %s (status %d, content type %s) can not be read as %s, set the response " +
                     "format to Text to get the raw body. The body starts with: %s").formatted(
                         getResponseLocation(httpResponse), statusCode, contentType, responseType.getType(),
-                        StringUtils.abbreviate(StringUtils.normalizeSpace(responseBody), 200)),
-                exception);
+                        StringUtils.abbreviate(StringUtils.normalizeSpace(maskedResponseBody), 200)),
+                loggableException);
         }
     }
 

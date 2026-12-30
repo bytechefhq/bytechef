@@ -67,6 +67,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Flow;
@@ -4357,6 +4358,44 @@ public class HttpClientExecutorTest {
         @Override
         public HttpClient.Version version() {
             return null;
+        }
+    }
+
+    @Nested
+    @DisplayName("describeBody tests")
+    class DescribeBodyTests {
+
+        private static final String SECRET = "made-up-secret-0123456789";
+
+        private final ConnectionValueMasker connectionValueMasker = new ConnectionValueMasker(
+            new ComponentConnection("httpClient", 1, 1L, Map.of("anything", SECRET), AuthorizationType.CUSTOM));
+
+        @Test
+        @DisplayName("Should not leave the start of a connection value at the end of a cut text body")
+        void testCutTextBody() {
+            for (int prefixLength : new int[] {
+                32_750, 32_768, 36_850, 36_864, 50_000
+            }) {
+                String text = SECRET + "x".repeat(prefixLength - SECRET.length()) + SECRET;
+
+                String description = httpClientExecutor.describeBody(
+                    Http.Body.of(text, Http.BodyContentType.RAW), connectionValueMasker);
+
+                assertTrue(description.startsWith("***xxx"));
+                assertFalse(description.contains("made"));
+                assertTrue(description.endsWith("... (truncated, " + text.length() + " characters in total)"));
+            }
+        }
+
+        @Test
+        @DisplayName("Should hide a connection value in a form body")
+        void testFormBody() {
+            assertEquals(
+                "city=Zagreb&copy=***",
+                httpClientExecutor.describeBody(
+                    Http.Body.of(
+                        new TreeMap<>(Map.of("city", "Zagreb", "copy", SECRET)), Http.BodyContentType.FORM_URL_ENCODED),
+                    connectionValueMasker));
         }
     }
 }
