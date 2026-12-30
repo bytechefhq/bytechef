@@ -69,6 +69,16 @@ public interface ActionContextAware extends ActionContext, JobContextAware {
     }
 
     /**
+     * Returns a context with the facts of the same run (job, principal, workflow, environment, data) but without
+     * control over it: it cannot pause the run, offers no resume or approval links and publishes no events. Every
+     * context derived from it has the same limits. An agent that another agent uses as a tool hands it to its own
+     * tools.
+     *
+     * @return the context without control over the run
+     */
+    ActionContextAware withoutRunControl();
+
+    /**
      * Retrieves the suspend state if the action called {@link ActionContext#suspend(Suspend)} during execution.
      *
      * @return the {@link Suspend} instance if the action requested suspension, or {@code null} if no suspension was
