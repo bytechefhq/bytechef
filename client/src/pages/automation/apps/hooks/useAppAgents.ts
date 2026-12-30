@@ -35,17 +35,22 @@ const useAppAgents = ({
     enabled = true,
     projectVersion,
 }: UseAppAgentsProps) => {
-    const {data: appInstanceAgentsData, isError: appInstanceAgentsError} = useAppInstanceAgentsQuery(
+    const {
+        data: appInstanceAgentsData,
+        isError: appInstanceAgentsError,
+        refetch: refetchAppInstanceAgents,
+    } = useAppInstanceAgentsQuery(
         projectVersion == null
             ? {appInstanceId: appInstanceId!}
             : {appInstanceId: appInstanceId!, choices, projectVersion},
         {enabled: enabled && !!appInstanceId}
     );
 
-    const {data: appAgentsData, isError: appAgentsError} = useAppAgentsQuery(
-        {appId: appId!},
-        {enabled: enabled && !!appId}
-    );
+    const {
+        data: appAgentsData,
+        isError: appAgentsError,
+        refetch: refetchAppAgents,
+    } = useAppAgentsQuery({appId: appId!}, {enabled: enabled && !!appId});
 
     const savedAgents = appAgentsData?.appAgents;
 
@@ -67,10 +72,11 @@ const useAppAgents = ({
 
     const hasUnsavedAgents = enabled && !!appId && unsavedAgents.length > 0;
 
-    const {data: unsavedAgentsData, isError: unsavedAgentsError} = useAppAgentsQuery(
-        {agents: unsavedAgents, appId: appId!},
-        {enabled: hasUnsavedAgents}
-    );
+    const {
+        data: unsavedAgentsData,
+        isError: unsavedAgentsError,
+        refetch: refetchUnsavedAgents,
+    } = useAppAgentsQuery({agents: unsavedAgents, appId: appId!}, {enabled: hasUnsavedAgents});
 
     const appAgents = useMemo<AppAgentType[]>(
         () => [
@@ -86,6 +92,20 @@ const useAppAgents = ({
         [appAgents]
     );
 
+    const retry = () => {
+        if (appInstanceId) {
+            void refetchAppInstanceAgents();
+        }
+
+        if (appId) {
+            void refetchAppAgents();
+        }
+
+        if (hasUnsavedAgents) {
+            void refetchUnsavedAgents();
+        }
+    };
+
     return {
         appAgents,
         failed:
@@ -97,6 +117,8 @@ const useAppAgents = ({
             (!appInstanceId || !!appInstanceAgentsData) &&
             (!appId || !!appAgentsData) &&
             (!hasUnsavedAgents || !!unsavedAgentsData),
+        outdated: appInstanceAgentsError || appAgentsError || (hasUnsavedAgents && unsavedAgentsError),
+        retry,
     };
 };
 

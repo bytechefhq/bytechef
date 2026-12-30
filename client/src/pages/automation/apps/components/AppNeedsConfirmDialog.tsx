@@ -125,6 +125,9 @@ const RUN_NEED_KINDS = [AppNeedKind.Agent, AppNeedKind.Workflow];
 const hasRunNeed = (missingNeeds: MissingAppNeedType[]) =>
     missingNeeds.some((missingNeed) => RUN_NEED_KINDS.includes(missingNeed.kind));
 
+const AGENTS_UNREAD_TEXT =
+    'The needs can be confirmed when what the agents can do is shown here. It could not be loaded.';
+
 const CHOOSE_DEPLOYMENT_TEXT = 'Choose a deployment to see what the agent can do there.';
 
 const OTHER_DEPLOYMENT_TEXT = 'The deployment that is chosen for this agent can have other tools.';
@@ -508,13 +511,22 @@ const AppNeedsConfirmDialog = ({
         projectVersion,
     });
 
-    const isUnavailable = ({missingNeed}: NeedChoiceI) =>
-        findMissingAgent(appAgents.appAgents, missingNeed)?.abilities.state === AppAgentState.Unavailable;
+    const hasAgentState = (missingNeed: MissingAppNeedType, state: AppAgentState) =>
+        findMissingAgent(appAgents.appAgents, missingNeed)?.abilities.state === state;
+
+    const isUnavailable = ({missingNeed}: NeedChoiceI) => hasAgentState(missingNeed, AppAgentState.Unavailable);
+
+    const agentNeeds = missingNeeds.filter(({kind}) => kind === AppNeedKind.Agent);
+
+    const agentsUnread =
+        agentNeeds.length > 0 &&
+        (appAgents.outdated || agentNeeds.some((missingNeed) => hasAgentState(missingNeed, AppAgentState.Unreadable)));
 
     const agentsReady =
-        !hasKind(missingNeeds, AppNeedKind.Agent) ||
-        ((appAgents.loaded || appAgents.failed) &&
-            !needChoices.some((needChoice) => needChoice.kind === AppNeedKind.Agent && isUnavailable(needChoice)));
+        agentNeeds.length === 0 ||
+        (appAgents.loaded &&
+            !agentsUnread &&
+            !agentNeeds.some((missingNeed) => hasAgentState(missingNeed, AppAgentState.Unavailable)));
 
     const linkMoved = missingNeeds.some(({linkColumn}) => !!linkColumn);
 
@@ -670,6 +682,16 @@ const AppNeedsConfirmDialog = ({
                                       </li>
                                   ))}
                         </ul>
+
+                        {canManage && agentsUnread && (
+                            <div className="flex items-center justify-between gap-3">
+                                <p className="text-sm text-content-destructive-primary" role="alert">
+                                    {AGENTS_UNREAD_TEXT}
+                                </p>
+
+                                <Button label="Try again" onClick={appAgents.retry} size="sm" variant="outline" />
+                            </div>
+                        )}
                     </DialogBody>
 
                     <DialogFooter>
