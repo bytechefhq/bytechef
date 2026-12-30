@@ -191,6 +191,7 @@ class AsyncMessageBrokerTest {
             .isTrue();
         assertThat(routeAThreadNames)
             .as("route A thread name should not overlap with route B")
+            .isNotEmpty()
             .doesNotContainAnyElementsOf(routeBThreadNames);
     }
 
