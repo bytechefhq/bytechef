@@ -20,6 +20,7 @@ import static com.bytechef.component.csv.file.constant.CsvFileConstants.FILE_ENT
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -456,8 +457,13 @@ class CsvFileItemWriterTest {
 
             when(mockFile.getInputStream(any(FileEntry.class))).thenReturn(
                 new ByteArrayInputStream(file.toByteArray()));
-            when(mockFile.getOutputStream(any(FileEntry.class))).thenReturn(file);
-            when(mockFile.getContentLength(any(FileEntry.class))).thenReturn((long) file.size());
+            when(mockFile.getOutputStream(any(FileEntry.class))).thenAnswer(outputStreamInvocation -> {
+                file.reset();
+
+                return file;
+            });
+            when(mockFile.getOutputStream(any(FileEntry.class), eq(true))).thenReturn(file);
+            when(mockFile.getContentLength(any(FileEntry.class))).thenReturn((file.size() + 2) / 3 * 4L);
 
             return function.apply(mockFile);
         }).when(context)
