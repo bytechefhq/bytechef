@@ -108,7 +108,7 @@ bytechef:
       max-log-bytes: 1MB
       max-transfer-bytes: 512MB
     trusted:
-      enabled: false             # set true to let tasks choose the GraalVM runner's Trusted mode (single-tenant only)
+      enabled: false             # set true to let tasks choose the GraalVM runner's Trusted mode; only if you trust every workflow author with the server
 ```
 
 `runner-limits` applies to Docker, Kubernetes and AWS Batch, and each of them can override it under its own
