@@ -26,6 +26,8 @@ import java.util.HashMap;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -33,7 +35,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * @author Ivica Cardic
  */
-@ExtendWith(ObjectMapperSetupExtension.class)
+@ExtendWith({
+    ObjectMapperSetupExtension.class, OutputCaptureExtension.class
+})
 class ToolErrorsTest {
 
     private final JsonMapper jsonMapper = new JsonMapper();
@@ -93,6 +97,23 @@ class ToolErrorsTest {
             .doesNotContain("jdbc:postgresql")
             .doesNotContain("ai_hub_memory")
             .doesNotContain("secret");
+    }
+
+    @Test
+    void testRuntimeFailureLogsNoExceptionMessage(CapturedOutput capturedOutput) {
+        IllegalStateException exception = new IllegalStateException(
+            "Cannot save secret-token", new IllegalArgumentException("Unrecognized token 'secret-token'"));
+
+        exception.addSuppressed(new IllegalStateException("Cannot close secret-token"));
+
+        ToolErrors.runtimeFailure(ToolErrorsTest.class, "updateAiAgent", exception);
+        ToolErrors.runtimeFailure(jsonMapper, ToolErrorsTest.class, "updateAiAgent", exception);
+
+        assertThat(capturedOutput.getAll())
+            .contains(
+                "updateAiAgent failed", "java.lang.IllegalStateException", "java.lang.IllegalArgumentException",
+                "testRuntimeFailureLogsNoExceptionMessage")
+            .doesNotContain("secret-token");
     }
 
     @Test

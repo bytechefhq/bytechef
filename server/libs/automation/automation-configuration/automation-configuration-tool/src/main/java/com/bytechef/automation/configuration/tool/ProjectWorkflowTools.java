@@ -42,6 +42,7 @@ import com.bytechef.automation.configuration.tool.model.WorkflowView;
 import com.bytechef.automation.configuration.tool.util.WorkflowNodeSampleOutputToolUtils;
 import com.bytechef.automation.configuration.tool.util.WorkflowPersistCaptureUtils;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.commons.util.ThrowableUtils;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
@@ -369,7 +370,8 @@ public class ProjectWorkflowTools {
                 warnings);
         } catch (Exception e) {
             log.error(
-                "createProjectWorkflow({}): Failed to create workflow for project {}", projectId, projectId, e);
+                "createProjectWorkflow({}): Failed to create workflow for project {}", projectId, projectId,
+                ThrowableUtils.withoutMessages(e));
 
             throw ToolUtils.toToolExecutionException("create project workflow", e,
                 ProjectWorkflowErrorType.CREATE_WORKFLOW);
@@ -395,8 +397,9 @@ public class ProjectWorkflowTools {
 
             targetProjectWorkflowDTO = projectWorkflowFacade.getProjectWorkflow(targetWorkflowId);
         } catch (RuntimeException exception) {
-            log.debug("fillEmptyTargetWorkflow({}): the target workflow could not be read", targetWorkflowId,
-                exception);
+            log.debug(
+                "fillEmptyTargetWorkflow({}): the target workflow could not be read", targetWorkflowId,
+                ThrowableUtils.withoutMessages(exception));
 
             return null;
         }
@@ -506,7 +509,9 @@ public class ProjectWorkflowTools {
         } catch (ExecutionException executionException) {
             throw executionException;
         } catch (Exception e) {
-            log.error("updateWorkflow({}): Failed to update workflow {}", workflowId, workflowId, e);
+            log.error(
+                "updateWorkflow({}): Failed to update workflow {}", workflowId, workflowId,
+                ThrowableUtils.withoutMessages(e));
 
             throw ToolUtils.toToolExecutionException("update workflow", e, ProjectWorkflowErrorType.UPDATE_WORKFLOW);
         }
@@ -797,7 +802,9 @@ public class ProjectWorkflowTools {
             recordWorkflowArtifact(
                 toolContext, false, workflowId, projectId, projectWorkflowDTO.getProjectWorkflowId(), workflowName);
         } catch (RuntimeException exception) {
-            log.warn("Failed to capture updated workflow (workflowId={})", workflowId, exception);
+            log.warn(
+                "Failed to capture updated workflow (workflowId={})", workflowId,
+                ThrowableUtils.withoutMessages(exception));
         }
     }
 
@@ -809,7 +816,9 @@ public class ProjectWorkflowTools {
             toolArtifactRecorder.recordWorkflowArtifact(
                 toolContext, created, workflowId, projectId, projectWorkflowId, workflowName);
         } catch (RuntimeException exception) {
-            log.warn("Failed to record workflow artifact (workflowId={})", workflowId, exception);
+            log.warn(
+                "Failed to record workflow artifact (workflowId={})", workflowId,
+                ThrowableUtils.withoutMessages(exception));
         }
     }
 
@@ -855,7 +864,7 @@ public class ProjectWorkflowTools {
         } catch (RuntimeException exception) {
             log.warn(
                 "Could not read the label out of a workflow definition; it is named '{}'",
-                DEFAULT_WORKFLOW_NAME, exception);
+                DEFAULT_WORKFLOW_NAME, ThrowableUtils.withoutMessages(exception));
 
             return DEFAULT_WORKFLOW_NAME;
         }

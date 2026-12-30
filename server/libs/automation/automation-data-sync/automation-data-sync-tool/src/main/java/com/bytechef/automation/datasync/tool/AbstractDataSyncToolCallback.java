@@ -17,6 +17,7 @@
 package com.bytechef.automation.datasync.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
+import com.bytechef.commons.util.ThrowableUtils;
 import java.util.NoSuchElementException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -91,7 +92,9 @@ abstract class AbstractDataSyncToolCallback<I> implements ToolCallback {
         try {
             return jsonMapper.writeValueAsString(result);
         } catch (JacksonException exception) {
-            log.error("{} finished, but its result could not be written", toolDefinition.name(), exception);
+            log.error(
+                "{} finished, but its result could not be written", toolDefinition.name(),
+                ThrowableUtils.withoutMessages(exception));
 
             return ToolErrors.toolError(
                 jsonMapper,
@@ -113,7 +116,7 @@ abstract class AbstractDataSyncToolCallback<I> implements ToolCallback {
         }
 
         if (exception instanceof NoSuchElementException && message != null) {
-            log.warn("{} failed: {}", toolDefinition.name(), message, exception);
+            log.warn("{} failed", toolDefinition.name(), ThrowableUtils.withoutMessages(exception));
 
             return ToolErrors.toolError(jsonMapper, message);
         }

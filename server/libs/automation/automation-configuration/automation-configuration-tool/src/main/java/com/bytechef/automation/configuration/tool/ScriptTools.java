@@ -22,6 +22,7 @@ import com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.commons.util.ThrowableUtils;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
@@ -120,7 +121,7 @@ public class ScriptTools {
         } catch (Exception e) {
             log.error(
                 "updateScriptComponentCode({}, {}): Failed to update Script component in workflow {}", workflowId,
-                scriptName, workflowId, e);
+                scriptName, workflowId, ThrowableUtils.withoutMessages(e));
 
             throw ToolUtils.toToolExecutionException("update workflow", e, ProjectWorkflowErrorType.UPDATE_SCRIPT);
         }
