@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.user.facade;
 
 import com.bytechef.ee.platform.user.audit.IdentityProviderAuditEvents;
+import com.bytechef.ee.platform.user.audit.IdentityProviderScimKeyAuditMapper;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -58,6 +59,15 @@ class IdentityProviderFacadeImpl implements IdentityProviderFacade {
     }
 
     @Override
+    @Audited(
+        event = IdentityProviderAuditEvents.IDENTITY_PROVIDER_SCIM_KEY_GENERATED,
+        mapper = IdentityProviderScimKeyAuditMapper.class)
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public String generateScimKey(Long id) {
+        return identityProviderService.generateScimKey(id);
+    }
+
+    @Override
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public IdentityProvider getIdentityProvider(Long id) {
         return identityProviderService.getIdentityProvider(id);
@@ -67,6 +77,15 @@ class IdentityProviderFacadeImpl implements IdentityProviderFacade {
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public List<IdentityProvider> getIdentityProviders() {
         return identityProviderService.getIdentityProviders();
+    }
+
+    @Override
+    @Audited(
+        event = IdentityProviderAuditEvents.IDENTITY_PROVIDER_SCIM_KEY_REVOKED,
+        mapper = IdentityProviderScimKeyAuditMapper.class)
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public void revokeScimKey(Long id) {
+        identityProviderService.revokeScimKey(id);
     }
 
     @Override

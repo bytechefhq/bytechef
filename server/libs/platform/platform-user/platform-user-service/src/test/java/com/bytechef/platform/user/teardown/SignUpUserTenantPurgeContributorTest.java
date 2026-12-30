@@ -66,13 +66,13 @@ class SignUpUserTenantPurgeContributorTest {
 
             return null;
         }).when(userService)
-            .delete(any());
+            .deleteSignUpUser(any());
 
         TenantContext.runWithTenantId("000001", () -> signUpUserTenantPurgeContributor.purge("000001"));
 
         assertThat(deletedLogins).containsExactly("founder");
 
-        verify(userService).delete("founder");
+        verify(userService).deleteSignUpUser("founder");
     }
 
     private static User user(String login, String email) {

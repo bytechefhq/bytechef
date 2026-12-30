@@ -72,6 +72,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -136,8 +137,8 @@ class MicrosoftTeamsBotInteractivityHandlerTest {
             botFrameworkKeys, Clock.fixed(NOW, ZoneOffset.UTC));
 
         handler = new MicrosoftTeamsBotInteractivityHandler(
-            approvalResolutionLookup, approvalTokens, botFrameworkTokens, botFrameworkTokenVerifier, connectionService,
-            jobResumeFacade, restClientBuilder.build(), scheduledUpdates::add);
+            approvalResolutionLookup, approvalTokens, botFrameworkTokenVerifier,
+            createCardUpdater(restClientBuilder.build(), scheduledUpdates::add), connectionService, jobResumeFacade);
 
         when(botFrameworkKeys.getSigningKey("key-1"))
             .thenReturn(new SigningKey((RSAPublicKey) KEY_PAIR.getPublic(), List.of("msteams")));
@@ -407,11 +408,11 @@ class MicrosoftTeamsBotInteractivityHandlerTest {
     @Test
     void testRefusedSchedulingDoesNotChangeTheAnswer() {
         MicrosoftTeamsBotInteractivityHandler refusingHandler = new MicrosoftTeamsBotInteractivityHandler(
-            approvalResolutionLookup, approvalTokens, botFrameworkTokens,
-            new BotFrameworkTokenVerifier(botFrameworkKeys, Clock.fixed(NOW, ZoneOffset.UTC)), connectionService,
-            jobResumeFacade, RestClient.create(), command -> {
+            approvalResolutionLookup, approvalTokens,
+            new BotFrameworkTokenVerifier(botFrameworkKeys, Clock.fixed(NOW, ZoneOffset.UTC)),
+            createCardUpdater(RestClient.create(), command -> {
                 throw new RejectedExecutionException();
-            });
+            }), connectionService, jobResumeFacade);
 
         assertAnswerCard(refusingHandler.handle(answerBody(), sign()), "Answered by Ana");
     }
@@ -910,6 +911,11 @@ class MicrosoftTeamsBotInteractivityHandlerTest {
         connection.setParameters(Map.of("clientId", clientId, "clientSecret", clientSecret, "tenantId", tenantId));
 
         return connection;
+    }
+
+    private MicrosoftTeamsBotCardUpdater createCardUpdater(RestClient restClient, Executor updateExecutor) {
+        return new MicrosoftTeamsBotCardUpdater(
+            new MicrosoftTeamsBotClient(botFrameworkTokens, restClient), Clock.systemUTC(), updateExecutor);
     }
 
     private static String createResumeId(String tenantId) {

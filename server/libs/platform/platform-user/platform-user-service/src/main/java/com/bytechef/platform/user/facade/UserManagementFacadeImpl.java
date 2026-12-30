@@ -25,7 +25,6 @@ import com.bytechef.platform.user.audit.UserAuditEvents;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
-import com.bytechef.platform.user.exception.LastAdministratorException;
 import com.bytechef.platform.user.exception.SelfDeletionException;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
@@ -79,8 +78,6 @@ class UserManagementFacadeImpl implements UserManagementFacade {
         if (Strings.CI.equals(user.getLogin(), SecurityUtils.getCurrentUserLogin())) {
             throw new SelfDeletionException();
         }
-
-        requireOtherAdministrator(user, authorityService.getAuthorities());
 
         userService.delete(login);
     }
@@ -149,29 +146,10 @@ class UserManagementFacadeImpl implements UserManagementFacade {
             .findFirst()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid role: " + role));
 
-        if (!AuthorityConstants.ADMIN.equals(role)) {
-            requireOtherAdministrator(user, allAuthorities);
-        }
-
         user.setAuthorities(Set.of(authority));
 
         userService.save(user);
 
         return new UserWithAuthorities(user, allAuthorities);
-    }
-
-    /**
-     * Only an administrator can manage users and delete the organization, so one always has to remain.
-     */
-    private void requireOtherAdministrator(User user, List<Authority> authorities) {
-        List<Long> authorityIds = user.getAuthorityIds();
-
-        boolean administrator = authorities.stream()
-            .filter(authority -> AuthorityConstants.ADMIN.equals(authority.getName()))
-            .anyMatch(authority -> authorityIds.contains(authority.getId()));
-
-        if (administrator && !userService.existsOtherActivatedUser(user.getLogin(), AuthorityConstants.ADMIN)) {
-            throw new LastAdministratorException();
-        }
     }
 }

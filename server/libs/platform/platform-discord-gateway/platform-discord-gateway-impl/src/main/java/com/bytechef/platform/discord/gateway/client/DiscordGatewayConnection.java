@@ -573,7 +573,7 @@ public final class DiscordGatewayConnection {
             }
         }
 
-        private @Nullable Map<String, ?> onDispatch(Map<String, ?> payload) {
+        private @Nullable Runnable onDispatch(Map<String, ?> payload) {
             if (payload.get("s") instanceof Integer newSequence) {
                 sequence = newSequence;
             }
@@ -581,7 +581,8 @@ public final class DiscordGatewayConnection {
             Map<String, ?> data = toMap(payload.get("d"));
 
             return switch (String.valueOf(payload.get("t"))) {
-                case "MESSAGE_CREATE" -> data;
+                case "INTERACTION_CREATE" -> () -> discordGatewayListener.onInteraction(data);
+                case "MESSAGE_CREATE" -> () -> discordGatewayListener.onMessage(data);
                 case "READY" -> {
                     Map<String, ?> user = toMap(data.get("user"));
 
@@ -663,7 +664,7 @@ public final class DiscordGatewayConnection {
         }
 
         private void onPayload(Map<String, ?> payload) {
-            Map<String, ?> message = null;
+            Runnable event = null;
 
             lock.lock();
 
@@ -673,7 +674,7 @@ public final class DiscordGatewayConnection {
                 }
 
                 switch (operation) {
-                    case OPERATION_DISPATCH -> message = onDispatch(payload);
+                    case OPERATION_DISPATCH -> event = onDispatch(payload);
                     case OPERATION_HEARTBEAT -> sendHeartbeat();
                     case OPERATION_HEARTBEAT_ANSWER -> heartbeatAnswered = true;
                     case OPERATION_HELLO -> onHello(toMap(payload.get("d")));
@@ -685,8 +686,8 @@ public final class DiscordGatewayConnection {
                 lock.unlock();
             }
 
-            if (message != null) {
-                discordGatewayListener.onMessage(message);
+            if (event != null) {
+                event.run();
             }
         }
 

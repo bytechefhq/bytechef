@@ -17,6 +17,7 @@ query identityProvider($id: ID!) {
         mfaRequired
         name
         nameIdFormat
+        scimKeyConfigured
         scopes
         signingCertificate
         type

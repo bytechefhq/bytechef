@@ -37,6 +37,8 @@ import com.bytechef.platform.discord.gateway.client.DiscordRestClient;
 import com.bytechef.platform.discord.gateway.client.FakeDiscord;
 import com.bytechef.platform.discord.gateway.domain.DiscordBot;
 import com.bytechef.platform.discord.gateway.domain.DiscordBots;
+import com.bytechef.platform.discord.gateway.domain.DiscordTypedMessage;
+import com.bytechef.platform.discord.gateway.handler.DiscordEventHandler;
 import com.bytechef.platform.discord.gateway.manager.DiscordBotManager;
 import com.bytechef.platform.discord.gateway.manager.DiscordBotManagerTimings;
 import com.bytechef.platform.discord.gateway.message.DiscordConversationQueue;
@@ -49,11 +51,16 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
+import okio.Buffer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -81,6 +88,7 @@ class DiscordGatewayIntTest {
     @Container
     private static final GenericContainer<?> redis = new GenericContainer<>("redis:8-alpine").withExposedPorts(6379);
 
+    private final DiscordEventHandler discordEventHandler = mock(DiscordEventHandler.class);
     private final JsonMapper jsonMapper = JsonMapper.builder()
         .build();
     private final List<Object> startedMessages = new CopyOnWriteArrayList<>();
@@ -164,6 +172,58 @@ class DiscordGatewayIntTest {
         });
     }
 
+    @Test
+    void testAPressIsAnsweredOverTheConnection() {
+        when(discordEventHandler.onInteraction(any(), any())).thenReturn(Map.of("type", 6));
+
+        fakeDiscord.respond("POST /api/interactions/i1/interaction-token/callback", 204, "");
+
+        runWithTwoServers("bot-press", (firstServer, secondServer) -> {
+            FakeDiscord.Client client = connectFirst(firstServer, secondServer);
+
+            sendPress(client, 2, "i1");
+
+            assertThat(takeCallbackBody()).isEqualTo("{\"type\":6}");
+            assertThat(startedMessages).isEmpty();
+        });
+    }
+
+    @Test
+    void testAFailedPressAnswerKeepsTheConnection() {
+        when(discordEventHandler.onInteraction(any(), any())).thenReturn(Map.of("type", 6));
+
+        runWithTwoServers("bot-late-press", (firstServer, secondServer) -> {
+            FakeDiscord.Client client = connectFirst(firstServer, secondServer);
+
+            sendPress(client, 2, "i1");
+
+            assertThat(takeCallbackBody()).isEqualTo("{\"type\":6}");
+
+            sendMessage(client, 3, "after");
+            awaitStartedMessages("after");
+        });
+    }
+
+    @Test
+    void testATypedAnswerStartsNoRun() {
+        when(discordEventHandler.onMessage(any(), any())).thenAnswer(invocation -> {
+            DiscordTypedMessage discordTypedMessage = invocation.getArgument(1);
+
+            return "Graz".equals(discordTypedMessage.text());
+        });
+
+        runWithTwoServers("bot-answer", (firstServer, secondServer) -> {
+            FakeDiscord.Client client = connectFirst(firstServer, secondServer);
+
+            sendMessage(client, 2, "Book a trip");
+            awaitStartedMessages("Book a trip");
+
+            sendMessage(client, 3, "Graz");
+            sendMessage(client, 4, "Thanks");
+            awaitStartedMessages("Book a trip", "Thanks");
+        });
+    }
+
     private void awaitStartedMessages(String... messages) {
         await().atMost(Duration.ofSeconds(10))
             .untilAsserted(() -> assertThat(startedMessages).contains(messages[messages.length - 1]));
@@ -207,8 +267,8 @@ class DiscordGatewayIntTest {
             Duration.ofSeconds(10), Duration.ofHours(1), Duration.ofHours(1), () -> 1);
 
         DiscordMessageHandler discordMessageHandler = new DiscordMessageHandler(
-            new DiscordConversationQueue(executorService), new DiscordMessageRetry(), discordRestClient, jsonMapper,
-            webhookWorkflowExecutor);
+            new DiscordConversationQueue(executorService), new DiscordMessageRetry(), discordRestClient,
+            () -> discordEventHandler, executorService, jsonMapper, webhookWorkflowExecutor);
 
         DiscordBotManager discordBotManager = new DiscordBotManager(
             new DiscordBotClaims(cacheManager, CACHE_NAME, "server-" + System.nanoTime()),
@@ -253,6 +313,29 @@ class DiscordGatewayIntTest {
                         secondServer.close();
                     }
                 }));
+    }
+
+    private String takeCallbackBody() throws InterruptedException {
+        MockWebServer mockWebServer = fakeDiscord.getMockWebServer();
+
+        while (true) {
+            RecordedRequest recordedRequest = Objects.requireNonNull(
+                mockWebServer.takeRequest(10, TimeUnit.SECONDS), "No callback request");
+
+            if ("/api/interactions/i1/interaction-token/callback".equals(recordedRequest.getPath())) {
+                Buffer body = recordedRequest.getBody();
+
+                return body.readUtf8();
+            }
+        }
+    }
+
+    private void sendPress(FakeDiscord.Client client, int sequence, String interactionId) {
+        Map<String, Object> interaction = Map.of("id", interactionId, "token", "interaction-token", "type", 3);
+
+        client.send(
+            jsonMapper.writeValueAsString(
+                Map.of("op", 0, "s", sequence, "t", "INTERACTION_CREATE", "d", interaction)));
     }
 
     private void sendMessage(FakeDiscord.Client client, int sequence, String content) {

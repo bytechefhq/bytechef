@@ -21,6 +21,7 @@ import com.bytechef.platform.user.dto.AdminUserDTO;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -34,6 +35,8 @@ public interface UserService {
     Optional<User> activateRegistration(String key);
 
     Optional<User> activateRegistration(String key, Consumer<User> activatedUserConsumer);
+
+    User bindIdentityProvider(long id, long identityProviderId, String scimUserName, boolean active);
 
     void changePassword(String currentClearTextPassword, String newPassword);
 
@@ -49,12 +52,14 @@ public interface UserService {
 
     void delete(String login);
 
-    void disableTotp(String login);
-
     /**
-     * Returns whether an activated user other than the given one has the authority.
+     * Deletes the user that a sign-up left in the default tenant once the organization created by it is purged. Unlike
+     * {@link #delete(String)}, it does not require another active administrator, because the default tenant does not
+     * have to keep one.
      */
-    boolean existsOtherActivatedUser(String login, String authorityName);
+    void deleteSignUpUser(String login);
+
+    void disableTotp(String login);
 
     void enableTotp(String login);
 
@@ -70,7 +75,7 @@ public interface UserService {
 
     User findOrCreateSocialUser(
         String email, String firstName, String lastName, String imageUrl, String authProvider, String providerId,
-        boolean autoProvision, String defaultAuthority);
+        boolean autoProvision, String defaultAuthority, @Nullable Long identityProviderId);
 
     String generateTotpSecret(String login);
 
@@ -97,6 +102,8 @@ public interface UserService {
     Optional<User> requestPasswordReset(String email);
 
     void save(User user);
+
+    void unbindIdentityProvider(long identityProviderId);
 
     void unlinkProvider(String login);
 

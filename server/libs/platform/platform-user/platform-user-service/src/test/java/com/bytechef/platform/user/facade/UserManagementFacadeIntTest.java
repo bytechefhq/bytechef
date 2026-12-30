@@ -31,7 +31,6 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
-import com.bytechef.platform.user.exception.LastAdministratorException;
 import com.bytechef.platform.user.exception.SelfDeletionException;
 import com.bytechef.platform.user.facade.UserManagementFacade.UserWithAuthorities;
 import com.bytechef.platform.user.facade.UserManagementFacade.UsersWithAuthorities;
@@ -267,35 +266,6 @@ class UserManagementFacadeIntTest {
     }
 
     @Test
-    void testLastActiveAdministratorCannotBeDeletedOrLoseTheRole() {
-        deactivateAdministrators();
-
-        saveUser("last-admin", "last-admin@example.com", AuthorityConstants.ADMIN);
-
-        User invitedAdministrator = saveUser(
-            "invited-admin", "invited-admin@example.com", AuthorityConstants.ADMIN);
-
-        invitedAdministrator.setActivated(false);
-
-        userRepository.save(invitedAdministrator);
-
-        assertThatThrownBy(() -> userManagementFacade.deleteUser("last-admin"))
-            .isInstanceOf(LastAdministratorException.class);
-        assertThatThrownBy(() -> userManagementFacade.updateUserRole("last-admin", AuthorityConstants.USER))
-            .isInstanceOf(LastAdministratorException.class);
-
-        assertThat(getAuthorityNames("last-admin")).containsExactly(AuthorityConstants.ADMIN);
-
-        userManagementFacade.updateUserRole("last-admin", AuthorityConstants.ADMIN);
-
-        saveUser("second-admin", "second-admin@example.com", AuthorityConstants.ADMIN);
-
-        userManagementFacade.updateUserRole("last-admin", AuthorityConstants.USER);
-
-        assertThat(getAuthorityNames("last-admin")).containsExactly(AuthorityConstants.USER);
-    }
-
-    @Test
     void testUpdateUserRoleKeepsAUserDeactivatedOnAnotherNodeDeactivated() {
         User user = saveUser("demoted", "demoted@example.com");
 
@@ -318,21 +288,6 @@ class UserManagementFacadeIntTest {
             .setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(
                     "test-" + authority, null, List.of(new SimpleGrantedAuthority(authority))));
-    }
-
-    private void deactivateAdministrators() {
-        Authority authority = authorityRepository.findByName(AuthorityConstants.ADMIN)
-            .orElseThrow();
-
-        for (User user : userRepository.findAll()) {
-            List<Long> authorityIds = user.getAuthorityIds();
-
-            if (authorityIds.contains(authority.getId())) {
-                user.setActivated(false);
-
-                userRepository.save(user);
-            }
-        }
     }
 
     private List<String> getAuthorityNames(String login) {

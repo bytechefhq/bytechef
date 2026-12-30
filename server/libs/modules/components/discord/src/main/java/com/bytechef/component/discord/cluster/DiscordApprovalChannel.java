@@ -16,14 +16,18 @@
 
 package com.bytechef.component.discord.cluster;
 
+import static com.bytechef.component.definition.ComponentDsl.bool;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.Context.Http.responseType;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.ANSWERED_THROUGH_TRIGGER;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.APPROVAL_CHANNELS;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.EXPIRES_AT;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.QUESTION_PERSON_ID;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND_QUESTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.SHORT_RESUME_ID;
 import static com.bytechef.component.discord.constant.DiscordConstants.CONTENT;
 import static com.bytechef.component.discord.constant.DiscordConstants.GUILD_ID;
@@ -38,6 +42,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalButtonPayload;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
 import com.bytechef.component.discord.util.DiscordQuestionComponents;
 import com.bytechef.component.discord.util.DiscordQuestionComponents.Message;
 import com.bytechef.component.discord.util.DiscordUtils;
@@ -46,7 +51,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * @author Ivica Cardic
@@ -54,6 +62,8 @@ import org.jspecify.annotations.Nullable;
 public class DiscordApprovalChannel {
 
     private static final String CHANNEL_ID = "channelId";
+    private static final String CHANNEL_ID_FIELD = "channel_id";
+    private static final String ID = "id";
 
     public static final ModifiableClusterElementDefinition<ApprovalChannelFunction> CLUSTER_ELEMENT_DEFINITION =
         ComponentDsl.<ApprovalChannelFunction>clusterElement("discord")
@@ -71,11 +81,28 @@ public class DiscordApprovalChannel {
                     .description("ID of the channel where to send the approval request.")
                     .options((OptionsFunction<String>) DiscordUtils::getChannelIdOptions)
                     .optionsLookupDependsOn(GUILD_ID)
-                    .required(true))
+                    .required(true),
+                string(QUESTION_PERSON_ID)
+                    .label("Question Person")
+                    .description(
+                        "Discord user who can type the answer to a question. Set for agents that Discord messages " +
+                            "start.")
+                    .hidden(true)
+                    .required(false),
+                bool(ANSWERED_THROUGH_TRIGGER)
+                    .label("Answered Through Trigger")
+                    .description(
+                        "Button presses arrive through the trigger of the bot. Set for agents that Discord messages " +
+                            "start.")
+                    .hidden(true)
+                    .required(false))
             .object(() -> DiscordApprovalChannel::perform);
 
     private static final int MAX_DESCRIPTION_LENGTH = 1_300;
     private static final String PLACE = "DISCORD";
+    private static final String TYPED_ANSWER_HINT = "You can also type your answer: reply to this message.";
+
+    private static final Logger log = LoggerFactory.getLogger(DiscordApprovalChannel.class);
 
     @SuppressWarnings("PMD.UnusedFormalParameter")
     private static Object perform(
@@ -84,8 +111,10 @@ public class DiscordApprovalChannel {
         boolean respondentsRestricted = ApprovalMessageUtils.isRestricted(inputParameters);
         boolean placeListed = ApprovalMessageUtils.isPlaceListed(inputParameters, PLACE);
 
+        boolean answeredThroughTrigger = inputParameters.getBoolean(ANSWERED_THROUGH_TRIGGER, false);
+
         ApprovalMessageUtils.checkRespondents(
-            respondentsRestricted && placeListed, connectionParameters.getString(PUBLIC_KEY),
+            respondentsRestricted && placeListed && !answeredThroughTrigger, connectionParameters.getString(PUBLIC_KEY),
             "the Application Public Key");
 
         String channelId = inputParameters.getRequiredString(CHANNEL_ID);
@@ -101,6 +130,10 @@ public class DiscordApprovalChannel {
 
         boolean answerRequest = ApprovalChannelFunction.isAnswerRequest(requestKind);
 
+        boolean typedAnswer = REQUEST_KIND_QUESTION.equals(requestKind) &&
+            StringUtils.isNotBlank(inputParameters.getString(QUESTION_PERSON_ID)) &&
+            (!respondentsRestricted || placeListed);
+
         Map<String, Object> message = new LinkedHashMap<>();
 
         if (answerRequest) {
@@ -108,13 +141,18 @@ public class DiscordApprovalChannel {
         }
 
         if (formUrl == null || formUrl.isBlank()) {
-            ApprovalMessageUtils.checkLinkOnly(inputParameters, PLACE, "Discord");
+            if (!typedAnswer) {
+                ApprovalMessageUtils.checkLinkOnly(inputParameters, PLACE, "Discord");
+            }
 
-            message.put(CONTENT, content + "\n" + ApprovalMessageUtils.unavailableLinkText(requestKind));
+            message.put(
+                CONTENT,
+                addTypedAnswerHint(
+                    content + "\n" + ApprovalMessageUtils.unavailableLinkText(requestKind), typedAnswer));
         } else {
             String publicKey = connectionParameters.getString(PUBLIC_KEY);
 
-            boolean inPlace = publicKey != null && !publicKey.isBlank() &&
+            boolean inPlace = (answeredThroughTrigger || StringUtils.isNotBlank(publicKey)) &&
                 (!respondentsRestricted || placeListed);
 
             String shortId = approvalWithoutInputs && inPlace
@@ -127,7 +165,8 @@ public class DiscordApprovalChannel {
 
             if (inPlace && answerRequest) {
                 questionMessage = DiscordQuestionComponents.of(
-                    inputs, content, getShortResumeId(inputParameters), formUrl, requestKind);
+                    inputs, content, getShortResumeId(inputParameters), formUrl, requestKind,
+                    typedAnswer ? TYPED_ANSWER_HINT : null);
             }
 
             if (questionMessage.isPresent()) {
@@ -149,7 +188,11 @@ public class DiscordApprovalChannel {
                             linkButton("Approve", formUrl + "?approved=true"),
                             linkButton("Discard", formUrl + "?approved=false"))));
             } else {
-                ApprovalMessageUtils.checkLinkOnly(inputParameters, PLACE, "Discord");
+                if (!typedAnswer) {
+                    ApprovalMessageUtils.checkLinkOnly(inputParameters, PLACE, "Discord");
+                }
+
+                content = addTypedAnswerHint(content, typedAnswer);
 
                 String linkLabel = ApprovalMessageUtils.formLinkLabel(requestKind);
 
@@ -162,12 +205,31 @@ public class DiscordApprovalChannel {
 
         Http.Body body = Http.Body.of(message);
 
-        return context
+        Map<String, ?> response = context
             .http(http -> http.post("/channels/" + channelId + "/messages"))
             .body(body)
             .configuration(responseType(Http.ResponseType.JSON))
             .execute()
             .getBody(new TypeReference<>() {});
+
+        return typedAnswer ? toReceiptOrResponse(response) : response;
+    }
+
+    private static String addTypedAnswerHint(String content, boolean typedAnswer) {
+        return typedAnswer ? content + "\n\n" + TYPED_ANSWER_HINT : content;
+    }
+
+    private static Object toReceiptOrResponse(Map<String, ?> response) {
+        if (response.get(CHANNEL_ID_FIELD) instanceof String channelId
+            && response.get(ID) instanceof String messageId) {
+            return new DeliveryReceipt(channelId, null, messageId);
+        }
+
+        log.warn(
+            "Discord did not return the channel and the id of a question it accepted, so the question cannot be " +
+                "answered with a typed reply");
+
+        return response;
     }
 
     private static Map<String, Object> actionRow(List<Map<String, Object>> buttons) {

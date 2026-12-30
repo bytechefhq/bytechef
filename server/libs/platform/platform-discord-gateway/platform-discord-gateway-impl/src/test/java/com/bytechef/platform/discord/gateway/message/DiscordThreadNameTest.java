@@ -50,6 +50,7 @@ class DiscordThreadNameTest {
 
     private static String getThreadName(String text, String personName) {
         return DiscordThreadName.of(
-            new DiscordMessage("1", "2", "3", "4", personName, text, List.of(), Place.CHANNEL, true));
+            new DiscordMessage(
+                "1", "2", "3", "4", personName, text, List.of(), Place.CHANNEL, true, null, false));
     }
 }

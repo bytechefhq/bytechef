@@ -35,6 +35,7 @@ final class DiscordMessageFilter {
 
     private static final Set<Integer> ACCEPTED_TYPES = Set.of(0, 19);
     private static final List<String> FILE_KEYS = List.of("url", "filename", "content_type", "size");
+    private static final int REPLY_TYPE = 19;
     private static final Set<Integer> THREAD_CHANNEL_TYPES = Set.of(10, 11, 12);
 
     private DiscordMessageFilter() {
@@ -52,7 +53,10 @@ final class DiscordMessageFilter {
         Place place = getPlace(message, guildId);
         boolean botMentioned = isMentioned(message, botUserId);
 
-        if (!isWanted(discordBotConnection, guildId, place, botMentioned)) {
+        Map<?, ?> repliedMessage = getRepliedMessage(message);
+        boolean repliesToBot = botUserId.equals(toMap(repliedMessage.get("author")).get("id"));
+
+        if (!isWanted(discordBotConnection, guildId, place, botMentioned || repliesToBot)) {
             return Optional.empty();
         }
 
@@ -66,7 +70,8 @@ final class DiscordMessageFilter {
         return Optional.of(
             new DiscordMessage(
                 String.valueOf(message.get("id")), String.valueOf(message.get("channel_id")), guildId,
-                String.valueOf(author.get("id")), getPersonName(author), text, files, place, botMentioned));
+                String.valueOf(author.get("id")), getPersonName(author), text, files, place, botMentioned,
+                getString(repliedMessage, "id"), repliesToBot));
     }
 
     private static List<Map<String, Object>> getFiles(Map<String, ?> message) {
@@ -100,7 +105,12 @@ final class DiscordMessageFilter {
             return Place.DIRECT_MESSAGE;
         }
 
-        return isAccepted(message.get("channel_type"), THREAD_CHANNEL_TYPES) ? Place.THREAD : Place.CHANNEL;
+        return message.get("channel_type") instanceof Integer channelType
+            ? isThread(channelType) ? Place.THREAD : Place.CHANNEL : Place.UNKNOWN;
+    }
+
+    private static Map<?, ?> getRepliedMessage(Map<String, ?> message) {
+        return Objects.equals(message.get("type"), REPLY_TYPE) ? toMap(message.get("referenced_message")) : Map.of();
     }
 
     private static @Nullable String getString(Map<?, ?> map, String key) {
@@ -126,6 +136,10 @@ final class DiscordMessageFilter {
         return false;
     }
 
+    static boolean isThread(int channelType) {
+        return THREAD_CHANNEL_TYPES.contains(channelType);
+    }
+
     private static boolean isWanted(
         DiscordBotConnection discordBotConnection, @Nullable String guildId, Place place, boolean botMentioned) {
 
@@ -139,7 +153,7 @@ final class DiscordMessageFilter {
             return false;
         }
 
-        return botMentioned || (place == Place.THREAD && discordBotConnection.isMessageContent());
+        return botMentioned || (place != Place.CHANNEL && discordBotConnection.isMessageContent());
     }
 
     private static String removeMention(String content, String botUserId) {

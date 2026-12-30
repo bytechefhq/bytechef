@@ -14,6 +14,7 @@ interface UseIdentityProviderDialogI {
     defaultAuthority: string;
     domainInput: string;
     domains: string[];
+    editingProvider: IdentityProviderType | null;
     editingProviderId: string | null;
     handleAddDomain: () => void;
     handleClose: () => void;
@@ -212,6 +213,7 @@ export default function useIdentityProviderDialog(): UseIdentityProviderDialogI 
         defaultAuthority,
         domainInput,
         domains,
+        editingProvider: identityProvider,
         editingProviderId: identityProvider?.id || null,
         handleAddDomain,
         handleClose,

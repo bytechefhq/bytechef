@@ -8,32 +8,41 @@
 package com.bytechef.ee.platform.user.scim.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.scim.facade.ScimUserFacade;
+import com.bytechef.ee.platform.user.scim.filter.ScimFilterParser.Attribute;
+import com.bytechef.ee.platform.user.scim.filter.ScimFilterParser.Condition;
+import com.bytechef.ee.platform.user.scim.filter.ScimFilterParser.ScimFilter;
 import com.bytechef.ee.platform.user.scim.model.ScimEmail;
 import com.bytechef.ee.platform.user.scim.model.ScimName;
 import com.bytechef.ee.platform.user.scim.model.ScimPatchOperation;
 import com.bytechef.ee.platform.user.scim.model.ScimPatchRequest;
 import com.bytechef.ee.platform.user.scim.model.ScimUser;
+import com.bytechef.ee.platform.user.scim.web.authentication.ScimClientAuthentication;
 import com.bytechef.ee.platform.user.scim.web.rest.config.ScimRestTestConfiguration;
 import com.bytechef.platform.user.domain.User;
-import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.user.exception.IdentityProviderConflictException;
+import com.bytechef.platform.user.exception.LastActiveAdminException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -44,7 +53,13 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -67,6 +82,7 @@ import org.springframework.test.web.servlet.client.MockMvcWebTestClient;
 class ScimUserControllerIntTest {
 
     private static final String ERROR_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:Error";
+    private static final long IDENTITY_PROVIDER_ID = 5L;
     private static final String LIST_RESPONSE_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:ListResponse";
     private static final MediaType SCIM_JSON = MediaType.parseMediaType("application/scim+json");
     private static final long USER_ID = 42L;
@@ -79,23 +95,57 @@ class ScimUserControllerIntTest {
     @MockitoBean
     private ScimUserFacade scimUserFacade;
 
-    @MockitoBean
-    private UserService userService;
-
     private WebTestClient webTestClient;
 
     @BeforeEach
     void beforeEach() {
         webTestClient = MockMvcWebTestClient.bindTo(mockMvc)
             .build();
+
+        IdentityProvider identityProvider = new IdentityProvider();
+
+        identityProvider.setId(IDENTITY_PROVIDER_ID);
+        identityProvider.setName("Okta");
+
+        setAuthentication(ScimClientAuthentication.of(identityProvider));
+    }
+
+    @AfterEach
+    void afterEach() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @ParameterizedTest
+    @MethodSource("userRequests")
+    void testARequestOfAnotherCallerIsUnauthorized(HttpMethod httpMethod, String path) {
+        setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(
+                "admin", null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+
+        webTestClient
+            .method(httpMethod)
+            .uri(path)
+            .contentType(SCIM_JSON)
+            .bodyValue(
+                httpMethod == HttpMethod.PATCH
+                    ? patchBody("\"op\": \"replace\", \"path\": \"active\", \"value\": false")
+                    : userBody("john.doe@example.com", "john@example.com", "John", "Doe", null))
+            .exchange()
+            .expectStatus()
+            .isUnauthorized()
+            .expectBody()
+            .jsonPath("$.schemas[0]")
+            .isEqualTo(ERROR_SCHEMA);
+
+        verifyNoInteractions(scimUserFacade);
     }
 
     @Test
     void testListUsersReturnsTheUsersAsListResponse() {
-        User firstUser = createUser(1L, "john.doe", "john@example.com", true);
-        User secondUser = createUser(2L, "jane.doe", "jane@example.com", true);
+        User firstUser = createUser(1L, "john.doe@example.com", "john@example.com", true);
+        User secondUser = createUser(2L, "jane.doe@example.com", "jane@example.com", true);
 
-        when(userService.getAllManagedUsers(any(Pageable.class)))
+        when(scimUserFacade.getUsers(eq(IDENTITY_PROVIDER_ID), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(firstUser, secondUser), new ScimOffsetPageRequest(0, 100), 2));
 
         webTestClient
@@ -120,21 +170,21 @@ class ScimUserControllerIntTest {
             .jsonPath("$.Resources[0].id")
             .isEqualTo("1")
             .jsonPath("$.Resources[0].userName")
-            .isEqualTo("john.doe")
+            .isEqualTo("john.doe@example.com")
             .jsonPath("$.Resources[1].id")
             .isEqualTo("2")
             .jsonPath("$.Resources[1].userName")
-            .isEqualTo("jane.doe");
+            .isEqualTo("jane.doe@example.com");
 
-        verify(userService).getAllManagedUsers(new ScimOffsetPageRequest(0, 100));
+        verify(scimUserFacade).getUsers(IDENTITY_PROVIDER_ID, new ScimOffsetPageRequest(0, 100));
     }
 
     @Test
     void testListUsersIncludesDeactivatedUsers() {
-        User activeUser = createUser(1L, "john.doe", "john@example.com", true);
-        User deactivatedUser = createUser(2L, "jane.doe", "jane@example.com", false);
+        User activeUser = createUser(1L, "john.doe@example.com", "john@example.com", true);
+        User deactivatedUser = createUser(2L, "jane.doe@example.com", "jane@example.com", false);
 
-        when(userService.getAllManagedUsers(any(Pageable.class)))
+        when(scimUserFacade.getUsers(eq(IDENTITY_PROVIDER_ID), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(activeUser, deactivatedUser), new ScimOffsetPageRequest(0, 100), 2));
 
         webTestClient
@@ -149,16 +199,15 @@ class ScimUserControllerIntTest {
             .jsonPath("$.Resources[0].active")
             .isEqualTo(true)
             .jsonPath("$.Resources[1].userName")
-            .isEqualTo("jane.doe")
+            .isEqualTo("jane.doe@example.com")
             .jsonPath("$.Resources[1].active")
             .isEqualTo(false);
-
-        verify(userService, never()).getAllActiveUsers(any(Pageable.class));
     }
 
     @Test
     void testListUsersTranslatesStartIndexAndCountToAnItemOffset() {
-        when(userService.getAllManagedUsers(any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        when(scimUserFacade.getUsers(eq(IDENTITY_PROVIDER_ID), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of()));
 
         webTestClient
             .get()
@@ -174,12 +223,13 @@ class ScimUserControllerIntTest {
             .jsonPath("$.Resources.length()")
             .isEqualTo(0);
 
-        verify(userService).getAllManagedUsers(new ScimOffsetPageRequest(20, 10));
+        verify(scimUserFacade).getUsers(IDENTITY_PROVIDER_ID, new ScimOffsetPageRequest(20, 10));
     }
 
     @Test
     void testListUsersClampsAStartIndexBelowOneToTheFirstItem() {
-        when(userService.getAllManagedUsers(any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        when(scimUserFacade.getUsers(eq(IDENTITY_PROVIDER_ID), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of()));
 
         webTestClient
             .get()
@@ -191,12 +241,13 @@ class ScimUserControllerIntTest {
             .jsonPath("$.startIndex")
             .isEqualTo(1);
 
-        verify(userService).getAllManagedUsers(new ScimOffsetPageRequest(0, 5));
+        verify(scimUserFacade).getUsers(IDENTITY_PROVIDER_ID, new ScimOffsetPageRequest(0, 5));
     }
 
     @Test
     void testListUsersUsesTheItemOffsetWhenStartIndexIsNotAlignedToCount() {
-        when(userService.getAllManagedUsers(any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        when(scimUserFacade.getUsers(eq(IDENTITY_PROVIDER_ID), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of()));
 
         webTestClient
             .get()
@@ -210,7 +261,7 @@ class ScimUserControllerIntTest {
 
         ArgumentCaptor<Pageable> pageableArgumentCaptor = ArgumentCaptor.forClass(Pageable.class);
 
-        verify(userService).getAllManagedUsers(pageableArgumentCaptor.capture());
+        verify(scimUserFacade).getUsers(eq(IDENTITY_PROVIDER_ID), pageableArgumentCaptor.capture());
 
         Pageable pageable = pageableArgumentCaptor.getValue();
 
@@ -220,10 +271,10 @@ class ScimUserControllerIntTest {
 
     @Test
     void testListUsersReportsTheTotalResultsAcrossAllPages() {
-        User firstUser = createUser(1L, "john.doe", "john@example.com", true);
-        User secondUser = createUser(2L, "jane.doe", "jane@example.com", true);
+        User firstUser = createUser(1L, "john.doe@example.com", "john@example.com", true);
+        User secondUser = createUser(2L, "jane.doe@example.com", "jane@example.com", true);
 
-        when(userService.getAllManagedUsers(any(Pageable.class)))
+        when(scimUserFacade.getUsers(eq(IDENTITY_PROVIDER_ID), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(firstUser, secondUser), new ScimOffsetPageRequest(0, 2), 5));
 
         webTestClient
@@ -246,7 +297,7 @@ class ScimUserControllerIntTest {
         "0", "-5"
     })
     void testListUsersWithCountZeroOrBelowReturnsOnlyTheTotalOfAllUsers(String count) {
-        when(userService.countUsers()).thenReturn(7L);
+        when(scimUserFacade.countUsers(IDENTITY_PROVIDER_ID)).thenReturn(7L);
 
         webTestClient
             .get()
@@ -261,14 +312,12 @@ class ScimUserControllerIntTest {
             .isEqualTo(0)
             .jsonPath("$.Resources.length()")
             .isEqualTo(0);
-
-        verify(userService, never()).getAllManagedUsers(any(Pageable.class));
-        verify(userService, never()).countActiveUsers();
     }
 
     @Test
     void testListUsersCapsCountAtMaxResults() {
-        when(userService.getAllManagedUsers(any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        when(scimUserFacade.getUsers(eq(IDENTITY_PROVIDER_ID), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of()));
 
         webTestClient
             .get()
@@ -277,17 +326,17 @@ class ScimUserControllerIntTest {
             .expectStatus()
             .isOk();
 
-        verify(userService).getAllManagedUsers(new ScimOffsetPageRequest(0, ScimPagination.MAX_RESULTS));
+        verify(scimUserFacade).getUsers(IDENTITY_PROVIDER_ID, new ScimOffsetPageRequest(0, ScimPagination.MAX_RESULTS));
     }
 
     @Test
     void testListUsersFilterByUserNameReturnsTheMatchingUser() {
-        when(userService.fetchUserByLogin("john.doe"))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
+        when(scimUserFacade.getUsers(IDENTITY_PROVIDER_ID, filterOf(Attribute.USER_NAME, "john.doe@example.com")))
+            .thenReturn(List.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
 
         webTestClient
             .get()
-            .uri(USERS_PATH + "?filter={filter}", "userName eq \"john.doe\"")
+            .uri(USERS_PATH + "?filter={filter}", "userName eq \"john.doe@example.com\"")
             .exchange()
             .expectStatus()
             .isOk()
@@ -303,18 +352,16 @@ class ScimUserControllerIntTest {
             .jsonPath("$.Resources[0].id")
             .isEqualTo("42")
             .jsonPath("$.Resources[0].userName")
-            .isEqualTo("john.doe");
-
-        verify(userService, never()).getAllManagedUsers(any(Pageable.class));
+            .isEqualTo("john.doe@example.com");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "userName eq \"John.Doe@X.com\"", "USERNAME eq \"john.doe@x.com\""
+        "userName eq \"John.Doe@X.com\"", "USERNAME EQ \"John.Doe@X.com\""
     })
     void testListUsersFilterByUserNameMatchesCaseInsensitively(String filter) {
-        when(userService.fetchUserByLogin("john.doe@x.com"))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@x.com", "john.doe@x.com", true)));
+        when(scimUserFacade.getUsers(IDENTITY_PROVIDER_ID, filterOf(Attribute.USER_NAME, "John.Doe@X.com")))
+            .thenReturn(List.of(createUser(USER_ID, "john.doe@x.com", "john.doe@x.com", true)));
 
         webTestClient
             .get()
@@ -329,19 +376,16 @@ class ScimUserControllerIntTest {
             .isEqualTo("42")
             .jsonPath("$.Resources[0].userName")
             .isEqualTo("john.doe@x.com");
-
-        verify(userService).fetchUserByLogin("john.doe@x.com");
-        verify(userService, never()).getAllManagedUsers(any(Pageable.class));
     }
 
     @Test
     void testListUsersFilterAppliesStartIndexAndCountToTheMatchedUsers() {
-        when(userService.fetchUserByLogin("john.doe"))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
+        when(scimUserFacade.getUsers(IDENTITY_PROVIDER_ID, filterOf(Attribute.USER_NAME, "john.doe@example.com")))
+            .thenReturn(List.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
 
         webTestClient
             .get()
-            .uri(USERS_PATH + "?filter={filter}&startIndex=3", "userName eq \"john.doe\"")
+            .uri(USERS_PATH + "?filter={filter}&startIndex=3", "userName eq \"john.doe@example.com\"")
             .exchange()
             .expectStatus()
             .isOk()
@@ -357,7 +401,7 @@ class ScimUserControllerIntTest {
 
         webTestClient
             .get()
-            .uri(USERS_PATH + "?filter={filter}&count=0", "userName eq \"john.doe\"")
+            .uri(USERS_PATH + "?filter={filter}&count=0", "userName eq \"john.doe@example.com\"")
             .exchange()
             .expectStatus()
             .isOk()
@@ -393,12 +437,13 @@ class ScimUserControllerIntTest {
             .jsonPath("$.status")
             .isEqualTo("400");
 
-        verifyNoInteractions(userService);
+        verifyNoInteractions(scimUserFacade);
     }
 
     @Test
     void testListUsersTreatsABlankFilterAsNoFilter() {
-        when(userService.getAllManagedUsers(any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        when(scimUserFacade.getUsers(eq(IDENTITY_PROVIDER_ID), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of()));
 
         webTestClient
             .get()
@@ -407,12 +452,13 @@ class ScimUserControllerIntTest {
             .expectStatus()
             .isOk();
 
-        verify(userService).getAllManagedUsers(new ScimOffsetPageRequest(0, 100));
+        verify(scimUserFacade).getUsers(IDENTITY_PROVIDER_ID, new ScimOffsetPageRequest(0, 100));
     }
 
     @Test
     void testListUsersFilterByUserNameReturnsAnEmptyListWhenNothingMatches() {
-        when(userService.fetchUserByLogin("unknown")).thenReturn(Optional.empty());
+        when(scimUserFacade.getUsers(IDENTITY_PROVIDER_ID, filterOf(Attribute.USER_NAME, "unknown")))
+            .thenReturn(List.of());
 
         webTestClient
             .get()
@@ -431,13 +477,14 @@ class ScimUserControllerIntTest {
 
     @Test
     void testListUsersFilterByExternalIdReturnsEveryUserWithThatExternalId() {
-        User firstUser = createUser(1L, "john.doe", "john@example.com", true);
-        User secondUser = createUser(2L, "jane.doe", "jane@example.com", false);
+        User firstUser = createUser(1L, "john.doe@example.com", "john@example.com", true);
+        User secondUser = createUser(2L, "jane.doe@example.com", "jane@example.com", false);
 
         firstUser.setExternalId("00u-shared");
         secondUser.setExternalId("00u-shared");
 
-        when(userService.getUsersByExternalId("00u-shared")).thenReturn(List.of(firstUser, secondUser));
+        when(scimUserFacade.getUsers(IDENTITY_PROVIDER_ID, filterOf(Attribute.EXTERNAL_ID, "00u-shared")))
+            .thenReturn(List.of(firstUser, secondUser));
 
         webTestClient
             .get()
@@ -454,43 +501,18 @@ class ScimUserControllerIntTest {
             .isEqualTo("00u-shared")
             .jsonPath("$.Resources[1].id")
             .isEqualTo("2");
-
-        verify(userService, never()).fetchUserByEmail(anyString());
-        verify(userService, never()).fetchUserByLogin(anyString());
-        verify(userService, never()).getAllManagedUsers(any(Pageable.class));
-    }
-
-    @Test
-    void testListUsersFilterByExternalIdDoesNotMatchTheEmail() {
-        when(userService.fetchUserByEmail("john@example.com"))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
-        when(userService.getUsersByExternalId("john@example.com")).thenReturn(List.of());
-
-        webTestClient
-            .get()
-            .uri(USERS_PATH + "?filter={filter}", "externalId eq \"john@example.com\"")
-            .exchange()
-            .expectStatus()
-            .isOk()
-            .expectBody()
-            .jsonPath("$.totalResults")
-            .isEqualTo(0)
-            .jsonPath("$.Resources.length()")
-            .isEqualTo(0);
-
-        verify(userService).getUsersByExternalId("john@example.com");
     }
 
     @Test
     void testGetUserMapsTheUserToAScimResource() {
-        User user = createUser(USER_ID, "john.doe", "john@example.com", true);
+        User user = createUser(USER_ID, "john.doe@example.com", "john@example.com", true);
 
         user.setCreatedDate(Instant.parse("2025-01-02T03:04:05Z"));
         user.setExternalId("00u-john");
 
         ReflectionTestUtils.setField(user, "lastModifiedDate", Instant.parse("2025-02-03T04:05:06Z"));
 
-        when(userService.fetchUser(USER_ID)).thenReturn(Optional.of(user));
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID)).thenReturn(Optional.of(user));
 
         webTestClient
             .get()
@@ -508,7 +530,7 @@ class ScimUserControllerIntTest {
             .jsonPath("$.externalId")
             .isEqualTo("00u-john")
             .jsonPath("$.userName")
-            .isEqualTo("john.doe")
+            .isEqualTo("john.doe@example.com")
             .jsonPath("$.name.formatted")
             .isEqualTo("John Doe")
             .jsonPath("$.name.givenName")
@@ -541,11 +563,11 @@ class ScimUserControllerIntTest {
 
     @Test
     void testGetUserMapsMissingOptionalAttributes() {
-        User user = createUser(USER_ID, "jdoe", null, false);
+        User user = createUser(USER_ID, "jdoe@example.com", null, false);
 
         user.setFirstName(null);
 
-        when(userService.fetchUser(USER_ID)).thenReturn(Optional.of(user));
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID)).thenReturn(Optional.of(user));
 
         webTestClient
             .get()
@@ -576,7 +598,7 @@ class ScimUserControllerIntTest {
 
     @Test
     void testGetUserReturnsAScimNotFoundError() {
-        when(userService.fetchUser(USER_ID)).thenReturn(Optional.empty());
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID)).thenReturn(Optional.empty());
 
         webTestClient
             .get()
@@ -597,8 +619,8 @@ class ScimUserControllerIntTest {
 
     @Test
     void testCreateUserReturnsTheCreatedScimUser() {
-        when(scimUserFacade.createUser(any(ScimUser.class)))
-            .thenReturn(createUser(USER_ID, "john.doe", "john@example.com", true));
+        when(scimUserFacade.createUser(eq(IDENTITY_PROVIDER_ID), any(ScimUser.class)))
+            .thenReturn(createUser(USER_ID, "john.doe@example.com", "john@example.com", true));
 
         webTestClient
             .post()
@@ -609,7 +631,7 @@ class ScimUserControllerIntTest {
                     {
                       "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
                       "externalId": "ext-1",
-                      "userName": "john.doe",
+                      "userName": "john.doe@example.com",
                       "name": {"givenName": "John", "familyName": "Doe"},
                       "emails": [{"value": "john@example.com", "type": "work", "primary": true}],
                       "active": true
@@ -624,18 +646,18 @@ class ScimUserControllerIntTest {
             .jsonPath("$.id")
             .isEqualTo("42")
             .jsonPath("$.userName")
-            .isEqualTo("john.doe")
+            .isEqualTo("john.doe@example.com")
             .jsonPath("$.meta.location")
             .isEqualTo(USER_PATH);
 
         ArgumentCaptor<ScimUser> scimUserArgumentCaptor = ArgumentCaptor.forClass(ScimUser.class);
 
-        verify(scimUserFacade).createUser(scimUserArgumentCaptor.capture());
+        verify(scimUserFacade).createUser(eq(IDENTITY_PROVIDER_ID), scimUserArgumentCaptor.capture());
 
         ScimUser scimUser = scimUserArgumentCaptor.getValue();
 
         assertThat(scimUser.externalId()).isEqualTo("ext-1");
-        assertThat(scimUser.userName()).isEqualTo("john.doe");
+        assertThat(scimUser.userName()).isEqualTo("john.doe@example.com");
         assertThat(scimUser.name()).isEqualTo(new ScimName(null, "Doe", "John"));
         assertThat(scimUser.emails()).containsExactly(new ScimEmail("john@example.com", "work", true));
         assertThat(scimUser.active()).isTrue();
@@ -643,31 +665,31 @@ class ScimUserControllerIntTest {
 
     @Test
     void testCreateUserAcceptsAnExternalIdOf255Characters() {
-        when(scimUserFacade.createUser(any(ScimUser.class)))
-            .thenReturn(createUser(USER_ID, "john.doe", "john@example.com", true));
+        when(scimUserFacade.createUser(eq(IDENTITY_PROVIDER_ID), any(ScimUser.class)))
+            .thenReturn(createUser(USER_ID, "john.doe@example.com", "john@example.com", true));
 
         webTestClient
             .post()
             .uri(USERS_PATH)
             .contentType(SCIM_JSON)
-            .bodyValue(userBody("john.doe", "john@example.com", "John", "Doe", "x".repeat(255)))
+            .bodyValue(userBody("john.doe@example.com", "john@example.com", "John", "Doe", "x".repeat(255)))
             .exchange()
             .expectStatus()
             .isCreated();
 
-        verify(scimUserFacade).createUser(any(ScimUser.class));
+        verify(scimUserFacade).createUser(eq(IDENTITY_PROVIDER_ID), any(ScimUser.class));
     }
 
     @Test
     void testCreateUserReturnsAUniquenessErrorWhenTheUserNameIsTaken() {
-        when(scimUserFacade.createUser(any(ScimUser.class)))
+        when(scimUserFacade.createUser(eq(IDENTITY_PROVIDER_ID), any(ScimUser.class)))
             .thenThrow(new DuplicateKeyException("duplicate key value violates unique constraint \"ux_user_login\""));
 
         webTestClient
             .post()
             .uri(USERS_PATH)
             .contentType(SCIM_JSON)
-            .bodyValue("{\"userName\": \"john.doe\", \"active\": true}")
+            .bodyValue("{\"userName\": \"john.doe@example.com\", \"active\": true}")
             .exchange()
             .expectStatus()
             .isEqualTo(409)
@@ -688,7 +710,7 @@ class ScimUserControllerIntTest {
             .post()
             .uri(USERS_PATH)
             .contentType(SCIM_JSON)
-            .bodyValue(userBody("john.doe", "john@example.com", "John", "Doe", "x".repeat(256)))
+            .bodyValue(userBody("john.doe@example.com", "john@example.com", "John", "Doe", "x".repeat(256)))
             .exchange()
             .expectStatus()
             .isBadRequest()
@@ -704,7 +726,7 @@ class ScimUserControllerIntTest {
             .jsonPath("$.status")
             .isEqualTo("400");
 
-        verifyNoInteractions(scimUserFacade, userService);
+        verifyNoInteractions(scimUserFacade);
     }
 
     @ParameterizedTest
@@ -724,7 +746,7 @@ class ScimUserControllerIntTest {
             .jsonPath("$.status")
             .isEqualTo("400");
 
-        verifyNoInteractions(scimUserFacade, userService);
+        verifyNoInteractions(scimUserFacade);
     }
 
     @Test
@@ -743,45 +765,45 @@ class ScimUserControllerIntTest {
             .jsonPath("$.detail")
             .isEqualTo("userName is required");
 
-        verifyNoInteractions(scimUserFacade, userService);
+        verifyNoInteractions(scimUserFacade);
     }
 
     @Test
     void testReplaceUserReplacesWhenTheUserStaysActive() {
-        when(userService.fetchUser(USER_ID))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
-        when(scimUserFacade.replaceUser(eq(USER_ID), any(ScimUser.class)))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.smith", "john@example.com", true)));
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.replaceUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimUser.class)))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.smith@example.com", "john@example.com", true)));
 
         webTestClient
             .put()
             .uri(USER_PATH)
             .contentType(SCIM_JSON)
-            .bodyValue("{\"userName\": \"john.smith\", \"active\": true}")
+            .bodyValue("{\"userName\": \"john.smith@example.com\", \"active\": true}")
             .exchange()
             .expectStatus()
             .isOk()
             .expectBody()
             .jsonPath("$.userName")
-            .isEqualTo("john.smith")
+            .isEqualTo("john.smith@example.com")
             .jsonPath("$.active")
             .isEqualTo(true);
 
-        verify(scimUserFacade, never()).deactivateUser(anyLong(), any(ScimUser.class));
+        verify(scimUserFacade, never()).deactivateUser(eq(IDENTITY_PROVIDER_ID), anyLong(), any(ScimUser.class));
     }
 
     @Test
     void testReplaceUserDeactivatesWhenAnActiveUserBecomesInactive() {
-        when(userService.fetchUser(USER_ID))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
-        when(scimUserFacade.deactivateUser(eq(USER_ID), any(ScimUser.class)))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", false)));
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.deactivateUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimUser.class)))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", false)));
 
         webTestClient
             .put()
             .uri(USER_PATH)
             .contentType(SCIM_JSON)
-            .bodyValue("{\"userName\": \"john.doe\", \"active\": false}")
+            .bodyValue("{\"userName\": \"john.doe@example.com\", \"active\": false}")
             .exchange()
             .expectStatus()
             .isOk()
@@ -789,37 +811,37 @@ class ScimUserControllerIntTest {
             .jsonPath("$.active")
             .isEqualTo(false);
 
-        verify(scimUserFacade, never()).replaceUser(anyLong(), any(ScimUser.class));
+        verify(scimUserFacade, never()).replaceUser(eq(IDENTITY_PROVIDER_ID), anyLong(), any(ScimUser.class));
     }
 
     @Test
     void testReplaceUserReplacesWhenTheUserIsAlreadyInactive() {
-        when(userService.fetchUser(USER_ID))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", false)));
-        when(scimUserFacade.replaceUser(eq(USER_ID), any(ScimUser.class)))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", false)));
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", false)));
+        when(scimUserFacade.replaceUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimUser.class)))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", false)));
 
         webTestClient
             .put()
             .uri(USER_PATH)
             .contentType(SCIM_JSON)
-            .bodyValue("{\"userName\": \"john.doe\", \"active\": false}")
+            .bodyValue("{\"userName\": \"john.doe@example.com\", \"active\": false}")
             .exchange()
             .expectStatus()
             .isOk();
 
-        verify(scimUserFacade, never()).deactivateUser(anyLong(), any(ScimUser.class));
+        verify(scimUserFacade, never()).deactivateUser(eq(IDENTITY_PROVIDER_ID), anyLong(), any(ScimUser.class));
     }
 
     @Test
     void testReplaceUserReturnsAScimNotFoundErrorWhenTheUserDoesNotExist() {
-        when(userService.fetchUser(USER_ID)).thenReturn(Optional.empty());
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID)).thenReturn(Optional.empty());
 
         webTestClient
             .put()
             .uri(USER_PATH)
             .contentType(SCIM_JSON)
-            .bodyValue("{\"userName\": \"john.doe\", \"active\": true}")
+            .bodyValue("{\"userName\": \"john.doe@example.com\", \"active\": true}")
             .exchange()
             .expectStatus()
             .isNotFound()
@@ -831,20 +853,22 @@ class ScimUserControllerIntTest {
             .jsonPath("$.status")
             .isEqualTo("404");
 
-        verifyNoInteractions(scimUserFacade);
+        verify(scimUserFacade).fetchUser(IDENTITY_PROVIDER_ID, USER_ID);
+        verifyNoMoreInteractions(scimUserFacade);
     }
 
     @Test
     void testReplaceUserReturnsNotFoundWhenTheFacadeFindsNoUser() {
-        when(userService.fetchUser(USER_ID))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
-        when(scimUserFacade.replaceUser(eq(USER_ID), any(ScimUser.class))).thenReturn(Optional.empty());
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.replaceUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimUser.class)))
+            .thenReturn(Optional.empty());
 
         webTestClient
             .put()
             .uri(USER_PATH)
             .contentType(SCIM_JSON)
-            .bodyValue("{\"userName\": \"john.doe\", \"active\": true}")
+            .bodyValue("{\"userName\": \"john.doe@example.com\", \"active\": true}")
             .exchange()
             .expectStatus()
             .isNotFound()
@@ -855,16 +879,16 @@ class ScimUserControllerIntTest {
 
     @Test
     void testReplaceUserReturnsAUniquenessErrorWhenTheUserNameIsTaken() {
-        when(userService.fetchUser(USER_ID))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
-        when(scimUserFacade.replaceUser(eq(USER_ID), any(ScimUser.class)))
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.replaceUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimUser.class)))
             .thenThrow(new DuplicateKeyException("duplicate key"));
 
         webTestClient
             .put()
             .uri(USER_PATH)
             .contentType(SCIM_JSON)
-            .bodyValue("{\"userName\": \"jane.doe\", \"active\": true}")
+            .bodyValue("{\"userName\": \"jane.doe@example.com\", \"active\": true}")
             .exchange()
             .expectStatus()
             .isEqualTo(409)
@@ -879,7 +903,7 @@ class ScimUserControllerIntTest {
             .put()
             .uri(USER_PATH)
             .contentType(SCIM_JSON)
-            .bodyValue(userBody("john.doe", "john@example.com", "John", "Doe", "x".repeat(256)))
+            .bodyValue(userBody("john.doe@example.com", "john@example.com", "John", "Doe", "x".repeat(256)))
             .exchange()
             .expectStatus()
             .isBadRequest()
@@ -893,12 +917,12 @@ class ScimUserControllerIntTest {
             .jsonPath("$.status")
             .isEqualTo("400");
 
-        verifyNoInteractions(scimUserFacade, userService);
+        verifyNoInteractions(scimUserFacade);
     }
 
     @Test
     void testPatchUserReturnsAScimNotFoundErrorWhenTheUserDoesNotExist() {
-        when(userService.fetchUser(USER_ID)).thenReturn(Optional.empty());
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID)).thenReturn(Optional.empty());
 
         webTestClient
             .patch()
@@ -914,15 +938,16 @@ class ScimUserControllerIntTest {
             .jsonPath("$.status")
             .isEqualTo("404");
 
-        verifyNoInteractions(scimUserFacade);
+        verify(scimUserFacade).fetchUser(IDENTITY_PROVIDER_ID, USER_ID);
+        verifyNoMoreInteractions(scimUserFacade);
     }
 
     @Test
     void testPatchUserDeactivatesForAnActiveFalseOperation() {
-        when(userService.fetchUser(USER_ID))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
-        when(scimUserFacade.deactivateUser(eq(USER_ID), any(ScimPatchRequest.class)))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", false)));
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.deactivateUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimPatchRequest.class)))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", false)));
 
         webTestClient
             .patch()
@@ -939,15 +964,15 @@ class ScimUserControllerIntTest {
         assertThat(captureDeactivationPatchRequest().operations())
             .containsExactly(new ScimPatchOperation("Replace", "active", "False"));
 
-        verify(scimUserFacade, never()).patchUser(anyLong(), any(ScimPatchRequest.class));
+        verify(scimUserFacade, never()).patchUser(eq(IDENTITY_PROVIDER_ID), anyLong(), any(ScimPatchRequest.class));
     }
 
     @Test
     void testPatchUserDeactivatesForAPathlessActiveFalseValue() {
-        when(userService.fetchUser(USER_ID))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
-        when(scimUserFacade.deactivateUser(eq(USER_ID), any(ScimPatchRequest.class)))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", false)));
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.deactivateUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimPatchRequest.class)))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", false)));
 
         webTestClient
             .patch()
@@ -964,10 +989,10 @@ class ScimUserControllerIntTest {
 
     @Test
     void testPatchUserDeactivatesForAnAzureStyleAddOfActiveFalse() {
-        when(userService.fetchUser(USER_ID))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
-        when(scimUserFacade.deactivateUser(eq(USER_ID), any(ScimPatchRequest.class)))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", false)));
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.deactivateUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimPatchRequest.class)))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", false)));
 
         webTestClient
             .patch()
@@ -981,38 +1006,39 @@ class ScimUserControllerIntTest {
             .jsonPath("$.active")
             .isEqualTo(false);
 
-        verify(scimUserFacade).deactivateUser(eq(USER_ID), any(ScimPatchRequest.class));
-        verify(scimUserFacade, never()).patchUser(anyLong(), any(ScimPatchRequest.class));
+        verify(scimUserFacade).deactivateUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimPatchRequest.class));
+        verify(scimUserFacade, never()).patchUser(eq(IDENTITY_PROVIDER_ID), anyLong(), any(ScimPatchRequest.class));
     }
 
     @Test
     void testPatchUserPatchesForAttributeChanges() {
-        when(userService.fetchUser(USER_ID))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
-        when(scimUserFacade.patchUser(eq(USER_ID), any(ScimPatchRequest.class)))
-            .thenReturn(Optional.of(createUser(USER_ID, "jane.doe", "john@example.com", true)));
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.patchUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimPatchRequest.class)))
+            .thenReturn(Optional.of(createUser(USER_ID, "jane.doe@example.com", "john@example.com", true)));
 
         webTestClient
             .patch()
             .uri(USER_PATH)
             .contentType(SCIM_JSON)
-            .bodyValue(patchBody("\"op\": \"replace\", \"path\": \"userName\", \"value\": \"jane.doe\""))
+            .bodyValue(patchBody("\"op\": \"replace\", \"path\": \"userName\", \"value\": \"jane.doe@example.com\""))
             .exchange()
             .expectStatus()
             .isOk()
             .expectBody()
             .jsonPath("$.userName")
-            .isEqualTo("jane.doe");
+            .isEqualTo("jane.doe@example.com");
 
-        verify(scimUserFacade, never()).deactivateUser(anyLong(), any(ScimPatchRequest.class));
+        verify(scimUserFacade, never()).deactivateUser(eq(IDENTITY_PROVIDER_ID), anyLong(),
+            any(ScimPatchRequest.class));
     }
 
     @Test
     void testPatchUserPatchesForAnAzureStyleAddOfTheExternalId() {
-        when(userService.fetchUser(USER_ID))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
-        when(scimUserFacade.patchUser(eq(USER_ID), any(ScimPatchRequest.class)))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.patchUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimPatchRequest.class)))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
 
         webTestClient
             .patch()
@@ -1026,8 +1052,10 @@ class ScimUserControllerIntTest {
         ArgumentCaptor<ScimPatchRequest> scimPatchRequestArgumentCaptor =
             ArgumentCaptor.forClass(ScimPatchRequest.class);
 
-        verify(scimUserFacade).patchUser(eq(USER_ID), scimPatchRequestArgumentCaptor.capture());
-        verify(scimUserFacade, never()).deactivateUser(anyLong(), any(ScimPatchRequest.class));
+        verify(scimUserFacade).patchUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID),
+            scimPatchRequestArgumentCaptor.capture());
+        verify(scimUserFacade, never()).deactivateUser(eq(IDENTITY_PROVIDER_ID), anyLong(),
+            any(ScimPatchRequest.class));
 
         ScimPatchRequest scimPatchRequest = scimPatchRequestArgumentCaptor.getValue();
 
@@ -1037,15 +1065,16 @@ class ScimUserControllerIntTest {
 
     @Test
     void testPatchUserReturnsNotFoundWhenTheFacadeFindsNoUser() {
-        when(userService.fetchUser(USER_ID))
-            .thenReturn(Optional.of(createUser(USER_ID, "john.doe", "john@example.com", true)));
-        when(scimUserFacade.patchUser(eq(USER_ID), any(ScimPatchRequest.class))).thenReturn(Optional.empty());
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.patchUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimPatchRequest.class)))
+            .thenReturn(Optional.empty());
 
         webTestClient
             .patch()
             .uri(USER_PATH)
             .contentType(SCIM_JSON)
-            .bodyValue(patchBody("\"op\": \"replace\", \"path\": \"userName\", \"value\": \"jane.doe\""))
+            .bodyValue(patchBody("\"op\": \"replace\", \"path\": \"userName\", \"value\": \"jane.doe@example.com\""))
             .exchange()
             .expectStatus()
             .isNotFound()
@@ -1076,7 +1105,7 @@ class ScimUserControllerIntTest {
             .jsonPath("$.status")
             .isEqualTo("400");
 
-        verifyNoInteractions(scimUserFacade, userService);
+        verifyNoInteractions(scimUserFacade);
     }
 
     @ParameterizedTest
@@ -1109,12 +1138,78 @@ class ScimUserControllerIntTest {
             .jsonPath("$.status")
             .isEqualTo("400");
 
-        verifyNoInteractions(scimUserFacade, userService);
+        verifyNoInteractions(scimUserFacade);
     }
 
     @Test
-    void testDeleteUserReturnsNoContent() {
-        when(scimUserFacade.deleteUser(USER_ID)).thenReturn(true);
+    void testReplaceUserWithoutActiveKeepsTheUserActive() {
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.replaceUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimUser.class)))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+
+        webTestClient
+            .put()
+            .uri(USER_PATH)
+            .contentType(SCIM_JSON)
+            .bodyValue("{\"userName\": \"john.doe@example.com\"}")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody()
+            .jsonPath("$.active")
+            .isEqualTo(true);
+
+        ArgumentCaptor<ScimUser> scimUserArgumentCaptor = ArgumentCaptor.forClass(ScimUser.class);
+
+        verify(scimUserFacade).replaceUser(
+            eq(IDENTITY_PROVIDER_ID), eq(USER_ID), scimUserArgumentCaptor.capture());
+
+        ScimUser scimUser = scimUserArgumentCaptor.getValue();
+
+        assertThat(scimUser.active()).isNull();
+    }
+
+    @Test
+    void testCreateUserReturnsTheSameUniquenessErrorForAUserOfAnotherIdentityProvider() {
+        when(scimUserFacade.createUser(eq(IDENTITY_PROVIDER_ID), any(ScimUser.class)))
+            .thenThrow(new DuplicateKeyException("duplicate key"))
+            .thenThrow(new IdentityProviderConflictException());
+
+        assertThat(createUserAndGetError(409)).isEqualTo(createUserAndGetError(409));
+    }
+
+    @Test
+    void testDeactivationOfTheLastActiveAdminIsForbidden() {
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.deactivateUser(IDENTITY_PROVIDER_ID, USER_ID)).thenThrow(new LastActiveAdminException());
+        when(scimUserFacade.createUser(eq(IDENTITY_PROVIDER_ID), any(ScimUser.class)))
+            .thenThrow(new LastActiveAdminException());
+
+        webTestClient
+            .delete()
+            .uri(USER_PATH)
+            .exchange()
+            .expectStatus()
+            .isForbidden()
+            .expectHeader()
+            .contentTypeCompatibleWith(SCIM_JSON)
+            .expectBody()
+            .jsonPath("$.schemas[0]")
+            .isEqualTo(ERROR_SCHEMA)
+            .jsonPath("$.status")
+            .isEqualTo("403");
+
+        assertThat(createUserAndGetError(403)).contains("last active administrator");
+    }
+
+    @Test
+    void testDeleteUserDeactivatesTheUser() {
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.deactivateUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", false)));
 
         webTestClient
             .delete()
@@ -1123,36 +1218,89 @@ class ScimUserControllerIntTest {
             .expectStatus()
             .isNoContent();
 
-        verify(scimUserFacade).deleteUser(USER_ID);
+        verify(scimUserFacade).deactivateUser(IDENTITY_PROVIDER_ID, USER_ID);
     }
 
     @Test
-    void testDeleteUserReturnsNotFoundWhenTheUserDoesNotExist() {
-        when(scimUserFacade.deleteUser(USER_ID)).thenReturn(false);
+    void testDeleteUserOfAnInactiveUserReturnsNoContentAndChangesNothing() {
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", false)));
 
         webTestClient
             .delete()
             .uri(USER_PATH)
             .exchange()
             .expectStatus()
-            .isNotFound();
+            .isNoContent();
+
+        verify(scimUserFacade).fetchUser(IDENTITY_PROVIDER_ID, USER_ID);
+        verifyNoMoreInteractions(scimUserFacade);
+    }
+
+    @Test
+    void testDeleteUserReturnsNotFoundWhenTheUserDoesNotExist() {
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID)).thenReturn(Optional.empty());
+
+        webTestClient
+            .delete()
+            .uri(USER_PATH)
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+            .expectBody()
+            .jsonPath("$.schemas[0]")
+            .isEqualTo(ERROR_SCHEMA);
+    }
+
+    private String createUserAndGetError(int status) {
+        return webTestClient
+            .post()
+            .uri(USERS_PATH)
+            .contentType(SCIM_JSON)
+            .bodyValue(userBody("john.doe@example.com", "john@example.com", "John", "Doe", null))
+            .exchange()
+            .expectStatus()
+            .isEqualTo(status)
+            .expectBody(String.class)
+            .returnResult()
+            .getResponseBody();
+    }
+
+    private static ScimFilter filterOf(Attribute attribute, String value) {
+        return new ScimFilter(List.of(new Condition(attribute, value)));
+    }
+
+    private static void setAuthentication(Authentication authentication) {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(authentication);
+
+        SecurityContextHolder.setContext(securityContext);
+    }
+
+    private static Stream<Arguments> userRequests() {
+        return Stream.of(
+            arguments(HttpMethod.GET, USERS_PATH), arguments(HttpMethod.GET, USER_PATH),
+            arguments(HttpMethod.POST, USERS_PATH), arguments(HttpMethod.PUT, USER_PATH),
+            arguments(HttpMethod.PATCH, USER_PATH), arguments(HttpMethod.DELETE, USER_PATH));
     }
 
     private ScimPatchRequest captureDeactivationPatchRequest() {
         ArgumentCaptor<ScimPatchRequest> scimPatchRequestArgumentCaptor =
             ArgumentCaptor.forClass(ScimPatchRequest.class);
 
-        verify(scimUserFacade).deactivateUser(eq(USER_ID), scimPatchRequestArgumentCaptor.capture());
+        verify(scimUserFacade).deactivateUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID),
+            scimPatchRequestArgumentCaptor.capture());
 
         return scimPatchRequestArgumentCaptor.getValue();
     }
 
     private static Stream<String> unstorableUserBodies() {
         return Stream.of(
-            userBody("u".repeat(51), "john@example.com", "John", "Doe", null),
-            userBody("john.doe", "e".repeat(180) + "@example.com", "John", "Doe", null),
-            userBody("john.doe", "john@example.com", "g".repeat(51), "Doe", null),
-            userBody("john.doe", "john@example.com", "John", "f".repeat(51), null));
+            userBody("u".repeat(244) + "@example.com", "john@example.com", "John", "Doe", null),
+            userBody("john.doe@example.com", "e".repeat(180) + "@example.com", "John", "Doe", null),
+            userBody("john.doe@example.com", "john@example.com", "g".repeat(51), "Doe", null),
+            userBody("john.doe@example.com", "john@example.com", "John", "f".repeat(51), null));
     }
 
     private static String userBody(
@@ -1184,7 +1332,8 @@ class ScimUserControllerIntTest {
         user.setFirstName("John");
         user.setId(id);
         user.setLastName("Doe");
-        user.setLogin(login);
+        user.setLogin("login-" + id);
+        user.setScimUserName(login);
 
         return user;
     }

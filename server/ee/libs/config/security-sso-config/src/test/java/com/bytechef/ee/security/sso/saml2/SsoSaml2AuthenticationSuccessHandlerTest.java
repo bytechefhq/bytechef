@@ -10,6 +10,7 @@ package com.bytechef.ee.security.sso.saml2;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -78,7 +79,7 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
         when(
             userService.findOrCreateSocialUser(
                 anyString(), nullable(String.class), nullable(String.class), nullable(String.class), anyString(),
-                anyString(), anyBoolean(), anyString()))
+                anyString(), anyBoolean(), anyString(), anyLong()))
                     .thenThrow(new IllegalStateException("Auto-provisioning is disabled for this identity provider"));
 
         when(request.getSession(false)).thenReturn(session);
@@ -167,7 +168,7 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
 
         verify(userService).findOrCreateSocialUser(
             EMAIL, null, null, null, "SAML-7", "saml-name-id", false,
-            AuthorityConstants.USER);
+            AuthorityConstants.USER, 7L);
     }
 
     @Test
@@ -177,7 +178,7 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
         handler().onAuthenticationSuccess(request, response, authentication("other"));
 
         verify(userService, never()).findOrCreateSocialUser(
-            any(), any(), any(), any(), any(), any(), anyBoolean(), any());
+            any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any());
         verify(session).invalidate();
         verify(response).sendRedirect("/login?error=saml");
     }
@@ -237,7 +238,7 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
         when(
             userService.findOrCreateSocialUser(
                 anyString(), nullable(String.class), nullable(String.class), nullable(String.class), anyString(),
-                anyString(), anyBoolean(), anyString()))
+                anyString(), anyBoolean(), anyString(), anyLong()))
                     .thenReturn(user);
     }
 

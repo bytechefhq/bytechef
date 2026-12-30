@@ -576,6 +576,20 @@ export enum AiHubToolApprovalStatus {
   Superseded = 'SUPERSEDED'
 }
 
+/**
+ * What a look at the open requests of a workflow chat found, as the chat is after it. A request is named by the resume id
+ * its card holds; one that was stored without a run is in no list.
+ */
+export type AiHubWorkflowChatRequestUpdate = {
+  __typename?: 'AiHubWorkflowChatRequestUpdate';
+  /** Requests that hold a decision or were closed. */
+  closedResumeIds: Array<Scalars['String']['output']>;
+  /** Requests that still wait for an answer. */
+  openResumeIds: Array<Scalars['String']['output']>;
+  /** Requests that were answered elsewhere and whose run goes on. */
+  workingResumeIds: Array<Scalars['String']['output']>;
+};
+
 export type AiProviderCatalogItem = {
   __typename?: 'AiProviderCatalogItem';
   componentName: Scalars['String']['output'];
@@ -2414,6 +2428,7 @@ export type IdentityProviderType = {
   mfaRequired: Scalars['Boolean']['output'];
   name: Scalars['String']['output'];
   nameIdFormat?: Maybe<Scalars['String']['output']>;
+  scimKeyConfigured: Scalars['Boolean']['output'];
   scopes?: Maybe<Scalars['String']['output']>;
   signingCertificate?: Maybe<Scalars['String']['output']>;
   type: Scalars['String']['output'];
@@ -3174,11 +3189,17 @@ export type Mutation = {
   exportSharedProject?: Maybe<Scalars['Boolean']['output']>;
   exportSharedWorkflow: Scalars['Boolean']['output'];
   /**
+   * Compares the open requests of a workflow chat with their runs. A request that was answered elsewhere, or whose run
+   * ended, is closed, and the run's answer or its next request is added to the chat.
+   */
+  followAiHubWorkflowChatRequests: AiHubWorkflowChatRequestUpdate;
+  /**
    * Generates a title for a chat with the title-generation service, then saves it. Returns the current state
    * without calling the LLM when the title is no longer auto-generated. Fails with a typed error code when the
    * upstream model is unavailable so the client can surface a retryable error.
    */
   generateAiHubChatTitle: AiHubChat;
+  generateIdentityProviderScimKey: Scalars['String']['output'];
   generatePropertyValue: GeneratePropertyValuePayload;
   generateSpecification: GenerateSpecificationResponse;
   generateWorkflowDescription: GenerateWorkflowDescriptionPayload;
@@ -3220,6 +3241,7 @@ export type Mutation = {
   resolveAiHubToolApproval: AiHubToolApprovalResolution;
   restoreAssetFileVersion: AssetFile;
   restoreAutomationProjectVersion: Scalars['Boolean']['output'];
+  revokeIdentityProviderScimKey: Scalars['Boolean']['output'];
   revokeRegisteredClientGrant: Scalars['Boolean']['output'];
   revokeRegisteredClientGrants: Scalars['Boolean']['output'];
   rotateTriggerSubscriptionWebhookSecret: TriggerSubscriptionWebhookSettings;
@@ -4115,9 +4137,20 @@ export type MutationExportSharedWorkflowArgs = {
 };
 
 
+export type MutationFollowAiHubWorkflowChatRequestsArgs = {
+  id: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationGenerateAiHubChatTitleArgs = {
   id: Scalars['ID']['input'];
   workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationGenerateIdentityProviderScimKeyArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -4268,6 +4301,11 @@ export type MutationRestoreAssetFileVersionArgs = {
 export type MutationRestoreAutomationProjectVersionArgs = {
   id: Scalars['ID']['input'];
   projectVersion: Scalars['Int']['input'];
+};
+
+
+export type MutationRevokeIdentityProviderScimKeyArgs = {
+  id: Scalars['ID']['input'];
 };
 
 

@@ -11,6 +11,7 @@ import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
+import com.bytechef.ee.ai.hub.domain.WorkflowChatRequestUpdate;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatPatch;
@@ -106,6 +107,13 @@ public class AiHubChatGraphQlController {
 
         return aiHubChatFacade.decideWorkflowChatApproval(
             workspaceId, id, resumeId, approved, data == null ? Map.of() : data);
+    }
+
+    @MutationMapping
+    public WorkflowChatRequestUpdate followAiHubWorkflowChatRequests(
+        @Argument long workspaceId, @Argument long id) {
+
+        return aiHubChatFacade.followWorkflowChatRequests(workspaceId, id);
     }
 
     @MutationMapping

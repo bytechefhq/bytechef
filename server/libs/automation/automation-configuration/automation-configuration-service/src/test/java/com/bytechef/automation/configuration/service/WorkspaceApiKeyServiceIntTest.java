@@ -141,4 +141,13 @@ class WorkspaceApiKeyServiceIntTest {
 
         assertThat(workspaceApiKeyRepository.findById(workspaceApiKey.getId())).isEmpty();
     }
+
+    @Test
+    void testGetUserWorkspaceApiKeysReturnsOnlyTheBindingsOfThatUser() {
+        WorkspaceApiKey workspaceApiKey = workspaceApiKeyRepository.save(new WorkspaceApiKey(apiKeyId, workspaceId));
+
+        assertThat(workspaceApiKeyService.getUserWorkspaceApiKeys(1L)).extracting(WorkspaceApiKey::getId)
+            .containsExactly(workspaceApiKey.getId());
+        assertThat(workspaceApiKeyService.getUserWorkspaceApiKeys(2L)).isEmpty();
+    }
 }

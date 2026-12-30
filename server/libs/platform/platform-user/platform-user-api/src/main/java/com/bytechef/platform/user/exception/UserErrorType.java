@@ -34,7 +34,7 @@ public class UserErrorType extends AbstractErrorType {
     public static final UserErrorType INVALID_ROLE = new UserErrorType(107);
     public static final UserErrorType INVITATION_MAIL_NOT_SENT = new UserErrorType(108);
     public static final UserErrorType TOTP_LOCKED = new UserErrorType(109);
-    public static final UserErrorType LAST_ADMINISTRATOR = new UserErrorType(110);
+    public static final UserErrorType LAST_ACTIVE_ADMIN = new UserErrorType(110);
     public static final UserErrorType SELF_DELETION = new UserErrorType(111);
     public static final UserErrorType ORGANIZATION_DELETION_CONFIRMATION = new UserErrorType(112);
     public static final UserErrorType ORGANIZATION_DELETION_NOT_AVAILABLE = new UserErrorType(113);

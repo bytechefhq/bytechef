@@ -425,6 +425,8 @@ An unresolvable workspace returns a tool error and writes nothing, because a nul
 the rule to every workspace. `updateComponentRule` refuses a rule of the other level or of another workspace.
 `listComponentRules` returns the workspace's rules plus the ones for every workspace, each with its own `workspaceId`;
 at the organization level, or when the workspace cannot be resolved, it returns only the rules for every workspace.
+It lists approval channels as `component/channel` (`twilio/smsApprovalChannel`), because one component can have several.
+The tools cannot set approval channels; those are chosen in the rule dialog.
 
 The confirmation before a rule is saved is an instruction in `prompt_component_rule_build.txt`, not a check in code.
 The tool result carries `appliesTo` (`EVERY_WORKSPACE` or `THIS_WORKSPACE`) so the model reports the real scope.

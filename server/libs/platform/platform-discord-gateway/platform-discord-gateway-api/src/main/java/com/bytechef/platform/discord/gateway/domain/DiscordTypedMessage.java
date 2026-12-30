@@ -14,18 +14,14 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.user.exception;
+package com.bytechef.platform.discord.gateway.domain;
 
-import com.bytechef.exception.ConfigurationException;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Thrown when a change would leave the organization without an active administrator.
- *
  * @author Ivica Cardic
  */
-public class LastAdministratorException extends ConfigurationException {
-
-    public LastAdministratorException() {
-        super("The organization needs at least one active administrator", UserErrorType.LAST_ADMINISTRATOR);
-    }
+public record DiscordTypedMessage(
+    String channelId, String messageId, String personId, String personName, String text,
+    @Nullable String repliedMessageId, boolean repliesToBot, boolean channel) {
 }

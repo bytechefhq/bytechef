@@ -1,11 +1,13 @@
 import {
     AI_HUB_CHATS_QUERY_KEY,
     AI_HUB_CHAT_ARTIFACTS_QUERY_KEY,
+    AI_HUB_CLOSED_REQUESTS_QUERY_KEY,
     isWebhookBridgedChat,
 } from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {useFollowWorkflowChatRequests} from '@/ee/pages/automation/ai-hub/chats/hooks/useFollowWorkflowChatRequests';
 import {useGenerateAiHubChatTitle} from '@/ee/pages/automation/ai-hub/chats/hooks/useGenerateAiHubChatTitle';
 import useRecordReferencedArtifacts from '@/ee/pages/automation/ai-hub/chats/hooks/useRecordReferencedArtifacts';
-import {showChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
+import {reloadChat, showChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {
     findToolApprovalToolName,
@@ -13,7 +15,12 @@ import {
 } from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {projectToolApprovalParts} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
-import {toApprovalRequestData, toApprovalRequestPart} from '@/ee/pages/automation/ai-hub/chats/workflowApproval';
+import {
+    getUndecidedWorkflowApprovalIds,
+    hasWorkflowApproval,
+    toApprovalRequestData,
+    toApprovalRequestPart,
+} from '@/ee/pages/automation/ai-hub/chats/workflowApproval';
 import {
     type AiHubSelectedSkillI,
     aiHubComposerStore,
@@ -964,7 +971,18 @@ export const buildAiHubSubscriber = ({
             return;
         }
 
-        addMessage({content: [toApprovalRequestPart(approvalRequestData)], role: 'assistant'});
+        const {resumeId} = approvalRequestData;
+        const {messages} = useAiHubStore.getState();
+
+        const cardShown = hasWorkflowApproval(messages, resumeId);
+
+        if (cardShown && !getUndecidedWorkflowApprovalIds(messages).includes(resumeId)) {
+            return;
+        }
+
+        if (!cardShown) {
+            addMessage({content: [toApprovalRequestPart(approvalRequestData)], role: 'assistant'});
+        }
 
         if (subscriberChatId != null) {
             aiHubChatsStore.getState().setActivityState(subscriberChatId, 'paused');
@@ -1409,6 +1427,7 @@ const isAbortError = (error: unknown, signal: AbortSignal) =>
 export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>) {
     const analyticsRef = useRef<AnalyticsI | null>(null);
     const continuationDisposerRef = useRef<(() => void) | null>(null);
+    const liveTurnRef = useRef<{runId: string; transcriptGeneration: number} | null>(null);
     const reattachedTranscriptGenerationRef = useRef<number | null>(null);
     const turnControllerRef = useRef<AbortController | null>(null);
 
@@ -1522,6 +1541,22 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         },
         [queryClient]
     );
+
+    const reloadFollowedChat = useCallback(
+        async (threadId: string) => {
+            const chatId = aiHubChatsStore.getState().currentChatId;
+            const workspaceId = useWorkspaceStore.getState().currentWorkspaceId;
+
+            if (chatId == null || !isWorkspaceIdKnown(workspaceId)) {
+                return false;
+            }
+
+            return reloadChat({id: chatId, threadId}, workspaceId, queryClient);
+        },
+        [queryClient]
+    );
+
+    useFollowWorkflowChatRequests({onChanged: reloadFollowedChat});
 
     const attachToContinuation = useCallback(
         (threadId: string, {onNothingReceived, runId}: ContinuationAttachOptionsI) => {
@@ -1713,7 +1748,11 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                     resumeId,
                     workspaceId: String(currentWorkspaceId),
                 })
-            );
+            ).catch((error: unknown) => {
+                void queryClient.invalidateQueries({queryKey: AI_HUB_CLOSED_REQUESTS_QUERY_KEY});
+
+                throw error;
+            });
 
             aiHubChatsStore.getState().clearActivityState(currentThreadId);
 
@@ -1727,7 +1766,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
             followContinuation(currentThreadId, runId);
         },
-        [currentWorkspaceId, decideWorkflowApprovalMutateAsync, followContinuation]
+        [currentWorkspaceId, decideWorkflowApprovalMutateAsync, followContinuation, queryClient]
     );
 
     const approvalResolution = useMemo(() => ({resolveApproval: resolveWorkflowApproval}), [resolveWorkflowApproval]);
@@ -1841,6 +1880,9 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     }): Promise<{turnForbidden: boolean; turnInFlight: boolean}> => {
         const turnTranscriptGeneration = useAiHubStore.getState().transcriptGeneration;
         const turnController = startTurnController();
+
+        liveTurnRef.current = {runId, transcriptGeneration: turnTranscriptGeneration};
+
         const {handleTurnInFlight, wasHandled} = createTurnInFlightHandler(
             optimisticTurnMarker,
             composerTextOnRollback,
@@ -1953,6 +1995,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                 }
             }
         } finally {
+            if (liveTurnRef.current?.runId === runId) {
+                liveTurnRef.current = null;
+            }
+
             aiHubRunStateStore.getState().setChatRunning(chatId, false);
 
             const persistedChatId = aiHubChatsStore.getState().currentChatId;
@@ -2326,6 +2372,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             chatId == null ||
             !runId ||
             messagesLoading ||
+            liveTurnRef.current?.transcriptGeneration === transcriptGeneration ||
             reattachedTranscriptGenerationRef.current === transcriptGeneration ||
             !isChatRunning(aiHubRunStateStore.getState(), chatId)
         ) {

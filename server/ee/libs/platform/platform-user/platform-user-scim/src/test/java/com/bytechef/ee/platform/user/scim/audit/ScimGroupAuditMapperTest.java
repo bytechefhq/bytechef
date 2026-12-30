@@ -12,144 +12,129 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ee.platform.user.scim.model.ScimGroup;
+import com.bytechef.ee.platform.user.domain.ScimGroup;
+import com.bytechef.ee.platform.user.domain.ScimGroupUpdate;
+import com.bytechef.ee.platform.user.scim.model.ScimGroupResource;
+import com.bytechef.ee.platform.user.service.ScimGroupService;
 import com.bytechef.platform.audit.AuditInvocation;
 import com.bytechef.platform.audit.AuditOutcome;
-import com.bytechef.platform.user.domain.Authority;
-import com.bytechef.platform.user.service.AuthorityService;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
  * @version ee
+ *
+ * @author Ivica Cardic
  */
 class ScimGroupAuditMapperTest {
 
     private static final long GROUP_ID = 7L;
+    private static final long IDENTITY_PROVIDER_ID = 5L;
 
-    private final AuthorityService authorityService = mock(AuthorityService.class);
-    private final ScimGroupAuditMapper scimGroupAuditMapper = new ScimGroupAuditMapper(authorityService);
+    private final ScimGroupService scimGroupService = mock(ScimGroupService.class);
+    private final ScimGroupAuditMapper scimGroupAuditMapper = new ScimGroupAuditMapper(scimGroupService);
 
     @Test
-    void testCaptureSkipsCreatedEvent() {
-        AuditInvocation auditInvocation = createAuditInvocation(
-            ScimGroupAuditEvents.SCIM_GROUP_CREATED, Map.of("scimGroup", createScimGroup("ROLE_DEV")), null, null);
+    void testCaptureOfACreationReadsNothing() {
+        assertThat(
+            scimGroupAuditMapper.capture(
+                createAuditInvocation(ScimGroupAuditEvents.SCIM_GROUP_CREATED, Map.of(), null, null))).isNull();
 
-        assertThat(scimGroupAuditMapper.capture(auditInvocation)).isNull();
-
-        verifyNoInteractions(authorityService);
+        verifyNoInteractions(scimGroupService);
     }
 
     @Test
-    void testCaptureReturnsCurrentAuthorityName() {
-        when(authorityService.fetchAuthority(GROUP_ID)).thenReturn(Optional.of(createAuthority("ROLE_OLD")));
+    void testCaptureReturnsTheNameOfTheGroupOfTheIdentityProvider() {
+        when(scimGroupService.fetchGroup(IDENTITY_PROVIDER_ID, GROUP_ID))
+            .thenReturn(Optional.of(createGroup("Finance")));
 
         AuditInvocation auditInvocation = createAuditInvocation(
-            ScimGroupAuditEvents.SCIM_GROUP_UPDATED, Map.of("id", GROUP_ID), null, null);
+            ScimGroupAuditEvents.SCIM_GROUP_UPDATED, createArguments(), null, null);
 
-        assertThat(scimGroupAuditMapper.capture(auditInvocation)).isEqualTo("ROLE_OLD");
+        assertThat(scimGroupAuditMapper.capture(auditInvocation)).isEqualTo("Finance");
     }
 
     @Test
-    void testCaptureReturnsNullWhenAuthorityDoesNotExist() {
-        when(authorityService.fetchAuthority(GROUP_ID)).thenReturn(Optional.empty());
-
+    void testMapACreatedGroup() {
         AuditInvocation auditInvocation = createAuditInvocation(
-            ScimGroupAuditEvents.SCIM_GROUP_DELETED, Map.of("id", GROUP_ID), null, null);
-
-        assertThat(scimGroupAuditMapper.capture(auditInvocation)).isNull();
-    }
-
-    @Test
-    void testMapCreatedEventUsesResultAuthority() {
-        AuditInvocation auditInvocation = createAuditInvocation(
-            ScimGroupAuditEvents.SCIM_GROUP_CREATED, Map.of("scimGroup", createScimGroup("ROLE_DEV")),
-            createAuthority("ROLE_DEV"), null);
+            ScimGroupAuditEvents.SCIM_GROUP_CREATED, Map.of("scimGroupResource", createResource("Finance")),
+            new ScimGroupUpdate(createGroup("Finance"), 2, 0, 1), null);
 
         assertThat(scimGroupAuditMapper.map(auditInvocation)).containsExactly(
-            Map.entry("groupId", "7"), Map.entry("name", "ROLE_DEV"));
+            Map.entry("groupId", "group-7"), Map.entry("name", "Finance"), Map.entry("addedMembers", "2"),
+            Map.entry("removedMembers", "0"), Map.entry("skippedMembers", "1"));
     }
 
     @Test
-    void testMapFailedCreateFallsBackToScimGroupDisplayName() {
+    void testMapARenamedGroup() {
+        AuditInvocation auditInvocation = createAuditInvocation(
+            ScimGroupAuditEvents.SCIM_GROUP_UPDATED, createArguments(),
+            Optional.of(new ScimGroupUpdate(createGroup("Accounting"), 0, 3, 0)), "Finance");
+
+        assertThat(scimGroupAuditMapper.map(auditInvocation)).containsExactly(
+            Map.entry("groupId", "group-7"), Map.entry("name", "Accounting"), Map.entry("previousName", "Finance"),
+            Map.entry("addedMembers", "0"), Map.entry("removedMembers", "3"), Map.entry("skippedMembers", "0"));
+    }
+
+    @Test
+    void testMapADeletedGroup() {
+        AuditInvocation auditInvocation = createAuditInvocation(
+            ScimGroupAuditEvents.SCIM_GROUP_DELETED, createArguments(), true, "Finance");
+
+        assertThat(scimGroupAuditMapper.map(auditInvocation)).containsExactly(
+            Map.entry("groupId", "group-7"), Map.entry("name", "Finance"));
+    }
+
+    @Test
+    void testMapAFailedCreationHoldsTheRequestedName() {
         AuditInvocation auditInvocation = new AuditInvocation(
-            ScimGroupAuditEvents.SCIM_GROUP_CREATED, Map.of("scimGroup", createScimGroup("ROLE_DEV")), null, null,
+            ScimGroupAuditEvents.SCIM_GROUP_CREATED, Map.of("scimGroupResource", createResource("Finance")), null, null,
             AuditOutcome.ERROR, IllegalStateException.class);
 
-        assertThat(scimGroupAuditMapper.map(auditInvocation)).containsExactly(Map.entry("name", "ROLE_DEV"));
+        assertThat(scimGroupAuditMapper.map(auditInvocation)).containsExactly(Map.entry("name", "Finance"));
+        assertThat(scimGroupAuditMapper.shouldRecord(auditInvocation)).isTrue();
     }
 
     @Test
-    void testMapUpdatedEventRecordsPreviousNameWhenRenamed() {
-        AuditInvocation auditInvocation = createAuditInvocation(
-            ScimGroupAuditEvents.SCIM_GROUP_UPDATED,
-            Map.of("id", GROUP_ID, "scimGroup", createScimGroup("ROLE_NEW")), Optional.of(createAuthority("ROLE_NEW")),
-            "ROLE_OLD");
-
-        assertThat(scimGroupAuditMapper.map(auditInvocation)).containsExactly(
-            Map.entry("groupId", "7"), Map.entry("name", "ROLE_NEW"), Map.entry("previousName", "ROLE_OLD"));
+    void testARequestThatMatchedNoGroupIsNotRecorded() {
+        assertThat(
+            scimGroupAuditMapper.shouldRecord(
+                createAuditInvocation(
+                    ScimGroupAuditEvents.SCIM_GROUP_UPDATED, createArguments(), Optional.empty(), null))).isFalse();
+        assertThat(
+            scimGroupAuditMapper.shouldRecord(
+                createAuditInvocation(ScimGroupAuditEvents.SCIM_GROUP_DELETED, createArguments(), false, null)))
+                    .isFalse();
+        assertThat(
+            scimGroupAuditMapper.shouldRecord(
+                createAuditInvocation(ScimGroupAuditEvents.SCIM_GROUP_DELETED, createArguments(), true, null)))
+                    .isTrue();
     }
 
-    @Test
-    void testMapUpdatedEventOmitsPreviousNameWhenUnchanged() {
-        AuditInvocation auditInvocation = createAuditInvocation(
-            ScimGroupAuditEvents.SCIM_GROUP_UPDATED, Map.of("id", GROUP_ID), Optional.of(createAuthority("ROLE_DEV")),
-            "ROLE_DEV");
-
-        assertThat(scimGroupAuditMapper.map(auditInvocation)).containsExactly(
-            Map.entry("groupId", "7"), Map.entry("name", "ROLE_DEV"));
-    }
-
-    @Test
-    void testMapDeletedEventUsesCapturedName() {
-        AuditInvocation auditInvocation = createAuditInvocation(
-            ScimGroupAuditEvents.SCIM_GROUP_DELETED, Map.of("id", GROUP_ID), Boolean.TRUE, "ROLE_DEV");
-
-        assertThat(scimGroupAuditMapper.map(auditInvocation)).containsExactly(
-            Map.entry("groupId", "7"), Map.entry("name", "ROLE_DEV"));
-    }
-
-    @Test
-    void testShouldRecordSkipsSuccessfulNoOpResults() {
-        assertThat(scimGroupAuditMapper.shouldRecord(createSuccessInvocation(Optional.empty()))).isFalse();
-        assertThat(scimGroupAuditMapper.shouldRecord(createSuccessInvocation(Boolean.FALSE))).isFalse();
-    }
-
-    @Test
-    void testShouldRecordAcceptsSuccessfulResultsAndFailures() {
-        AuditInvocation errorAuditInvocation = new AuditInvocation(
-            ScimGroupAuditEvents.SCIM_GROUP_DELETED, Map.of("id", GROUP_ID), null, null, AuditOutcome.ERROR,
-            IllegalStateException.class);
-
-        assertThat(scimGroupAuditMapper.shouldRecord(createSuccessInvocation(Boolean.TRUE))).isTrue();
-        assertThat(scimGroupAuditMapper.shouldRecord(createSuccessInvocation(Optional.of(createAuthority("X")))))
-            .isTrue();
-        assertThat(scimGroupAuditMapper.shouldRecord(errorAuditInvocation)).isTrue();
+    private static Map<String, Object> createArguments() {
+        return Map.of("id", GROUP_ID, "identityProviderId", IDENTITY_PROVIDER_ID);
     }
 
     private static AuditInvocation createAuditInvocation(
-        String event, Map<String, Object> arguments, Object result, Object captured) {
+        String event, Map<String, Object> arguments, @Nullable Object result, @Nullable Object captured) {
 
-        return new AuditInvocation(event, new HashMap<>(arguments), result, captured, AuditOutcome.SUCCESS, null);
+        return new AuditInvocation(event, arguments, result, captured, AuditOutcome.SUCCESS, null);
     }
 
-    private static AuditInvocation createSuccessInvocation(Object result) {
-        return createAuditInvocation(ScimGroupAuditEvents.SCIM_GROUP_UPDATED, Map.of("id", GROUP_ID), result, null);
+    private static ScimGroup createGroup(String displayName) {
+        ScimGroup scimGroup = new ScimGroup();
+
+        scimGroup.setDisplayName(displayName);
+        scimGroup.setId(GROUP_ID);
+        scimGroup.setIdentityProviderId(IDENTITY_PROVIDER_ID);
+
+        return scimGroup;
     }
 
-    private static Authority createAuthority(String name) {
-        Authority authority = new Authority();
-
-        authority.setId(GROUP_ID);
-        authority.setName(name);
-
-        return authority;
-    }
-
-    private static ScimGroup createScimGroup(String displayName) {
-        return new ScimGroup(List.of(ScimGroup.SCHEMA), null, displayName, List.of(), null);
+    private static ScimGroupResource createResource(String displayName) {
+        return new ScimGroupResource(List.of(ScimGroupResource.SCHEMA), null, null, displayName, null, null);
     }
 }

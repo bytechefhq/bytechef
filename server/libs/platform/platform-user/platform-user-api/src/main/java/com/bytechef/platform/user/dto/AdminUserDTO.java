@@ -55,6 +55,8 @@ public class AdminUserDTO {
     @Size(min = 5, max = UserConstants.EMAIL_MAX_LENGTH)
     private String email;
 
+    private boolean emailManaged = false;
+
     @Size(max = 255)
     private String externalId;
 
@@ -89,6 +91,7 @@ public class AdminUserDTO {
         this.firstName = user.getFirstName();
         this.lastName = user.getLastName();
         this.email = user.getEmail();
+        this.emailManaged = user.getIdentityProviderId() != null;
         this.externalId = user.getExternalId();
         this.activated = user.isActivated();
         this.imageUrl = user.getImageUrl();
@@ -132,6 +135,14 @@ public class AdminUserDTO {
 
     public String getExternalId() {
         return externalId;
+    }
+
+    public boolean isEmailManaged() {
+        return emailManaged;
+    }
+
+    public void setEmailManaged(boolean emailManaged) {
+        this.emailManaged = emailManaged;
     }
 
     public String getImageUrl() {
@@ -234,6 +245,7 @@ public class AdminUserDTO {
             ", firstName='" + firstName + '\'' +
             ", lastName='" + lastName + '\'' +
             ", email='" + email + '\'' +
+            ", emailManaged=" + emailManaged +
             ", externalId='" + externalId + '\'' +
             ", imageUrl='" + imageUrl + '\'' +
             ", activated=" + activated +
