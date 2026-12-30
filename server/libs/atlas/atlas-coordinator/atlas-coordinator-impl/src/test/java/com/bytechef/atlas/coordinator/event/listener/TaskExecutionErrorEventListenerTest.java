@@ -26,6 +26,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.CancelControlTask;
@@ -44,6 +45,7 @@ import com.bytechef.commons.util.MapUtils;
 import com.bytechef.error.ExecutionError;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -162,6 +164,29 @@ public class TaskExecutionErrorEventListenerTest {
         assertThat(retryTaskExecution.getTaskNumber()).isEqualTo(3);
         assertThat(retryTaskExecution.getParentId()).isEqualTo(99L);
         assertThat(retryTaskExecution.getRetryAttempts()).isEqualTo(1);
+    }
+
+    @Test
+    public void testFailureOfATaskOfAStoppedJobIsDropped() {
+        TaskExecutionErrorEventListener taskExecutionErrorEventListener = new TaskExecutionErrorEventListener(
+            eventPublisher, contextService, jobService, taskDispatcher, taskExecutionService, taskFileStorage);
+
+        Job stoppedJob = new Job(4567L);
+
+        stoppedJob.setStatus(Job.Status.STOPPED);
+
+        when(jobService.fetchJob(4567L)).thenReturn(Optional.of(stoppedJob));
+
+        TaskExecution erroredTaskExecution = createTaskExecution(
+            11L, null, "subflow/v1", TaskExecution.Status.CANCELLED);
+
+        erroredTaskExecution.setError(new ExecutionError("something bad happened", List.of()));
+
+        taskExecutionErrorEventListener.onErrorEvent(new TaskExecutionErrorEvent(erroredTaskExecution));
+
+        assertThat(stoppedJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+
+        verifyNoInteractions(eventPublisher, taskDispatcher, taskExecutionService);
     }
 
     @Test
