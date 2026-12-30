@@ -269,6 +269,25 @@ class TokenRefreshAspectIntTest {
     }
 
     @Test
+    void testExecuteWithAFailedElementCheckNeitherRefreshesNorRetries() {
+        ComponentConnection connection = createOAuth2Connection();
+
+        tokenRefreshTestService.setBehavior(() -> {
+            throw new IllegalStateException(
+                "The step was not run because ByteChef could not check whether an administrator disabled one of its " +
+                    "elements. Try again later.");
+        });
+
+        assertThatThrownBy(() -> tokenRefreshTestService.executeWithConnection("testComponent", 1, connection))
+            .hasMessageContaining("could not check whether an administrator disabled one of its elements");
+
+        assertThat(tokenRefreshTestService.getCallCount()).isEqualTo(1);
+
+        verify(connectionDefinitionService, never()).executeRefresh(
+            anyString(), anyInt(), any(), any(), any());
+    }
+
+    @Test
     void testExecute503ServiceUnavailablePropagatedWithoutRefresh() {
         assertTransientErrorPropagatedWithoutRefresh(
             new ProviderException(503, "Service Unavailable"), "Service Unavailable");
