@@ -93,7 +93,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: '*'
+        # Not every app authenticates its HTTP endpoints, so only endpoints without sensitive data are exposed
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       show-details: when_authorized
