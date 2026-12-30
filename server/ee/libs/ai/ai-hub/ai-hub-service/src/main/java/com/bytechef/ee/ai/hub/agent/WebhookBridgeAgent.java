@@ -326,10 +326,17 @@ public class WebhookBridgeAgent extends LocalAgent {
         }
 
         try {
-            webhookWorkflowExecutor.stream(workflowExecutionId, webhookRequest, agUiStreamBridge);
+            webhookWorkflowExecutor.stream(
+                workflowExecutionId, webhookRequest, toRunMetadata(input.state()), agUiStreamBridge);
         } catch (RuntimeException exception) {
             agUiStreamBridge.onError(exception);
         }
+    }
+
+    private static Map<String, ?> toRunMetadata(State state) {
+        String login = StringUtils.asString(state.get(AiHubStateKeys.AUTHENTICATED_LOGIN));
+
+        return login == null ? Map.of() : Map.of(MetadataConstants.STARTED_BY, login);
     }
 
     /**

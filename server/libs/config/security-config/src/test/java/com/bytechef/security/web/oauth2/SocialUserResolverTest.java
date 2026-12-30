@@ -30,7 +30,13 @@ import static org.mockito.Mockito.when;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -41,6 +47,21 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 class SocialUserResolverTest {
 
     private static final String EMAIL = "someone@example.com";
+
+    @ParameterizedTest
+    @MethodSource("emailVerifiedValues")
+    void testEmailDependsOnTheVerifiedClaim(Object emailVerified, boolean verified, boolean unverified) {
+        Map<String, Object> claims = new HashMap<>();
+
+        claims.put("email", EMAIL);
+
+        if (emailVerified != null) {
+            claims.put("email_verified", emailVerified);
+        }
+
+        assertThat(SocialUserResolver.getVerifiedEmail(claims)).isEqualTo(verified ? EMAIL : null);
+        assertThat(SocialUserResolver.getEmailUnlessUnverified(claims)).isEqualTo(unverified ? null : EMAIL);
+    }
 
     @Test
     void testResolveInvitedUserDisablesAutoProvisioning() {
@@ -124,6 +145,18 @@ class SocialUserResolverTest {
                 userService, EMAIL, "Some", "One", "https://example.com/avatar.png", "GOOGLE", "provider-id"))
                     .isInstanceOf(OAuth2AuthenticationException.class)
                     .hasCause(illegalStateException);
+    }
+
+    private static Stream<Arguments> emailVerifiedValues() {
+        return Stream.of(
+            Arguments.of(true, true, false),
+            Arguments.of("true", true, false),
+            Arguments.of("TRUE", true, false),
+            Arguments.of(false, false, true),
+            Arguments.of("false", false, true),
+            Arguments.of("False", false, true),
+            Arguments.of(null, false, false),
+            Arguments.of("other", false, false));
     }
 
     @Test

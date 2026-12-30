@@ -39,9 +39,9 @@ The **Invite** button stays disabled until an email address is set. In Enterpris
 
 ![The Invite User dialog](users/invite-user.png)
 
-The administrator does not set a password for the invitee, and no password is sent by email. The invitation email contains a link to `/accept-invitation?key=…`, where the invitee sets their own password. Setting the password activates the account. Until then the account shows **Pending** in the table and cannot sign in.
+The administrator does not set a password for the invitee, and no password is sent by email. The invitation email contains a link to `/accept-invitation?key=…`, where the invitee sets their own password. Setting the password activates the account. So does a first sign-in with Google, GitHub or SSO, where that is set up. Until then the account shows **Pending** in the table and cannot sign in with a password.
 
-The link is valid for 3 days and works once. To send a new link, delete the pending user and invite them again. A cleanup job runs every day at 01:00 and deletes accounts that were not activated within 3 days, in every tenant. Inviting an email address that already has an account is rejected.
+The link is valid for 3 days and works once. To send a new link, delete the pending user and invite them again. A cleanup job runs every day at 01:00 and deletes accounts that were not activated within 3 days, in every tenant. If SCIM deactivates a pending user, the link stops working and the cleanup job keeps the account. Inviting an email address that already has an account is rejected.
 
 ## Change a user's role
 

@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.longThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -155,7 +156,7 @@ class WebhookBridgeAgentTest {
         verify(subscriber, timeout(2000)).onRunFinalized(any());
         verifyNoInteractions(jobFacade);
         verify(executor, never()).executeSync(any(), any(), any());
-        verify(executor, never()).stream(any(), any(), any());
+        verify(executor, never()).stream(any(), any(), any(), any());
     }
 
     @Test
@@ -393,12 +394,35 @@ class WebhookBridgeAgentTest {
         givenSyncChat();
 
         when(executor.hasSuspendingTask(any(WorkflowExecutionId.class))).thenReturn(true);
-        when(executor.stream(any(), any(), any())).thenReturn(new CompletableFuture<>());
+        when(executor.stream(any(), any(), any(), any())).thenReturn(new CompletableFuture<>());
 
         createAgent().runAgent(parametersOf(buildInput("send the email")), subscriber);
 
-        verify(executor, timeout(2000)).stream(any(), any(), any());
+        verify(executor, timeout(2000)).stream(any(), any(), any(), any());
         verify(executor, never()).executeSync(any(), any(), any());
+    }
+
+    @Test
+    void testAWorkflowChatNamesThePersonWhoStartedTheRun() throws AGUIException {
+        State state = new State();
+
+        state.set(AiHubStateKeys.AUTHENTICATED_LOGIN, "ana");
+        state.set(AiHubStateKeys.VERIFIED_TENANT_ID, "acme");
+
+        givenStreamingChat();
+
+        createAgent().runAgent(parametersOf(buildInput("send the email"), state), subscriber);
+
+        verify(executor, timeout(2000)).stream(any(), any(), eq(Map.of(MetadataConstants.STARTED_BY, "ana")), any());
+    }
+
+    @Test
+    void testARunStateWithoutALoginNamesNobody() throws AGUIException {
+        givenStreamingChat();
+
+        createAgent().runAgent(parametersOf(buildInput("send the email")), subscriber);
+
+        verify(executor, timeout(2000)).stream(any(), any(), eq(Map.of()), any());
     }
 
     @Test
@@ -409,7 +433,7 @@ class WebhookBridgeAgentTest {
 
         createAgent().runAgent(parametersOf(buildInput("stream please")), subscriber);
 
-        verify(executor, timeout(2000)).stream(any(), any(), bridgeCaptor.capture());
+        verify(executor, timeout(2000)).stream(any(), any(), any(), bridgeCaptor.capture());
 
         SseStreamBridge bridge = bridgeCaptor.getValue();
 
@@ -444,7 +468,7 @@ class WebhookBridgeAgentTest {
 
         createAgent().runAgent(parametersOf(buildInput("book a room")), subscriber);
 
-        verify(executor, timeout(2000)).stream(any(), any(), bridgeCaptor.capture());
+        verify(executor, timeout(2000)).stream(any(), any(), any(), bridgeCaptor.capture());
 
         SseStreamBridge bridge = bridgeCaptor.getValue();
 
@@ -464,7 +488,7 @@ class WebhookBridgeAgentTest {
 
         createAgent().runAgent(parametersOf(buildInput("send the report")), subscriber);
 
-        verify(executor, timeout(2000)).stream(any(), any(), bridgeCaptor.capture());
+        verify(executor, timeout(2000)).stream(any(), any(), any(), bridgeCaptor.capture());
 
         SseStreamBridge bridge = bridgeCaptor.getValue();
 
@@ -507,7 +531,7 @@ class WebhookBridgeAgentTest {
 
         createAgent().runAgent(parametersOf(buildInput("send the form")), subscriber);
 
-        verify(executor, timeout(2000)).stream(any(), any(), bridgeCaptor.capture());
+        verify(executor, timeout(2000)).stream(any(), any(), any(), bridgeCaptor.capture());
 
         SseStreamBridge bridge = bridgeCaptor.getValue();
 
@@ -534,7 +558,7 @@ class WebhookBridgeAgentTest {
     void testStreamStartFailureEndsWithARunError() throws AGUIException {
         givenStreamingChat();
 
-        when(executor.stream(any(), any(), any())).thenThrow(new IllegalStateException("broker down"));
+        when(executor.stream(any(), any(), any(), any())).thenThrow(new IllegalStateException("broker down"));
 
         createAgent().runAgent(parametersOf(buildInput("hi")), subscriber);
 
@@ -556,7 +580,7 @@ class WebhookBridgeAgentTest {
 
         createAgent().runAgent(parametersOf(buildInput("hi")), subscriber);
 
-        verify(executor, timeout(2000)).stream(any(), any(), bridgeCaptor.capture());
+        verify(executor, timeout(2000)).stream(any(), any(), any(), bridgeCaptor.capture());
 
         SseStreamBridge bridge = bridgeCaptor.getValue();
 
@@ -622,7 +646,7 @@ class WebhookBridgeAgentTest {
 
         createAgent().runAgent(parametersOf(buildInput("hi"), state), subscriber);
 
-        verify(executor, timeout(2000)).stream(any(), any(), bridgeCaptor.capture());
+        verify(executor, timeout(2000)).stream(any(), any(), any(), bridgeCaptor.capture());
 
         SseStreamBridge bridge = bridgeCaptor.getValue();
 
@@ -644,7 +668,7 @@ class WebhookBridgeAgentTest {
 
         createAgent().runAgent(parametersOf(buildInput("hi")), subscriber);
 
-        verify(executor, timeout(2000)).stream(any(), any(), bridgeCaptor.capture());
+        verify(executor, timeout(2000)).stream(any(), any(), any(), bridgeCaptor.capture());
 
         SseStreamBridge bridge = bridgeCaptor.getValue();
 
@@ -664,7 +688,7 @@ class WebhookBridgeAgentTest {
 
         createAgent().runAgent(parametersOf(buildInput("hi")), subscriber);
 
-        verify(executor, timeout(2000)).stream(any(), any(), bridgeCaptor.capture());
+        verify(executor, timeout(2000)).stream(any(), any(), any(), bridgeCaptor.capture());
 
         SseStreamBridge bridge = bridgeCaptor.getValue();
 
@@ -704,7 +728,7 @@ class WebhookBridgeAgentTest {
 
         createAgent().runAgent(parametersOf(buildInput("hi")), subscriber);
 
-        verify(executor, timeout(2000)).stream(any(), any(), bridgeCaptor.capture());
+        verify(executor, timeout(2000)).stream(any(), any(), any(), bridgeCaptor.capture());
 
         SseStreamBridge bridge = bridgeCaptor.getValue();
 
@@ -764,7 +788,7 @@ class WebhookBridgeAgentTest {
         when(executor.getWebhookTriggerFlags(any(WorkflowExecutionId.class)))
             .thenReturn(new WebhookTriggerFlags(false, true, false, false, false));
         when(executor.hasStreamingTask(any(WorkflowExecutionId.class))).thenReturn(true);
-        when(executor.stream(any(), any(), any())).thenReturn(new CompletableFuture<>());
+        when(executor.stream(any(), any(), any(), any())).thenReturn(new CompletableFuture<>());
     }
 
     private String captureRunError() {

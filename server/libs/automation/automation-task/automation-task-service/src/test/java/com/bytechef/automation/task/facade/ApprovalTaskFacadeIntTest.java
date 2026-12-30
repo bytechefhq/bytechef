@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
@@ -36,6 +37,7 @@ import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.repository.JobRepository;
 import com.bytechef.atlas.execution.repository.TaskExecutionRepository;
@@ -51,12 +53,21 @@ import com.bytechef.automation.task.domain.ApprovalTask;
 import com.bytechef.automation.task.domain.ApprovalTaskDecisionRoute;
 import com.bytechef.automation.task.domain.ApprovalTaskStatusException;
 import com.bytechef.automation.task.domain.PendingApproval;
+import com.bytechef.automation.task.domain.RespondentApprovalTasks;
 import com.bytechef.automation.task.listener.ApprovalTaskCompletionListener;
 import com.bytechef.automation.task.listener.ApprovalTaskExpiryListener;
 import com.bytechef.automation.task.security.ApprovalTaskRuleApprovalResolver;
 import com.bytechef.automation.task.service.ApprovalTaskService;
+import com.bytechef.component.approval.task.cluster.ApprovalTaskApprovalChannel;
+import com.bytechef.component.chat.cluster.ChatApprovalChannel;
+import com.bytechef.component.definition.ClusterElementDefinition;
+import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.ClusterElementContextAware;
+import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.file.storage.TempFileStorage;
@@ -72,11 +83,17 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacadeImpl;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowChildJobLauncher;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,9 +103,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -103,6 +123,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith({
+    ObjectMapperSetupExtension.class, OutputCaptureExtension.class
+})
 @SpringBootTest(classes = AutomationTaskIntTestConfiguration.class)
 class ApprovalTaskFacadeIntTest {
 
@@ -147,6 +170,9 @@ class ApprovalTaskFacadeIntTest {
         jdbcTemplate.update("DELETE FROM task_execution");
         jdbcTemplate.update("DELETE FROM job");
 
+        insertUser(21L);
+        insertUser(22L);
+
         when(embeddedJobPrincipalAccessor.getType()).thenReturn(PlatformType.EMBEDDED);
         when(userService.fetchUserByLogin(anyString())).thenAnswer(
             invocation -> Optional.of(createUser(invocation.getArgument(0), true)));
@@ -156,8 +182,8 @@ class ApprovalTaskFacadeIntTest {
                 approvalTaskService, approvalTokens, jobService, mock(PermissionService.class), taskExecutionService),
             approvalTaskService, approvalTokens,
             new JobPrincipalAccessorRegistry(List.of(embeddedJobPrincipalAccessor)),
-            jobResumeFacade, jobService, principalJobService, projectDeploymentService, PUBLIC_URL,
-            taskExecutionService, userService, workflowService);
+            jobResumeFacade, jobService, mock(PermissionService.class), principalJobService, projectDeploymentService,
+            PUBLIC_URL, taskExecutionService, userService, workflowService);
     }
 
     @Test
@@ -473,6 +499,334 @@ class ApprovalTaskFacadeIntTest {
         assertThat(getDecisionRoute(approvalTask)).isEqualTo(ApprovalTaskDecisionRoute.FORM);
     }
 
+    @Test
+    void testEveryListedAccountGetsItsOwnTask() {
+        long jobId = saveJob(Job.Status.STARTED, null);
+
+        deploy(jobId, 7L, Environment.STAGING);
+        saveAccount(21L, "ana@example.com", true);
+        saveAccount(22L, "bob@example.com", true);
+
+        ApprovalTask approvalTask = approvalTask(signedToken(jobId));
+
+        approvalTask.setDescription("It goes to all customers.");
+        approvalTask.setDueDate(Instant.parse("2099-01-01T00:00:00Z"));
+
+        assertThat(createRespondentApprovalTasks(approvalTask, "ana@example.com", "bob@example.com"))
+            .isEqualTo(RespondentApprovalTasks.CREATED);
+
+        List<ApprovalTask> approvalTasks = approvalTaskService.getApprovalTasks();
+
+        assertThat(approvalTasks)
+            .extracting(ApprovalTask::getAssigneeId)
+            .containsExactlyInAnyOrder(21L, 22L);
+        assertThat(approvalTasks).allSatisfy(createdApprovalTask -> {
+            assertThat(createdApprovalTask.getName()).isEqualTo("Approve the order");
+            assertThat(createdApprovalTask.getDescription()).isEqualTo("It goes to all customers.");
+            assertThat(createdApprovalTask.getDueDate()).isEqualTo(Instant.parse("2099-01-01T00:00:00Z"));
+            assertThat(createdApprovalTask.getEnvironment()).isEqualTo(Environment.STAGING);
+            assertThat(createdApprovalTask.getJobId()).isEqualTo(jobId);
+            assertThat(createdApprovalTask.getJobResumeId()).isEqualTo(approvalTask.getJobResumeId());
+            assertThat(createdApprovalTask.getPriority()).isEqualTo(approvalTask.getPriority());
+            assertThat(createdApprovalTask.getStatus()).isEqualTo(ApprovalTask.Status.OPEN);
+        });
+    }
+
+    @Test
+    void testAnAccountThatCannotBeUsedGetsNoTask() {
+        long jobId = saveJob(Job.Status.STARTED, null);
+
+        deploy(jobId, 7L, Environment.PRODUCTION);
+        saveAccount(21L, "ana@example.com", true);
+        saveAccount(22L, "bob@example.com", false);
+
+        assertThat(
+            createRespondentApprovalTasks(
+                approvalTask(signedToken(jobId)), "bob@example.com", "unknown@example.com"))
+                    .isEqualTo(RespondentApprovalTasks.NO_ACCOUNT);
+        assertThat(approvalTaskService.countApprovalTasks()).isZero();
+
+        assertThat(
+            createRespondentApprovalTasks(
+                approvalTask(signedToken(jobId)), "bob@example.com", "unknown@example.com", "ana@example.com"))
+                    .isEqualTo(RespondentApprovalTasks.CREATED);
+        assertThat(approvalTaskService.getApprovalTasks())
+            .extracting(ApprovalTask::getAssigneeId)
+            .containsExactly(21L);
+    }
+
+    @Test
+    void testTheSameRequestGivesAnAccountOneTask() {
+        long jobId = saveJob(Job.Status.STARTED, null);
+
+        deploy(jobId, 7L, Environment.PRODUCTION);
+        saveAccount(21L, "ana@example.com", true);
+
+        String jobResumeId = jobResumeId(jobId);
+
+        String token = approvalTokens.toSignedToken(jobResumeId, Duration.ofHours(1));
+        String otherToken = approvalTokens.toSignedToken(jobResumeId, Duration.ofHours(2));
+
+        assertThat(otherToken).isNotEqualTo(token);
+
+        for (String currentToken : List.of(token, token, otherToken)) {
+            assertThat(createRespondentApprovalTasks(approvalTask(currentToken), "ana@example.com", "ANA@example.com"))
+                .isEqualTo(RespondentApprovalTasks.CREATED);
+        }
+
+        assertThat(approvalTaskService.countApprovalTasks()).isEqualTo(1);
+
+        createRespondentApprovalTasks(approvalTask(signedToken(jobId)), "ana@example.com");
+
+        assertThat(approvalTaskService.countApprovalTasks()).isEqualTo(2);
+    }
+
+    @Test
+    void testATaskWithoutAnAssigneeIsNoDuplicate() {
+        long jobId = saveJob(Job.Status.STARTED, null);
+
+        deploy(jobId, 7L, Environment.PRODUCTION);
+        saveAccount(21L, "ana@example.com", true);
+
+        String token = signedToken(jobId);
+
+        approvalTaskFacade.createApprovalTask(approvalTask(token));
+
+        createRespondentApprovalTasks(approvalTask(token), "ana@example.com");
+
+        assertThat(approvalTaskService.getApprovalTasks())
+            .extracting(ApprovalTask::getAssigneeId)
+            .containsExactlyInAnyOrder(null, 21L);
+    }
+
+    @Test
+    void testNobodyIsAskedWhenThePersonChattingIsListed() {
+        long jobId = saveJob(Job.Status.STARTED, Map.of("startedBy", "ana"));
+
+        deploy(jobId, 7L, Environment.PRODUCTION);
+        saveAccount(21L, "Ana@example.com", true);
+        saveAccount(22L, "bob@example.com", true);
+
+        when(userService.fetchUserByLogin("ana")).thenReturn(Optional.of(createUser("Ana@example.com", true)));
+
+        RespondentApprovalTasks respondentApprovalTasks = approvalTaskFacade.createRespondentApprovalTasks(
+            approvalTask(signedToken(jobId)), List.of("bob@example.com", "ana@example.com"), true);
+
+        assertThat(respondentApprovalTasks).isEqualTo(RespondentApprovalTasks.NOT_NEEDED);
+        assertThat(approvalTaskService.countApprovalTasks()).isZero();
+    }
+
+    @Test
+    void testEverybodyIsAskedWhenThePersonIsUnknown() {
+        saveAccount(21L, "ana@example.com", true);
+
+        when(userService.fetchUserByLogin("ana")).thenReturn(Optional.of(createUser("ana@example.com", true)));
+        when(userService.fetchUserByLogin("inactive")).thenReturn(Optional.of(createUser("ana@example.com", false)));
+
+        List<Map<String, Object>> metadataOfUnknownPeople = List.of(
+            Map.of(), Map.of("startedBy", "ana", "restartedBy", "bob"), Map.of("startedBy", "inactive"),
+            Map.of("startedBy", 7));
+
+        for (Map<String, Object> metadata : metadataOfUnknownPeople) {
+            assertThat(createTasksOfARun(metadata, true)).isEqualTo(RespondentApprovalTasks.CREATED);
+        }
+
+        assertThat(createTasksOfARun(Map.of("startedBy", "ana"), false)).isEqualTo(RespondentApprovalTasks.CREATED);
+        assertThat(approvalTaskService.countApprovalTasks()).isEqualTo(metadataOfUnknownPeople.size() + 1);
+    }
+
+    @Test
+    void testAListedPersonNeedsNobodyElseWithoutADeployment() {
+        long jobId = saveJob(Job.Status.STARTED, Map.of("startedBy", "ana@example.com"));
+
+        saveAccount(21L, "bob@example.com", true);
+
+        for (Map.Entry<String, RespondentApprovalTasks> entry : Map.of(
+            "ana@example.com", RespondentApprovalTasks.NOT_NEEDED, "bob@example.com",
+            RespondentApprovalTasks.NOT_SUPPORTED, "carol@example.com", RespondentApprovalTasks.NO_ACCOUNT)
+            .entrySet()) {
+
+            assertThat(
+                approvalTaskFacade.createRespondentApprovalTasks(
+                    approvalTask(signedToken(jobId)), List.of(entry.getKey()), true)).isEqualTo(entry.getValue());
+        }
+    }
+
+    @Test
+    void testALongTitleFitsIntoTheTable() {
+        long jobId = saveJob(Job.Status.STARTED, null);
+
+        deploy(jobId, 7L, Environment.PRODUCTION);
+        saveAccount(21L, "ana@example.com", true);
+
+        ApprovalTask approvalTask = ApprovalTask.ofRequest(
+            "\uD83D\uDE00".repeat(200), null, signedToken(jobId), null);
+
+        createRespondentApprovalTasks(approvalTask, "ana@example.com");
+
+        approvalTaskFacade.createApprovalTask(approvalTask);
+
+        assertThat(approvalTaskService.getApprovalTasks())
+            .extracting(ApprovalTask::getName)
+            .containsExactly("\uD83D\uDE00".repeat(127) + "\u2026", "\uD83D\uDE00".repeat(127) + "\u2026");
+    }
+
+    @Test
+    void testMissingAccountsAreReportedOnceWithoutTheirEmails(CapturedOutput capturedOutput) {
+        long jobId = saveJob(Job.Status.STARTED, null);
+
+        deploy(jobId, 7L, Environment.PRODUCTION);
+        saveAccount(21L, "ana@example.com", true);
+
+        createRespondentApprovalTasks(
+            approvalTask(signedToken(jobId)), "bob@example.com", "ana@example.com", "carol@example.com");
+
+        String output = capturedOutput.getAll();
+
+        assertThat(output).containsOnlyOnce("who can answer a request of run " + jobId)
+            .contains("2 of 3 people")
+            .doesNotContain("bob@example.com", "carol@example.com");
+    }
+
+    @Test
+    void testTheChatAndTheApprovalTaskChannelGiveEachPersonOneTask() throws Exception {
+        saveAccount(21L, "ana@example.com", true);
+        saveAccount(22L, "bob@example.com", true);
+
+        for (String startedBy : List.of("ana@example.com", "carol@example.com")) {
+            jdbcTemplate.update("DELETE FROM approval_task");
+
+            long jobId =
+                saveJob(Job.Status.STARTED, Map.of("startedBy", startedBy, MetadataConstants.STREAMED_EXECUTION, true));
+
+            deploy(jobId, 7L, Environment.PRODUCTION);
+
+            performBothChannels(jobId, signedToken(jobId));
+
+            assertThat(approvalTaskService.getApprovalTasks())
+                .extracting(ApprovalTask::getAssigneeId)
+                .containsExactlyInAnyOrder(21L, 22L);
+        }
+    }
+
+    @Test
+    void testTheOthersAreAskedForAnApprovalInsideACalledWorkflow() {
+        long jobId = saveJob(
+            Job.Status.STARTED, Map.of("startedBy", "carol@example.com", MetadataConstants.STREAMED_EXECUTION, true));
+
+        deploy(jobId, 7L, Environment.PRODUCTION);
+        saveAccount(21L, "ana@example.com", true);
+
+        List<Long> childJobIds = new ArrayList<>();
+        ChildJobPrincipalFactory childJobPrincipalFactory = mock(ChildJobPrincipalFactory.class);
+
+        when(childJobPrincipalFactory.createChildJob(anyLong(), any())).thenAnswer(invocation -> {
+            JobParametersDTO jobParametersDTO = invocation.getArgument(1);
+
+            long childJobId = saveJob(Job.Status.STARTED, jobParametersDTO.getMetadata());
+
+            deploy(childJobId, 8L, Environment.PRODUCTION);
+
+            childJobIds.add(childJobId);
+
+            return childJobId;
+        });
+
+        TaskExecution taskExecution = TaskExecution.builder()
+            .id(5L)
+            .jobId(jobId)
+            .workflowTask(new WorkflowTask(Map.of("name", "subflow1", "type", "subflow/v1")))
+            .build();
+
+        SubflowChildJobLauncher.launch(
+            childJobPrincipalFactory, jobService.getJob(jobId), taskExecution,
+            new Subflow("child:1", "newWorkflowCall"), Map.of());
+
+        long childJobId = childJobIds.getFirst();
+
+        String token = signedToken(childJobId);
+
+        assertThat(
+            approvalTaskFacade.createRespondentApprovalTasks(approvalTask(token), List.of("carol@example.com"), true))
+                .isEqualTo(RespondentApprovalTasks.NOT_NEEDED);
+        assertThat(
+            approvalTaskFacade.createRespondentApprovalTasks(approvalTask(token), List.of("ana@example.com"), true))
+                .isEqualTo(RespondentApprovalTasks.CREATED);
+        assertThat(approvalTaskService.getApprovalTasks())
+            .extracting(ApprovalTask::getAssigneeId)
+            .containsExactly(21L);
+    }
+
+    @Test
+    void testOnlyAKnownPersonOutsideTheListIsToldWhetherOthersWereAsked() {
+        saveAccount(21L, "ana@example.com", true);
+
+        List<Map<String, Object>> metadataOfOtherPeople = List.of(
+            Map.of(), Map.of("startedBy", "ana@example.com"),
+            Map.of("startedBy", "carol@example.com", "restartedBy", "bob@example.com"));
+
+        for (Map<String, Object> metadata : metadataOfOtherPeople) {
+            long otherJobId = saveJob(Job.Status.WAITING, metadata);
+
+            assertThat(
+                approvalTaskFacade.fetchRespondentApprovalTasks(signedToken(otherJobId), List.of("ana@example.com")))
+                    .isEqualTo(RespondentApprovalTasks.NOT_NEEDED);
+        }
+
+        long jobId = saveJob(Job.Status.WAITING, Map.of("startedBy", "carol@example.com"));
+
+        deploy(jobId, 7L, Environment.PRODUCTION);
+
+        String token = signedToken(jobId);
+
+        assertThat(approvalTaskFacade.fetchRespondentApprovalTasks("unknown", List.of("ana@example.com")))
+            .isEqualTo(RespondentApprovalTasks.NOT_NEEDED);
+
+        createRespondentApprovalTasks(approvalTask(signedToken(jobId)), "ana@example.com");
+        approvalTaskFacade.createApprovalTask(approvalTask(token));
+
+        assertThat(approvalTaskFacade.fetchRespondentApprovalTasks(token, List.of()))
+            .isEqualTo(RespondentApprovalTasks.NO_ACCOUNT);
+        assertThat(approvalTaskFacade.fetchRespondentApprovalTasks(token, List.of("dave@example.com")))
+            .isEqualTo(RespondentApprovalTasks.NO_ACCOUNT);
+        assertThat(approvalTaskFacade.fetchRespondentApprovalTasks(token, List.of("ana@example.com")))
+            .isEqualTo(RespondentApprovalTasks.NOT_SUPPORTED);
+
+        createRespondentApprovalTasks(approvalTask(token), "ana@example.com");
+
+        assertThat(approvalTaskFacade.fetchRespondentApprovalTasks(token, List.of("ana@example.com")))
+            .isEqualTo(RespondentApprovalTasks.CREATED);
+    }
+
+    @Test
+    void testAnEmbeddedRunGetsNoAssignedTask() {
+        saveAccount(21L, "ana@example.com", true);
+
+        long embeddedJobId = saveJob(Job.Status.STARTED, null);
+
+        principalJobService.create(embeddedJobId, 9L, PlatformType.EMBEDDED);
+
+        long jobId = saveJob(Job.Status.STARTED, null);
+
+        for (long currentJobId : List.of(embeddedJobId, jobId)) {
+            assertThat(createRespondentApprovalTasks(approvalTask(signedToken(currentJobId)), "ana@example.com"))
+                .isEqualTo(RespondentApprovalTasks.NOT_SUPPORTED);
+        }
+
+        assertThat(approvalTaskService.countApprovalTasks()).isZero();
+    }
+
+    @Test
+    void testAnInvalidTokenCreatesNoTasks() {
+        saveAccount(21L, "ana@example.com", true);
+
+        assertThatThrownBy(() -> createRespondentApprovalTasks(approvalTask("forged"), "ana@example.com"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Invalid or expired approval token");
+
+        assertThat(approvalTaskService.countApprovalTasks()).isZero();
+    }
+
     @AfterEach
     void afterEach() {
         SecurityContextHolder.clearContext();
@@ -492,6 +846,80 @@ class ApprovalTaskFacadeIntTest {
         user.setEmail(email);
 
         return user;
+    }
+
+    @Test
+    void testATaskFromBeforeTheJobIdWasStoredIsNotCreatedAgain() {
+        long jobId = saveJob(Job.Status.STARTED, null);
+
+        deploy(jobId, 7L, Environment.PRODUCTION);
+        saveAccount(21L, "ana@example.com", true);
+
+        String token = signedToken(jobId);
+
+        createRespondentApprovalTasks(approvalTask(token), "ana@example.com");
+
+        assertThat(jdbcTemplate.update("UPDATE approval_task SET job_id = NULL")).isEqualTo(1);
+
+        createRespondentApprovalTasks(approvalTask(token), "ana@example.com");
+
+        assertThat(approvalTaskService.getApprovalTasks()).hasSize(1);
+    }
+
+    @Test
+    void testTheTaskOfARunNamesItsJob() {
+        long jobId = saveJob(Job.Status.STARTED, null);
+
+        approvalTaskFacade.createApprovalTask(approvalTask(signedToken(jobId)));
+
+        assertThat(approvalTaskService.getApprovalTasks())
+            .extracting(ApprovalTask::getJobId)
+            .containsExactly(jobId);
+    }
+
+    private void saveAccount(long id, String email, boolean activated) {
+        User user = createUser(email, activated);
+
+        user.setId(id);
+
+        when(userService.fetchUserByEmail(argThat(email::equalsIgnoreCase))).thenReturn(Optional.of(user));
+    }
+
+    private RespondentApprovalTasks createTasksOfARun(Map<String, Object> metadata, boolean onlyForOthers) {
+        long jobId = saveJob(Job.Status.STARTED, metadata);
+
+        deploy(jobId, 7L, Environment.PRODUCTION);
+
+        return approvalTaskFacade.createRespondentApprovalTasks(
+            approvalTask(signedToken(jobId)), List.of("ana@example.com"), onlyForOthers);
+    }
+
+    private void performBothChannels(long jobId, String token) throws Exception {
+        ClusterElementContextAware context = mock(ClusterElementContextAware.class);
+
+        when(context.getJobId()).thenReturn(jobId);
+
+        Parameters inputParameters = ParametersFactory.create(
+            Map.of(
+                "formTitle", "Approve the order", "respondentEmails", List.of("ana@example.com", "bob@example.com"),
+                "respondentsRestricted", true, "resumeId", token));
+
+        ClusterElementDefinition<ApprovalChannelFunction> chatClusterElementDefinition = ChatApprovalChannel.of(
+            approvalTaskFacade, jobService, mock(MessageBroker.class));
+        ClusterElementDefinition<ApprovalChannelFunction> approvalTaskClusterElementDefinition =
+            ApprovalTaskApprovalChannel.of(approvalTaskFacade);
+
+        for (ClusterElementDefinition<ApprovalChannelFunction> clusterElementDefinition : List.of(
+            chatClusterElementDefinition, approvalTaskClusterElementDefinition)) {
+
+            ApprovalChannelFunction approvalChannelFunction = clusterElementDefinition.getElement();
+
+            approvalChannelFunction.apply(inputParameters, inputParameters, PUBLIC_URL + "/resume/1", context);
+        }
+    }
+
+    private RespondentApprovalTasks createRespondentApprovalTasks(ApprovalTask approvalTask, String... emails) {
+        return approvalTaskFacade.createRespondentApprovalTasks(approvalTask, List.of(emails), false);
     }
 
     private static long getId(ApprovalTask approvalTask) {
@@ -574,6 +1002,18 @@ class ApprovalTaskFacadeIntTest {
         projectDeployment.setEnvironment(environment);
 
         when(projectDeploymentService.getProjectDeployment(projectDeploymentId)).thenReturn(projectDeployment);
+    }
+
+    private void insertUser(long id) {
+        jdbcTemplate.update(
+            """
+                INSERT INTO "user"
+                    (id, login, password_hash, email, activated, uuid, created_by, created_date, last_modified_by,
+                     last_modified_date)
+                VALUES (?, ?, 'n/a', ?, true, gen_random_uuid(), 'test', now(), 'test', now())
+                ON CONFLICT (id) DO NOTHING
+                """,
+            id, "user-" + id, "user-" + id + "@example.com");
     }
 
     private long saveJob(Job.Status status, Map<String, Object> metadata) {
@@ -677,8 +1117,8 @@ class ApprovalTaskFacadeIntTest {
                     approvalTaskService, approvalTokens, jobService, mock(PermissionService.class),
                     taskExecutionService),
                 approvalTaskService, approvalTokens, new JobPrincipalAccessorRegistry(List.of()),
-                resumingJobResumeFacade, jobService, principalJobService, projectDeploymentService, PUBLIC_URL,
-                taskExecutionService, userService, workflowService);
+                resumingJobResumeFacade, jobService, mock(PermissionService.class), principalJobService,
+                projectDeploymentService, PUBLIC_URL, taskExecutionService, userService, workflowService);
 
             authenticate("admin@example.com");
         }
@@ -702,6 +1142,36 @@ class ApprovalTaskFacadeIntTest {
                 .isThrownBy(
                     () -> resumingApprovalTaskFacade.decideApprovalTask(getId(approvalTask), true, null))
                 .withMessageContaining("already decided");
+        }
+
+        @Test
+        void testAnAnswerCompletesTheTaskOfEveryoneAsked() {
+            ApprovalTask approvalTask = saveListedApprovalTask("admin@example.com");
+
+            String token = Objects.requireNonNull(
+                approvalTaskService.getApprovalTask(getId(approvalTask))
+                    .getJobResumeId());
+
+            List<Long> approvalTaskIds = new ArrayList<>(List.of(getId(approvalTask)));
+
+            for (long assigneeId : List.of(21L, 22L)) {
+                ApprovalTask assignedApprovalTask = approvalTask(token);
+
+                assignedApprovalTask.setAssigneeId(assigneeId);
+
+                approvalTaskIds.add(getId(approvalTaskService.create(assignedApprovalTask)));
+            }
+
+            ApprovalTask otherApprovalTask = approvalTaskService.create(approvalTask(signedToken(saveJob(
+                Job.Status.WAITING, null))));
+
+            JobResumeOutcome outcome = resumingJobResumeFacade.resumeRestrictedJob(
+                token, Map.of("approved", true), Responder.byteChef("admin@example.com", "admin"));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+            assertThat(approvalTaskIds).allSatisfy(
+                approvalTaskId -> assertThat(getStatus(approvalTaskId)).isEqualTo(ApprovalTask.Status.COMPLETED));
+            assertThat(getStatus(getId(otherApprovalTask))).isEqualTo(ApprovalTask.Status.OPEN);
         }
 
         @Test
@@ -880,6 +1350,12 @@ class ApprovalTaskFacadeIntTest {
             verifyNoInteractions(jobFacade);
         }
 
+        private ApprovalTask.Status getStatus(long approvalTaskId) {
+            ApprovalTask approvalTask = approvalTaskService.getApprovalTask(approvalTaskId);
+
+            return approvalTask.getStatus();
+        }
+
         private void assertNotAllowed(ApprovalTask approvalTask) {
             assertThatExceptionOfType(ApprovalTaskStatusException.class)
                 .isThrownBy(() -> resumingApprovalTaskFacade.decideApprovalTask(getId(approvalTask), true, null))
@@ -938,6 +1414,9 @@ class ApprovalTaskFacadeIntTest {
     class MethodSecurity {
 
         @Autowired
+        private ApprovalTaskRuleApprovalResolver approvalTaskRuleApprovalResolver;
+
+        @Autowired
         private JobResumeFacade securedJobResumeFacade;
 
         @Autowired
@@ -974,10 +1453,6 @@ class ApprovalTaskFacadeIntTest {
                 .isThrownBy(() -> securedApprovalTaskFacade.createManualApprovalTask(manualApprovalTask("Other")));
             assertThatExceptionOfType(AccessDeniedException.class)
                 .isThrownBy(() -> securedApprovalTaskFacade.deleteApprovalTask(approvalTaskId));
-            assertThatExceptionOfType(AccessDeniedException.class)
-                .isThrownBy(() -> securedApprovalTaskFacade.getApprovalTask(approvalTaskId));
-            assertThatExceptionOfType(AccessDeniedException.class)
-                .isThrownBy(() -> securedApprovalTaskFacade.getApprovalTasks((Integer) null));
             assertThatExceptionOfType(AccessDeniedException.class)
                 .isThrownBy(() -> securedApprovalTaskFacade.getApprovalTasks(List.of(approvalTaskId)));
             assertThatExceptionOfType(AccessDeniedException.class)
@@ -1036,7 +1511,129 @@ class ApprovalTaskFacadeIntTest {
         }
 
         @Test
+        void testThePageListsOnlyTheTasksOfTheSignedInPerson() {
+            ApprovalTask ownApprovalTask = saveAssignedApprovalTask(21L);
+
+            saveAssignedApprovalTask(22L);
+            saveAssignedApprovalTask(null);
+
+            when(tenantAdminCheck.isCurrentUser(21L)).thenReturn(true);
+
+            for (Integer environmentId : Arrays.asList(null, Environment.DEVELOPMENT.ordinal())) {
+                assertThat(securedApprovalTaskFacade.getApprovalTasks(environmentId))
+                    .extracting(ApprovalTask::getId)
+                    .containsExactly(ownApprovalTask.getId());
+            }
+
+            when(permissionService.isTenantAdmin()).thenReturn(true);
+            when(tenantAdminCheck.isTenantAdmin()).thenReturn(true);
+
+            assertThat(securedApprovalTaskFacade.getApprovalTasks((Integer) null)).hasSize(3);
+        }
+
+        @Test
+        void testOnlyTheTasksOfTheSignedInPersonAreRead() {
+            ApprovalTask approvalTask = saveAssignedApprovalTask(21L);
+
+            saveAssignedApprovalTask(22L);
+            saveAssignedApprovalTask(null);
+
+            when(tenantAdminCheck.isTenantAdmin()).thenReturn(true);
+
+            for (Integer environmentId : Arrays.asList(null, Environment.DEVELOPMENT.ordinal())) {
+                assertThat(securedApprovalTaskFacade.getApprovalTasks(environmentId))
+                    .extracting(ApprovalTask::getId)
+                    .containsExactly(approvalTask.getId());
+            }
+
+            assertThat(securedApprovalTaskFacade.getApprovalTasks(Environment.PRODUCTION.ordinal())).isEmpty();
+        }
+
+        @Test
+        void testTheTasksReadAreStillFiltered() {
+            saveAssignedApprovalTask(21L);
+
+            assertThat(securedApprovalTaskFacade.getApprovalTasks((Integer) null)).isEmpty();
+
+            verify(tenantAdminCheck).isCurrentUser(21L);
+        }
+
+        @Test
+        void testTheAssigneeReadsTheTaskAndItsRouteWithoutAnyWorkspaceRole() {
+            ApprovalTask approvalTask = saveAssignedApprovalTask(21L);
+
+            when(tenantAdminCheck.isCurrentUser(21L)).thenReturn(true);
+
+            ApprovalTask readApprovalTask = securedApprovalTaskFacade.getApprovalTask(getId(approvalTask));
+
+            assertThat(readApprovalTask.getId()).isEqualTo(approvalTask.getId());
+            assertThat(securedApprovalTaskFacade.getApprovalTaskDecisionRoute(getId(approvalTask)))
+                .isEqualTo(ApprovalTaskDecisionRoute.FORM);
+        }
+
+        @Test
+        void testATaskWithoutAnAssigneeBelongsToNobody() {
+            ApprovalTask assignedApprovalTask = saveAssignedApprovalTask(21L);
+            ApprovalTask approvalTask = saveAssignedApprovalTask(null);
+
+            long missingApprovalTaskId = getId(approvalTask) + 1000;
+
+            assertThat(approvalTaskRuleApprovalResolver.getAssigneeId(getId(assignedApprovalTask))).isEqualTo(21L);
+            assertThat(approvalTaskRuleApprovalResolver.getAssigneeId(getId(approvalTask))).isEqualTo(-1L);
+            assertThat(approvalTaskRuleApprovalResolver.getAssigneeId(missingApprovalTaskId)).isEqualTo(-1L);
+
+            assertThatExceptionOfType(AccessDeniedException.class)
+                .isThrownBy(() -> securedApprovalTaskFacade.getApprovalTask(getId(approvalTask)));
+
+            verify(tenantAdminCheck).isCurrentUser(-1L);
+        }
+
+        @Test
+        void testNobodyElseReadsTheTask() {
+            ApprovalTask otherApprovalTask = saveAssignedApprovalTask(22L);
+            ApprovalTask approvalTask = saveAssignedApprovalTask(null);
+
+            when(tenantAdminCheck.isCurrentUser(21L)).thenReturn(true);
+
+            long missingApprovalTaskId = getId(approvalTask) + 1000;
+
+            for (long approvalTaskId : List.of(
+                getId(otherApprovalTask), getId(approvalTask), missingApprovalTaskId)) {
+
+                assertThatExceptionOfType(AccessDeniedException.class)
+                    .isThrownBy(() -> securedApprovalTaskFacade.getApprovalTask(approvalTaskId));
+                assertThatExceptionOfType(AccessDeniedException.class)
+                    .isThrownBy(() -> securedApprovalTaskFacade.getApprovalTaskDecisionRoute(approvalTaskId));
+            }
+        }
+
+        @Test
+        void testTheAssigneeCannotChangeTheTask() {
+            ApprovalTask approvalTask = saveAssignedApprovalTask(21L);
+
+            long approvalTaskId = getId(approvalTask);
+
+            when(tenantAdminCheck.isCurrentUser(21L)).thenReturn(true);
+
+            assertThatExceptionOfType(AccessDeniedException.class)
+                .isThrownBy(() -> securedApprovalTaskFacade.updateApprovalTask(approvalTask));
+            assertThatExceptionOfType(AccessDeniedException.class)
+                .isThrownBy(() -> securedApprovalTaskFacade.deleteApprovalTask(approvalTaskId));
+            assertThatExceptionOfType(AccessDeniedException.class)
+                .isThrownBy(() -> securedApprovalTaskFacade.decideApprovalTask(approvalTaskId, true, null));
+            assertThatExceptionOfType(AccessDeniedException.class)
+                .isThrownBy(() -> securedApprovalTaskFacade.getPendingApprovals(null));
+            assertThatExceptionOfType(AccessDeniedException.class)
+                .isThrownBy(() -> securedApprovalTaskFacade.getApprovalTasks(List.of(approvalTaskId)));
+
+            verifyNoInteractions(securedJobResumeFacade);
+
+            assertThat(approvalTaskService.countApprovalTasks()).isEqualTo(1);
+        }
+
+        @Test
         void testAdminManagesManualApprovalTasks() {
+            when(permissionService.isTenantAdmin()).thenReturn(true);
             when(tenantAdminCheck.isTenantAdmin()).thenReturn(true);
 
             ApprovalTask manualApprovalTask = manualApprovalTask("Review");
@@ -1069,6 +1666,14 @@ class ApprovalTaskFacadeIntTest {
             assertThat(approvalTaskService.getApprovalTask(Objects.requireNonNull(approvalTask.getId())))
                 .extracting(ApprovalTask::getEnvironment)
                 .isEqualTo(Environment.DEVELOPMENT);
+        }
+
+        private ApprovalTask saveAssignedApprovalTask(Long assigneeId) {
+            ApprovalTask approvalTask = manualApprovalTask("Review");
+
+            approvalTask.setAssigneeId(assigneeId);
+
+            return approvalTaskService.create(approvalTask);
         }
 
         private static ApprovalTask manualApprovalTask(String name) {
@@ -1105,17 +1710,22 @@ class ApprovalTaskFacadeIntTest {
         ApprovalTaskFacade securedApprovalTaskFacade(
             ApprovalTaskRuleApprovalResolver approvalTaskRuleApprovalResolver,
             ApprovalTaskService approvalTaskService, ApprovalTokens approvalTokens, JobResumeFacade jobResumeFacade,
-            JobService jobService, PrincipalJobService principalJobService,
+            JobService jobService, PermissionService permissionService, PrincipalJobService principalJobService,
             TaskExecutionService taskExecutionService) {
 
             UserService userService = mock(UserService.class);
 
-            when(userService.fetchUserByLogin("user")).thenReturn(Optional.of(createUser("user", true)));
+            User user = createUser("user", true);
+
+            user.setId(21L);
+
+            when(userService.fetchCurrentUser()).thenReturn(Optional.of(user));
+            when(userService.fetchUserByLogin("user")).thenReturn(Optional.of(user));
 
             return new ApprovalTaskFacadeImpl(
                 approvalTaskRuleApprovalResolver, approvalTaskService, approvalTokens,
-                new JobPrincipalAccessorRegistry(List.of()), jobResumeFacade, jobService, principalJobService,
-                mock(ProjectDeploymentService.class), PUBLIC_URL, taskExecutionService,
+                new JobPrincipalAccessorRegistry(List.of()), jobResumeFacade, jobService, permissionService,
+                principalJobService, mock(ProjectDeploymentService.class), PUBLIC_URL, taskExecutionService,
                 userService, mock(WorkflowService.class));
         }
     }
