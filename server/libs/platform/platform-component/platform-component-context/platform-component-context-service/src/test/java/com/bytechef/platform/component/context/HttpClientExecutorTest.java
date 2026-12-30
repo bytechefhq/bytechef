@@ -26,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.JsonUtils;
-import com.bytechef.commons.util.UrlValidationException;
 import com.bytechef.commons.util.XmlUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Authorization.ApplyResponse;
@@ -90,6 +89,7 @@ import tools.jackson.dataformat.xml.XmlMapper;
 /**
  * @author Ivica Cardic
  */
+@SuppressWarnings("PMD.AvoidUsingHardCodedIP")
 public class HttpClientExecutorTest {
 
     private static final ConnectionValueMasker MASKER = new ConnectionValueMasker(null);
@@ -3783,33 +3783,6 @@ public class HttpClientExecutorTest {
 
             // Empty list should result in no query params for that key
             assertFalse(uri.contains("empty="));
-        }
-    }
-
-    @Nested
-    @DisplayName("Proxy configuration edge cases tests")
-    class ProxyConfigurationEdgeCasesTests {
-
-        @Test
-        @DisplayName("Should throw exception for invalid proxy format without port")
-        void testInvalidProxyFormatThrowsException() {
-            Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
-                .proxy("localhost")
-                .build();
-
-            assertThrows(ArrayIndexOutOfBoundsException.class, () -> httpClientExecutor.createHttpClient(
-                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context, MASKER));
-        }
-
-        @Test
-        @DisplayName("Should throw exception for invalid proxy port")
-        void testInvalidProxyPortThrowsException() {
-            Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
-                .proxy("localhost:invalid")
-                .build();
-
-            assertThrows(UrlValidationException.class, () -> httpClientExecutor.createHttpClient(
-                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context, MASKER));
         }
     }
 

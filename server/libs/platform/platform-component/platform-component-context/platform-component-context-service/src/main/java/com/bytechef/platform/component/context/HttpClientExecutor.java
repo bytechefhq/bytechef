@@ -22,6 +22,7 @@ import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MimeTypeUtils;
 import com.bytechef.commons.util.PrivateAddressGuardedHttpClient;
+import com.bytechef.commons.util.UrlValidationException;
 import com.bytechef.commons.util.UrlValidatorUtils;
 import com.bytechef.commons.util.XmlUtils;
 import com.bytechef.component.definition.Authorization.ApplyResponse;
@@ -52,8 +53,10 @@ import com.github.mizosoft.methanol.Methanol;
 import com.github.mizosoft.methanol.MoreBodyPublishers;
 import com.github.mizosoft.methanol.MultipartBodyPublisher;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Type;
 import java.net.InetSocketAddress;
 import java.net.ProxySelector;
@@ -66,6 +69,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublisher;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -78,6 +82,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -99,7 +104,11 @@ class HttpClientExecutor {
 
     private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(4);
     private static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofMinutes(5);
+    private static final int MAX_ERROR_BODY_LENGTH = 32_768;
     private static final int MAX_LOGGED_BODY_LENGTH = 32_768;
+    private static final int MAX_PORT = 65_535;
+    private static final Pattern PROXY_PATTERN = Pattern.compile(
+        "(?<host>[\\w.-]+|\\[[0-9a-fA-F:.]+]):(?<port>\\d{1,5})");
     private static final String SENSITIVE_KEY_WORDS =
         "password|passwd|passphrase|secret|token|api[_-]?key|authorization|credential|cookie";
     private static final Pattern SENSITIVE_FORM_PAIR_PATTERN = Pattern.compile(
@@ -297,12 +306,7 @@ class HttpClientExecutor {
         String proxy = configuration.getProxy();
 
         if (StringUtils.isNoneEmpty(proxy)) {
-            UrlValidatorUtils.validate("http://" + proxy, allowedPrivateHosts);
-
-            String[] hostPortArray = proxy.split(":");
-
-            builder.proxy(
-                ProxySelector.of(new InetSocketAddress(hostPortArray[0], Integer.parseInt(hostPortArray[1]))));
+            builder.proxy(ProxySelector.of(toProxyAddress(proxy)));
         }
 
         builder.connectTimeout(resolveConnectTimeout(configuration));
@@ -374,7 +378,8 @@ class HttpClientExecutor {
         return switch (responseType.getType()) {
             case ResponseType.Type.BINARY -> new ResponseImpl(
                 httpHeaders.map(),
-                storeBinaryResponseBody(configuration, httpHeaders.map(), (InputStream) httpResponseBody), statusCode);
+                readBinaryResponseBody(configuration, httpHeaders, (InputStream) httpResponseBody, statusCode),
+                statusCode);
             case ResponseType.Type.JSON -> new ResponseImpl(
                 httpHeaders.map(),
                 readResponseBody(httpResponse, responseType, JsonUtils::read, context, connectionValueMasker),
@@ -455,8 +460,8 @@ class HttpClientExecutor {
                 .stream()
                 .flatMap(entry -> entry.getValue()
                     .stream()
-                    .map(value -> URLEncoder.encode(entry.getKey(), java.nio.charset.StandardCharsets.UTF_8) + "=" +
-                        URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8)))
+                    .map(value -> URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8) + "=" +
+                        URLEncoder.encode(value, StandardCharsets.UTF_8)))
                 .collect(Collectors.joining("&"));
 
             uri = URI.create(urlString + '?' + parameter);
@@ -797,6 +802,54 @@ class HttpClientExecutor {
         return uri.getScheme() + "://" + uri.getAuthority() + StringUtils.defaultString(uri.getPath());
     }
 
+    private Object readBinaryResponseBody(
+        Configuration configuration, HttpHeaders httpHeaders, InputStream httpResponseBody, int statusCode) {
+
+        try (InputStream inputStream = httpResponseBody) {
+            if (!configuration.isIgnoreResponseCode() && (statusCode < 200 || statusCode > 299)) {
+                return new String(inputStream.readNBytes(MAX_ERROR_BODY_LENGTH), StandardCharsets.UTF_8);
+            }
+
+            IntConsumer progressListener = configuration.getProgressListener();
+            long contentLength = httpHeaders.firstValueAsLong("content-length")
+                .orElse(0);
+
+            if (progressListener == null || contentLength <= 0) {
+                return storeBinaryResponseBody(configuration, httpHeaders.map(), inputStream);
+            }
+
+            return storeBinaryResponseBody(
+                configuration, httpHeaders.map(),
+                new ProgressInputStream(inputStream, contentLength, progressListener));
+        } catch (IOException ioException) {
+            throw new UncheckedIOException("Unable to read the response body", ioException);
+        }
+    }
+
+    private InetSocketAddress toProxyAddress(String proxy) {
+        Matcher matcher = PROXY_PATTERN.matcher(proxy.strip());
+
+        if (!matcher.matches()) {
+            throw new UrlValidationException("The proxy must have the form host:port");
+        }
+
+        String host = matcher.group("host");
+        int port = Integer.parseInt(matcher.group("port"));
+
+        if (port > MAX_PORT) {
+            throw new UrlValidationException("The proxy port must not be greater than " + MAX_PORT);
+        }
+
+        try {
+            UrlValidatorUtils.validateHost(host, allowedPrivateHosts);
+        } catch (UrlValidationException urlValidationException) {
+            throw new UrlValidationException(
+                "The proxy is refused: " + urlValidationException.getMessage(), urlValidationException);
+        }
+
+        return new InetSocketAddress(host, port);
+    }
+
     private FileEntry storeBinaryResponseBody(
         Configuration configuration, Map<String, List<String>> headers, InputStream httpResponseBody) {
 
@@ -847,6 +900,63 @@ class HttpClientExecutor {
         }
 
         return filename.isEmpty() ? null : filename;
+    }
+
+    private static final class ProgressInputStream extends FilterInputStream {
+
+        private static final long REPORT_INTERVAL_NANOS = Duration.ofMillis(500)
+            .toNanos();
+
+        private final long contentLength;
+        private long lastReportNanos;
+        private int lastProgress = -1;
+        private final IntConsumer progressListener;
+        private long readLength;
+
+        private ProgressInputStream(InputStream inputStream, long contentLength, IntConsumer progressListener) {
+            super(inputStream);
+
+            this.contentLength = contentLength;
+            this.progressListener = progressListener;
+        }
+
+        @Override
+        public int read() throws IOException {
+            int value = super.read();
+
+            if (value != -1) {
+                report(1);
+            }
+
+            return value;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            int count = super.read(buffer, offset, length);
+
+            if (count > 0) {
+                report(count);
+            }
+
+            return count;
+        }
+
+        private void report(int count) {
+            readLength += count;
+
+            int progress = (int) Math.min(100, readLength * 100 / contentLength);
+            long nanos = System.nanoTime();
+
+            boolean due = lastProgress == -1 || progress == 100 || nanos - lastReportNanos >= REPORT_INTERVAL_NANOS;
+
+            if (due && progress != lastProgress) {
+                lastProgress = progress;
+                lastReportNanos = nanos;
+
+                progressListener.accept(progress);
+            }
+        }
     }
 
     private static class ResponseImpl implements Response {
