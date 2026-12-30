@@ -9,6 +9,8 @@ package com.bytechef.ee.platform.user.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.domain.IdentityProviderDomain;
@@ -16,6 +18,7 @@ import com.bytechef.ee.platform.user.repository.IdentityProviderRepository;
 import com.bytechef.ee.platform.user.util.ScimKeyUtils;
 import com.bytechef.encryption.EncryptionImpl;
 import com.bytechef.encryption.EncryptionKey;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -39,6 +42,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * @version ee
@@ -65,6 +69,9 @@ class IdentityProviderServiceIntTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @MockitoBean
+    private UserService userService;
+
     @AfterEach
     void afterEach() {
         identityProviderRepository.deleteAll();
@@ -82,6 +89,26 @@ class IdentityProviderServiceIntTest {
             .returns(null, IdentityProvider::getClientId)
             .returns(null, IdentityProvider::getClientSecret)
             .returns(null, IdentityProvider::getIssuerUri);
+    }
+
+    @Test
+    void testDeleteUnbindsTheUsersOfTheIdentityProviderFirst() {
+        IdentityProvider identityProvider = identityProviderService.create(newOidcIdentityProvider());
+
+        long identityProviderId = identityProvider.getId();
+
+        doAnswer(invocation -> {
+            assertThat(identityProviderRepository.existsById(identityProviderId)).isTrue();
+
+            return null;
+        }).when(userService)
+            .unbindIdentityProvider(identityProviderId);
+
+        identityProviderService.delete(identityProviderId);
+
+        assertThat(identityProviderRepository.existsById(identityProviderId)).isFalse();
+
+        verify(userService).unbindIdentityProvider(identityProviderId);
     }
 
     @Test

@@ -27,6 +27,7 @@ import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
+import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
 import com.bytechef.platform.user.exception.InvalidPasswordException;
 import com.bytechef.platform.user.exception.LastActiveAdminException;
@@ -56,6 +57,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.apache.commons.validator.routines.EmailValidator;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.Cache;
@@ -175,6 +177,44 @@ public class UserServiceImpl implements UserService {
 
                 return activatedUser;
             });
+    }
+
+    @Override
+    public User bindIdentityProvider(long id, long identityProviderId, String scimUserName, boolean active) {
+        if (!active) {
+            checkAnotherActiveAdminRemains(id);
+        }
+
+        User user = userRepository.findLockedById(id)
+            .orElseThrow(UserNotFoundException::new);
+
+        boolean pendingRegistration =
+            !user.isActivated() && !user.isInvited() && user.getActivationKey() != null;
+
+        if (user.getIdentityProviderId() != null || pendingRegistration) {
+            throw new IdentityProviderConflictException();
+        }
+
+        user.setIdentityProviderId(identityProviderId);
+        user.setScimUserName(scimUserName);
+
+        if (!active) {
+            user.setActivationKey(null);
+
+            persistentTokenRepository.deleteAllByUserId(id);
+        } else if (!user.isActivated()) {
+            user.setActivationKey(null);
+        }
+
+        user.setActivated(active);
+
+        User savedUser = userRepository.save(user);
+
+        clearUserCaches(savedUser);
+
+        log.debug("Bound user {} to identity provider {}", id, identityProviderId);
+
+        return savedUser;
     }
 
     @Override
@@ -390,13 +430,14 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public User findOrCreateSocialUser(
         String email, String firstName, String lastName, String imageUrl, String authProvider, String providerId,
-        boolean autoProvision, String defaultAuthority) {
+        boolean autoProvision, String defaultAuthority, @Nullable Long identityProviderId) {
 
         Optional<User> existingUser = userRepository.findLockedByAuthProviderAndProviderId(authProvider, providerId);
 
         if (existingUser.isPresent()) {
             User user = existingUser.get();
 
+            checkIdentityProvider(user, identityProviderId);
             activatePendingUser(user);
 
             user.setFirstName(firstName);
@@ -415,6 +456,7 @@ public class UserServiceImpl implements UserService {
         if (existingEmailUser.isPresent()) {
             User user = existingEmailUser.get();
 
+            checkIdentityProvider(user, identityProviderId);
             activatePendingUser(user);
 
             user.setAuthProvider(authProvider);
@@ -759,6 +801,15 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public void unbindIdentityProvider(long identityProviderId) {
+        List<User> users = userRepository.findAllByIdentityProviderId(identityProviderId);
+
+        userRepository.unbindIdentityProvider(identityProviderId);
+
+        users.forEach(this::clearUserCaches);
+    }
+
+    @Override
     public void unlinkProvider(String login) {
         User user = userRepository.findStoredByLogin(login)
             .orElseThrow(UserNotFoundException::new);
@@ -891,6 +942,16 @@ public class UserServiceImpl implements UserService {
 
         if (activeAdminIds.equals(List.of(userId))) {
             throw new LastActiveAdminException();
+        }
+    }
+
+    private static void checkIdentityProvider(User user, @Nullable Long identityProviderId) {
+        Long userIdentityProviderId = user.getIdentityProviderId();
+
+        if (identityProviderId != null && userIdentityProviderId != null &&
+            !identityProviderId.equals(userIdentityProviderId)) {
+
+            throw new IdentityProviderConflictException();
         }
     }
 
