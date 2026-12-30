@@ -911,13 +911,14 @@ class AiAgentWorkflowUtilsTest {
             buildConnectionRefs(agent, channels, elements, CHANNEL_RESOLVER);
 
         assertThat(connectionRefs).extracting(AiAgentWorkflowUtils.ConnectionRef::workflowNodeName)
-            .containsExactly("telegram_1", "reply_telegram_1", "aiAgent_1", "aiAgent_1", "aiAgent_1");
+            .containsExactly("telegram_1", "reply_telegram_1", "aiAgent_1", "aiAgent_1", "aiAgent_1", "aiAgent_1");
 
         assertThat(connectionRefs).extracting(AiAgentWorkflowUtils.ConnectionRef::workflowConnectionKey)
-            .containsExactly("telegram", "telegram", "jira_1", "stripe_1", "telegram_1_approvalGate");
+            .containsExactly(
+                "telegram", "telegram", "jira_1", "stripe_1", "telegram_1_approvalGate", "telegram_1_question");
 
         assertThat(connectionRefs).extracting(AiAgentWorkflowUtils.ConnectionRef::trigger)
-            .containsExactly(true, false, false, false, false);
+            .containsExactly(true, false, false, false, false, false);
     }
 
     @Test
@@ -970,7 +971,8 @@ class AiAgentWorkflowUtilsTest {
         assertThat(approvalChannels).extracting(channel -> channel.get("type"))
             .containsExactly("chat/v1/chat", "telegram/v1/telegram", "approvalTask/v1/approvalTask");
         assertThat(approvalChannels).extracting(channel -> channel.get("parameters"))
-            .containsExactly(Map.of(), Map.of("chat_id", "${telegram_1.message.chat.id}"), Map.of());
+            .containsExactly(
+                Map.of(), Map.of("answeredThroughTrigger", true, "chat_id", "${telegram_1.message.chat.id}"), Map.of());
     }
 
     @Test
@@ -1103,11 +1105,11 @@ class AiAgentWorkflowUtilsTest {
             buildConnectionRefs(agent, channels, elements, CHANNEL_RESOLVER);
 
         assertThat(connectionRefs).extracting(AiAgentWorkflowUtils.ConnectionRef::workflowNodeName)
-            .containsExactly("telegram_1", "reply_telegram_1", "aiAgent_1");
+            .containsExactly("telegram_1", "reply_telegram_1", "aiAgent_1", "aiAgent_1");
         assertThat(connectionRefs).extracting(AiAgentWorkflowUtils.ConnectionRef::workflowConnectionKey)
-            .containsExactly("telegram", "telegram", "telegram_1_approvalTool");
+            .containsExactly("telegram", "telegram", "telegram_1_approvalTool", "telegram_1_question");
         assertThat(connectionRefs).extracting(AiAgentWorkflowUtils.ConnectionRef::trigger)
-            .containsExactly(true, false, false);
+            .containsExactly(true, false, false, false);
     }
 
     @Test
@@ -2171,7 +2173,8 @@ class AiAgentWorkflowUtilsTest {
         Map<String, Object> askUserQuestionTool = toolByType(
             generateClusterElements(List.of()), "aiAgentUtils/v1/askUserQuestionTool");
 
-        assertThat(askUserQuestionTool).containsOnlyKeys("name", "type", "parameters");
+        assertThat(approvalChannels(askUserQuestionTool)).extracting(questionChannel -> questionChannel.get("name"))
+            .containsExactly("telegram_1_question");
         assertThat(parameters(askUserQuestionTool)).isEmpty();
     }
 
@@ -2291,6 +2294,60 @@ class AiAgentWorkflowUtilsTest {
     }
 
     @Test
+    void testTelegramAgentAsksInItsChat() {
+        Map<String, Object> clusterElements = generateClusterElements(
+            createAgent(), List.of(createChannel("telegram", 20L, 0, Map.of())), List.of(),
+            createComponentChannelResolver(new TelegramComponentHandler()));
+
+        List<Map<String, Object>> questionChannels = approvalChannels(
+            toolByType(clusterElements, "aiAgentUtils/v1/askUserQuestionTool"));
+
+        assertThat(questionChannels).hasSize(1);
+
+        Map<String, Object> questionChannel = questionChannels.getFirst();
+
+        assertThat(questionChannel.get("name")).isEqualTo("telegram_1_question");
+        assertThat(questionChannel.get("type")).isEqualTo("telegram/v1/telegram");
+        assertThat(parameters(questionChannel)).containsOnly(
+            entry("answeredThroughTrigger", true), entry("chat_id", "${telegram_1.message.chat.id}"),
+            entry("questionConversationId", "${telegram_1.message.chat.id}"),
+            entry("questionPersonId", "${telegram_1.message.from.id}"), entry("questionTriggerName", "telegram_1"));
+
+        assertClusterElementConnectionsBlock(questionChannel, "telegram");
+    }
+
+    @Test
+    void testTelegramAgentApprovalChannelSaysThatThePressArrivesThroughTheTrigger() {
+        Map<String, Object> clusterElements = generateClusterElements(
+            createAgent(), List.of(createChannel("telegram", 20L, 0, Map.of())), approvalToolFixtureElements(),
+            createComponentChannelResolver(new TelegramComponentHandler()));
+
+        List<Map<String, Object>> approvalChannels = approvalChannels(
+            toolByType(clusterElements, "approval/v1/requestApproval"));
+
+        assertThat(parameters(approvalChannels.getFirst())).containsOnly(
+            entry("answeredThroughTrigger", true), entry("chat_id", "${telegram_1.message.chat.id}"));
+    }
+
+    @Test
+    void testAScheduleThatAsksInTelegramExpectsNoPressThroughATrigger() {
+        AiAgentChannel scheduleChannel = scheduleChannel(
+            4L, 0,
+            Map.of("componentName", "telegram", "clusterElementName", "telegram", "parameters",
+                Map.of("chat_id", "7")));
+
+        Map<String, Object> clusterElements = generateClusterElements(
+            createAgent(), List.of(scheduleChannel), List.of(),
+            createComponentChannelResolver(new TelegramComponentHandler()));
+
+        List<Map<String, Object>> questionChannels = approvalChannels(
+            toolByType(clusterElements, "aiAgentUtils/v1/askUserQuestionTool"));
+
+        assertThat(parameters(questionChannels.getFirst())).containsOnly(
+            entry("chat_id", "7"), entry("questionTriggerName", "schedule_1"));
+    }
+
+    @Test
     void testSlackAgentWithAScheduleAsksInEachOfThem() {
         AiAgentChannel slackChannel = createChannel("slack", 20L, 0, Map.of());
         AiAgentChannel secondSlackChannel = createChannel("slack", 21L, 1, Map.of());
@@ -2336,7 +2393,6 @@ class AiAgentWorkflowUtilsTest {
 
     @Test
     void testChannelsWithoutAPersonAskOverNoChannel() {
-        assertNoQuestionChannel("telegram", createComponentChannelResolver(new TelegramComponentHandler()));
         assertNoQuestionChannel(
             "microsoftTeamsBot", createComponentChannelResolver(new MicrosoftTeamsBotComponentHandler()));
     }

@@ -65,6 +65,33 @@ class ActionDefinitionServiceVisibilityTest {
     }
 
     @Test
+    void testExecutePerformForPolyglotWithDisabledAction() {
+        ComponentVisibilityProvider componentVisibilityProvider = new ComponentVisibilityProvider() {
+
+            @Override
+            public boolean isVisible(String componentName) {
+                return true;
+            }
+
+            @Override
+            public boolean isActionVisible(String componentName, String actionName) {
+                return !"sendMessage".equals(actionName);
+            }
+        };
+
+        ActionDefinitionServiceImpl service = new ActionDefinitionServiceImpl(
+            mock(ComponentDefinitionRegistry.class), mock(ContextFactory.class),
+            List.of(componentVisibilityProvider));
+
+        assertThatThrownBy(
+            () -> service.executePerformForPolyglot(
+                "slack", 1, "sendMessage", Map.of(), null, Map.of(), Map.of(), null, mock(ActionContext.class)))
+                    .isInstanceOf(ConfigurationException.class)
+                    .extracting(throwable -> ((ConfigurationException) throwable).getErrorKey())
+                    .isEqualTo(ActionDefinitionErrorType.ACTION_DISABLED.getErrorKey());
+    }
+
+    @Test
     void testExecutePerformThrowsWhenActionDisabled() {
         ComponentVisibilityProvider componentVisibilityProvider = new ComponentVisibilityProvider() {
 

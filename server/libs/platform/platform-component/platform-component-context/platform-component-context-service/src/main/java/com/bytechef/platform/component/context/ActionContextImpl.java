@@ -596,10 +596,12 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .workflowId(workflowId);
     }
 
-    private void checkRunControl() {
+    @Override
+    public void checkRunControl() {
         if (runControlDisabled) {
             throw new IllegalStateException(
-                "A tool of an agent that another agent calls cannot pause the run.");
+                "An action that a script or a nested agent calls cannot pause the run, so it cannot wait for an " +
+                    "approval, an answer or a point in time. Use a workflow step for it instead.");
         }
     }
 

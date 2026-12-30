@@ -92,6 +92,7 @@ class TelegramInteractivityHandlerTest {
     private static final String SECRET_TOKEN = "webhook-secret";
     private static final String SHORT_ID = "short-id";
     private static final String TELEGRAM_API = "https://api.telegram.org/bot" + BOT_TOKEN + "/";
+    private static final String TRIGGER_SECRET_TOKEN = TelegramRequestVerifier.getTriggerSecretToken(BOT_TOKEN);
 
     private final ApprovalResolutionLookup approvalResolutionLookup = mock(ApprovalResolutionLookup.class);
     private final ApprovalTokens defaultApprovalTokens = mock(ApprovalTokens.class);
@@ -201,7 +202,7 @@ class TelegramInteractivityHandlerTest {
             callbackBody(SHORT_ID + ":a"), SECRET_TOKEN);
 
         assertThat(result).isEqualTo(TelegramInteractivityHandler.Result.HANDLED);
-        assertThat(capturedOutput.getAll()).contains("Telegram answerCallbackQuery call failed")
+        assertThat(capturedOutput.getAll()).contains("Telegram answerCallbackQuery call with connection 10 failed")
             .doesNotContain(BOT_TOKEN);
     }
 
@@ -1066,6 +1067,75 @@ class TelegramInteractivityHandlerTest {
         }
 
         mockRestServiceServer.verify();
+    }
+
+    @Test
+    void testAPressThroughTheTriggerIsAcceptedWithoutAWebhookSecretToken() {
+        connection.setParameters(Map.of("botToken", BOT_TOKEN));
+
+        when(jobResumeFacade.resumeJob(RESUME_ID, Map.of("approved", true), JANE)).thenReturn(JobResumeOutcome.OK);
+        when(jobResumeFacade.resumeJobWithChoices(RESUME_ID, Map.of(0, List.of(0)), ANA_RESPONDER))
+            .thenReturn(JobResumeOutcome.OK);
+
+        for (int index = 0; index < 2; index++) {
+            mockRestServiceServer.expect(requestTo(TELEGRAM_API + "answerCallbackQuery"))
+                .andRespond(withSuccess());
+            mockRestServiceServer.expect(requestTo(TELEGRAM_API + "editMessageText"))
+                .andRespond(withSuccess());
+        }
+
+        assertThat(telegramInteractivityHandler.handleFromTrigger(callbackBody(SHORT_ID + ":a"), TRIGGER_SECRET_TOKEN))
+            .isEqualTo(TelegramInteractivityHandler.Result.HANDLED);
+        assertThat(
+            telegramInteractivityHandler.handleFromTrigger(
+                pressBody("p0.0:" + SHORT_ID, ANA, message(keyboard(List.of()))), TRIGGER_SECRET_TOKEN))
+                    .isEqualTo(TelegramInteractivityHandler.Result.HANDLED);
+
+        mockRestServiceServer.verify();
+    }
+
+    @Test
+    void testThePublicAddressRefusesTheSecretTokenOfTheTrigger() {
+        assertThat(telegramInteractivityHandler.handle(callbackBody(SHORT_ID + ":a"), TRIGGER_SECRET_TOKEN))
+            .isEqualTo(TelegramInteractivityHandler.Result.UNAUTHORIZED);
+
+        verifyNeverResumed();
+    }
+
+    @Test
+    void testAPressThroughTheTriggerWithAnotherSecretTokenIsRefused() {
+        assertThat(telegramInteractivityHandler.handleFromTrigger(callbackBody(SHORT_ID + ":a"), "other"))
+            .isEqualTo(TelegramInteractivityHandler.Result.UNAUTHORIZED);
+        assertThat(telegramInteractivityHandler.handleFromTrigger(callbackBody(SHORT_ID + ":a"), null))
+            .isEqualTo(TelegramInteractivityHandler.Result.UNAUTHORIZED);
+
+        verifyNeverResumed();
+    }
+
+    @Test
+    void testAPressForAnotherTenantIsCheckedAgainstTheConnectionsOfThatTenant() {
+        List<String> tenantIds = new ArrayList<>();
+
+        when(defaultApprovalTokens.parseShortToken(SHORT_ID)).thenReturn(Optional.of(FOREIGN_TENANT_RESUME_ID));
+        when(connectionService.getConnections(eq("telegram"), anyInt(), any())).thenAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            return List.of();
+        });
+
+        assertThat(telegramInteractivityHandler.handleFromTrigger(callbackBody(SHORT_ID + ":a"), TRIGGER_SECRET_TOKEN))
+            .isEqualTo(TelegramInteractivityHandler.Result.UNAUTHORIZED);
+        assertThat(tenantIds).isNotEmpty()
+            .containsOnly("foreign");
+
+        verifyNeverResumed();
+    }
+
+    @Test
+    void testOnlyACallbackQueryIsAPress() {
+        assertThat(TelegramInteractivityHandler.isPress(callbackBody(SHORT_ID + ":a"))).isTrue();
+        assertThat(TelegramInteractivityHandler.isPress("{\"message\":{\"text\":\"callback_query\"}}")).isFalse();
+        assertThat(TelegramInteractivityHandler.isPress("not json")).isFalse();
     }
 
     private void assertHandled(String body) {

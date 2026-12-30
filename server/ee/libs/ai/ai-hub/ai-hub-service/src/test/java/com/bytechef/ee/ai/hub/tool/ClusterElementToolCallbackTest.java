@@ -31,6 +31,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.exception.AgentToolOnlyException;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
@@ -281,6 +282,19 @@ class ClusterElementToolCallbackTest {
         assertThat(result).isEqualTo("{\"ok\":true}");
         verify(clusterElementDefinitionFacade).executeTool(
             "slack", 1, "sendMessage", Map.of("text", "hi"), 12L, ENVIRONMENT_ID, PlatformType.AUTOMATION);
+    }
+
+    @Test
+    void testAToolThatWorksOnlyInAnAgentSaysSo() {
+        when(workspaceConnectionFacade.getConnections(WORKSPACE_ID, "slack", null, ENVIRONMENT_ID, null))
+            .thenReturn(List.of(connection(11L, "Team Slack")));
+        when(clusterElementDefinitionFacade.executeTool(
+            anyString(), anyInt(), anyString(), anyMap(), any(), anyLong(), any()))
+                .thenThrow(new AgentToolOnlyException("slack", "sendMessage", Map.of()));
+
+        String result = clusterElementToolCallback.call("{}", toolContext(WORKSPACE_ID));
+
+        assertThat(result).contains("works only as a tool of an AI agent in a workflow");
     }
 
     @Test

@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.apache.commons.lang3.StringUtils;
@@ -98,14 +99,7 @@ public class SkillComponentConnectionFactory implements ClusterElementConnection
             try {
                 byte[] zipBytes = aiSkillFacade.getAiSkillDownload(skillId);
 
-                Map<String, List<ComponentCall>> scriptAnalysis =
-                    getSkillScripts(zipBytes);
-
-                for (List<ComponentCall> calls : scriptAnalysis.values()) {
-                    for (ComponentCall call : calls) {
-                        uniqueComponentNames.add(call.componentName());
-                    }
-                }
+                uniqueComponentNames.addAll(getComponentNames(zipBytes));
             } catch (RuntimeException runtimeException) {
                 log.warn("Failed to analyze scripts for skill {}: {}", skillId, runtimeException.getMessage());
             }
@@ -137,6 +131,20 @@ public class SkillComponentConnectionFactory implements ClusterElementConnection
     @Override
     public boolean supports(String componentName, String clusterElementName) {
         return AI_AGENT_UTILS.equals(componentName) && SKILLS_TOOL.equals(clusterElementName);
+    }
+
+    /**
+     * Returns the names of the components that the scripts of a skill call, as the scripts write them. {@link #create}
+     * uses them as the names of the skill's connections.
+     */
+    public static Set<String> getComponentNames(byte[] zipBytes) {
+        Map<String, List<ComponentCall>> skillScripts = getSkillScripts(zipBytes);
+
+        return skillScripts.values()
+            .stream()
+            .flatMap(List::stream)
+            .map(ComponentCall::componentName)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     static List<ComponentCall> extractComponentCalls(String content) {

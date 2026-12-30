@@ -17,8 +17,10 @@
 package com.bytechef.component.ai.llm.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -27,13 +29,17 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.ToolSuspension;
+import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +60,7 @@ class ToolApprovalRequestUtilsTest {
         "slack", 1, "slack", Map.of("channel", "C012345"), null);
 
     private static final Instant EXPIRES_AT = Instant.parse("2026-12-24T10:15:30Z");
+    private static final String RESUME_ID = "v1.signed-resume-id";
     private static final String TOOL_INPUT = "{\"text\": \"hi\"}";
     private static final String TOOL_NAME = "SLACK_SEND_MESSAGE";
 
@@ -145,6 +152,86 @@ class ToolApprovalRequestUtilsTest {
         assertThat(suspendReference.get()).isSameAs(subflowSuspend);
 
         verifyNoChannelAndNoLinks();
+    }
+
+    @Test
+    void testAnApprovalWhoseChannelsAreAllDisabledFailsWithTheirTexts() {
+        givenDeployedRun();
+        refuse("slack", createDisabledException("slack"));
+        refuse("chat", createDisabledException("chat"));
+
+        assertThatThrownBy(
+            () -> ToolApprovalRequestUtils.raise(
+                createRequest(null, List.of(CHAT_APPROVAL_CHANNEL, SLACK_APPROVAL_CHANNEL))))
+                    .isInstanceOf(ToolSuspensionException.class)
+                    .hasMessageContaining("None of the 2 configured approval channels could deliver")
+                    .hasMessageContaining(getDisabledMessage("slack"))
+                    .hasMessageContaining(getDisabledMessage("chat"));
+
+        assertThat(suspendReference.get()).isNull();
+    }
+
+    @Test
+    void testTheErrorNamesTheDisabledChannelButNotTheTextOfAnotherFailure() {
+        givenDeployedRun();
+        refuse("chat", createDisabledException("chat"));
+        refuse("slack", new IllegalStateException("I/O error on POST request for https://hooks.example.com/secret"));
+
+        assertThatThrownBy(
+            () -> ToolApprovalRequestUtils.raise(
+                createRequest(null, List.of(CHAT_APPROVAL_CHANNEL, SLACK_APPROVAL_CHANNEL))))
+                    .isInstanceOf(ToolSuspensionException.class)
+                    .hasMessageContaining(getDisabledMessage("chat"))
+                    .hasMessageNotContainingAny("https://", RESUME_ID);
+
+        assertThat(suspendReference.get()).isNull();
+    }
+
+    @Test
+    void testADisabledChannelDoesNotKeepTheOthersFromAsking() {
+        givenDeployedRun();
+        refuse("slack", createDisabledException("slack"));
+
+        ToolApprovalRequestUtils.raise(createRequest(null, List.of(SLACK_APPROVAL_CHANNEL, CHAT_APPROVAL_CHANNEL)));
+
+        assertThat(suspendReference.get()).isNotNull();
+    }
+
+    @Test
+    void testADisabledDefaultChatChannelFailsTheRequest() {
+        givenDeployedRun();
+        refuse("chat", createDisabledException("chat"));
+
+        assertThatThrownBy(() -> ToolApprovalRequestUtils.raise(createRequest(null, List.of())))
+            .isInstanceOf(ToolSuspensionException.class)
+            .hasMessageContaining(getDisabledMessage("chat"))
+            .hasMessageNotContainingAny("https://", RESUME_ID);
+
+        assertThat(suspendReference.get()).isNull();
+    }
+
+    private void givenDeployedRun() {
+        when(actionContext.isEditorEnvironment()).thenReturn(false);
+        when(actionContext.isPausableTestRun()).thenReturn(false);
+        when(actionContext.getApprovalLinks(any())).thenReturn(
+            new ApprovalLinks(
+                "https://example.com", RESUME_ID, "https://example.com/resume/" + RESUME_ID,
+                "https://example.com/approval/" + RESUME_ID, null));
+    }
+
+    private void refuse(String componentName, RuntimeException exception) {
+        when(
+            clusterElementDefinitionService.executeApprovalChannel(
+                eq(componentName), anyInt(), any(), any(), any(), any(), any()))
+                    .thenThrow(exception);
+    }
+
+    private static ComponentDisabledException createDisabledException(String componentName) {
+        return new ComponentDisabledException(getDisabledMessage(componentName), mock(ErrorType.class));
+    }
+
+    private static String getDisabledMessage(String componentName) {
+        return "Component '" + componentName + "' is disabled by an administrator and cannot be executed.";
     }
 
     private void assertEditorResult(ToolApprovalRequestUtils.Request request) {

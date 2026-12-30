@@ -187,6 +187,24 @@ class FieldMapperItemProcessorTest {
     }
 
     @Test
+    void testProcessKeepsTheOrderOfTheMappings() throws Exception {
+        List<String> fieldNames = List.of("zip", "name", "address", "email", "city");
+
+        List<Map<String, Object>> mappings = fieldNames.stream()
+            .map(fieldName -> Map.<String, Object>of("sourceField", fieldName, "destinationField", fieldName))
+            .toList();
+
+        doReturn(mappings).when(inputParameters)
+            .getList(eq("mappings"), any(TypeReference.class), eq(List.of()));
+
+        Map<String, Object> result = fieldMapperItemProcessor.process(
+            Map.of("address", "a", "city", "c", "email", "e", "name", "n", "zip", "z"), inputParameters,
+            connectionParameters, context);
+
+        assertEquals(fieldNames, List.copyOf(result.keySet()));
+    }
+
+    @Test
     void testProcessUsesDefaultValueForMissingField() throws Exception {
         List<Map<String, Object>> mappings = List.of(
             Map.of("sourceField", "firstName", "destinationField", "first_name"),

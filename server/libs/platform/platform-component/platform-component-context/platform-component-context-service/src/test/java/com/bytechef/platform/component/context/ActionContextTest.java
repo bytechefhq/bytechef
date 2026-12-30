@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.component.context;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -95,6 +96,98 @@ class ActionContextTest {
 
         assertTrue(ttl.compareTo(Duration.ofDays(45)) > 0);
         assertTrue(ttl.compareTo(Duration.ofDays(46)) < 0);
+    }
+
+    @Test
+    void testActionOfAClusterElementWithoutRunControlKeepsTheFactsButHasNoControl() {
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+
+        ContextFactory contextFactory = createContextFactory(eventPublisher, "https://example.com");
+
+        ActionContextAware actionContext = (ActionContextAware) contextFactory.createActionContext(
+            "aiAgent", 1, "chat", 5L, 6L, 200L, 10L, "workflow1", null, 2L, PlatformType.AUTOMATION, true, true);
+
+        ClusterElementContextAware clusterElementContext =
+            (ClusterElementContextAware) actionContext.toClusterElementContext("script", 1, "javaScript", null);
+
+        ClusterElementContextAware clusterElementContextWithoutRunControl = clusterElementContext.withoutRunControl();
+
+        ClusterElementContextAware nestedClusterElementContext =
+            (ClusterElementContextAware) clusterElementContextWithoutRunControl.toClusterElementContext(
+                "aiAgent", 1, "aiAgent", null);
+
+        ActionContextAware calledActionContext =
+            (ActionContextAware) clusterElementContextWithoutRunControl.toActionContext("wait", 1, "pause", null);
+
+        List<ActionContextAware> calledActionContexts = List.of(
+            calledActionContext,
+            (ActionContextAware) calledActionContext.toActionContext("wait", 1, "pause", null),
+            calledActionContext.withoutTestRunPause(),
+            (ActionContextAware) nestedClusterElementContext.toActionContext("wait", 1, "pause", null));
+
+        for (ActionContextAware context : calledActionContexts) {
+            assertEquals(5L, context.getJobPrincipalId());
+            assertEquals(6L, context.getJobPrincipalWorkflowId());
+            assertEquals(200L, context.getJobId());
+            assertEquals(10L, context.getTaskExecutionId());
+            assertEquals("workflow1", context.getWorkflowId());
+            assertEquals(2L, context.getEnvironmentId());
+            assertEquals(PlatformType.AUTOMATION, context.getPlatformType());
+            assertTrue(context.isEditorEnvironment());
+
+            IllegalStateException exception = assertThrows(
+                IllegalStateException.class, () -> context.suspend(new ActionContext.Suspend(Map.of(), null)));
+
+            assertEquals(
+                "An action that a script or a nested agent calls cannot pause the run, so it cannot wait for an " +
+                    "approval, an answer or a point in time. Use a workflow step for it instead.",
+                exception.getMessage());
+            assertThrows(IllegalStateException.class, context::checkRunControl);
+            assertThrows(
+                IllegalStateException.class, () -> context.approval(ActionContext.Approval::generateLinks));
+            assertFalse(context.isPausableTestRun());
+            assertNull(context.getApprovalLinks(Instant.now()));
+            assertNull(context.getResumeUrl());
+            assertNull(context.getSuspend());
+
+            context.event(event -> event.publishActionProgressEvent(50));
+        }
+
+        verifyNoInteractions(eventPublisher);
+
+        assertNull(actionContext.getSuspend());
+        assertNotNull(actionContext.getResumeUrl());
+        assertDoesNotThrow(actionContext::checkRunControl);
+        assertSame(
+            clusterElementContextWithoutRunControl, clusterElementContextWithoutRunControl.withoutRunControl());
+    }
+
+    @Test
+    void testContextWithoutRunControlHasNoControlWithoutTestRunPauseEither() {
+        ActionContextImpl pausableActionContext = ActionContextImpl.builder(
+            "aiAgent", 1, "chat", true, mock(CacheManager.class), mock(DataStorage.class),
+            mock(ApplicationEventPublisher.class), mock(HttpClientExecutor.class), mock(TempFileStorage.class), null)
+            .jobId(200L)
+            .pausableTestRun(true)
+            .runControlDisabled(true)
+            .build();
+
+        ActionContextAware actionContext = pausableActionContext.withoutTestRunPause();
+
+        assertThrows(
+            IllegalStateException.class, () -> actionContext.suspend(new ActionContext.Suspend(Map.of(), null)));
+    }
+
+    @Test
+    void testActionCalledFromAnActionCannotSuspendTheRun() {
+        ActionContextAware actionContext = createActionContext();
+
+        ActionContextAware calledActionContext =
+            (ActionContextAware) actionContext.toActionContext("wait", 1, "pause", null);
+
+        calledActionContext.suspend(new ActionContext.Suspend(Map.of(), null));
+
+        assertNull(actionContext.getSuspend());
     }
 
     @Test
@@ -259,7 +352,8 @@ class ActionContextTest {
                 IllegalStateException.class, () -> contextWithoutRunControl.suspend(suspend));
 
             assertEquals(
-                "A tool of an agent that another agent calls cannot pause the run.",
+                "An action that a script or a nested agent calls cannot pause the run, so it cannot wait for an " +
+                    "approval, an answer or a point in time. Use a workflow step for it instead.",
                 exception.getMessage());
             assertNull(contextWithoutRunControl.getSuspend());
             assertNull(actionContext.getSuspend());
@@ -374,5 +468,20 @@ class ActionContextTest {
             .jobId(200L)
             .publicUrl("https://example.com")
             .build();
+    }
+
+    private static ContextFactory createContextFactory(ApplicationEventPublisher eventPublisher, String publicUrl) {
+        ApplicationProperties applicationProperties = mock(ApplicationProperties.class);
+
+        when(applicationProperties.getPublicUrl()).thenReturn(publicUrl);
+
+        @SuppressWarnings("unchecked")
+        ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
+
+        return new ContextFactoryImpl(
+            mock(ApplicationContext.class), applicationProperties, mock(CacheManager.class), mock(DataStorage.class),
+            mock(EditorLogFileStorage.class), mock(EditorTempFileStorage.class), eventPublisher,
+            approvalTokensProvider, mock(LogFileStorage.class), mock(TempFileStorage.class), mock(Tracer.class),
+            mock(TriggerLogFileStorage.class));
     }
 }

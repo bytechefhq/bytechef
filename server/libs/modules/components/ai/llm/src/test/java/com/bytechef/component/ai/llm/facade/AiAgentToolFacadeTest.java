@@ -45,6 +45,9 @@ import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -308,6 +311,92 @@ class AiAgentToolFacadeTest {
     void testAnotherToolKeepsItsOwnRespondentsParameter() {
         assertThat(callMultipleConnectionsTool(Map.of("respondents", List.of("U1ABC")), null))
             .containsEntry("respondents", List.of("U1ABC"));
+    }
+
+    @Test
+    void testModelCannotSetTheScriptWhenTheBuilderLeftItOut() {
+        assertThat(callScriptTool(Map.of("input", Map.of("name", "John"))))
+            .doesNotContainKey("script")
+            .containsEntry("input", Map.of("name", "John"));
+    }
+
+    @Test
+    void testModelCannotSetTheScriptWhenTheTypeIsWrittenInAnotherCase() {
+        assertThat(callScriptTool("Script", Map.of())).doesNotContainKey("script");
+    }
+
+    @Test
+    void testTheScriptOfTheBuilderWinsOverTheOneOfTheModel() {
+        assertThat(callScriptTool(Map.of("script", "return 1"))).containsEntry("script", "return 1");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+        "", "  \n"
+    })
+    void testModelCannotSetTheScriptWhenTheBuilderSavedNoScript(@Nullable String script) {
+        Map<String, Object> parameters = new HashMap<>();
+
+        parameters.put("script", script);
+
+        assertThat(callScriptTool(parameters)).doesNotContainKey("script");
+    }
+
+    @Test
+    void testInputOfAScriptToolLosesOnlyTheExpressionsOfTheBuilderThatWereNotEvaluated() {
+        FromAiResult fromAiResult = new FromAiResult("name", "STRING", null, null, null, false);
+        Map<String, Object> input = Map.of(
+            "city", "${trigger_1.city}", "name", fromAiResult, "nested",
+            Map.of("name", fromAiResult, "street", "${trigger_1.street}"), "zip", "10000");
+
+        assertThat(callScriptTool("script", Map.of("input", input), "{\"name\": \"${template}\"}")).containsEntry(
+            "input", Map.of("name", "${template}", "nested", Map.of("name", "${template}"), "zip", "10000"));
+    }
+
+    @Test
+    void testAnotherToolKeepsAnExpressionThatWasNotEvaluated() {
+        Map<String, String> input = Map.of("city", "${trigger_1.city}");
+
+        assertThat(callMultipleConnectionsTool(Map.of("input", input), null)).containsEntry("input", input);
+    }
+
+    private Map<String, Object> callScriptTool(Map<String, ?> parameters) {
+        return callScriptTool("script", parameters);
+    }
+
+    private Map<String, Object> callScriptTool(String typeComponentName, Map<String, ?> parameters) {
+        return callScriptTool(typeComponentName, parameters, "{\"script\": \"return 2\"}");
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> callScriptTool(
+        String typeComponentName, Map<String, ?> parameters, String modelToolInput) {
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getComponentName()).thenReturn("script");
+        when(clusterElementDefinition.getName()).thenReturn("javaScript");
+        when(clusterElementDefinition.getDescription()).thenReturn("Runs a script.");
+        when(clusterElementDefinitionService.getClusterElementDefinition(typeComponentName, 1, "javaScript"))
+            .thenReturn(clusterElementDefinition);
+
+        ClusterElement clusterElement = new ClusterElement(
+            mock(com.bytechef.platform.configuration.domain.ComponentConnection.class), "A script", Map.of(),
+            "Script", typeComponentName + "/v1/javaScript", parameters, "script_1");
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            clusterElement, Map.of(), null, mock(ActionContext.class));
+
+        toolCallback.call(modelToolInput);
+
+        ArgumentCaptor<Map<String, Object>> inputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(clusterElementDefinitionService).executeTool(
+            eq(typeComponentName), eq(1), eq("javaScript"), inputParametersArgumentCaptor.capture(), anyMap(), anyMap(),
+            isNull(), isNull(), anyBoolean());
+
+        return inputParametersArgumentCaptor.getValue();
     }
 
     @SuppressWarnings("unchecked")

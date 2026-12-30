@@ -57,6 +57,17 @@ A disabled tool does not end the agent's run. The agent gets the rejection messa
 - A tool with no action behind it, such as the tools of an MCP server, follows the switch of its component. If the component has an action with the same name as the tool, the tool follows that action too.
 - An MCP server that ByteChef exposes stops listing the tools of a disabled MCP client within about five minutes. Calls to them are rejected as soon as the policy applies.
 
+### Channels for approvals and questions
+
+A disabled component sends no approval requests, forms or questions. It counts as a channel that failed: the other channels still get the request, and the step fails only when no channel could deliver it. The error then includes the rejection message.
+
+- If the only channel is disabled, nobody can be asked. An approval step, an approval gate or an **Ask and Wait** step fails, and the action or tool that needed approval does not run. When an agent calls the **Request Approval** tool, its run ends with the error, so the agent cannot go on without an answer. An agent that asks a question is told that the question was not delivered, and it goes on.
+- When an agent rule requires approval for a tool call of an **AI Agent** step, ByteChef always creates an approval task, even if the rule has other channels. While the Approval Task component is disabled, such a call fails the run, and the tool does not run. Subagents, AI Hub chats and MCP servers cannot pause for an approval, so there the call is denied instead.
+- An approval gate without channels asks in the chat. While the Chat component is disabled, such a gate fails the run, and the tool does not run.
+- The channel follows the switch of its component. Disabling an action such as **Send Message** does not stop the channel.
+- A request that was already sent can still be answered, with the buttons in the message or on the page. ByteChef also still updates that message after the answer.
+- A question that an agent asks directly in a chat conversation is part of the chat, not a channel, so it is still asked.
+
 ### What a policy does not stop
 
 Component policies do not yet stop a disabled component that serves an agent or a workflow in one of these roles. To stop one of them, remove it from the workflow or agent.
@@ -66,7 +77,6 @@ Component policies do not yet stop a disabled component that serves an agent or 
 - A vector store, a retriever, or another retrieval element
 - A guardrail
 - A data source or a document reader
-- A channel for approvals and questions
 - The MCP servers that the Claude Code component connects to
 - The source, destination, or processor of a data stream
 

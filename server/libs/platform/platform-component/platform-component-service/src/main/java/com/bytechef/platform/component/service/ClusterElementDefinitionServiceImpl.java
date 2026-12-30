@@ -67,6 +67,7 @@ import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProvider;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
+import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.datastream.ClusterElementResolverFunction;
@@ -74,6 +75,7 @@ import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.OptionsDataSourceAware;
 import com.bytechef.platform.component.domain.Property;
+import com.bytechef.platform.component.exception.AgentToolOnlyException;
 import com.bytechef.platform.component.exception.ClusterElementDefinitionErrorType;
 import com.bytechef.platform.component.visibility.ComponentVisibilityProvider;
 import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
@@ -115,6 +117,9 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
 
     private static final Property TOOL_DESCRIPTION_PROPERTY = ToolPropertyUtils.toolDescriptionProperty("tool");
 
+    private static final String APPROVAL_CHANNEL_CHECK_FAILED_TEXT =
+        "The request was not sent because ByteChef could not check whether an administrator disabled the channel. " +
+            "Try again later.";
     private static final String APPROVAL_DELIVERY_FAILURE_METRIC_NAME = "bytechef_approval_delivery_failure";
     private static final String APPROVAL_REQUEST_METRIC_NAME = "bytechef_approval_request";
     private static final String QUESTION_DELIVERY_FAILURE_METRIC_NAME = "bytechef_question_delivery_failure";
@@ -408,6 +413,19 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         ApprovalChannelFunction approvalChannelFunction = getClusterElement(
             componentName, componentVersion, clusterElementName);
 
+        boolean isQuestion = inputParameters.get(ApprovalChannelFunction.REQUEST_KIND) instanceof String requestKind &&
+            ApprovalChannelFunction.isAnswerRequest(requestKind);
+
+        try {
+            checkApprovalChannelEnabled(componentName, componentVersion, clusterElementName);
+        } catch (RuntimeException exception) {
+            incrementApprovalChannelCounter(
+                isQuestion ? QUESTION_DELIVERY_FAILURE_METRIC_NAME : APPROVAL_DELIVERY_FAILURE_METRIC_NAME,
+                componentName, clusterElementName);
+
+            throw exception;
+        }
+
         // Rebuild the context from componentConnection so a token-refresh retry (which swaps in the refreshed
         // connection) runs the channel against fresh credentials, while preserving the action's execution context.
         ClusterElementContext clusterElementContext = actionContext.toClusterElementContext(
@@ -415,9 +433,6 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
 
         Parameters inputParams = ParametersFactory.create(inputParameters);
         Parameters connectionParams = ParametersFactory.create(componentConnection);
-
-        boolean isQuestion = inputParameters.get(ApprovalChannelFunction.REQUEST_KIND) instanceof String requestKind &&
-            ApprovalChannelFunction.isAnswerRequest(requestKind);
 
         try {
             Object result = approvalChannelFunction.apply(inputParams, connectionParams, formUrl,
@@ -479,12 +494,29 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public <T> T getClusterElement(String componentName, int componentVersion, String clusterElementName) {
         ComponentClusterElementDefinitionResult result = getComponentClusterElementDefinition(
             componentName, componentVersion, clusterElementName);
 
-        Object clusterElement = result.clusterElementDefinition.getElement();
+        return getClusterElement(componentName, result.clusterElementDefinition);
+    }
+
+    @Override
+    public <T> T getClusterElement(
+        String componentName, int componentVersion, String clusterElementName, ClusterElementType clusterElementType) {
+
+        return getClusterElement(
+            componentName,
+            componentDefinitionRegistry.getClusterElementDefinition(
+                componentName, componentVersion, clusterElementName, clusterElementType));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T getClusterElement(
+        String componentName,
+        com.bytechef.component.definition.ClusterElementDefinition<?> clusterElementDefinition) {
+
+        Object clusterElement = clusterElementDefinition.getElement();
 
         if (clusterElement instanceof ModelFunction modelFunction) {
             return (T) toAiUsageRecordingModelFunction(componentName, modelFunction);
@@ -991,6 +1023,12 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         Object clusterElement = getClusterElement(
             componentName, componentVersion, clusterElementName);
 
+        if (clusterElement instanceof MultipleConnectionsToolFunction ||
+            clusterElement instanceof MultipleConnectionsToolCallbackProviderFunction) {
+
+            throw new AgentToolOnlyException(componentName, clusterElementName, inputParameterMap);
+        }
+
         Parameters inputParameters = ParametersFactory.create(inputParameterMap);
         Parameters connectionParameters = ParametersFactory.create(componentConnection);
 
@@ -1244,6 +1282,20 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
 
         return SchemaUtils.toOutput(
             outputResponse, PropertyFactory.OUTPUT_FACTORY_FUNCTION, PropertyFactory.PROPERTY_FACTORY);
+    }
+
+    @SuppressWarnings("PMD.PreserveStackTrace")
+    private void checkApprovalChannelEnabled(String componentName, int componentVersion, String clusterElementName) {
+        try {
+            checkToolEnabled(componentName, componentVersion, clusterElementName);
+        } catch (ComponentDisabledException componentDisabledException) {
+            throw componentDisabledException;
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Could not check whether channel {}/{} is disabled", componentName, clusterElementName, exception);
+
+            throw new IllegalStateException(APPROVAL_CHANNEL_CHECK_FAILED_TEXT);
+        }
     }
 
     private void checkComponentVisible(String componentName) {

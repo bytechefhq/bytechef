@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
@@ -324,6 +326,32 @@ class AiAgentUtilsApprovalToolGateTest {
 
         return approvalGate.buildGatedToolCallbacks(
             "gate", gateClusterElementMap(), Map.of(), actionContext(), null);
+    }
+
+    @Test
+    void testAGatedToolDoesNotGetTheConnectionsOfTheOtherGatedTools() {
+        ClusterElementMap clusterElementMap = ClusterElementMap.of(
+            Map.of(
+                "clusterElements",
+                Map.of(
+                    "tools",
+                    List.of(
+                        Map.of("name", "aiAgentUtils_1", "type", "aiAgentUtils/v1/skillsTool"),
+                        Map.of(
+                            "name", "script_1", "type", "script/v1/javaScript", "connections",
+                            Map.of("gmail", Map.of("componentName", "gmail", "componentVersion", 1)))))));
+
+        ComponentConnection componentConnection = new ComponentConnection("gmail", 1, 1L, Map.of(), null);
+
+        approvalGate.buildGatedToolCallbacks(
+            "gate", clusterElementMap, Map.of("gmail", componentConnection), actionContext(), null);
+
+        verify(clusterElementToolCallbacks).buildForApprovalGate(
+            argThat(clusterElement -> "aiAgentUtils_1".equals(clusterElement.getWorkflowNodeName())), eq(Map.of()),
+            any(ActionContext.class));
+        verify(clusterElementToolCallbacks).buildForApprovalGate(
+            argThat(clusterElement -> "script_1".equals(clusterElement.getWorkflowNodeName())),
+            eq(Map.of("gmail", componentConnection)), any(ActionContext.class));
     }
 
     @Test

@@ -17,7 +17,7 @@
 package com.bytechef.component.datastream.converter;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.data.convert.ReadingConverter;
@@ -42,6 +42,6 @@ public class StringToMapConverter implements Converter<String, Map<?, ?>> {
     }
 
     private Map<?, ?> read(ObjectMapper objectMapper, String json) {
-        return objectMapper.readValue(json, HashMap.class);
+        return objectMapper.readValue(json, LinkedHashMap.class);
     }
 }

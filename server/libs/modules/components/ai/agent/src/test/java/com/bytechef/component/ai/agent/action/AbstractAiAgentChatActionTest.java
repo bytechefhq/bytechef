@@ -1194,6 +1194,14 @@ class AbstractAiAgentChatActionTest {
     }
 
     @Test
+    void testAToolDoesNotGetTheConnectionOfTheModel() throws Exception {
+        buildChatClientRequestSpec(
+            Map.of(), "parent-conversation", buildToolClusterElement("otherTool_1", "otherComponent/v1/otherTool"));
+
+        verify(aiAgentToolFacade).getFunctionToolCallback(any(ClusterElement.class), eq(Map.of()), any(), any());
+    }
+
+    @Test
     void testAiAgentToolKeepsItsOwnConversationWhenTheParentHasNoChatMemory() throws Exception {
         buildChatClientRequestSpec(Map.of(), null, buildToolClusterElement("aiAgent_2", "aiAgent/v1/aiAgent"));
 
@@ -1579,40 +1587,6 @@ class AbstractAiAgentChatActionTest {
                 : AssistantMessage.builder()
                     .content("")
                     .toolCalls(List.of(new AssistantMessage.ToolCall("call-2", "function", "echo", "{}")))
-                    .build();
-
-            return new ChatResponse(List.of(new Generation(assistantMessage)));
-        }
-
-        @Override
-        public ChatOptions getOptions() {
-            return ToolCallingChatOptions.builder()
-                .build();
-        }
-
-        List<Prompt> getPrompts() {
-            return prompts;
-        }
-    }
-
-    private static final class ScriptedToolCallChatModel implements ChatModel {
-
-        private final List<Prompt> prompts = new ArrayList<>();
-        private final List<List<AssistantMessage.ToolCall>> toolCallRounds;
-
-        private ScriptedToolCallChatModel(List<List<AssistantMessage.ToolCall>> toolCallRounds) {
-            this.toolCallRounds = toolCallRounds;
-        }
-
-        @Override
-        public ChatResponse call(Prompt prompt) {
-            prompts.add(prompt);
-
-            AssistantMessage assistantMessage = prompts.size() > toolCallRounds.size()
-                ? new AssistantMessage("done")
-                : AssistantMessage.builder()
-                    .content("")
-                    .toolCalls(toolCallRounds.get(prompts.size() - 1))
                     .build();
 
             return new ChatResponse(List.of(new Generation(assistantMessage)));

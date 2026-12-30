@@ -66,6 +66,7 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableComponentDefinit
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
+import com.bytechef.component.script.cluster.tool.ScriptJavaScriptTool;
 import com.bytechef.component.workflow.cluster.WorkflowCallAiAgentTool;
 import com.bytechef.component.workflow.cluster.WorkflowCallWorkflowTool;
 import com.bytechef.component.workflow.subflow.sync.SubflowSyncExecutor;
@@ -415,6 +416,66 @@ class AiAgentChatToolTest {
         }
 
         verifyNoInteractions(applicationEventPublisher);
+    }
+
+    @Test
+    void testAScriptToolOfANestedAgentReturnsItsResult() throws Exception {
+        Map<String, Object> scriptTool = createScriptTool(
+            "function perform(input, context) { return 'Hello ' + input.name; }");
+
+        for (Function<ToolCall, Decision> decisionFunction : createAllowingAndMissingRules()) {
+            for (boolean editorEnvironment : List.of(false, true)) {
+                for (int depth = 1; depth <= 3; depth++) {
+                    Object result = runAgent(createRunContext(editorEnvironment), depth, decisionFunction, scriptTool);
+
+                    assertThat(String.valueOf(result)).contains("Hello John");
+                }
+            }
+        }
+    }
+
+    @Test
+    void testAScriptToolOfANestedAgentCannotPauseTheRun() throws Exception {
+        Map<String, Object> scriptTool = createScriptTool(
+            "function perform(input, context) { return context.component.wait.pause({}, 'wait_connection'); }");
+
+        for (Function<ToolCall, Decision> decisionFunction : createAllowingAndMissingRules()) {
+            for (boolean editorEnvironment : List.of(false, true)) {
+                for (int depth = 1; depth <= 3; depth++) {
+                    pauseContexts.clear();
+
+                    ActionContextAware actionContext = createRunContext(editorEnvironment);
+
+                    Object result = runAgent(actionContext, depth, decisionFunction, scriptTool);
+
+                    assertThat(String.valueOf(result))
+                        .contains("An action that a script or a nested agent calls cannot pause the run");
+                    assertThat(actionContext.getSuspend()).isNull();
+                    assertThat(pauseContexts).hasSize(1);
+
+                    ActionContextAware pauseContext = pauseContexts.getFirst();
+
+                    assertThat(pauseContext.getJobId()).isNull();
+                    assertThat(pauseContext.getResumeUrl()).isNull();
+                }
+            }
+        }
+
+        verifyNoInteractions(applicationEventPublisher);
+    }
+
+    @Test
+    void testAScriptToolOfANestedAgentCannotUseTheConnectionOfTheModel() throws Exception {
+        Map<String, Object> scriptTool = createScriptTool(
+            "function perform(input, context) { return context.component.wait.pause({}, 'model_1'); }");
+
+        for (int depth = 1; depth <= 3; depth++) {
+            Object result = runAgent(createRunContext(false), depth, null, scriptTool);
+
+            assertThat(String.valueOf(result)).contains("Connection with name model_1 does not exist");
+        }
+
+        assertThat(pauseContexts).isEmpty();
     }
 
     @Test
@@ -1038,8 +1099,13 @@ class AiAgentChatToolTest {
         mockComponent(componentDefinitionRegistry, "aiAgent", AiAgentChatTool.of(observedActionDefinition));
         mockComponent(componentDefinitionRegistry, "slack", createSendMessageTool());
         mockComponent(componentDefinitionRegistry, "mcpClient", createMcpTools());
+
+        PolyglotEngine polyglotEngine = new PolyglotEngine(createApplicationContext(componentDefinitionRegistry));
+
+        mockComponent(componentDefinitionRegistry, "script", ScriptJavaScriptTool.of(polyglotEngine));
         mockAiAgentUtilsComponent(
-            componentDefinitionRegistry, aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers);
+            componentDefinitionRegistry, aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers,
+            polyglotEngine);
         mockComponent(
             componentDefinitionRegistry, "approval",
             RequestApprovalApprovalTool.of(clusterElementDefinitionService));
@@ -1073,7 +1139,7 @@ class AiAgentChatToolTest {
     private void mockAiAgentUtilsComponent(
         ComponentDefinitionRegistry componentDefinitionRegistry, AiAgentToolFacade aiAgentToolFacade,
         ClusterElementDefinitionService clusterElementDefinitionService,
-        List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        List<ComponentRuleEnforcer> componentRuleEnforcers, PolyglotEngine polyglotEngine) {
 
         AiAgentUtilsApprovalToolGate approvalToolGate = new AiAgentUtilsApprovalToolGate(
             new ClusterElementToolCallbacks(aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers),
@@ -1082,8 +1148,7 @@ class AiAgentChatToolTest {
             aiAutoMemoryService, projectDeploymentService, projectService, mock(ProjectWorkflowService.class));
         AiAgentUtilsListDirectoryTool listDirectoryTool = new AiAgentUtilsListDirectoryTool(
             new AgentWorkspaceResolver(workspaceBaseDirectory));
-        AiAgentUtilsSkillsTool skillsTool = new AiAgentUtilsSkillsTool(
-            aiSkillFacade, new PolyglotEngine(createApplicationContext(componentDefinitionRegistry)));
+        AiAgentUtilsSkillsTool skillsTool = new AiAgentUtilsSkillsTool(aiSkillFacade, polyglotEngine);
         AiAgentUtilsTaskTool taskTool = new AiAgentUtilsTaskTool(
             aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers);
 
@@ -1162,7 +1227,8 @@ class AiAgentChatToolTest {
     private static Map<String, ComponentConnection> createComponentConnections() {
         return Map.of(
             "model_1", new ComponentConnection("testModel", 1, 1L, Map.of(), null),
-            "slack_1", new ComponentConnection("slack", 1, CONNECTION_ID, Map.of(), null));
+            "slack_1", new ComponentConnection("slack", 1, CONNECTION_ID, Map.of(), null),
+            "wait_connection", new ComponentConnection("wait", 1, 7L, Map.of(), null));
     }
 
     @SafeVarargs
@@ -1195,6 +1261,13 @@ class AiAgentChatToolTest {
 
         return createTool(
             "taskTool_1", "aiAgentUtils/v1/taskTool", Map.of(), Map.of("subagent", List.of(subagent)));
+    }
+
+    private static Map<String, Object> createScriptTool(String script) {
+        return Map.of(
+            "name", "script_1", "type", "script/v1/javaScript", "parameters",
+            Map.of("input", Map.of("name", "John"), "script", script), "connections",
+            Map.of("wait_connection", Map.of("componentName", "wait", "componentVersion", 1)));
     }
 
     private Map<String, Object> createSkillsTool() throws IOException {

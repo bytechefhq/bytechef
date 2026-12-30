@@ -225,6 +225,13 @@ public class RemoteClusterElementDefinitionServiceClient implements ClusterEleme
     }
 
     @Override
+    public <T> T getClusterElement(
+        String componentName, int componentVersion, String clusterElementName, ClusterElementType clusterElementType) {
+
+        return getClusterElement(componentName, componentVersion, clusterElementName);
+    }
+
+    @Override
     public ClusterElementDefinition getClusterElementDefinition(String componentName, String clusterElementName) {
         return getClusterElementDefinition(
             GetClusterElementDefinitionRequest.newBuilder()
