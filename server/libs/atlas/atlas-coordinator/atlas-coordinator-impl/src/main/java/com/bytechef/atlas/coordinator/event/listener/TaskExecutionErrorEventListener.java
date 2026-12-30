@@ -95,6 +95,12 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
                 return;
             }
 
+            if (isTaskExecutionCancelled(taskExecution)) {
+                log.debug("Task id={} failed after it was cancelled, dropping its failure", taskExecution.getId());
+
+                return;
+            }
+
             // set task status to FAILED and persist
 
             taskExecution.setEndDate(Instant.now());
@@ -179,6 +185,12 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
 
         return jobService.fetchJob(jobId)
             .filter(job -> job.getStatus() == Job.Status.STOPPED)
+            .isPresent();
+    }
+
+    private boolean isTaskExecutionCancelled(TaskExecution taskExecution) {
+        return taskExecutionService.fetchTaskExecution(Validate.notNull(taskExecution.getId(), "id"))
+            .filter(currentTaskExecution -> currentTaskExecution.getStatus() == TaskExecution.Status.CANCELLED)
             .isPresent();
     }
 }
