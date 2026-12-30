@@ -32,8 +32,11 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.webhook.event.SseStreamEvent;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry.Registration;
@@ -45,6 +48,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -61,6 +65,7 @@ import org.slf4j.LoggerFactory;
  */
 class SseStreamBridgeRegistryTest {
 
+    private static final long CALLED_JOB_ID = 43L;
     private static final long JOB_ID = 42L;
     private static final String TENANT_A = "000001";
     private static final String TENANT_B = "000002";
@@ -123,7 +128,7 @@ class SseStreamBridgeRegistryTest {
         when(jobResumeFacade.resumeExpiredJob("resume-id")).thenReturn(JobResumeOutcome.OK);
 
         SseStreamBridgeRegistry registry = new SseStreamBridgeRegistry(
-            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, Duration.ZERO);
+            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, null, Duration.ZERO);
 
         registry.onSseStreamEvent(
             new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_DATA,
@@ -140,7 +145,7 @@ class SseStreamBridgeRegistryTest {
             JobResumeOutcome.NOT_YET_SUSPENDED, JobResumeOutcome.NOT_YET_SUSPENDED, JobResumeOutcome.OK);
 
         SseStreamBridgeRegistry registry = new SseStreamBridgeRegistry(
-            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, Duration.ZERO);
+            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, null, Duration.ZERO);
 
         registry.onSseStreamEvent(
             new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_DATA,
@@ -155,7 +160,7 @@ class SseStreamBridgeRegistryTest {
         JobResumeFacade jobResumeFacade = mock(JobResumeFacade.class);
 
         SseStreamBridgeRegistry registry = new SseStreamBridgeRegistry(
-            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, Duration.ZERO);
+            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, null, Duration.ZERO);
 
         registry.register(JOB_ID, sseStreamBridge);
 
@@ -171,7 +176,7 @@ class SseStreamBridgeRegistryTest {
         JobResumeFacade jobResumeFacade = mock(JobResumeFacade.class);
 
         SseStreamBridgeRegistry registry = new SseStreamBridgeRegistry(
-            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, Duration.ZERO);
+            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, null, Duration.ZERO);
 
         registry.onSseStreamEvent(new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_DATA, questionEvent(null)));
 
@@ -190,10 +195,10 @@ class SseStreamBridgeRegistryTest {
         };
 
         SseStreamBridgeRegistry otherNodeRegistry = new SseStreamBridgeRegistry(
-            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, messageBroker,
+            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, messageBroker,
             Duration.ofMillis(100));
         SseStreamBridgeRegistry streamNodeRegistry = new SseStreamBridgeRegistry(
-            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, messageBroker,
+            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, messageBroker,
             Duration.ofMillis(100));
 
         nodeRegistries.add(otherNodeRegistry);
@@ -226,11 +231,11 @@ class SseStreamBridgeRegistryTest {
 
         nodeRegistries.add(
             new SseStreamBridgeRegistry(
-                Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, messageBroker,
+                Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, messageBroker,
                 Duration.ZERO));
         nodeRegistries.add(
             new SseStreamBridgeRegistry(
-                Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, messageBroker,
+                Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, messageBroker,
                 Duration.ZERO));
 
         messageBroker.send(
@@ -531,6 +536,63 @@ class SseStreamBridgeRegistryTest {
     }
 
     @Test
+    void testAResumedCalledWorkflowStreamsTheEventsOfItsCaller() {
+        SseStreamBridgeRegistry registry = createRegistryOfACalledWorkflow();
+
+        Registration registration = registry.registerForResume(CALLED_JOB_ID, sseStreamBridge);
+
+        registry.onSseStreamEvent(new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_DATA, "leftover"));
+        registry.onSseStreamEvent(
+            new SseStreamEvent(CALLED_JOB_ID, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "WAITING"));
+        registry.onSseStreamEvent(
+            new SseStreamEvent(CALLED_JOB_ID, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "COMPLETED"));
+
+        assertThat(registration.completion()).isNotDone();
+
+        registry.onSseStreamEvent(new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_DATA, "answer"));
+        registry.onSseStreamEvent(new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "COMPLETED"));
+
+        verify(sseStreamBridge, never()).onEvent("leftover");
+        verify(sseStreamBridge).onEvent("answer");
+        verify(sseStreamBridge).onComplete();
+
+        assertThat(registration.completion()).isDone();
+    }
+
+    @Test
+    void testAResumedCalledWorkflowStreamsAtOnceWhenItsSuspendWasSeen() {
+        SseStreamBridgeRegistry registry = createRegistryOfACalledWorkflow();
+
+        for (long jobId : List.of(JOB_ID, CALLED_JOB_ID)) {
+            registry.onSseStreamEvent(new SseStreamEvent(jobId, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "WAITING"));
+        }
+
+        registry.registerForResume(CALLED_JOB_ID, sseStreamBridge);
+
+        registry.onSseStreamEvent(new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_DATA, "next card"));
+        registry.onSseStreamEvent(new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "WAITING"));
+
+        verify(sseStreamBridge).onEvent("next card");
+        verify(sseStreamBridge).onSuspend();
+    }
+
+    @Test
+    void testAResumedJobStreamsItsOwnEventsWhenItsLookupFails() {
+        JobService jobService = mock(JobService.class);
+
+        when(jobService.fetchJob(JOB_ID)).thenThrow(new IllegalStateException("DB down"));
+
+        SseStreamBridgeRegistry registry = new SseStreamBridgeRegistry(null, jobService, null);
+
+        registry.registerForResume(JOB_ID, sseStreamBridge);
+
+        registry.onSseStreamEvent(new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_TASK_STARTED, 7L));
+        registry.onSseStreamEvent(new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_DATA, "answer"));
+
+        verify(sseStreamBridge).onEvent("answer");
+    }
+
+    @Test
     void testFailedStatusForwardsTheFailedTaskErrorMessage() {
         sseStreamBridgeRegistry.register(JOB_ID, sseStreamBridge);
 
@@ -653,13 +715,25 @@ class SseStreamBridgeRegistryTest {
         });
 
         SseStreamBridgeRegistry registry = new SseStreamBridgeRegistry(
-            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, Duration.ZERO);
+            Duration.ofMinutes(2), System::nanoTime, Runnable::run, jobResumeFacade, null, null, Duration.ZERO);
 
         registry.onSseStreamEvent(
             tenantEvent(TENANT_B, SseStreamEvent.EVENT_TYPE_DATA, questionEvent("http://localhost/resume/resume-id")));
 
         assertThat(resumeTenantId).succeedsWithin(Duration.ofSeconds(5))
             .isEqualTo(TENANT_B);
+    }
+
+    private static SseStreamBridgeRegistry createRegistryOfACalledWorkflow() {
+        Job calledJob = new Job(CALLED_JOB_ID);
+
+        calledJob.setMetadata(Map.of(MetadataConstants.STREAM_JOB_ID, JOB_ID));
+
+        JobService jobService = mock(JobService.class);
+
+        when(jobService.fetchJob(CALLED_JOB_ID)).thenReturn(Optional.of(calledJob));
+
+        return new SseStreamBridgeRegistry(null, jobService, null);
     }
 
     private void sendData(Object payload) {

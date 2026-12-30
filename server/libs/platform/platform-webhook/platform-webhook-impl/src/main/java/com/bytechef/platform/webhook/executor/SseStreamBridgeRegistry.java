@@ -16,8 +16,10 @@
 
 package com.bytechef.platform.webhook.executor;
 
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
+import com.bytechef.platform.component.util.StreamJobUtils;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.webhook.event.SseStreamEvent;
 import com.bytechef.platform.webhook.message.route.SseStreamMessageRoute;
@@ -28,6 +30,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Scheduler;
 import com.github.benmanes.caffeine.cache.Ticker;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -56,7 +59,8 @@ import org.slf4j.LoggerFactory;
  * does not receive events left over from the run before the suspend. It is activated right away when this registry has
  * already seen the job suspend (remembered for 30 minutes); otherwise when the resumed task starts, when the job
  * suspends, stops, completes or fails, or two minutes after the job's first pending registration, by which time any
- * leftover events have been delivered.
+ * leftover events have been delivered. When the resumed job is a called workflow of a streamed run, its events activate
+ * the registration, which then receives the events of the streamed run.
  *
  * <p>
  * Job ids are only unique within a tenant, so registrations are keyed by the tenant current at registration time and
@@ -87,6 +91,7 @@ public class SseStreamBridgeRegistry {
 
     private final Executor executor;
     private final @Nullable JobResumeFacade jobResumeFacade;
+    private final @Nullable JobService jobService;
     private final @Nullable MessageBroker messageBroker;
     private final Cache<JobKey, List<PendingRegistration>> pendingRegistrations;
     private final Duration undeliveredQuestionRetryDelay;
@@ -97,26 +102,31 @@ public class SseStreamBridgeRegistry {
         .build();
 
     public SseStreamBridgeRegistry() {
-        this(null, null);
+        this(null, (JobService) null, null);
     }
 
-    public SseStreamBridgeRegistry(@Nullable JobResumeFacade jobResumeFacade, @Nullable MessageBroker messageBroker) {
+    @SuppressFBWarnings("EI")
+    public SseStreamBridgeRegistry(
+        @Nullable JobResumeFacade jobResumeFacade, @Nullable JobService jobService,
+        @Nullable MessageBroker messageBroker) {
+
         this(
             PENDING_REGISTRATION_TIMEOUT, Ticker.systemTicker(), ForkJoinPool.commonPool(), jobResumeFacade,
-            messageBroker, UNDELIVERED_QUESTION_RETRY_DELAY);
+            jobService, messageBroker, UNDELIVERED_QUESTION_RETRY_DELAY);
     }
 
     SseStreamBridgeRegistry(Duration pendingRegistrationTimeout, Ticker ticker, Executor executor) {
-        this(pendingRegistrationTimeout, ticker, executor, null, null, UNDELIVERED_QUESTION_RETRY_DELAY);
+        this(pendingRegistrationTimeout, ticker, executor, null, null, null, UNDELIVERED_QUESTION_RETRY_DELAY);
     }
 
     SseStreamBridgeRegistry(
         Duration pendingRegistrationTimeout, Ticker ticker, Executor executor,
-        @Nullable JobResumeFacade jobResumeFacade, @Nullable MessageBroker messageBroker,
-        Duration undeliveredQuestionRetryDelay) {
+        @Nullable JobResumeFacade jobResumeFacade, @Nullable JobService jobService,
+        @Nullable MessageBroker messageBroker, Duration undeliveredQuestionRetryDelay) {
 
         this.executor = executor;
         this.jobResumeFacade = jobResumeFacade;
+        this.jobService = jobService;
         this.messageBroker = messageBroker;
         this.undeliveredQuestionRetryDelay = undeliveredQuestionRetryDelay;
 
@@ -263,12 +273,21 @@ public class SseStreamBridgeRegistry {
         return new Registration(handle, completionFuture);
     }
 
-    public synchronized Registration registerForResume(long jobId, SseStreamBridge sseStreamBridge) {
-        JobKey jobKey = JobKey.current(jobId);
+    public Registration registerForResume(long jobId, SseStreamBridge sseStreamBridge) {
+        return registerForResume(
+            JobKey.current(jobId), JobKey.current(getStreamJobId(jobId)), sseStreamBridge);
+    }
 
-        PendingRegistration pendingRegistration = new PendingRegistration(jobKey, sseStreamBridge);
+    private synchronized Registration registerForResume(
+        JobKey jobKey, JobKey streamJobKey, SseStreamBridge sseStreamBridge) {
 
-        if (stoppedJobKeys.getIfPresent(jobKey) != null) {
+        PendingRegistration pendingRegistration = new PendingRegistration(streamJobKey, sseStreamBridge);
+
+        boolean stopped = stoppedJobKeys.getIfPresent(jobKey) != null;
+
+        stoppedJobKeys.invalidate(streamJobKey);
+
+        if (stopped) {
             stoppedJobKeys.invalidate(jobKey);
 
             pendingRegistration.activate();
@@ -280,6 +299,22 @@ public class SseStreamBridgeRegistry {
         }
 
         return new Registration(pendingRegistration::close, pendingRegistration.completion);
+    }
+
+    private long getStreamJobId(long jobId) {
+        if (jobService == null) {
+            return jobId;
+        }
+
+        try {
+            return jobService.fetchJob(jobId)
+                .flatMap(job -> StreamJobUtils.fetchStreamJobId(jobId, job.getMetadata()))
+                .orElse(jobId);
+        } catch (RuntimeException exception) {
+            log.warn("Failed to look up the streamed run of job {}", jobId, exception);
+
+            return jobId;
+        }
     }
 
     void cleanUp() {

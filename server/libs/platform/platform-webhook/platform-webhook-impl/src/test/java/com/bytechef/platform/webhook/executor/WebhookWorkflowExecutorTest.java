@@ -66,6 +66,10 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource.ResolvedAiAgent;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.util.List;
@@ -102,6 +106,9 @@ public class WebhookWorkflowExecutorTest {
         PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger_1");
     private final WebhookRequest webhookRequest = new WebhookRequest(
         Map.of(), Map.of(), null, WebhookMethod.POST);
+
+    private final SubflowAiAgentDataSource subflowAiAgentDataSource = mock(SubflowAiAgentDataSource.class);
+    private final SubflowResolver subflowResolver = mock(SubflowResolver.class);
 
     private Evaluator evaluator;
     private CacheManager cacheManager;
@@ -141,7 +148,9 @@ public class WebhookWorkflowExecutorTest {
         triggerDefinitionService = mock(TriggerDefinitionService.class);
 
         webhookWorkflowExecutor = new WebhookWorkflowExecutorImpl(
-            cacheManager, evaluator, eventPublisher, jobPrincipalAccessorRegistry, jobSyncExecutor,
+            cacheManager,
+            new CalledWorkflowSuspendDetector(subflowAiAgentDataSource, subflowResolver, workflowService), evaluator,
+            eventPublisher, jobPrincipalAccessorRegistry, jobSyncExecutor,
             principalJobFacade, sseStreamBridgeRegistry,
             new SuspendedJobResumer(
                 jobResumeFacade, sseStreamBridgeRegistry, Duration.ofMillis(300), Duration.ofMillis(10)),
@@ -642,6 +651,68 @@ public class WebhookWorkflowExecutorTest {
             assertThat(webhookWorkflowExecutor.hasSuspendingTask(workflowExecutionId)).isFalse();
         }
 
+        @Test
+        void testHasSuspendingTaskLooksIntoCalledWorkflows() {
+            givenWorkflow(call("subflow/v1", "workflowUuid", "called-uuid"));
+            givenCalledWorkflow("called-uuid", call("subflow/v1", "workflowUuid", "nested-uuid"));
+            givenCalledWorkflow("nested-uuid", workflowTask("approve", "approval/v1/requestApproval"));
+
+            assertThat(webhookWorkflowExecutor.hasSuspendingTask(workflowExecutionId)).isTrue();
+        }
+
+        @Test
+        void testHasSuspendingTaskLooksIntoCalledAgents() {
+            givenWorkflow(call("callAiAgent/v1", "agentUuid", "agent-uuid"));
+
+            when(subflowAiAgentDataSource.resolveAgent("agent-uuid", "workflow-id", false)).thenReturn(
+                new ResolvedAiAgent("called-uuid", "agent", ""));
+
+            givenCalledWorkflow("called-uuid", workflowTask("approve", "approval/v1/requestApproval"));
+
+            assertThat(webhookWorkflowExecutor.hasSuspendingTask(workflowExecutionId)).isTrue();
+        }
+
+        @Test
+        void testHasSuspendingTaskLooksIntoWorkflowsThatAnAgentCallsAsTools() {
+            givenWorkflow(
+                new WorkflowTask(
+                    Map.of(
+                        "name", "agent", "type", "aiAgent/v1/chat", "clusterElements", Map.of(
+                            "tools", List.of(
+                                Map.of(
+                                    "name", "call", "type", "workflow/v1/callWorkflow", "parameters",
+                                    Map.of("workflowUuid", "called-uuid")))))));
+            givenCalledWorkflow("called-uuid", workflowTask("approve", "approval/v1/requestApproval"));
+
+            assertThat(webhookWorkflowExecutor.hasSuspendingTask(workflowExecutionId)).isTrue();
+        }
+
+        @Test
+        void testHasSuspendingTaskIsFalseWhenNoCalledWorkflowPauses() {
+            givenWorkflow(
+                call("subflow/v1", "workflowUuid", "called-uuid"), call("subflow/v1", "workflowUuid", "missing-uuid"));
+            givenCalledWorkflow("called-uuid", call("subflow/v1", "workflowUuid", "called-uuid"));
+
+            when(subflowResolver.resolveSubflow("missing-uuid", "newWorkflowCall", false)).thenThrow(
+                new IllegalStateException("Not published"));
+
+            assertThat(webhookWorkflowExecutor.hasSuspendingTask(workflowExecutionId)).isFalse();
+        }
+
+        private void givenCalledWorkflow(String workflowUuid, WorkflowTask... workflowTasks) {
+            Workflow workflow = mock(Workflow.class);
+
+            when(workflow.getTasks(true)).thenReturn(List.of(workflowTasks));
+            when(subflowResolver.resolveSubflow(workflowUuid, "newWorkflowCall", false)).thenReturn(
+                new Subflow("id-of-" + workflowUuid, "newWorkflowCall"));
+            when(workflowService.getWorkflow("id-of-" + workflowUuid)).thenReturn(workflow);
+        }
+
+        private static WorkflowTask call(String type, String parameterName, String uuid) {
+            return new WorkflowTask(
+                Map.of("name", "call", "type", type, "parameters", Map.of(parameterName, uuid)));
+        }
+
         private void givenWorkflow(WorkflowTask... workflowTasks) {
             Workflow workflow = mock(Workflow.class);
 
@@ -649,6 +720,7 @@ public class WebhookWorkflowExecutorTest {
                 List.of(
                     new WorkflowTrigger(
                         Map.of("name", "trigger_1", "type", "webhook/v1/awaitWorkflowAndRespond"))));
+            when(workflow.getId()).thenReturn("workflow-id");
             when(workflow.getTasks(true)).thenReturn(List.of(workflowTasks));
             when(workflowService.getWorkflow("workflow-id")).thenReturn(workflow);
         }

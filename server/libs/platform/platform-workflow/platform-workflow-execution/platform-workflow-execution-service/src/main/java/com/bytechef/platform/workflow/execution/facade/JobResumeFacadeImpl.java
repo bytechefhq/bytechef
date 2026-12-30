@@ -1218,7 +1218,8 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         Map<String, ?> metadata = job.getMetadata();
 
         return MapUtils.getBoolean(metadata, MetadataConstants.STREAMING_RESUME, false) ||
-            MapUtils.getBoolean(metadata, MetadataConstants.STREAMED_EXECUTION, false);
+            MapUtils.getBoolean(metadata, MetadataConstants.STREAMED_EXECUTION, false) ||
+            metadata.get(MetadataConstants.STREAM_JOB_ID) != null;
     }
 
     private static boolean isIssuedForCurrentSuspend(ApprovalId approvalId, Job job, long taskExecutionResumeId) {

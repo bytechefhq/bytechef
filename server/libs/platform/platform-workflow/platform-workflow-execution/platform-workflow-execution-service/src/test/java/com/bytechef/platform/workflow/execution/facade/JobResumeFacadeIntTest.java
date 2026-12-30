@@ -112,6 +112,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.AdditionalAnswers;
@@ -1236,12 +1237,14 @@ class JobResumeFacadeIntTest {
         assertNothingResumed();
     }
 
-    @Test
-    void testResumeJobStreamingResumesAnApprovalOfAStreamedChatRun() {
+    @ParameterizedTest
+    @CsvSource({
+        MetadataConstants.STREAM_JOB_ID + ",3", MetadataConstants.STREAMED_EXECUTION + ",true"
+    })
+    void testResumeJobStreamingResumesAnApprovalOfAStreamedChatRun(String metadataKey, String metadataValue) {
         long jobId = saveJob(Job.Status.WAITING, true, false);
 
-        putJobMetadata(
-            jobId, Map.of(MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.STREAMED_EXECUTION, true));
+        putJobMetadata(jobId, Map.of(MetadataConstants.APPROVAL_RESUME, true, metadataKey, metadataValue));
 
         String signedToken = approvalTokens.toSignedToken(getStoredJobResumeId(jobId), Duration.ofHours(1));
         List<Long> consumedJobIds = new ArrayList<>();
