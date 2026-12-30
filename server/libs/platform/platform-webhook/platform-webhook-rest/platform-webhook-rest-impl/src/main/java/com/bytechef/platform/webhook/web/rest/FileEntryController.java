@@ -22,6 +22,7 @@ import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.InvalidMimeTypeException;
 import org.springframework.util.MimeType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -50,7 +51,7 @@ public class FileEntryController {
         FileEntry fileEntry = FileEntry.parse(id);
         MediaType mediaType = fileEntry.getMimeType() == null
             ? MediaType.APPLICATION_OCTET_STREAM
-            : MediaType.asMediaType(MimeType.valueOf(fileEntry.getMimeType()));
+            : getMediaType(fileEntry.getMimeType());
 
         boolean pdf = mediaType.equalsTypeAndSubtype(MediaType.APPLICATION_PDF);
 
@@ -63,5 +64,19 @@ public class FileEntryController {
         }
 
         return bodyBuilder.body(new InputStreamResource(tempFileStorage.getInputStream(fileEntry)));
+    }
+
+    private static MediaType getMediaType(String mimeType) {
+        try {
+            return MediaType.asMediaType(MimeType.valueOf(mimeType));
+        } catch (InvalidMimeTypeException exception) {
+            int parametersIndex = mimeType.indexOf(';');
+
+            if (parametersIndex == -1) {
+                throw exception;
+            }
+
+            return MediaType.asMediaType(MimeType.valueOf(mimeType.substring(0, parametersIndex)));
+        }
     }
 }
