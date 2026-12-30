@@ -53,6 +53,7 @@ import com.bytechef.component.ai.llm.converter.JsonSchemaStructuredOutputConvert
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.AttributedToolCallback;
 import com.bytechef.component.ai.llm.tool.ClusterElementCallObservingToolCallback;
+import com.bytechef.component.ai.llm.tool.ClusterElementConnections;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.ai.llm.tool.DelegatingToolCallback;
 import com.bytechef.component.ai.llm.tool.GatedToolCallback;
@@ -284,9 +285,8 @@ public abstract class AbstractAiAgentChatAction {
                 .tools(
                     concatToolCallbacks(
                         getToolCallbacks(
-                            clusterElementMap.getClusterElements(BaseToolFunction.TOOLS),
-                            connectionParameters, toolExecutionListener, toolSimulations, providerChatModel,
-                            conversationId, context, toolWorkflowNodeNames),
+                            clusterElementMap, connectionParameters, toolExecutionListener, toolSimulations,
+                            providerChatModel, conversationId, context, toolWorkflowNodeNames),
                         chatMemoryResult, toolExecutionListener, context)
                             .toArray());
 
@@ -820,7 +820,8 @@ public abstract class AbstractAiAgentChatAction {
 
         for (ClusterElement clusterElement : clusterElementMap.getClusterElements(BaseToolFunction.TOOLS)) {
             for (ToolCallback toolCallback : clusterElementToolCallbacks.build(
-                clusterElement, connectionParameters, context)) {
+                clusterElement,
+                ClusterElementConnections.of(clusterElementMap, clusterElement, connectionParameters), context)) {
 
                 ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
@@ -1441,7 +1442,7 @@ public abstract class AbstractAiAgentChatAction {
     }
 
     private List<ToolCallback> getToolCallbacks(
-        List<ClusterElement> toolClusterElements, Map<String, ComponentConnection> connectionParameters,
+        ClusterElementMap clusterElementMap, Map<String, ComponentConnection> connectionParameters,
         @Nullable ToolExecutionListener toolExecutionListener,
         @Nullable Map<String, Map<String, String>> toolSimulations, ChatModel chatModel,
         @Nullable String conversationId, ActionContext context, Map<String, String> suspendedToolWorkflowNodeNames) {
@@ -1450,9 +1451,10 @@ public abstract class AbstractAiAgentChatAction {
         List<ToolCallback> toolCallbacks = new ArrayList<>();
         Map<String, String> toolWorkflowNodeNames = new HashMap<>();
 
-        for (ClusterElement clusterElement : toolClusterElements) {
+        for (ClusterElement clusterElement : clusterElementMap.getClusterElements(BaseToolFunction.TOOLS)) {
             List<ToolCallback> clusterElementCallbacks = clusterElementToolCallbacks.build(
-                clusterElement, connectionParameters, getSubagentConversationId(clusterElement, conversationId),
+                clusterElement, ClusterElementConnections.of(clusterElementMap, clusterElement, connectionParameters),
+                getSubagentConversationId(clusterElement, conversationId),
                 context);
 
             for (ToolCallback clusterElementCallback : clusterElementCallbacks) {
@@ -1489,7 +1491,7 @@ public abstract class AbstractAiAgentChatAction {
             }
 
             Optional<ToolCallback> disabledToolCallbackOptional = clusterElementToolCallbacks.fetchDisabledToolCallback(
-                toolClusterElements, entry.getValue(), entry.getKey());
+                clusterElementMap.getClusterElements(BaseToolFunction.TOOLS), entry.getValue(), entry.getKey());
 
             if (disabledToolCallbackOptional.isEmpty()) {
                 continue;

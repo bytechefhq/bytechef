@@ -1194,6 +1194,14 @@ class AbstractAiAgentChatActionTest {
     }
 
     @Test
+    void testAToolDoesNotGetTheConnectionOfTheModel() throws Exception {
+        buildChatClientRequestSpec(
+            Map.of(), "parent-conversation", buildToolClusterElement("otherTool_1", "otherComponent/v1/otherTool"));
+
+        verify(aiAgentToolFacade).getFunctionToolCallback(any(ClusterElement.class), eq(Map.of()), any(), any());
+    }
+
+    @Test
     void testAiAgentToolKeepsItsOwnConversationWhenTheParentHasNoChatMemory() throws Exception {
         buildChatClientRequestSpec(Map.of(), null, buildToolClusterElement("aiAgent_2", "aiAgent/v1/aiAgent"));
 

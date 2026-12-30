@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.APPROVAL_CHANNELS;
 
 import com.bytechef.component.ai.llm.tool.AttributedToolCallback;
+import com.bytechef.component.ai.llm.tool.ClusterElementConnections;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
@@ -162,7 +163,8 @@ public class AiAgentUtilsApprovalToolGate {
             checkGatableChild(toolClusterElement.getComponentName(), toolClusterElement.getClusterElementName());
 
             List<ToolCallback> elementToolCallbacks = clusterElementToolCallbacks.buildForApprovalGate(
-                toolClusterElement, componentConnections, context);
+                toolClusterElement,
+                ClusterElementConnections.of(clusterElementMap, toolClusterElement, componentConnections), context);
 
             for (ToolCallback toolCallback : elementToolCallbacks) {
                 if (McpToolMetadata.getPermission(toolCallback.getToolMetadata()) == McpToolPermission.ALLOW) {
