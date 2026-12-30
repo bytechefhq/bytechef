@@ -589,6 +589,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .jobPrincipalWorkflowId(jobPrincipalWorkflowId)
                 .logFileStorageWriter(logFileStorageWriter)
                 .publicUrl(publicUrl)
+                .runControlDisabled(runControlDisabled)
                 .taskExecutionId(taskExecutionId)
                 .tracer(tracer)
                 .type(type)
