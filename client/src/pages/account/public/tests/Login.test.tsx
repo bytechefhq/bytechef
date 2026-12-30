@@ -250,6 +250,26 @@ it('should redirect to account-error page when ?error=saml is present', async ()
     });
 });
 
+it('should mention the pause after wrong passwords on every failed sign-in', async () => {
+    mockAuthenticationStore({loginError: true, reset: vi.fn()});
+
+    render(
+        <MemoryRouter initialEntries={['/login']}>
+            <Routes>
+                <Route element={<Login />} path="/login" />
+
+                <Route element={<AccountErrorPage />} path="/account-error" />
+            </Routes>
+        </MemoryRouter>
+    );
+
+    expect(
+        await screen.findByText(
+            'Failed to sign in, please check your credentials and try again. After several wrong passwords, signing in with a password may be paused for a while.'
+        )
+    ).toBeInTheDocument();
+});
+
 it('should show socials login buttons with correct feature flag', async () => {
     (useFeatureFlagsStore as unknown as Mock).mockReturnValue((featureFlag: string) => {
         return featureFlag === 'ff-1874';

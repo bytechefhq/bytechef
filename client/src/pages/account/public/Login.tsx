@@ -201,7 +201,7 @@ const Login = () => {
         if (loginError && !authenticated) {
             void navigate('/account-error', {
                 state: {
-                    error: 'Failed to sign in, please check your credentials and try again.',
+                    error: 'Failed to sign in, please check your credentials and try again. After several wrong passwords, signing in with a password may be paused for a while.',
                     fromInternalFlow: true,
                 },
             });
