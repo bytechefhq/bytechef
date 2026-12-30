@@ -52,6 +52,8 @@ public class ApprovalTaskMethodSecurityTestConfiguration {
 
     public interface TenantAdminCheck {
 
+        boolean isCurrentUser(long userId);
+
         boolean isTenantAdmin();
     }
 
@@ -101,6 +103,10 @@ public class ApprovalTaskMethodSecurityTestConfiguration {
 
             this.target = methodInvocation.getThis();
             this.tenantAdminCheck = tenantAdminCheck;
+        }
+
+        public boolean isCurrentUser(long userId) {
+            return tenantAdminCheck.isCurrentUser(userId);
         }
 
         public boolean isTenantAdmin() {

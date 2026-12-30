@@ -22,7 +22,7 @@ import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -30,8 +30,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Marks the {@link ApprovalTask} keyed on a resumed job's identifier as {@link ApprovalTask.Status#COMPLETED}. Runs
- * after the resume transaction commits so the job state transition is durable before the task status flips. A missing
+ * Marks every {@link ApprovalTask} of a resumed job's identifier as {@link ApprovalTask.Status#COMPLETED}. Runs after
+ * the resume transaction commits so the job state transition is durable before the task status flips. A missing
  * approval task is a normal outcome — not every resumed job has a backing approval-task row — and is silently ignored.
  *
  * @author Ivica Cardic
@@ -52,44 +52,45 @@ public class ApprovalTaskCompletionListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onJobResumed(JobResumedEvent event) {
-        Optional<ApprovalTask> approvalTaskOptional = approvalTaskService
-            .fetchApprovalTaskByJobResumeId(event.jobResumeId())
-            .or(() -> fetchUnresolvedApprovalTaskWithTheSameJobResumeId(event.jobResumeId()));
+        String token = event.jobResumeId();
 
-        if (approvalTaskOptional.isEmpty()) {
-            return;
-        }
+        JobResumeId jobResumeId = approvalTokens.resolveJobResumeId(token)
+            .orElse(null);
 
-        ApprovalTask approvalTask = approvalTaskOptional.get();
+        for (ApprovalTask approvalTask : approvalTaskService.getUnresolvedApprovalTasks()) {
+            if (!isAnswered(approvalTask, token, jobResumeId)) {
+                continue;
+            }
 
-        if (approvalTask.isResolved()) {
-            return;
-        }
+            approvalTask.complete();
 
-        approvalTask.complete();
+            try {
+                approvalTaskService.resolve(approvalTask);
 
-        approvalTaskService.resolve(approvalTask);
-
-        if (log.isDebugEnabled()) {
-            log.debug("Marked approval task id={} as COMPLETED after job resume", approvalTask.getId());
+                if (log.isDebugEnabled()) {
+                    log.debug("Marked approval task id={} as COMPLETED after job resume", approvalTask.getId());
+                }
+            } catch (RuntimeException runtimeException) {
+                log.warn(
+                    "Could not complete approval task {} after its job was resumed", approvalTask.getId(),
+                    runtimeException);
+            }
         }
     }
 
-    private Optional<ApprovalTask> fetchUnresolvedApprovalTaskWithTheSameJobResumeId(String token) {
-        Optional<JobResumeId> jobResumeIdOptional = approvalTokens.resolveJobResumeId(token);
+    private boolean isAnswered(ApprovalTask approvalTask, String token, @Nullable JobResumeId jobResumeId) {
+        String approvalTaskToken = approvalTask.getJobResumeId();
 
-        if (jobResumeIdOptional.isEmpty()) {
-            return Optional.empty();
+        if (approvalTaskToken == null) {
+            return false;
         }
 
-        JobResumeId jobResumeId = jobResumeIdOptional.get();
+        if (approvalTaskToken.equals(token)) {
+            return true;
+        }
 
-        return approvalTaskService.getUnresolvedApprovalTasks()
-            .stream()
-            .filter(approvalTask -> approvalTask.getJobResumeId() != null)
-            .filter(approvalTask -> approvalTokens.resolveJobResumeId(approvalTask.getJobResumeId())
-                .filter(jobResumeId::equals)
-                .isPresent())
-            .findFirst();
+        return jobResumeId != null && approvalTokens.resolveJobResumeId(approvalTaskToken)
+            .filter(jobResumeId::equals)
+            .isPresent();
     }
 }

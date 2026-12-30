@@ -23,6 +23,7 @@ import com.bytechef.commons.util.OptionalUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
@@ -68,12 +69,6 @@ public class ApprovalTaskServiceImpl implements ApprovalTaskService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<ApprovalTask> fetchApprovalTaskByJobResumeId(String jobResumeId) {
-        return approvalTaskRepository.findByJobResumeId(jobResumeId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public ApprovalTask getApprovalTask(long id) {
         return OptionalUtils.get(approvalTaskRepository.findById(id));
     }
@@ -82,6 +77,16 @@ public class ApprovalTaskServiceImpl implements ApprovalTaskService {
     @Transactional(readOnly = true)
     public List<ApprovalTask> getApprovalTasks() {
         return CollectionUtils.toList(approvalTaskRepository.findAll());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ApprovalTask> getAssignedApprovalTasks(long assigneeId, @Nullable Integer environmentId) {
+        if (environmentId == null) {
+            return approvalTaskRepository.findAllByAssigneeId(assigneeId);
+        }
+
+        return approvalTaskRepository.findAllByAssigneeIdAndEnvironment(assigneeId, environmentId);
     }
 
     @Override

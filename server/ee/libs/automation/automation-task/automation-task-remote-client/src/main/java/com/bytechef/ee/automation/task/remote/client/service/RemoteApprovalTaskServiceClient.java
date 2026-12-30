@@ -12,6 +12,7 @@ import com.bytechef.automation.task.service.ApprovalTaskService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -44,17 +45,17 @@ public class RemoteApprovalTaskServiceClient implements ApprovalTaskService {
     }
 
     @Override
-    public Optional<ApprovalTask> fetchApprovalTaskByJobResumeId(String jobResumeId) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
     public ApprovalTask getApprovalTask(long id) {
         throw new UnsupportedOperationException();
     }
 
     @Override
     public List<ApprovalTask> getApprovalTasks() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<ApprovalTask> getAssignedApprovalTasks(long assigneeId, @Nullable Integer environmentId) {
         throw new UnsupportedOperationException();
     }
 

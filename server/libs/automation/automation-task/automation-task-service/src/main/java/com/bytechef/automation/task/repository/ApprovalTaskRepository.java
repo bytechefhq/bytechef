@@ -30,11 +30,11 @@ public interface ApprovalTaskRepository extends CrudRepository<ApprovalTask, Lon
 
     List<ApprovalTask> findAllByAssigneeId(long assigneeId);
 
+    List<ApprovalTask> findAllByAssigneeIdAndEnvironment(long assigneeId, int environment);
+
     List<ApprovalTask> findAllByEnvironment(int environment);
 
     List<ApprovalTask> findAllByStatusIn(List<Integer> statuses);
-
-    Optional<ApprovalTask> findByJobResumeId(String jobResumeId);
 
     Optional<ApprovalTask> findByNameIgnoreCase(String name);
 }
