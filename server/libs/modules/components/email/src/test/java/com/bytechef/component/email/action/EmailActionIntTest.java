@@ -37,13 +37,17 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @author Igor Beslic
  */
 @SuppressFBWarnings("HARD_CODE_PASSWORD")
+@ExtendWith(OutputCaptureExtension.class)
 public class EmailActionIntTest {
 
     static {
@@ -59,7 +63,7 @@ public class EmailActionIntTest {
             .withUser("bytecheftest@bytechef.io", "bytecheftest", "bytecheftest"));
 
     @Test
-    public void testEmailActions() throws Exception {
+    public void testEmailActions(CapturedOutput capturedOutput) throws Exception {
         ActionContext actionContext = mock(ActionContext.class);
         when(actionContext.json(any()))
             .thenReturn(JsonUtils.write("test.from@test.com"));
@@ -90,7 +94,10 @@ public class EmailActionIntTest {
 
         Assertions.assertTrue(from.contains("\"test.from@test.com\""));
 
-        System.out.println(result);
+        String output = capturedOutput.getAll();
+
+        Assertions.assertFalse(output.contains("Magic appears always"));
+        Assertions.assertFalse(output.contains("Do Test Until Success"));
     }
 
     private Parameters getConnectionParameters() {
