@@ -570,6 +570,8 @@ Limits of the [script sandbox](/platform/use-bytechef/self-hosted/configuration/
 | Environment Variable | Description | Default Value |
 |---|---|---|
 | `BYTECHEF_SECURITY_CONTENT_SECURITY_POLICY` | Content Security Policy | `"default-src 'self'; frame-src 'self' https://*.command.ai data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.command.ai https://*.commandbar.com https://*.i.posthog.com https://cdn.jsdelivr.net https://storage.googleapis.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://*.commandbar.com https://cdn.jsdelivr.net https://*.command.ai https://unpkg.com; img-src 'self' https://*.command.ai data:; font-src 'self' data:; media-src 'self' https://*.command.ai; connect-src 'self' https://*.command.ai https://*.i.posthog.com https://*.commandbar.com; worker-src blob: 'self';"` |
+| `BYTECHEF_SECURITY_LOGIN_LOCKOUT_DURATION` | How long signing in with a password stays locked after too many wrong passwords in a row, for example `15m`. A number without a unit means minutes. The server does not start with an empty, zero or negative value while the lockout is on | `15m` |
+| `BYTECHEF_SECURITY_LOGIN_MAX_FAILED_ATTEMPTS` | Wrong passwords in a row that lock signing in with a password for one account. `0` disables the lockout | `10` |
 | `BYTECHEF_SECURITY_REMEMBER_ME_KEY` | Remember Me key (sensitive). Generated on first start and kept in `~/.bytechef/remember-me-key` when unset. Set it explicitly across replicas, or a remember-me cookie signed by one is rejected by the others. | generated |
 | `BYTECHEF_SECURITY_SOCIAL_LOGIN_ENABLED` | Enable social login | `false` |
 | `BYTECHEF_SECURITY_SOCIAL_LOGIN_GOOGLE_CLIENT_ID` | Google OAuth2 client ID (sensitive) | - |

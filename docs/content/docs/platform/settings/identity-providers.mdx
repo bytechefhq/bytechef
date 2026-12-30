@@ -181,6 +181,16 @@ Existing local accounts are matched by email. Upper and lower case do not matter
 
 In addition to local email and password, users can sign in with **Google** or **GitHub**. Enable it with `bytechef.security.social-login.enabled` (`BYTECHEF_SECURITY_SOCIAL_LOGIN_ENABLED`) and supply each provider's client ID and secret. Only people who already have a ByteChef account with the same email address can sign in this way; anyone else is refused. Google has to report the address as verified. For GitHub, ByteChef uses the primary, verified address of the GitHub account, not the public address on the profile. After the first sign-in the accounts stay linked, so changing the address at Google or GitHub later does not matter. The first sign-in also activates an account that was invited or registered but not activated yet, and a password set for that account before then stops working. Deactivated users are refused. Social login is separate from the IdP federation above and is available in Community Edition.
 
+## Wrong passwords
+
+This applies to every edition and does not need an identity provider. After 10 wrong passwords in a row, signing in to that account with a password is locked for 15 minutes, and the correct password is refused too. Attempts made during the lock do not make it longer. After it, the count starts again, and a correct password sets it back to zero.
+
+The sign-in page gives the same answer for a wrong password, a locked account and an account that does not exist. To sign in before the lock ends, reset the password with **Forgot your password?**, or use Google, GitHub or your identity provider if one is set up. People who are already signed in stay signed in, and API keys keep working.
+
+Wrong passwords entered on the Profile page, when changing the password or turning two-factor authentication off, count too. So do the passwords of ByteChef accounts sent with HTTP Basic authentication to the `/actuator` endpoints. The system administrator set with `BYTECHEF_SECURITY_SYSTEM_USERNAME` is not an account and is never locked.
+
+Change the limits with `BYTECHEF_SECURITY_LOGIN_MAX_FAILED_ATTEMPTS` and `BYTECHEF_SECURITY_LOGIN_LOCKOUT_DURATION`. `0` attempts turns the lock off.
+
 ## Two-factor authentication
 
 <Callout type="warn" title="Coming soon">
