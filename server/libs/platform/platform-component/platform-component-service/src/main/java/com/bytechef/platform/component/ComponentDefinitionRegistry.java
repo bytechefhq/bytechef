@@ -206,6 +206,36 @@ public class ComponentDefinitionRegistry {
         return exclude == null ? List.of() : exclude;
     }
 
+    private String getComponentDefinitionNotFoundMessage(String name, @Nullable Integer version) {
+        String message = String.format("Component definition with name '%s' and version '%s' not found", name, version);
+
+        if (isDisabledByProperty(name)) {
+            message += String.format(
+                ". The component is turned off. An administrator can turn it on with bytechef.component.%s.enabled=true",
+                StringUtils.lowerCase(name));
+        }
+
+        return message;
+    }
+
+    private boolean isDisabledByProperty(String componentName) {
+        ApplicationProperties.Component component = applicationProperties.getComponent();
+
+        if ("bash".equalsIgnoreCase(componentName)) {
+            ApplicationProperties.Component.Bash bash = component.getBash();
+
+            return !bash.isEnabled();
+        }
+
+        if ("filesystem".equalsIgnoreCase(componentName)) {
+            ApplicationProperties.Component.Filesystem filesystem = component.getFilesystem();
+
+            return !filesystem.isEnabled();
+        }
+
+        return false;
+    }
+
     private boolean isExcluded(String componentName) {
         return containsIgnoreCase(getExcludedComponentNames(), componentName);
     }
@@ -690,8 +720,7 @@ public class ComponentDefinitionRegistry {
 
     public ComponentDefinition getComponentDefinition(String name, @Nullable Integer version) {
         return fetchComponentDefinition(name, version)
-            .orElseThrow(() -> new IllegalArgumentException(
-                String.format("Component definition with name '%s' and version '%s' not found", name, version)));
+            .orElseThrow(() -> new IllegalArgumentException(getComponentDefinitionNotFoundMessage(name, version)));
     }
 
     public List<ComponentDefinition> getComponentDefinitions(String name) {

@@ -458,6 +458,18 @@ public class ComponentDefinitionRegistryTest {
         }
 
         @Test
+        public void testGetComponentDefinitionNamesTheSettingOfATurnedOffComponent() {
+            ComponentDefinitionRegistry componentDefinitionRegistry = createRegistry(createSlackIndex());
+
+            assertThatThrownBy(() -> componentDefinitionRegistry.getComponentDefinition("bash", 1))
+                .hasMessageContaining("bytechef.component.bash.enabled=true");
+            assertThatThrownBy(() -> componentDefinitionRegistry.getComponentDefinition("filesystem", 1))
+                .hasMessageContaining("bytechef.component.filesystem.enabled=true");
+            assertThatThrownBy(() -> componentDefinitionRegistry.getComponentDefinition("nonexistent", 1))
+                .hasMessage("Component definition with name 'nonexistent' and version '1' not found");
+        }
+
+        @Test
         public void testIndexEntryWithMissingProviderClassIsSkipped() {
             ComponentIndex componentIndex = new ComponentIndex(
                 List.of(

@@ -4265,6 +4265,11 @@ public class ApplicationProperties implements InitializingBean {
     public static class Component {
 
         /**
+         * Bash component configuration
+         */
+        private Bash bash = new Bash();
+
+        /**
          * Claude Code component configuration
          */
         private ClaudeCode claudeCode = new ClaudeCode();
@@ -4275,9 +4280,18 @@ public class ApplicationProperties implements InitializingBean {
         private CustomComponent customComponent = new CustomComponent();
 
         /**
+         * Filesystem component configuration
+         */
+        private Filesystem filesystem = new Filesystem();
+
+        /**
          * Component registry configuration
          */
         private Registry registry = new Registry();
+
+        public Bash getBash() {
+            return bash;
+        }
 
         public ClaudeCode getClaudeCode() {
             return claudeCode;
@@ -4287,8 +4301,16 @@ public class ApplicationProperties implements InitializingBean {
             return customComponent;
         }
 
+        public Filesystem getFilesystem() {
+            return filesystem;
+        }
+
         public Registry getRegistry() {
             return registry;
+        }
+
+        public void setBash(Bash bash) {
+            this.bash = bash;
         }
 
         public void setClaudeCode(ClaudeCode claudeCode) {
@@ -4299,8 +4321,31 @@ public class ApplicationProperties implements InitializingBean {
             this.customComponent = customComponent;
         }
 
+        public void setFilesystem(Filesystem filesystem) {
+            this.filesystem = filesystem;
+        }
+
         public void setRegistry(Registry registry) {
             this.registry = registry;
+        }
+
+        /**
+         * Bash component settings.
+         */
+        public static class Bash {
+
+            /**
+             * Whether the Bash component is registered
+             */
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
         }
 
         /**
@@ -4424,6 +4469,25 @@ public class ApplicationProperties implements InitializingBean {
                 public void setEnabled(boolean enabled) {
                     this.enabled = enabled;
                 }
+            }
+        }
+
+        /**
+         * Filesystem component settings.
+         */
+        public static class Filesystem {
+
+            /**
+             * Whether the Filesystem component is registered
+             */
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
             }
         }
 
