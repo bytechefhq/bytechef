@@ -489,6 +489,31 @@ class TelegramTypedAnswerHandlerTest {
     }
 
     @Test
+    void testAConnectionOfSeveralQuestionsIsLookedUpOnce() {
+        openQuestionService.add(question(1, 41));
+        openQuestionService.add(question(2, 42));
+
+        givenOutcome(JobResumeOutcome.OK);
+        expectMark(BOT_TOKEN, "7", 41);
+
+        assertThat(handle(changed("reply_to_message", repliedMessage(41, true)))).isEqualTo(Result.ANSWERED);
+
+        verify(connectionService, times(1)).fetchConnection(10);
+    }
+
+    @Test
+    void testAMissingConnectionOfSeveralQuestionsIsLookedUpOnce() {
+        when(connectionService.fetchConnection(10)).thenReturn(Optional.empty());
+
+        openQuestionService.add(question(1, 41));
+        openQuestionService.add(question(2, 42));
+
+        assertThat(handle(message())).isEqualTo(Result.PASSED_ON);
+
+        verify(connectionService, times(1)).fetchConnection(10);
+    }
+
+    @Test
     void testAFailedConnectionLookupPassesOn() {
         openQuestionService.add(question(1, 42));
 

@@ -8,6 +8,7 @@
 package com.bytechef.ee.security.sso.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -165,6 +166,10 @@ class SsoSecurityConfigurationIntTest {
 
             samlIdentityProvider.setMetadataUri(testIdentityProviderServer.getMetadataUri());
 
+            when(identityProviderService.fetchIdentityProvider(OIDC_PROVIDER_ID))
+                .thenReturn(Optional.of(oidcIdentityProvider));
+            when(identityProviderService.fetchIdentityProvider(SAML_PROVIDER_ID))
+                .thenReturn(Optional.of(samlIdentityProvider));
             when(identityProviderService.getIdentityProvider(OIDC_PROVIDER_ID)).thenReturn(oidcIdentityProvider);
             when(identityProviderService.getIdentityProvider(SAML_PROVIDER_ID)).thenReturn(samlIdentityProvider);
             when(identityProviderService.getDecryptedClientSecret(oidcIdentityProvider)).thenReturn("client-secret");
@@ -191,7 +196,7 @@ class SsoSecurityConfigurationIntTest {
 
             MockHttpSession session = new MockHttpSession();
 
-            signInWithOidc(session).andExpect(redirectedUrl("/oauth2/redirect"));
+            signInWithOidc(multiTenant, session).andExpect(redirectedUrl("/oauth2/redirect"));
 
             assertSignedIn(session, multiTenant, admin);
 
@@ -211,7 +216,7 @@ class SsoSecurityConfigurationIntTest {
 
             MockHttpSession session = new MockHttpSession();
 
-            signInWithSaml(session, "name-id").andExpect(redirectedUrl("/oauth2/redirect"));
+            signInWithSaml(multiTenant, session, "name-id").andExpect(redirectedUrl("/oauth2/redirect"));
 
             assertSignedIn(session, multiTenant, admin);
 
@@ -229,7 +234,7 @@ class SsoSecurityConfigurationIntTest {
 
             MockHttpSession session = new MockHttpSession();
 
-            signInWithSaml(session, "name-id").andExpect(redirectedUrl("/login?error=saml"));
+            signInWithSaml(multiTenant, session, "name-id").andExpect(redirectedUrl("/login?error=saml"));
 
             assertThat(session.isInvalid()).isTrue();
         }
@@ -240,7 +245,7 @@ class SsoSecurityConfigurationIntTest {
 
             MockHttpSession session = new MockHttpSession();
 
-            signInWithSaml(session, "admin").andExpect(redirectedUrl("/oauth2/redirect"));
+            signInWithSaml(false, session, "admin").andExpect(redirectedUrl("/oauth2/redirect"));
 
             assertSignedIn(session, false, false);
         }
@@ -249,7 +254,7 @@ class SsoSecurityConfigurationIntTest {
         void testSamlSignInIssuesRememberMeOnlyForTheByteChefLogin() throws Exception {
             stubUser(false, createUser(2, true));
 
-            signInWithSaml(new MockHttpSession(), "admin").andExpect(redirectedUrl("/oauth2/redirect"));
+            signInWithSaml(false, new MockHttpSession(), "admin").andExpect(redirectedUrl("/oauth2/redirect"));
 
             verify(rememberMeServices).loginSuccess(
                 any(), any(), argThat(authentication -> LOGIN.equals(authentication.getName())));
@@ -261,7 +266,13 @@ class SsoSecurityConfigurationIntTest {
         void testServiceProviderMetadataIsServedWithoutSignIn() throws Exception {
             mockMvc.perform(get("/saml2/metadata/saml-" + SAML_PROVIDER_ID))
                 .andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML));
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML))
+                .andExpect(
+                    content().string(
+                        containsString("entityID=\"http://localhost/saml2/metadata/saml-" + SAML_PROVIDER_ID + "\"")))
+                .andExpect(
+                    content().string(
+                        containsString("Location=\"http://localhost/login/saml2/sso/saml-" + SAML_PROVIDER_ID + "\"")));
         }
 
         @Test
@@ -332,9 +343,15 @@ class SsoSecurityConfigurationIntTest {
             return uriComponents.getQueryParams();
         }
 
-        private ResultActions signInWithOidc(MockHttpSession session) throws Exception {
+        private static String getRegistrationId(String prefix, boolean multiTenant, long identityProviderId) {
+            return prefix + (multiTenant ? TENANT_ID + "-" : "") + identityProviderId;
+        }
+
+        private ResultActions signInWithOidc(boolean multiTenant, MockHttpSession session) throws Exception {
+            String registrationId = getRegistrationId("sso-", multiTenant, OIDC_PROVIDER_ID);
+
             MvcResult mvcResult = mockMvc.perform(
-                get("/oauth2/authorization/sso-" + OIDC_PROVIDER_ID).session(session))
+                get("/oauth2/authorization/" + registrationId).session(session))
                 .andExpect(status().is3xxRedirection())
                 .andReturn();
 
@@ -343,14 +360,18 @@ class SsoSecurityConfigurationIntTest {
             testIdentityProviderServer.issueIdToken(decode(queryParams.getFirst("nonce")), "subject", EMAIL);
 
             return mockMvc.perform(
-                get("/login/oauth2/code/sso-" + OIDC_PROVIDER_ID).session(session)
+                get("/login/oauth2/code/" + registrationId).session(session)
                     .param("code", "code")
                     .param("state", decode(queryParams.getFirst("state"))));
         }
 
-        private ResultActions signInWithSaml(MockHttpSession session, String nameId) throws Exception {
+        private ResultActions signInWithSaml(boolean multiTenant, MockHttpSession session, String nameId)
+            throws Exception {
+
+            String registrationId = getRegistrationId("saml-", multiTenant, SAML_PROVIDER_ID);
+
             MvcResult mvcResult = mockMvc.perform(
-                get("/saml2/authenticate/saml-" + SAML_PROVIDER_ID).session(session))
+                get("/saml2/authenticate/" + registrationId).session(session))
                 .andExpect(status().is3xxRedirection())
                 .andReturn();
 
@@ -360,7 +381,7 @@ class SsoSecurityConfigurationIntTest {
                 decode(queryParams.getFirst("SAMLRequest")), nameId, EMAIL);
 
             return mockMvc.perform(
-                post("/login/saml2/sso/saml-" + SAML_PROVIDER_ID).session(session)
+                post("/login/saml2/sso/" + registrationId).session(session)
                     .param("RelayState", decode(queryParams.getFirst("RelayState")))
                     .param("SAMLResponse", samlResponse));
         }
@@ -371,6 +392,7 @@ class SsoSecurityConfigurationIntTest {
 
         private void stubUser(boolean multiTenant, User user) {
             when(tenantService.isMultiTenantEnabled()).thenReturn(multiTenant);
+            when(tenantService.getTenantIds()).thenReturn(List.of(TENANT_ID));
             when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID));
             when(userService.fetchUserByEmail(EMAIL)).thenReturn(Optional.of(user));
             when(userService.fetchUserByLogin(LOGIN)).thenReturn(Optional.of(user));
@@ -384,7 +406,8 @@ class SsoSecurityConfigurationIntTest {
         @TestConfiguration
         @ComponentScan(
             basePackages = {
-                "com.bytechef.ee.security.sso", "com.bytechef.security.config", "com.bytechef.security.web.oauth2"
+                "com.bytechef.ee.platform.user.facade", "com.bytechef.ee.security.sso", "com.bytechef.security.config",
+                "com.bytechef.security.web.oauth2"
             },
             excludeFilters = @Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
         static class SsoSignInTestConfiguration {

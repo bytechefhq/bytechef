@@ -18,6 +18,7 @@ import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.facade.IdentityProviderFacade;
 import com.bytechef.ee.platform.user.web.graphql.config.PlatformUserGraphQlConfigurationSharedMocks;
 import com.bytechef.ee.platform.user.web.graphql.config.PlatformUserGraphQlTestConfiguration;
+import com.bytechef.tenant.TenantContext;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -132,5 +133,32 @@ class IdentityProviderGraphQlControllerIntTest {
                 names -> assertThat(names).filteredOn(name -> name.toLowerCase(Locale.ROOT)
                     .contains("scim"))
                     .containsExactly("scimKeyConfigured"));
+    }
+
+    @Test
+    void testRegistrationIdOfAnIdentityProviderNamesItsTenant() {
+        IdentityProvider identityProvider = new IdentityProvider();
+
+        identityProvider.setDefaultAuthority("ROLE_USER");
+        identityProvider.setId(5L);
+        identityProvider.setName("Example");
+        identityProvider.setType("SAML");
+
+        when(identityProviderFacade.getIdentityProvider(5L)).thenReturn(identityProvider);
+
+        assertThat(fetchRegistrationId()).isEqualTo("saml-5");
+
+        String registrationId = TenantContext.callWithTenantId("000001", this::fetchRegistrationId);
+
+        assertThat(registrationId).isEqualTo("saml-000001-5");
+    }
+
+    private String fetchRegistrationId() {
+        return graphQlTester
+            .document("{ identityProvider(id: 5) { registrationId } }")
+            .execute()
+            .path("identityProvider.registrationId")
+            .entity(String.class)
+            .get();
     }
 }

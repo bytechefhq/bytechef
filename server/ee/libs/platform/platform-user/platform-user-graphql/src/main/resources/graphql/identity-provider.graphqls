@@ -29,6 +29,7 @@ type IdentityProviderType {
     mfaRequired: Boolean!
     name: String!
     nameIdFormat: String
+    registrationId: String!
     scimKeyConfigured: Boolean!
     scopes: String
     signingCertificate: String

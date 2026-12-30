@@ -23,11 +23,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -45,6 +47,8 @@ import org.springframework.stereotype.Repository;
 @DependsOnDatabaseInitialization
 @Repository
 public class TenantRepository {
+
+    private static final String USER_IDENTITY_LOCK_PREFIX = "user-identity:";
 
     private final DataSource dataSource;
 
@@ -146,6 +150,18 @@ public class TenantRepository {
         return getTenantIds(filterSameIdentifier(findUsersBySimilarEmail(email, findTenantIds()), email));
     }
 
+    public List<String> findTenantIdsByUserIdentityIncludingPendingDeletion(String identity) {
+        List<String> tenantIds = findTenantIdsIncludingPendingDeletion();
+
+        List<String[]> rows = new ArrayList<>(findUsersBySimilarEmail(identity, tenantIds));
+
+        rows.addAll(findUsersBySimilarLogin(identity, tenantIds));
+
+        return getTenantIds(filterSameIdentifier(rows, identity)).stream()
+            .distinct()
+            .toList();
+    }
+
     public List<String> findTenantIdsByUserLogin(String login) {
         return getTenantIds(filterSameIdentifier(findUsersBySimilarLogin(login, findTenantIds()), login));
     }
@@ -236,6 +252,22 @@ public class TenantRepository {
             statement.execute("DROP SCHEMA %s CASCADE".formatted(schema));
         } catch (SQLException e) {
             throw new RuntimeException(e.getMessage(), e);
+        }
+    }
+
+    public void lockUserIdentity(String identity) {
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+
+        try (PreparedStatement preparedStatement = connection.prepareStatement(
+            "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")) {
+
+            preparedStatement.setString(1, USER_IDENTITY_LOCK_PREFIX + identity.toLowerCase(Locale.ROOT));
+
+            preparedStatement.execute();
+        } catch (SQLException e) {
+            throw new RuntimeException(e.getMessage(), e);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
 
