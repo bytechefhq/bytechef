@@ -20,6 +20,7 @@ import com.bytechef.ee.platform.user.scim.facade.ScimUserFacade;
 import com.bytechef.ee.platform.user.scim.web.filter.ScimBearerTokenAuthenticationFilter;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.ee.platform.user.service.IdentityProviderServiceImpl;
+import com.bytechef.ee.platform.user.util.ScimKeyUtils;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.platform.user.callback.UserCallback;
 import com.bytechef.platform.user.domain.User;
@@ -87,7 +88,7 @@ public class ScimAuditIntTest {
     private static final String EXTERNAL_ID = "00u-external";
     private static final long IDENTITY_PROVIDER_ID = 5L;
     private static final MediaType SCIM_JSON = MediaType.parseMediaType("application/scim+json");
-    private static final String SCIM_API_KEY = "scim-api-key-value";
+    private static final String SCIM_API_KEY = "scim_000001_" + "a_-".repeat(14) + "b";
     private static final String SCIM_PRINCIPAL = "scim:Okta (5)";
     private static final String TENANT_ID = "000001";
     private static final String TENANT_SCHEMA = "bytechef_" + TENANT_ID;
@@ -134,8 +135,8 @@ public class ScimAuditIntTest {
             "INSERT INTO " + TENANT_SCHEMA + ".authority (id, name) SELECT id, name FROM public.authority");
         jdbcTemplate.update(
             "INSERT INTO " + TENANT_SCHEMA + ".identity_provider (id, name, issuer_uri, client_id, client_secret, " +
-                "scim_api_key) VALUES (?, 'Okta', 'https://okta.example.com', 'client', 'secret', ?)",
-            IDENTITY_PROVIDER_ID, SCIM_API_KEY);
+                "scim_key_hash) VALUES (?, 'Okta', 'https://okta.example.com', 'client', 'secret', ?)",
+            IDENTITY_PROVIDER_ID, ScimKeyUtils.hash(SCIM_API_KEY));
 
         when(tenantService.getTenantIds()).thenReturn(List.of(TenantContext.DEFAULT_TENANT_ID, TENANT_ID));
 

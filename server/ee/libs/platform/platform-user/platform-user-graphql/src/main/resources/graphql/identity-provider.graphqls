@@ -6,6 +6,8 @@ extend type Query {
 extend type Mutation {
     createIdentityProvider(input: IdentityProviderInput!): IdentityProviderType!
     deleteIdentityProvider(id: ID!): Boolean!
+    generateIdentityProviderScimKey(id: ID!): String!
+    revokeIdentityProviderScimKey(id: ID!): Boolean!
     updateIdentityProvider(id: ID!, input: IdentityProviderInput!): IdentityProviderType!
 }
 
@@ -27,6 +29,7 @@ type IdentityProviderType {
     mfaRequired: Boolean!
     name: String!
     nameIdFormat: String
+    scimKeyConfigured: Boolean!
     scopes: String
     signingCertificate: String
     type: String!
