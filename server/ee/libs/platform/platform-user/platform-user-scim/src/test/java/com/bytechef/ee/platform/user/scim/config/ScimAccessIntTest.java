@@ -27,6 +27,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.scim.web.authentication.ScimClientAuthentication;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
+import com.bytechef.ee.platform.user.service.ScimGroupService;
 import com.bytechef.ee.platform.user.service.ScimUserService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.web.config.SpaWebFilterContributor;
@@ -134,6 +135,9 @@ class ScimAccessIntTest {
         private RememberMeServices rememberMeServices;
 
         @MockitoBean
+        protected ScimGroupService scimGroupService;
+
+        @MockitoBean
         protected ScimUserService scimUserService;
 
         @MockitoBean
@@ -162,7 +166,7 @@ class ScimAccessIntTest {
         protected void assertNoUserIsReadOrChanged() {
             verify(userService, atLeast(0)).isUserActivated(any());
             verifyNoMoreInteractions(userService);
-            verifyNoInteractions(authorityService, scimUserService);
+            verifyNoInteractions(authorityService, scimGroupService, scimUserService);
         }
 
         @ParameterizedTest
