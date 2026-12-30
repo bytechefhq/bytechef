@@ -42,10 +42,11 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * @author Ivica Cardic
@@ -170,7 +171,7 @@ public class CsvFileItemWriter implements ItemWriter {
         if (headerNames.isEmpty()) {
             builder.addColumns(fieldNames, CsvSchema.ColumnType.STRING);
             builder.setUseHeader(true);
-        } else if (fieldNames.size() == headerNames.size() && Collections.disjoint(fieldNames, headerNames)) {
+        } else if (fieldNames.size() == headerNames.size() && !hasSimilarName(fieldNames)) {
             builder.addColumns(fieldNames, CsvSchema.ColumnType.STRING);
         } else {
             builder.addColumns(headerNames, CsvSchema.ColumnType.STRING);
@@ -217,6 +218,16 @@ public class CsvFileItemWriter implements ItemWriter {
         }
     }
 
+    private boolean hasSimilarName(Set<String> fieldNames) {
+        Set<String> simplifiedHeaderNames = headerNames.stream()
+            .map(CsvFileItemWriter::simplifyName)
+            .collect(Collectors.toSet());
+
+        return fieldNames.stream()
+            .map(CsvFileItemWriter::simplifyName)
+            .anyMatch(simplifiedHeaderNames::contains);
+    }
+
     private static boolean isLineBreakMissing(FileEntry fileEntry, Context context) {
         long contentLength = context.file(file -> file.getContentLength(fileEntry));
 
@@ -234,5 +245,15 @@ public class CsvFileItemWriter implements ItemWriter {
         } catch (IOException e) {
             throw new RuntimeException("Failed to read the end of the CSV file", e);
         }
+    }
+
+    private static String simplifyName(String name) {
+        String simplifiedName = name.strip();
+
+        if (simplifiedName.length() > 1 && simplifiedName.startsWith("\"") && simplifiedName.endsWith("\"")) {
+            simplifiedName = simplifiedName.substring(1, simplifiedName.length() - 1);
+        }
+
+        return simplifiedName.toLowerCase(Locale.ROOT);
     }
 }
