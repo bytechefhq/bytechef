@@ -111,13 +111,11 @@ class AppConversationFacadeIntTest {
     private WebhookWorkflowExecutor webhookWorkflowExecutor;
 
     private AppInstance appInstance;
-    private long otherUserId;
     private long userId;
 
     @BeforeEach
     void beforeEach() {
         userId = insertUser("ana@example.com");
-        otherUserId = insertUser("ben@example.com");
 
         App app = new App();
 
@@ -195,6 +193,8 @@ class AppConversationFacadeIntTest {
         String clientMessageId = newUuid();
 
         sendMessage(conversationId, clientMessageId);
+
+        long otherUserId = insertUser("ben@example.com");
 
         authenticate(otherUserId);
 

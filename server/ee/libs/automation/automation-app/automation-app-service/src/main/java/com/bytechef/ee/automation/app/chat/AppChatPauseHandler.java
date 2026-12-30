@@ -20,6 +20,7 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -78,7 +79,7 @@ public class AppChatPauseHandler {
             Job currentJob = jobOptional.get();
 
             Optional<AppConversationMessage> answerOptional = appConversationService.fetchAnswerByJobId(
-                currentJob.getId());
+                Objects.requireNonNull(currentJob.getId()));
 
             if (answerOptional.isPresent()) {
                 return answerOptional.filter(answer -> answer.getState() == AppConversationMessageState.RUNNING);
@@ -141,7 +142,7 @@ public class AppChatPauseHandler {
     private List<Long> getCalledJobIds(Job job) {
         List<Long> subflowJobIds = JobSuspends.fetchRunningSubflowJobIds(job);
 
-        return subflowJobIds.isEmpty() ? jobService.getChildJobIds(job.getId()) : subflowJobIds;
+        return subflowJobIds.isEmpty() ? jobService.getChildJobIds(Objects.requireNonNull(job.getId())) : subflowJobIds;
     }
 
     private static @Nullable AppConversationEndReason getEndReason(Job job) {

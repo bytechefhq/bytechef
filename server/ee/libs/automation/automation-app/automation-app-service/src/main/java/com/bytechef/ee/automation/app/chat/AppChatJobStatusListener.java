@@ -19,6 +19,7 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.EnumSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import org.slf4j.Logger;
@@ -84,7 +85,7 @@ public class AppChatJobStatusListener implements ApplicationEventListener {
         if (job.getStatus() == Job.Status.WAITING) {
             appChatPauseHandler.handleWait(job);
         } else {
-            appConversationService.fetchAnswerByJobId(job.getId())
+            appConversationService.fetchAnswerByJobId(Objects.requireNonNull(job.getId()))
                 .ifPresent(answer -> appChatAnswerFinisher.finish(answer, job));
         }
     }

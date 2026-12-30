@@ -21,6 +21,8 @@ import com.bytechef.platform.workflow.execution.util.WorkflowCallResults;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -31,6 +33,8 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnEEVersion
 public class AppChatAnswerFinisher {
+
+    private static final Logger log = LoggerFactory.getLogger(AppChatAnswerFinisher.class);
 
     private static final String GUARDRAIL = "guardrail";
     private static final String MESSAGE = "message";
@@ -54,9 +58,6 @@ public class AppChatAnswerFinisher {
 
     public void finish(AppConversationMessage answer, Job job) {
         switch (job.getStatus()) {
-            case CREATED, STARTED, WAITING -> {
-                return;
-            }
             case COMPLETED -> complete(answer, job);
             case CANCELLED, STOPPED -> {
                 appConversationService.updateEndReason(answer.getId(), AppConversationEndReason.PERSON);
@@ -69,6 +70,7 @@ public class AppChatAnswerFinisher {
 
                 end(answer, AppConversationMessageState.FAILED);
             }
+            default -> log.debug("Job {} of answer {} goes on", job.getId(), answer.getId());
         }
     }
 

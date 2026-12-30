@@ -45,7 +45,7 @@ class AppChatJobStatusListenerTest {
     private final List<Runnable> tasks = new ArrayList<>();
 
     private final AppChatJobStatusListener appChatJobStatusListener = new AppChatJobStatusListener(
-        appChatAnswerFinisher, tasks::add, appChatPauseHandler, appConversationService, jobService);
+        appChatAnswerFinisher, task -> tasks.add(task), appChatPauseHandler, appConversationService, jobService);
 
     @Test
     void testEventThreadMakesNoQuery() {

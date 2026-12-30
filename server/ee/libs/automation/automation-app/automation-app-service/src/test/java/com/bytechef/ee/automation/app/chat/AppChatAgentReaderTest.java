@@ -99,10 +99,10 @@ class AppChatAgentReaderTest {
               "tasks": [{
                 "name": "aiAgent_1",
                 "type": "aiAgent/v1/chat",
-                "clusterElements": {%s}
+                "clusterElements": {CLUSTER_ELEMENTS}
               }]
             }
-            """.formatted(clusterElements);
+            """.replace("CLUSTER_ELEMENTS", clusterElements);
 
         when(workflowService.fetchWorkflow(WORKFLOW_ID))
             .thenReturn(Optional.of(new Workflow(WORKFLOW_ID, definition, Format.JSON)));
@@ -115,9 +115,11 @@ class AppChatAgentReaderTest {
             "tools": [],
             "chatMemory": {
               "name": "chatMemory_1",
-              "type": "%s",
-              "parameters": {"conversationId": "%s"%s}
+              "type": "TYPE",
+              "parameters": {"conversationId": "CONVERSATION_ID"SCOPE}
             }
-            """.formatted(type, conversationId, scope));
+            """.replace("TYPE", type)
+            .replace("CONVERSATION_ID", conversationId)
+            .replace("SCOPE", scope));
     }
 }
