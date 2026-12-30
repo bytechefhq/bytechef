@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -34,6 +35,7 @@ import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.ToolSuspension;
@@ -45,6 +47,7 @@ import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Instant;
 import java.util.Arrays;
@@ -82,6 +85,8 @@ import reactor.core.publisher.Flux;
  */
 final class AiAgentResumeTestSupport {
 
+    static final String COMPONENT_DISABLED_MESSAGE =
+        "Component 'testComponent' is disabled by an administrator and cannot be executed.";
     static final String CONVERSATION_ID = "conversation_1";
     static final String FAILING_TOOL_NAME = "failingApproval";
     static final String LOOK_UP_TOOL_NAME = "lookUp";
@@ -174,6 +179,12 @@ final class AiAgentResumeTestSupport {
         }
 
         return clusterElementDefinitionService;
+    }
+
+    static void disableTestTools(ClusterElementDefinitionService clusterElementDefinitionService) {
+        doThrow(new ComponentDisabledException(COMPONENT_DISABLED_MESSAGE, mock(ErrorType.class)))
+            .when(clusterElementDefinitionService)
+            .checkToolEnabled("testComponent", 1, "testTools");
     }
 
     static Parameters createInputParameters(String responseFormat) {

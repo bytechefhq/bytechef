@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -36,6 +37,7 @@ import static org.mockito.Mockito.withSettings;
 import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
@@ -49,6 +51,7 @@ import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
@@ -64,12 +67,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 
 /**
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
 class ApprovalGateToolCallbackTest {
+
+    private static final String DISABLED_MESSAGE =
+        "Component 'slack' is disabled by an administrator and cannot be executed.";
 
     private static final ClusterElement GATED_TOOL_CLUSTER_ELEMENT = new ClusterElement(
         null, null, Map.of(), null, "slack/v1/sendMessage", Map.of(), "slack_2");
@@ -152,6 +159,29 @@ class ApprovalGateToolCallbackTest {
         assertThat(continueParameters.get(MetadataConstants.APPROVAL_RAISED_AT)).isNotNull();
 
         verify(delegate, never()).call(any());
+        verify(delegate, never()).call(any(), any());
+    }
+
+    @Test
+    void testNobodyIsAskedToApproveADisabledTool() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        doThrow(new ComponentDisabledException(
+            DISABLED_MESSAGE, mock(ErrorType.class)))
+                .when(clusterElementDefinitionService)
+                .checkToolEnabled("slack", 1, "sendMessage");
+
+        ApprovalGateToolCallback gate = new ApprovalGateToolCallback(
+            delegate, GATED_TOOL_CLUSTER_ELEMENT, null, List.of(), Map.of(), clusterElementDefinitionService,
+            actionContext, null);
+
+        assertThatThrownBy(() -> gate.call("{}", null))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessage(DISABLED_MESSAGE);
+
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            any(), anyInt(), any(), any(), any(), any(), any());
+        verify(actionContext, never()).suspend(any());
         verify(delegate, never()).call(any(), any());
     }
 

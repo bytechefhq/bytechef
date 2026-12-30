@@ -62,6 +62,8 @@ public interface ClusterElementContextAware extends ClusterElementContext, JobCo
         String componentName, int componentVersion, String clusterElementName,
         @Nullable ComponentConnection componentConnection);
 
+    ClusterElementContextAware withoutRunControl();
+
     /**
      * Represents a functional interface for applying operations to a specific cluster element in a cluster processing
      * context. The function is used to process or transform a provided cluster element using associated parameters and

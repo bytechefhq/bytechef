@@ -1,0 +1,11 @@
+---
+label: "Sub-workflow that calls a waiting sub-workflow through subflow/v1"
+inputs:
+- name: "amount"
+  type: "integer"
+  required: false
+tasks:
+- name: "callGrandchild"
+  type: "subflow/v1"
+  parameters:
+    workflowUuid: "agent-subflow-bridge-suspending"

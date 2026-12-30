@@ -88,6 +88,7 @@ service ClusterElementDefinitionRemoteService {
 
 service ClusterElementDefinitionFacadeRemoteService {
   rpc CallMcpTool(ClusterElementCallMcpToolRequest) returns (ValueResponse);
+  rpc CheckToolEnabled(ClusterElementCheckToolEnabledRequest) returns (google.protobuf.Empty);
   rpc ExecuteDynamicProperties(ClusterElementExecuteDynamicPropertiesRequest) returns (RemoteProperties);
   rpc ExecuteOptions(ClusterElementExecuteOptionsRequest) returns (RemoteOptions);
   rpc ExecuteOutput(ClusterElementExecuteOutputRequest) returns (OutputResponseResult);
@@ -696,6 +697,12 @@ message ClusterElementCallChatModelResponse {
   int32 prompt_tokens = 2;
   int32 completion_tokens = 3;
   int32 total_tokens = 4;
+}
+
+message ClusterElementCheckToolEnabledRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
 }
 
 message ClusterElementExecuteWorkflowNodeDescriptionRequest {

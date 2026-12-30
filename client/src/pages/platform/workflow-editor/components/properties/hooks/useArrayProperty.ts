@@ -5,7 +5,7 @@ import {VALUE_PROPERTY_CONTROL_TYPES} from '@/shared/constants';
 import {ControlType, ObjectProperty, PropertyType} from '@/shared/middleware/platform/configuration';
 import {ArrayPropertyType, NodeDataType, PropertyAllType} from '@/shared/types';
 import {generateUuid} from '@/shared/util/random-utils';
-import {Dispatch, SetStateAction, useCallback, useEffect, useMemo, useState} from 'react';
+import {Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import useWorkflowDataStore from '../../../stores/useWorkflowDataStore';
 import {decodePath, encodeParameters, encodePath, safeResolvePath} from '../../../utils/encodingUtils';
@@ -45,6 +45,220 @@ function getExplicitArrayCellParameterValue(arrayItem: ArrayPropertyType): unkno
     return emptyExplicitValueForScalarPropertyType(type);
 }
 
+type ArrayItemsType = Array<ArrayPropertyType | Array<ArrayPropertyType>>;
+
+interface BuildArrayItemsFromParametersProps {
+    dynamicPropertyTypes?: Record<string, string>;
+    items?: Array<ArrayPropertyType>;
+    name: string;
+    parameters: Record<string, unknown>;
+    path: string;
+}
+
+/**
+ * Builds the items of an array property from the saved parameters of the node. Returns no items when the
+ * parameters do not hold an array at the path.
+ */
+function buildArrayItemsFromParameters({
+    dynamicPropertyTypes,
+    items,
+    name,
+    parameters,
+    path,
+}: BuildArrayItemsFromParametersProps): ArrayItemsType {
+    const encodedParameters = encodeParameters(parameters);
+    const encodedPath = encodePath(path);
+
+    const parameterValue = safeResolvePath(encodedParameters, encodedPath);
+
+    if (parameterValue === undefined) {
+        return [];
+    }
+
+    if (items && items.length > 1 && items.every((item) => item.type === 'OBJECT') && Array.isArray(parameterValue)) {
+        const parameterArrayItems = parameterValue.map((parameterItem: ArrayPropertyType, index: number) => {
+            if (parameterItem == null) {
+                return null;
+            }
+
+            const matchingItem = items?.find((item) => item.name === parameterItem.type);
+
+            if (!matchingItem) {
+                if (parameterItem && typeof parameterItem === 'object' && !Array.isArray(parameterItem)) {
+                    const parameterItemWithType = parameterItem as ArrayPropertyType;
+
+                    return {
+                        ...parameterItemWithType,
+                        key: parameterItemWithType.key ?? generateUuid(),
+                    };
+                }
+
+                return parameterItem;
+            }
+
+            const parameterItemIsObject =
+                parameterItem && typeof parameterItem === 'object' && !Array.isArray(parameterItem);
+
+            const subProperties = (matchingItem as ObjectProperty).properties?.map((propertyDefinition) =>
+                parameterItemIsObject &&
+                Object.keys(parameterItem).includes(propertyDefinition.name as keyof ArrayPropertyType)
+                    ? {
+                          ...propertyDefinition,
+                          defaultValue: parameterItem[propertyDefinition.name as keyof ArrayPropertyType],
+                          expressionEnabled:
+                              propertyDefinition.expressionEnabled ?? propertyDefinition.type !== 'STRING',
+                      }
+                    : propertyDefinition
+            );
+
+            return {
+                ...matchingItem,
+                custom: true,
+                expressionEnabled: true,
+                key: generateUuid(),
+                name: index.toString(),
+                properties: subProperties,
+            };
+        });
+
+        const definedParameterArrayItems = parameterArrayItems.filter(
+            (parameterArrayItem): parameterArrayItem is NonNullable<typeof parameterArrayItem> =>
+                parameterArrayItem != null
+        );
+
+        return definedParameterArrayItems;
+    } else if (items?.length && items[0].type === 'OBJECT' && Array.isArray(parameterValue)) {
+        const parameterArrayItems = parameterValue.map((parameterItem: ArrayPropertyType, index: number) => {
+            const parameterItemIsObject =
+                parameterItem && typeof parameterItem === 'object' && !Array.isArray(parameterItem);
+
+            const subProperties = (items[0] as ObjectProperty).properties?.map((propertyDefinition) =>
+                parameterItemIsObject &&
+                Object.keys(parameterItem).includes(propertyDefinition.name as keyof ArrayPropertyType)
+                    ? {
+                          ...propertyDefinition,
+                          defaultValue: parameterItem[propertyDefinition.name as keyof ArrayPropertyType],
+                          expressionEnabled:
+                              propertyDefinition.expressionEnabled ?? propertyDefinition.type !== 'STRING',
+                      }
+                    : propertyDefinition
+            );
+
+            return {
+                ...items[0],
+                custom: true,
+                expressionEnabled: true,
+                key: generateUuid(),
+                name: index.toString(),
+                properties: subProperties,
+            };
+        });
+
+        return parameterArrayItems;
+    } else if (Array.isArray(parameterValue)) {
+        let subProperty = {};
+
+        if (items?.length === 1 && items[0].type === 'OBJECT') {
+            subProperty = items[0];
+        }
+
+        const parameterArrayItems = parameterValue.map((parameterItemValue: ArrayPropertyType, index: number) => {
+            const subPropertyPath = `${path}[${index}]`;
+
+            let parameterItemType = dynamicPropertyTypes?.[subPropertyPath];
+
+            if (!parameterItemType) {
+                parameterItemType = getParameterItemType(parameterItemValue);
+            }
+
+            const matchingItem: ArrayPropertyType | undefined = items?.find(
+                (item) => item.type === parameterItemType || item.name === parameterItemType
+            );
+
+            let controlType = 'STRING' as ControlType;
+
+            if (matchingItem) {
+                controlType = matchingItem.controlType as ControlType;
+            } else if (parameterItemType && parameterItemType in VALUE_PROPERTY_CONTROL_TYPES) {
+                controlType = VALUE_PROPERTY_CONTROL_TYPES[
+                    parameterItemType as keyof typeof VALUE_PROPERTY_CONTROL_TYPES
+                ] as ControlType;
+            }
+
+            let label = matchingItem?.label ? `${matchingItem.label} ${index}` : `Item ${index}`;
+
+            if (name === 'conditions') {
+                label = `AND Condition ${index}`;
+            }
+
+            const newSubProperty = {
+                ...subProperty,
+                ...matchingItem,
+                arrayName: name,
+                controlType,
+                custom: true,
+                defaultValue: parameterItemValue,
+                expressionEnabled: matchingItem?.expressionEnabled ?? true,
+                key: generateUuid(),
+                label,
+                name: index.toString(),
+                path: subPropertyPath,
+                type: parameterItemType as PropertyType,
+            };
+
+            if (parameterItemType === 'OBJECT') {
+                if (parameterItemValue && typeof parameterItemValue === 'object') {
+                    const customSubProperties = Object.keys(parameterItemValue).map((key) => {
+                        const decodedKey = decodePath(key);
+                        const subPropertyParameterValue = parameterItemValue[key as keyof ArrayPropertyType];
+
+                        let subPropertyParameterItemType = dynamicPropertyTypes?.[`${path}[${index}].${decodedKey}`];
+
+                        if (!subPropertyParameterItemType) {
+                            subPropertyParameterItemType = getParameterItemType(subPropertyParameterValue);
+                        }
+
+                        return {
+                            controlType: VALUE_PROPERTY_CONTROL_TYPES[
+                                subPropertyParameterItemType as keyof typeof VALUE_PROPERTY_CONTROL_TYPES
+                            ] as ControlType,
+                            custom: true,
+                            defaultValue: subPropertyParameterValue,
+                            expressionEnabled: true,
+                            key: generateUuid(),
+                            label: decodedKey,
+                            name: key,
+                            path: `${subPropertyPath}.${key}`,
+                            type: subPropertyParameterItemType as PropertyType,
+                        };
+                    });
+
+                    return {
+                        ...newSubProperty,
+                        properties: customSubProperties,
+                    };
+                }
+            }
+
+            if (parameterItemType === 'BOOLEAN') {
+                return {
+                    ...newSubProperty,
+                    defaultValue:
+                        parameterItemValue !== null && parameterItemValue !== undefined
+                            ? parameterItemValue.toString()
+                            : '',
+                };
+            }
+
+            return newSubProperty;
+        });
+
+        return parameterArrayItems;
+    }
+
+    return [];
+}
+
 export interface UseArrayPropertyProps {
     onDeleteClick: (path: string) => void;
     parentArrayItems?: Array<ArrayPropertyType>;
@@ -53,9 +267,12 @@ export interface UseArrayPropertyProps {
 }
 
 export function useArrayProperty({onDeleteClick, parentArrayItems, path, property}: UseArrayPropertyProps) {
-    const [arrayItems, setArrayItems] = useState<Array<ArrayPropertyType | Array<ArrayPropertyType>>>([]);
+    const [arrayItems, setArrayItems] = useState<ArrayItemsType>([]);
     const [availablePropertyTypes, setAvailablePropertyTypes] =
         useState<Array<{label: string; value: string}>>(initialAvailablePropertyTypes);
+
+    // Keys of the items added in the panel that the saved parameters do not hold yet.
+    const unsavedItemKeysRef = useRef<Set<string>>(new Set());
 
     const currentNode = useWorkflowNodeDetailsPanelStore((state) => state.currentNode);
     const workflow = useWorkflowDataStore((state) => state.workflow);
@@ -63,6 +280,9 @@ export function useArrayProperty({onDeleteClick, parentArrayItems, path, propert
     const {updateClusterElementParameterMutation, updateWorkflowNodeParameterMutation} = useWorkflowEditor();
 
     const {additionalProperties, maxItems, minItems, name} = property;
+
+    const parameters = currentNode?.parameters;
+    const dynamicPropertyTypes = currentNode?.metadata?.ui?.dynamicPropertyTypes;
 
     const items = useMemo(() => {
         let resolvedItems = property.items;
@@ -199,6 +419,8 @@ export function useArrayProperty({onDeleteClick, parentArrayItems, path, propert
                 };
             });
 
+            unsavedItemKeysRef.current.add(newItem.key);
+
             setArrayItems([...refreshedExistingItems, newItem]);
 
             if (updateWorkflowNodeParameterMutation || updateClusterElementParameterMutation) {
@@ -292,231 +514,31 @@ export function useArrayProperty({onDeleteClick, parentArrayItems, path, propert
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // Keep the items in step with the saved parameters. The parameters change when a property is saved in
+    // the panel, and also when the workflow is changed outside it (the workflow code editor, Copilot, a
+    // refetch that replaces the cached workflow). So the list is built again on every change: an item
+    // that is already rendered is reused, so its input is not remounted while the user types in it, and
+    // an item added in the panel stays until its save puts it in the parameters.
     useEffect(() => {
-        if (!name || !currentNode || !currentNode.parameters || !Object.keys(currentNode.parameters).length) {
+        if (!name || !path || !parameters) {
             return;
         }
 
-        const encodedParameters = encodeParameters(currentNode.parameters);
-        const encodedPath = encodePath(path);
+        const savedItems = buildArrayItemsFromParameters({dynamicPropertyTypes, items, name, parameters, path});
 
-        const parameterValue = safeResolvePath(encodedParameters, encodedPath);
-
-        if (parameterValue === undefined) {
-            return;
-        }
-
-        if (
-            items &&
-            items.length > 1 &&
-            items.every((item) => item.type === 'OBJECT') &&
-            Array.isArray(parameterValue)
-        ) {
-            const parameterArrayItems = parameterValue.map((parameterItem: ArrayPropertyType, index: number) => {
-                if (parameterItem == null) {
-                    return null;
-                }
-
-                const matchingItem = items?.find((item) => item.name === parameterItem.type);
-
-                if (!matchingItem) {
-                    if (parameterItem && typeof parameterItem === 'object' && !Array.isArray(parameterItem)) {
-                        const parameterItemWithType = parameterItem as ArrayPropertyType;
-
-                        return {
-                            ...parameterItemWithType,
-                            key: parameterItemWithType.key ?? generateUuid(),
-                        };
-                    }
-
-                    return parameterItem;
-                }
-
-                const parameterItemIsObject =
-                    parameterItem && typeof parameterItem === 'object' && !Array.isArray(parameterItem);
-
-                const subProperties = (matchingItem as ObjectProperty).properties?.map((propertyDefinition) =>
-                    parameterItemIsObject &&
-                    Object.keys(parameterItem).includes(propertyDefinition.name as keyof ArrayPropertyType)
-                        ? {
-                              ...propertyDefinition,
-                              defaultValue: parameterItem[propertyDefinition.name as keyof ArrayPropertyType],
-                              expressionEnabled:
-                                  propertyDefinition.expressionEnabled ?? propertyDefinition.type !== 'STRING',
-                          }
-                        : propertyDefinition
-                );
-
-                return {
-                    ...matchingItem,
-                    custom: true,
-                    expressionEnabled: true,
-                    key: generateUuid(),
-                    name: index.toString(),
-                    properties: subProperties,
-                };
-            });
-
-            const definedParameterArrayItems = parameterArrayItems.filter(
-                (parameterArrayItem): parameterArrayItem is NonNullable<typeof parameterArrayItem> =>
-                    parameterArrayItem != null
-            );
-
-            if (definedParameterArrayItems.length) {
-                setArrayItems(definedParameterArrayItems);
-            }
-        } else if (items?.length && items[0].type === 'OBJECT' && Array.isArray(parameterValue)) {
-            const parameterArrayItems = parameterValue.map((parameterItem: ArrayPropertyType, index: number) => {
-                const parameterItemIsObject =
-                    parameterItem && typeof parameterItem === 'object' && !Array.isArray(parameterItem);
-
-                const subProperties = (items[0] as ObjectProperty).properties?.map((propertyDefinition) =>
-                    parameterItemIsObject &&
-                    Object.keys(parameterItem).includes(propertyDefinition.name as keyof ArrayPropertyType)
-                        ? {
-                              ...propertyDefinition,
-                              defaultValue: parameterItem[propertyDefinition.name as keyof ArrayPropertyType],
-                              expressionEnabled:
-                                  propertyDefinition.expressionEnabled ?? propertyDefinition.type !== 'STRING',
-                          }
-                        : propertyDefinition
-                );
-
-                return {
-                    ...items[0],
-                    custom: true,
-                    expressionEnabled: true,
-                    key: generateUuid(),
-                    name: index.toString(),
-                    properties: subProperties,
-                };
-            });
-
-            if (parameterArrayItems?.length) {
-                setArrayItems(parameterArrayItems);
-            }
-        } else if (Array.isArray(parameterValue)) {
-            let subProperty = {};
-
-            if (items?.length === 1 && items[0].type === 'OBJECT') {
-                subProperty = items[0];
-            }
-
-            const parameterArrayItems = parameterValue.map((parameterItemValue: ArrayPropertyType, index: number) => {
-                const subPropertyPath = `${path}[${index}]`;
-
-                let parameterItemType = currentNode.metadata?.ui?.dynamicPropertyTypes?.[subPropertyPath];
-
-                if (!parameterItemType) {
-                    parameterItemType = getParameterItemType(parameterItemValue);
-                }
-
-                const matchingItem: ArrayPropertyType | undefined = items?.find(
-                    (item) => item.type === parameterItemType || item.name === parameterItemType
-                );
-
-                let controlType = 'STRING' as ControlType;
-
-                if (matchingItem) {
-                    controlType = matchingItem.controlType as ControlType;
-                } else if (parameterItemType && parameterItemType in VALUE_PROPERTY_CONTROL_TYPES) {
-                    controlType = VALUE_PROPERTY_CONTROL_TYPES[
-                        parameterItemType as keyof typeof VALUE_PROPERTY_CONTROL_TYPES
-                    ] as ControlType;
-                }
-
-                let label = matchingItem?.label ? `${matchingItem.label} ${index}` : `Item ${index}`;
-
-                if (property.name === 'conditions') {
-                    label = `AND Condition ${index}`;
-                }
-
-                const newSubProperty = {
-                    ...subProperty,
-                    ...matchingItem,
-                    arrayName: name,
-                    controlType,
-                    custom: true,
-                    defaultValue: parameterItemValue,
-                    expressionEnabled: matchingItem?.expressionEnabled ?? true,
-                    key: generateUuid(),
-                    label,
-                    name: index.toString(),
-                    path: subPropertyPath,
-                    type: parameterItemType as PropertyType,
-                };
-
-                if (parameterItemType === 'OBJECT') {
-                    if (parameterItemValue && typeof parameterItemValue === 'object') {
-                        const customSubProperties = Object.keys(parameterItemValue).map((key) => {
-                            const decodedKey = decodePath(key);
-                            const subPropertyParameterValue = parameterItemValue[key as keyof ArrayPropertyType];
-
-                            let subPropertyParameterItemType =
-                                currentNode.metadata?.ui?.dynamicPropertyTypes?.[`${path}[${index}].${decodedKey}`];
-
-                            if (!subPropertyParameterItemType) {
-                                subPropertyParameterItemType = getParameterItemType(subPropertyParameterValue);
-                            }
-
-                            return {
-                                controlType: VALUE_PROPERTY_CONTROL_TYPES[
-                                    subPropertyParameterItemType as keyof typeof VALUE_PROPERTY_CONTROL_TYPES
-                                ] as ControlType,
-                                custom: true,
-                                defaultValue: subPropertyParameterValue,
-                                expressionEnabled: true,
-                                key: generateUuid(),
-                                label: decodedKey,
-                                name: key,
-                                path: `${subPropertyPath}.${key}`,
-                                type: subPropertyParameterItemType as PropertyType,
-                            };
-                        });
-
-                        return {
-                            ...newSubProperty,
-                            properties: customSubProperties,
-                        };
-                    }
-                }
-
-                if (parameterItemType === 'BOOLEAN') {
-                    return {
-                        ...newSubProperty,
-                        defaultValue:
-                            parameterItemValue !== null && parameterItemValue !== undefined
-                                ? parameterItemValue.toString()
-                                : '',
-                    };
-                }
-
-                return newSubProperty;
-            });
-
-            if (parameterArrayItems?.length) {
-                setArrayItems(parameterArrayItems);
-            }
-        }
-
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
-    // Mount hydration runs once, so after a save updates currentNode.parameters each item's
-    // cached defaultValue would stay stale and override the user's selection on the next render.
-    // Re-sync existing items' defaultValue from the saved parameters whenever they change.
-    useEffect(() => {
-        if (!currentNode?.parameters || !name || !path) {
-            return;
-        }
-
-        const encodedParameters = encodeParameters(currentNode.parameters);
+        const encodedParameters = encodeParameters(parameters);
         const encodedBasePath = encodePath(path);
 
         setArrayItems((previousItems) => {
-            let changed = false;
+            let changed = previousItems.length !== savedItems.length;
 
-            const refreshedItems = previousItems.map((previousItem, index) => {
+            const nextItems: ArrayItemsType = savedItems.map((savedItem, index) => {
+                const previousItem = previousItems[index];
+
+                if (previousItem === undefined) {
+                    return savedItem;
+                }
+
                 if (Array.isArray(previousItem)) {
                     return previousItem;
                 }
@@ -535,9 +557,29 @@ export function useArrayProperty({onDeleteClick, parentArrayItems, path, propert
                 };
             });
 
-            return changed ? refreshedItems : previousItems;
+            previousItems.slice(savedItems.length).forEach((previousItem) => {
+                if (
+                    !Array.isArray(previousItem) &&
+                    previousItem.key &&
+                    unsavedItemKeysRef.current.has(previousItem.key)
+                ) {
+                    nextItems.push(previousItem);
+                }
+            });
+
+            unsavedItemKeysRef.current = new Set(
+                nextItems
+                    .slice(savedItems.length)
+                    .flatMap((nextItem) => (!Array.isArray(nextItem) && nextItem.key ? [nextItem.key] : []))
+            );
+
+            if (nextItems.length !== previousItems.length) {
+                changed = true;
+            }
+
+            return changed ? nextItems : previousItems;
         });
-    }, [currentNode?.parameters, name, path]);
+    }, [dynamicPropertyTypes, items, name, parameters, path]);
 
     return {
         arrayConstraintHint,

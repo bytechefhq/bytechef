@@ -351,7 +351,8 @@ public class TaskCoordinator {
 
         String errorMessage = resolveErrorMessage(exception);
 
-        Optional<TaskExecution> taskExecutionOptional = taskExecutionService.fetchLastJobTaskExecution(jobId);
+        Optional<TaskExecution> taskExecutionOptional = taskExecutionService.fetchLastJobTaskExecution(jobId)
+            .filter(taskExecution -> taskExecution.getStatus() != TaskExecution.Status.CANCELLED);
 
         if (taskExecutionOptional.isPresent()) {
             TaskExecution taskExecution = taskExecutionOptional.get();

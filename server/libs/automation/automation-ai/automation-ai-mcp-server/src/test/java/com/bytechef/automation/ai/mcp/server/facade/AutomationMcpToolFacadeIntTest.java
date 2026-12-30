@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -59,6 +60,7 @@ import com.bytechef.automation.configuration.security.AutomationAuthorizationCon
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.tool.FromAiResult;
@@ -73,6 +75,7 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.connection.domain.Connection;
@@ -457,6 +460,104 @@ class AutomationMcpToolFacadeIntTest {
 
         assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
         assertThat(listCount.get()).isEqualTo(2);
+    }
+
+    @Test
+    void testTheToolsOfADisabledProviderAreNotListedAgainBeforeTheNextRefresh() {
+        AtomicLong nanos = new AtomicLong();
+        AsyncLoadingCache<RemoteToolsKey, RemoteTools> remoteToolsCache = AutomationMcpToolFacade.buildRemoteToolsCache(
+            Runnable::run, nanos::get, facade::listRemoteTools);
+
+        doThrow(componentDisabledException("mcpClient")).when(clusterElementDefinitionFacade)
+            .listMcpTools(any(), anyInt(), any(), any(), any());
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEmpty();
+
+        nanos.addAndGet(Duration.ofMinutes(4)
+            .toNanos());
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEmpty();
+
+        verify(clusterElementDefinitionFacade).listMcpTools(any(), anyInt(), any(), any(), any());
+
+        doReturn(FIRST_REMOTE_TOOLS).when(clusterElementDefinitionFacade)
+            .listMcpTools(any(), anyInt(), any(), any(), any());
+
+        nanos.addAndGet(Duration.ofMinutes(2)
+            .toNanos());
+
+        getRemoteTools(remoteToolsCache);
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
+    }
+
+    @Test
+    void testTheToolsOfAProviderDisabledLaterAreDroppedAtTheNextRefresh() {
+        AtomicLong nanos = new AtomicLong();
+        AsyncLoadingCache<RemoteToolsKey, RemoteTools> remoteToolsCache = AutomationMcpToolFacade.buildRemoteToolsCache(
+            Runnable::run, nanos::get, facade::listRemoteTools);
+
+        doReturn(FIRST_REMOTE_TOOLS).when(clusterElementDefinitionFacade)
+            .listMcpTools(any(), anyInt(), any(), any(), any());
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
+
+        doThrow(componentDisabledException("mcpClient")).when(clusterElementDefinitionFacade)
+            .listMcpTools(any(), anyInt(), any(), any(), any());
+
+        nanos.addAndGet(Duration.ofMinutes(6)
+            .toNanos());
+
+        getRemoteTools(remoteToolsCache);
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEmpty();
+    }
+
+    @Test
+    void testTheCallerIsToldThatAComponentToolIsDisabled() {
+        FunctionToolCallback<Map<String, Object>, Object> functionToolCallback = givenListedTool();
+
+        ComponentDisabledException componentDisabledException = componentDisabledException("slack");
+
+        givenEnabledMcpServer();
+
+        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq(1), eq("sendMessage"), any(), isNull(), anyLong(), eq(PlatformType.AUTOMATION)))
+                .thenThrow(componentDisabledException);
+
+        assertThatThrownBy(() -> functionToolCallback.call("{}"))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessage("Component 'slack' is disabled by an administrator and cannot be executed.");
+    }
+
+    @Test
+    void testTheCallerIsToldThatARemoteToolIsDisabled() {
+        stubMcpServer = StubMcpServer.start();
+
+        McpTool mcpTool = givenMcpClientEntry(Map.of(), stubMcpServer.getPort());
+
+        givenEnabledMcpServer();
+
+        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
+
+        assertThat(facade.getToolSpecifications(mcpTool)).hasSize(2);
+
+        doThrow(componentDisabledException("mcpClient")).when(clusterElementDefinitionFacade)
+            .callMcpTool(any(), anyInt(), any(), any(), any(), any(), any());
+
+        McpSchema.CallToolResult callToolResult = callRemoteTool(mcpTool, StubMcpServer.SEARCH_PAGES, Map.of());
+
+        assertThat(callToolResult.isError()).isTrue();
+        assertThat(getText(callToolResult))
+            .contains("Component 'mcpClient' is disabled by an administrator and cannot be executed.");
+        assertThat(stubMcpServer.getCallToolRequests()).isEmpty();
+    }
+
+    private static ComponentDisabledException componentDisabledException(String componentName) {
+        return new ComponentDisabledException(
+            "Component '%s' is disabled by an administrator and cannot be executed.".formatted(componentName),
+            mock(ErrorType.class));
     }
 
     @Test

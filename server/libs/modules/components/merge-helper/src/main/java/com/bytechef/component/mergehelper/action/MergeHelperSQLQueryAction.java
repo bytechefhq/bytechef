@@ -35,6 +35,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 /**
  * @author Ivona Pavela
@@ -80,7 +81,7 @@ public class MergeHelperSQLQueryAction {
         List<TableConfiguration> inputs = inputParameters.getList(INPUTS, TableConfiguration.class, List.of());
         String query = inputParameters.getRequiredString(SQL_QUERY);
 
-        try (Connection connection = DriverManager.getConnection("jdbc:duckdb:")) {
+        try (Connection connection = DriverManager.getConnection("jdbc:duckdb:", getConnectionProperties())) {
             for (TableConfiguration input : inputs) {
                 String tableName = input.tableName;
                 List<Map<String, Object>> rows = flatten(input.value);
@@ -96,6 +97,15 @@ public class MergeHelperSQLQueryAction {
         } catch (Exception e) {
             throw new RuntimeException("Failed to execute SQL query: " + e.getMessage(), e);
         }
+    }
+
+    private static Properties getConnectionProperties() {
+        Properties properties = new Properties();
+
+        properties.setProperty("enable_external_access", "false");
+        properties.setProperty("lock_configuration", "true");
+
+        return properties;
     }
 
     private record TableConfiguration(String tableName, Object value) {

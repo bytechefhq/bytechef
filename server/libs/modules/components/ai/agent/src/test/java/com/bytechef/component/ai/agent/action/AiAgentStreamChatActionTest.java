@@ -16,6 +16,7 @@
 
 package com.bytechef.component.ai.agent.action;
 
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.COMPONENT_DISABLED_MESSAGE;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.CONVERSATION_ID;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.LOOK_UP_TOOL_NAME;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.LOOK_UP_TOOL_RESULT;
@@ -30,6 +31,7 @@ import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.cr
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createInputParameters;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createInputParametersWithoutResponse;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createToolCallingManagerFactory;
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.disableTestTools;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.findLastToolResponseMessage;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.mockJson;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.textResponse;
@@ -76,6 +78,7 @@ import com.bytechef.platform.component.definition.MultipleConnectionsResumePerfo
 import com.bytechef.platform.component.definition.MultipleConnectionsStreamPerformFunction;
 import com.bytechef.platform.component.definition.SuspendAwareSseEmitterHandler;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.context.EnvironmentContextThreadLocalAccessor;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -1180,6 +1183,70 @@ class AiAgentStreamChatActionTest {
             assertThatThrownBy(() -> ((SuspendAwareSseEmitterHandler) performHandler).getSuspendOrThrow(1L))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("failed");
+        }
+
+        @Test
+        void testAStreamedRunGoesOnWhenTheModelCallsADisabledTool() throws Exception {
+            List<Prompt> prompts = new CopyOnWriteArrayList<>();
+
+            ClusterElementDefinitionService clusterElementDefinitionService = createClusterElementDefinitionService(
+                createChatModel(
+                    prompts,
+                    callNumber -> callNumber == 1 ? toolCallResponse("tool_1", FIRST_TOOL_CALL_ID) : finalAnswer()),
+                null);
+
+            disableTestTools(clusterElementDefinitionService);
+
+            ActionDefinition streamChatActionDefinition = AiAgentStreamChatAction.of(
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+                List.of(), List.of());
+
+            SseEmitterHandler performHandler = getPerformFunction(streamChatActionDefinition).apply(
+                createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+                createActionContext(new AtomicReference<>()));
+
+            assertTheRunGoesOnAfterTheRefusal(performHandler, prompts, "tool_1", FIRST_TOOL_CALL_ID);
+        }
+
+        @Test
+        void testAResumedStreamedRunGoesOnWhenTheModelCallsAToolThatWasDisabledMeanwhile() throws Exception {
+            List<Prompt> prompts = new CopyOnWriteArrayList<>();
+
+            ClusterElementDefinitionService clusterElementDefinitionService = createClusterElementDefinitionService(
+                createChatModel(prompts, callNumber -> switch (callNumber) {
+                    case 1 -> suspendingToolCallResponse(FIRST_TOOL_CALL_ID);
+                    case 2 -> suspendingToolCallResponse(SECOND_TOOL_CALL_ID);
+                    default -> finalAnswer();
+                }), null);
+
+            ActionDefinition streamChatActionDefinition = AiAgentStreamChatAction.of(
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+                List.of(), List.of());
+
+            ActionContext.Suspend suspend = performUntilSuspended(streamChatActionDefinition);
+
+            disableTestTools(clusterElementDefinitionService);
+
+            assertTheRunGoesOnAfterTheRefusal(
+                resume(streamChatActionDefinition, suspend, new AtomicReference<>()), prompts, SUSPENDING_TOOL_NAME,
+                SECOND_TOOL_CALL_ID);
+        }
+
+        private static void assertTheRunGoesOnAfterTheRefusal(
+            SseEmitterHandler sseEmitterHandler, List<Prompt> prompts, String toolName, String toolCallId)
+            throws Exception {
+
+            StreamResult streamResult = driveHandlerToCompletion(sseEmitterHandler);
+
+            assertThat(streamResult.failed()).isFalse();
+            assertThat(streamResult.events()).contains(FINAL_ANSWER);
+
+            ToolResponseMessage toolResponseMessage = findLastToolResponseMessage(prompts.getLast()
+                .getInstructions());
+
+            assertThat(toolResponseMessage).isNotNull();
+            assertThat(toolResponseMessage.getResponses()).containsExactly(
+                new ToolResponseMessage.ToolResponse(toolCallId, toolName, COMPONENT_DISABLED_MESSAGE));
         }
 
         private static ActionDefinition createStreamChatActionDefinition(

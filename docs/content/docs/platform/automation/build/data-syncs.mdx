@@ -41,6 +41,8 @@ Pick a **Component**, its **Operation** (when it has more than one) and a **Conn
 
 A database destination writes the columns listed in **Columns**, and lists only those for mapping, so set them before you map the fields. Records are written in batches that are committed one by one: if a run fails, the batches written before the error stay in the destination.
 
+A CSV file destination writes every value under the column that has the name of its field, and stops the run when a record has a field the file has no column for. See [Writing to a CSV file](/platform/automation/build/workflows/data-streams#writing-to-a-csv-file).
+
 Choosing another component or operation for a side clears the field mapping.
 
 ### Mapping

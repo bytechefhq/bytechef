@@ -326,6 +326,11 @@ public class IntegrationCodeWorkflowFacadeImpl implements IntegrationCodeWorkflo
         Language language = codeWorkflowContainer.getLanguage();
 
         if (language == Language.JAVA) {
+            if (!javaEnabled) {
+                throw new ConfigurationException(
+                    "Java code workflows are disabled", CodeWorkflowErrorType.JAVA_CODE_WORKFLOW_DISABLED);
+            }
+
             byte[] bytes = codeWorkflowFileStorage.readCodeWorkflowFileBytes(codeWorkflowContainer.getWorkflows());
 
             saveDraft(integration, readIntegrationDefinition(language, bytes), language, bytes);

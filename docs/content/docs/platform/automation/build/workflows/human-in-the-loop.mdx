@@ -91,6 +91,8 @@ In a chat (the workflow editor's test chat, the Chats page, AI Hub workflow chat
 
 A channel is a cluster element of type **Channels** (`approvalChannels`) attached to the step. The same channels carry approvals, forms and questions. Each channel receives the same request. Delivery is best-effort: a channel that fails is logged and skipped, and the step fails only when every channel fails. The step error lists the cause for each channel.
 
+A channel whose component an administrator [disabled](/platform/settings/components/component-visibility#channels-for-approvals-and-questions) counts as a failed channel. Requests that it already sent can still be answered.
+
 A **Request Approval** or **Ask and Wait** step needs at least one channel. Without one, the workflow editor shows a warning on the step, and the step fails when the workflow runs.
 
 | Channel | Component | Delivery | Resolves in place |
@@ -279,6 +281,13 @@ Restrictions, checked by workflow validation and at run time:
 - **Request Approval** cannot be attached inside a gate.
 - Neither can be used in a subagent.
 
+An agent that another agent uses as a tool cannot pause for an approval either. This is checked only when the workflow runs:
+
+- **Request Approval** refuses the call and sends no request. The agent is told that nothing was approved, and the main agent goes on.
+- An **Approval Tool Gate** keeps such an agent from starting, even when the question needs none of the gated tools. The main agent gets the reason as the answer and goes on.
+
+Attach both to the main agent instead. You can also attach the called agent itself to a gate of the main agent.
+
 In the execution view, each gated call appears in the agent's call list as **Waiting for a response** while it waits, **Denied** (with the reviewer and comment) when discarded, or completed with the approved tool run nested under it.
 
 ### MCP and A2A callers
@@ -372,6 +381,8 @@ The right pane shows the selected task: title, **Description**, and the approval
 If the request has a [Who Can Answer](#who-can-answer) list, you can decide it here only when the email of your account is on the list. Otherwise ByteChef answers *"You can't answer this. Ask the person who set it up for access."*
 
 When an agent rule raised the request, your decision is recorded under your own login. The person who started the run, or the last person to restart it, cannot approve it here; someone else has to. They can still discard it.
+
+Agent rules also apply to the tools of an agent that another agent uses as a tool. Such an agent cannot pause for an approval, so a rule that requires one refuses the call instead of sending a request. If the call needs an approval, give the tool to the main agent.
 
 If the rule also announces its requests in Slack, Telegram, Discord, WhatsApp or through a Microsoft Teams Bot, and that channel [resolves in place](#resolving-in-place), anyone who can press the buttons there can approve, whether or not they are an administrator. A rule has no [Who Can Answer](#who-can-answer) list. ByteChef knows them only by their name in that channel, so it cannot tell whether they started the run. Add only channels that your approvers alone can see. An approval sent through the hosted form, a link, the chat card, an MCP client or Mattermost does not count as the decision of an identified reviewer, also when the person is signed in to AI Hub. ByteChef refuses it and keeps the request open until an identified person decides or it expires. Discarding works from any of them.
 

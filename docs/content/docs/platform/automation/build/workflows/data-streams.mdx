@@ -30,3 +30,39 @@ Click the Data Stream node to open the **Data Stream Editor**. It has two modes.
 The simple wizard is available only while the processor slot holds the standard **Field Mapper**. If you replace it with a different processor in the advanced editor, the node opens in advanced mode from then on, because the wizard cannot represent another processor.
 
 Both modes edit the same configuration, and your last mode choice is remembered per node.
+
+## Writing to a CSV file
+
+The **CSV File** destination adds rows to the end of the file you choose. Every value goes under the column that has the name of its field, so the order of the fields in a record does not matter.
+
+- **An empty file** gets a header line with the fields of the first record that is written. With the Field Mapper, those are the destination fields you mapped.
+- **A file with a header line** keeps its columns. A new record fills the columns that have the names of its fields.
+- **A file without a header line** gets the values in the order of the fields of the first record. ByteChef takes the first line for a header when one of its cells is the name of a field, ignoring case, quotes and spaces around it. A header with entirely different names and as many columns as the first record has fields is still taken for data.
+
+A field that a record does not have, or that has no value, leaves an empty cell. A list is written to one cell, with `;` between its items. A record without any fields is skipped.
+
+A record with a field that the file has no column for stops the step with an error that names the field, because the header line is already written. The records written before it stay in the file. To write records that do not all have the same fields, map the fields with the Field Mapper, which gives every record the same ones, or start from a file whose header line has a column for every field.
+
+Values are separated with a comma, and quoted when they need it. A file that you add rows to must also use commas.
+
+For example, the records `{"name": "Ann", "age": 40}`, `{"age": 25, "name": "Jane"}` and `{"age": 31}` give:
+
+```csv
+name,age
+Ann,40
+Jane,25
+,31
+```
+
+## Writing to a JSON file
+
+What the **JSON File** destination does with the records that are already in the file depends on **File Type**:
+
+- **JSON** replaces the content of the file with one array of the new records.
+- **JSON Lines** adds each record as a new line at the end of the file.
+
+## When a file cannot be saved
+
+A step that cannot save its CSV or JSON file fails. This can happen after the last record, because a file on S3 is uploaded when all records are written. The error then starts with `The destination was not closed correctly`, and the file on S3 stays as it was before the step.
+
+A step that fails before the last record, for example because the source stops answering, keeps the records that were written until then. When you run it again, it reads the source from the start, so a CSV or JSON Lines file can get the same records twice. Restore or empty the file first if that matters.

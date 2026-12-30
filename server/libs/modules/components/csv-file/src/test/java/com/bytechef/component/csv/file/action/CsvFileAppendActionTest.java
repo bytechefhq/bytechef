@@ -19,6 +19,7 @@ package com.bytechef.component.csv.file.action;
 import static com.bytechef.component.csv.file.constant.CsvFileConstants.FILE_ENTRY;
 import static com.bytechef.component.csv.file.constant.CsvFileConstants.ROWS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -29,9 +30,12 @@ import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,7 +65,7 @@ class CsvFileAppendActionTest {
     @Test
     void testAppendToExistingFileWithHeader() throws IOException {
         // File already has content (header written)
-        byte[] existingBytes = "existing content".getBytes(StandardCharsets.UTF_8);
+        byte[] existingBytes = "column_1,column_2,column_3\n1,A,X\n".getBytes(StandardCharsets.UTF_8);
 
         // New rows to append
         List<Map<String, ?>> newRows = List.of(
@@ -248,6 +252,148 @@ class CsvFileAppendActionTest {
         assertThat(capturedContent).contains("row5_3");
     }
 
+    @Test
+    void testAppendSameFieldsToHeader() throws IOException {
+        assertThat(
+            append("name,age\nAnn,30\n", createRow("name", "Bob", "age", 40), createRow("name", "Cid", "age", 50)))
+                .isEqualTo("Bob,40\nCid,50\n");
+    }
+
+    @Test
+    void testAppendSameFieldsToEmptyFile() throws IOException {
+        assertThat(append("", createRow("full name", "Bob", "age", 40), createRow("full name", "Cid", "age", 50)))
+            .isEqualTo("\"full name\",age\nBob,40\nCid,50\n");
+    }
+
+    @Test
+    void testAppendDifferentFieldsToEmptyFile() throws IOException {
+        assertThat(append("", createRow("name", "Bob"), createRow("age", 50, "name", "Cid"), createRow("age", 60)))
+            .isEqualTo("name,age\nBob,\nCid,50\n,60\n");
+    }
+
+    @Test
+    void testAppendFollowsHeaderOrder() throws IOException {
+        assertThat(
+            append("name,city,age\nAnn,Oslo,30\n", createRow("age", 40, "name", "Bob"), createRow("city", "Rome")))
+                .isEqualTo("Bob,,40\n,Rome,\n");
+    }
+
+    @Test
+    void testAppendNullValue() throws IOException {
+        assertThat(append("name,age\n", createRow("name", null, "age", 40)))
+            .isEqualTo(",40\n");
+    }
+
+    @Test
+    void testAppendListValue() throws IOException {
+        assertThat(append("tags,age\n", createRow("tags", List.of("a", "b"), "age", 40)))
+            .isEqualTo("a;b,40\n");
+    }
+
+    @Test
+    void testAppendQuotedHeaderWithByteOrderMark() throws IOException {
+        assertThat(append("\uFEFF\"full name\", age\n", createRow("age", 40, "full name", "Bob")))
+            .isEqualTo("Bob,40\n");
+    }
+
+    @Test
+    void testAppendFileWithoutHeader() throws IOException {
+        assertThat(append("Ann,30\nBob,40\n", createRow("name", "Cid", "age", 50), createRow("age", 60)))
+            .isEqualTo("Cid,50\n,60\n");
+    }
+
+    @Test
+    void testAppendMissingLastLineBreak() throws IOException {
+        assertThat(append("name,age\nAnn,30", createRow("name", "Bob", "age", 40)))
+            .isEqualTo("\nBob,40\n");
+    }
+
+    @Test
+    void testAppendMissingLastLineBreakAfterHeader() throws IOException {
+        assertThat(append("name,age", createRow("name", "Bob", "age", 40)))
+            .isEqualTo("\nBob,40\n");
+    }
+
+    @Test
+    void testAppendBlankFirstLine() throws IOException {
+        assertThat(append("\nname,age\nAnn,30\n", createRow("age", 40, "name", "Bob")))
+            .isEqualTo("Bob,40\n");
+    }
+
+    @Test
+    void testAppendEmptyRowBetweenRows() throws IOException {
+        assertThat(append("name,age\n", createRow("name", "Bob"), createRow(), createRow("age", 50)))
+            .isEqualTo("Bob,\n,50\n");
+    }
+
+    @Test
+    void testAppendOnlyEmptyRows() throws IOException {
+        assertThat(append("name,age", createRow()))
+            .isEqualTo("");
+    }
+
+    @Test
+    void testAppendUnknownFieldInLaterRow() {
+        assertThatThrownBy(
+            () -> append("name,city,age\nAnn,Oslo,30", createRow("name", "Bob"), createRow("country", "Italy")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("no column for the fields [country]")
+                .hasMessageContaining("columns read from its first line are [name, city, age]");
+
+        assertThat(captureStoredContent()).isEmpty();
+    }
+
+    @Test
+    void testAppendHeaderInOtherCase() {
+        assertThatThrownBy(() -> append("Name,Age\nAnn,30\n", createRow("name", "Bob", "age", 40)))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("no column for the fields [name, age]")
+            .hasMessageContaining("columns read from its first line are [Name, Age]");
+
+        assertThat(captureStoredContent()).isEmpty();
+    }
+
+    @Test
+    void testAppendUnfittingFirstLine() {
+        assertThatThrownBy(() -> append("existing content", createRow("column_1", 3, "column_2", "C")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("no column for the fields [column_1, column_2]")
+            .hasMessageContaining("columns read from its first line are [existing content]")
+            .hasMessageContaining("needs as many fields as it has columns")
+            .hasMessageNotContaining("Map the fields");
+
+        assertThat(captureStoredContent()).isEmpty();
+    }
+
+    @Test
+    void testAppendUnsupportedValueInLaterRow() {
+        assertThatThrownBy(
+            () -> append("name,age\n", createRow("name", "Bob"), createRow("name", createRow("first", "Cid"))))
+                .isInstanceOf(IOException.class);
+
+        assertThat(captureStoredContent()).isEmpty();
+    }
+
+    @SafeVarargs
+    private String append(String existingContent, Map<String, ?>... rows) throws IOException {
+        setupMocks(existingContent.getBytes(StandardCharsets.UTF_8), Arrays.asList(rows));
+
+        assertThat(CsvFileAppendAction.perform(mockParameters, mockParameters, mockContext))
+            .isEqualTo(mockFileEntry);
+
+        return captureStoredContent();
+    }
+
+    private static Map<String, ?> createRow(Object... namesAndValues) {
+        Map<String, Object> row = new LinkedHashMap<>();
+
+        for (int i = 0; i < namesAndValues.length; i += 2) {
+            row.put((String) namesAndValues[i], namesAndValues[i + 1]);
+        }
+
+        return row;
+    }
+
     private void setupMocks(byte[] existingBytes, List<Map<String, ?>> newRows) throws IOException {
         capturedOutputStream = new ByteArrayOutputStream();
 
@@ -259,9 +405,19 @@ class CsvFileAppendActionTest {
             // Mock getOutputStream - return our capturing stream
             when(mockFile.getOutputStream(any(FileEntry.class))).thenReturn(capturedOutputStream);
 
-            // Mock getContentLength - return existing content length
-            long contentLength = (existingBytes == null || existingBytes.length == 0) ? 0 : existingBytes.length;
-            when(mockFile.getContentLength(any(FileEntry.class))).thenReturn(contentLength);
+            // Mock getInputStream - return existing content
+            byte[] content = existingBytes == null ? new byte[0] : existingBytes;
+
+            when(mockFile.getInputStream(any(FileEntry.class))).thenAnswer(
+                inputStreamInvocation -> new ByteArrayInputStream(content));
+
+            // Mock getContentLength - return the length of the stored Base64 text, which is longer than the content
+            when(mockFile.getContentLength(any(FileEntry.class))).thenReturn((content.length + 2) / 3 * 4L);
+
+            // Mock getOutputStream - only the appending stream keeps the existing content
+            when(mockFile.getOutputStream(any(FileEntry.class))).thenThrow(
+                new IllegalStateException("The existing content is replaced"));
+            when(mockFile.getOutputStream(any(FileEntry.class), eq(true))).thenReturn(capturedOutputStream);
 
             return function.apply(mockFile);
         });
