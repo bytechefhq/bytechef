@@ -38,6 +38,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class JobRunLimiter {
 
+    private static final Duration UNSTARTED_RUN_STALE_AFTER = Duration.ofMinutes(15);
+
     private final ObjectProvider<PlanLimitsProvider> planLimitsProviderProvider;
     private final PrincipalJobService principalJobService;
     private final ObjectProvider<RequestLimiter> requestLimiterProvider;
@@ -53,7 +55,7 @@ public class JobRunLimiter {
     }
 
     public void checkConcurrentRuns(JobStartSource jobStartSource) {
-        if (jobStartSource == JobStartSource.AGENT || jobStartSource == JobStartSource.TRIGGER) {
+        if (jobStartSource != JobStartSource.CALLER && jobStartSource != JobStartSource.REQUEST) {
             return;
         }
 
@@ -67,19 +69,13 @@ public class JobRunLimiter {
 
         principalJobService.lockActiveRuns();
 
-        Instant now = Instant.now();
-        Duration staleExecutionAfter = Objects.requireNonNull(planLimits.staleExecutionAfter(), "staleExecutionAfter");
-
-        if (principalJobService.hasMoreActiveRunsThan(maxConcurrentExecutions, now.minus(staleExecutionAfter))) {
-            requestLimiterProvider.ifAvailable(
-                requestLimiter -> requestLimiter.recordConcurrentRunRejection(maxConcurrentExecutions));
-
-            throw RunLimitExceededException.ofConcurrentRuns();
+        if (hasMoreActiveRunsThan(maxConcurrentExecutions, planLimits)) {
+            throw refuseConcurrentRun(maxConcurrentExecutions);
         }
     }
 
     public void checkRunRate(JobStartSource jobStartSource) {
-        if (jobStartSource == JobStartSource.REQUEST) {
+        if (jobStartSource == JobStartSource.REQUEST || jobStartSource == JobStartSource.REQUEST_ITEM) {
             return;
         }
 
@@ -95,11 +91,29 @@ public class JobRunLimiter {
             return;
         }
 
+        if (jobStartSource == JobStartSource.CALLER) {
+            checkFreePlace();
+        }
+
         RateLimitDecision rateLimitDecision = requestLimiter.tryConsume(RequestLimitType.RUN);
 
         if (!rateLimitDecision.allowed()) {
             throw RunLimitExceededException.ofRunRate(
                 Duration.ofSeconds(rateLimitDecision.getRetryAfterSeconds()));
+        }
+    }
+
+    private void checkFreePlace() {
+        PlanLimits planLimits = getPlanLimits();
+
+        Integer maxConcurrentExecutions = planLimits.maxConcurrentExecutions();
+
+        if (maxConcurrentExecutions == null || planLimits.asyncRequestsPerMinute() == null) {
+            return;
+        }
+
+        if (hasMoreActiveRunsThan(maxConcurrentExecutions - 1, planLimits)) {
+            throw refuseConcurrentRun(maxConcurrentExecutions);
         }
     }
 
@@ -111,5 +125,20 @@ public class JobRunLimiter {
         }
 
         return planLimitsProvider.getPlanLimits(TenantContext.getCurrentTenantId());
+    }
+
+    private boolean hasMoreActiveRunsThan(int count, PlanLimits planLimits) {
+        Instant now = Instant.now();
+        Duration staleExecutionAfter = Objects.requireNonNull(planLimits.staleExecutionAfter(), "staleExecutionAfter");
+
+        return principalJobService.hasMoreActiveRunsThan(
+            count, now.minus(UNSTARTED_RUN_STALE_AFTER), now.minus(staleExecutionAfter));
+    }
+
+    private RunLimitExceededException refuseConcurrentRun(int maxConcurrentExecutions) {
+        requestLimiterProvider.ifAvailable(
+            requestLimiter -> requestLimiter.recordConcurrentRunRejection(maxConcurrentExecutions));
+
+        return RunLimitExceededException.ofConcurrentRuns();
     }
 }

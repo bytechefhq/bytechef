@@ -49,6 +49,7 @@ public class CustomPrincipalJobRepositoryImpl implements CustomPrincipalJobRepos
         SELECT COUNT(*) FROM (
             SELECT job.id FROM job
             WHERE job.status IN (?, ?) AND job.parent_task_execution_id IS NULL AND job.last_modified_date > ?
+                AND (job.status = ? OR job.last_modified_date > ?)
                 AND EXISTS (SELECT 1 FROM principal_job WHERE principal_job.job_id = job.id)
             LIMIT ?
         ) active_run
@@ -94,10 +95,10 @@ public class CustomPrincipalJobRepositoryImpl implements CustomPrincipalJobRepos
     }
 
     @Override
-    public boolean hasMoreActiveRunsThan(int count, Instant modifiedAfter) {
+    public boolean hasMoreActiveRunsThan(int count, Instant createdAfter, Instant startedAfter) {
         Long activeRunCount = jdbcTemplate.queryForObject(
             ACTIVE_RUNS_SQL, Long.class, Job.Status.CREATED.ordinal(), Job.Status.STARTED.ordinal(),
-            Timestamp.from(modifiedAfter), count + 1L);
+            Timestamp.from(startedAfter), Job.Status.STARTED.ordinal(), Timestamp.from(createdAfter), count + 1L);
 
         return Objects.requireNonNull(activeRunCount) > count;
     }

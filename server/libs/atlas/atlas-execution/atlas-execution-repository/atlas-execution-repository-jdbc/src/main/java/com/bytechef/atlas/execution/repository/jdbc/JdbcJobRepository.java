@@ -46,10 +46,11 @@ public interface JdbcJobRepository
 
     @Override
     @Modifying
-    @Query("UPDATE job SET status = :newStatus, end_date = NULL, version = version + 1 WHERE id = :id AND status = " +
-        ":currentStatus")
+    @Query("UPDATE job SET status = :newStatus, end_date = NULL, last_modified_date = :lastModifiedDate, " +
+        "version = version + 1 WHERE id = :id AND status = :currentStatus")
     int updateStatusAndClearEndDateIfCurrentStatus(
-        @Param("id") long id, @Param("currentStatus") int currentStatus, @Param("newStatus") int newStatus);
+        @Param("id") long id, @Param("currentStatus") int currentStatus, @Param("newStatus") int newStatus,
+        @Param("lastModifiedDate") Instant lastModifiedDate);
 
     @Override
     @Modifying

@@ -97,7 +97,7 @@ class RunLimitIntTest extends AbstractRunLimitIntTest {
     private boolean hasActiveRuns() {
         Instant now = Instant.now();
 
-        return principalJobRepository.hasMoreActiveRunsThan(0, now.minusSeconds(3600));
+        return principalJobRepository.hasMoreActiveRunsThan(0, now.minusSeconds(3600), now.minusSeconds(3600));
     }
 
     private void insertActiveRun() {

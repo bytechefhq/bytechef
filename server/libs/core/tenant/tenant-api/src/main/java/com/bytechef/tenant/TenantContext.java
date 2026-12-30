@@ -16,6 +16,7 @@
 
 package com.bytechef.tenant;
 
+import com.bytechef.exception.TooManyRequestsException;
 import com.bytechef.tenant.constant.TenantConstants;
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -47,7 +48,9 @@ public class TenantContext {
 
             return callable.call();
         } catch (Exception e) {
-            log.error("Unable to execute call with tenant ID {}", tenantId);
+            if (!(e instanceof TooManyRequestsException)) {
+                log.error("Unable to execute call with tenant ID {}", tenantId);
+            }
 
             throw new RuntimeException(e);
         } finally {

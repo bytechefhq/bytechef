@@ -110,8 +110,8 @@ public class PrincipalJobServiceImpl implements PrincipalJobService {
     }
 
     @Override
-    public boolean hasMoreActiveRunsThan(int count, Instant modifiedAfter) {
-        return principalJobRepository.hasMoreActiveRunsThan(count, modifiedAfter);
+    public boolean hasMoreActiveRunsThan(int count, Instant createdAfter, Instant startedAfter) {
+        return principalJobRepository.hasMoreActiveRunsThan(count, createdAfter, startedAfter);
     }
 
     @Override

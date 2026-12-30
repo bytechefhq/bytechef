@@ -30,6 +30,7 @@ import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ActionContext.Suspend;
+import com.bytechef.exception.TooManyRequestsException;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.constant.JobInputConstants;
@@ -252,6 +253,12 @@ public class AgentSubflowLaunchListener implements ApplicationEventListener {
                 agentJobId,
                 createJobParameters(
                     pendingSubflowRequest, new AgentSubflowLink(agentJobId, agentJobResumeId, null), depth));
+        } catch (TooManyRequestsException exception) {
+            log.info("Sub-workflow of agent job {} was refused: {}", agentJobId, exception.getMessage());
+
+            resumeWithFailure(agentJobId, agentJobResumeId, couldNotStartError(pendingSubflowRequest, exception));
+
+            return;
         } catch (RuntimeException exception) {
             log.error(
                 "Failed to launch sub-workflow '{}' for agent job {}", pendingSubflowRequest.workflowId(), agentJobId,
@@ -337,6 +344,12 @@ public class AgentSubflowLaunchListener implements ApplicationEventListener {
                 }
 
                 childJobIds.put(requestId, childJobId);
+            } catch (TooManyRequestsException exception) {
+                log.info(
+                    "Sub-workflow for request {} of agent job {} was refused: {}", requestId, agentJobId,
+                    exception.getMessage());
+
+                launchErrors.put(requestId, couldNotStartError(pendingSubflowRequest, exception));
             } catch (RuntimeException exception) {
                 log.error(
                     "Failed to launch sub-workflow '{}' for request {} of agent job {}",

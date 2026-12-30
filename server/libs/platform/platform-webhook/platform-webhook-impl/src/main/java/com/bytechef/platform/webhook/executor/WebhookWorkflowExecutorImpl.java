@@ -182,7 +182,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
             List<Map<String, ?>> outputsList = new ArrayList<>();
 
             for (Object triggerOutputValue : triggerOutputValues) {
-                JobStartSource jobStartSource = outputsList.isEmpty() ? JobStartSource.REQUEST : JobStartSource.TRIGGER;
+                JobStartSource jobStartSource =
+                    outputsList.isEmpty() ? JobStartSource.REQUEST : JobStartSource.REQUEST_ITEM;
 
                 AtomicReference<@Nullable Object> collectedWebhookResponse = new AtomicReference<>();
 

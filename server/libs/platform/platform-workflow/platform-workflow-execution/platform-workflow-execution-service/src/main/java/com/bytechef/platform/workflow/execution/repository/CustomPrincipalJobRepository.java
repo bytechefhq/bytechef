@@ -30,7 +30,7 @@ public interface CustomPrincipalJobRepository {
         Integer status, Instant startDate, Instant endDate, List<Long> instanceIds, int type, List<String> workflowIds,
         boolean onlyRootJobs, Pageable pageable);
 
-    boolean hasMoreActiveRunsThan(int count, Instant modifiedAfter);
+    boolean hasMoreActiveRunsThan(int count, Instant createdAfter, Instant startedAfter);
 
     void lockActiveRuns();
 }

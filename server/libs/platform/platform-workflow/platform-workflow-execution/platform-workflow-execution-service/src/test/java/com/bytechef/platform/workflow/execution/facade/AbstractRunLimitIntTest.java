@@ -19,6 +19,8 @@ package com.bytechef.platform.workflow.execution.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -55,6 +57,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -125,6 +128,7 @@ abstract class AbstractRunLimitIntTest {
     }
 
     @Test
+    @Timeout(value = 120, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void testParallelStartsCreateExactlyTheAllowedNumberOfJobs() throws Exception {
         limitConcurrentRuns(3);
 
@@ -137,6 +141,7 @@ abstract class AbstractRunLimitIntTest {
     }
 
     @Test
+    @Timeout(value = 120, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void testParallelSyncStartsCreateExactlyTheAllowedNumberOfJobs() throws Exception {
         limitConcurrentRuns(3);
 
@@ -171,11 +176,95 @@ abstract class AbstractRunLimitIntTest {
 
         long jobId = createJob(JobStartSource.CALLER);
 
+        setStatus(jobId, Job.Status.STARTED);
         setLastModifiedDate(jobId, STALE_EXECUTION_AFTER.minusMinutes(10));
 
         assertConcurrentRunRefused(() -> createJob(JobStartSource.CALLER));
 
         setLastModifiedDate(jobId, STALE_EXECUTION_AFTER.plusMinutes(10));
+
+        assertThatCode(() -> createJob(JobStartSource.CALLER)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testAJobThatNeverStartedFreesItsPlaceSoon() {
+        limitConcurrentRuns(1);
+
+        when(taskFileStorage.storeContextValue(anyLong(), any(), any()))
+            .thenThrow(new IllegalStateException("The storage is not available"))
+            .thenReturn(null);
+
+        assertThatThrownBy(() -> createJob(JobStartSource.CALLER)).hasMessageContaining("storage");
+        assertThat(countJobs()).isEqualTo(1);
+
+        long jobId = getLastJobId();
+
+        setLastModifiedDate(jobId, Duration.ofMinutes(10));
+
+        assertConcurrentRunRefused(() -> createJob(JobStartSource.CALLER));
+
+        setLastModifiedDate(jobId, Duration.ofMinutes(20));
+
+        assertThatCode(() -> createJob(JobStartSource.CALLER)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testARunThatResumesAfterALongWaitTakesAPlace() {
+        limitConcurrentRuns(1);
+
+        long jobId = createJob(JobStartSource.CALLER);
+
+        setStatus(jobId, Job.Status.WAITING);
+        setLastModifiedDate(jobId, Duration.ofDays(30));
+
+        assertThat(jobService.tryClaimResume(jobService.getJob(jobId))).isTrue();
+
+        assertConcurrentRunRefused(() -> createJob(JobStartSource.CALLER));
+    }
+
+    @Test
+    void testASavedRunTakesAPlaceAgain() {
+        limitConcurrentRuns(1);
+
+        long jobId = createJob(JobStartSource.CALLER);
+
+        setStatus(jobId, Job.Status.STARTED);
+        setLastModifiedDate(jobId, STALE_EXECUTION_AFTER.plusMinutes(10));
+
+        jobService.update(jobService.getJob(jobId));
+
+        assertConcurrentRunRefused(() -> createJob(JobStartSource.CALLER));
+    }
+
+    @Test
+    void testAConcurrentRunRefusalDoesNotUseTheRunRate() {
+        planLimitsProvider.setPlanLimits(new PlanLimits(null, 2, 1, null, 1, STALE_EXECUTION_AFTER));
+
+        long jobId = createJob(JobStartSource.CALLER);
+
+        for (int i = 0; i < 3; i++) {
+            assertConcurrentRunRefused(() -> createJob(JobStartSource.CALLER));
+            assertConcurrentRunRefused(() -> createSyncJob(JobStartSource.CALLER));
+        }
+
+        setStatus(jobId, Job.Status.COMPLETED);
+
+        assertThatCode(() -> createJob(JobStartSource.CALLER)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testLaterItemsOfARequestAreNeitherCountedPerMinuteNorRefused() {
+        planLimitsProvider.setPlanLimits(new PlanLimits(null, 1, 1, null, 1, STALE_EXECUTION_AFTER));
+
+        createSyncJob(JobStartSource.REQUEST);
+
+        for (int i = 0; i < 3; i++) {
+            createSyncJob(JobStartSource.REQUEST_ITEM);
+        }
+
+        assertThat(countJobs()).isEqualTo(4);
+
+        jdbcTemplate.update("UPDATE job SET status = ?", Job.Status.COMPLETED.ordinal());
 
         assertThatCode(() -> createJob(JobStartSource.CALLER)).doesNotThrowAnyException();
     }
@@ -222,7 +311,7 @@ abstract class AbstractRunLimitIntTest {
 
     @Test
     void testSubflowsAreNotCountedPerMinute() {
-        limitRunsPerMinute(1);
+        limitRunsPerMinute(2);
 
         long parentJobId = createJob(JobStartSource.TRIGGER);
 
@@ -233,8 +322,20 @@ abstract class AbstractRunLimitIntTest {
             callWithTenantId(
                 () -> principalJobFacade.createJob(
                     childJobParametersDTO, PRINCIPAL_ID, PlatformType.AUTOMATION, jobStartSource));
+            callWithTenantId(
+                () -> principalJobFacade.createSyncJob(
+                    childJobParametersDTO, PRINCIPAL_ID, PlatformType.AUTOMATION, jobStartSource));
         }
 
+        callWithTenantId(
+            () -> principalJobFacade.createJob(childJobParametersDTO, PRINCIPAL_ID, PlatformType.AUTOMATION));
+        callWithTenantId(
+            () -> principalJobFacade.createChildJob(parentJobId, childJobParametersDTO, PlatformType.AUTOMATION));
+        callWithTenantId(
+            () -> principalJobFacade.createJobWithoutStarting(
+                childJobParametersDTO, PRINCIPAL_ID, PlatformType.AUTOMATION, jobId -> {}));
+
+        assertThatCode(() -> createJob(JobStartSource.CALLER)).doesNotThrowAnyException();
         assertRunRateRefused(() -> createJob(JobStartSource.CALLER));
     }
 
@@ -250,7 +351,8 @@ abstract class AbstractRunLimitIntTest {
         assertThat(countJobs()).isEqualTo(5);
         assertThat(startedJobRecorder.getStartedJobIds()).hasSize(5);
 
-        assertRunRateRefused(() -> createJob(JobStartSource.CALLER));
+        assertRunRateRefused(() -> createJob(JobStartSource.AGENT));
+        assertConcurrentRunRefused(() -> createJob(JobStartSource.CALLER));
         assertConcurrentRunRefused(() -> createSyncJob(JobStartSource.REQUEST));
 
         assertThat(countJobs()).isEqualTo(5);
@@ -268,13 +370,13 @@ abstract class AbstractRunLimitIntTest {
 
         assertThat(countJobs()).isEqualTo(3);
 
-        assertRunRateRefused(() -> createJob(JobStartSource.CALLER));
+        assertRunRateRefused(() -> createJob(JobStartSource.AGENT));
         assertConcurrentRunRefused(() -> createSyncJob(JobStartSource.REQUEST));
     }
 
     @Test
     void testAgentRunsAreRefusedPerMinuteButNotForConcurrency() {
-        planLimitsProvider.setPlanLimits(new PlanLimits(null, 3, 1, null, 1, STALE_EXECUTION_AFTER));
+        limitConcurrentRuns(1);
 
         long referenceJobId = createJob(JobStartSource.CALLER);
 
@@ -288,11 +390,15 @@ abstract class AbstractRunLimitIntTest {
 
         assertThat(countJobs()).isEqualTo(3);
 
+        limitRunsPerMinute(1);
+
+        createJob(JobStartSource.TRIGGER);
+
         assertRunRateRefused(() -> callWithTenantIdUnwrapped(linkedJobCallable));
         assertRunRateRefused(() -> createSyncJob(JobStartSource.AGENT));
 
-        assertThat(countJobs()).isEqualTo(3);
-        assertThat(startedJobRecorder.getStartedJobIds()).hasSize(3);
+        assertThat(countJobs()).isEqualTo(4);
+        assertThat(startedJobRecorder.getStartedJobIds()).hasSize(4);
     }
 
     @Test
@@ -420,6 +526,10 @@ abstract class AbstractRunLimitIntTest {
                 newJobParameters(), PRINCIPAL_ID, PlatformType.AUTOMATION, jobStartSource));
     }
 
+    private long getLastJobId() {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject("SELECT MAX(id) FROM job", Long.class));
+    }
+
     private long insertTaskExecution(long jobId) {
         jdbcTemplate.update(
             """
@@ -446,6 +556,10 @@ abstract class AbstractRunLimitIntTest {
 
     private static JobParametersDTO newJobParameters() {
         return new JobParametersDTO(WORKFLOW_ID, Map.of(), Map.of());
+    }
+
+    private void setStatus(long jobId, Job.Status status) {
+        jdbcTemplate.update("UPDATE job SET status = ? WHERE id = ?", status.ordinal(), jobId);
     }
 
     private void setLastModifiedDate(long jobId, Duration age) {

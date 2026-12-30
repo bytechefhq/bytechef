@@ -21,5 +21,5 @@ package com.bytechef.platform.workflow.execution;
  */
 public enum JobStartSource {
 
-    AGENT, CALLER, REQUEST, TRIGGER
+    AGENT, CALLER, REQUEST, REQUEST_ITEM, TRIGGER
 }

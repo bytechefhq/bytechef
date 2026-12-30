@@ -49,7 +49,7 @@ public interface PrincipalJobService {
         Status status, Instant startDate, Instant endDate, List<Long> principalIds, PlatformType type,
         List<String> workflowIds, boolean onlyRootJobs, int pageNumber);
 
-    boolean hasMoreActiveRunsThan(int count, Instant modifiedAfter);
+    boolean hasMoreActiveRunsThan(int count, Instant createdAfter, Instant startedAfter);
 
     void lockActiveRuns();
 }

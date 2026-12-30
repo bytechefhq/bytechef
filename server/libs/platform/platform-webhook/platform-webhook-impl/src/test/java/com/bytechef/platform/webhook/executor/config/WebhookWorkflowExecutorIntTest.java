@@ -240,7 +240,7 @@ class WebhookWorkflowExecutorIntTest {
         verify(principalJobFacade).createSyncJob(
             any(), eq(PROJECT_DEPLOYMENT_ID), eq(PlatformType.AUTOMATION), eq(JobStartSource.REQUEST));
         verify(principalJobFacade, times(2)).createSyncJob(
-            any(), eq(PROJECT_DEPLOYMENT_ID), eq(PlatformType.AUTOMATION), eq(JobStartSource.TRIGGER));
+            any(), eq(PROJECT_DEPLOYMENT_ID), eq(PlatformType.AUTOMATION), eq(JobStartSource.REQUEST_ITEM));
     }
 
     private Object executeSync() {

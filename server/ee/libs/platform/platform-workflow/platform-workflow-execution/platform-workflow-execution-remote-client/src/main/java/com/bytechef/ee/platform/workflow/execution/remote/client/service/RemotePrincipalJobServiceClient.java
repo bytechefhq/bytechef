@@ -130,7 +130,7 @@ public class RemotePrincipalJobServiceClient implements PrincipalJobService {
     }
 
     @Override
-    public boolean hasMoreActiveRunsThan(int count, Instant modifiedAfter) {
+    public boolean hasMoreActiveRunsThan(int count, Instant createdAfter, Instant startedAfter) {
         throw new UnsupportedOperationException();
     }
 

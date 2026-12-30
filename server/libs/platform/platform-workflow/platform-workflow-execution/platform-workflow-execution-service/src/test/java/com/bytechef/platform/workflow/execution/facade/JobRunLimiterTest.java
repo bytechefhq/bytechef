@@ -70,7 +70,7 @@ class JobRunLimiterTest {
 
     @ParameterizedTest
     @EnumSource(value = JobStartSource.class, names = {
-        "AGENT", "TRIGGER"
+        "AGENT", "REQUEST_ITEM", "TRIGGER"
     })
     void testStartsThatAreNeverRefusedForConcurrencyDoNotLock(JobStartSource jobStartSource) {
         JobRunLimiter jobRunLimiter = createJobRunLimiter(
@@ -86,7 +86,7 @@ class JobRunLimiterTest {
         "CALLER", "REQUEST"
     })
     void testAConcurrentRunRefusalLocksBeforeItCountsAndIsRecorded(JobStartSource jobStartSource) {
-        when(principalJobService.hasMoreActiveRunsThan(eq(2), any())).thenReturn(true);
+        when(principalJobService.hasMoreActiveRunsThan(eq(2), any(), any())).thenReturn(true);
 
         JobRunLimiter jobRunLimiter = createJobRunLimiter(
             new PlanLimits(null, null, 2, null, 1, STALE_EXECUTION_AFTER), new LocalRateLimiter());
@@ -100,7 +100,7 @@ class JobRunLimiterTest {
         inOrder.verify(principalJobService)
             .lockActiveRuns();
         inOrder.verify(principalJobService)
-            .hasMoreActiveRunsThan(eq(2), any());
+            .hasMoreActiveRunsThan(eq(2), any(), any());
 
         assertThat(getRejectionCount("concurrent_run")).isEqualTo(1);
     }
@@ -122,6 +122,7 @@ class JobRunLimiterTest {
         assertThatThrownBy(() -> jobRunLimiter.checkRunRate(JobStartSource.AGENT))
             .isInstanceOf(RunLimitExceededException.class);
         assertThatCode(() -> jobRunLimiter.checkRunRate(JobStartSource.REQUEST)).doesNotThrowAnyException();
+        assertThatCode(() -> jobRunLimiter.checkRunRate(JobStartSource.REQUEST_ITEM)).doesNotThrowAnyException();
 
         assertThat(getRejectionCount("run")).isEqualTo(2);
     }
