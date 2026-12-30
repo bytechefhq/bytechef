@@ -18,7 +18,6 @@ package com.bytechef.platform.notification.delivery;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
@@ -31,18 +30,14 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RequestCallback;
-import org.springframework.web.client.ResponseErrorHandler;
-import org.springframework.web.client.ResponseExtractor;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.DefaultUriBuilderFactory;
 import org.springframework.web.util.UriTemplateHandler;
 
 /**
@@ -59,7 +54,8 @@ public class WebhookNotificationClient {
     private static final int MAX_BODY_BYTES = 4000;
     private static final int MAX_BODY_CHARACTERS = 1000;
 
-    private final RestTemplate restTemplate;
+    private final RestClient restClient;
+    private final UriTemplateHandler uriTemplateHandler;
 
     public WebhookNotificationClient() {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
@@ -67,36 +63,19 @@ public class WebhookNotificationClient {
         requestFactory.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
         requestFactory.setReadTimeout(READ_TIMEOUT_MILLIS);
 
-        this.restTemplate = new RestTemplate(requestFactory);
+        this.restClient = RestClient.builder()
+            .requestFactory(requestFactory)
+            .build();
 
-        this.restTemplate.setErrorHandler(new ResponseErrorHandler() {
+        DefaultUriBuilderFactory uriBuilderFactory = new DefaultUriBuilderFactory();
 
-            @Override
-            public boolean hasError(ClientHttpResponse clientHttpResponse) throws IOException {
-                HttpStatusCode statusCode = clientHttpResponse.getStatusCode();
+        uriBuilderFactory.setEncodingMode(DefaultUriBuilderFactory.EncodingMode.URI_COMPONENT);
 
-                return !statusCode.is2xxSuccessful();
-            }
-
-            @Override
-            public void handleError(URI requestUri, HttpMethod httpMethod, ClientHttpResponse clientHttpResponse)
-                throws IOException {
-
-                HttpStatusCode statusCode = clientHttpResponse.getStatusCode();
-
-                String responseBody = readBody(clientHttpResponse);
-
-                throw new RestClientResponseException(
-                    "HTTP " + statusCode.value(), statusCode, clientHttpResponse.getStatusText(),
-                    clientHttpResponse.getHeaders(), responseBody == null ? null : responseBody.getBytes(
-                        StandardCharsets.UTF_8),
-                    StandardCharsets.UTF_8);
-            }
-        });
+        this.uriTemplateHandler = uriBuilderFactory;
     }
 
     public WebhookResponse post(WebhookDelivery webhookDelivery, WebhookPayload webhookPayload) {
-        URI uri = toUri(restTemplate, webhookDelivery.url());
+        URI uri = toUri(webhookDelivery.url());
         String host = uri.getHost();
         String payloadJson = webhookPayload.json();
 
@@ -133,45 +112,31 @@ public class WebhookNotificationClient {
                 "X-ByteChef-Signature", "t=" + timestamp + ",v1=" + sign(secret, timestamp + "." + payloadJson));
         }
 
+        WebhookResponse webhookResponse;
+
         try {
-            byte[] payloadBytes = payloadJson.getBytes(StandardCharsets.UTF_8);
+            webhookResponse = restClient.post()
+                .uri(uri)
+                .headers(requestHeaders -> requestHeaders.putAll(httpHeaders))
+                .body(payloadJson.getBytes(StandardCharsets.UTF_8))
+                .exchangeForRequiredValue((clientHttpRequest, clientHttpResponse) -> {
+                    HttpStatusCode statusCode = clientHttpResponse.getStatusCode();
 
-            RequestCallback requestCallback = clientHttpRequest -> {
-                HttpHeaders requestHeaders = clientHttpRequest.getHeaders();
-
-                requestHeaders.putAll(httpHeaders);
-                requestHeaders.setContentLength(payloadBytes.length);
-
-                OutputStream outputStream = clientHttpRequest.getBody();
-
-                outputStream.write(payloadBytes);
-            };
-            ResponseExtractor<WebhookResponse> responseExtractor = clientHttpResponse -> new WebhookResponse(
-                clientHttpResponse.getStatusCode()
-                    .value(),
-                readBody(clientHttpResponse));
-
-            WebhookResponse webhookResponse = restTemplate.execute(
-                uri, HttpMethod.POST, requestCallback, responseExtractor);
-
-            if (webhookResponse == null) {
-                throw new WebhookDeliveryException("Failed to deliver webhook to " + host, null, null);
-            }
-
-            return webhookResponse;
-        } catch (RestClientResponseException restClientResponseException) {
-            int statusCode = restClientResponseException.getStatusCode()
-                .value();
-
-            String responseBody = restClientResponseException.getResponseBodyAsByteArray().length == 0
-                ? null : restClientResponseException.getResponseBodyAsString(StandardCharsets.UTF_8);
-
-            throw new WebhookDeliveryException(
-                "Webhook delivery to " + host + " returned HTTP " + statusCode, statusCode,
-                restClientResponseException, responseBody);
+                    return new WebhookResponse(statusCode.value(), readBody(clientHttpResponse));
+                });
         } catch (RestClientException restClientException) {
             throw new WebhookDeliveryException("Failed to deliver webhook to " + host, null, restClientException);
         }
+
+        int statusCode = webhookResponse.statusCode();
+
+        if (statusCode < 200 || statusCode > 299) {
+            throw new WebhookDeliveryException(
+                "Webhook delivery to " + host + " returned HTTP " + statusCode, statusCode, null,
+                webhookResponse.body());
+        }
+
+        return webhookResponse;
     }
 
     private static @Nullable String readBody(ClientHttpResponse clientHttpResponse) throws IOException {
@@ -200,9 +165,7 @@ public class WebhookNotificationClient {
         return body.substring(0, end) + "…";
     }
 
-    private static URI toUri(RestTemplate restTemplate, String url) {
-        UriTemplateHandler uriTemplateHandler = restTemplate.getUriTemplateHandler();
-
+    private URI toUri(String url) {
         URI uri;
 
         try {
