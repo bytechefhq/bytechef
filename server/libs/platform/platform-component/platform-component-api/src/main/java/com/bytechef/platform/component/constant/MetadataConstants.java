@@ -51,6 +51,7 @@ public class MetadataConstants {
     public static final String RESTARTED_BY = "restartedBy";
     public static final String RESUME_DATA = "__resumeData";
     public static final String STARTED_BY = "startedBy";
+    public static final String STREAM_JOB_ID = "streamJobId";
     public static final String STREAMING_RESUME = "__BYTECHEF_STREAMING_RESUME__";
 
     public static final String STREAMED_EXECUTION = "__BYTECHEF_STREAMED_EXECUTION__";

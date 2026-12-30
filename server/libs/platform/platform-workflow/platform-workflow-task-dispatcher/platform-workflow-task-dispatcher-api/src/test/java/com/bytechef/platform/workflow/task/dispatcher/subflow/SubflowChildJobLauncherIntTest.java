@@ -153,6 +153,27 @@ class SubflowChildJobLauncherIntTest {
     }
 
     @Test
+    void testLaunchFromAStreamedRunTellsEveryChildJobWhichRunIsStreamed() {
+        Job rootJob = createParentJob(Map.of(MetadataConstants.STREAMED_EXECUTION, true));
+
+        Job childJob = launchChildJob(rootJob);
+        Job grandchildJob = launchChildJob(childJob);
+
+        for (Job job : List.of(childJob, grandchildJob)) {
+            assertThat(job.getMetadata(MetadataConstants.STREAM_JOB_ID))
+                .isInstanceOfSatisfying(
+                    Number.class, streamJobId -> assertThat(streamJobId.longValue()).isEqualTo(rootJob.getId()));
+        }
+    }
+
+    @Test
+    void testLaunchFromARunThatIsNotStreamedNamesNoStreamedRun() {
+        Job childJob = launchChildJob(createParentJob(Map.of()));
+
+        assertThat(childJob.getMetadata()).doesNotContainKey(MetadataConstants.STREAM_JOB_ID);
+    }
+
+    @Test
     void testLaunchFromAPausedTestRunLeavesTheSuspendOfTheParentOffTheChildJob() {
         Job childJob = launchChildJob(
             createParentJob(

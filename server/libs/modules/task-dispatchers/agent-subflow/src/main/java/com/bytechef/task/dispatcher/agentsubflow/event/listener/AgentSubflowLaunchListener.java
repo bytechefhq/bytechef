@@ -32,6 +32,7 @@ import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.util.StreamJobUtils;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
@@ -251,7 +252,7 @@ public class AgentSubflowLaunchListener implements ApplicationEventListener {
             subflowJobId = childJobPrincipalFactory.createPrincipalLinkedJob(
                 agentJobId,
                 createJobParameters(
-                    pendingSubflowRequest, new AgentSubflowLink(agentJobId, agentJobResumeId, null), depth));
+                    agentJob, pendingSubflowRequest, new AgentSubflowLink(agentJobId, agentJobResumeId, null), depth));
         } catch (RuntimeException exception) {
             log.error(
                 "Failed to launch sub-workflow '{}' for agent job {}", pendingSubflowRequest.workflowId(), agentJobId,
@@ -328,7 +329,8 @@ public class AgentSubflowLaunchListener implements ApplicationEventListener {
                 long childJobId = childJobPrincipalFactory.createPrincipalLinkedJob(
                     agentJobId,
                     createJobParameters(
-                        pendingSubflowRequest, new AgentSubflowLink(agentJobId, agentJobResumeId, requestId), depth));
+                        agentJob, pendingSubflowRequest, new AgentSubflowLink(agentJobId, agentJobResumeId, requestId),
+                        depth));
 
                 if (log.isDebugEnabled()) {
                     log.debug(
@@ -649,7 +651,7 @@ public class AgentSubflowLaunchListener implements ApplicationEventListener {
     }
 
     private static JobParametersDTO createJobParameters(
-        PendingSubflowRequest pendingSubflowRequest, AgentSubflowLink agentSubflowLink, int depth) {
+        Job agentJob, PendingSubflowRequest pendingSubflowRequest, AgentSubflowLink agentSubflowLink, int depth) {
 
         Map<String, Object> subflowInputs = new HashMap<>();
 
@@ -659,8 +661,34 @@ public class AgentSubflowLaunchListener implements ApplicationEventListener {
         Map<String, Object> subflowMetadata = new HashMap<>(agentSubflowLink.toMetadata());
 
         subflowMetadata.put(SubflowRequestConstants.SUBFLOW_DEPTH, depth);
+        subflowMetadata.putAll(getStreamedRunMetadata(agentJob));
 
         return new JobParametersDTO(pendingSubflowRequest.workflowId(), subflowInputs, subflowMetadata);
+    }
+
+    private static Map<String, Object> getStreamedRunMetadata(Job agentJob) {
+        Map<String, ?> agentMetadata = agentJob.getMetadata();
+
+        Optional<Long> streamJobIdOptional = StreamJobUtils.fetchStreamJobId(
+            Objects.requireNonNull(agentJob.getId()), agentMetadata);
+
+        if (streamJobIdOptional.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<String, Object> streamedRunMetadata = new HashMap<>();
+
+        streamedRunMetadata.put(MetadataConstants.STREAM_JOB_ID, streamJobIdOptional.get());
+
+        for (String key : List.of(MetadataConstants.STARTED_BY, MetadataConstants.RESTARTED_BY)) {
+            Object value = agentMetadata.get(key);
+
+            if (value != null) {
+                streamedRunMetadata.put(key, value);
+            }
+        }
+
+        return streamedRunMetadata;
     }
 
     private @Nullable Suspend fetchSuspend(String agentJobResumeId) {

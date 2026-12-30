@@ -789,6 +789,44 @@ class AgentSubflowLaunchListenerIntTest {
     }
 
     @Test
+    void testCalledWorkflowsOfAStreamedAgentKnowTheStreamedRunAndWhoStartedIt() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startAgent(
+            AGENT_WORKFLOW, Map.of("subflow", NESTING_SUBFLOW),
+            Map.of(MetadataConstants.STREAMED_EXECUTION, true, MetadataConstants.STARTED_BY, "ana"));
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        for (Long jobId : List.of(rig.awaitLaunchedSubflowJob(0), rig.grandchildJobIdReference.get())) {
+            Map<String, ?> metadata = rig.jobService.getJob(jobId)
+                .getMetadata();
+
+            assertEquals(agentJobId, MapUtils.getLong(metadata, MetadataConstants.STREAM_JOB_ID));
+            assertEquals("ana", metadata.get(MetadataConstants.STARTED_BY));
+            assertFalse(metadata.containsKey(MetadataConstants.STREAMED_EXECUTION));
+        }
+    }
+
+    @Test
+    void testCalledWorkflowsOfAnAgentThatIsNotStreamedGetNothingOfIt() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(FAST_SUBFLOW, FAST_SUBFLOW), 10, Map.of(MetadataConstants.STARTED_BY, "ana"));
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        for (long subflowJobId : rig.launchedSubflowJobIds) {
+            Map<String, ?> metadata = rig.jobService.getJob(subflowJobId)
+                .getMetadata();
+
+            assertFalse(metadata.containsKey(MetadataConstants.STARTED_BY));
+            assertFalse(metadata.containsKey(MetadataConstants.STREAM_JOB_ID));
+        }
+    }
+
+    @Test
     void testBatchLaunchesOneChildPerRequestWithItsRequestIdAndTheSameDepth() throws InterruptedException {
         Rig rig = new Rig();
 
