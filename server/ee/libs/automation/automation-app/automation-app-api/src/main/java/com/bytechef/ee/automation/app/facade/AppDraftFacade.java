@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.ee.automation.app.dto.AppCommitDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.dto.AppNeedsUpdateDTO;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import org.jspecify.annotations.Nullable;
 
@@ -29,6 +30,8 @@ public interface AppDraftFacade {
     AppDraftDTO updateNeeds(long appId, AppNeeds needs);
 
     AppDraftDTO updateNeeds(long appId, AppNeeds needs, NeedsAcceptance needsAcceptance);
+
+    AppNeedsUpdateDTO updateNeeds(long appId, AppNeeds needs, NeedsAcceptance needsAcceptance, boolean keepAgents);
 
     enum NeedsAcceptance {
         ACCEPT, ACCEPT_KEEPING_REMOVED_WORKFLOWS, LEAVE_UNACCEPTED

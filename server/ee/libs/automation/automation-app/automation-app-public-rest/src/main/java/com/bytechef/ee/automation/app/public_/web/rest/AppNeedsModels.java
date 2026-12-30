@@ -11,6 +11,7 @@ import com.bytechef.ee.automation.app.domain.AppColumnTypes;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppCommitDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.dto.AppNeedsUpdateDTO;
 import com.bytechef.ee.automation.app.dto.AppPreviewDTO;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
@@ -20,6 +21,7 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -27,6 +29,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
+import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppAgentNeedModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppApiCollectionNeedModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppCommitModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppConfirmedNeedModel;
@@ -82,7 +85,8 @@ final class AppNeedsModels {
 
         return new AppNeedChoices(
             orEmpty(appNeedChoicesModel.getTables()), orEmpty(appNeedChoicesModel.getConnections()),
-            orEmpty(appNeedChoicesModel.getProjectDeployments()), orEmpty(appNeedChoicesModel.getApiCollections()));
+            orEmpty(appNeedChoicesModel.getProjectDeployments()), orEmpty(appNeedChoicesModel.getApiCollections()),
+            orEmpty(appNeedChoicesModel.getAgentProjectDeploymentIds()));
     }
 
     static AppNeeds toNeeds(AppNeedsModel appNeedsModel) {
@@ -92,7 +96,18 @@ final class AppNeedsModels {
             toNeeds(appNeedsModel.getConnections(), AppNeedsModels::toConnectionNeed),
             toNeeds(
                 appNeedsModel.getApiCollections(),
-                need -> new ApiCollectionNeed(need.getName(), toList("endpoints", need.getEndpoints()))));
+                need -> new ApiCollectionNeed(need.getName(), toList("endpoints", need.getEndpoints()))),
+            toNeeds(
+                getAgents(appNeedsModel),
+                need -> new AgentNeed(toProjectUuid(need.getProjectUuid()), need.getWorkflowUuid(), null)));
+    }
+
+    static boolean isWithoutAgents(AppNeedsModel appNeedsModel) {
+        return getAgents(appNeedsModel) == null;
+    }
+
+    static AppDraftModel toModel(AppNeedsUpdateDTO appNeedsUpdate) {
+        return toModel(appNeedsUpdate.draft()).keptAgents(List.copyOf(appNeedsUpdate.keptAgents()));
     }
 
     static AppCommitModel toModel(AppCommitDTO appCommit) {
@@ -181,7 +196,7 @@ final class AppNeedsModels {
     }
 
     private static AppNeedsModel toModel(AppNeeds needs) {
-        return new AppNeedsModel()
+        AppNeedsModel appNeedsModel = new AppNeedsModel()
             .workflows(toModels(needs.workflows(), AppNeedsModels::toModel))
             .tables(toModels(needs.tables(), AppNeedsModels::toModel))
             .connections(toModels(needs.connections(), AppNeedsModels::toModel))
@@ -191,6 +206,21 @@ final class AppNeedsModels {
                     need -> new AppApiCollectionNeedModel()
                         .name(need.name())
                         .endpoints(List.copyOf(need.endpoints()))));
+
+        Map<String, AgentNeed> agents = needs.agents();
+
+        if (!agents.isEmpty()) {
+            appNeedsModel.agents(toModels(agents, AppNeedsModels::toModel));
+        }
+
+        return appNeedsModel;
+    }
+
+    private static AppAgentNeedModel toModel(AgentNeed need) {
+        return new AppAgentNeedModel()
+            .projectUuid(String.valueOf(need.projectUuid()))
+            .workflowUuid(need.workflowUuid())
+            .label(need.label());
     }
 
     private static AppConnectionNeedModel toModel(ConnectionNeed need) {
@@ -283,6 +313,12 @@ final class AppNeedsModels {
         }
 
         return needs;
+    }
+
+    private static @Nullable Map<String, AppAgentNeedModel> getAgents(AppNeedsModel appNeedsModel) {
+        JsonNullable<Map<String, AppAgentNeedModel>> agents = appNeedsModel.getAgents();
+
+        return agents == null ? null : agents.orElse(null);
     }
 
     private static AppNeedKindModel toKindModel(String kind) {

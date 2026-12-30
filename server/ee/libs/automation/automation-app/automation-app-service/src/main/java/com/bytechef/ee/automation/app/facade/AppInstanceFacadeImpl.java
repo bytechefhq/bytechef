@@ -42,6 +42,7 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -87,6 +88,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     private final AppVersionService appVersionService;
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectionService connectionService;
+    private final EnvironmentService environmentService;
     private final PermissionService permissionService;
     private final ResourceVisibilityResolver resourceVisibilityResolver;
 
@@ -99,7 +101,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         AppReleaseQueue appReleaseQueue, AppRemover appRemover, AppService appService,
         AppVersionService appVersionService,
         ComponentDefinitionService componentDefinitionService, ConnectionService connectionService,
-        PermissionService permissionService, ResourceVisibilityResolver resourceVisibilityResolver) {
+        EnvironmentService environmentService, PermissionService permissionService,
+        ResourceVisibilityResolver resourceVisibilityResolver) {
 
         this.appAuditPublisher = appAuditPublisher;
         this.appConnectionService = appConnectionService;
@@ -116,6 +119,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         this.appVersionService = appVersionService;
         this.componentDefinitionService = componentDefinitionService;
         this.connectionService = connectionService;
+        this.environmentService = environmentService;
         this.permissionService = permissionService;
         this.resourceVisibilityResolver = resourceVisibilityResolver;
     }
@@ -219,6 +223,12 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
 
             throw newAppInstanceNotFoundException(id);
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void requireAppInstanceInEnvironment(long id, @Nullable String environmentName) {
+        requireAppInstanceInEnvironment(id, environmentService.getEnvironment(environmentName));
     }
 
     @Override

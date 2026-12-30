@@ -21,10 +21,14 @@ import com.bytechef.cli.client.automation.model.CreateProjectResponseModel;
 import com.bytechef.cli.client.automation.model.ProjectBasicModel;
 import com.bytechef.cli.client.automation.model.ProjectModel;
 import com.bytechef.cli.client.automationapp.ApiException;
+import com.bytechef.cli.client.automationapp.api.AppAgentApi;
 import com.bytechef.cli.client.automationapp.api.AppApi;
 import com.bytechef.cli.client.automationapp.api.AppApiCollectionBindingApi;
 import com.bytechef.cli.client.automationapp.api.AppInstanceApi;
 import com.bytechef.cli.client.automationapp.api.AppWorkflowBindingApi;
+import com.bytechef.cli.client.automationapp.model.AppAgentAbilitiesModel;
+import com.bytechef.cli.client.automationapp.model.AppAgentModel;
+import com.bytechef.cli.client.automationapp.model.AppAgentStateModel;
 import com.bytechef.cli.client.automationapp.model.AppApiCollectionBindingModel;
 import com.bytechef.cli.client.automationapp.model.AppBindableConnectionModel;
 import com.bytechef.cli.client.automationapp.model.AppBindingModel;
@@ -247,9 +251,9 @@ public class AutomationAppCommand {
 
     @Command(
         name = "automation app status",
-        description = "Show the app's deployed instances with their sign-in mode, and the connections, workflows, data "
-            + "tables and API collections of one instance with their availability: in DEVELOPMENT the preview, unless "
-            + "--project-deployment or --instance-id names another.")
+        description = "Show the app's deployed instances with their sign-in mode, and the connections, workflows, "
+            + "agents, data tables and API collections of one instance with their availability: in DEVELOPMENT the "
+            + "preview, unless --project-deployment or --instance-id names another.")
     public void status(
         @Option(longName = "app-id") Long appId,
         @Option(longName = "project-deployment") Long projectDeploymentId,
@@ -269,6 +273,7 @@ public class AutomationAppCommand {
         long resolvedInstanceId = AppCommandSupport.resolveShownInstanceId(
             appLocation, projectDeploymentId, instanceId, config);
         AppInstanceApi appInstanceApi = AutomationClientFactory.appInstanceApi(config);
+        AppAgentApi appAgentApi = AutomationClientFactory.appAgentApi(config);
         AppWorkflowBindingApi appWorkflowBindingApi = AutomationClientFactory.appWorkflowBindingApi(config);
         AppApiCollectionBindingApi appApiCollectionBindingApi =
             AutomationClientFactory.appApiCollectionBindingApi(config);
@@ -291,6 +296,13 @@ public class AutomationAppCommand {
                 .map(AutomationAppCommand::toWorkflowBindingStatus)
                 .toList();
 
+            List<AgentStatus> agents = AppCommandSupport.required(
+                appAgentApi.getAppInstanceAgents(resolvedInstanceId, null), "the agents")
+                .stream()
+                .filter(appAgentModel -> !Boolean.TRUE.equals(appAgentModel.getUsedAsWorkflow()))
+                .map(AutomationAppCommand::toAgentStatus)
+                .toList();
+
             List<ApiCollectionBindingStatus> apiCollections = AppCommandSupport.required(
                 appApiCollectionBindingApi.getAppInstanceApiCollectionBindings(resolvedInstanceId, null),
                 "the API collection bindings")
@@ -301,7 +313,7 @@ public class AutomationAppCommand {
             appStatusResult = new AppStatusResult(
                 toAppSummary(appModel, appInstanceModel),
                 AppCommandSupport.toInstanceSummaries(appModel.getInstances()),
-                connections, workflows, apiCollections,
+                connections, workflows, agents, apiCollections,
                 AppTableStatuses.read(config, resolvedAppId, appInstanceModel, err));
         } catch (ApiException exception) {
             throw AutomationClientFactory.toCliException(
@@ -453,11 +465,31 @@ public class AutomationAppCommand {
             AppCommandSupport.nullToEmpty(appBindingModel.getProxyAllowedMethods()));
     }
 
+    private static AgentStatus toAgentStatus(AppAgentModel appAgentModel) {
+        AppAgentAbilitiesModel abilities = AppCommandSupport.required(
+            appAgentModel.getAbilities(), "what the agent " + appAgentModel.getKey() + " can do");
+
+        AppAgentStateModel state = abilities.getState();
+
+        return new AgentStatus(
+            appAgentModel.getKey(), abilities.getLabel(), appAgentModel.getProjectDeploymentId(),
+            appAgentModel.getWorkflowUuid(),
+            state == AppAgentStateModel.HIDDEN ? null : state == AppAgentStateModel.AVAILABLE);
+    }
+
     private static WorkflowBindingStatus toWorkflowBindingStatus(AppWorkflowBindingModel appWorkflowBindingModel) {
         return new WorkflowBindingStatus(
             appWorkflowBindingModel.getWorkflowKey(), appWorkflowBindingModel.getProjectDeploymentId(),
             appWorkflowBindingModel.getProjectDeploymentName(), appWorkflowBindingModel.getWorkflowUuid(),
             appWorkflowBindingModel.getWorkflowName(), Boolean.TRUE.equals(appWorkflowBindingModel.getAvailable()));
+    }
+
+    private static String toAvailabilityCell(Boolean available) {
+        if (available == null) {
+            return "not shown";
+        }
+
+        return available ? "yes" : "no";
     }
 
     private static ApiCollectionBindingStatus toApiCollectionBindingStatus(
@@ -543,6 +575,11 @@ public class AutomationAppCommand {
         }
 
         outputRenderer.message("");
+        outputRenderer.message("Agents");
+
+        renderAgents(outputRenderer, appStatusResult.agents());
+
+        outputRenderer.message("");
         outputRenderer.message("Data tables");
 
         renderDataTables(outputRenderer, appStatusResult.tables());
@@ -568,6 +605,26 @@ public class AutomationAppCommand {
         }
 
         outputRenderer.renderTable(List.of("ID", "API COLLECTION", "PATH", "PROJECT", "AVAILABLE"), apiCollectionRows);
+    }
+
+    private static void renderAgents(OutputRenderer outputRenderer, List<AgentStatus> agents) {
+        if (agents.isEmpty()) {
+            outputRenderer.message("(none)");
+
+            return;
+        }
+
+        List<List<String>> rows = new ArrayList<>();
+
+        for (AgentStatus agent : agents) {
+            rows.add(
+                List.of(
+                    cell(agent.key()), cell(agent.projectDeploymentId()), cell(agent.label()),
+                    cell(agent.workflowUuid()), toAvailabilityCell(agent.available())));
+        }
+
+        outputRenderer.renderTable(
+            List.of("AGENT KEY", "DEPLOYMENT", "AGENT", "WORKFLOW UUID", "AVAILABLE"), rows);
     }
 
     private static void renderDataTables(
@@ -780,6 +837,10 @@ public class AutomationAppCommand {
         }
     }
 
+    public record AgentStatus(
+        String key, String label, Long projectDeploymentId, String workflowUuid, Boolean available) {
+    }
+
     public record AppCreatedResult(
         long id, String name, long projectId, String kind, Long previewInstanceId, String secretKey,
         String envFile) {
@@ -790,13 +851,14 @@ public class AutomationAppCommand {
 
     public record AppStatusResult(
         AppSummary app, List<AutomationAppInstanceCommand.AppInstanceSummary> instances,
-        List<ConnectionBindingStatus> connections, List<WorkflowBindingStatus> workflows,
+        List<ConnectionBindingStatus> connections, List<WorkflowBindingStatus> workflows, List<AgentStatus> agents,
         List<ApiCollectionBindingStatus> apiCollections, List<AppTableStatuses.DataTableStatus> tables) {
 
         public AppStatusResult {
             instances = List.copyOf(instances);
             connections = List.copyOf(connections);
             workflows = List.copyOf(workflows);
+            agents = List.copyOf(agents);
             apiCollections = List.copyOf(apiCollections);
             tables = tables == null ? null : List.copyOf(tables);
         }

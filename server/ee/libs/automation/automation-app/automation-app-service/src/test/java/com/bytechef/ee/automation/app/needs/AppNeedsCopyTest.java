@@ -31,7 +31,8 @@ class AppNeedsCopyTest {
     private static final Pattern CONSTRUCTOR_CALL_PATTERN = Pattern.compile(
         "new (AppNeeds|ConfirmedNeeds|AppNeedChoices)\\(");
     private static final int COUNT_WITHOUT_AGENTS = 4;
-    private static final List<String> MODULE_NAMES = List.of("automation-app-graphql", "automation-app-service");
+    private static final List<String> MODULE_NAMES =
+        List.of("automation-app-graphql", "automation-app-public-rest", "automation-app-service");
 
     @Test
     void testNoCopyForgetsAgents() throws IOException {

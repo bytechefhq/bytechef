@@ -49,6 +49,7 @@ import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
+import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.data.table.configuration.repository.DataTableFileColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableFileRepository;
@@ -200,6 +201,11 @@ public class AppIntTestConfiguration {
     @Bean
     ClusterElementDefinitionFacade clusterElementDefinitionFacade() {
         return Mockito.mock(ClusterElementDefinitionFacade.class);
+    }
+
+    @Bean
+    EnvironmentService environmentService() {
+        return Mockito.mock(EnvironmentService.class, Mockito.CALLS_REAL_METHODS);
     }
 
     @Bean

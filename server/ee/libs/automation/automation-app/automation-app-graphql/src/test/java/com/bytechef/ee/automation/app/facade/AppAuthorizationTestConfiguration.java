@@ -86,12 +86,14 @@ import com.bytechef.platform.category.service.CategoryService;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicy;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.user.service.UserService;
 import java.util.List;
+import org.mockito.Mockito;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
@@ -164,6 +166,11 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     ApiCollectionService apiCollectionService() {
         return resettingMock(ApiCollectionService.class);
+    }
+
+    @Bean
+    EnvironmentService environmentService() {
+        return Mockito.mock(EnvironmentService.class, Mockito.CALLS_REAL_METHODS);
     }
 
     @Bean

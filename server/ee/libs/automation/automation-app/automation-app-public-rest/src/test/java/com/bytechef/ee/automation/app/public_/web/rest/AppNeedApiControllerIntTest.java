@@ -88,6 +88,22 @@ class AppNeedApiControllerIntTest {
     }
 
     @Test
+    void testGetAppMissingNeedsNamesAnAgent() throws Exception {
+        when(appConfirmedNeedsFacade.getMissingNeeds(30L, 2)).thenReturn(
+            List.of(
+                new MissingNeedDTO(
+                    "agent", "helper", "hash-5", Map.of("workflowUuid", "agent-1"), "Agent helper", null)));
+
+        mockMvc
+            .perform(
+                get("/v1/app-instances/30/missing-needs").header("X-Environment", "PRODUCTION")
+                    .param("projectVersion", "2"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].kind").value("AGENT"))
+            .andExpect(jsonPath("$[0].key").value("helper"));
+    }
+
+    @Test
     void testGetAppMissingNeedsNamesTheLinkColumnThatPointsElsewhere() throws Exception {
         when(appConfirmedNeedsFacade.getMissingNeeds(30L, 2)).thenReturn(
             List.of(
@@ -120,7 +136,8 @@ class AppNeedApiControllerIntTest {
 
     @Test
     void testConfirmAppNeedsChecksTheEnvironmentBeforeConfirming() throws Exception {
-        AppNeedChoices choices = new AppNeedChoices(Map.of(), Map.of("crm", 6L), Map.of(), Map.of());
+        AppNeedChoices choices = new AppNeedChoices(
+            Map.of(), Map.of("crm", 6L), Map.of("lookup", 8L), Map.of(), Map.of("helper", 12L));
 
         when(appConfirmedNeedsFacade.confirm(30L, 2, choices)).thenReturn(confirmedNeedsDto());
 
@@ -128,7 +145,10 @@ class AppNeedApiControllerIntTest {
             .perform(
                 post("/v1/app-instances/30/confirmed-needs").header("X-Environment", "PRODUCTION")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"projectVersion\":2,\"choices\":{\"connections\":{\"crm\":6}}}"))
+                    .content("""
+                        {"projectVersion": 2, "choices": {"connections": {"crm": 6},
+                         "projectDeployments": {"lookup": 8}, "agentProjectDeploymentIds": {"helper": 12}}}
+                        """))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.appInstanceId").value(30))
             .andExpect(jsonPath("$.needs[0].liveNeeds[0].ownerColumn").value("requester"));

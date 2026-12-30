@@ -42,6 +42,7 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppCommitDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.dto.AppNeedsUpdateDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
@@ -985,6 +986,44 @@ class AppDraftFacadeIntTest {
         AppDraftDTO appDraft = appDraftFacade.updateNeeds(appId, AppNeeds.empty());
 
         assertThat(appDraft.needs()).isEqualTo(AppNeeds.empty());
+    }
+
+    @Test
+    void testKeepAgents() {
+        AgentNeed otherAgentNeed = new AgentNeed(OTHER_PROJECT_UUID, AGENT_UUID, "Order helper");
+        AgentNeed ownAgentNeed = new AgentNeed(PROJECT_UUID, AGENT_UUID, "Order helper");
+        Map<String, AgentNeed> agentNeeds = Map.of("other", otherAgentNeed, "helper", ownAgentNeed);
+        TableNeed tableNeed = newTableNeed(COLUMNS, null, List.of("item"), Map.of());
+
+        AppNeeds needsWithoutAgents = new AppNeeds(
+            Map.of(), Map.of("stock", tableNeed), Map.of(), Map.of(), Map.of());
+
+        appDraftFacade.updateNeeds(appId, new AppNeeds(Map.of(), Map.of(), Map.of(), Map.of(), agentNeeds));
+
+        stubAgentView(false);
+        stubVisibleProjectIds(Set.of(PROJECT_ID));
+        removeAgent();
+
+        AppNeedsUpdateDTO appNeedsUpdate = appDraftFacade.updateNeeds(
+            appId, needsWithoutAgents, NeedsAcceptance.LEAVE_UNACCEPTED, true);
+
+        AppDraftDTO appDraft = appNeedsUpdate.draft();
+
+        AppNeeds needs = appDraft.needs();
+
+        assertThat(needs.agents()).isEqualTo(agentNeeds);
+        assertThat(needs.tables()).containsOnlyKeys("stock");
+        assertThat(appNeedsUpdate.keptAgents()).containsExactly("helper", "other");
+
+        AppNeedsUpdateDTO removingUpdate = appDraftFacade.updateNeeds(
+            appId, needsWithoutAgents, NeedsAcceptance.LEAVE_UNACCEPTED, false);
+
+        AppDraftDTO draftWithoutAgents = removingUpdate.draft();
+
+        AppNeeds remainingNeeds = draftWithoutAgents.needs();
+
+        assertThat(remainingNeeds.agents()).isEmpty();
+        assertThat(removingUpdate.keptAgents()).isEmpty();
     }
 
     @Test

@@ -417,6 +417,42 @@ class AutomationProjectCommandTest {
     }
 
     @Test
+    void testPublishAcknowledgesAMissingAgentWithTheMissingWorkflows() throws Exception {
+        Path repository = publishableRepository();
+        String review = REVIEW.replace(
+            "{\"appId\":43,\"name\":\"Kiosk\",\"state\":\"PUBLISHED\"}",
+            """
+                {"appId":43,"name":"Kiosk","state":"AGENT_MISSING",\
+                "details":"Agent 'helper' is not in the draft","contentKey":"agent-key"}""");
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + WORKFLOWS_PATH, RoutedStubApi.response(200, DRAFTS),
+                "GET " + PUBLISH_REVIEW_PATH, RoutedStubApi.response(200, review),
+                "POST " + PUBLISH_PATH, RoutedStubApi.response(200, PUBLISHED)))) {
+
+            writeProjectFile(repository, stub.host());
+
+            publish(repository, stub, false, true);
+
+            JsonNode contentKeys = OBJECT_MAPPER.readTree(
+                stub.lastRequest("POST", PUBLISH_PATH)
+                    .orElseThrow()
+                    .body())
+                .get("acknowledgedContentKeys");
+
+            assertEquals("[\"missing-key\",\"agent-key\"]", contentKeys.toString());
+            assertTrue(
+                printed().contains(
+                    "Publishing app 43 'Kiosk' although an agent it needs is missing (Agent 'helper' is not in the "
+                        + "draft)."),
+                printed());
+            assertTrue(
+                printed().contains("Publishing app 42 'Shop' although a workflow it needs is missing"), printed());
+        }
+    }
+
+    @Test
     void testPublishNamesTheAppsThatAreLeftOut() throws Exception {
         Path repository = publishableRepository();
 

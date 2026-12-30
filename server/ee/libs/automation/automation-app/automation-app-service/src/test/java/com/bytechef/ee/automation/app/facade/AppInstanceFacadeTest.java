@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
@@ -68,6 +69,7 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.domain.Connection.CredentialStatus;
 import com.bytechef.platform.connection.service.ConnectionService;
@@ -90,6 +92,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -164,6 +167,9 @@ class AppInstanceFacadeTest {
     @Mock
     private ConnectionService connectionService;
 
+    @Mock(answer = Answers.CALLS_REAL_METHODS)
+    private EnvironmentService environmentService;
+
     @Mock
     private PermissionService permissionService;
 
@@ -196,8 +202,8 @@ class AppInstanceFacadeTest {
             appDeploymentService, appDeploymentSynchronizer,
             new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
             appInstanceService, appNeedFillings, appProjectAccess, appReleaseQueue, appRemover, appService,
-            appVersionService, componentDefinitionService, connectionService, permissionService,
-            resourceVisibilityResolver);
+            appVersionService, componentDefinitionService, connectionService, environmentService,
+            permissionService, resourceVisibilityResolver);
 
         lenient().when(appInstanceService.getAppInstance(APP_INSTANCE_ID))
             .thenReturn(persistedInstance(APP_INSTANCE_ID));
@@ -293,6 +299,25 @@ class AppInstanceFacadeTest {
         appInstanceFacade.requireAppInstanceInEnvironment(APP_INSTANCE_ID, Environment.PRODUCTION);
 
         verify(appInstanceService).fetchAppInstance(APP_INSTANCE_ID);
+    }
+
+    @Test
+    void testRequireAppInstanceInEnvironmentReadsTheNameOfTheEnvironment() {
+        when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID))
+            .thenReturn(Optional.of(persistedInstance(APP_INSTANCE_ID)));
+        when(permissionService.hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_VIEW")).thenReturn(true);
+
+        assertThatCode(() -> appInstanceFacade.requireAppInstanceInEnvironment(APP_INSTANCE_ID, "PRODUCTION"))
+            .doesNotThrowAnyException();
+        assertThatCode(() -> appInstanceFacade.requireAppInstanceInEnvironment(APP_INSTANCE_ID, (String) null))
+            .doesNotThrowAnyException();
+
+        for (String environmentName : List.of("DEVELOPMENT", "STAGING")) {
+            assertThatThrownBy(
+                () -> appInstanceFacade.requireAppInstanceInEnvironment(APP_INSTANCE_ID, environmentName))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("App instance 11 not found");
+        }
     }
 
     @Test

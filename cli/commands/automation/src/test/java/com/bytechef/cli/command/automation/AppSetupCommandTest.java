@@ -193,7 +193,7 @@ class AppSetupCommandTest {
                 .toString(),
             null, true, null, null, stub.host(), TOKEN, "DEVELOPMENT", "json");
         automationAppNeedsCommand.previewSet(
-            null, null, "crm=12", null, null, null, null, null, stub.host(), TOKEN, "DEVELOPMENT", "json");
+            null, null, "crm=12", null, null, null, null, null, null, stub.host(), TOKEN, "DEVELOPMENT", "json");
     }
 
     private AutomationAppCommand appCommand() {

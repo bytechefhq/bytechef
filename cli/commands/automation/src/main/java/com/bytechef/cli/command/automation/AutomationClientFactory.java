@@ -28,6 +28,7 @@ import com.bytechef.cli.client.automation.api.WorkflowApi;
 import com.bytechef.cli.client.automation.api.WorkflowExecutionApi;
 import com.bytechef.cli.client.automationapiplatform.api.ApiCollectionApi;
 import com.bytechef.cli.client.automationapiplatform.api.ApiCollectionEndpointApi;
+import com.bytechef.cli.client.automationapp.api.AppAgentApi;
 import com.bytechef.cli.client.automationapp.api.AppApi;
 import com.bytechef.cli.client.automationapp.api.AppApiCollectionBindingApi;
 import com.bytechef.cli.client.automationapp.api.AppDraftApi;
@@ -156,6 +157,10 @@ final class AutomationClientFactory {
 
     static AppApiCollectionBindingApi appApiCollectionBindingApi(CliConfig config) {
         return new AppApiCollectionBindingApi(appApiClient(config));
+    }
+
+    static AppAgentApi appAgentApi(CliConfig config) {
+        return new AppAgentApi(appApiClient(config));
     }
 
     static AppWorkflowBindingApi appWorkflowBindingApi(CliConfig config) {
