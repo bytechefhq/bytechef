@@ -8,6 +8,9 @@
 package com.bytechef.ee.platform.user.scim.facade;
 
 import com.bytechef.ee.platform.user.scim.exception.ScimBadRequestException;
+import com.bytechef.platform.user.constant.UserConstants;
+import java.util.Locale;
+import org.apache.commons.validator.routines.EmailValidator;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,7 +24,25 @@ final class ScimValues {
 
     static final int NAME_MAX_LENGTH = 50;
 
+    static final int USER_NAME_MAX_LENGTH = 255;
+
+    private static final String EMAILS = "emails";
+    private static final EmailValidator EMAIL_VALIDATOR = EmailValidator.getInstance();
+    private static final String USER_NAME = "userName";
+
     private ScimValues() {
+    }
+
+    static String checkEmail(String email) {
+        String lowerCaseEmail = email.toLowerCase(Locale.ROOT);
+
+        checkMaxLength(EMAILS, lowerCaseEmail, UserConstants.EMAIL_MAX_LENGTH);
+
+        if (!EMAIL_VALIDATOR.isValid(lowerCaseEmail)) {
+            throw ScimBadRequestException.invalidValue(EMAILS + " must hold a valid email");
+        }
+
+        return lowerCaseEmail;
     }
 
     static @Nullable String checkMaxLength(String attributeName, @Nullable String value, int maxLength) {
@@ -39,5 +60,14 @@ final class ScimValues {
         }
 
         return value;
+    }
+
+    static String checkUserName(@Nullable String value) {
+        String userName = checkRequired(USER_NAME, value);
+
+        checkMaxLength(USER_NAME, userName, USER_NAME_MAX_LENGTH);
+        checkMaxLength(USER_NAME, userName.toLowerCase(Locale.ROOT), USER_NAME_MAX_LENGTH);
+
+        return userName;
     }
 }

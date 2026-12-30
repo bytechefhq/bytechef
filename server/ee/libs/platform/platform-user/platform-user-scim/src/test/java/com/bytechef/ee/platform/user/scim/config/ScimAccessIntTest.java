@@ -9,7 +9,9 @@ package com.bytechef.ee.platform.user.scim.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -25,6 +27,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.scim.web.authentication.ScimClientAuthentication;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
+import com.bytechef.ee.platform.user.service.ScimUserService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.web.config.SpaWebFilterContributor;
 import com.bytechef.platform.user.domain.User;
@@ -85,6 +88,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
  */
 class ScimAccessIntTest {
 
+    private static final long IDENTITY_PROVIDER_ID = 5L;
     private static final MediaType SCIM_JSON = MediaType.parseMediaType("application/scim+json");
     private static final String TENANT_ID = "000001";
 
@@ -130,6 +134,9 @@ class ScimAccessIntTest {
         private RememberMeServices rememberMeServices;
 
         @MockitoBean
+        protected ScimUserService scimUserService;
+
+        @MockitoBean
         private TenantService tenantService;
 
         @MockitoBean
@@ -139,7 +146,7 @@ class ScimAccessIntTest {
         void beforeEach() {
             IdentityProvider identityProvider = new IdentityProvider();
 
-            identityProvider.setId(5L);
+            identityProvider.setId(IDENTITY_PROVIDER_ID);
             identityProvider.setName("Okta");
 
             when(userService.isUserActivated(any())).thenReturn(true);
@@ -155,7 +162,7 @@ class ScimAccessIntTest {
         protected void assertNoUserIsReadOrChanged() {
             verify(userService, atLeast(0)).isUserActivated(any());
             verifyNoMoreInteractions(userService);
-            verifyNoInteractions(authorityService);
+            verifyNoInteractions(authorityService, scimUserService);
         }
 
         @ParameterizedTest
@@ -254,7 +261,8 @@ class ScimAccessIntTest {
 
         @Test
         void testListUsersWithTheScimApiKey() throws Exception {
-            when(userService.getAllManagedUsers(any())).thenReturn(new PageImpl<>(List.of(createUser())));
+            when(scimUserService.getUsers(eq(IDENTITY_PROVIDER_ID), any()))
+                .thenReturn(new PageImpl<>(List.of(createUser())));
 
             mockMvc.perform(
                 get("/api/scim/v2/Users").header("Authorization", "Bearer " + createScimKey(getTenantId())))
@@ -266,7 +274,7 @@ class ScimAccessIntTest {
         void testAnAdministratorWithTheScimApiKeyActsAsTheScimClient() throws Exception {
             AtomicReference<Authentication> authentication = new AtomicReference<>();
 
-            when(userService.getAllManagedUsers(any())).thenAnswer(invocation -> {
+            when(scimUserService.getUsers(eq(IDENTITY_PROVIDER_ID), any())).thenAnswer(invocation -> {
                 SecurityContext securityContext = SecurityContextHolder.getContext();
 
                 authentication.set(securityContext.getAuthentication());
@@ -287,14 +295,16 @@ class ScimAccessIntTest {
 
         @Test
         void testDeleteUserWithTheScimApiKeyNeedsNoCsrfToken() throws Exception {
-            when(userService.fetchUser(1L)).thenReturn(Optional.of(createUser()));
+            when(scimUserService.fetchUser(IDENTITY_PROVIDER_ID, 1L)).thenReturn(Optional.of(createUser()));
+            when(userService.deactivate(1L)).thenReturn(Optional.of(createUser()));
 
             mockMvc.perform(
                 request(HttpMethod.DELETE, "/api/scim/v2/Users/1")
                     .header("Authorization", "Bearer " + createScimKey(getTenantId())))
                 .andExpect(status().isNoContent());
 
-            verify(userService).delete("someone");
+            verify(userService).deactivate(1L);
+            verify(userService, never()).delete(any());
         }
 
         private static User createUser() {
@@ -302,7 +312,8 @@ class ScimAccessIntTest {
 
             user.setActivated(true);
             user.setId(1L);
-            user.setLogin("someone");
+            user.setLogin("someone.login");
+            user.setScimUserName("someone");
 
             return user;
         }

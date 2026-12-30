@@ -11,12 +11,13 @@ import com.bytechef.ee.platform.user.scim.exception.ScimBadRequestException;
 import com.bytechef.ee.platform.user.scim.model.ScimPatchOperation;
 import com.bytechef.ee.platform.user.scim.model.ScimPatchRequest;
 import com.bytechef.ee.platform.user.scim.model.ScimUser;
-import com.bytechef.platform.user.constant.UserConstants;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -28,6 +29,7 @@ final class ScimUserPatchOperations {
 
     private static final String ACTIVE = "active";
     private static final String ADD = "add";
+    private static final String EMAILS = "emails";
     private static final String EXTERNAL_ID = "externalId";
     private static final String FAMILY_NAME = "name.familyName";
     private static final String GIVEN_NAME = "name.givenName";
@@ -35,6 +37,8 @@ final class ScimUserPatchOperations {
     private static final String REMOVE = "remove";
     private static final String REPLACE = "replace";
     private static final String USER_NAME = "userName";
+    private static final Pattern WORK_EMAIL_PATTERN = Pattern.compile(
+        "emails\\[\\s*type\\s+eq\\s+\"work\"\\s*]\\.value");
     private static final String USER_SCHEMA_PREFIX = ScimUser.SCHEMA.toLowerCase(Locale.ROOT) + ":";
 
     private ScimUserPatchOperations() {
@@ -92,14 +96,27 @@ final class ScimUserPatchOperations {
     private static void addValue(
         String path, @Nullable Object value, boolean replace, List<AttributeChange> attributeChanges) {
 
-        switch (normalizePath(path)) {
+        String normalizedPath = normalizePath(path);
+
+        Matcher workEmailMatcher = WORK_EMAIL_PATTERN.matcher(normalizedPath);
+
+        if (workEmailMatcher.matches()) {
+            addEmail(toSingleValue(EMAILS, value), attributeChanges);
+
+            return;
+        }
+
+        switch (normalizedPath) {
             case "active" -> attributeChanges.add(new AttributeChange(Attribute.ACTIVE, toActive(value)));
             case "externalid" -> attributeChanges.add(
                 new AttributeChange(
                     Attribute.EXTERNAL_ID,
                     ScimValues.checkMaxLength(
                         EXTERNAL_ID, toSingleValue(EXTERNAL_ID, value), ScimValues.EXTERNAL_ID_MAX_LENGTH)));
-            case "username" -> attributeChanges.add(new AttributeChange(Attribute.USER_NAME, toLogin(value)));
+            case EMAILS -> addEmail(toPrimaryEmail(value), attributeChanges);
+            case "username" -> attributeChanges.add(
+                new AttributeChange(
+                    Attribute.USER_NAME, ScimValues.checkUserName(toSingleValue(USER_NAME, value))));
             case "name.givenname" -> attributeChanges.add(
                 new AttributeChange(
                     Attribute.GIVEN_NAME,
@@ -114,6 +131,14 @@ final class ScimUserPatchOperations {
             default -> {
             }
         }
+    }
+
+    private static void addEmail(@Nullable String email, List<AttributeChange> attributeChanges) {
+        if (email == null || email.isBlank()) {
+            return;
+        }
+
+        attributeChanges.add(new AttributeChange(Attribute.EMAIL, ScimValues.checkEmail(email)));
     }
 
     private static void addNameValue(
@@ -180,14 +205,33 @@ final class ScimUserPatchOperations {
         throw ScimBadRequestException.invalidValue(ACTIVE + " must be a boolean");
     }
 
-    private static String toLogin(@Nullable Object value) {
-        String userName = ScimValues.checkRequired(USER_NAME, toSingleValue(USER_NAME, value));
+    private static @Nullable String toPrimaryEmail(@Nullable Object value) {
+        if (value instanceof String email) {
+            return email;
+        }
 
-        String login = userName.toLowerCase(Locale.ROOT);
+        Collection<?> scimEmails = value instanceof Collection<?> collection ? collection
+            : value == null ? List.of() : List.of(value);
 
-        ScimValues.checkMaxLength(USER_NAME, login, UserConstants.LOGIN_MAX_LENGTH);
+        String primaryEmail = null;
 
-        return login;
+        for (Object scimEmail : scimEmails) {
+            if (!(scimEmail instanceof Map<?, ?> scimEmailMap)) {
+                throw ScimBadRequestException.invalidValue(EMAILS + " must hold objects");
+            }
+
+            String email = toSingleValue(EMAILS, scimEmailMap.get("value"));
+
+            if (Boolean.parseBoolean(String.valueOf(scimEmailMap.get("primary")))) {
+                return email;
+            }
+
+            if (primaryEmail == null) {
+                primaryEmail = email;
+            }
+        }
+
+        return primaryEmail;
     }
 
     private static @Nullable String toSingleValue(String attributeName, @Nullable Object value) {
@@ -203,7 +247,7 @@ final class ScimUserPatchOperations {
     }
 
     enum Attribute {
-        ACTIVE, EXTERNAL_ID, FAMILY_NAME, GIVEN_NAME, USER_NAME
+        ACTIVE, EMAIL, EXTERNAL_ID, FAMILY_NAME, GIVEN_NAME, USER_NAME
     }
 
     record AttributeChange(Attribute attribute, @Nullable String value) {

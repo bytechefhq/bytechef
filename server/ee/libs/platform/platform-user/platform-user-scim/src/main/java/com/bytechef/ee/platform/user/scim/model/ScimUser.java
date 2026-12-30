@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.user.scim.model;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * SCIM 2.0 User resource (RFC 7643 Section 4.1).
@@ -26,7 +27,7 @@ public record ScimUser(
     ScimName name,
     String displayName,
     List<ScimEmail> emails,
-    boolean active,
+    @Nullable Boolean active,
     List<ScimGroupRef> groups,
     ScimMeta meta) {
 
