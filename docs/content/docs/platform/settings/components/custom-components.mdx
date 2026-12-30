@@ -53,7 +53,7 @@ The language comes from the file extension.
 | Java | jar | `.jar` | No, upload only | No |
 
 JavaScript and Python components run in the GraalVM polyglot sandbox. Java components run in the server JVM behind an
-isolating class loader. An administrator can turn off Java uploads; see [Restricting Java uploads](#restricting-java-uploads).
+isolating class loader. Java uploads are off by default and an administrator can turn them on; see [Restricting Java uploads](#restricting-java-uploads).
 
 Ruby (`.rb`) is recognized by the language detection but uploads are rejected with `LANGUAGE_NOT_SUPPORTED`. Any other
 extension is rejected as an unsupported language.
@@ -1138,14 +1138,14 @@ key, and is meant for the ByteChef client, not for scripts.
 
 ## Restricting Java uploads
 
-A Java custom component is arbitrary bytecode running in the server JVM. To accept only sandboxed script components,
-turn Java uploads off:
+A Java custom component is arbitrary bytecode running in the server JVM. Java uploads are off by default, so only
+sandboxed script components are accepted; enable them only on a trusted single-tenant installation:
 
 | Property | Environment variable | Default |
 |---|---|---|
-| `bytechef.component.custom-component.java.enabled` | `BYTECHEF_COMPONENT_CUSTOM_COMPONENT_JAVA_ENABLED` | `true` |
+| `bytechef.component.custom-component.java.enabled` | `BYTECHEF_COMPONENT_CUSTOM_COMPONENT_JAVA_ENABLED` | `false` |
 
-With `false`:
+With the default `false`:
 
 - Uploading a `.jar`, through the import dialog or the API, fails with `JAVA_CUSTOM_COMPONENT_UPLOAD_DISABLED`.
 - The import dialog accepts only `.js` and `.py` files.
