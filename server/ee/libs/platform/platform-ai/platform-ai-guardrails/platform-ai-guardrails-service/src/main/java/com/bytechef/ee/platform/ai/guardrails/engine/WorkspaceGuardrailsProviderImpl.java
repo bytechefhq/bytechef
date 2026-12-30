@@ -12,6 +12,7 @@ import com.bytechef.ee.platform.ai.guardrails.domain.BlockingMode;
 import com.bytechef.ee.platform.ai.guardrails.domain.WorkspaceGuardrailsSettings;
 import com.bytechef.ee.platform.ai.guardrails.exception.GuardrailsViolationException;
 import com.bytechef.ee.platform.ai.guardrails.service.WorkspaceGuardrailsSettingsService;
+import com.bytechef.ee.platform.job.workspace.IntegrationWorkflowAccessor;
 import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceAccessor;
 import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceResolver;
 import com.bytechef.platform.ai.guardrails.GuardrailsTarget;
@@ -22,7 +23,6 @@ import com.bytechef.platform.ai.sensitivedata.RegexSecretDetector;
 import com.bytechef.platform.ai.sensitivedata.SensitiveDataRedactor;
 import com.bytechef.platform.ai.sensitivedata.SensitiveKind;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.configuration.workflow.EmbeddedWorkflowAccessor;
 import com.bytechef.platform.constant.PlatformType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.EnumSet;
@@ -59,7 +59,7 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceGuardrailsProviderImpl.class);
 
-    private final ObjectProvider<EmbeddedWorkflowAccessor> embeddedWorkflowAccessorProvider;
+    private final ObjectProvider<IntegrationWorkflowAccessor> integrationWorkflowAccessorProvider;
     private final ApplicationProperties.Ai.Guardrails guardrailsProperties;
     private final GuardrailsMetrics guardrailsMetrics;
     private final JobPrincipalWorkspaceAccessor jobPrincipalWorkspaceAccessor;
@@ -71,14 +71,15 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
     @SuppressFBWarnings("EI2")
     public WorkspaceGuardrailsProviderImpl(
         ApplicationProperties applicationProperties,
-        ObjectProvider<EmbeddedWorkflowAccessor> embeddedWorkflowAccessorProvider, GuardrailsMetrics guardrailsMetrics,
+        ObjectProvider<IntegrationWorkflowAccessor> integrationWorkflowAccessorProvider,
+        GuardrailsMetrics guardrailsMetrics,
         JobPrincipalWorkspaceAccessor jobPrincipalWorkspaceAccessor,
         JobPrincipalWorkspaceResolver jobPrincipalWorkspaceResolver, ObjectMapper objectMapper,
         WorkspaceGuardrailsSettingsService workspaceGuardrailsSettingsService) {
 
         ApplicationProperties.Ai ai = applicationProperties.getAi();
 
-        this.embeddedWorkflowAccessorProvider = embeddedWorkflowAccessorProvider;
+        this.integrationWorkflowAccessorProvider = integrationWorkflowAccessorProvider;
         this.guardrailsProperties = ai.getGuardrails();
         this.guardrailsMetrics = guardrailsMetrics;
         this.jobPrincipalWorkspaceAccessor = jobPrincipalWorkspaceAccessor;
@@ -233,15 +234,15 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
                 ? Optional.empty() : workspaceGuardrailsSettingsService.fetchWorkspaceGuardrailsSettings(workspaceId);
         }
 
-        if (platformType != PlatformType.EMBEDDED && !isEmbeddedWorkflow(workflowId)) {
+        if (platformType != PlatformType.EMBEDDED && !isIntegrationWorkflow(workflowId)) {
             checkUnresolvedTarget(jobPrincipalId, workflowId);
         }
 
         return Optional.empty();
     }
 
-    private boolean isEmbeddedWorkflow(@Nullable String workflowId) {
-        return workflowId != null && embeddedWorkflowAccessorProvider.orderedStream()
-            .anyMatch(embeddedWorkflowAccessor -> embeddedWorkflowAccessor.isEmbeddedWorkflow(workflowId));
+    private boolean isIntegrationWorkflow(@Nullable String workflowId) {
+        return workflowId != null && integrationWorkflowAccessorProvider.orderedStream()
+            .anyMatch(integrationWorkflowAccessor -> integrationWorkflowAccessor.isIntegrationWorkflow(workflowId));
     }
 }

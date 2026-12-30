@@ -9,8 +9,8 @@ package com.bytechef.ee.embedded.configuration.workflow;
 
 import com.bytechef.ee.embedded.configuration.domain.IntegrationWorkflow;
 import com.bytechef.ee.embedded.configuration.service.IntegrationWorkflowService;
+import com.bytechef.ee.platform.job.workspace.IntegrationWorkflowAccessor;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.configuration.workflow.EmbeddedWorkflowAccessor;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
@@ -21,16 +21,16 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnEEVersion
-public final class IntegrationEmbeddedWorkflowAccessor implements EmbeddedWorkflowAccessor {
+public final class IntegrationWorkflowAccessorImpl implements IntegrationWorkflowAccessor {
 
     private final IntegrationWorkflowService integrationWorkflowService;
 
-    IntegrationEmbeddedWorkflowAccessor(IntegrationWorkflowService integrationWorkflowService) {
+    IntegrationWorkflowAccessorImpl(IntegrationWorkflowService integrationWorkflowService) {
         this.integrationWorkflowService = integrationWorkflowService;
     }
 
     @Override
-    public boolean isEmbeddedWorkflow(String workflowId) {
+    public boolean isIntegrationWorkflow(String workflowId) {
         Optional<IntegrationWorkflow> integrationWorkflowOptional =
             integrationWorkflowService.fetchWorkflowIntegrationWorkflow(workflowId);
 

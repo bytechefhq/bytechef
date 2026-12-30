@@ -20,6 +20,7 @@ import com.bytechef.ee.platform.ai.guardrails.domain.BlockingMode;
 import com.bytechef.ee.platform.ai.guardrails.domain.WorkspaceGuardrailsSettings;
 import com.bytechef.ee.platform.ai.guardrails.exception.GuardrailsViolationException;
 import com.bytechef.ee.platform.ai.guardrails.service.WorkspaceGuardrailsSettingsService;
+import com.bytechef.ee.platform.job.workspace.IntegrationWorkflowAccessor;
 import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceAccessor;
 import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceResolver;
 import com.bytechef.platform.ai.guardrails.GuardrailsTarget;
@@ -28,7 +29,6 @@ import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.ai.usage.GuardrailsRun;
-import com.bytechef.platform.configuration.workflow.EmbeddedWorkflowAccessor;
 import com.bytechef.platform.constant.PlatformType;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -59,8 +59,8 @@ class WorkspaceGuardrailsProviderTest {
 
     private final ApplicationProperties applicationProperties = new ApplicationProperties();
     private final ChatModel chatModel = mock(ChatModel.class);
-    private final EmbeddedWorkflowAccessor embeddedWorkflowAccessor = mock(EmbeddedWorkflowAccessor.class);
-    private final ObjectProvider<EmbeddedWorkflowAccessor> embeddedWorkflowAccessorProvider = mock(
+    private final IntegrationWorkflowAccessor integrationWorkflowAccessor = mock(IntegrationWorkflowAccessor.class);
+    private final ObjectProvider<IntegrationWorkflowAccessor> integrationWorkflowAccessorProvider = mock(
         ObjectProvider.class);
     private final JobPrincipalWorkspaceAccessor jobPrincipalWorkspaceAccessor = mock(
         JobPrincipalWorkspaceAccessor.class);
@@ -74,10 +74,11 @@ class WorkspaceGuardrailsProviderTest {
     @BeforeEach
     void beforeEach() {
         when(meterRegistryProvider.getIfAvailable()).thenReturn(meterRegistry);
-        when(embeddedWorkflowAccessorProvider.orderedStream()).thenAnswer(_ -> Stream.of(embeddedWorkflowAccessor));
+        when(integrationWorkflowAccessorProvider.orderedStream())
+            .thenAnswer(_ -> Stream.of(integrationWorkflowAccessor));
 
         workspaceGuardrailsProvider = new WorkspaceGuardrailsProviderImpl(
-            applicationProperties, embeddedWorkflowAccessorProvider, new GuardrailsMetrics(meterRegistryProvider),
+            applicationProperties, integrationWorkflowAccessorProvider, new GuardrailsMetrics(meterRegistryProvider),
             jobPrincipalWorkspaceAccessor,
             new JobPrincipalWorkspaceResolver(jobPrincipalWorkspaceAccessor), JsonMapper.builder()
                 .build(),
@@ -270,7 +271,7 @@ class WorkspaceGuardrailsProviderTest {
     void testWorkflowOfAnIntegrationUsesTheInstallationPolicyOnly() {
         when(workspaceGuardrailsSettingsService.getWorkspaceGuardrailsSettings()).thenReturn(
             List.of(new WorkspaceGuardrailsSettings(true, false, false, List.of(), BlockingMode.BLOCK)));
-        when(embeddedWorkflowAccessor.isEmbeddedWorkflow("integration-workflow")).thenReturn(true);
+        when(integrationWorkflowAccessor.isIntegrationWorkflow("integration-workflow")).thenReturn(true);
 
         assertThat(isModelGuarded(builder().workflowId("integration-workflow"))).isFalse();
         assertThat(isModelGuarded(null, null, "integration-workflow")).isFalse();

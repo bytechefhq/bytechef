@@ -21,20 +21,20 @@ import org.junit.jupiter.api.Test;
  *
  * @author Ivica Cardic
  */
-class IntegrationEmbeddedWorkflowAccessorTest {
+class IntegrationWorkflowAccessorTest {
 
     @Test
-    void testOnlyWorkflowsOfAnIntegrationAreEmbedded() {
+    void testOnlyWorkflowsOfAnIntegrationAreFound() {
         IntegrationWorkflowService integrationWorkflowService = mock(IntegrationWorkflowService.class);
 
         when(integrationWorkflowService.fetchWorkflowIntegrationWorkflow("integration-workflow"))
             .thenReturn(Optional.of(new IntegrationWorkflow()));
         when(integrationWorkflowService.fetchWorkflowIntegrationWorkflow("unknown")).thenReturn(Optional.empty());
 
-        IntegrationEmbeddedWorkflowAccessor integrationEmbeddedWorkflowAccessor =
-            new IntegrationEmbeddedWorkflowAccessor(integrationWorkflowService);
+        IntegrationWorkflowAccessorImpl integrationWorkflowAccessor =
+            new IntegrationWorkflowAccessorImpl(integrationWorkflowService);
 
-        assertThat(integrationEmbeddedWorkflowAccessor.isEmbeddedWorkflow("integration-workflow")).isTrue();
-        assertThat(integrationEmbeddedWorkflowAccessor.isEmbeddedWorkflow("unknown")).isFalse();
+        assertThat(integrationWorkflowAccessor.isIntegrationWorkflow("integration-workflow")).isTrue();
+        assertThat(integrationWorkflowAccessor.isIntegrationWorkflow("unknown")).isFalse();
     }
 }
