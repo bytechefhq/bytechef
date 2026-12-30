@@ -37,6 +37,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.DefaultUriBuilderFactory;
 import org.springframework.web.util.UriTemplateHandler;
 
@@ -112,31 +113,35 @@ public class WebhookNotificationClient {
                 "X-ByteChef-Signature", "t=" + timestamp + ",v1=" + sign(secret, timestamp + "." + payloadJson));
         }
 
-        WebhookResponse webhookResponse;
-
         try {
-            webhookResponse = restClient.post()
+            return restClient.post()
                 .uri(uri)
                 .headers(requestHeaders -> requestHeaders.putAll(httpHeaders))
                 .body(payloadJson.getBytes(StandardCharsets.UTF_8))
                 .exchangeForRequiredValue((clientHttpRequest, clientHttpResponse) -> {
                     HttpStatusCode statusCode = clientHttpResponse.getStatusCode();
+                    String responseBody = readBody(clientHttpResponse);
 
-                    return new WebhookResponse(statusCode.value(), readBody(clientHttpResponse));
+                    if (!statusCode.is2xxSuccessful()) {
+                        throw new RestClientResponseException(
+                            "HTTP " + statusCode.value(), statusCode, clientHttpResponse.getStatusText(),
+                            clientHttpResponse.getHeaders(),
+                            responseBody == null ? null : responseBody.getBytes(StandardCharsets.UTF_8),
+                            StandardCharsets.UTF_8);
+                    }
+
+                    return new WebhookResponse(statusCode.value(), responseBody);
                 });
+        } catch (RestClientResponseException restClientResponseException) {
+            HttpStatusCode statusCode = restClientResponseException.getStatusCode();
+            String responseBody = restClientResponseException.getResponseBodyAsString(StandardCharsets.UTF_8);
+
+            throw new WebhookDeliveryException(
+                "Webhook delivery to " + host + " returned HTTP " + statusCode.value(), statusCode.value(),
+                restClientResponseException, responseBody.isEmpty() ? null : responseBody);
         } catch (RestClientException restClientException) {
             throw new WebhookDeliveryException("Failed to deliver webhook to " + host, null, restClientException);
         }
-
-        int statusCode = webhookResponse.statusCode();
-
-        if (statusCode < 200 || statusCode > 299) {
-            throw new WebhookDeliveryException(
-                "Webhook delivery to " + host + " returned HTTP " + statusCode, statusCode, null,
-                webhookResponse.body());
-        }
-
-        return webhookResponse;
     }
 
     private static @Nullable String readBody(ClientHttpResponse clientHttpResponse) throws IOException {
