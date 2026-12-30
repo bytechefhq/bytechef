@@ -1851,6 +1851,7 @@ export type ByteChefAppBuilderState = {
   draftAccepted: Scalars['Boolean']['output'];
   missingNeeds: Array<Scalars['String']['output']>;
   name: Scalars['String']['output'];
+  neededAgents: Array<ByteChefAppNeededAgent>;
   needsAccepted: Scalars['Boolean']['output'];
   pendingWorkflowKeys: Array<Scalars['String']['output']>;
   plan: Scalars['Map']['output'];
@@ -1864,6 +1865,12 @@ export type ByteChefAppBuilderState = {
   tables: Array<ByteChefAppNeededTable>;
   workflows: Array<ByteChefAppNeededWorkflow>;
   workflowsDeployed?: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type ByteChefAppNeededAgent = {
+  __typename?: 'ByteChefAppNeededAgent';
+  abilities: AppAgentAbilities;
+  key: Scalars['String']['output'];
 };
 
 export type ByteChefAppNeededTable = {
@@ -1886,6 +1893,13 @@ export type ByteChefAppNeededWorkflow = {
   outputSchema?: Maybe<Scalars['String']['output']>;
 };
 
+export type ByteChefAppPlanAgent = {
+  __typename?: 'ByteChefAppPlanAgent';
+  abilities: AppAgentAbilities;
+  key: Scalars['String']['output'];
+  projectName?: Maybe<Scalars['String']['output']>;
+};
+
 export type ByteChefAppPlanLink = {
   __typename?: 'ByteChefAppPlanLink';
   blocksDeletes: Scalars['Boolean']['output'];
@@ -1899,6 +1913,7 @@ export type ByteChefAppPlanLink = {
 
 export type ByteChefAppPlanReview = {
   __typename?: 'ByteChefAppPlanReview';
+  agents: Array<ByteChefAppPlanAgent>;
   builtWorkflowKeys: Array<Scalars['String']['output']>;
   changes: Array<Scalars['String']['output']>;
   fileColumnNames: Scalars['Map']['output'];
