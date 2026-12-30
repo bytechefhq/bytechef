@@ -65,6 +65,25 @@ class JobRepliesTest {
     }
 
     @Test
+    void testTheAnswerOfARequestIsTheReplyAfterIt() {
+        TaskExecution progressTaskExecution = webhookResponse(1, -10, Map.of("body", "Working on it"));
+        TaskExecution replyTaskExecution = webhookResponse(2, 10, Map.of("body", "Done"));
+        TaskExecution streamedTaskExecution = streamed(3, 20, "Streamed");
+
+        assertThat(fetchAnswer(progressTaskExecution, replyTaskExecution, streamedTaskExecution)).isEqualTo("Done");
+        assertThat(fetchAnswer(progressTaskExecution, streamedTaskExecution)).isEqualTo("Streamed");
+        assertThat(fetchAnswer(progressTaskExecution, streamed(4, -5, "Earlier"))).isEqualTo("Working on it");
+        assertThat(fetchAnswer(streamed(4, -5, "Earlier"))).isNull();
+    }
+
+    @Test
+    void testAReplyWithoutTextIsNotTheAnswerOfARequest() {
+        TaskExecution statusTaskExecution = webhookResponse(1, 10, Map.of("body", Map.of("status", 200)));
+
+        assertThat(fetchAnswer(statusTaskExecution, streamed(2, 5, "Streamed"))).isEqualTo("Streamed");
+    }
+
+    @Test
     void testARunWithoutAWebhookResponseHasNoMessage() {
         TaskExecution unmarkedTaskExecution = taskExecution(
             1, WEBHOOK_RESPONSE_TYPE, REQUESTED_AT, Map.of("body", "unmarked"));
@@ -153,6 +172,11 @@ class JobRepliesTest {
         TaskExecution taskExecution = taskExecution(1, type, REQUESTED_AT.plusSeconds(10), "answer");
 
         assertThat(fetchStreamedText(taskExecution)).isEqualTo("answer");
+    }
+
+    private @Nullable String fetchAnswer(TaskExecution... taskExecutions) {
+        return JobReplies.fetchAnswer(List.of(taskExecutions), REQUESTED_AT, outputReader)
+            .orElse(null);
     }
 
     private @Nullable String fetchStreamedText(TaskExecution... taskExecutions) {

@@ -135,10 +135,8 @@ public class WorkflowChatRequestFollower {
     private Optional<String> fetchAnswer(long jobId, OpenRequest openRequest) {
         List<TaskExecution> taskExecutions = taskExecutionService.getJobTaskExecutions(jobId);
 
-        return JobReplies.fetchWebhookResponseMessage(taskExecutions, taskFileStorage::readTaskExecutionOutput)
-            .or(
-                () -> JobReplies.fetchStreamedText(
-                    taskExecutions, openRequest.requestedAt(), taskFileStorage::readTaskExecutionOutput));
+        return JobReplies.fetchAnswer(
+            taskExecutions, openRequest.requestedAt(), taskFileStorage::readTaskExecutionOutput);
     }
 
     private Map<String, ?> fetchSuspendedMetadata(Job job) {

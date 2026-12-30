@@ -44,6 +44,18 @@ public final class JobReplies {
     private JobReplies() {
     }
 
+    public static Optional<String> fetchAnswer(
+        List<TaskExecution> taskExecutions, Instant requestedAt, Function<FileEntry, ?> outputReader) {
+
+        List<TaskExecution> laterTaskExecutions = taskExecutions.stream()
+            .filter(taskExecution -> isEndedAfter(taskExecution, requestedAt))
+            .toList();
+
+        return fetchWebhookResponseMessage(laterTaskExecutions, outputReader)
+            .or(() -> fetchStreamedText(taskExecutions, requestedAt, outputReader))
+            .or(() -> fetchWebhookResponseMessage(taskExecutions, outputReader));
+    }
+
     public static Optional<String> fetchWebhookResponseMessage(
         List<TaskExecution> taskExecutions, Function<FileEntry, ?> outputReader) {
 
@@ -93,17 +105,22 @@ public final class JobReplies {
             .map(outputReader);
     }
 
-    private static boolean isStreamedAfter(TaskExecution taskExecution, Instant endedAfter) {
-        String type = taskExecution.getType();
+    private static boolean isEndedAfter(TaskExecution taskExecution, Instant endedAfter) {
         Instant endDate = taskExecution.getEndDate();
 
-        if (type == null || endDate == null || taskExecution.getStatus() != TaskExecution.Status.COMPLETED) {
+        return endDate != null && endDate.isAfter(endedAfter);
+    }
+
+    private static boolean isStreamedAfter(TaskExecution taskExecution, Instant endedAfter) {
+        String type = taskExecution.getType();
+
+        if (type == null || taskExecution.getStatus() != TaskExecution.Status.COMPLETED) {
             return false;
         }
 
         Matcher matcher = STREAMED_TEXT_TYPE_PATTERN.matcher(type);
 
-        return matcher.matches() && endDate.isAfter(endedAfter);
+        return matcher.matches() && isEndedAfter(taskExecution, endedAfter);
     }
 
     private static boolean isWebhookResponse(TaskExecution taskExecution) {
