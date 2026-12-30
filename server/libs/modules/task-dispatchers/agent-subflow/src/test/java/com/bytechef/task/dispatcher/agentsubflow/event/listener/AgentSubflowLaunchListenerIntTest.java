@@ -1258,6 +1258,34 @@ class AgentSubflowLaunchListenerIntTest {
     }
 
     @Test
+    void testFailedAgentStopsTheWorkflowOfItsSingleCall() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startAgent(AGENT_WORKFLOW, Map.of("subflow", SUSPENDING_SUBFLOW), Map.of());
+
+        long subflowJobId = rig.awaitLaunchedSubflowJob(0);
+
+        rig.awaitJobStatus(subflowJobId, Job.Status.WAITING);
+
+        rig.awaitSubflowJobRecorded(agentJobId, subflowJobId);
+
+        Job agentJob = rig.jobService.getJob(agentJobId);
+
+        agentJob.setEndDate(Instant.now());
+        agentJob.setStatus(Job.Status.FAILED);
+
+        rig.jobService.update(agentJob);
+
+        rig.eventPublisher.publishEvent(new JobStatusApplicationEvent(agentJobId, Job.Status.FAILED));
+
+        rig.awaitJobStatus(subflowJobId, Job.Status.STOPPED);
+
+        agentJob = rig.jobService.getJob(agentJobId);
+
+        assertEquals(Job.Status.FAILED, agentJob.getStatus());
+    }
+
+    @Test
     void testLaunchWriteThatFindsNoBatchStopsTheChildrenAndFailsTheAgent() throws InterruptedException {
         Rig rig = new Rig();
 
