@@ -687,6 +687,9 @@ class SubflowJobStatusEventListenerIntTest {
         rig.awaitStatusEventHandled(childJobId, rig.getJobStatus(childJobId));
 
         assertEquals(Job.Status.FAILED, rig.getJobStatus(parentJobId));
+        assertTrue(
+            List.of(Job.Status.CANCELLED, Job.Status.STOPPED)
+                .contains(rig.getJobStatus(childJobId)));
     }
 
     @Test
