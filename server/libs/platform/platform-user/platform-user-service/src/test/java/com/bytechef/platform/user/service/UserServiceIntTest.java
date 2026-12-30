@@ -130,6 +130,9 @@ class UserServiceIntTest {
     private static final String TOTP_SECRET = "ABCDEFGHIJKLMNOP";
 
     @Autowired
+    private ApplicationProperties applicationProperties;
+
+    @Autowired
     private AuthorityRepository authorityRepository;
 
     @Autowired
@@ -1073,27 +1076,63 @@ class UserServiceIntTest {
         }
     }
 
-    @Test
-    void testSocialSignInKeepsTheAccessOfAnActivatedUser() {
-        user.setEmail(REGISTRATION_EMAIL);
-        user.setPassword(passwordEncoder.encode(NEW_PASSWORD));
-        user.setResetDate(Instant.now());
-        user.setResetKey("reset-key");
+    @ParameterizedTest
+    @CsvSource({
+        "false,LOCAL,,,false", "true,LOCAL,,,true", "false,GITHUB,,,true", "false,LOCAL,5,,true", "false,LOCAL,,5,true"
+    })
+    void testFirstSocialSignInReplacesThePasswordOfAnUnconfirmedEmail(
+        boolean activationRequired, String authProvider, Long userIdentityProviderId, Long signInIdentityProviderId,
+        boolean accessKept) {
 
+        ApplicationProperties.SignUp signUp = applicationProperties.getSignUp();
+
+        boolean storedActivationRequired = signUp.isActivationRequired();
+
+        signUp.setActivationRequired(activationRequired);
+
+        try {
+            user.setAuthProvider(authProvider);
+            user.setIdentityProviderId(userIdentityProviderId);
+            user.setPassword(passwordEncoder.encode(NEW_PASSWORD));
+            user.setResetDate(Instant.now());
+            user.setResetKey("reset-key");
+
+            User savedUser = userRepository.save(user);
+
+            long userId = Objects.requireNonNull(savedUser.getId());
+
+            generateUserToken(user, "1111-1111", LocalDate.now());
+
+            signInWithSocialUser(DEFAULT_EMAIL, signInIdentityProviderId);
+
+            User storedUser = userRepository.findById(userId)
+                .orElseThrow();
+
+            assertThat(passwordEncoder.matches(NEW_PASSWORD, storedUser.getPassword())).isEqualTo(accessKept);
+            assertThat(storedUser.getResetKey()).isEqualTo(accessKept ? "reset-key" : null);
+            assertThat(persistentTokenRepository.findAllByUserId(userId)).hasSize(accessKept ? 1 : 0);
+        } finally {
+            signUp.setActivationRequired(storedActivationRequired);
+        }
+    }
+
+    @Test
+    void testLaterSocialSignInKeepsANewPassword() {
         User savedUser = userRepository.save(user);
 
-        long userId = Objects.requireNonNull(savedUser.getId());
+        signInWithSocialUser(DEFAULT_EMAIL, null);
 
-        generateUserToken(user, "1111-1111", LocalDate.now());
-
-        signIn(REGISTRATION_EMAIL, false);
-
-        User storedUser = userRepository.findById(userId)
+        User linkedUser = userRepository.findById(Objects.requireNonNull(savedUser.getId()))
             .orElseThrow();
 
-        assertThat(passwordEncoder.matches(NEW_PASSWORD, storedUser.getPassword())).isTrue();
-        assertThat(storedUser.getResetKey()).isEqualTo("reset-key");
-        assertThat(persistentTokenRepository.findAllByUserId(userId)).hasSize(1);
+        linkedUser.setPassword(passwordEncoder.encode(NEW_PASSWORD));
+
+        userRepository.save(linkedUser);
+
+        signInWithSocialUser(DEFAULT_EMAIL, null);
+
+        assertThat(userRepository.findById(savedUser.getId())).map(User::getPassword)
+            .hasValueSatisfying(password -> assertThat(passwordEncoder.matches(NEW_PASSWORD, password)).isTrue());
     }
 
     @ParameterizedTest

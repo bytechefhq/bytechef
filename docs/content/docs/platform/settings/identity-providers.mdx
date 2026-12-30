@@ -189,6 +189,7 @@ The buttons on the **login page** sign in people who already have an account. Wi
 - After the first sign-in the accounts stay linked, so changing the address at Google or GitHub later does not matter.
 - The first sign-in also activates an account that was invited but not activated yet, and a password set for that account before then stops working.
 - In a deployment with one tenant, it also activates an account that was registered with an email address but not activated yet, as long as nobody else is active. In a deployment with several tenants, use the button on the register page instead of the activation link.
+- Without `BYTECHEF_SIGN_UP_ACTIVATION_REQUIRED`, ByteChef cannot tell whether the owner of an address registered it. The first sign-in with Google or GitHub to an account with a password therefore replaces that password and deletes its "remember me" tokens. To keep using a password too, reset it once. Signing in through your own identity provider does not change the password.
 - Deactivated users are refused.
 - ByteChef does not ask for its own two-factor code after a sign-in with Google or GitHub.
 

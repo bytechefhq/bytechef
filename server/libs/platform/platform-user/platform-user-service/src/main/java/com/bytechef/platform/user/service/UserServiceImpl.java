@@ -102,6 +102,7 @@ public class UserServiceImpl implements UserService {
     private final PersistentTokenRepository persistentTokenRepository;
     private final TransactionTemplate suspendingTransactionTemplate;
     private final TenantService tenantService;
+    private final ApplicationProperties.SignUp signUp;
     private final SecretGenerator totpSecretGenerator = new DefaultSecretGenerator();
     private final DefaultCodeVerifier totpCodeVerifier;
     private final UserRepository userRepository;
@@ -121,6 +122,7 @@ public class UserServiceImpl implements UserService {
         this.twoFactorAuthentication = getTwoFactorAuthentication(applicationProperties);
         this.passwordEncoder = passwordEncoder;
         this.persistentTokenRepository = persistentTokenRepository;
+        this.signUp = applicationProperties.getSignUp();
         this.tenantService = tenantService;
         this.userRepository = userRepository;
 
@@ -527,6 +529,8 @@ public class UserServiceImpl implements UserService {
                 }
 
                 activatePendingUser(user);
+            } else if (identityProviderId == null && isEmailUnconfirmed(user)) {
+                revokeAccess(user);
             }
 
             user.setAuthProvider(authProvider);
@@ -1171,6 +1175,11 @@ public class UserServiceImpl implements UserService {
 
     private static boolean isActivationPending(User user) {
         return !user.isActivated() && user.getActivationKey() != null;
+    }
+
+    private boolean isEmailUnconfirmed(User user) {
+        return !signUp.isActivationRequired() && user.getIdentityProviderId() == null &&
+            UserConstants.AUTH_PROVIDER_LOCAL.equals(user.getAuthProvider());
     }
 
     private void revokeAccess(User user) {
