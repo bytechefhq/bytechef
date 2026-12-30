@@ -26,6 +26,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.advisor.api.BaseAdvisor;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -36,6 +38,8 @@ import org.springframework.ai.tool.ToolCallback;
  * @author Ivica Cardic
  */
 public final class AgentGuardrails {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentGuardrails.class);
 
     private final AtomicReference<@Nullable GuardrailsException> failureReference = new AtomicReference<>();
     private final List<WorkspaceGuardrails> workspaceGuardrails;
@@ -131,7 +135,11 @@ public final class AgentGuardrails {
                             platformType, jobPrincipalId, workflowId))
                     .flatMap(Optional::stream)
                     .toList());
+        } catch (GuardrailsException exception) {
+            throw exception;
         } catch (RuntimeException exception) {
+            log.error("The workspace guardrails could not be read", exception);
+
             throw new GuardrailsException("The workspace guardrails could not be read", exception);
         }
     }
