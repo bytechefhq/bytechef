@@ -38,11 +38,14 @@ import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.webhook.event.SseStreamEvent;
 import com.bytechef.platform.webhook.message.route.SseStreamMessageRoute;
 import com.bytechef.platform.workflow.execution.SubflowBatch;
+import com.bytechef.tenant.TenantContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 /**
@@ -51,6 +54,7 @@ import org.mockito.ArgumentCaptor;
 class SseStreamApplicationEventListenerTest {
 
     private static final long JOB_ID = 7L;
+    private static final long STREAM_JOB_ID = 3L;
 
     private final JobService jobService = mock(JobService.class);
     private final MessageBroker messageBroker = mock(MessageBroker.class);
@@ -202,6 +206,39 @@ class SseStreamApplicationEventListenerTest {
         assertThat(captureSentEvent().getMetadata(SseStreamEvent.METADATA_AWAITING_SUBFLOW)).isNull();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        MetadataConstants.APPROVAL_RESUME, MetadataConstants.QUESTION_RESUME
+    })
+    void testACalledWorkflowThatWaitsForAPersonPausesTheStreamedRunFirst(String resumeKey) {
+        givenWaitingCalledWorkflow(resumeKey);
+
+        sseStreamApplicationEventListener.onApplicationEvent(JobStatusApplicationEvent.suspended(JOB_ID));
+
+        List<SseStreamEvent> sseStreamEvents = captureSentEvents(2);
+
+        assertThat(sseStreamEvents).extracting(SseStreamEvent::getJobId)
+            .containsExactly(STREAM_JOB_ID, JOB_ID);
+        assertThat(sseStreamEvents).allSatisfy(sseStreamEvent -> {
+            assertThat(sseStreamEvent.getPayload()).isEqualTo("WAITING");
+            assertThat(sseStreamEvent.getMetadata(SseStreamEvent.METADATA_SUSPENDED)).isEqualTo(true);
+            assertThat(sseStreamEvent.getMetadata(SseStreamEvent.METADATA_AWAITING_SUBFLOW)).isNull();
+            assertThat(sseStreamEvent.getMetadata(TenantContext.CURRENT_TENANT_ID)).isNotNull();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        MetadataConstants.STREAMING_RESUME, MetadataConstants.SUBFLOW_RESUME
+    })
+    void testACalledWorkflowThatWaitsForSomethingElseLeavesTheStreamedRunOpen(String resumeKey) {
+        givenWaitingCalledWorkflow(resumeKey);
+
+        sseStreamApplicationEventListener.onApplicationEvent(JobStatusApplicationEvent.suspended(JOB_ID));
+
+        assertThat(captureSentEvent().getJobId()).isEqualTo(JOB_ID);
+    }
+
     @Test
     void testOneAwaitingSubflowEventPerBatch() {
         long shortChildJobId = 8L;
@@ -260,6 +297,18 @@ class SseStreamApplicationEventListenerTest {
             new JobStatusApplicationEvent(JOB_ID, Job.Status.COMPLETED));
 
         assertThat(captureSentEvent().getMetadata(SseStreamEvent.METADATA_SUSPENDED)).isNull();
+    }
+
+    private void givenWaitingCalledWorkflow(String resumeKey) {
+        Job job = new Job(JOB_ID);
+
+        job.setStatus(Job.Status.WAITING);
+        job.setMetadata(
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.STREAM_JOB_ID, STREAM_JOB_ID,
+                resumeKey, true));
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
     }
 
     private List<SseStreamEvent> captureSentEvents(int count) {

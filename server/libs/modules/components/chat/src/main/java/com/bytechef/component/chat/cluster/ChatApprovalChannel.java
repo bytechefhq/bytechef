@@ -23,7 +23,6 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.task.domain.ApprovalTask;
 import com.bytechef.automation.task.domain.RespondentApprovalTasks;
 import com.bytechef.automation.task.facade.ApprovalTaskFacade;
-import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
@@ -34,11 +33,13 @@ import com.bytechef.platform.ai.approval.ApprovalRequestEvents;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.Respondents;
+import com.bytechef.platform.component.util.StreamJobUtils;
 import com.bytechef.platform.webhook.event.SseStreamEvent;
 import com.bytechef.platform.webhook.message.route.SseStreamMessageRoute;
 import com.bytechef.tenant.TenantContext;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -74,7 +75,10 @@ public class ChatApprovalChannel {
 
         Job job = jobId == null ? null : jobService.getJob(jobId);
 
-        if (job == null || !MapUtils.getBoolean(job.getMetadata(), MetadataConstants.STREAMED_EXECUTION, false)) {
+        Optional<Long> streamJobIdOptional = job == null
+            ? Optional.empty() : StreamJobUtils.fetchStreamJobId(jobId, job.getMetadata());
+
+        if (streamJobIdOptional.isEmpty()) {
             throw new IllegalStateException(
                 "The chat approval channel requires a run with a chat origin, but this run was not started from a " +
                     "chat conversation. Configure a fallback approval channel for runs that are not started from " +
@@ -98,7 +102,8 @@ public class ChatApprovalChannel {
             }
         }
 
-        SseStreamEvent sseStreamEvent = new SseStreamEvent(jobId, SseStreamEvent.EVENT_TYPE_DATA, eventData);
+        SseStreamEvent sseStreamEvent = new SseStreamEvent(
+            streamJobIdOptional.get(), SseStreamEvent.EVENT_TYPE_DATA, eventData);
 
         sseStreamEvent.putMetadata(TenantContext.CURRENT_TENANT_ID, TenantContext.getCurrentTenantId());
 

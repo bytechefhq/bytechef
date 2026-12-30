@@ -48,6 +48,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -123,6 +124,35 @@ class ChatApprovalChannelTest {
             .doesNotContainKey("respondentsAsked");
 
         verifyNoInteractions(approvalTaskFacade);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testTheCardOfACalledWorkflowGoesToTheChatThatStartedTheRun(boolean streamedExecution) {
+        ClusterElementContextAware context = mock(ClusterElementContextAware.class);
+
+        when(context.getJobId()).thenReturn(17L);
+
+        givenJob(
+            17L,
+            Map.of(MetadataConstants.STREAMED_EXECUTION, streamedExecution, MetadataConstants.STREAM_JOB_ID, 3));
+
+        ChatApprovalChannel.perform(
+            ParametersFactory.create(RESUME_PARAMETERS), FORM_URL, context, approvalTaskFacade, jobService,
+            messageBroker);
+
+        ArgumentCaptor<SseStreamEvent> eventCaptor = ArgumentCaptor.forClass(SseStreamEvent.class);
+
+        verify(messageBroker).send(eq(SseStreamMessageRoute.SSE_STREAM_EVENTS), eventCaptor.capture());
+
+        SseStreamEvent sseStreamEvent = eventCaptor.getValue();
+
+        assertThat(sseStreamEvent.getJobId()).isEqualTo(3L);
+        assertThat(sseStreamEvent.getPayload()).asInstanceOf(InstanceOfAssertFactories.MAP)
+            .containsEntry("resumeId", "abc123")
+            .containsEntry("resumeUrl", RESUME_URL);
     }
 
     @Test
