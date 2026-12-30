@@ -471,9 +471,9 @@ class ActionContextTest {
     }
 
     private static ContextFactory createContextFactory(ApplicationEventPublisher eventPublisher, String publicUrl) {
-        ApplicationProperties applicationProperties = mock(ApplicationProperties.class);
+        ApplicationProperties applicationProperties = new ApplicationProperties();
 
-        when(applicationProperties.getPublicUrl()).thenReturn(publicUrl);
+        applicationProperties.setPublicUrl(publicUrl);
 
         @SuppressWarnings("unchecked")
         ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
