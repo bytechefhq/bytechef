@@ -77,6 +77,7 @@ import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -101,7 +102,7 @@ public class AppAgentAbilitiesReader {
     private final ComponentDefinitionService componentDefinitionService;
     private final ComponentRuleService componentRuleService;
     private final ComponentRuleSettingsService componentRuleSettingsService;
-    private final KnowledgeBaseService knowledgeBaseService;
+    private final ObjectProvider<KnowledgeBaseService> knowledgeBaseServiceProvider;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
     private final WorkflowService workflowService;
@@ -111,7 +112,8 @@ public class AppAgentAbilitiesReader {
         AiAgentService aiAgentService, AiSkillService aiSkillService,
         ClusterElementDefinitionService clusterElementDefinitionService,
         ComponentDefinitionService componentDefinitionService, ComponentRuleService componentRuleService,
-        ComponentRuleSettingsService componentRuleSettingsService, KnowledgeBaseService knowledgeBaseService,
+        ComponentRuleSettingsService componentRuleSettingsService,
+        ObjectProvider<KnowledgeBaseService> knowledgeBaseServiceProvider,
         ProjectService projectService, ProjectWorkflowService projectWorkflowService,
         WorkflowService workflowService) {
 
@@ -121,10 +123,15 @@ public class AppAgentAbilitiesReader {
         this.componentDefinitionService = componentDefinitionService;
         this.componentRuleService = componentRuleService;
         this.componentRuleSettingsService = componentRuleSettingsService;
-        this.knowledgeBaseService = knowledgeBaseService;
+        this.knowledgeBaseServiceProvider = knowledgeBaseServiceProvider;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
         this.workflowService = workflowService;
+    }
+
+    public Optional<String> fetchPublishedWorkflowId(Project project, String workflowUuid) {
+        return isPublished(project, workflowUuid)
+            ? Optional.of(projectWorkflowService.getLastPublishedWorkflowId(workflowUuid)) : Optional.empty();
     }
 
     public AppAgentAbilitiesDTO read(
@@ -206,14 +213,10 @@ public class AppAgentAbilitiesReader {
             return;
         }
 
-        ClusterElementMap clusterElementMap = null;
-
-        if (isPublished(project, workflowUuid)) {
-            AgentDefinition agentDefinition = readDefinition(
-                projectWorkflowService.getLastPublishedWorkflowId(workflowUuid));
-
-            clusterElementMap = agentDefinition.clusterElementMap();
-        }
+        ClusterElementMap clusterElementMap = fetchPublishedWorkflowId(project, workflowUuid)
+            .map(this::readDefinition)
+            .map(AgentDefinition::clusterElementMap)
+            .orElse(null);
 
         if (clusterElementMap == null) {
             reading.add(Kind.AGENT, title, clusterElement, restriction, viaAgent, State.UNAVAILABLE);
@@ -346,15 +349,18 @@ public class AppAgentAbilitiesReader {
     }
 
     private String getKnowledgeBaseName(long knowledgeBaseId) {
-        try {
-            KnowledgeBase knowledgeBase = knowledgeBaseService.getKnowledgeBase(knowledgeBaseId);
+        KnowledgeBaseService knowledgeBaseService = knowledgeBaseServiceProvider.getIfAvailable();
 
-            return knowledgeBase.getName();
-        } catch (RuntimeException exception) {
-            log.debug("Could not read the knowledge base {}", knowledgeBaseId, exception);
-
+        if (knowledgeBaseService == null) {
             return KNOWLEDGE_BASE_LABEL;
         }
+
+        List<KnowledgeBase> knowledgeBases = knowledgeBaseService.getKnowledgeBases(List.of(knowledgeBaseId));
+
+        return knowledgeBases.stream()
+            .map(KnowledgeBase::getName)
+            .findFirst()
+            .orElse(KNOWLEDGE_BASE_LABEL);
     }
 
     private Restriction getRestriction(Reading reading, ClusterElement clusterElement, boolean gated) {
@@ -450,7 +456,12 @@ public class AppAgentAbilitiesReader {
         String label = null;
 
         try {
-            Workflow workflow = workflowService.getWorkflow(workflowId);
+            Workflow workflow = workflowService.fetchWorkflow(workflowId)
+                .orElse(null);
+
+            if (workflow == null) {
+                return new AgentDefinition(null, null);
+            }
 
             label = workflow.getLabel();
 

@@ -51,7 +51,6 @@ import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -66,6 +65,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * @version ee
@@ -113,6 +113,9 @@ class AppAgentAbilitiesReaderTest {
     private KnowledgeBaseService knowledgeBaseService;
 
     @Mock
+    private ObjectProvider<KnowledgeBaseService> knowledgeBaseServiceProvider;
+
+    @Mock
     private ProjectService projectService;
 
     @Mock
@@ -127,9 +130,12 @@ class AppAgentAbilitiesReaderTest {
     void beforeEach() {
         appAgentAbilitiesReader = new AppAgentAbilitiesReader(
             aiAgentService, aiSkillService, clusterElementDefinitionService, componentDefinitionService,
-            componentRuleService, componentRuleSettingsService, knowledgeBaseService, projectService,
+            componentRuleService, componentRuleSettingsService, knowledgeBaseServiceProvider, projectService,
             projectWorkflowService, workflowService);
 
+        lenient()
+            .when(knowledgeBaseServiceProvider.getIfAvailable())
+            .thenReturn(knowledgeBaseService);
         lenient()
             .when(componentRuleSettingsService.getSettings(any()))
             .thenReturn(ComponentRuleSettings.DEFAULT);
@@ -371,16 +377,25 @@ class AppAgentAbilitiesReaderTest {
             .when(knowledgeBase.getName())
             .thenReturn("Manuals");
         lenient()
-            .when(knowledgeBaseService.getKnowledgeBase(5L))
-            .thenReturn(knowledgeBase);
-        lenient()
-            .when(knowledgeBaseService.getKnowledgeBase(6L))
-            .thenThrow(new NoSuchElementException("gone"));
+            .when(knowledgeBaseService.getKnowledgeBases(List.of(5L)))
+            .thenReturn(List.of(knowledgeBase));
         stubDefinition(WORKFLOW_ID, "\"rag\": [" + rag(5) + ", " + rag(6) + "]");
 
         assertThat(read().tools())
             .extracting(Tool::kind, Tool::label)
             .containsExactly(tuple(Kind.KNOWLEDGE_BASE, "Manuals"), tuple(Kind.KNOWLEDGE_BASE, "Knowledge base"));
+    }
+
+    @Test
+    void testKnowledgeBasesThatAreSwitchedOff() {
+        lenient()
+            .when(knowledgeBaseServiceProvider.getIfAvailable())
+            .thenReturn(null);
+        stubDefinition(WORKFLOW_ID, "\"rag\": [" + rag(5) + "]");
+
+        assertThat(read().tools())
+            .extracting(Tool::label)
+            .containsExactly("Knowledge base");
     }
 
     @Test
@@ -524,8 +539,8 @@ class AppAgentAbilitiesReaderTest {
             Format.JSON);
 
         lenient()
-            .when(workflowService.getWorkflow(WORKFLOW_ID))
-            .thenReturn(workflow);
+            .when(workflowService.fetchWorkflow(WORKFLOW_ID))
+            .thenReturn(Optional.of(workflow));
 
         assertThat(read()).isEqualTo(AppAgentAbilitiesDTO.unavailable("Helper"));
     }
@@ -533,7 +548,7 @@ class AppAgentAbilitiesReaderTest {
     @Test
     void testDefinitionThatCannotBeRead() {
         lenient()
-            .when(workflowService.getWorkflow(WORKFLOW_ID))
+            .when(workflowService.fetchWorkflow(WORKFLOW_ID))
             .thenThrow(new IllegalStateException("cannot be parsed"));
 
         assertThat(read()).isEqualTo(AppAgentAbilitiesDTO.unavailable(null));
@@ -613,8 +628,8 @@ class AppAgentAbilitiesReaderTest {
         Workflow workflow = new Workflow(workflowId, definition, Format.JSON);
 
         lenient()
-            .when(workflowService.getWorkflow(workflowId))
-            .thenReturn(workflow);
+            .when(workflowService.fetchWorkflow(workflowId))
+            .thenReturn(Optional.of(workflow));
     }
 
     private void stubHelperAgent(boolean published, long workspaceId) {

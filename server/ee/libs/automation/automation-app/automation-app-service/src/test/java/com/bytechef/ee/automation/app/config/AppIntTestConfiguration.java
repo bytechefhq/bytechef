@@ -73,7 +73,6 @@ import com.bytechef.platform.data.table.file.storage.DataTableFileStorageImpl;
 import com.bytechef.platform.data.table.file.util.DataTableFileContentWriter;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.file.storage.TempFileStorage;
-import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicy;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.tag.service.TagService;
@@ -221,11 +220,6 @@ public class AppIntTestConfiguration {
     @Bean
     ComponentRuleSettingsService componentRuleSettingsService() {
         return Mockito.mock(ComponentRuleSettingsService.class);
-    }
-
-    @Bean
-    KnowledgeBaseService knowledgeBaseService() {
-        return Mockito.mock(KnowledgeBaseService.class);
     }
 
     @Bean
