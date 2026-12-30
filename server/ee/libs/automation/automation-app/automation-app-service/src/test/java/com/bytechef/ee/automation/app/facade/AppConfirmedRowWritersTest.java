@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.ee.automation.app.service.AppAgentService;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
@@ -42,11 +43,11 @@ class AppConfirmedRowWritersTest {
         "AppConfirmedNeedsFacadeImpl.java", "AppNeedFillings.java", "AppPreviews.java");
 
     private static final List<Class<?>> CONFIRMED_ROW_SERVICES = List.of(
-        AppApiCollectionService.class, AppConnectionService.class, AppDataTableService.class,
+        AppAgentService.class, AppApiCollectionService.class, AppConnectionService.class, AppDataTableService.class,
         AppWorkflowService.class);
 
     private static final Pattern WRITE_CALL_PATTERN = Pattern.compile(
-        "app(ApiCollection|Connection|DataTable|Workflow)Service\\s*\\.\\s*(bind|confirm|unbind|withdraw)\\s*\\(");
+        "app(Agent|ApiCollection|Connection|DataTable|Workflow)Service\\s*\\.\\s*(bind|confirm|unbind|withdraw)\\s*\\(");
 
     private static final Set<String> SKIPPED_DIRECTORY_NAMES = Set.of(
         ".git", ".gradle", "bin", "build", "generated", "node_modules", "testFixtures");
