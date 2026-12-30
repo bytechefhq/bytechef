@@ -69,6 +69,24 @@ records it as `BLOCKED` with empty `ruleIds`. `RuleEnforcingToolCallback` also t
 `RuntimeException` into a denial. The AFTER phase stays best-effort: the tool has already run, so a failure there
 is only logged.
 
+## A disabled component is checked before any rule
+
+A component policy (Settings → Components → Component Visibility) wins over every rule. `RuleEnforcingToolCallback`
+checks it first through `ToolEnabledUtils`, so no rule is evaluated, no approval is raised and nothing is audited for
+a disabled tool; the model gets the documented message as the tool's result. The gate
+(`ApprovalGateToolCallback`), the AI Hub gate (`AiHubApprovalGateToolCallback`) and the AI Hub tool
+(`ClusterElementToolCallback`) check it first too. A check that fails for another reason refuses the tool.
+
+- `RuleEnforcingToolCallback` is the only check for the single tools of a provider (`mcpClient`, `aiAgentUtils`), because
+  they never reach `ClusterElementDefinitionService.executeTool`. This relies on `platform-component-rule-enforcer` and
+  `platform-component-policy-visibility` being in the same apps (server-app and worker-app). An app that gets only the
+  second one would run a provider's tools unchecked when it is disabled during a run.
+- A disabled provider is not opened, so its tools lose their names. For calls made before the policy, the suspension
+  stores which element each tool came from (`AgentToolSuspension.toolWorkflowNodeNames`), and
+  `ClusterElementToolCallbacks.fetchDisabledToolCallback` answers under the old name after a resume.
+- The workspace MCP server is the exception: `AutomationMcpToolFacade` evaluates the rules first, and the service
+  refuses the call afterwards.
+
 ## The wrapper is deliberately NOT a `DelegatingToolCallback`
 
 The approval gate's resume branch in `AbstractAiAgentChatAction` rebuilds the callbacks and unwraps them with
