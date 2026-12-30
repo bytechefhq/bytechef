@@ -9,8 +9,10 @@ package com.bytechef.ee.platform.user.scim.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -138,6 +140,7 @@ class ScimAccessIntTest {
 
             when(tenantService.getTenantIds()).thenReturn(List.of(TenantContext.DEFAULT_TENANT_ID, TENANT_ID));
             when(identityProviderService.fetchByScimApiKey(any())).thenReturn(Optional.empty());
+            when(userService.isUserActivated(any())).thenReturn(true);
             when(identityProviderService.fetchByScimApiKey(SCIM_API_KEY))
                 .thenAnswer(invocation -> TENANT_ID.equals(TenantContext.getCurrentTenantId())
                     ? Optional.of(identityProvider) : Optional.empty());
@@ -178,7 +181,9 @@ class ScimAccessIntTest {
 
             assertThat(response.getStatus()).isIn(401, 403, 404);
 
-            verifyNoInteractions(authorityService, userService);
+            verify(userService, atLeast(0)).isUserActivated(any());
+            verifyNoMoreInteractions(userService);
+            verifyNoInteractions(authorityService);
         }
 
         private static MockHttpServletRequestBuilder createRequest(HttpMethod method, String path) {

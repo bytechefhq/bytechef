@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.commons.util.EncodingUtils;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import jakarta.servlet.ServletException;
@@ -59,9 +60,13 @@ class ExecutionSessionIntTest {
     @Autowired
     private SessionRepository<? extends Session> sessionRepository;
 
+    @MockitoBean
+    private UserService userService;
+
     @BeforeEach
     void beforeEach() {
         when(permissionService.isTenantAdmin()).thenReturn(true);
+        when(userService.isUserActivated("admin@localhost.com")).thenReturn(true);
     }
 
     @Test
@@ -79,6 +84,20 @@ class ExecutionSessionIntTest {
             .cookie(new Cookie("SESSION", EncodingUtils.base64EncodeToString(sessionId))))
             .andExpect(result -> assertThat(result.getResponse()
                 .getStatus()).isEqualTo(200));
+    }
+
+    @Test
+    void testSessionOfADeactivatedUserIsEnded() throws Exception {
+        String sessionId = saveSession(sessionRepository, formLoginSecurityContext());
+
+        when(userService.isUserActivated("admin@localhost.com")).thenReturn(false);
+
+        mockMvc.perform(get("/api/platform/internal/jobs")
+            .cookie(new Cookie("SESSION", EncodingUtils.base64EncodeToString(sessionId))))
+            .andExpect(result -> assertThat(result.getResponse()
+                .getStatus()).isEqualTo(401));
+
+        assertThat(sessionRepository.findById(sessionId)).isNull();
     }
 
     @Test

@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.cache.config.CacheConfiguration;
 import com.bytechef.commons.util.LocalDateTimeUtils;
 import com.bytechef.commons.util.RandomUtils;
 import com.bytechef.config.ApplicationProperties;
@@ -64,6 +65,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
@@ -71,8 +73,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -85,7 +91,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Integration tests for {@link UserService}.
  */
 @SpringBootTest(
-    classes = UserIntTestConfiguration.class,
+    classes = {
+        CacheConfiguration.class, UserIntTestConfiguration.class
+    },
     properties = {
         "bytechef.security.two-factor-authentication.lockout-duration=15m",
         "bytechef.security.two-factor-authentication.max-failed-attempts=3"
@@ -95,6 +103,7 @@ class UserServiceIntTest {
 
     private static final String ACTIVATION_KEY = "invitation-key";
     private static final String AUTH_PROVIDER = "GOOGLE";
+    private static final String CURRENT_PASSWORD = "current-password";
     private static final String DEFAULT_LOGIN = "johndoe";
     private static final String DEFAULT_EMAIL = "johndoe@localhost";
     private static final String DEFAULT_FIRSTNAME = "john";
@@ -240,7 +249,7 @@ class UserServiceIntTest {
 
         assertThat(maybeUser).isNotPresent();
 
-        userRepository.delete(user);
+        userRepository.deleteById(user.getId());
     }
 
     @Test
@@ -261,7 +270,7 @@ class UserServiceIntTest {
 
         assertThat(maybeUser).isNotPresent();
 
-        userRepository.delete(user);
+        userRepository.deleteById(user.getId());
     }
 
     @Test
@@ -280,7 +289,7 @@ class UserServiceIntTest {
 
         assertThat(maybeUser).isNotPresent();
 
-        userRepository.delete(user);
+        userRepository.deleteById(user.getId());
     }
 
     @Test
@@ -311,7 +320,7 @@ class UserServiceIntTest {
             maybeUser.orElse(null)
                 .getPassword()).isNotEqualTo(oldPassword);
 
-        userRepository.delete(user);
+        userRepository.deleteById(user.getId());
     }
 
     @Test
@@ -742,6 +751,15 @@ class UserServiceIntTest {
     }
 
     @Test
+    void testVerifyTotpCodeOfADeactivatedUserIsRefused() throws CodeGenerationException {
+        long userId = saveTotpUser(0, null);
+
+        userService.deactivate(userId);
+
+        assertThat(userService.verifyTotpCode(DEFAULT_LOGIN, generateValidTotpCode())).isFalse();
+    }
+
+    @Test
     void testVerifyTotpCodeBelowMaxFailedAttemptsDoesNotLock() {
         long userId = saveTotpUser(0, null);
 
@@ -804,7 +822,7 @@ class UserServiceIntTest {
     }
 
     @Test
-    void testSavingAnOutdatedUserKeepsTheTotpLockout() {
+    void testSavingAUserReadBeforeATotpAttemptIsRefused() {
         long userId = saveTotpUser(2, null);
 
         User outdatedUser = userRepository.findById(userId)
@@ -812,7 +830,8 @@ class UserServiceIntTest {
 
         assertThat(userService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE)).isFalse();
 
-        userRepository.save(outdatedUser);
+        assertThatThrownBy(() -> userRepository.save(outdatedUser))
+            .isInstanceOf(OptimisticLockingFailureException.class);
 
         assertThatThrownBy(() -> userService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE))
             .isInstanceOf(TotpLockedException.class);
@@ -1115,7 +1134,7 @@ class UserServiceIntTest {
     @ValueSource(booleans = {
         false, true
     })
-    void testDeactivationClearsTheActivationKey(boolean savedAsUser) {
+    void testDeactivationClearsTheActivationKeyAndThePersistentTokens(boolean savedAsUser) {
         user.setActivationKey(ACTIVATION_KEY);
 
         long userId = Objects.requireNonNull(
@@ -1124,6 +1143,8 @@ class UserServiceIntTest {
 
         User activeUser = userRepository.findById(userId)
             .orElseThrow();
+
+        generateUserToken(activeUser, "1111-1111", LocalDate.now());
 
         activeUser.setActivated(false);
 
@@ -1138,6 +1159,7 @@ class UserServiceIntTest {
 
         assertThat(storedUser.isActivated()).isFalse();
         assertThat(storedUser.getActivationKey()).isNull();
+        assertThat(persistentTokenRepository.findAllByUserId(userId)).isEmpty();
     }
 
     @Test
@@ -1156,6 +1178,235 @@ class UserServiceIntTest {
             .orElseThrow();
 
         assertThat(storedUser.getActivationKey()).isEqualTo(ACTIVATION_KEY);
+    }
+
+    @Test
+    void testSaveUpdatesAnExistingUser() {
+        User savedUser = userRepository.save(user);
+
+        long userId = Objects.requireNonNull(savedUser.getId());
+
+        User storedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(storedUser.getVersion()).isZero();
+
+        storedUser.setFirstName("Janet");
+
+        userService.save(storedUser);
+
+        storedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(storedUser.getFirstName()).isEqualTo("Janet");
+        assertThat(storedUser.getVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void testSecondSaveOfTheSameVersionIsRefused() {
+        long userId = Objects.requireNonNull(
+            userRepository.save(user)
+                .getId());
+
+        User firstUser = userRepository.findById(userId)
+            .orElseThrow();
+        User secondUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        firstUser.setFirstName("First");
+        secondUser.setFirstName("Second");
+
+        userService.save(firstUser);
+
+        assertThatThrownBy(() -> userService.save(secondUser))
+            .isInstanceOf(OptimisticLockingFailureException.class);
+
+        User storedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(storedUser.getFirstName()).isEqualTo("First");
+    }
+
+    @ParameterizedTest
+    @EnumSource(UserChange.class)
+    void testChangeWithAStaleCacheKeepsAUserDeactivatedOnAnotherNodeDeactivated(UserChange userChange) {
+        User savedUser = saveCachedUser();
+
+        jdbcTemplate.update(
+            "UPDATE \"user\" SET activated = false, version = version + 1 WHERE id = ?", savedUser.getId());
+
+        changeUser(userChange);
+
+        User storedUser = userRepository.findById(Objects.requireNonNull(savedUser.getId()))
+            .orElseThrow();
+
+        assertThat(storedUser.isActivated()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(UserChange.class)
+    void testChangeWithAStaleCacheIsSavedAfterASignInOnAnotherNode(UserChange userChange) {
+        User savedUser = saveCachedUser();
+
+        jdbcTemplate.update(
+            "UPDATE \"user\" SET external_id = 'changed', version = version + 1 WHERE id = ?", savedUser.getId());
+
+        changeUser(userChange);
+
+        User storedUser = userRepository.findById(Objects.requireNonNull(savedUser.getId()))
+            .orElseThrow();
+
+        assertThat(storedUser.getExternalId()).isEqualTo("changed");
+        assertThat(storedUser.getVersion()).isEqualTo(2);
+    }
+
+    @Test
+    void testProfileUpdateEvictsTheCachedUserOfTheOldLogin() {
+        saveCachedUser();
+
+        changeUser(UserChange.UPDATE_PROFILE);
+
+        assertThat(userService.fetchUserByLogin(DEFAULT_LOGIN)).isEmpty();
+        assertThat(userService.fetchUserByEmail(DEFAULT_EMAIL)).isEmpty();
+        assertThat(userService.fetchUserByLogin(REGISTRATION_EMAIL)).isPresent();
+    }
+
+    @Test
+    void testDeactivate() {
+        user.setActivationKey(ACTIVATION_KEY);
+
+        User savedUser = saveCachedUser();
+
+        long userId = Objects.requireNonNull(savedUser.getId());
+
+        generateUserToken(savedUser, "1111-1111", LocalDate.now());
+
+        assertThat(userService.isUserActivated(DEFAULT_LOGIN)).isTrue();
+
+        assertThat(userService.deactivate(userId)).hasValueSatisfying(
+            deactivatedUser -> assertThat(deactivatedUser.isActivated()).isFalse());
+
+        User storedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(storedUser.isActivated()).isFalse();
+        assertThat(storedUser.getActivationKey()).isNull();
+        assertThat(persistentTokenRepository.findAllByUserId(userId)).isEmpty();
+        assertThat(userService.fetchUserByLogin(DEFAULT_LOGIN)).hasValueSatisfying(
+            cachedUser -> assertThat(cachedUser.isActivated()).isFalse());
+        assertThat(userService.isUserActivated(DEFAULT_LOGIN)).isFalse();
+    }
+
+    @Test
+    void testDeactivateOfAMissingUserReturnsNothing() {
+        assertThat(userService.deactivate(-1)).isEmpty();
+    }
+
+    @Test
+    void testDeactivateKeepsThePersistentTokensOfOtherUsers() {
+        User savedUser = userRepository.save(user);
+        User otherUser = new User();
+
+        otherUser.setActivated(true);
+        otherUser.setEmail("other@localhost");
+        otherUser.setLogin("other");
+        otherUser.setPassword(user.getPassword());
+
+        otherUser = userRepository.save(otherUser);
+
+        generateUserToken(otherUser, "2222-2222", LocalDate.now());
+
+        userService.deactivate(Objects.requireNonNull(savedUser.getId()));
+
+        assertThat(persistentTokenRepository.findById("2222-2222")).isPresent();
+    }
+
+    @Test
+    void testDeleteRemovesThePersistentTokens() {
+        User savedUser = userRepository.save(user);
+
+        generateUserToken(savedUser, "1111-1111", LocalDate.now());
+
+        userService.delete(DEFAULT_LOGIN);
+
+        assertThat(persistentTokenRepository.findById("1111-1111")).isEmpty();
+        assertThat(userRepository.findById(Objects.requireNonNull(savedUser.getId()))).isEmpty();
+    }
+
+    @Test
+    void testIsUserActivatedIgnoresTheCache() {
+        User savedUser = saveCachedUser();
+
+        jdbcTemplate.update("UPDATE \"user\" SET activated = false WHERE id = ?", savedUser.getId());
+
+        assertThat(userService.isUserActivated(DEFAULT_LOGIN)).isFalse();
+        assertThat(userService.isUserActivated("missing")).isFalse();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void testDeactivateEvictsAUserCachedBeforeTheCommit() throws Exception {
+        long userId = Objects.requireNonNull(
+            userRepository.save(user)
+                .getId());
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Future<Optional<User>> userRead = transactionTemplate.execute(transactionStatus -> {
+                userService.deactivate(userId);
+
+                Future<Optional<User>> future = executorService.submit(
+                    () -> userService.fetchUserByLogin(DEFAULT_LOGIN));
+
+                Awaitility.await()
+                    .until(future::isDone);
+
+                return future;
+            });
+
+            assertThat(userRead.get()).hasValueSatisfying(
+                staleUser -> assertThat(staleUser.isActivated()).isTrue());
+            assertThat(userService.fetchUserByLogin(DEFAULT_LOGIN)).hasValueSatisfying(
+                currentUser -> assertThat(currentUser.isActivated()).isFalse());
+        } finally {
+            userRepository.deleteById(userId);
+        }
+    }
+
+    private void changeUser(UserChange userChange) {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(DEFAULT_LOGIN, null, List.of()));
+
+        SecurityContextHolder.setContext(securityContext);
+
+        try {
+            switch (userChange) {
+                case CHANGE_PASSWORD -> userService.changePassword(CURRENT_PASSWORD, NEW_PASSWORD);
+                case DISABLE_TOTP -> userService.disableTotp(DEFAULT_LOGIN);
+                case ENABLE_TOTP -> userService.enableTotp(DEFAULT_LOGIN);
+                case GENERATE_TOTP_SECRET -> userService.generateTotpSecret(DEFAULT_LOGIN);
+                case REQUEST_PASSWORD_RESET -> userService.requestPasswordReset(DEFAULT_EMAIL);
+                case UNLINK_PROVIDER -> userService.unlinkProvider(DEFAULT_LOGIN);
+                case UPDATE_PROFILE -> userService.update("Janet", "Doe", REGISTRATION_EMAIL, "en", null);
+                default -> throw new IllegalStateException("Unexpected change: " + userChange);
+            }
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private User saveCachedUser() {
+        user.setPassword(passwordEncoder.encode(CURRENT_PASSWORD));
+
+        User savedUser = userRepository.save(user);
+
+        assertThat(userService.fetchUserByEmail(DEFAULT_EMAIL)).isPresent();
+        assertThat(userService.fetchUserByLogin(DEFAULT_LOGIN)).isPresent();
+
+        return savedUser;
     }
 
     private void assertSocialSignInIsRefused(User savedUser, String email) {
@@ -1283,5 +1534,11 @@ class UserServiceIntTest {
         token.setUserAgent("Test agent");
 
         persistentTokenRepository.save(token);
+    }
+
+    private enum UserChange {
+
+        CHANGE_PASSWORD, DISABLE_TOTP, ENABLE_TOTP, GENERATE_TOTP_SECRET, REQUEST_PASSWORD_RESET, UNLINK_PROVIDER,
+        UPDATE_PROFILE
     }
 }

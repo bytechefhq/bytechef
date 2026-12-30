@@ -45,6 +45,8 @@ public interface UserService {
 
     User create(AdminUserDTO userDTO);
 
+    Optional<User> deactivate(long id);
+
     void delete(String login);
 
     void disableTotp(String login);
@@ -83,6 +85,8 @@ public interface UserService {
     User getUser(String login);
 
     List<User> getUsersByExternalId(String externalId);
+
+    boolean isUserActivated(String login);
 
     User registerUser(AdminUserDTO userDTO, String password);
 

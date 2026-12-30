@@ -23,7 +23,6 @@ import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.audit.UserAuditEvents;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
-import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.service.ApiKeyRevoker;
 import com.bytechef.platform.user.service.AuthorityService;
@@ -184,7 +183,8 @@ class UserManagementFacadeImpl implements UserManagementFacade {
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public UserWithAuthorities updateUserRole(String login, String role) {
         List<Authority> allAuthorities = authorityService.getAuthorities();
-        Optional<User> userOptional = userService.fetchUserByLogin(login);
+        Optional<User> userOptional = userService.fetchUserByLogin(login)
+            .flatMap(user -> userService.fetchUser(user.getId()));
 
         if (userOptional.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -199,10 +199,9 @@ class UserManagementFacadeImpl implements UserManagementFacade {
 
         user.setAuthorities(Set.of(authority));
 
-        User updatedUser = userService.update(new AdminUserDTO(user, allAuthorities))
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        userService.save(user);
 
-        return new UserWithAuthorities(updatedUser, allAuthorities);
+        return new UserWithAuthorities(user, allAuthorities);
     }
 
     /**
