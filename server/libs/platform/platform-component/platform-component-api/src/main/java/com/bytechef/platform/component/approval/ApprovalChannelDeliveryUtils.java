@@ -86,6 +86,8 @@ public final class ApprovalChannelDeliveryUtils {
         inputParameters.remove(SHORT_RESUME_ID);
         inputParameters.putAll(requestParameters);
 
+        Respondents.removeEmailsUnlessNeeded(inputParameters, channel.componentName());
+
         Object result = clusterElementDefinitionService.executeApprovalChannel(
             channel.componentName(), channel.componentVersion(), channel.clusterElementName(), inputParameters,
             formUrl, channel.componentConnection(), actionContext);
