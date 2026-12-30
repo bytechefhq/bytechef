@@ -465,13 +465,6 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 //            .forEach(tagService::delete);
     }
 
-    // Enabling installs the deployment's triggers with its own connections, so unattended repeating execution of a
-    // Production workflow is obtainable here — strictly more than the single on-demand run the job guard denies.
-    // Disabling is the first half of deleteProjectDeployment's tear-down and is reachable on its own, so without this a
-    // member refused delete could still take a Production deployment's live triggers down. Nothing beneath closes
-    // either: ProjectDeploymentServiceImpl.updateEnabled has no guard of its own. deleteProjectDeployment reaches this
-    // by self-invocation, which does not cross the proxy, so deleting needs DEPLOYMENT_DELETE and not DEPLOYMENT_EDIT
-    // as well.
     @Override
     @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_CREATED, data = {
         @AuditData(key = "projectDeploymentId", value = "#result?.projectDeploymentId"),
@@ -533,6 +526,13 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         return new DeployedProject(projectDeploymentId, deployedWorkflows);
     }
 
+    // Enabling installs the deployment's triggers with its own connections, so unattended repeating execution of a
+    // Production workflow is obtainable here — strictly more than the single on-demand run the job guard denies.
+    // Disabling is the first half of deleteProjectDeployment's tear-down and is reachable on its own, so without this a
+    // member refused delete could still take a Production deployment's live triggers down. Nothing beneath closes
+    // either: ProjectDeploymentServiceImpl.updateEnabled has no guard of its own. deleteProjectDeployment reaches this
+    // by self-invocation, which does not cross the proxy, so deleting needs DEPLOYMENT_DELETE and not DEPLOYMENT_EDIT
+    // as well.
     @Override
     @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_ENABLED_UPDATED, data = {
         @AuditData(key = "projectDeploymentId", value = "#projectDeploymentId"),
