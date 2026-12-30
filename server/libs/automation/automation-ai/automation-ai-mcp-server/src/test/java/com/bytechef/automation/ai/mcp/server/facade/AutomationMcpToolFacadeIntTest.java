@@ -464,17 +464,12 @@ class AutomationMcpToolFacadeIntTest {
 
     @Test
     void testTheToolsOfADisabledProviderAreNotListedAgainBeforeTheNextRefresh() {
-        AtomicInteger listCount = new AtomicInteger();
         AtomicLong nanos = new AtomicLong();
-
         AsyncLoadingCache<RemoteToolsKey, RemoteTools> remoteToolsCache = AutomationMcpToolFacade.buildRemoteToolsCache(
-            Runnable::run, nanos::get, remoteToolsKey -> {
-                if (listCount.incrementAndGet() == 1) {
-                    throw componentDisabledException("mcpClient");
-                }
+            Runnable::run, nanos::get, facade::listRemoteTools);
 
-                return FIRST_REMOTE_TOOLS;
-            });
+        doThrow(componentDisabledException("mcpClient")).when(clusterElementDefinitionFacade)
+            .listMcpTools(any(), anyInt(), any(), any(), any());
 
         assertThat(getRemoteTools(remoteToolsCache)).isEmpty();
 
@@ -482,7 +477,11 @@ class AutomationMcpToolFacadeIntTest {
             .toNanos());
 
         assertThat(getRemoteTools(remoteToolsCache)).isEmpty();
-        assertThat(listCount.get()).isEqualTo(1);
+
+        verify(clusterElementDefinitionFacade).listMcpTools(any(), anyInt(), any(), any(), any());
+
+        doReturn(FIRST_REMOTE_TOOLS).when(clusterElementDefinitionFacade)
+            .listMcpTools(any(), anyInt(), any(), any(), any());
 
         nanos.addAndGet(Duration.ofMinutes(2)
             .toNanos());
@@ -490,24 +489,21 @@ class AutomationMcpToolFacadeIntTest {
         getRemoteTools(remoteToolsCache);
 
         assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
-        assertThat(listCount.get()).isEqualTo(2);
     }
 
     @Test
     void testTheToolsOfAProviderDisabledLaterAreDroppedAtTheNextRefresh() {
-        AtomicInteger listCount = new AtomicInteger();
         AtomicLong nanos = new AtomicLong();
-
         AsyncLoadingCache<RemoteToolsKey, RemoteTools> remoteToolsCache = AutomationMcpToolFacade.buildRemoteToolsCache(
-            Runnable::run, nanos::get, remoteToolsKey -> {
-                if (listCount.incrementAndGet() > 1) {
-                    throw componentDisabledException("mcpClient");
-                }
+            Runnable::run, nanos::get, facade::listRemoteTools);
 
-                return FIRST_REMOTE_TOOLS;
-            });
+        doReturn(FIRST_REMOTE_TOOLS).when(clusterElementDefinitionFacade)
+            .listMcpTools(any(), anyInt(), any(), any(), any());
 
         assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
+
+        doThrow(componentDisabledException("mcpClient")).when(clusterElementDefinitionFacade)
+            .listMcpTools(any(), anyInt(), any(), any(), any());
 
         nanos.addAndGet(Duration.ofMinutes(6)
             .toNanos());
@@ -515,7 +511,6 @@ class AutomationMcpToolFacadeIntTest {
         getRemoteTools(remoteToolsCache);
 
         assertThat(getRemoteTools(remoteToolsCache)).isEmpty();
-        assertThat(listCount.get()).isEqualTo(2);
     }
 
     @Test
