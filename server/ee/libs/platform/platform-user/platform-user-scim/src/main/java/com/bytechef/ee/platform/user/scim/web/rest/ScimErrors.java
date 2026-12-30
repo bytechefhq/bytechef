@@ -48,10 +48,6 @@ final class ScimErrors {
         return error(HttpStatus.NOT_FOUND, null, resourceType + " " + id + " not found");
     }
 
-    static ResponseEntity<Object> notImplemented(String detail) {
-        return error(HttpStatus.NOT_IMPLEMENTED, null, detail);
-    }
-
     static ResponseEntity<Object> unauthorized() {
         return error(HttpStatus.UNAUTHORIZED, null, "Only a SCIM client can use this address");
     }

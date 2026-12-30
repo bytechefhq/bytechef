@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.user.scim.facade;
 
+import com.bytechef.ee.platform.user.domain.ScimGroup;
 import com.bytechef.ee.platform.user.scim.exception.ScimBadRequestException;
 import com.bytechef.platform.user.constant.UserConstants;
 import java.util.Locale;
@@ -22,10 +23,13 @@ final class ScimValues {
 
     static final int EXTERNAL_ID_MAX_LENGTH = 255;
 
+    static final int GROUP_NAME_MAX_LENGTH = 255;
+
     static final int NAME_MAX_LENGTH = 50;
 
     static final int USER_NAME_MAX_LENGTH = 255;
 
+    private static final String DISPLAY_NAME = "displayName";
     private static final String EMAILS = "emails";
     private static final EmailValidator EMAIL_VALIDATOR = EmailValidator.getInstance();
     private static final String USER_NAME = "userName";
@@ -45,10 +49,27 @@ final class ScimValues {
         return lowerCaseEmail;
     }
 
+    static String checkGroupName(@Nullable String value) {
+        String displayName = checkRequired(DISPLAY_NAME, value);
+
+        checkMaxLength(DISPLAY_NAME, displayName, GROUP_NAME_MAX_LENGTH);
+        checkMaxLength(DISPLAY_NAME, ScimGroup.toDisplayNameKey(displayName), GROUP_NAME_MAX_LENGTH);
+
+        return displayName;
+    }
+
     static @Nullable String checkMaxLength(String attributeName, @Nullable String value, int maxLength) {
         if (value != null && value.codePointCount(0, value.length()) > maxLength) {
             throw ScimBadRequestException.invalidValue(
                 attributeName + " must not be longer than " + maxLength + " characters");
+        }
+
+        return value;
+    }
+
+    static String checkMemberId(@Nullable String value) {
+        if (value == null || value.isBlank()) {
+            throw ScimBadRequestException.invalidValue("Every member requires a \"value\"");
         }
 
         return value;
