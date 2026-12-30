@@ -150,7 +150,7 @@ Service credentials that workflows use (API keys, OAuth tokens, and basic-auth s
 
 ## Migrating from local accounts
 
-Existing local accounts are matched by email. A deactivated account cannot sign in through an identity provider or through social login until an administrator activates it again, and its open sessions, "remember me" tokens and API keys stop working. See [When access ends](/platform/settings/users#when-access-ends). After SSO works for your users, select **Enforce SSO** on the provider to block password login for its email domains.
+Existing local accounts are matched by email. Upper and lower case do not matter, but every character has to be the same: an address that only looks like the address of an existing account is refused, and no account is created for it. A sign-in for which an OIDC provider sends `email_verified` as `false` is refused. The first SSO sign-in also activates an account that was invited or registered but not activated yet, and a password set for that account before then stops working. A deactivated account cannot sign in through an identity provider or through social login until an administrator activates it again, and its open sessions, "remember me" tokens and API keys stop working. See [When access ends](/platform/settings/users#when-access-ends). After SSO works for your users, select **Enforce SSO** on the provider to block password login for its email domains.
 
 ---
 
@@ -160,7 +160,7 @@ Existing local accounts are matched by email. A deactivated account cannot sign 
     Social login is on the upcoming release track and is not yet available in the latest released version of ByteChef.
 </Callout>
 
-In addition to local email and password, users can sign in with **Google** or **GitHub**. Enable it with `bytechef.security.social-login.enabled` (`BYTECHEF_SECURITY_SOCIAL_LOGIN_ENABLED`) and supply each provider's client ID and secret. Only people who already have a ByteChef account with the same email address can sign in this way; anyone else is refused. Social login is separate from the IdP federation above and is available in Community Edition.
+In addition to local email and password, users can sign in with **Google** or **GitHub**. Enable it with `bytechef.security.social-login.enabled` (`BYTECHEF_SECURITY_SOCIAL_LOGIN_ENABLED`) and supply each provider's client ID and secret. Only people who already have a ByteChef account with the same email address can sign in this way; anyone else is refused. Google has to report the address as verified. For GitHub, ByteChef uses the primary, verified address of the GitHub account, not the public address on the profile. After the first sign-in the accounts stay linked, so changing the address at Google or GitHub later does not matter. The first sign-in also activates an account that was invited or registered but not activated yet, and a password set for that account before then stops working. Deactivated users are refused. Social login is separate from the IdP federation above and is available in Community Edition.
 
 ## Two-factor authentication
 
