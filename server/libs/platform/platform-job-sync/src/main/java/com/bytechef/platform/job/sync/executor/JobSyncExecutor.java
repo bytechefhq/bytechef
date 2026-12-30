@@ -660,7 +660,7 @@ public class JobSyncExecutor {
         if (event instanceof JobStatusApplicationEvent jobStatusEvent &&
             jobStatusEvent.getStatus() == Job.Status.FAILED) {
 
-            stopWorkflowsCalledByFailedJob(jobStatusEvent.getJobId());
+            stopFailedJob(jobStatusEvent.getJobId());
         }
 
         if (subflowSuspended) {
