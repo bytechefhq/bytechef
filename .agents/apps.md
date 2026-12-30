@@ -1626,38 +1626,47 @@ review and the publish `PROJECT_PUBLISH`.
   its key is refused. The state holds `planSha256`, a hash of that plan. `updatePlan` and `reviewChangedPlan` need it as
   `expectedPlanSha256`: when the app was changed since, also while the card was open, the review reports it as a problem
   and `updatePlan` refuses after it holds the lock (`APP_PLAN_CHANGED`, 409). The review of an existing app lists in
-  `changes` what a plan takes away or opens up: a table or workflow no longer used, another deployment for a workflow, a
-  restriction removed or loosened, a newly read column, files that the app can now open or people can now add, a changed
-  column type, a cleared description. For an entry that keeps its key and table it also lists what the app loses: an
-  operation, a column it read, a column it could write. Rights count per key, so an entry that keeps its key and table
-  is compared with itself, and any other entry with the closest current one of its table; an owner limit that is added
-  is not listed, nor a lost column of a linked table. An unchanged workflow keeps its need even when its deployment,
-  project or workflow is gone; `missingNeeds` then names it, and it blocks no other change. Only a plan keeps such a
-  workflow of the app's own project (`NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS`); saving the needs in Studio
-  still refuses it. The plan holds the server-set values, so the model sees a `CONSTANT`; it is written to rows as plain
-  text and must not hold a secret. The plan is stored per app (`AppBuilderPlan`), and `createApp` and `updatePlan`
-  refuse one with problems (`APP_PLAN_INVALID`). `workflowsDeployed` in the state says whether the preview's deployment
-  is on and runs every needed workflow of the project, each switched on and with the definition of the draft. After a
-  change of a needed workflow it is false until the project is deployed again; `AppBuilderPlan.planDeploymentDone` is
-  another thing, the one deployment that the plan allows without approval. `planPublishOpen` and `planDeploymentOpen` in
-  the state and in the review of a changed plan say which of the two steps can still go without another card, and the
-  card names only that one. `ByteChefAppWorkflowDeployer.getOpenPlanSteps` decides both with the reasons that `deploy`
-  uses, so add a new reason there and nowhere else. The open choices of a workflow (a connection, a required input, a
-  trigger of its own) are the exception: `deploy` asks because of them, but they close neither flag, because the
-  assistant can edit them away and then deploy without a card. The card says that the deployment asks again if a
-  workflow still needs a connection or a value. Neither read looks at connections, so an unknown component cannot fail
-  them. The card of `updateByteChefAppPlan` reads the review, which looks at the changed plan; the card of
-  `requestByteChefAppChange` reads the state. `deployWorkflows` publishes and deploys only when that needs no approval;
-  otherwise its outcome is `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to
-  call first. The outcome is `NOTHING_TO_DEPLOY` when the app needs no workflow of its project.
-- **Agents in a plan.** `agents` holds `key`, `workflowUuid` and, for an agent of another project, `projectDeploymentId`.
-  The assistant chooses an agent that exists and never builds one here. A plan sent without `agents` takes the agents away
-  and says so in `changes`. As with workflows, an unchanged agent keeps its need when the agent is gone, and an agent of
-  another project without a chosen deployment stays in the needs without being in the plan (`hiddenAgentNeeds`). The
-  review gives the abilities of every planned agent (`ByteChefAppPlanAgents`), and the state those of the app's agents.
-  The card takes the label and the tools from the review and shows the uuid until it is loaded, never a text from the
-  arguments. An agent of the app's project is deployed with its workflows. Its first deployment asks a person when a
-  connection has to be chosen, which the model of an agent usually needs.
+  `changes` what a plan takes away or opens up: a table or workflow no longer used, another deployment for a workflow,
+  an agent added or no longer used, a restriction removed or loosened, a newly read column, files that the app can now
+  open or people can now add, a changed column type, a cleared description. For an entry that keeps its key and table it
+  also lists what the app loses: an operation, a column it read, a column it could write. Rights count per key, so an
+  entry that keeps its key and table is compared with itself, and any other entry with the closest current one of its
+  table; an owner limit that is added is not listed, nor a lost column of a linked table. An unchanged workflow keeps
+  its need even when its deployment, project or workflow is gone; `missingNeeds` then names it, and it blocks no other
+  change. Only a plan keeps such a workflow of the app's own project
+  (`NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS`); saving the needs in Studio still refuses it. The plan holds the
+  server-set values, so the model sees a `CONSTANT`; it is written to rows as plain text and must not hold a secret. The
+  plan is stored per app (`AppBuilderPlan`), and `createApp` and `updatePlan` refuse one with problems
+  (`APP_PLAN_INVALID`). `workflowsDeployed` in the state says whether the preview's deployment is on and runs every
+  needed workflow of the project, each switched on and with the definition of the draft. After a change of a needed
+  workflow it is false until the project is deployed again; `AppBuilderPlan.planDeploymentDone` is another thing, the
+  one deployment that the plan allows without approval. `planPublishOpen` and `planDeploymentOpen` in the state and in
+  the review of a changed plan say which of the two steps can still go without another card, and the card names only
+  that one. `ByteChefAppWorkflowDeployer.getOpenPlanSteps` decides both with the reasons that `deploy` uses, so add a
+  new reason there and nowhere else. The open choices of a workflow (a connection, a required input, a trigger of its
+  own) are the exception: `deploy` asks because of them, but they close neither flag, because the assistant can edit
+  them away and then deploy without a card. The card says that the deployment asks again if a workflow still needs a
+  connection or a value. Neither read looks at connections, so an unknown component cannot fail them. The card of
+  `updateByteChefAppPlan` reads the review, which looks at the changed plan; the card of `requestByteChefAppChange`
+  reads the state. `deployWorkflows` publishes and deploys only when that needs no approval; otherwise its outcome is
+  `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to call first. The outcome is
+  `NOTHING_TO_DEPLOY` when the app needs no workflow of its project.
+- **Agents in a plan.** `agents` holds `key`, `workflowUuid` and, for an agent of another project,
+  `projectDeploymentId`. The assistant chooses an agent that exists and never builds one here. A plan sent without
+  `agents` takes the agents away and says so in `changes`. As with workflows, an unchanged agent keeps its need when the
+  agent is gone, and an agent of another project without a chosen deployment stays in the needs without being in the
+  plan (`hiddenAgentNeeds`). The review gives the abilities of every planned agent (`ByteChefAppPlanAgents`), and the
+  state those of the app's agents. The card takes the label and the tools from the review and shows the uuid until it is
+  loaded, never a text from the arguments. A new or changed agent whose abilities are not `AVAILABLE` is a problem of
+  the plan, so nobody can allow it unseen; an unchanged one passes, also when it is `HIDDEN`. A read that fails, also in
+  the database, becomes `UNREADABLE` and leaves the transaction usable. `createApp` and `updatePlan` use
+  `reviewForBuild`, which reads the abilities of new and changed agents only and lists no `changes`. While an open card
+  checks again it keeps the last tools and Allow stays off. A decided card asks `byteChefAppPlanNames` for the names of
+  the app, the project, the tables, the workflows and the agents, because the review of a plan that was applied no
+  longer fits the app. That query leaves out what the caller may not see and what is gone, and needs `APP_MANAGE`; the
+  card then shows the ids. The names are those of today, and the tools as they were at the decision are not stored, so
+  the card says that. An agent of the app's project is deployed with its workflows. Its first deployment asks a person
+  when a connection has to be chosen, which the model of an agent usually needs.
 - **Tools.** Build has the reads, the plan, deploy, preview and publish tools and `buildByteChefAppUi`; Ask only
   `listByteChefApps`, `getByteChefApp` and `listByteChefAppAgents`; both have
   `openByteChefAppTab`. The Management MCP server has none of them.
