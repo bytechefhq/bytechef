@@ -33,7 +33,8 @@ import org.springframework.ai.session.store.LegacySessionRowConverter;
 /**
  * Upgrades the session tables that JDBC Chat Memory created in the database of a user before Spring AI 2.1. The tables
  * of the ByteChef database are upgraded by Liquibase instead. No column is dropped, and an interrupted upgrade
- * continues on the next call: it is complete once the {@code payload} column is {@code NOT NULL}.
+ * continues on the next call: it is complete once the {@code payload} column is {@code NOT NULL}. Servers that use the
+ * same database take turns through a lock of the database.
  *
  * @author Ivica Cardic
  */
@@ -43,38 +44,94 @@ import org.springframework.ai.session.store.LegacySessionRowConverter;
 final class LegacySessionSchemaUpgrader {
 
     private static final String EVENT_TYPE = "event_type";
+    private static final int MAX_CONVERT_ATTEMPTS = 5;
     private static final String MESSAGE_DATA = "message_data";
+    private static final String MYSQL_LOCK_NAME = "bytechef_ai_session_upgrade";
+    private static final int MYSQL_LOCK_TIMEOUT_SECONDS = 3600;
     private static final String PAYLOAD = "payload";
+    private static final long POSTGRESQL_LOCK_KEY = 6231802749105382147L;
     private static final String UNDEFINED_TABLE_MYSQL_AND_H2 = "42S0";
     private static final String UNDEFINED_TABLE_POSTGRESQL = "42P01";
 
     private LegacySessionSchemaUpgrader() {
     }
 
-    static void upgrade(DataSource dataSource, boolean mySql) {
+    static void upgrade(DataSource dataSource, String databaseProductName) {
         try (Connection connection = dataSource.getConnection()) {
-            Map<String, Boolean> eventColumns = getColumns(connection);
-
-            if (!isUpgradeRequired(eventColumns)) {
+            if (!isUpgradeRequired(getColumns(connection))) {
                 return;
             }
 
-            for (String statement : mySql
-                ? getMySqlPrepareStatements(connection, eventColumns) : getPrepareStatements()) {
-
-                execute(connection, statement);
-            }
-
-            convertRows(connection);
-
-            for (String statement : mySql ? getMySqlCompleteStatements() : getCompleteStatements()) {
-                execute(connection, statement);
+            switch (databaseProductName) {
+                case "MySQL", "MariaDB" -> upgradeMySql(connection);
+                case "PostgreSQL" -> upgradePostgreSql(connection);
+                default -> upgradeTables(connection, false);
             }
         } catch (SQLException sqlException) {
             throw new IllegalStateException(
-                "Failed to upgrade the JDBC Chat Memory tables AI_SESSION and AI_SESSION_EVENT; the database user " +
-                    "needs the permission to alter them",
+                "Failed to upgrade the JDBC Chat Memory tables AI_SESSION and AI_SESSION_EVENT, which the database " +
+                    "user must be allowed to alter: " + sqlException.getMessage(),
                 sqlException);
+        }
+    }
+
+    private static void upgradeMySql(Connection connection) throws SQLException {
+        try (
+            Statement statement = connection.createStatement();
+            ResultSet resultSet = statement.executeQuery(
+                "SELECT GET_LOCK('" + MYSQL_LOCK_NAME + "', " + MYSQL_LOCK_TIMEOUT_SECONDS + ")")) {
+
+            if (!resultSet.next() || resultSet.getInt(1) != 1) {
+                throw new SQLException("Another server is still upgrading the tables");
+            }
+        }
+
+        try {
+            upgradeTables(connection, true);
+        } finally {
+            execute(connection, "SELECT RELEASE_LOCK('" + MYSQL_LOCK_NAME + "')");
+        }
+    }
+
+    private static void upgradePostgreSql(Connection connection) throws SQLException {
+        execute(connection, "SELECT pg_advisory_lock(" + POSTGRESQL_LOCK_KEY + ")");
+
+        try {
+            upgradeTables(connection, false);
+        } finally {
+            execute(connection, "SELECT pg_advisory_unlock(" + POSTGRESQL_LOCK_KEY + ")");
+        }
+    }
+
+    private static void upgradeTables(Connection connection, boolean mySql) throws SQLException {
+        // Another server may have finished the upgrade while this one waited for the lock
+        Map<String, Boolean> eventColumns = getColumns(connection);
+
+        if (eventColumns == null || !isUpgradeRequired(eventColumns)) {
+            return;
+        }
+
+        for (String statement : mySql
+            ? getMySqlPrepareStatements(connection, eventColumns) : getPrepareStatements()) {
+
+            execute(connection, statement);
+        }
+
+        for (int attempt = 1;; attempt++) {
+            convertRows(connection);
+
+            try {
+                for (String statement : mySql ? getMySqlCompleteStatements() : getCompleteStatements()) {
+                    execute(connection, statement);
+                }
+
+                return;
+            } catch (SQLException sqlException) {
+                // A server of the previous version may have added rows in the old format after the conversion
+                if (attempt == MAX_CONVERT_ATTEMPTS) {
+                    throw sqlException;
+                }
+            }
         }
     }
 

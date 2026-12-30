@@ -39,9 +39,8 @@
         </createIndex>
     </changeSet>
     <changeSet id="20261222120000-3" author="Ivica Cardic">
+        <!-- One changeset, because no server of the previous version may add rows between the conversion and the constraints -->
         <customChange class="com.bytechef.ai.chat.memory.jdbc.migration.LegacySessionRowChange"/>
-    </changeSet>
-    <changeSet id="20261222120000-4" author="Ivica Cardic">
         <addNotNullConstraint tableName="AI_SESSION" columnName="metadata" columnDataType="LONGVARCHAR"/>
         <addNotNullConstraint tableName="AI_SESSION_EVENT" columnName="metadata"
                               columnDataType="LONGVARCHAR"/>

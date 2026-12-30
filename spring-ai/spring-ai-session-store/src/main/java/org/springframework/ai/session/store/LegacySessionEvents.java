@@ -151,7 +151,15 @@ public final class LegacySessionEvents {
         }
 
         try {
-            return jsonMapper.readValue(json, typeReference);
+            List<T> values = jsonMapper.readValue(json, typeReference);
+
+            if (values == null) {
+                return List.of();
+            }
+
+            return values.stream()
+                .filter(Objects::nonNull)
+                .toList();
         } catch (JacksonException jacksonException) {
             log.warn("Unreadable tool calls or tool responses of a stored message are left out", jacksonException);
 

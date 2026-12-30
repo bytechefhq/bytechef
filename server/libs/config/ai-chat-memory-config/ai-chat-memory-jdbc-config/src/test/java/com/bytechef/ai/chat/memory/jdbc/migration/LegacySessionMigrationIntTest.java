@@ -22,11 +22,14 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import liquibase.command.CommandScope;
 import liquibase.command.core.UpdateCommandStep;
 import liquibase.command.core.helpers.DbUrlConnectionArgumentsCommandStep;
@@ -112,6 +115,70 @@ class LegacySessionMigrationIntTest {
         execute("SET search_path TO bytechef_000001");
 
         assertStoredSessionsAreReadableAfterTheMigration("bytechef_000001");
+    }
+
+    @Test
+    void testMigrationSucceedsWhileAServerOfThePreviousVersionAddsEvents() throws Exception {
+        connectToPostgreSQL(POSTGRESQL_16);
+
+        runChangelog(CREATE_TABLES_CHANGELOG_FILE, null);
+
+        execute(
+            "INSERT INTO AI_SESSION (id, user_id, created_at) SELECT 'session-' || i, 'user-1', " +
+                "'2026-10-01 10:00:00' FROM generate_series(1, 200) i");
+        execute(
+            "INSERT INTO AI_SESSION_EVENT (id, session_id, timestamp, message_type, message_content) " +
+                "SELECT 'event-' || i || '-' || j, 'session-' || i, '2026-10-01 10:00:01', 'USER', 'question' " +
+                "FROM generate_series(1, 200) i, generate_series(1, 20) j");
+
+        connection.commit();
+
+        AtomicBoolean migrated = new AtomicBoolean();
+        AtomicInteger addedEventCount = new AtomicInteger();
+        PostgreSQLContainer<?> postgreSQLContainer = POSTGRESQL_CONTAINERS.get(POSTGRESQL_16);
+
+        Thread previousServerThread = Thread.ofVirtual()
+            .start(() -> {
+                try (
+                    Connection previousServerConnection = DriverManager.getConnection(
+                        postgreSQLContainer.getJdbcUrl(), postgreSQLContainer.getUsername(),
+                        postgreSQLContainer.getPassword());
+                    Statement statement = previousServerConnection.createStatement()) {
+
+                    while (!migrated.get()) {
+                        int eventNumber = addedEventCount.get();
+
+                        statement.executeUpdate(
+                            "INSERT INTO AI_SESSION_EVENT (id, session_id, timestamp, message_type, message_content) " +
+                                "VALUES ('added-" + eventNumber + "', 'session-" + (eventNumber % 200 + 1) +
+                                "', '2026-10-01 10:00:02', 'USER', 'added')");
+
+                        addedEventCount.incrementAndGet();
+                    }
+                } catch (SQLException sqlException) {
+                    // The payload column is required once the migration is complete
+                    migrated.set(true);
+                }
+            });
+
+        try {
+            runChangelog(MIGRATION_CHANGELOG_FILE, null);
+        } finally {
+            migrated.set(true);
+
+            previousServerThread.join();
+        }
+
+        assertThat(addedEventCount.get()).isPositive();
+
+        try (
+            Statement statement = connection.createStatement();
+            ResultSet resultSet = statement.executeQuery("SELECT count(*) FROM AI_SESSION_EVENT")) {
+
+            int eventCount = resultSet.next() ? resultSet.getInt(1) : 0;
+
+            assertThat(eventCount).isEqualTo(4000 + addedEventCount.get());
+        }
     }
 
     @Test

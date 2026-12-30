@@ -51,6 +51,7 @@ import tools.jackson.databind.json.JsonMapper;
 })
 public final class LegacySessionRowConverter {
 
+    private static final int MAX_BATCH_SIZE = 500;
     private static final int MAX_INDEXED_VALUE_LENGTH = 512;
 
     private final Connection connection;
@@ -103,37 +104,52 @@ public final class LegacySessionRowConverter {
             }
         }
 
-        for (LegacySessionRow legacySessionRow : legacySessionRows) {
-            convertUserId(legacySessionRow);
+        try (
+            PreparedStatement updateStatement = connection.prepareStatement(
+                "UPDATE " + tablePrefix + "AI_SESSION SET metadata = ? WHERE id = ?");
+            PreparedStatement insertStatement = connection.prepareStatement(
+                "INSERT INTO " + tablePrefix +
+                    "AI_SESSION_INDEX (session_id, attr_name, attr_value) VALUES (?, ?, ?)")) {
+
+            int batchSize = 0;
+
+            for (LegacySessionRow legacySessionRow : legacySessionRows) {
+                addUserIdToBatches(legacySessionRow, updateStatement, insertStatement);
+
+                if (++batchSize == MAX_BATCH_SIZE) {
+                    updateStatement.executeBatch();
+                    insertStatement.executeBatch();
+
+                    batchSize = 0;
+                }
+            }
+
+            updateStatement.executeBatch();
+            insertStatement.executeBatch();
         }
     }
 
-    private void convertUserId(LegacySessionRow legacySessionRow) throws SQLException {
+    private void addUserIdToBatches(
+        LegacySessionRow legacySessionRow, PreparedStatement updateStatement, PreparedStatement insertStatement)
+        throws SQLException {
+
         Map<String, Object> metadata = new HashMap<>(readMetadata(legacySessionRow.metadata()));
 
         metadata.putIfAbsent(SessionAttributes.PRINCIPAL_NAME, legacySessionRow.userId());
 
-        try (PreparedStatement preparedStatement = connection.prepareStatement(
-            "UPDATE " + tablePrefix + "AI_SESSION SET metadata = ? WHERE id = ?")) {
+        updateStatement.setString(1, sessionEventCodec.toJson(metadata));
+        updateStatement.setString(2, legacySessionRow.id());
 
-            preparedStatement.setString(1, sessionEventCodec.toJson(metadata));
-            preparedStatement.setString(2, legacySessionRow.id());
-
-            preparedStatement.executeUpdate();
-        }
+        updateStatement.addBatch();
 
         String principalName = String.valueOf(metadata.get(SessionAttributes.PRINCIPAL_NAME));
 
-        try (PreparedStatement preparedStatement = connection.prepareStatement(
-            "INSERT INTO " + tablePrefix + "AI_SESSION_INDEX (session_id, attr_name, attr_value) VALUES (?, ?, ?)")) {
+        insertStatement.setString(1, legacySessionRow.id());
+        insertStatement.setString(2, SessionAttributes.PRINCIPAL_NAME);
+        insertStatement.setString(
+            3, principalName.substring(0, Math.min(principalName.length(), MAX_INDEXED_VALUE_LENGTH)));
 
-            preparedStatement.setString(1, legacySessionRow.id());
-            preparedStatement.setString(2, SessionAttributes.PRINCIPAL_NAME);
-            preparedStatement.setString(
-                3, principalName.substring(0, Math.min(principalName.length(), MAX_INDEXED_VALUE_LENGTH)));
-
-            preparedStatement.executeUpdate();
-        }
+        insertStatement.addBatch();
     }
 
     private List<String> getLegacySessionIds() throws SQLException {
@@ -157,12 +173,40 @@ public final class LegacySessionRowConverter {
 
         List<LegacySessionEvent> legacyEvents = getLegacyEvents(sessionId);
 
-        for (SessionEvent sessionEvent : LegacySessionEvents.toSessionEvents(legacyEvents, jsonMapper)) {
-            if (EventType.COMPACTION.equals(sessionEvent.getType())) {
-                insertCompactionEvent(sessionEvent);
-            } else {
-                updateEvent(sessionEvent);
+        List<SessionEvent> compactionEvents = new ArrayList<>();
+
+        try (PreparedStatement preparedStatement = connection.prepareStatement(
+            "UPDATE " + tablePrefix + "AI_SESSION_EVENT SET payload = ?, metadata = ? WHERE id = ?")) {
+
+            int batchSize = 0;
+
+            for (SessionEvent sessionEvent : LegacySessionEvents.toSessionEvents(legacyEvents, jsonMapper)) {
+                if (EventType.COMPACTION.equals(sessionEvent.getType())) {
+                    compactionEvents.add(sessionEvent);
+
+                    continue;
+                }
+
+                EncodedEvent encodedEvent = sessionEventCodec.encode(sessionEvent);
+
+                preparedStatement.setString(1, encodedEvent.payload());
+                preparedStatement.setString(2, sessionEventCodec.toJson(sessionEvent.getMetadata()));
+                preparedStatement.setString(3, sessionEvent.getId());
+
+                preparedStatement.addBatch();
+
+                if (++batchSize == MAX_BATCH_SIZE) {
+                    preparedStatement.executeBatch();
+
+                    batchSize = 0;
+                }
             }
+
+            preparedStatement.executeBatch();
+        }
+
+        for (SessionEvent compactionEvent : compactionEvents) {
+            insertCompactionEvent(compactionEvent);
         }
     }
 
@@ -203,20 +247,6 @@ public final class LegacySessionRowConverter {
         return legacyEvents;
     }
 
-    private void updateEvent(SessionEvent sessionEvent) throws SQLException {
-        EncodedEvent encodedEvent = sessionEventCodec.encode(sessionEvent);
-
-        try (PreparedStatement preparedStatement = connection.prepareStatement(
-            "UPDATE " + tablePrefix + "AI_SESSION_EVENT SET payload = ?, metadata = ? WHERE id = ?")) {
-
-            preparedStatement.setString(1, encodedEvent.payload());
-            preparedStatement.setString(2, sessionEventCodec.toJson(sessionEvent.getMetadata()));
-            preparedStatement.setString(3, sessionEvent.getId());
-
-            preparedStatement.executeUpdate();
-        }
-    }
-
     private void insertCompactionEvent(SessionEvent sessionEvent) throws SQLException {
         EncodedEvent encodedEvent = sessionEventCodec.encode(sessionEvent);
         EventType eventType = encodedEvent.type();
@@ -250,7 +280,12 @@ public final class LegacySessionRowConverter {
     }
 
     private Map<String, Object> readMetadata(String json) {
-        return json == null ? Map.of() : sessionEventCodec.fromJsonMap(json);
+        if (json == null) {
+            return Map.of();
+        }
+
+        // The JSON text "null" is read as null
+        return Objects.requireNonNullElse(sessionEventCodec.fromJsonMap(json), Map.of());
     }
 
     private static LocalDateTime toUtc(Instant instant) {
