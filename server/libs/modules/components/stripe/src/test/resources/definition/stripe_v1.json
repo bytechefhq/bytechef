@@ -12,6 +12,7 @@
     },
     "metadata": {
       "path": "/customers",
+      "idempotencyKeyHeader": "Idempotency-Key",
       "mimeType": "application/x-www-form-urlencoded",
       "method": "POST",
       "bodyContentType": "FORM_URL_ENCODED"
@@ -870,6 +871,7 @@
     },
     "metadata": {
       "path": "/invoices",
+      "idempotencyKeyHeader": "Idempotency-Key",
       "mimeType": "application/x-www-form-urlencoded",
       "method": "POST",
       "bodyContentType": "FORM_URL_ENCODED"
@@ -1205,6 +1207,7 @@
     },
     "metadata": {
       "path": "/payouts",
+      "idempotencyKeyHeader": "Idempotency-Key",
       "mimeType": "application/x-www-form-urlencoded",
       "method": "POST",
       "bodyContentType": "FORM_URL_ENCODED"
