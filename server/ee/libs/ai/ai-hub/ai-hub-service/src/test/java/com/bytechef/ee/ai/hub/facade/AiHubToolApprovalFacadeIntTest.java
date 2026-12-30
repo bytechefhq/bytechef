@@ -10,6 +10,7 @@ package com.bytechef.ee.ai.hub.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -49,6 +50,11 @@ import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.ai.guardrails.CatalogGuardedChatModel;
+import com.bytechef.platform.ai.guardrails.GuardrailsTarget;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.usage.AiUsageContext;
@@ -74,7 +80,11 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.InMemorySessionRepository;
@@ -638,6 +648,60 @@ public class AiHubToolApprovalFacadeIntTest {
     }
 
     @Test
+    public void testApprovedToolStoppedByTheGuardrailsFailsWithoutAContinuation() {
+        AiHubToolApproval aiHubToolApproval = pendingApproval(TOOL_NAME, "BUILD");
+
+        when(gatedDelegate.call(eq(ARGUMENTS), any())).thenThrow(
+            new IllegalStateException("helper failed", new GuardrailsException("Stopped by the workspace guardrails")));
+
+        assertThatApprovalIsStoppedByGuardrails(aiHubToolApproval, "Stopped by the workspace guardrails");
+    }
+
+    @Test
+    public void testHelperOfAnApprovedToolUsesTheGuardrailsOfTheChatsWorkspace() {
+        AiHubToolApproval aiHubToolApproval = pendingApproval(TOOL_NAME, "BUILD");
+
+        WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+        ChatModel guardedChatModel = mock(ChatModel.class);
+        List<GuardrailsTarget> guardrailsTargets = new ArrayList<>();
+        WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
+
+        when(guardedChatModel.call(any(Prompt.class))).thenReturn(chatResponse("Guarded reply"));
+        when(workspaceGuardrails.guard(any(), anyBoolean())).thenReturn(guardedChatModel);
+        when(workspaceGuardrailsProvider.getWorkspaceGuardrails(any(GuardrailsTarget.class)))
+            .thenAnswer(invocation -> {
+                guardrailsTargets.add(invocation.getArgument(0));
+
+                return Optional.of(workspaceGuardrails);
+            });
+
+        useHelper(workspaceGuardrailsProvider);
+
+        AiHubToolApprovalFacade.Resolution resolution =
+            aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        assertThat(resolution.approval()
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.APPROVED);
+        assertThat(guardrailsTargets).extracting(GuardrailsTarget::workspaceId)
+            .containsExactly(WORKSPACE_ID);
+        assertThat(continuationMessage(capturedParameters(buildAgent))).contains("Guarded reply");
+    }
+
+    @Test
+    public void testHelperThatHidesAGuardrailsFailureStillFailsTheApproval() {
+        AiHubToolApproval aiHubToolApproval = pendingApproval(TOOL_NAME, "BUILD");
+
+        WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
+
+        when(workspaceGuardrailsProvider.getWorkspaceGuardrails(any(GuardrailsTarget.class)))
+            .thenThrow(new IllegalStateException("database error"));
+
+        useHelper(workspaceGuardrailsProvider);
+
+        assertThatApprovalIsStoppedByGuardrails(aiHubToolApproval, "The workspace guardrails could not be read");
+    }
+
+    @Test
     public void testApproveOfAToolNoLongerPinnedMarksFailed() {
         AiHubToolApproval aiHubToolApproval = pendingApproval("deleteWorkflow", "BUILD");
 
@@ -733,6 +797,39 @@ public class AiHubToolApprovalFacadeIntTest {
             clusterElementToolCallbacksProvider(), new AiHubDisabledToolPolicy(aiHubDisabledToolService),
             aiHubContinuationStarter,
             securityContextRehydrator, transactionManager, clock);
+    }
+
+    private void assertThatApprovalIsStoppedByGuardrails(AiHubToolApproval aiHubToolApproval, String reason) {
+        AiHubToolApprovalFacade.Resolution resolution =
+            aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        AiHubToolApproval persistedApproval = getApproval(aiHubToolApproval.getId());
+
+        assertThat(persistedApproval.getStatus()).isEqualTo(AiHubToolApproval.Status.FAILED);
+        assertThat(persistedApproval.getExecutionError()).isEqualTo(reason);
+        assertThat(resolution.runId()).isNull();
+        assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isFalse();
+        assertThat(lastActiveMessageText()).contains("approved but the tool failed")
+            .contains("Error: " + reason);
+
+        verify(buildAgent, never()).runAgent(any(), any());
+    }
+
+    private void useHelper(WorkspaceGuardrailsProvider workspaceGuardrailsProvider) {
+        ChatModel helperChatModel = CatalogGuardedChatModel.of(
+            mock(ChatModel.class), List.of(workspaceGuardrailsProvider));
+
+        when(gatedDelegate.call(eq(ARGUMENTS), any())).thenAnswer(invocation -> {
+            try {
+                return helperChatModel.call("Help");
+            } catch (RuntimeException exception) {
+                return "The helper could not finish";
+            }
+        });
+    }
+
+    private static ChatResponse chatResponse(String text) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
     }
 
     private String lastActiveMessageText() {
