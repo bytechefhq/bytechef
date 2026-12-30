@@ -428,6 +428,95 @@ describe('ApprovalRequestMessage', () => {
         expect(mutateAsyncMock).not.toHaveBeenCalled();
     });
 
+    describe('when someone else has to approve', () => {
+        const FORM_URL = 'https://bytechef.example.com/resume/abc123';
+
+        const toCard = (data: Partial<ApprovalRequestDataI>) => (
+            <ApprovalRequestMessage
+                {...({
+                    data: {
+                        formDescription: 'It goes to all customers.',
+                        formTitle: 'Send the report?',
+                        kind: 'approval-request',
+                        resumeId: 'abc123',
+                        ...data,
+                    },
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                } as any)}
+            />
+        );
+
+        it('says that the people who can were asked', () => {
+            render(toCard({formUrl: FORM_URL, respondentsAsked: true}));
+
+            expect(
+                screen.getByText(
+                    'Someone else has to approve this. The people who can were asked on their Approval Tasks page.'
+                )
+            ).toBeInTheDocument();
+            expect(screen.queryByRole('link')).not.toBeInTheDocument();
+        });
+
+        it('gives the link when nobody could be asked', () => {
+            render(toCard({formUrl: FORM_URL, respondentsAsked: false}));
+
+            expect(
+                screen.getByText('Someone else has to approve this. Send this link to someone who can approve:')
+            ).toBeInTheDocument();
+            expect(screen.getByRole('link', {name: FORM_URL})).toHaveAttribute('href', FORM_URL);
+        });
+
+        it('says only that someone else has to approve without a link', () => {
+            render(toCard({respondentsAsked: false}));
+
+            expect(screen.getByText('Someone else has to approve this.')).toBeInTheDocument();
+            expect(screen.queryByRole('link')).not.toBeInTheDocument();
+        });
+
+        it('offers the buttons when nothing is known about others', () => {
+            render(toCard({formUrl: FORM_URL}));
+
+            expect(screen.getByRole('button', {name: 'Approve'})).toBeInTheDocument();
+            expect(screen.queryByText(/Someone else has to approve/)).not.toBeInTheDocument();
+        });
+
+        it.each([
+            [true, false],
+            [true, true],
+            [false, false],
+            [false, true],
+        ])(
+            'shows no buttons and no form when someone else has to approve (asked: %s, inputs: %s)',
+            (respondentsAsked, hasInputs) => {
+                render(toCard({formUrl: FORM_URL, hasInputs, respondentsAsked}));
+
+                expect(screen.getByText('Send the report?')).toBeInTheDocument();
+                expect(screen.getByText('It goes to all customers.')).toBeInTheDocument();
+                expect(screen.queryByRole('button')).not.toBeInTheDocument();
+                expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+                expect(screen.queryByTestId('approval-form')).not.toBeInTheDocument();
+            }
+        );
+
+        it.each([true, false])('says when the request expires (inputs: %s)', (hasInputs) => {
+            render(toCard({expiresAt: '2099-01-01T00:00:00Z', hasInputs, respondentsAsked: false}));
+
+            expect(screen.getByText(/^Expires /)).toBeInTheDocument();
+        });
+
+        it.each([
+            [{closed: true}, 'This request is closed.'],
+            [{working: true}, 'This request is closed. The agent is working.'],
+            [{answered: true}, 'Answered. The workflow is continuing.'],
+            [{approved: true}, 'Approved — the workflow is continuing.'],
+        ])('says that a request was closed also when others were asked (%j)', (closing, text) => {
+            render(toCard({respondentsAsked: true, ...closing}));
+
+            expect(screen.getByRole('status')).toHaveTextContent(text);
+            expect(screen.queryByText(/Someone else has to approve/)).not.toBeInTheDocument();
+        });
+    });
+
     describe('in a test run', () => {
         const INPUTS = [{fieldLabel: 'Amount', fieldName: 'amount', fieldType: 9}];
 

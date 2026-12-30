@@ -21,6 +21,7 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.user.util.UserIdentifierUtils;
 import com.bytechef.security.web.authentication.LoginUserDetailsLoader;
 import com.bytechef.tenant.annotation.ConditionalOnSingleTenant;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -85,6 +86,7 @@ public class SingleTenantUserDetailsService
         String lowercaseLogin = login.toLowerCase(Locale.ENGLISH);
 
         return getUserService().fetchUserByLogin(lowercaseLogin)
+            .filter(user -> UserIdentifierUtils.isSame(user.getLogin(), login))
             .map(user -> createSpringSecurityUser(lowercaseLogin, user))
             .orElseThrow(
                 () -> new UsernameNotFoundException("User " + lowercaseLogin + " was not found in the database"));

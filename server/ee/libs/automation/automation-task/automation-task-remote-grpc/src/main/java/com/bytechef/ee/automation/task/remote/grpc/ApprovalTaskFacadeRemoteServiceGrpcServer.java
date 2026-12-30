@@ -7,11 +7,14 @@
 
 package com.bytechef.ee.automation.task.remote.grpc;
 
+import com.bytechef.automation.task.domain.RespondentApprovalTasks;
 import com.bytechef.automation.task.facade.ApprovalTaskFacade;
 import com.bytechef.ee.automation.task.remote.grpc.proto.ApprovalTaskFacadeRemoteServiceGrpc;
 import com.bytechef.ee.automation.task.remote.grpc.proto.ApprovalTaskMessage;
 import com.bytechef.ee.automation.task.remote.grpc.proto.PendingApprovalsRequest;
 import com.bytechef.ee.automation.task.remote.grpc.proto.PendingApprovalsResponse;
+import com.bytechef.ee.automation.task.remote.grpc.proto.RespondentApprovalTasksRequest;
+import com.bytechef.ee.automation.task.remote.grpc.proto.RespondentApprovalTasksResponse;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
 
@@ -44,6 +47,21 @@ public class ApprovalTaskFacadeRemoteServiceGrpcServer
                     approvalTaskProtoMapper.write(
                         approvalTaskFacade.createApprovalTask(
                             approvalTaskProtoMapper.toApprovalTask(request.getApprovalTask()))))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void createRespondentApprovalTasks(
+        RespondentApprovalTasksRequest request, StreamObserver<RespondentApprovalTasksResponse> responseObserver) {
+
+        RespondentApprovalTasks respondentApprovalTasks = approvalTaskFacade.createRespondentApprovalTasks(
+            approvalTaskProtoMapper.toApprovalTask(request.getApprovalTask()), request.getEmailsList(),
+            request.getOnlyForOthers());
+
+        responseObserver.onNext(
+            RespondentApprovalTasksResponse.newBuilder()
+                .setOutcome(respondentApprovalTasks.name())
                 .build());
         responseObserver.onCompleted();
     }

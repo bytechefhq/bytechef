@@ -332,6 +332,73 @@ class TenantRepositoryIntTest {
         assertThat(tenantRepository.findTenantIds()).containsExactlyInAnyOrder("000001", "000002");
     }
 
+    @Test
+    void testPostgresUpperMapsTheLookAlikeCharactersToAsciiLetters() {
+        assertThat(jdbcTemplate.queryForObject("SELECT UPPER(CAST(? AS VARCHAR))", String.class, "\u0131"))
+            .isEqualTo("I");
+        assertThat(jdbcTemplate.queryForObject("SELECT UPPER(CAST(? AS VARCHAR))", String.class, "\u017F"))
+            .isEqualTo("S");
+    }
+
+    @Test
+    void testUserLookupsIgnoreLookAlikes() {
+        createUserTenant("000002", "sister@example.com", "sister");
+
+        for (String lookAlike : List.of("s\u0131ster", "\u017Fister")) {
+            assertThat(tenantRepository.findTenantIdsByUserEmail(lookAlike + "@example.com")).isEmpty();
+            assertThat(tenantRepository.findTenantIdsByUserLogin(lookAlike)).isEmpty();
+        }
+
+        assertThat(tenantRepository.findTenantIdsByUserEmail("Sister@Example.com")).containsExactly("000002");
+        assertThat(tenantRepository.findTenantIdsByUserLogin("Sister")).containsExactly("000002");
+    }
+
+    @Test
+    void testUserLookupsFindTheExactTenantWhenAnotherTenantHoldsALookAlike() {
+        createUserTenant("000002", "sister@example.com", "sister");
+        createUserTenant("000003", "s\u0131ster@example.com", "s\u0131ster");
+
+        assertThat(tenantRepository.findTenantIdsByUserEmail("sister@example.com")).containsExactly("000002");
+        assertThat(tenantRepository.findTenantIdsByUserEmail("s\u0131ster@example.com")).containsExactly("000003");
+        assertThat(tenantRepository.findTenantIdsByUserLogin("sister")).containsExactly("000002");
+        assertThat(tenantRepository.findTenantIdsByUserLogin("s\u0131ster")).containsExactly("000003");
+    }
+
+    @Test
+    void testUserLookupsIgnoreAKelvinSignAndNull() {
+        createUserTenant("000002", "kelvin@example.com", "kelvin");
+        createUserTenant("000003", null, "no-email");
+
+        assertThat(tenantRepository.findTenantIdsByUserEmail("\u212Aelvin@example.com")).isEmpty();
+        assertThat(tenantRepository.findTenantIdsByUserLogin("\u212Aelvin")).isEmpty();
+        assertThat(tenantRepository.findTenantIdsByUserEmail(null)).isEmpty();
+        assertThat(tenantRepository.findTenantIdsByUserLogin(null)).isEmpty();
+    }
+
+    @Test
+    void testSimilarUserLookupsFindLookAlikes() {
+        createUserTenant("000002", "sikster@example.com", "sikster");
+
+        for (String lookAlike : List.of("s\u0131kster", "\u017Fikster", "si\u212Aster", "Sikster")) {
+            assertThat(tenantRepository.findTenantIdsBySimilarUserEmail(lookAlike + "@example.com"))
+                .containsExactly("000002");
+            assertThat(tenantRepository.findTenantIdsBySimilarUserLogin(lookAlike)).containsExactly("000002");
+        }
+
+        assertThat(tenantRepository.findTenantIdsBySimilarUserEmail("other@example.com")).isEmpty();
+        assertThat(tenantRepository.findTenantIdsBySimilarUserEmail(null)).isEmpty();
+        assertThat(tenantRepository.findTenantIdsBySimilarUserLogin(null)).isEmpty();
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private void createUserTenant(String tenantId, String email, String login) {
+        String schema = "bytechef_" + tenantId;
+
+        jdbcTemplate.execute("CREATE SCHEMA " + schema);
+        jdbcTemplate.execute("CREATE TABLE " + schema + ".\"user\" (email VARCHAR, login VARCHAR)");
+        jdbcTemplate.update("INSERT INTO " + schema + ".\"user\" VALUES (?, ?)", email, login);
+    }
+
     private void createMigratedTenant() {
         jdbcTemplate.execute("CREATE SCHEMA bytechef_000002");
         jdbcTemplate.execute(

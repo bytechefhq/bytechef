@@ -17,6 +17,9 @@
 package com.bytechef.automation.task.listener;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import com.bytechef.automation.task.config.AutomationTaskIntTestConfiguration;
 import com.bytechef.automation.task.domain.ApprovalTask;
@@ -29,8 +32,10 @@ import com.bytechef.tenant.TenantContext;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -76,6 +81,28 @@ class ApprovalTaskExpiryListenerIntTest {
     }
 
     @Test
+    void testOnJobApprovalClosedReadsOnlyTheTokensOfThatJob() {
+        JobResumeId closedJobResumeId = jobResumeId(42L);
+        String otherToken = signedToken(jobResumeId(43L));
+
+        long closedApprovalTaskId = createApprovalTask(42L, signedToken(closedJobResumeId), Status.OPEN);
+
+        createApprovalTask(43L, otherToken, Status.OPEN);
+
+        ApprovalTokens watchedApprovalTokens = mock(
+            ApprovalTokens.class, AdditionalAnswers.delegatesTo(approvalTokens));
+
+        ApprovalTaskExpiryListener watchedApprovalTaskExpiryListener = new ApprovalTaskExpiryListener(
+            approvalTaskService, watchedApprovalTokens);
+
+        watchedApprovalTaskExpiryListener.onJobApprovalClosed(closedEvent(closedJobResumeId));
+
+        assertThat(getStatus(closedApprovalTaskId)).isEqualTo(Status.EXPIRED);
+
+        verify(watchedApprovalTokens, never()).resolveJobResumeId(otherToken);
+    }
+
+    @Test
     void testOnJobApprovalClosedLeavesANewApprovalOfARestartedJobOpen() {
         JobResumeId closedJobResumeId = jobResumeId(42L);
         long closedApprovalTaskId = createApprovalTask(signedToken(closedJobResumeId), Status.OPEN);
@@ -111,8 +138,13 @@ class ApprovalTaskExpiryListenerIntTest {
     }
 
     private long createApprovalTask(String jobResumeId, Status status) {
+        return createApprovalTask(null, jobResumeId, status);
+    }
+
+    private long createApprovalTask(@Nullable Long jobId, String jobResumeId, Status status) {
         ApprovalTask approvalTask = new ApprovalTask();
 
+        approvalTask.setJobId(jobId);
         approvalTask.setJobResumeId(jobResumeId);
         approvalTask.setName("Approve the order");
         approvalTask.setStatus(status);

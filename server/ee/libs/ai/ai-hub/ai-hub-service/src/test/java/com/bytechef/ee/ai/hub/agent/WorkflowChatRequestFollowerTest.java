@@ -20,6 +20,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
@@ -28,6 +29,8 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.automation.task.domain.RespondentApprovalTasks;
+import com.bytechef.automation.task.facade.ApprovalTaskFacade;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import com.bytechef.ee.ai.hub.agent.WorkflowChatHistory.OpenRequest;
 import com.bytechef.ee.ai.hub.domain.WorkflowChatRequestUpdate;
@@ -98,6 +101,7 @@ class WorkflowChatRequestFollowerTest {
     private final String secondJobResumeId = createJobResumeId();
     private final String thirdJobResumeId = createJobResumeId();
 
+    private final ApprovalTaskFacade approvalTaskFacade = mock(ApprovalTaskFacade.class);
     private final TestApprovalTokens approvalTokens = new TestApprovalTokens();
     private final JobService jobService = mock(JobService.class);
     private final Map<String, Object> outputs = new HashMap<>();
@@ -432,6 +436,102 @@ class WorkflowChatRequestFollowerTest {
         givenJob(approvalJob(secondJobResumeId, firstJobResumeId));
 
         assertNoCardForTheNextRequest();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = RespondentApprovalTasks.class, names = {
+        "CREATED", "NO_ACCOUNT", "NOT_SUPPORTED"
+    })
+    void testTheNextCardTellsWhetherTheOthersWereAsked(RespondentApprovalTasks respondentApprovalTasks) {
+        givenRequest(firstJobResumeId);
+        givenListedPeople(List.of(Map.of("id", "bob@example.com", "place", "BYTECHEF")));
+        givenJob(approvalJob(secondJobResumeId, firstJobResumeId));
+
+        when(approvalTaskFacade.fetchRespondentApprovalTasks(toToken(secondJobResumeId), List.of("bob@example.com")))
+            .thenReturn(respondentApprovalTasks);
+
+        follow();
+
+        Map<String, Object> request = getLastRequest();
+
+        assertThat(request)
+            .containsEntry("respondentsAsked", respondentApprovalTasks == RespondentApprovalTasks.CREATED);
+        assertThat(request.containsKey("formUrl"))
+            .isEqualTo(respondentApprovalTasks != RespondentApprovalTasks.NO_ACCOUNT);
+    }
+
+    @Test
+    void testTheNextCardOfAListWithoutAByteChefAccountAsksForTheSameLook() {
+        givenRequest(firstJobResumeId);
+        givenListedPeople(List.of(Map.of("id", "U123", "place", "SLACK")));
+        givenJob(approvalJob(secondJobResumeId, firstJobResumeId));
+
+        when(approvalTaskFacade.fetchRespondentApprovalTasks(toToken(secondJobResumeId), List.of()))
+            .thenReturn(RespondentApprovalTasks.NO_ACCOUNT);
+
+        follow();
+
+        assertThat(getLastRequest()).containsEntry("respondentsAsked", false)
+            .doesNotContainKey("formUrl");
+    }
+
+    @Test
+    void testTheNextCardOfAnUnknownPersonKeepsTheLink() {
+        givenRequest(firstJobResumeId);
+        givenListedPeople(List.of(Map.of("id", "U123", "place", "SLACK")));
+        givenJob(approvalJob(secondJobResumeId, firstJobResumeId));
+
+        when(approvalTaskFacade.fetchRespondentApprovalTasks(anyString(), any()))
+            .thenReturn(RespondentApprovalTasks.NOT_NEEDED);
+
+        follow();
+
+        assertThat(getLastRequest()).containsKey("formUrl")
+            .doesNotContainKey("respondentsAsked");
+    }
+
+    @Test
+    void testTheNextCardOfAListedPersonStaysAsItIs() {
+        givenRequest(firstJobResumeId);
+        givenListedPeople(List.of(Map.of("id", "bob@example.com", "place", "BYTECHEF")));
+        givenJob(approvalJob(secondJobResumeId, firstJobResumeId));
+
+        when(approvalTaskFacade.fetchRespondentApprovalTasks(anyString(), any()))
+            .thenReturn(RespondentApprovalTasks.NOT_NEEDED);
+
+        follow();
+
+        assertThat(getLastRequest()).containsEntry("resumeId", toToken(secondJobResumeId))
+            .doesNotContainKey("respondentsAsked");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testAQuestionOrARequestWithoutAListAsksNobody(boolean question) {
+        givenRequest(firstJobResumeId);
+
+        if (question) {
+            givenListedPeople(List.of(Map.of("id", "bob@example.com", "place", "BYTECHEF")));
+        } else {
+            givenSuspend(Map.of(MetadataConstants.DELIVERED_CHANNELS, List.of("chat")), Instant.now());
+        }
+
+        givenJob(
+            job(
+                Job.Status.WAITING,
+                Map.of(
+                    question ? MetadataConstants.QUESTION_RESUME : MetadataConstants.APPROVAL_RESUME, true,
+                    MetadataConstants.CONSUMED_JOB_RESUME_ID, firstJobResumeId, MetadataConstants.JOB_RESUME_ID,
+                    secondJobResumeId, MetadataConstants.TASK_EXECUTION_RESUME_ID, TASK_EXECUTION_ID)));
+
+        follow();
+
+        assertThat(getLastRequest()).containsEntry("resumeId", toToken(secondJobResumeId))
+            .doesNotContainKey("respondentsAsked");
+
+        verifyNoInteractions(approvalTaskFacade);
     }
 
     @Test
@@ -926,8 +1026,8 @@ class WorkflowChatRequestFollowerTest {
 
     private WorkflowChatRequestFollower createFollower(@Nullable String publicUrl) {
         return new WorkflowChatRequestFollower(
-            new AiHubSessionMemory(sessionRepository, null), approvalTokens, inFlightAiHubRunRegistry, jobService,
-            JSON_MAPPER, publicUrl, taskExecutionService, taskFileStorage);
+            new AiHubSessionMemory(sessionRepository, null), approvalTaskFacade, approvalTokens,
+            inFlightAiHubRunRegistry, jobService, JSON_MAPPER, publicUrl, taskExecutionService, taskFileStorage);
     }
 
     private static String createJobResumeId() {
@@ -950,6 +1050,10 @@ class WorkflowChatRequestFollowerTest {
 
     private List<String> getActiveTexts() {
         return getTexts(sessionRepository.findEvents(THREAD_ID, EventFilter.active()));
+    }
+
+    private Map<String, Object> getLastRequest() {
+        return getToolResults("requestWorkflowApproval").getLast();
     }
 
     private List<String> getTexts() {
@@ -1003,6 +1107,13 @@ class WorkflowChatRequestFollowerTest {
 
     private void givenJob(Job job) {
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
+    }
+
+    private void givenListedPeople(List<Map<String, String>> respondents) {
+        givenSuspend(
+            Map.of(
+                MetadataConstants.DELIVERED_CHANNELS, List.of("chat"), MetadataConstants.RESPONDENTS, respondents),
+            Instant.now());
     }
 
     private void givenRequest(String jobResumeId) {

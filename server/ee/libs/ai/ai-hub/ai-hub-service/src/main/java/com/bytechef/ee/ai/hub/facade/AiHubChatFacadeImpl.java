@@ -406,7 +406,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         return Objects.requireNonNull(user.getId());
     }
 
-    private static void prepareParameters(
+    private void prepareParameters(
         AgUiParameters agUiParameters, long userId, long workspaceId, String threadId, long environmentId) {
 
         agUiParameters.setThreadId(threadId);
@@ -420,7 +420,10 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
             agUiParameters.setState(state);
         }
 
-        AiHubRunState.inject(state, userId, workspaceId, threadId, environmentId, TenantContext.getCurrentTenantId());
+        User user = userService.getCurrentUser();
+
+        AiHubRunState.inject(
+            state, userId, workspaceId, threadId, environmentId, TenantContext.getCurrentTenantId(), user.getLogin());
     }
 
     private AiHubChat openChat(long workspaceId, String threadId) {
