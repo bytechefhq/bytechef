@@ -12,6 +12,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.automation.ai.agent.service.AiAgentService;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -31,12 +32,15 @@ import com.bytechef.config.ApplicationProperties.FileStorage.Provider;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionEndpointService;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
 import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
+import com.bytechef.ee.platform.component.rule.service.ComponentRuleService;
+import com.bytechef.ee.platform.component.rule.service.ComponentRuleSettingsService;
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import com.bytechef.file.storage.FileStorageServiceRegistry;
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
 import com.bytechef.file.storage.filesystem.service.FilesystemFileStorageService;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
+import com.bytechef.platform.ai.skill.service.AiSkillService;
 import com.bytechef.platform.category.service.CategoryService;
 import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
@@ -69,6 +73,7 @@ import com.bytechef.platform.data.table.file.storage.DataTableFileStorageImpl;
 import com.bytechef.platform.data.table.file.util.DataTableFileContentWriter;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicy;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.tag.service.TagService;
@@ -196,6 +201,31 @@ public class AppIntTestConfiguration {
     @Bean
     ClusterElementDefinitionFacade clusterElementDefinitionFacade() {
         return Mockito.mock(ClusterElementDefinitionFacade.class);
+    }
+
+    @Bean
+    AiAgentService aiAgentService() {
+        return Mockito.mock(AiAgentService.class);
+    }
+
+    @Bean
+    AiSkillService aiSkillService() {
+        return Mockito.mock(AiSkillService.class);
+    }
+
+    @Bean
+    ComponentRuleService componentRuleService() {
+        return Mockito.mock(ComponentRuleService.class);
+    }
+
+    @Bean
+    ComponentRuleSettingsService componentRuleSettingsService() {
+        return Mockito.mock(ComponentRuleSettingsService.class);
+    }
+
+    @Bean
+    KnowledgeBaseService knowledgeBaseService() {
+        return Mockito.mock(KnowledgeBaseService.class);
     }
 
     @Bean
