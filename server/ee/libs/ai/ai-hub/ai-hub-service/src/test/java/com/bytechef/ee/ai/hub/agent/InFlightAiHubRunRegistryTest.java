@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -643,6 +644,35 @@ class InFlightAiHubRunRegistryTest {
         assertThat(secondServer.isInFlight("thread-1")).isFalse();
         assertThat(secondServer.tryStart("thread-1", "run-2")).isPresent();
         assertThat(firstServer.tryStart("thread-1", "run-3")).isEmpty();
+    }
+
+    @Test
+    void testAwaitHoldReleaseWaitsForAHoldOfAnyServerButNotForATurn() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry firstServer = new InFlightAiHubRunRegistry(cacheManager);
+        InFlightAiHubRunRegistry secondServer = new InFlightAiHubRunRegistry(cacheManager);
+
+        for (InFlightAiHubRunRegistry waitingServer : List.of(firstServer, secondServer)) {
+            InFlightRun hold = firstServer.tryStart("thread-1", null)
+                .orElseThrow();
+
+            CompletableFuture.delayedExecutor(200, TimeUnit.MILLISECONDS)
+                .execute(hold::complete);
+
+            waitingServer.awaitHoldRelease("thread-1");
+
+            assertThat(waitingServer.isInFlight("thread-1")).isFalse();
+        }
+
+        InFlightRun run = firstServer.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        firstServer.awaitHoldRelease("thread-1");
+        secondServer.awaitHoldRelease("thread-1");
+
+        assertThat(run.isTerminated()).isFalse();
+        assertThat(secondServer.isInFlight("thread-1")).isTrue();
     }
 
     @Test

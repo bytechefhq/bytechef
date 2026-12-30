@@ -74,6 +74,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -887,6 +889,30 @@ public class AiHubChatFacadeIntTest {
     }
 
     @Test
+    public void testAMessageSentWhileAnAnswerIsStoredStartsAfterwards() {
+        AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
+
+        String threadId = aiHubChat.getThreadId();
+
+        holdThreadBriefly(threadId);
+
+        aiHubChatFacade.startTurn(WORKSPACE_ID, Mode.ASK, threadId, null, agUiParameters("run-1"));
+
+        assertThat(inFlightAiHubRunRegistry.fetchActiveRunId(threadId)).contains("run-1");
+    }
+
+    @Test
+    public void testAnEditWhileAnAnswerIsStoredIsMadeAfterwards() {
+        AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
+
+        String threadId = aiHubChat.getThreadId();
+
+        holdThreadBriefly(threadId);
+
+        assertThat(aiHubChatFacade.truncateChatMessages(WORKSPACE_ID, aiHubChat.getId(), "event-1", false)).isEmpty();
+    }
+
+    @Test
     public void testFollowWorkflowChatRequestsIsNotFoundInAnAssistantChat() {
         AiHubChat aiHubChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
 
@@ -922,6 +948,14 @@ public class AiHubChatFacadeIntTest {
             userService,
             projectDeploymentFacade, mock(PropertyService.class), webhookBridgeAgent,
             workflowChatRequestFollower);
+    }
+
+    private void holdThreadBriefly(String threadId) {
+        InFlightAiHubRunRegistry.InFlightRun hold = inFlightAiHubRunRegistry.tryStart(threadId, null)
+            .orElseThrow();
+
+        CompletableFuture.delayedExecutor(200, TimeUnit.MILLISECONDS)
+            .execute(hold::complete);
     }
 
     private void startTurn(Mode mode, AgUiParameters agUiParameters) {
