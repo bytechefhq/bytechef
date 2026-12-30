@@ -16,10 +16,13 @@
 
 package com.bytechef.platform.security.listener;
 
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.service.ApiKeyService;
 import com.bytechef.platform.user.event.UserDeletingEvent;
@@ -36,14 +39,35 @@ class ApiKeyUserDeletionListenerTest {
     private final ApiKeyUserDeletionListener apiKeyUserDeletionListener = new ApiKeyUserDeletionListener(apiKeyService);
 
     @Test
-    void testOnUserDeletingDeletesEachKeyThroughTheAuditedMethod() {
-        ApiKey apiKey = mock(ApiKey.class);
+    void testOnUserDeletingDeletesAdminAndAutomationKeysThroughTheAuditedMethod() {
+        ApiKey adminApiKey = mockApiKey(5L, null);
+        ApiKey automationApiKey = mockApiKey(6L, PlatformType.AUTOMATION);
 
-        when(apiKey.getId()).thenReturn(5L);
-        when(apiKeyService.getUserApiKeys(7L)).thenReturn(List.of(apiKey));
+        when(apiKeyService.getUserApiKeys(7L)).thenReturn(List.of(adminApiKey, automationApiKey));
 
         apiKeyUserDeletionListener.onUserDeleting(new UserDeletingEvent(7L));
 
         verify(apiKeyService).delete(5L);
+        verify(apiKeyService).delete(6L);
+    }
+
+    @Test
+    void testOnUserDeletingKeepsEmbeddedKeys() {
+        ApiKey embeddedApiKey = mockApiKey(5L, PlatformType.EMBEDDED);
+
+        when(apiKeyService.getUserApiKeys(7L)).thenReturn(List.of(embeddedApiKey));
+
+        apiKeyUserDeletionListener.onUserDeleting(new UserDeletingEvent(7L));
+
+        verify(apiKeyService, never()).delete(anyLong());
+    }
+
+    private static ApiKey mockApiKey(long id, PlatformType type) {
+        ApiKey apiKey = mock(ApiKey.class);
+
+        when(apiKey.getId()).thenReturn(id);
+        when(apiKey.getType()).thenReturn(type);
+
+        return apiKey;
     }
 }

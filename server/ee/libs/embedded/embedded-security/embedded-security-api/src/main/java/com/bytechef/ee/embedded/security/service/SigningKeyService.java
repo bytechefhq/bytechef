@@ -23,8 +23,6 @@ public interface SigningKeyService {
 
     void delete(long id);
 
-    List<SigningKey> getUserSigningKeys(long userId);
-
     PublicKey getPublicKey(String keyId, long environmentId);
 
     SigningKey getSigningKey(long id);

@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.security.listener;
 
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.service.ApiKeyService;
 import com.bytechef.platform.user.event.UserDeletingEvent;
@@ -39,7 +40,9 @@ public class ApiKeyUserDeletionListener {
     @EventListener
     public void onUserDeleting(UserDeletingEvent userDeletingEvent) {
         for (ApiKey apiKey : apiKeyService.getUserApiKeys(userDeletingEvent.userId())) {
-            apiKeyService.delete(apiKey.getId());
+            if (apiKey.getType() != PlatformType.EMBEDDED) {
+                apiKeyService.delete(apiKey.getId());
+            }
         }
     }
 }

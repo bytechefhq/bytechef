@@ -21,8 +21,6 @@ public interface SigningKeyFacade {
 
     void delete(long id);
 
-    void deleteDeletedUserSigningKey(long id);
-
     SigningKey getSigningKey(long id);
 
     List<SigningKey> getSigningKeys(PlatformType type, long environmentId);
