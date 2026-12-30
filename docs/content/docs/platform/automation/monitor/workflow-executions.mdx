@@ -84,7 +84,9 @@ Restarting the run calls the workflow again.
 
 The same happens when a run fails: the workflows and agents it called that have not ended become `STOPPED`, and the run
 keeps its own error. Steps that a called workflow has already finished are not undone. An error that the workflow
-handles itself, with an **Error Handler** step or a retry, does not fail the run, so nothing is stopped.
+handles itself, with an **Error Handler** step or a retry, does not fail the run, so nothing is stopped. A workflow that
+was called before the error can then stay open: its approval can still be answered, and its next steps then run, although
+the caller has moved on.
 
 A run that is stopped before it starts ends as `CANCELLED`.
 
