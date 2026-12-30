@@ -47,6 +47,7 @@ import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatPatch;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
@@ -179,9 +180,13 @@ public class AiHubTurnToolDispatchIntTest {
     @Autowired
     private AiHubChatService aiHubChatService;
 
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
     private AiHubChat aiHubChat;
     private AiHubAgents aiHubAgents;
     private AiHubApiController aiHubApiController;
+    private AiHubChatFacade aiHubChatFacade;
     private AiHubAgentFixtures aiHubAgentFixtures;
     private InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
     private Function<GuardrailsTarget, Optional<WorkspaceGuardrails>> workspaceGuardrailsFactory =
@@ -246,8 +251,13 @@ public class AiHubTurnToolDispatchIntTest {
 
         when(userService.getCurrentUser()).thenReturn(currentUser);
 
-        AiHubChatFacade aiHubChatFacade = new AiHubChatFacadeImpl(
-            mock(AiHubChatArtifactService.class), aiHubChatService,
+        AiHubChatService agentChatService = new AiHubChatServiceImpl(
+            aiHubChatRepository, aiHubToolApprovalService, aiHubAgentFixtures.aiHubSessionMemory,
+            inFlightAiHubRunRegistry, transactionManager, mock(WebhookResumeRegistry.class),
+            mock(ApplicationEventPublisher.class));
+
+        aiHubChatFacade = new AiHubChatFacadeImpl(
+            mock(AiHubChatArtifactService.class), agentChatService,
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()),
             mock(AiHubChatTitleGenerator.class), inFlightAiHubRunRegistry, aiHubAgents, aiHubToolApprovalService,
             userService, mock(ProjectDeploymentFacade.class), mock(PropertyService.class),
@@ -684,6 +694,59 @@ public class AiHubTurnToolDispatchIntTest {
     }
 
     @Test
+    public void testARefusedMessageKeepsThePendingApprovalAndTheNextMessageClosesIt() {
+        activateDefaultProvider();
+
+        when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
+            .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of("createProject"), Set.of()));
+
+        providerChatModel.streamOverride = Flux.just(toolCall("createProject", "{\"name\":\"Leads\"}"));
+
+        runTurn("BUILD", null);
+
+        providerChatModel.streamOverride = null;
+
+        blockTerms(List.of("falcon"), List.of());
+
+        List<BaseEvent> events = runTurn("BUILD", null, "Create a project for Falcon");
+
+        assertThat(events).singleElement()
+            .isInstanceOf(RunErrorEvent.class);
+        assertThat(getApprovalStatuses()).containsExactly(AiHubToolApproval.Status.PENDING);
+        assertThat(getStoredTexts()).noneMatch(text -> text.startsWith("[tool-approval #"));
+
+        startTurn("BUILD", null, "Create a project for Eagle", WORKSPACE_ID, THREAD_ID, "message-eagle");
+
+        awaitRun(THREAD_ID);
+
+        assertThat(getApprovalStatuses()).containsExactly(AiHubToolApproval.Status.SUPERSEDED);
+
+        List<String> storedTexts = getStoredTexts();
+
+        List<String> closingTexts = storedTexts.stream()
+            .filter(text -> text.startsWith("[tool-approval #") || text.contains("Eagle"))
+            .toList();
+
+        assertThat(closingTexts).hasSize(2);
+        assertThat(closingTexts.getFirst()).contains("superseded]");
+        assertThat(closingTexts.getLast()).isEqualTo("Create a project for Eagle");
+    }
+
+    @Test
+    public void testAChatPreviewNeverHoldsARefusedMessageOrAHiddenTerm() {
+        activateDefaultProvider();
+        blockTerms(List.of("falcon"), List.of("eagle"));
+
+        runTurn("BUILD", null, "Create a project for Falcon");
+
+        assertThat(updatePreview("Create a project for Falcon")).isNull();
+
+        runTurn("BUILD", null, "Create a project for Eagle");
+
+        assertThat(updatePreview("Create a project for Eagle")).isEqualTo("Create a project for [BLOCKED]");
+    }
+
+    @Test
     public void testAMaskedMessageIsStoredMaskedAndCanBeSentAgain() {
         activateDefaultProvider();
         blockTerms(List.of(), List.of("falcon"));
@@ -909,8 +972,12 @@ public class AiHubTurnToolDispatchIntTest {
     private List<BaseEvent> runTurn(
         String mode, @Nullable String selectedModel, String message, long workspaceId, String threadId) {
 
-        startTurn(mode, selectedModel, message, workspaceId, threadId);
+        startTurn(mode, selectedModel, message, workspaceId, threadId, MESSAGE_ID);
 
+        return awaitRun(threadId);
+    }
+
+    private List<BaseEvent> awaitRun(String threadId) {
         Flux<BaseEvent> runEvents = attachEvents(inFlightAiHubRunRegistry, threadId)
             .orElseThrow();
 
@@ -919,11 +986,12 @@ public class AiHubTurnToolDispatchIntTest {
     }
 
     private void startTurn(String mode, @Nullable String selectedModel) {
-        startTurn(mode, selectedModel, MESSAGE, WORKSPACE_ID, THREAD_ID);
+        startTurn(mode, selectedModel, MESSAGE, WORKSPACE_ID, THREAD_ID, MESSAGE_ID);
     }
 
     private void startTurn(
-        String mode, @Nullable String selectedModel, String message, long workspaceId, String threadId) {
+        String mode, @Nullable String selectedModel, String message, long workspaceId, String threadId,
+        String messageId) {
 
         State state = new State();
 
@@ -938,7 +1006,7 @@ public class AiHubTurnToolDispatchIntTest {
 
         UserMessage userMessage = new UserMessage();
 
-        userMessage.setId(MESSAGE_ID);
+        userMessage.setId(messageId);
         userMessage.setContent(message);
 
         List<BaseMessage> messages = new ArrayList<>();
@@ -953,6 +1021,22 @@ public class AiHubTurnToolDispatchIntTest {
         agUiParameters.setThreadId(threadId);
 
         aiHubApiController.chat(agUiParameters);
+    }
+
+    private List<AiHubToolApproval.Status> getApprovalStatuses() {
+        List<AiHubToolApproval> aiHubToolApprovals = aiHubToolApprovalService.list(
+            Objects.requireNonNull(aiHubChat.getId()));
+
+        return aiHubToolApprovals.stream()
+            .map(AiHubToolApproval::getStatus)
+            .toList();
+    }
+
+    private @Nullable String updatePreview(String lastPreview) {
+        AiHubChat updatedChat = aiHubChatFacade.updateChat(
+            WORKSPACE_ID, Objects.requireNonNull(aiHubChat.getId()), new AiHubChatPatch(null, lastPreview, null));
+
+        return updatedChat.getLastPreview();
     }
 
     private List<String> sentToolNames() {

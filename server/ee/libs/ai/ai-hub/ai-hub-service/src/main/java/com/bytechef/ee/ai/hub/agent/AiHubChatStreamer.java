@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.ai.hub.agent;
 
-import com.agui.core.agent.AgentSubscriber;
 import com.agui.core.agent.AgentSubscriberParams;
 import com.agui.core.agent.RunAgentParameters;
 import com.agui.core.event.BaseEvent;
@@ -54,21 +53,33 @@ public class AiHubChatStreamer {
     }
 
     public SseEmitter stream(LocalAgent agent, AgUiParameters agUiParameters, InFlightRun run) {
+        return stream(agent, agUiParameters, run, () -> {});
+    }
+
+    public SseEmitter stream(
+        LocalAgent agent, AgUiParameters agUiParameters, InFlightRun run, Runnable turnAcceptedCallback) {
+
         SseEmitter emitter = buildEmitter(run.asFlux());
 
-        start(agent, agUiParameters, run);
+        start(agent, agUiParameters, run, turnAcceptedCallback);
 
         return emitter;
     }
 
     public void start(LocalAgent agent, AgUiParameters agUiParameters, InFlightRun run) {
+        start(agent, agUiParameters, run, () -> {});
+    }
+
+    private void start(
+        LocalAgent agent, AgUiParameters agUiParameters, InFlightRun run, Runnable turnAcceptedCallback) {
+
         if (run.isTerminated()) {
             run.complete();
 
             return;
         }
 
-        agent.runAgent(buildParameters(agUiParameters, run), new AgentSubscriber() {
+        agent.runAgent(buildParameters(agUiParameters, run), new TurnAcceptedSubscriber() {
 
             @Override
             public void onEvent(BaseEvent event) {
@@ -89,6 +100,11 @@ public class AiHubChatStreamer {
                 log.warn("Agent run failed for threadId={}", run.getThreadId(), throwable);
 
                 run.fail(throwable);
+            }
+
+            @Override
+            public void onTurnAccepted() {
+                turnAcceptedCallback.run();
             }
         });
     }

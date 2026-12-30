@@ -379,13 +379,16 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
             RunErrorEvent runErrorEvent = EventFactory.runErrorEvent(runErrorMessage(input, exception));
 
             try {
-                emitEvent(EventFactory.runStartedEvent(input.threadId(), input.runId()), subscriber);
                 emitEvent(runErrorEvent, subscriber);
             } finally {
                 subscriber.onRunFinalized(new AgentSubscriberParams(input.messages(), input.state(), this, input));
             }
 
             return;
+        }
+
+        if (subscriber instanceof TurnAcceptedSubscriber turnAcceptedSubscriber) {
+            turnAcceptedSubscriber.onTurnAccepted();
         }
 
         super.run(checkedInput, subscriber);
