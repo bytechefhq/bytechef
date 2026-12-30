@@ -97,6 +97,12 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
     @Lock(LockMode.PESSIMISTIC_WRITE)
     Optional<User> findLockedByActivationKey(String activationKey);
 
+    @Lock(LockMode.PESSIMISTIC_WRITE)
+    Optional<User> findLockedByAuthProviderAndProviderId(String authProvider, String providerId);
+
+    @Lock(LockMode.PESSIMISTIC_WRITE)
+    Optional<User> findLockedByEmailIgnoreCase(String email);
+
     @Query("""
         SELECT id FROM "user"
         WHERE id = :id AND activated = false AND activation_key = :activationKey

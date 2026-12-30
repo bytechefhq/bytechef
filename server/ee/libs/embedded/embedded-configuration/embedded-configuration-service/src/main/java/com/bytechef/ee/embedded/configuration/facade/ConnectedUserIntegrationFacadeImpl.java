@@ -128,6 +128,7 @@ public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrat
     private final IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService;
     private final IntegrationInstanceConnectionCleanup integrationInstanceConnectionCleanup;
     private final IntegrationInstanceDataStorageCleanup integrationInstanceDataStorageCleanup;
+    private final IntegrationInstanceJobCleanup integrationInstanceJobCleanup;
     private final IntegrationInstanceFacade integrationInstanceFacade;
     private final IntegrationInstanceService integrationInstanceService;
     private final IntegrationService integrationService;
@@ -160,6 +161,7 @@ public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrat
         IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService,
         IntegrationInstanceConnectionCleanup integrationInstanceConnectionCleanup,
         IntegrationInstanceDataStorageCleanup integrationInstanceDataStorageCleanup,
+        IntegrationInstanceJobCleanup integrationInstanceJobCleanup,
         IntegrationInstanceFacade integrationInstanceFacade, IntegrationInstanceService integrationInstanceService,
         IntegrationService integrationService, McpComponentService mcpComponentService,
         McpIntegrationComponentService mcpIntegrationComponentService,
@@ -186,6 +188,7 @@ public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrat
         this.integrationInstanceConfigurationWorkflowService = integrationInstanceConfigurationWorkflowService;
         this.integrationInstanceConnectionCleanup = integrationInstanceConnectionCleanup;
         this.integrationInstanceDataStorageCleanup = integrationInstanceDataStorageCleanup;
+        this.integrationInstanceJobCleanup = integrationInstanceJobCleanup;
         this.integrationInstanceFacade = integrationInstanceFacade;
         this.integrationInstanceService = integrationInstanceService;
         this.integrationService = integrationService;
@@ -284,6 +287,8 @@ public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrat
         if (integrationInstance.isEnabled()) {
             disableIntegrationInstanceWorkflows(integrationInstanceId);
         }
+
+        integrationInstanceJobCleanup.deleteJobs(List.of(integrationInstanceId));
 
         integrationInstanceDataStorageCleanup.deleteAfterCommit(integrationInstanceId);
 
@@ -619,6 +624,12 @@ public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrat
                 } catch (RuntimeException exception) {
                     failure.addSuppressed(exception);
                 }
+            }
+
+            try {
+                integrationInstanceJobCleanup.deleteJobs(List.of(integrationInstanceId));
+            } catch (RuntimeException exception) {
+                failure.addSuppressed(exception);
             }
 
             try {

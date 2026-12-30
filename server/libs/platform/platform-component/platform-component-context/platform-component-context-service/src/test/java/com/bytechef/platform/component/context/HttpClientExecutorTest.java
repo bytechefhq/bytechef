@@ -90,6 +90,8 @@ import tools.jackson.dataformat.xml.XmlMapper;
  */
 public class HttpClientExecutorTest {
 
+    private static final ConnectionValueMasker MASKER = new ConnectionValueMasker(null);
+
     private ActionContext context;
     private TempFileStorage tempFileStorage;
     private ApplicationContext applicationContext;
@@ -606,7 +608,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.allowUnauthorizedCerts(true)
                     .build(),
-                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class));
+                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient.sslContext());
         }
@@ -618,7 +620,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.followRedirect(true)
                     .build(),
-                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class));
+                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class), MASKER);
 
             assertEquals(HttpClient.Redirect.NORMAL, httpClient.followRedirects());
         }
@@ -630,7 +632,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.followAllRedirects(true)
                     .build(),
-                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class));
+                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class), MASKER);
 
             assertEquals(HttpClient.Redirect.ALWAYS, httpClient.followRedirects());
         }
@@ -642,7 +644,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.proxy("10.11.12.13:8080")
                     .build(),
-                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class));
+                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class), MASKER);
 
             assertTrue(httpClient.proxy()
                 .isPresent());
@@ -655,7 +657,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.connectTimeout(Duration.ofMillis(5000))
                     .build(),
-                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class));
+                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class), MASKER);
 
             assertEquals(Duration.ofMillis(5000), httpClient.connectTimeout()
                 .orElseThrow());
@@ -668,7 +670,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.Configuration.newConfiguration()
                     .build(),
-                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class));
+                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class), MASKER);
 
             assertEquals(Duration.ofMillis(4000), httpClient.connectTimeout()
                 .orElseThrow());
@@ -681,7 +683,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.Configuration.newConfiguration()
                     .build(),
-                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class));
+                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class), MASKER);
 
             assertTrue(httpClient.proxy()
                 .isEmpty());
@@ -699,7 +701,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             Http.Response response = httpClientExecutor.handleResponse(
-                new TestHttpResponse(null), configuration, context);
+                new TestHttpResponse(null), configuration, context, MASKER);
 
             assertNull(response.getBody());
         }
@@ -711,7 +713,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             Http.Response response = httpClientExecutor.handleResponse(
-                new TestHttpResponse(""), configuration, context);
+                new TestHttpResponse(""), configuration, context, MASKER);
 
             assertNull(response.getBody());
         }
@@ -727,7 +729,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/html")), (name, value) -> true),
                 204);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNull(response.getBody());
             assertEquals(204, response.getStatusCode());
@@ -744,7 +747,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
             assertEquals(Map.of("key1", "value1", "key2", "value2"), response.getBody());
@@ -761,7 +765,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
             assertEquals(List.of("item1", "item2", "item3"), response.getBody());
@@ -778,7 +783,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/xml")), (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
             assertEquals(Map.of("key1", "value1", "key2", "value2"), response.getBody());
@@ -795,7 +801,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/plain")), (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals("Plain text content", response.getBody());
         }
@@ -815,7 +822,8 @@ public class HttpClientExecutorTest {
                     HttpHeaders.of(Map.of("content-type", List.of(contentType)), (name, value) -> true),
                     200);
 
-                Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+                Http.Response response =
+                    httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
                 assertEquals("<rss><channel/></rss>", response.getBody(), contentType);
             }
@@ -843,7 +851,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/octet-stream")), (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
 
@@ -874,7 +883,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("image/png")), (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
 
@@ -904,7 +914,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of(), (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
 
@@ -926,7 +937,7 @@ public class HttpClientExecutorTest {
 
             IllegalStateException illegalStateException = assertThrows(
                 IllegalStateException.class,
-                () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context));
+                () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER));
 
             String message = illegalStateException.getMessage();
 
@@ -950,7 +961,7 @@ public class HttpClientExecutorTest {
 
             IllegalStateException illegalStateException = assertThrows(
                 IllegalStateException.class,
-                () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context));
+                () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER));
 
             String message = illegalStateException.getMessage();
 
@@ -972,7 +983,7 @@ public class HttpClientExecutorTest {
 
             IllegalStateException illegalStateException = assertThrows(
                 IllegalStateException.class,
-                () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context));
+                () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER));
 
             String message = illegalStateException.getMessage();
 
@@ -994,7 +1005,7 @@ public class HttpClientExecutorTest {
 
                 assertThrows(
                     IllegalStateException.class,
-                    () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context),
+                    () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER),
                     String.valueOf(statusCode));
             }
         }
@@ -1011,7 +1022,8 @@ public class HttpClientExecutorTest {
                     HttpHeaders.of(Map.of("content-type", List.of("text/html")), (name, value) -> true),
                     statusCode);
 
-                Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+                Http.Response response =
+                    httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
                 assertEquals("<html>Error</html>", response.getBody(), String.valueOf(statusCode));
                 assertEquals(statusCode, response.getStatusCode());
@@ -1029,7 +1041,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (name, value) -> true),
                 500);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals("Internal Server Error", response.getBody());
             Mockito.verify(context)
@@ -1045,7 +1058,8 @@ public class HttpClientExecutorTest {
             TestHttpResponse testHttpResponse = new TestHttpResponse(
                 "<html>Gateway Timeout</html>", HttpHeaders.of(Map.of(), (name, value) -> true), 504);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals("<html>Gateway Timeout</html>", response.getBody());
         }
@@ -1061,7 +1075,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/html")), (name, value) -> true),
                 404);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals(Map.of("error", "not_found"), response.getBody());
         }
@@ -1078,7 +1093,8 @@ public class HttpClientExecutorTest {
                     Map.of("content-type", List.of("application/problem+json; charset=utf-8")), (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals(Map.of("title", "Order created"), response.getBody());
         }
@@ -1094,7 +1110,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/html")), (name, value) -> true),
                 502);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals("<html>Bad Gateway</html>", response.getBody());
             assertEquals(502, response.getStatusCode());
@@ -1113,7 +1130,7 @@ public class HttpClientExecutorTest {
 
             IllegalStateException illegalStateException = assertThrows(
                 IllegalStateException.class,
-                () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context));
+                () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER));
 
             String message = illegalStateException.getMessage();
 
@@ -1134,7 +1151,8 @@ public class HttpClientExecutorTest {
                     Map.of("content-type", List.of("application/rss+xml; charset=utf-8")), (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals(Map.of("title", "News"), response.getBody());
         }
@@ -1150,7 +1168,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json;charset=utf-8")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
             assertEquals(Map.of("key", "value"), response.getBody());
@@ -1167,7 +1186,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/xml;charset=utf-8")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
             assertEquals(Map.of("key", "value"), response.getBody());
@@ -1184,7 +1204,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/json;charset=UTF-8")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
             assertEquals(Map.of("key", "value"), response.getBody());
@@ -1201,7 +1222,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of(), (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
             assertEquals(Map.of("key", "value"), response.getBody());
@@ -1214,7 +1236,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             Http.Response response = httpClientExecutor.handleResponse(
-                new TestHttpResponse("{\"key\":\"value\"}"), configuration, context);
+                new TestHttpResponse("{\"key\":\"value\"}"), configuration, context, MASKER);
 
             assertNull(response.getBody());
         }
@@ -1230,7 +1252,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (name, value) -> true),
                 404);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals(404, response.getStatusCode());
         }
@@ -1250,7 +1273,8 @@ public class HttpClientExecutorTest {
                     (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals(List.of("application/json"), response.getHeader("content-type"));
             assertEquals(List.of("custom-value"), response.getHeader("x-custom-header"));
@@ -1269,7 +1293,8 @@ public class HttpClientExecutorTest {
                     HttpHeaders.of(Map.of("content-type", List.of("application/json")), (n, v) -> true),
                     statusCode);
 
-                Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+                Http.Response response =
+                    httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
                 assertEquals(statusCode, response.getStatusCode());
                 assertNotNull(response.getBody());
@@ -1288,7 +1313,8 @@ public class HttpClientExecutorTest {
                     HttpHeaders.of(Map.of("content-type", List.of("application/json")), (n, v) -> true),
                     statusCode);
 
-                Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+                Http.Response response =
+                    httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
                 assertEquals(statusCode, response.getStatusCode());
             }
@@ -1310,7 +1336,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             Map<?, ?> body = response.getBody(Map.class);
 
@@ -1330,7 +1357,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             List<String> body = response.getBody(
                 new com.bytechef.component.definition.TypeReference<>() {});
@@ -1355,7 +1383,8 @@ public class HttpClientExecutorTest {
                     (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             Map<String, List<String>> headers = response.getHeaders();
 
@@ -1376,7 +1405,8 @@ public class HttpClientExecutorTest {
                     (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals("first", response.getFirstHeader("x-multi-header"));
         }
@@ -1394,7 +1424,8 @@ public class HttpClientExecutorTest {
                     (name, value) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals(List.of("first", "second", "third"), response.getHeader("x-multi-header"));
         }
@@ -1427,7 +1458,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
 
@@ -1450,7 +1482,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/xml")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -1468,7 +1501,8 @@ public class HttpClientExecutorTest {
                     (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
             assertEquals(Map.of("message", "success"), response.getBody());
@@ -1582,7 +1616,7 @@ public class HttpClientExecutorTest {
                 headers, queryParameters,
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class));
+                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
             assertEquals(List.of("Bearer test-token"), headers.get("Authorization"));
@@ -1612,7 +1646,7 @@ public class HttpClientExecutorTest {
                 headers, queryParameters,
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class));
+                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
             assertEquals(List.of("secret123"), queryParameters.get("api_key"));
@@ -1628,7 +1662,7 @@ public class HttpClientExecutorTest {
                 headers, queryParameters,
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, "testAction", null, Mockito.mock(Context.class));
+                "testComponent", 1, "testAction", null, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
             assertTrue(headers.isEmpty());
@@ -1659,7 +1693,7 @@ public class HttpClientExecutorTest {
                 headers, queryParameters,
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class));
+                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
             assertTrue(headers.isEmpty());
@@ -1808,7 +1842,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/vnd.api+json")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals(Map.of("key", "value"), response.getBody());
         }
@@ -1824,7 +1859,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/xml")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals(Map.of("key", "value"), response.getBody());
         }
@@ -1840,7 +1876,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/plain")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals("Plain text content", response.getBody());
         }
@@ -1856,7 +1893,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("APPLICATION/JSON")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
             assertEquals(Map.of("key", "value"), response.getBody());
@@ -1874,7 +1912,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             Http.Response response = httpClientExecutor.handleResponse(
-                new TestHttpResponse("   "), configuration, context);
+                new TestHttpResponse("   "), configuration, context, MASKER);
 
             assertEquals("   ", response.getBody());
         }
@@ -1886,7 +1924,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             Http.Response response = httpClientExecutor.handleResponse(
-                new TestHttpResponse("\n\n"), configuration, context);
+                new TestHttpResponse("\n\n"), configuration, context, MASKER);
 
             assertEquals("\n\n", response.getBody());
         }
@@ -1898,7 +1936,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             Http.Response response = httpClientExecutor.handleResponse(
-                new TestHttpResponse("\t\t"), configuration, context);
+                new TestHttpResponse("\t\t"), configuration, context, MASKER);
 
             assertEquals("\t\t", response.getBody());
         }
@@ -1910,7 +1948,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             Http.Response response = httpClientExecutor.handleResponse(
-                new TestHttpResponse(""), configuration, context);
+                new TestHttpResponse(""), configuration, context, MASKER);
 
             assertNull(response.getBody());
         }
@@ -1952,7 +1990,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.disableAuthorization(true)
                     .build(),
-                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class));
+                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
         }
@@ -1971,7 +2009,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, null, componentConnection, Mockito.mock(Context.class));
+                "testComponent", 1, null, componentConnection, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
         }
@@ -1990,7 +2028,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class));
+                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
         }
@@ -2103,7 +2141,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, "testAction", componentConnection, context);
+                "testComponent", 1, "testAction", componentConnection, context, MASKER);
 
             assertNotNull(httpClient);
         }
@@ -2124,7 +2162,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, "testAction", componentConnection, triggerContext);
+                "testComponent", 1, "testAction", componentConnection, triggerContext, MASKER);
 
             assertNotNull(httpClient);
         }
@@ -2155,7 +2193,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("image/jpeg")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -2181,7 +2220,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/pdf")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -2209,7 +2249,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/octet-stream")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
 
@@ -2229,7 +2270,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.proxy("192.168.1.100:3128")
                     .build(),
-                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class));
+                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
             assertTrue(httpClient.proxy()
@@ -2243,7 +2284,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.proxy("localhost:8888")
                     .build(),
-                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class));
+                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
             assertTrue(httpClient.proxy()
@@ -2266,7 +2307,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("JSON")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -2282,7 +2324,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("XML")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -2303,7 +2346,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNull(response.getBody());
         }
@@ -2329,7 +2373,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/octet-stream")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -2346,7 +2391,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.Configuration.newConfiguration()
                     .build(),
-                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class));
+                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class), MASKER);
 
             assertEquals(HttpClient.Redirect.NEVER, httpClient.followRedirects());
         }
@@ -2358,7 +2403,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.followRedirect(true)
                     .build(),
-                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class));
+                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class), MASKER);
 
             assertEquals(HttpClient.Redirect.NORMAL, httpClient.followRedirects());
         }
@@ -2370,7 +2415,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.followAllRedirects(true)
                     .build(),
-                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class));
+                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class), MASKER);
 
             assertEquals(HttpClient.Redirect.ALWAYS, httpClient.followRedirects());
         }
@@ -2434,7 +2479,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNull(response.getHeader("x-non-existent"));
         }
@@ -2455,7 +2501,8 @@ public class HttpClientExecutorTest {
                     (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             Map<String, List<String>> headers = response.getHeaders();
 
@@ -2507,7 +2554,7 @@ public class HttpClientExecutorTest {
                 headers, new HashMap<>(),
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class));
+                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
             assertEquals(List.of("Basic dXNlcjpwYXNz"), headers.get("Authorization"));
@@ -2536,7 +2583,7 @@ public class HttpClientExecutorTest {
                 headers, new HashMap<>(),
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class));
+                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
             assertEquals(List.of("Bearer abc123"), headers.get("Authorization"));
@@ -2566,7 +2613,7 @@ public class HttpClientExecutorTest {
                 headers, new HashMap<>(),
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class));
+                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
             assertEquals(List.of("Bearer oauth-token"), headers.get("Authorization"));
@@ -2604,7 +2651,7 @@ public class HttpClientExecutorTest {
                 headers, queryParameters,
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class));
+                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
             assertTrue(headers.isEmpty());
@@ -2629,7 +2676,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class));
+                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
         }
@@ -2648,7 +2695,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.Configuration.newConfiguration()
                     .build(),
-                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class));
+                "testComponent", 1, "testAction", componentConnection, Mockito.mock(Context.class), MASKER);
 
             assertNotNull(httpClient);
         }
@@ -2671,7 +2718,8 @@ public class HttpClientExecutorTest {
                     (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
             assertEquals(Map.of("key", "value"), response.getBody());
@@ -2690,7 +2738,8 @@ public class HttpClientExecutorTest {
                     (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -2711,7 +2760,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (n, v) -> true),
                 100);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals(100, response.getStatusCode());
         }
@@ -2727,7 +2777,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (n, v) -> true),
                 301);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals(301, response.getStatusCode());
         }
@@ -2743,7 +2794,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/html")), (n, v) -> true),
                 204);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals(204, response.getStatusCode());
             assertNull(response.getBody());
@@ -2901,7 +2953,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             @SuppressWarnings("unchecked")
             Map<String, Object> body = response.getBody(Map.class);
@@ -2921,7 +2974,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             @SuppressWarnings("unchecked")
             List<Integer> body = response.getBody(List.class);
@@ -3049,7 +3103,8 @@ public class HttpClientExecutorTest {
                     (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals("abc123", response.getFirstHeader("x-request-id"));
         }
@@ -3067,7 +3122,8 @@ public class HttpClientExecutorTest {
                     (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             List<String> headerValues = response.getHeader("x-custom");
 
@@ -3088,7 +3144,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             Map<String, Object> body = response.getBody(
                 new com.bytechef.component.definition.TypeReference<Map<String, Object>>() {});
@@ -3123,7 +3180,8 @@ public class HttpClientExecutorTest {
                     new com.bytechef.file.storage.domain.FileEntry("custom-report.pdf", "pdf", "application/pdf",
                         "file://stored"));
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -3145,7 +3203,8 @@ public class HttpClientExecutorTest {
                 .thenReturn(
                     new com.bytechef.file.storage.domain.FileEntry("file.png", "png", "image/png", "file://stored"));
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -3167,7 +3226,8 @@ public class HttpClientExecutorTest {
                 .thenReturn(
                     new com.bytechef.file.storage.domain.FileEntry("file.txt", "txt", "text/plain", "file://stored"));
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -3190,7 +3250,7 @@ public class HttpClientExecutorTest {
             // Should NOT call connectionDefinitionService.executeAuthorizationApply
             HttpClient httpClient = httpClientExecutor.createHttpClient(
                 new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, "testOperation",
-                componentConnection, context);
+                componentConnection, context, MASKER);
 
             assertNotNull(httpClient);
 
@@ -3220,7 +3280,7 @@ public class HttpClientExecutorTest {
 
             HttpClient httpClient = httpClientExecutor.createHttpClient(
                 new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, "testOperation",
-                componentConnection, context);
+                componentConnection, context, MASKER);
 
             assertNotNull(httpClient);
             Mockito.verify(connectionDefinitionService)
@@ -3242,7 +3302,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             HttpClient httpClient = httpClientExecutor.createHttpClient(
-                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context);
+                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context, MASKER);
 
             assertEquals(HttpClient.Redirect.ALWAYS, httpClient.followRedirects());
         }
@@ -3255,7 +3315,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             HttpClient httpClient = httpClientExecutor.createHttpClient(
-                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context);
+                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context, MASKER);
 
             assertEquals(HttpClient.Redirect.NORMAL, httpClient.followRedirects());
         }
@@ -3267,7 +3327,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             HttpClient httpClient = httpClientExecutor.createHttpClient(
-                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context);
+                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context, MASKER);
 
             assertEquals(HttpClient.Redirect.NEVER, httpClient.followRedirects());
         }
@@ -3317,7 +3377,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of(), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
             assertEquals(200, response.getStatusCode());
@@ -3390,7 +3451,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/plain")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNull(response.getBody());
         }
@@ -3406,7 +3468,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/plain")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals("Hello World", response.getBody());
         }
@@ -3424,7 +3487,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             HttpClient httpClient = httpClientExecutor.createHttpClient(
-                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context);
+                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context, MASKER);
 
             assertNotNull(httpClient);
             // The SSLContext is set internally, we can only verify the client is created successfully
@@ -3439,7 +3502,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             HttpClient httpClient = httpClientExecutor.createHttpClient(
-                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context);
+                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context, MASKER);
 
             assertNotNull(httpClient);
         }
@@ -3467,7 +3530,8 @@ public class HttpClientExecutorTest {
                     new com.bytechef.file.storage.domain.FileEntry("file.zip", "zip", "application/zip",
                         "file://stored"));
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -3484,7 +3548,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("json")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -3567,7 +3632,7 @@ public class HttpClientExecutorTest {
 
             HttpClient httpClient = httpClientExecutor.createHttpClient(
                 headers, new HashMap<>(), configuration, "testComponent", 1, null,
-                componentConnection, context);
+                componentConnection, context, MASKER);
 
             assertNotNull(httpClient);
             assertEquals(1, headers.size());
@@ -3590,7 +3655,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/plain")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNull(response.getBody());
         }
@@ -3606,7 +3672,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/plain")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertEquals("   ", response.getBody());
         }
@@ -3625,7 +3692,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             HttpClient httpClient = httpClientExecutor.createHttpClient(
-                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context);
+                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context, MASKER);
 
             // followAllRedirects is checked after followRedirect, so ALWAYS should be the result
             assertEquals(HttpClient.Redirect.ALWAYS, httpClient.followRedirects());
@@ -3652,7 +3719,8 @@ public class HttpClientExecutorTest {
                     (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             Map<String, List<String>> headers = response.getHeaders();
 
@@ -3713,7 +3781,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             assertThrows(ArrayIndexOutOfBoundsException.class, () -> httpClientExecutor.createHttpClient(
-                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context));
+                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context, MASKER));
         }
 
         @Test
@@ -3724,7 +3792,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             assertThrows(NumberFormatException.class, () -> httpClientExecutor.createHttpClient(
-                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context));
+                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context, MASKER));
         }
     }
 
@@ -3764,7 +3832,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/plain")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNull(response.getBody());
             assertEquals(200, response.getStatusCode());
@@ -3786,7 +3855,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertThrows(NullPointerException.class, () -> response.getFirstHeader("non-existent-header"));
         }
@@ -3803,7 +3873,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             HttpClient httpClient = httpClientExecutor.createHttpClient(
-                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context);
+                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context, MASKER);
 
             assertTrue(httpClient.connectTimeout()
                 .isPresent());
@@ -3819,7 +3889,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             HttpClient httpClient = httpClientExecutor.createHttpClient(
-                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context);
+                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context, MASKER);
 
             assertTrue(httpClient.connectTimeout()
                 .isPresent());
@@ -3844,7 +3914,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("APPLICATION/JSON")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -3860,7 +3931,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("Application/Json")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -3920,7 +3992,7 @@ public class HttpClientExecutorTest {
             // ActionContext is used, so isAction=true
             HttpClient httpClient = httpClientExecutor.createHttpClient(
                 new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, "testOperation",
-                componentConnection, context);
+                componentConnection, context, MASKER);
 
             assertNotNull(httpClient);
         }
@@ -3950,7 +4022,7 @@ public class HttpClientExecutorTest {
             // TriggerContext is used, so isAction=false
             HttpClient httpClient = httpClientExecutor.createHttpClient(
                 new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, "testTrigger",
-                componentConnection, triggerContext);
+                componentConnection, triggerContext, MASKER);
 
             assertNotNull(httpClient);
         }
@@ -3983,7 +4055,7 @@ public class HttpClientExecutorTest {
             // With componentOperationName, interceptor should be added
             HttpClient httpClient = httpClientExecutor.createHttpClient(
                 new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, "testOperation",
-                componentConnection, context);
+                componentConnection, context, MASKER);
 
             assertNotNull(httpClient);
         }
@@ -4008,7 +4080,7 @@ public class HttpClientExecutorTest {
             // Without componentOperationName, no interceptor added
             HttpClient httpClient = httpClientExecutor.createHttpClient(
                 new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null,
-                componentConnection, context);
+                componentConnection, context, MASKER);
 
             assertNotNull(httpClient);
 
@@ -4077,7 +4149,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of(), (n, v) -> true),
                 204);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNull(response.getBody());
             assertEquals(204, response.getStatusCode());
@@ -4109,7 +4182,7 @@ public class HttpClientExecutorTest {
 
             HttpClient httpClient = httpClientExecutor.createHttpClient(
                 new HashMap<>(), queryParameters, configuration, "testComponent", 1, null,
-                componentConnection, context);
+                componentConnection, context, MASKER);
 
             assertNotNull(httpClient);
             assertTrue(queryParameters.containsKey("api_key"));
@@ -4133,7 +4206,8 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("application/json; charset=utf-8")), (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -4150,7 +4224,8 @@ public class HttpClientExecutorTest {
                     (n, v) -> true),
                 200);
 
-            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+            Http.Response response =
+                httpClientExecutor.handleResponse(testHttpResponse, configuration, context, MASKER);
 
             assertNotNull(response.getBody());
         }
@@ -4217,7 +4292,7 @@ public class HttpClientExecutorTest {
                 new HashMap<>(), new HashMap<>(),
                 Http.requestTimeout(Duration.ofSeconds(7))
                     .build(),
-                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class));
+                "componentName", 1, "componentOperationName", null, Mockito.mock(Context.class), MASKER);
 
             assertEquals(Duration.ofMillis(4000), httpClient.connectTimeout()
                 .orElseThrow());
@@ -4278,7 +4353,7 @@ public class HttpClientExecutorTest {
                     HttpTimeoutException.class,
                     () -> shortDefaultTimeoutHttpClientExecutor.execute(
                         url, new HashMap<>(), new HashMap<>(), null, configuration, Http.RequestMethod.GET,
-                        "componentName", 1, "componentOperationName", null, Mockito.mock(ActionContext.class)));
+                        "componentName", 1, "componentOperationName", null, Mockito.mock(ActionContext.class), MASKER));
 
                 acceptorThread.interrupt();
             } finally {
@@ -4357,6 +4432,63 @@ public class HttpClientExecutorTest {
         @Override
         public HttpClient.Version version() {
             return null;
+        }
+    }
+
+    @Nested
+    @DisplayName("describeBody tests")
+    class DescribeBodyTests {
+
+        @Test
+        @DisplayName("Should not leave a part of a connection secret at the end of a cut body")
+        void testCutBody() {
+            String secret = "made-up-secret-0123456789";
+
+            ConnectionValueMasker connectionValueMasker = createMasker(secret);
+
+            String text = "x".repeat(32_750) + secret + "x".repeat(5_000_000);
+
+            for (Http.Body body : List.of(
+                Http.Body.of(text, Http.BodyContentType.RAW),
+                Http.Body.of(Map.of("a", text), Http.BodyContentType.JSON),
+                Http.Body.of(Map.of("a", text), Http.BodyContentType.FORM_URL_ENCODED),
+                Http.Body.of(Map.of("a", text), Http.BodyContentType.FORM_DATA))) {
+
+                String description = httpClientExecutor.describeBody(body, connectionValueMasker);
+
+                assertFalse(description.contains("made"));
+                assertTrue(description.length() < 33_000);
+                assertTrue(description.endsWith(" characters in total)"));
+            }
+        }
+
+        @Test
+        @DisplayName("Should not leave a part of a connection secret that looks like a key and a value in a text body")
+        void testTextBodyWithSecretThatLooksLikeAPair() {
+            for (String secret : List.of(
+                "made-up-start&token=made-up-end", "made-up-start token=made-up-end",
+                "made-up-start\"token\":\"made-up-end\"", "made-up-start<token>made-up-end</token>")) {
+
+                String description = httpClientExecutor.describeBody(
+                    Http.Body.of("echo: " + secret + " &token=other", Http.BodyContentType.RAW), createMasker(secret));
+
+                assertEquals("echo: *** &token=***", description);
+            }
+        }
+
+        @Test
+        @DisplayName("Should not leave a part of a connection secret that looks like a key and a value in a URI")
+        void testUriWithSecretThatLooksLikeAPair() {
+            String description = HttpClientExecutor.describeUri(
+                URI.create("https://example.com/items?echo=made-up-start&token=made-up-end&page=1"),
+                createMasker("made-up-start&token=made-up-end"));
+
+            assertEquals("https://example.com/items?echo=***&page=1", description);
+        }
+
+        private static ConnectionValueMasker createMasker(String secret) {
+            return new ConnectionValueMasker(
+                new ComponentConnection("httpClient", 1, 1L, Map.of("value", secret), AuthorizationType.API_KEY));
         }
     }
 }

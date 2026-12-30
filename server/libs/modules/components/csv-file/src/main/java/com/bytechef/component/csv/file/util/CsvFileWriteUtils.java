@@ -106,7 +106,13 @@ public class CsvFileWriteUtils {
                     return List.of();
                 }
 
-                return List.of(iterator.next());
+                String[] names = iterator.next();
+
+                if (names.length == 1 && names[0].isBlank()) {
+                    return List.of();
+                }
+
+                return List.of(names);
             }
         } catch (IOException e) {
             throw new RuntimeException("Failed to read CSV headers", e);

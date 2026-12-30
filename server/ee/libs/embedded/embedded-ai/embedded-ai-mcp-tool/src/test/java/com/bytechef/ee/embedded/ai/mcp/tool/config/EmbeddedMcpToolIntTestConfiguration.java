@@ -42,6 +42,7 @@ import com.bytechef.ee.embedded.configuration.config.EmbeddedOwnerContributorCon
 import com.bytechef.ee.embedded.configuration.facade.IntegrationInstanceConfigurationDTOAssembler;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationInstanceConfigurationFacadeImpl;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationInstanceFacade;
+import com.bytechef.ee.embedded.configuration.facade.IntegrationInstanceJobCleanup;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedPermissionEvaluator;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectConfigurationServiceImpl;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectConfigurationServiceImpl;
@@ -111,8 +112,9 @@ import tools.jackson.databind.ObjectMapper;
     ConnectionServiceImpl.class, EmbeddedOwnerContributorConfiguration.class,
     EncryptionImpl.class, IntegrationInstanceConfigurationDTOAssembler.class,
     IntegrationInstanceConfigurationFacadeImpl.class, IntegrationInstanceConfigurationServiceImpl.class,
-    IntegrationInstanceConfigurationWorkflowServiceImpl.class, IntegrationInstanceServiceImpl.class,
-    IntegrationInstanceWorkflowServiceImpl.class, IntegrationServiceImpl.class, IntegrationWorkflowServiceImpl.class,
+    IntegrationInstanceConfigurationWorkflowServiceImpl.class, IntegrationInstanceJobCleanup.class,
+    IntegrationInstanceServiceImpl.class, IntegrationInstanceWorkflowServiceImpl.class,
+    IntegrationServiceImpl.class, IntegrationWorkflowServiceImpl.class,
     JacksonConfiguration.class, LiquibaseConfiguration.class, McpAutomationProjectConfigurationFacadeImpl.class,
     McpAutomationProjectConfigurationServiceImpl.class, McpAutomationProjectConfigurationWorkflowServiceImpl.class,
     McpAutomationRowFacadeImpl.class, McpComponentServiceImpl.class, McpConnectedUserProjectWorkflowServiceImpl.class,

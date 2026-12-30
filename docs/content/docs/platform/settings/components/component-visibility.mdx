@@ -35,7 +35,7 @@ Toggling a switch updates optimistically and rolls back if the mutation fails.
 | Layer | Effect |
 |---|---|
 | **Listing** | The component (or the individual action or trigger) disappears from component lists - builders no longer see it in the workflow editor palette. |
-| **Execution** | Any attempt to run it - as an action, a trigger, or a tool of an AI agent, an AI Hub chat, or an MCP server - is rejected. |
+| **Execution** | Any attempt to run it - as an action, a trigger, a tool of an AI agent, an AI Hub chat, or an MCP server, or an element of a step such as its model - is rejected. |
 
 The execution layer is what makes this a control rather than a UI filter. A workflow that already references a disabled component keeps its definition, but the referencing steps **fail at run time** while the policy is in place. Re-enabling restores them without any workflow change.
 
@@ -68,17 +68,25 @@ A disabled component sends no approval requests, forms or questions. It counts a
 - A request that was already sent can still be answered, with the buttons in the message or on the page. ByteChef also still updates that message after the answer.
 - A question that an agent asks directly in a chat conversation is part of the chat, not a channel, so it is still asked.
 
-### What a policy does not stop
+### Models, memory and other elements
 
-Component policies do not yet stop a disabled component that serves an agent or a workflow in one of these roles. To stop one of them, remove it from the workflow or agent.
+An agent, a data stream or a vector store step is built from elements: a model, chat memory, a guardrail, a retriever, a source. When an administrator disabled the component of one of them, the step fails before it does anything, and the error names the element and its place. ByteChef never leaves the element out, because an agent without its guardrail or its memory would behave differently.
 
-- A model
-- Chat memory, including the tools that a chat memory gives the model
-- A vector store, a retriever, or another retrieval element
-- A guardrail
-- A data source or a document reader
-- The MCP servers that the Claude Code component connects to
-- The source, destination, or processor of a data stream
+```
+The Model element 'openAi_1' of this step uses the component 'openAi', which is disabled by an administrator.
+The Embedding element 'openAi_2' of 'pinecone_1' uses the component 'openAi', which is disabled by an administrator.
+```
+
+This applies to models, chat memory, guardrails, retrieval elements, vector stores and their embedding models, data sources, document readers, the source, processor and destination of a data stream, and any other element that is not a tool or a channel. It also applies in the workflow editor, the agent Playground, evaluations and code workflows.
+
+- Disabling one model component stops every agent that uses it, also when only something below one of its tools uses it, such as a subagent. The agent stops even if it would never have called that tool. A tool that is itself disabled does not run, so the elements below it are not checked.
+- An element counts as soon as it is configured, even when a setting of the step keeps it from being used. An example is the summarizer model of a chat memory that does not use recursive summarization.
+- The MCP servers of the Claude Code component stop the step when their component is disabled, unlike a disabled MCP client of an agent, which the agent can go on without.
+- A run that waits for an approval or an answer is checked again when it continues. If its model or memory was disabled in the meantime, the run fails and the approval that was given is lost. A run that goes on after a question expired fails in the same way. A disabled tool or channel does not stop a run from continuing.
+- An element follows the switch of its component. If the component has an action with the same name, the element follows that action too. Among the built-in components this is only the Python processor of the Script component.
+- A judge in an evaluation whose model is disabled gives a failed result. It does not use another model instead.
+- You can still open and edit a workflow with a disabled element, so you can replace it. The script editor of a data stream still reads a sample record from the source, so it still contacts a disabled source.
+- If ByteChef cannot check whether an element is disabled, the step fails with a message that says so.
 
 ## API
 

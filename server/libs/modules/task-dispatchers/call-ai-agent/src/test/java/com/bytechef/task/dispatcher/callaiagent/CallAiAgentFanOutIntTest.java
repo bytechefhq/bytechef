@@ -23,6 +23,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.TaskCoordinator;
 import com.bytechef.atlas.coordinator.event.ApplicationEvent;
 import com.bytechef.atlas.coordinator.event.ErrorEvent;
+import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
 import com.bytechef.atlas.coordinator.event.StartJobEvent;
 import com.bytechef.atlas.coordinator.event.StopJobEvent;
@@ -264,6 +265,34 @@ class CallAiAgentFanOutIntTest {
         for (long childJobId : childJobIds) {
             rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
         }
+    }
+
+    @Test
+    void testFailedParentStopsTheAgentsItCalled() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long parentJobId = rig.startParent(PARENT_WORKFLOW);
+
+        List<Long> childJobIds = rig.awaitChildJobsLaunched(2);
+
+        for (long childJobId : childJobIds) {
+            rig.awaitJobStatus(childJobId, Job.Status.WAITING);
+        }
+
+        Job parentJob = rig.jobService.getJob(parentJobId);
+
+        parentJob.setEndDate(Instant.now());
+        parentJob.setStatus(Job.Status.FAILED);
+
+        rig.jobService.update(parentJob);
+
+        rig.eventPublisher.publishEvent(new JobStatusApplicationEvent(parentJobId, Job.Status.FAILED));
+
+        for (long childJobId : childJobIds) {
+            rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        }
+
+        rig.awaitJobStatus(parentJobId, Job.Status.FAILED);
     }
 
     private final class Rig {

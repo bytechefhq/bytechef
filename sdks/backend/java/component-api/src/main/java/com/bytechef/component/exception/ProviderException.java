@@ -116,6 +116,32 @@ public class ProviderException extends RuntimeException {
             statusCode == HttpStatus.SERVICE_UNAVAILABLE.getValue();
     }
 
+    public ProviderException withMessage(String message) {
+        ProviderException providerException;
+
+        if (this instanceof BadRequestException) {
+            providerException = new BadRequestException(message);
+        } else if (this instanceof ForbiddenException) {
+            providerException = new ForbiddenException(message);
+        } else if (this instanceof NotFoundException) {
+            providerException = new NotFoundException(message);
+        } else if (this instanceof UnauthorizedException) {
+            providerException = new UnauthorizedException(message);
+        } else if (getClass() == ProviderException.class) {
+            providerException = new ProviderException(statusCode, message);
+        } else {
+            return this;
+        }
+
+        providerException.statusCode = statusCode;
+        providerException.retryAfter = retryAfter;
+
+        providerException.initCause(getCause());
+        providerException.setStackTrace(getStackTrace());
+
+        return providerException;
+    }
+
     /**
      * Walks the cause chain of the given throwable and reports whether any {@link ProviderException} in it is
      * {@link #isRetryable() retryable}.

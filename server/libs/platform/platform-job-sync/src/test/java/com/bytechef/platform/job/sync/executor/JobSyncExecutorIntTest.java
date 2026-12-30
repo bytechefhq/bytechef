@@ -1181,6 +1181,107 @@ class JobSyncExecutorIntTest {
         assertThat(getJobStatus(calledJobId)).isEqualTo(Job.Status.STOPPED);
     }
 
+    @Test
+    void testTimedOutJobStopsItsStepAndTheWorkflowItCalled() {
+        long jobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_WORKFLOW_ID, Map.of()));
+
+        taskGates.awaitStarted(jobId);
+
+        long gateTaskExecutionId = getTaskExecutionId(jobId, "gate");
+
+        long calledJobId = startCalledJob(GATE_WORKFLOW_ID, gateTaskExecutionId, Map.of());
+
+        taskGates.awaitStarted(calledJobId);
+
+        assertThatThrownBy(
+            () -> jobSyncExecutor.awaitJob(jobId, true, taskExecutionCompleteEvent -> {}, Duration.ofMillis(100)))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessage("Job " + jobId + " did not finish within 100 milliseconds");
+
+        awaitCondition()
+            .until(() -> taskGates.isInterrupted(jobId) && taskGates.isInterrupted(calledJobId));
+
+        observedMessageBroker.awaitQuiescence();
+
+        Job job = jobService.getJob(jobId);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.FAILED);
+        assertThat(job.getError()).isNotNull()
+            .extracting(ExecutionError::getMessage)
+            .isEqualTo("Job " + jobId + " did not finish within 100 milliseconds");
+        assertThat(getTaskExecutionStatus(gateTaskExecutionId)).isEqualTo(TaskExecution.Status.CANCELLED);
+        assertThat(getJobStatus(calledJobId)).isEqualTo(Job.Status.STOPPED);
+    }
+
+    @Test
+    void testFailedJobStopsTheWorkflowItCalled() {
+        long callerJobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_THEN_FAIL_WORKFLOW_ID, Map.of()));
+
+        taskGates.awaitStarted(callerJobId);
+
+        long calledJobId = startCalledJob(GATE_WORKFLOW_ID, getTaskExecutionId(callerJobId, "gate"), Map.of());
+
+        taskGates.awaitStarted(calledJobId);
+
+        taskGates.release(callerJobId);
+
+        Job callerJob = jobSyncExecutor.awaitJob(callerJobId, false);
+
+        assertThat(callerJob.getStatus()).isEqualTo(Job.Status.FAILED);
+
+        awaitCondition()
+            .until(() -> taskGates.isInterrupted(calledJobId));
+
+        observedMessageBroker.awaitQuiescence();
+
+        assertThat(getJobStatus(calledJobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatus(callerJobId)).isEqualTo(Job.Status.FAILED);
+    }
+
+    @Test
+    void testCalledWorkflowDoesNotStartAfterItsCallerFailed() {
+        long callerJobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_THEN_FAIL_WORKFLOW_ID, Map.of()));
+
+        taskGates.release(callerJobId);
+
+        Job callerJob = jobSyncExecutor.awaitJob(callerJobId, false);
+
+        assertThat(callerJob.getStatus()).isEqualTo(Job.Status.FAILED);
+
+        long calledJobId = startCalledJob(OUTPUT_WORKFLOW_ID, getTaskExecutionId(callerJobId, "gate"), Map.of());
+
+        observedMessageBroker.awaitQuiescence();
+
+        assertThat(getJobStatus(calledJobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(taskExecutionService.getJobTaskExecutions(calledJobId)).isEmpty();
+    }
+
+    @Test
+    void testJobFailedByAnEventHandlerStopsTheWorkflowItCalled() {
+        long callerJobId = jobSyncExecutor.startJob(new JobParametersDTO(GATE_THEN_OUTPUT_WORKFLOW_ID, Map.of()));
+
+        taskGates.awaitStarted(callerJobId);
+
+        long calledJobId = startCalledJob(GATE_WORKFLOW_ID, getTaskExecutionId(callerJobId, "gate"), Map.of());
+
+        taskGates.awaitStarted(calledJobId);
+
+        CompletableFuture<Job> awaitedJobFuture = CompletableFuture.supplyAsync(
+            () -> jobSyncExecutor.awaitJob(callerJobId, false));
+
+        awaitJobCompletionLatchRegistration(callerJobId);
+
+        workerTaskExecutor.close();
+
+        taskGates.release(callerJobId);
+
+        assertThat(awaitedJobFuture).succeedsWithin(EVENT_TIMEOUT)
+            .extracting(Job::getStatus)
+            .isEqualTo(Job.Status.FAILED);
+
+        assertThat(getJobStatus(calledJobId)).isEqualTo(Job.Status.STOPPED);
+    }
+
     private long startCalledJob(String workflowId, long parentTaskExecutionId) {
         return startCalledJob(
             workflowId, parentTaskExecutionId, Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true));

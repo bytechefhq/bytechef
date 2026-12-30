@@ -22,7 +22,6 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.scim.web.filter.ScimBearerTokenAuthenticationFilter;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
-import com.bytechef.platform.security.web.config.AuthorizeHttpRequestContributor;
 import com.bytechef.platform.security.web.config.SecurityConfigurerContributor;
 import com.bytechef.platform.security.web.config.SpaWebFilterContributor;
 import com.bytechef.security.config.RememberMeKey;
@@ -147,16 +146,7 @@ class ScimSecurityConfigurationIntTest {
         applicationContextRunner
             .withPropertyValues(ENABLING_PROPERTIES)
             .run(context -> {
-                assertThat(context).hasSingleBean(AuthorizeHttpRequestContributor.class);
                 assertThat(context).hasSingleBean(SecurityConfigurerContributor.class);
-
-                AuthorizeHttpRequestContributor authorizeHttpRequestContributor =
-                    context.getBean(AuthorizeHttpRequestContributor.class);
-
-                assertThat(authorizeHttpRequestContributor.getApiPermitAllRequestMatcherPaths())
-                    .containsExactly("/api/scim/v2/**");
-                assertThat(authorizeHttpRequestContributor.getPermitAllRequestMatcherPaths()).isEmpty();
-                assertThat(authorizeHttpRequestContributor.getFrameablePermitAllRequestMatcherPaths()).isEmpty();
             });
 
         for (String missingProperty : ENABLING_PROPERTIES) {
@@ -167,7 +157,6 @@ class ScimSecurityConfigurationIntTest {
             applicationContextRunner
                 .withPropertyValues(propertyValues)
                 .run(context -> {
-                    assertThat(context).doesNotHaveBean(AuthorizeHttpRequestContributor.class);
                     assertThat(context).doesNotHaveBean(SecurityConfigurerContributor.class);
                 });
         }

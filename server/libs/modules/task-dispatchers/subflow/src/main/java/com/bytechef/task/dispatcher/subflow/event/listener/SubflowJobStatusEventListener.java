@@ -87,10 +87,10 @@ public class SubflowJobStatusEventListener implements ApplicationEventListener {
                 return;
             }
 
-            if (isEnded(status) && isCallCancelled(job)) {
+            if (isEnded(status) && isCallOver(job)) {
                 log.debug(
-                    "Job {} ended as {} after the call of it was cancelled, not telling its caller", job.getId(),
-                    status);
+                    "Job {} ended as {} after the call of it was cancelled or its caller failed, not telling its caller",
+                    job.getId(), status);
 
                 return;
             }
@@ -147,10 +147,16 @@ public class SubflowJobStatusEventListener implements ApplicationEventListener {
         return agentSubflowLinkOptional.isPresent();
     }
 
-    private boolean isCallCancelled(Job job) {
+    private boolean isCallOver(Job job) {
         TaskExecution parentTaskExecution = taskExecutionService.getTaskExecution(job.getParentTaskExecutionId());
 
-        return parentTaskExecution.getStatus() == TaskExecution.Status.CANCELLED;
+        if (parentTaskExecution.getStatus() == TaskExecution.Status.CANCELLED) {
+            return true;
+        }
+
+        return jobService.fetchJob(Objects.requireNonNull(parentTaskExecution.getJobId()))
+            .filter(callerJob -> callerJob.getStatus() == Job.Status.FAILED)
+            .isPresent();
     }
 
     private static boolean isEnded(Job.Status status) {

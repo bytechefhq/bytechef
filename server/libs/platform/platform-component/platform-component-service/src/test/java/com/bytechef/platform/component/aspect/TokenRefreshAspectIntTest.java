@@ -39,7 +39,9 @@ import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.context.ContextFactory;
+import com.bytechef.platform.component.exception.ActionDefinitionErrorType;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -244,6 +246,45 @@ class TokenRefreshAspectIntTest {
     void testExecute429RateLimitPropagatedWithoutRefresh() {
         assertTransientErrorPropagatedWithoutRefresh(
             new ProviderException(429, "Quota exceeded for quota metric 'Expensive Reads'"), "Quota exceeded");
+    }
+
+    @Test
+    void testExecuteWithADisabledComponentNeitherRefreshesNorRetries() {
+        ComponentConnection connection = createOAuth2Connection();
+
+        ComponentDisabledException componentDisabledException = new ComponentDisabledException(
+            "Component is disabled by an administrator", ActionDefinitionErrorType.COMPONENT_DISABLED);
+
+        tokenRefreshTestService.setBehavior(() -> {
+            throw componentDisabledException;
+        });
+
+        assertThatThrownBy(() -> tokenRefreshTestService.executeWithConnection("testComponent", 1, connection))
+            .isSameAs(componentDisabledException);
+
+        assertThat(tokenRefreshTestService.getCallCount()).isEqualTo(1);
+
+        verify(connectionDefinitionService, never()).executeRefresh(
+            anyString(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void testExecuteWithAFailedElementCheckNeitherRefreshesNorRetries() {
+        ComponentConnection connection = createOAuth2Connection();
+
+        tokenRefreshTestService.setBehavior(() -> {
+            throw new IllegalStateException(
+                "The step was not run because ByteChef could not check whether an administrator disabled one of its " +
+                    "elements. Try again later.");
+        });
+
+        assertThatThrownBy(() -> tokenRefreshTestService.executeWithConnection("testComponent", 1, connection))
+            .hasMessageContaining("could not check whether an administrator disabled one of its elements");
+
+        assertThat(tokenRefreshTestService.getCallCount()).isEqualTo(1);
+
+        verify(connectionDefinitionService, never()).executeRefresh(
+            anyString(), anyInt(), any(), any(), any());
     }
 
     @Test

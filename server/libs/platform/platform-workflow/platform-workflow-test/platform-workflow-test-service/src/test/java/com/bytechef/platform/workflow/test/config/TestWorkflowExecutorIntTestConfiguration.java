@@ -31,6 +31,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.configuration.converter.StringToWorkflowTaskConverter;
 import com.bytechef.atlas.configuration.converter.WorkflowTaskToStringConverter;
 import com.bytechef.atlas.configuration.domain.DeferredEvaluationParameterKeys;
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
 import com.bytechef.atlas.configuration.repository.WorkflowRepository;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -167,6 +168,7 @@ public class TestWorkflowExecutorIntTestConfiguration {
     public static final String APPROVAL_UNAVAILABLE_RESULT = "Approval is not available in this test run";
     public static final String COMPONENT_NAME = "testComponent";
     public static final String COMPONENT_TITLE = "Test Component";
+    public static final String DISABLED_COMPONENT_NAME = "disabledComponent";
     public static final String EVALUATION_PROBE = "evaluationProbe";
     public static final String EVALUATION_PROBE_EXPRESSION = "=" + EVALUATION_PROBE + "()";
     public static final String FAILED_TASK_MESSAGE = "Task failed on purpose";
@@ -328,7 +330,8 @@ public class TestWorkflowExecutorIntTestConfiguration {
 
     @Bean
     TaskHandlerRegistry taskHandlerRegistry(
-        AiAgentCalls aiAgentCalls, SuspendTestCalls suspendTestCalls, TaskGates taskGates,
+        AiAgentCalls aiAgentCalls, ComponentDefinitionRegistry componentDefinitionRegistry,
+        ContextFactory contextFactory, SuspendTestCalls suspendTestCalls, TaskGates taskGates,
         WorkflowScopeDataStorage workflowScopeDataStorage) {
 
         Map<String, TaskHandler<?>> taskHandlers = new HashMap<>(getAiAgentTaskHandlers(aiAgentCalls, taskGates));
@@ -336,6 +339,18 @@ public class TestWorkflowExecutorIntTestConfiguration {
         taskHandlers.put(
             SUSPEND_TEST_COMPONENT_NAME + "/v1/callWorkflows",
             taskExecution -> callWorkflows(taskExecution, suspendTestCalls));
+        taskHandlers.put(
+            COMPONENT_NAME + "/v1/disabledModel", taskExecution -> {
+                ActionDefinitionService actionDefinitionService = new ActionDefinitionServiceImpl(
+                    componentDefinitionRegistry, contextFactory,
+                    List.of(componentName -> !componentName.equals(DISABLED_COMPONENT_NAME)));
+
+                WorkflowTask workflowTask = taskExecution.getWorkflowTask();
+
+                return actionDefinitionService.executePerform(
+                    "unknownComponent", 1, "chat", null, null, null, null, null, Map.of(), Map.of(),
+                    workflowTask.getExtensions(), null, true, null, null, null, null);
+            });
         taskHandlers.putAll(Map.of(
             "approval/v1/requestApproval", TestWorkflowExecutorIntTestConfiguration::getParameters,
             "dataStorage/v1/appendValueToList", taskExecution -> {

@@ -18,5 +18,7 @@ dependencies {
     testImplementation("org.mockito:mockito-core")
     testImplementation(rootProject.libs.org.graalvm.polyglot.js)
     testImplementation(rootProject.libs.org.graalvm.polyglot.python)
+    testImplementation(project(":server:libs:platform:platform-component:platform-component-context:platform-component-context-api"))
+    testImplementation(project(":server:libs:platform:platform-component:platform-component-service"))
     testImplementation(project(":server:libs:test:test-support"))
 }

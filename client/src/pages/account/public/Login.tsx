@@ -186,6 +186,15 @@ const Login = () => {
                 },
             });
         }
+
+        if (searchParams.get('error') === 'saml') {
+            void navigate('/account-error', {
+                state: {
+                    error: 'Failed to sign in with single sign-on. Please try again or contact your administrator.',
+                    fromInternalFlow: true,
+                },
+            });
+        }
     }, [navigate, searchParams]);
 
     useEffect(() => {

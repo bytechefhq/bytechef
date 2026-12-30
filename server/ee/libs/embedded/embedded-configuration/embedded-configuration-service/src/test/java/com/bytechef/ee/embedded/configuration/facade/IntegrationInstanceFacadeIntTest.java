@@ -20,11 +20,13 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -125,6 +127,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -275,6 +278,15 @@ class IntegrationInstanceFacadeIntTest {
     private long integrationInstanceBId;
     private long integrationInstanceConfigurationId;
     private String workflowId;
+
+    @Autowired
+    private JobFacade jobFacade;
+
+    @Autowired
+    private PrincipalJobService principalJobService;
+
+    @Autowired
+    private TriggerExecutionService triggerExecutionService;
 
     @BeforeEach
     void beforeEach() {
@@ -628,6 +640,32 @@ class IntegrationInstanceFacadeIntTest {
             new ScopeData(
                 DataStorageScope.WORKFLOW, String.valueOf(integrationInstanceWorkflow.getId()),
                 PlatformType.EMBEDDED));
+    }
+
+    @Test
+    void testDeleteIntegrationInstanceDeletesItsRuns() {
+        authenticate(createTenantAdminAuthentication());
+
+        when(principalJobService.getJobIds(integrationInstanceAId, PlatformType.EMBEDDED))
+            .thenReturn(List.of(101L, 103L, 102L));
+
+        integrationInstanceFacade.deleteIntegrationInstance(integrationInstanceAId);
+
+        for (long jobId : List.of(101L, 102L, 103L)) {
+            verify(principalJobService).deletePrincipalJobs(jobId, PlatformType.EMBEDDED);
+            verify(triggerExecutionService).deleteJobTriggerExecution(jobId);
+        }
+
+        InOrder inOrder = inOrder(jobFacade);
+
+        inOrder.verify(jobFacade)
+            .deleteJob(103L);
+        inOrder.verify(jobFacade)
+            .deleteJob(102L);
+        inOrder.verify(jobFacade)
+            .deleteJob(101L);
+
+        verifyNoMoreInteractions(jobFacade);
     }
 
     @Test

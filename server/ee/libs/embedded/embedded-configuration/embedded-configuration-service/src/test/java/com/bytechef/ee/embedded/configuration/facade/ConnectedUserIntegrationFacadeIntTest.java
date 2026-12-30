@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -149,6 +150,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -305,6 +307,12 @@ class ConnectedUserIntegrationFacadeIntTest {
     private long ownerConnectedUserId;
     private String ownerExternalUserId;
 
+    @Autowired
+    private JobFacade jobFacade;
+
+    @Autowired
+    private TriggerExecutionService triggerExecutionService;
+
     @BeforeEach
     void beforeEach() {
         recordingDataStorage.reset();
@@ -381,6 +389,30 @@ class ConnectedUserIntegrationFacadeIntTest {
     @AfterEach
     void afterEach() {
         connectedUserConnectionService.deleteByConnectionId(instanceConnectionId);
+    }
+
+    @Test
+    void testDeleteIntegrationInstanceDeletesItsRuns() {
+        when(principalJobService.getJobIds(integrationInstanceId, PlatformType.EMBEDDED))
+            .thenReturn(List.of(101L, 103L, 102L));
+
+        connectedUserIntegrationFacade.deleteIntegrationInstance(ownerExternalUserId, integrationInstanceId);
+
+        for (long jobId : List.of(101L, 102L, 103L)) {
+            verify(principalJobService).deletePrincipalJobs(jobId, PlatformType.EMBEDDED);
+            verify(triggerExecutionService).deleteJobTriggerExecution(jobId);
+        }
+
+        InOrder inOrder = inOrder(jobFacade);
+
+        inOrder.verify(jobFacade)
+            .deleteJob(103L);
+        inOrder.verify(jobFacade)
+            .deleteJob(102L);
+        inOrder.verify(jobFacade)
+            .deleteJob(101L);
+
+        verifyNoMoreInteractions(jobFacade);
     }
 
     @Test
@@ -2310,6 +2342,31 @@ class ConnectedUserIntegrationFacadeIntTest {
             verify(triggerLifecycleFacade).executeTriggerDisable(
                 eq(workflowIdA), any(), any(), any(), eq(CONNECTION_ID));
             verify(connectionFacade).delete(CONNECTION_ID);
+        }
+
+        @Test
+        void testFailedProvisioningDeletesTheRunsOfTheCreatedInstance() {
+            doThrow(new IllegalStateException("trigger registration failed"))
+                .when(triggerLifecycleFacade)
+                .executeTriggerEnable(eq(workflowIdB), any(), any(), any(), any(), any(), anyLong());
+
+            when(principalJobService.getJobIds(anyLong(), eq(PlatformType.EMBEDDED))).thenReturn(List.of(101L));
+
+            Map<String, Object> provisionConnectionParameters = Map.of();
+            List<ProvisionIntegrationInstanceWorkflowDTO> provisionWorkflows = List.of(
+                new ProvisionIntegrationInstanceWorkflowDTO(workflowUuidA, Map.of()),
+                new ProvisionIntegrationInstanceWorkflowDTO(workflowUuidB, Map.of()));
+
+            assertThatThrownBy(() -> connectedUserIntegrationFacade.provisionIntegrationInstance(
+                connectedUserId, version1ConfigurationId, provisionConnectionParameters, provisionWorkflows,
+                "admin"))
+                    .isInstanceOf(IllegalStateException.class);
+
+            verify(triggerExecutionService).deleteJobTriggerExecution(101L);
+            verify(principalJobService).deletePrincipalJobs(101L, PlatformType.EMBEDDED);
+            verify(jobFacade).deleteJob(101L);
+
+            assertThat(integrationInstanceService.getConnectedUserIntegrationInstances(connectedUserId)).isEmpty();
         }
 
         @Test

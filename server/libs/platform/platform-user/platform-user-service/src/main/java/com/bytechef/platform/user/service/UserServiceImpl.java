@@ -31,6 +31,7 @@ import com.bytechef.platform.user.exception.InvalidEmailException;
 import com.bytechef.platform.user.exception.InvalidPasswordException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
 import com.bytechef.platform.user.exception.TotpLockedException;
+import com.bytechef.platform.user.exception.UserDeactivatedException;
 import com.bytechef.platform.user.exception.UserNotFoundException;
 import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
@@ -369,10 +370,12 @@ public class UserServiceImpl implements UserService {
         String email, String firstName, String lastName, String imageUrl, String authProvider, String providerId,
         boolean autoProvision, String defaultAuthority) {
 
-        Optional<User> existingUser = userRepository.findByAuthProviderAndProviderId(authProvider, providerId);
+        Optional<User> existingUser = userRepository.findLockedByAuthProviderAndProviderId(authProvider, providerId);
 
         if (existingUser.isPresent()) {
             User user = existingUser.get();
+
+            activatePendingUser(user);
 
             user.setFirstName(firstName);
             user.setLastName(lastName);
@@ -385,21 +388,18 @@ public class UserServiceImpl implements UserService {
             return user;
         }
 
-        Optional<User> existingEmailUser = userRepository.findByEmailIgnoreCase(email);
+        Optional<User> existingEmailUser = userRepository.findLockedByEmailIgnoreCase(email);
 
         if (existingEmailUser.isPresent()) {
             User user = existingEmailUser.get();
+
+            activatePendingUser(user);
 
             user.setAuthProvider(authProvider);
             user.setProviderId(providerId);
             user.setFirstName(firstName);
             user.setLastName(lastName);
             user.setImageUrl(imageUrl);
-
-            if (!user.isActivated()) {
-                user.setActivated(true);
-                user.setActivationKey(null);
-            }
 
             user = userRepository.save(user);
 
@@ -608,6 +608,11 @@ public class UserServiceImpl implements UserService {
 
                 user.setExternalId(userDTO.getExternalId());
                 user.setImageUrl(userDTO.getImageUrl());
+
+                if (user.isActivated() && !userDTO.isActivated()) {
+                    user.setActivationKey(null);
+                }
+
                 user.setActivated(userDTO.isActivated());
                 user.setLangKey(userDTO.getLangKey());
 
@@ -699,7 +704,13 @@ public class UserServiceImpl implements UserService {
 
         if (id != null) {
             userRepository.findById(id)
-                .ifPresent(this::clearUserCaches);
+                .ifPresent(storedUser -> {
+                    clearUserCaches(storedUser);
+
+                    if (storedUser.isActivated() && !user.isActivated()) {
+                        user.setActivationKey(null);
+                    }
+                });
         }
 
         User savedUser = userRepository.save(user);
@@ -827,6 +838,19 @@ public class UserServiceImpl implements UserService {
         log.debug("Activated user: {}", savedUser);
 
         return savedUser;
+    }
+
+    private static void activatePendingUser(User user) {
+        if (user.isActivated()) {
+            return;
+        }
+
+        if (user.getActivationKey() == null) {
+            throw new UserDeactivatedException();
+        }
+
+        user.setActivated(true);
+        user.setActivationKey(null);
     }
 
     private void clearUserCaches(User user) {
