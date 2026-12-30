@@ -129,11 +129,12 @@ depth. The first disabled element throws `ComponentDisabledException`, before an
 | `model`, `chatMemory`, `rag`, `guardrails`, `checkForViolations`, `sanitizeText`, `vectorStore`, `embedding`, `documentRetriever`, `documentJoiner`, `documentPostProcessor`, `queryAugmenter`, `queryExpander`, `queryTransformer`, `dataSource`, `documentReader`, `documentTransformer`, `source`, `processor`, `destination`, `mcpServers`, `subagent` | The step is refused |
 | `tools` | The tool is not refused here, `executeTool` does that. Elements below an enabled tool are checked, below a disabled one they are not |
 | `approvalChannels`, `typingIndicators` | Skipped; `executeApprovalChannel` counts a disabled channel as a failed delivery |
-| Any other key, a new one included | The step is refused |
+| Any other key that the action or parent element declares, a new one included, and every key when no types are known | The step is refused |
 
 - Only the types that the step's action, or the parent element, declares are checked. The editor keeps elements whose
   slot is gone (a vector store step changed from Load to Search keeps its document reader); they never run, so they are
-  only logged. When the definition is not in the registry, every key is checked.
+  only logged. When no types are known (the definition is not in the registry, or the component is no
+  `ClusterRootComponentDefinition`), every key is checked.
 - Without a `ComponentVisibilityProvider` (Community Edition, `runtime-job-app`) or without elements the check returns
   at once. A check that fails stops the step.
 - A judge of an evaluation resolves its model outside a step, so `AiAgentEvalRunExecutor` asks
