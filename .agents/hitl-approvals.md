@@ -343,6 +343,12 @@ Tasks inbox section). Load-bearing pieces:
   `WorkflowValidator.validateApprovalGatePlacement` (a save-time error attributed to the node, recursively through
   nested task tools) and by `AiAgentUtilsTaskTool.checkSubagentTools` before the agent runs, because the suspend would be
   lost in the subagent's own ChatClient.
+- **No approval in a nested agent.** An `aiAgent` element used as a tool cannot pause, and only the run checks it.
+  `requestApproval` fails there with a `ToolSuspensionException`, which `AbstractAiAgentChatAction` turns into a denial
+  for the model when its context is not `ActionContextAware`, so the outer agent goes on. The main agent still rethrows
+  that exception and fails the run. An `approvalToolGate` throws while the tools of the nested agent are built, so that
+  agent does not start and the outer agent gets the reason. `AiAgentChatToolTest` pins both through the real agents,
+  streamed and not streamed.
 - **Chat-only channel validation.** `WorkflowValidator.validateChatOnlyApprovalChannels` adds a warning, attributed
   to the node, when a workflow with no `chat/` trigger has a task whose `approvalChannels` are all chat. Such runs
   pause with no live card and can be reached only through the inbox or the form.

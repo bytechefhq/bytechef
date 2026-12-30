@@ -279,6 +279,13 @@ Restrictions, checked by workflow validation and at run time:
 - **Request Approval** cannot be attached inside a gate.
 - Neither can be used in a subagent.
 
+An agent that another agent uses as a tool cannot pause for an approval either. This is checked only when the workflow runs:
+
+- **Request Approval** refuses the call and sends no request. The agent is told that nothing was approved, and the main agent goes on.
+- An **Approval Tool Gate** keeps such an agent from starting, even when the question needs none of the gated tools. The main agent gets the reason as the answer and goes on.
+
+Attach both to the main agent instead. You can also attach the called agent itself to a gate of the main agent.
+
 In the execution view, each gated call appears in the agent's call list as **Waiting for a response** while it waits, **Denied** (with the reviewer and comment) when discarded, or completed with the approved tool run nested under it.
 
 ### MCP and A2A callers
