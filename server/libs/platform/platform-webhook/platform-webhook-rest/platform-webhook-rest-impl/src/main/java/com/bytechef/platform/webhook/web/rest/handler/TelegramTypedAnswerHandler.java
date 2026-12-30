@@ -88,9 +88,11 @@ public class TelegramTypedAnswerHandler {
     }
 
     private @Nullable Connection fetchVerifiedConnection(
-        OpenQuestion openQuestion, @Nullable String secretTokenHeader) {
+        OpenQuestion openQuestion, @Nullable String secretTokenHeader,
+        Map<Long, Optional<Connection>> connections) {
 
-        Optional<Connection> connectionOptional = connectionService.fetchConnection(openQuestion.getConnectionId());
+        Optional<Connection> connectionOptional = connections.computeIfAbsent(
+            openQuestion.getConnectionId(), connectionService::fetchConnection);
 
         return connectionOptional
             .filter(connection -> TelegramRequestVerifier.isSentToTrigger(connection, secretTokenHeader))
@@ -159,6 +161,7 @@ public class TelegramTypedAnswerHandler {
         Consumer<OpenQuestion> failedResumeConsumer) {
 
         List<OpenQuestion> openQuestions;
+        Map<Long, Optional<Connection>> connections = new HashMap<>();
         Map<Long, Connection> verifiedConnections = new HashMap<>();
 
         try {
@@ -166,7 +169,7 @@ public class TelegramTypedAnswerHandler {
                 COMPONENT_NAME, typedMessage.conversationId());
 
             for (OpenQuestion openQuestion : openQuestions) {
-                Connection connection = fetchVerifiedConnection(openQuestion, secretTokenHeader);
+                Connection connection = fetchVerifiedConnection(openQuestion, secretTokenHeader, connections);
 
                 if (connection != null) {
                     verifiedConnections.put(openQuestion.getConnectionId(), connection);

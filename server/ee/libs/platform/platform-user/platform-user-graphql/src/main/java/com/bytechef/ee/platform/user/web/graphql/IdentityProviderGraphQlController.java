@@ -11,6 +11,7 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.domain.IdentityProviderDomain;
 import com.bytechef.ee.platform.user.facade.IdentityProviderFacade;
+import com.bytechef.ee.platform.user.util.SsoRegistration;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -98,6 +99,8 @@ public class IdentityProviderGraphQlController {
                 .toList();
         }
 
+        SsoRegistration ssoRegistration = SsoRegistration.of(identityProvider);
+
         return new IdentityProviderDTO(
             identityProvider.isAutoProvision(),
             identityProvider.getClientId(),
@@ -120,6 +123,7 @@ public class IdentityProviderGraphQlController {
             identityProvider.isMfaRequired(),
             identityProvider.getName(),
             identityProvider.getNameIdFormat(),
+            ssoRegistration.getRegistrationId(),
             identityProvider.isScimKeyConfigured(),
             identityProvider.getScopes(),
             identityProvider.getSigningCertificate(),
@@ -199,7 +203,8 @@ public class IdentityProviderGraphQlController {
         boolean autoProvision, String clientId, String createdBy, Long createdDate, String defaultAuthority,
         List<String> domains, boolean enabled, boolean enforced, Long id, String issuerUri, String lastModifiedBy,
         Long lastModifiedDate, String metadataUri, String mfaMethod, boolean mfaRequired, String name,
-        String nameIdFormat, boolean scimKeyConfigured, String scopes, String signingCertificate, String type) {
+        String nameIdFormat, String registrationId, boolean scimKeyConfigured, String scopes, String signingCertificate,
+        String type) {
     }
 
     record IdentityProviderInput(
