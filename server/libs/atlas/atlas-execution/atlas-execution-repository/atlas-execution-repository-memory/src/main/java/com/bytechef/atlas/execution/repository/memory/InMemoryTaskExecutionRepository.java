@@ -511,7 +511,13 @@ public class InMemoryTaskExecutionRepository implements TaskExecutionRepository 
             lock.lock();
         }
 
-        return findById(id);
+        Optional<TaskExecution> taskExecutionOptional = findById(id);
+
+        if (taskExecutionOptional.isEmpty()) {
+            unlockForUpdate(id);
+        }
+
+        return taskExecutionOptional;
     }
 
     @Override
