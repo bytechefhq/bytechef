@@ -24,6 +24,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
 import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiCollection;
+import com.bytechef.ee.automation.app.domain.AppAgent;
 import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
@@ -45,6 +46,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.AppPreviewChoices;
+import com.bytechef.ee.automation.app.service.AppAgentService;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.workflow.AppBindableApiCollections;
 import com.bytechef.ee.automation.app.workflow.AppBindableApiCollections.BindableApiCollection;
@@ -80,6 +82,9 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
 
     private static final AppNeedChoices REQUESTS_CHOICE = new AppNeedChoices(
         Map.of("requests", 71L), Map.of(), Map.of(), Map.of());
+
+    @Autowired
+    private AppAgentService appAgentService;
 
     @Autowired
     private AppDataTableService appDataTableService;
@@ -882,6 +887,35 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
     }
 
     @Test
+    void testADraftSaveKeepsTheRowOfAnAgent() {
+        AppNeeds needs = publishAgentNeeds();
+        ProjectWorkflow projectWorkflow = addAgent(projectId, "Own helper");
+        long appId = createStandaloneApp("Chat");
+
+        Map<String, AgentNeed> agentNeeds = new HashMap<>(needs.agents());
+
+        agentNeeds.put("own", new AgentNeed(getProjectUuid(projectId), projectWorkflow.getUuidAsString(), null));
+
+        AppNeeds bothNeeds = new AppNeeds(Map.of(), Map.of(), Map.of(), Map.of(), agentNeeds);
+
+        appDraftFacade.updateNeeds(appId, bothNeeds);
+
+        appPreviewFacade.setChoices(appId, agentChoice(deployAgent(needs)), null);
+
+        List<AppAgent> appAgents = getPreviewAgents(appId);
+
+        assertThat(appAgents).hasSize(2);
+
+        appDraftFacade.updateNeeds(appId, bothNeeds);
+
+        assertThat(getPreviewAgents(appId))
+            .extracting(AppAgent::getId)
+            .containsExactlyElementsOf(appAgents.stream()
+                .map(AppAgent::getId)
+                .toList());
+    }
+
+    @Test
     void testAnotherAgentUnderTheSameKeyAsksAgain() {
         AppNeeds firstNeeds = publishAgentNeeds();
         AppNeeds secondNeeds = publishAgentNeeds();
@@ -943,6 +977,14 @@ class AppPreviewFacadeIntTest extends AbstractAppDeploymentIntTest {
         Project project = projectService.getProject(agentNeed.projectUuid());
 
         return deployOtherProject(project.getId(), Environment.DEVELOPMENT, true);
+    }
+
+    private List<AppAgent> getPreviewAgents(long appId) {
+        AppPreviewDTO appPreview = appPreviewFacade.getPreview(appId);
+
+        AppInstanceDTO appInstance = appPreview.appInstance();
+
+        return appAgentService.getConfirmedRows(appInstance.id());
     }
 
     private AppNeeds publishAgentNeeds() {
