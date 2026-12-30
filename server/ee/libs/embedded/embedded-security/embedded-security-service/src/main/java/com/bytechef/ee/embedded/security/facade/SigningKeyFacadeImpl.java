@@ -70,6 +70,14 @@ public class SigningKeyFacadeImpl implements SigningKeyFacade {
     }
 
     @Override
+    @Audited(event = SigningKeyAuditEvents.SIGNING_KEY_DELETED, data = {
+        @AuditData(key = "signingKeyId", value = "#id")
+    })
+    public void deleteDeletedUserSigningKey(long id) {
+        signingKeyService.delete(id);
+    }
+
+    @Override
     @PreAuthorize("isTenantAdmin()")
     public SigningKey getSigningKey(long id) {
         return signingKeyService.getSigningKey(id);

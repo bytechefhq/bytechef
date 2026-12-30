@@ -32,6 +32,7 @@ import com.bytechef.platform.user.config.UserIntTestConfiguration;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.event.UserDeletingEvent;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
@@ -72,6 +73,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -81,6 +83,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -89,6 +93,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Integration tests for {@link UserService}.
  */
+@RecordApplicationEvents
 @SpringBootTest(
     classes = {
         CacheConfiguration.class, UserIntTestConfiguration.class
@@ -120,6 +125,12 @@ class UserServiceIntTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private ApplicationEventPublisher applicationEventPublisher;
+
+    @Autowired
+    private ApplicationEvents applicationEvents;
 
     @Autowired
     private CacheManager cacheManager;
@@ -849,8 +860,8 @@ class UserServiceIntTest {
         twoFactorAuthentication.setMaxFailedAttempts(0);
 
         UserService unlimitedUserService = new UserServiceImpl(
-            applicationProperties, authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository,
-            transactionManager, userRepository);
+            applicationEventPublisher, applicationProperties, authorityRepository, cacheManager, passwordEncoder,
+            persistentTokenRepository, transactionManager, userRepository);
 
         for (int attempt = 0; attempt < 5; attempt++) {
             assertThat(unlimitedUserService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE)).isFalse();
@@ -881,8 +892,8 @@ class UserServiceIntTest {
         twoFactorAuthentication.setMaxFailedAttempts(5);
 
         assertThatThrownBy(() -> new UserServiceImpl(
-            applicationProperties, authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository,
-            transactionManager, userRepository))
+            applicationEventPublisher, applicationProperties, authorityRepository, cacheManager, passwordEncoder,
+            persistentTokenRepository, transactionManager, userRepository))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("lockout-duration");
     }
@@ -1658,6 +1669,45 @@ class UserServiceIntTest {
         User savedUser = userRepository.save(user);
 
         return Objects.requireNonNull(savedUser.getId());
+    }
+
+    @Test
+    void testDeleteRemovesTheUserWithItsPersistentTokensAndPublishesTheEvent() {
+        User dbUser = userRepository.save(user);
+
+        generateUserToken(dbUser, "1111-1111", LocalDate.now());
+
+        userService.delete(DEFAULT_LOGIN);
+
+        assertThat(userRepository.findById(dbUser.getId())).isEmpty();
+        assertThat(persistentTokenRepository.findAllByUserId(dbUser.getId())).isEmpty();
+        assertThat(applicationEvents.stream(UserDeletingEvent.class))
+            .containsExactly(new UserDeletingEvent(dbUser.getId()));
+    }
+
+    @Test
+    void testDeleteOfAnUnknownLoginPublishesNoEvent() {
+        userService.delete("unknown-login");
+
+        assertThat(applicationEvents.stream(UserDeletingEvent.class)).isEmpty();
+    }
+
+    @Test
+    void testRemoveNotActivatedUsersPublishesTheEvent() {
+        Instant now = Instant.now();
+
+        when(dateTimeProvider.getNow()).thenReturn(Optional.of(now.minus(4, ChronoUnit.DAYS)));
+
+        user.setActivated(false);
+        user.setActivationKey(ACTIVATION_KEY);
+
+        User dbUser = userRepository.save(user);
+
+        userService.removeNotActivatedUsers();
+
+        assertThat(userRepository.findById(dbUser.getId())).isEmpty();
+        assertThat(applicationEvents.stream(UserDeletingEvent.class))
+            .containsExactly(new UserDeletingEvent(dbUser.getId()));
     }
 
     @SuppressWarnings("PMD.AvoidUsingHardCodedIP")

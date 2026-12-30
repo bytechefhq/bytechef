@@ -26,6 +26,7 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.event.UserDeletingEvent;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
@@ -62,6 +63,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -85,6 +87,7 @@ public class UserServiceImpl implements UserService {
     private static final EmailValidator EMAIL_VALIDATOR = EmailValidator.getInstance();
     private static final int NOT_ACTIVATED_USER_RETENTION_DAYS = 3;
 
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final AuthorityRepository authorityRepository;
     private final CacheManager cacheManager;
     private final ApplicationProperties.Security.TwoFactorAuthentication twoFactorAuthentication;
@@ -99,10 +102,12 @@ public class UserServiceImpl implements UserService {
         "CT_CONSTRUCTOR_THROW", "EI"
     })
     public UserServiceImpl(
-        ApplicationProperties applicationProperties, AuthorityRepository authorityRepository,
-        CacheManager cacheManager, PasswordEncoder passwordEncoder, PersistentTokenRepository persistentTokenRepository,
-        PlatformTransactionManager transactionManager, UserRepository userRepository) {
+        ApplicationEventPublisher applicationEventPublisher, ApplicationProperties applicationProperties,
+        AuthorityRepository authorityRepository, CacheManager cacheManager, PasswordEncoder passwordEncoder,
+        PersistentTokenRepository persistentTokenRepository, PlatformTransactionManager transactionManager,
+        UserRepository userRepository) {
 
+        this.applicationEventPublisher = applicationEventPublisher;
         this.authorityRepository = authorityRepository;
         this.cacheManager = cacheManager;
         this.twoFactorAuthentication = getTwoFactorAuthentication(applicationProperties);
@@ -357,14 +362,9 @@ public class UserServiceImpl implements UserService {
     public void delete(String login) {
         userRepository.findStoredByLogin(login)
             .ifPresent(user -> {
-                long userId = Objects.requireNonNull(user.getId());
+                checkAnotherActiveAdminRemains(Objects.requireNonNull(user.getId()));
 
-                checkAnotherActiveAdminRemains(userId);
-
-                persistentTokenRepository.deleteAllByUserId(userId);
-                userRepository.deleteById(userId);
-
-                this.clearUserCaches(user);
+                deleteUser(user);
 
                 log.debug("Deleted User: {}", user);
             });
@@ -868,9 +868,7 @@ public class UserServiceImpl implements UserService {
                 .ifPresent(userId -> {
                     log.debug("Deleting not activated user {}", user.getLogin());
 
-                    userRepository.deleteById(userId);
-
-                    this.clearUserCaches(user);
+                    deleteUser(user);
                 }));
     }
 
@@ -1015,6 +1013,17 @@ public class UserServiceImpl implements UserService {
         }
     }
 
+    private void deleteUser(User user) {
+        long userId = Objects.requireNonNull(user.getId());
+
+        applicationEventPublisher.publishEvent(new UserDeletingEvent(userId));
+
+        persistentTokenRepository.deleteAllByUserId(userId);
+        userRepository.deleteById(userId);
+
+        this.clearUserCaches(user);
+    }
+
     private boolean removePendingRegistration(User existingUser) {
         if (existingUser.isActivated() || existingUser.getActivationKey() == null || existingUser.isInvited()) {
             return false;
@@ -1024,12 +1033,12 @@ public class UserServiceImpl implements UserService {
             existingUser.getId(), existingUser.getActivationKey());
 
         if (lockedUserId.isPresent()) {
-            userRepository.deleteById(lockedUserId.get());
+            deleteUser(existingUser);
         } else if (userRepository.existsById(existingUser.getId())) {
             return false;
+        } else {
+            clearUserCaches(existingUser);
         }
-
-        this.clearUserCaches(existingUser);
 
         return true;
     }
