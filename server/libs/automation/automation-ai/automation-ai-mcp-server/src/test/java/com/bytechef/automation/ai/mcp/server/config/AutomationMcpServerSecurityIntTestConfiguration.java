@@ -26,11 +26,14 @@ import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.service.McpToolService;
+import com.bytechef.platform.plan.domain.PlanLimits;
+import com.bytechef.platform.plan.provider.PlanLimitsProvider;
 import com.bytechef.platform.security.service.ApiKeyService;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
@@ -59,6 +62,11 @@ import org.springframework.security.web.SecurityFilterChain;
 })
 @Configuration
 public class AutomationMcpServerSecurityIntTestConfiguration {
+
+    @Bean
+    ApplicationProperties applicationProperties() {
+        return new ApplicationProperties();
+    }
 
     @Bean
     AuthorityService authorityService() {
@@ -97,6 +105,11 @@ public class AutomationMcpServerSecurityIntTestConfiguration {
         when(permissionService.getMyWorkspaceRole(anyLong())).thenReturn("EDITOR");
 
         return permissionService;
+    }
+
+    @Bean
+    PlanLimitsProvider planLimitsProvider() {
+        return tenantId -> PlanLimits.UNLIMITED;
     }
 
     @Bean

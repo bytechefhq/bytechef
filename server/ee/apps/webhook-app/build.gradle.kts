@@ -44,6 +44,8 @@ dependencies {
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-instance-impl"))
     implementation(project(":server:libs:automation:automation-workflow:automation-workflow-coordinator"))
     implementation(project(":server:libs:platform:platform-discord-gateway:platform-discord-gateway-impl"))
+    implementation(project(":server:libs:platform:platform-plan:platform-plan-service"))
+    implementation(project(":server:libs:platform:platform-rate-limit"))
     implementation(project(":server:libs:platform:platform-webhook:platform-webhook-impl"))
     implementation(project(":server:libs:platform:platform-webhook:platform-webhook-rest:platform-webhook-rest-impl"))
     implementation(project(":server:libs:platform:platform-webhook:platform-websocket-webhook-rest"))

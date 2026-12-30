@@ -20,9 +20,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,6 +37,11 @@ import com.bytechef.platform.ai.a2a.A2AAgentDescriptor;
 import com.bytechef.platform.ai.a2a.A2AProtocolHandler;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.plan.domain.PlanLimits;
+import com.bytechef.platform.plan.provider.PlanLimitsProvider;
+import com.bytechef.platform.ratelimit.RateLimitDecision;
+import com.bytechef.platform.ratelimit.RateLimitPolicy;
+import com.bytechef.platform.ratelimit.RateLimiter;
 import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.repository.ApiKeyRepository;
 import com.bytechef.platform.security.service.ApiKeyService;
@@ -46,12 +53,14 @@ import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.domain.TenantKey;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.a2a.spec.JSONRPCErrorResponse;
 import io.a2a.spec.TaskNotFoundError;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -59,6 +68,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springaicommunity.mcp.security.server.apikey.authentication.ApiKeyAuthenticationToken;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -74,6 +84,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 @SpringBootTest(
     classes = AutomationA2AServerSecurityIntTestConfiguration.class, properties = "bytechef.public-url=",
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -110,6 +121,12 @@ class AutomationA2AServerSecurityConfigurerIntTest {
     @Autowired
     private DataSource dataSource;
 
+    @MockitoBean
+    private PlanLimitsProvider planLimitsProvider;
+
+    @MockitoBean
+    private RateLimiter rateLimiter;
+
     @Autowired
     private UserService userService;
 
@@ -145,6 +162,8 @@ class AutomationA2AServerSecurityConfigurerIntTest {
 
             return new JSONRPCErrorResponse(invocation.getArgument(1), new TaskNotFoundError());
         });
+        when(planLimitsProvider.getPlanLimits(any())).thenReturn(new PlanLimits(null, 1, 1));
+        when(rateLimiter.tryConsume(any(), any())).thenReturn(RateLimitDecision.ALLOWED);
     }
 
     @AfterEach
@@ -408,6 +427,87 @@ class AutomationA2AServerSecurityConfigurerIntTest {
         assertThat(httpResponse.statusCode()).isEqualTo(401);
 
         verifyNoInteractions(a2aServerService, apiKeyService, a2aAgentExecutor, a2aProtocolHandler);
+    }
+
+    @Test
+    void testJsonRpcRequestsAreChargedToTheTenantAndRefusedAboveTheLimit() throws Exception {
+        ApiKey apiKey = seedApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
+
+        stubA2aServer(A2A_SERVER_SECRET_KEY, Environment.PRODUCTION, true, true);
+
+        when(rateLimiter.tryConsume(any(), any()))
+            .thenReturn(RateLimitDecision.ALLOWED, RateLimitDecision.refused(Duration.ofSeconds(7)));
+
+        assertThat(postJsonRpc(A2A_SERVER_SECRET_KEY, apiKey.getSecretKey()).statusCode()).isEqualTo(200);
+
+        HttpResponse<String> refusedHttpResponse = postJsonRpc(A2A_SERVER_SECRET_KEY, apiKey.getSecretKey());
+
+        assertThat(refusedHttpResponse.statusCode()).isEqualTo(429);
+        assertThat(refusedHttpResponse.headers()
+            .firstValue("Retry-After")).contains("7");
+
+        verify(a2aProtocolHandler, times(1)).handleGetTask(any(), any(), any());
+        verify(rateLimiter, times(2)).tryConsume("a2a:public", new RateLimitPolicy(1, 1));
+    }
+
+    @Test
+    void testRejectedJsonRpcRequestsAndAgentCardsAreNotCharged() throws Exception {
+        ApiKey apiKey = seedApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
+
+        stubA2aServer(A2A_SERVER_SECRET_KEY, Environment.PRODUCTION, true, true);
+
+        assertThat(postJsonRpc(A2A_SERVER_SECRET_KEY, null).statusCode()).isEqualTo(401);
+        assertThat(postJsonRpc(A2A_SERVER_SECRET_KEY, String.valueOf(TenantKey.of())).statusCode()).isEqualTo(401);
+        assertThat(getAgentCard(A2A_SERVER_SECRET_KEY, apiKey.getSecretKey()).statusCode()).isEqualTo(200);
+
+        verify(rateLimiter, never()).tryConsume(any(), any());
+    }
+
+    @Test
+    void testJsonRpcRequestsOfAServerWithoutAuthenticationAreLimitedPerTenant() throws Exception {
+        stubA2aServer(OTHER_TENANT_A2A_SERVER_SECRET_KEY, Environment.PRODUCTION, true, false);
+
+        when(rateLimiter.tryConsume(any(), any())).thenReturn(RateLimitDecision.refused(Duration.ofSeconds(7)));
+
+        assertThat(postJsonRpc(OTHER_TENANT_A2A_SERVER_SECRET_KEY, null).statusCode()).isEqualTo(429);
+
+        verify(rateLimiter).tryConsume("a2a:" + OTHER_TENANT_ID, new RateLimitPolicy(1, 1));
+        verifyNoInteractions(a2aProtocolHandler);
+    }
+
+    @Test
+    void testStreamedJsonRpcResponseIsChargedOnce() throws Exception {
+        stubA2aServer(A2A_SERVER_SECRET_KEY, Environment.PRODUCTION, true, false);
+
+        doAnswer(invocation -> {
+            A2AProtocolHandler.StreamSink streamSink = invocation.getArgument(4);
+
+            Thread.startVirtualThread(() -> {
+                try {
+                    streamSink.send(new JSONRPCErrorResponse(1, new TaskNotFoundError()));
+                    streamSink.complete();
+                } catch (Exception exception) {
+                    streamSink.completeWithError(exception);
+                }
+            });
+
+            return null;
+        }).when(a2aProtocolHandler)
+            .handleStream(any(), any(), any(), any(), any());
+
+        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+            .uri(URI.create("http://localhost:%d/api/automation/a2a/%s".formatted(port, A2A_SERVER_SECRET_KEY)))
+            .header("Content-Type", "application/json")
+            .POST(
+                HttpRequest.BodyPublishers.ofString(
+                    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"message/stream\"}"));
+
+        HttpResponse<String> httpResponse = send(requestBuilder, null);
+
+        assertThat(httpResponse.statusCode()).isEqualTo(200);
+        assertThat(httpResponse.body()).startsWith("data:");
+
+        verify(rateLimiter, times(1)).tryConsume(any(), any());
     }
 
     private void assertAnonymousAuthentication() {

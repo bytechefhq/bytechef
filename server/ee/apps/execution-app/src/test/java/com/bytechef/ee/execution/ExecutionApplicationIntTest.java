@@ -38,6 +38,7 @@ import com.bytechef.platform.openquestion.listener.OpenQuestionCloseListener;
 import com.bytechef.platform.openquestion.monitor.OpenQuestionCleanupMonitor;
 import com.bytechef.platform.openquestion.repository.OpenQuestionRepository;
 import com.bytechef.platform.openquestion.service.OpenQuestionService;
+import com.bytechef.platform.ratelimit.web.RequestLimitFilter;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.platform.workflow.execution.web.rest.model.JobBasicModel;
@@ -60,6 +61,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.actuate.audit.AuditEventRepository;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
@@ -172,6 +174,14 @@ public class ExecutionApplicationIntTest {
     @Test
     void testApprovalLinksCanBeSigned() {
         assertThat(approvalTokens.toSignedTokenIfConfigured("resume-id")).isPresent();
+    }
+
+    @Test
+    void testRequestLimitFilterIsRegistered() {
+        FilterRegistrationBean<?> filterRegistrationBean = applicationContext.getBean(
+            "requestLimitFilterRegistrationBean", FilterRegistrationBean.class);
+
+        assertThat(filterRegistrationBean.getFilter()).isInstanceOf(RequestLimitFilter.class);
     }
 
     @Test

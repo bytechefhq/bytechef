@@ -21,12 +21,17 @@ import static org.mockito.Mockito.mock;
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.config.ApplicationProperties.Plan.Enforcement.Provider;
+import com.bytechef.platform.plan.config.PlatformPlanAutoConfiguration;
 import com.bytechef.platform.ratelimit.LocalRateLimiter;
 import com.bytechef.platform.ratelimit.RateLimiter;
 import com.bytechef.platform.ratelimit.RedisRateLimiter;
+import com.bytechef.platform.ratelimit.web.RequestLimitFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 
@@ -57,6 +62,28 @@ class RateLimitAutoConfigurationTest {
             .hasMessageContaining("bytechef.plan.enforcement.provider=redis needs a Redis connection"));
     }
 
+    @Test
+    void testFilterRunsAfterTheSecurityFilterInWebApplications() {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.Plan.Limits limits = applicationProperties.getPlan()
+            .getLimits();
+
+        limits.setBurstMultiplier(2);
+
+        new WebApplicationContextRunner()
+            .withConfiguration(
+                AutoConfigurations.of(PlatformPlanAutoConfiguration.class, RateLimitAutoConfiguration.class))
+            .withBean(ApplicationProperties.class, () -> applicationProperties)
+            .run(context -> {
+                FilterRegistrationBean<?> filterRegistrationBean = context.getBean(FilterRegistrationBean.class);
+
+                assertThat(filterRegistrationBean.getFilter()).isInstanceOf(RequestLimitFilter.class);
+                assertThat(filterRegistrationBean.getOrder())
+                    .isGreaterThan(SecurityFilterProperties.DEFAULT_FILTER_ORDER);
+            });
+    }
+
     private static ApplicationContextRunner contextRunner(Provider provider) {
         ApplicationProperties applicationProperties = new ApplicationProperties();
 
@@ -66,8 +93,13 @@ class RateLimitAutoConfigurationTest {
 
         enforcement.setProvider(provider);
 
+        ApplicationProperties.Plan.Limits limits = plan.getLimits();
+
+        limits.setBurstMultiplier(2);
+
         return new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(RateLimitAutoConfiguration.class))
+            .withConfiguration(
+                AutoConfigurations.of(PlatformPlanAutoConfiguration.class, RateLimitAutoConfiguration.class))
             .withBean(ApplicationProperties.class, () -> applicationProperties);
     }
 }

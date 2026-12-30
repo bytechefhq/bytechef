@@ -18,11 +18,17 @@ package com.bytechef.platform.ratelimit.config;
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.config.ApplicationProperties.Plan.Enforcement.Provider;
+import com.bytechef.platform.plan.provider.PlanLimitsProvider;
 import com.bytechef.platform.ratelimit.LocalRateLimiter;
 import com.bytechef.platform.ratelimit.RateLimiter;
 import com.bytechef.platform.ratelimit.RedisRateLimiter;
+import com.bytechef.platform.ratelimit.RequestLimiter;
+import com.bytechef.platform.ratelimit.web.RequestLimitFilter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -32,6 +38,8 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
  */
 @AutoConfiguration
 public class RateLimitAutoConfiguration {
+
+    static final int REQUEST_LIMIT_FILTER_ORDER = 0;
 
     @Bean
     RateLimiter rateLimiter(
@@ -52,5 +60,24 @@ public class RateLimitAutoConfiguration {
 
         throw new IllegalStateException(
             "bytechef.plan.enforcement.provider=redis needs a Redis connection; check spring.data.redis.*");
+    }
+
+    @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    FilterRegistrationBean<RequestLimitFilter> requestLimitFilterRegistrationBean(RequestLimiter requestLimiter) {
+        FilterRegistrationBean<RequestLimitFilter> filterRegistrationBean = new FilterRegistrationBean<>(
+            new RequestLimitFilter(requestLimiter));
+
+        filterRegistrationBean.setOrder(REQUEST_LIMIT_FILTER_ORDER);
+
+        return filterRegistrationBean;
+    }
+
+    @Bean
+    RequestLimiter requestLimiter(
+        PlanLimitsProvider planLimitsProvider, RateLimiter rateLimiter,
+        ObjectProvider<MeterRegistry> meterRegistryProvider) {
+
+        return new RequestLimiter(planLimitsProvider, rateLimiter, meterRegistryProvider);
     }
 }

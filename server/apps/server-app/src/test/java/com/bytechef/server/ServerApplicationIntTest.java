@@ -65,6 +65,11 @@ import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentService;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentTagService;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
 import com.bytechef.platform.oauth2.authorizationserver.config.Oauth2AuthorizationServerConfiguration;
+import com.bytechef.platform.ratelimit.LocalRateLimiter;
+import com.bytechef.platform.ratelimit.RateLimiter;
+import com.bytechef.platform.ratelimit.RedisRateLimiter;
+import com.bytechef.platform.ratelimit.RequestLimitType;
+import com.bytechef.platform.ratelimit.RequestLimiter;
 import com.bytechef.platform.scheduler.SingleCoordinatorCheck;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry;
@@ -97,6 +102,7 @@ import org.quartz.Scheduler;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.web.servlet.AbstractFilterRegistrationBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -215,6 +221,28 @@ class ServerApplicationIntTest {
             assertThat(applicationContext.containsBean(beanName)).as(beanName)
                 .isTrue();
         }
+    }
+
+    @Test
+    void testRequestsAreNotLimitedByDefault() {
+        RequestLimiter requestLimiter = applicationContext.getBean(RequestLimiter.class);
+
+        for (RequestLimitType requestLimitType : RequestLimitType.values()) {
+            assertThat(requestLimiter.isLimited(requestLimitType)).isFalse();
+        }
+
+        assertThat(applicationContext.getBean(RateLimiter.class)).isInstanceOf(LocalRateLimiter.class);
+    }
+
+    @Test
+    void testRequestLimitFilterRunsAfterTheSecurityFilter() {
+        AbstractFilterRegistrationBean<?> requestLimitFilterRegistrationBean = applicationContext.getBean(
+            "requestLimitFilterRegistrationBean", AbstractFilterRegistrationBean.class);
+        AbstractFilterRegistrationBean<?> securityFilterRegistrationBean = applicationContext.getBean(
+            "securityFilterChainRegistration", AbstractFilterRegistrationBean.class);
+
+        assertThat(requestLimitFilterRegistrationBean.getOrder())
+            .isGreaterThan(securityFilterRegistrationBean.getOrder());
     }
 
     @Test
@@ -468,6 +496,32 @@ class ServerApplicationIntTest {
                 .isEmpty();
             assertThat(communityEditionApplicationContext.getBeanNamesForType(SingleCoordinatorCheck.class))
                 .isNotEmpty();
+        }
+    }
+
+    @Nested
+    @TestPropertySource(properties = {
+        "bytechef.plan.enforcement.provider=redis", "bytechef.plan.limits.api-requests-per-minute=600",
+        "spring.quartz.scheduler-name=redisRequestLimitsScheduler"
+    })
+    class RedisRequestLimits {
+
+        @Autowired
+        private ApplicationContext redisRequestLimitsApplicationContext;
+
+        @Test
+        void testRequestsAreCountedInRedis() {
+            RequestLimiter requestLimiter = redisRequestLimitsApplicationContext.getBean(RequestLimiter.class);
+
+            assertThat(requestLimiter.isLimited(RequestLimitType.API)).isTrue();
+            assertThat(requestLimiter.isLimited(RequestLimitType.SYNC)).isFalse();
+            assertThat(redisRequestLimitsApplicationContext.getBean(RateLimiter.class))
+                .isInstanceOf(RedisRateLimiter.class);
+        }
+
+        @Test
+        void testRedisIsNotPartOfTheHealthCheck() {
+            assertThat(redisRequestLimitsApplicationContext.containsBean("redisHealthContributor")).isFalse();
         }
     }
 

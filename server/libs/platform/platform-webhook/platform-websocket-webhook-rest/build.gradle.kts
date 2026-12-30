@@ -7,7 +7,9 @@ dependencies {
     implementation(project(":server:libs:core:commons:commons-util"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:core:tenant:tenant-api"))
+    implementation(project(":server:libs:platform:platform-rate-limit"))
     implementation(project(":server:libs:platform:platform-webhook:platform-webhook-api"))
 
+    testImplementation(project(":server:libs:platform:platform-plan:platform-plan-api"))
     testImplementation(project(":server:libs:test:test-support"))
 }

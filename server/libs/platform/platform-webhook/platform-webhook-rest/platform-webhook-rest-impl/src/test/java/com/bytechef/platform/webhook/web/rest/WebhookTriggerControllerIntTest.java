@@ -46,6 +46,10 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.plan.domain.PlanLimits;
+import com.bytechef.platform.ratelimit.RateLimitDecision;
+import com.bytechef.platform.ratelimit.RequestLimitType;
+import com.bytechef.platform.ratelimit.RequestLimiter;
 import com.bytechef.platform.webhook.exception.WebhookErrorType;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
@@ -59,11 +63,16 @@ import com.bytechef.platform.webhook.web.rest.handler.WhatsAppTypedAnswerHandler
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -133,6 +142,9 @@ class WebhookTriggerControllerIntTest {
     private MockMvc mockMvc;
 
     @MockitoBean
+    private RequestLimiter requestLimiter;
+
+    @MockitoBean
     private SlackTypedAnswerHandler slackTypedAnswerHandler;
 
     @MockitoBean
@@ -152,6 +164,12 @@ class WebhookTriggerControllerIntTest {
 
     @MockitoBean
     private WhatsAppTypedAnswerHandler whatsAppTypedAnswerHandler;
+
+    @BeforeEach
+    void beforeEach() {
+        when(requestLimiter.isLimited(any())).thenReturn(true);
+        when(requestLimiter.tryConsume(any())).thenReturn(RateLimitDecision.ALLOWED);
+    }
 
     @Test
     void testExecuteWorkflowRejectsAnInvalidTenantIdWithBadRequest() throws Exception {
@@ -606,6 +624,165 @@ class WebhookTriggerControllerIntTest {
     }
 
     @Test
+    void testRequestAboveTheLimitIsRefusedWithoutRun() throws Exception {
+        limitRequests();
+
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+
+        mockMvc.perform(post("/webhooks/{id}", workflowExecutionId.toString()))
+            .andExpect(status().isOk());
+        mockMvc.perform(post("/webhooks/{id}", workflowExecutionId.toString()))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(header().string("Retry-After", "60"))
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.status").value(429))
+            .andExpect(jsonPath("$.detail").value("Request limit reached. Try again in 60 seconds."));
+
+        verify(webhookWorkflowExecutor, times(1)).executeAsync(any(), any());
+    }
+
+    @Test
+    void testStreamingRequestAboveTheLimitIsRefusedWithoutRun() throws Exception {
+        limitRequests();
+
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+
+        mockMvc.perform(post("/webhooks/{id}/sse", workflowExecutionId.toString()))
+            .andExpect(status().isOk());
+        mockMvc.perform(post("/webhooks/{id}/sse", workflowExecutionId.toString()))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(header().string("Retry-After", "60"))
+            .andExpect(jsonPath("$.status").value(429));
+
+        verify(webhookWorkflowExecutor, times(1)).stream(any(), any(), any());
+    }
+
+    @Test
+    void testForgedIdsDoNotUseTheLimitOfTheTenant() throws Exception {
+        limitRequests();
+
+        WorkflowExecutionId forgedWorkflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "forged-uuid", "trigger_1");
+
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenAnswer(invocation -> {
+            WorkflowExecutionId requestedWorkflowExecutionId = invocation.getArgument(0);
+
+            if ("forged-uuid".equals(requestedWorkflowExecutionId.getWorkflowUuid())) {
+                throw new IllegalArgumentException("Workflow does not exist");
+            }
+
+            return ASYNC_EXECUTION_FLAGS;
+        });
+
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(
+                () -> mockMvc.perform(post("/webhooks/{id}", forgedWorkflowExecutionId.toString())))
+                    .hasRootCauseMessage("Workflow does not exist");
+            assertThatThrownBy(
+                () -> mockMvc.perform(post("/webhooks/{id}/sse", forgedWorkflowExecutionId.toString())))
+                    .hasRootCauseMessage("Workflow does not exist");
+        }
+
+        verify(requestLimiter, never()).tryConsume(any());
+
+        mockMvc.perform(post("/webhooks/{id}", workflowExecutionId.toString()))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void testTenantsDoNotShareTheLimit() throws Exception {
+        limitRequests();
+
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+
+        String firstTenantId = getWorkflowExecutionIdString("tenant1");
+        String secondTenantId = getWorkflowExecutionIdString("tenant2");
+
+        mockMvc.perform(post("/webhooks/{id}", firstTenantId))
+            .andExpect(status().isOk());
+        mockMvc.perform(post("/webhooks/{id}", firstTenantId))
+            .andExpect(status().isTooManyRequests());
+        mockMvc.perform(post("/webhooks/{id}", secondTenantId))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void testRequestsThatStartNoRunAreNotCharged() throws Exception {
+        limitRequests();
+
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+        when(whatsAppInteractivityHandler.handle(SIGNED_BODY, "sha256=abc"))
+            .thenReturn(WhatsAppInteractivityHandler.Result.HANDLED);
+
+        mockMvc.perform(signedPost())
+            .andExpect(status().isOk());
+        mockMvc.perform(head("/webhooks/{id}", workflowExecutionId.toString()))
+            .andExpect(status().isOk());
+
+        when(webhookWorkflowExecutor.isWorkflowDisabled(any())).thenReturn(true);
+
+        mockMvc.perform(post("/webhooks/{id}", workflowExecutionId.toString()))
+            .andExpect(status().isGone());
+
+        when(webhookWorkflowExecutor.fetchPendingWebhookTriggerFlags(any()))
+            .thenReturn(Optional.of(ASYNC_EXECUTION_FLAGS));
+
+        mockMvc.perform(post("/webhooks/{id}", workflowExecutionId.toString()))
+            .andExpect(status().isOk());
+
+        verify(requestLimiter, never()).tryConsume(any());
+    }
+
+    @Test
+    void testStreamingRequestToADisabledWorkflowIsNotCharged() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+        when(webhookWorkflowExecutor.isWorkflowDisabled(any())).thenReturn(true);
+
+        mockMvc.perform(post("/webhooks/{id}/sse", workflowExecutionId.toString()))
+            .andExpect(status().isOk());
+
+        verify(requestLimiter, never()).tryConsume(any());
+        verify(webhookWorkflowExecutor).stream(any(), any(), any());
+    }
+
+    @Test
+    void testWithoutALimitTheRequestIsHandledAsBefore() throws Exception {
+        when(requestLimiter.isLimited(any())).thenReturn(false);
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/webhooks/{id}", workflowExecutionId.toString()))
+                .andExpect(status().isOk());
+        }
+
+        verify(requestLimiter, never()).tryConsume(any());
+        verify(webhookWorkflowExecutor, times(5)).getWebhookTriggerFlags(any());
+        verify(webhookWorkflowExecutor, times(5)).executeAsync(any(), any());
+    }
+
+    private static String getWorkflowExecutionIdString(String tenantId) {
+        return TenantContext.callWithTenantId(
+            tenantId,
+            () -> WorkflowExecutionId.of(PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger_1")
+                .toString());
+    }
+
+    private void limitRequests() {
+        Set<String> usedKeys = ConcurrentHashMap.newKeySet();
+
+        RequestLimiter tenantRequestLimiter = new RequestLimiter(
+            tenantId -> new PlanLimits(null, 1, 1),
+            (key, rateLimitPolicy) -> usedKeys.add(key)
+                ? RateLimitDecision.ALLOWED : RateLimitDecision.refused(Duration.ofSeconds(60)),
+            new StaticListableBeanFactory().getBeanProvider(MeterRegistry.class));
+
+        when(requestLimiter.isLimited(any()))
+            .thenAnswer(invocation -> tenantRequestLimiter.isLimited(invocation.getArgument(0)));
+        when(requestLimiter.tryConsume(any()))
+            .thenAnswer(invocation -> tenantRequestLimiter.tryConsume(invocation.getArgument(0)));
+    }
+
+    @Test
     void testCardAnswerOnTheAgentAddressDoesNotStartTheAgent() throws Exception {
         givenTeamsTrigger(
             new MicrosoftTeamsBotInteractivityHandler.Result(200, Map.of("statusCode", 200, "value", "v"), true));
@@ -762,6 +939,8 @@ class WebhookTriggerControllerIntTest {
 
         verify(webhookWorkflowExecutor, never()).validate(any(), any());
 
+        assertNothingRan();
+
         when(webhookWorkflowExecutor.validate(any(), any()))
             .thenReturn(new WebhookValidateResponse(null, null, 401));
 
@@ -772,8 +951,8 @@ class WebhookTriggerControllerIntTest {
             .andExpect(status().isUnauthorized());
 
         verify(microsoftTeamsBotInteractivityHandler, times(1)).handle(any(), any());
-
-        assertNothingRan();
+        verify(requestLimiter, times(1)).tryConsume(RequestLimitType.SYNC);
+        verify(webhookWorkflowExecutor, never()).executeAsync(any(), any());
     }
 
     @Test
@@ -1041,6 +1220,7 @@ class WebhookTriggerControllerIntTest {
         verify(webhookWorkflowExecutor, never()).executeAsync(any(), any());
         verify(webhookWorkflowExecutor, never()).executeSync(any(), any());
         verify(webhookWorkflowExecutor, never()).stream(any(), any(), any());
+        verify(requestLimiter, never()).tryConsume(any());
     }
 
     private void givenTeamsTrigger(MicrosoftTeamsBotInteractivityHandler.Result result) {
@@ -1057,7 +1237,7 @@ class WebhookTriggerControllerIntTest {
         return MockMvcBuilders
             .standaloneSetup(
                 new WebhookTriggerController(
-                    applicationProperties, tempFileStorage, webhookWorkflowExecutor,
+                    applicationProperties, tempFileStorage, webhookWorkflowExecutor, requestLimiter,
                     beanFactory.getBeanProvider(MicrosoftTeamsBotInteractivityHandler.class),
                     beanFactory.getBeanProvider(MicrosoftTeamsBotTypedAnswerHandler.class),
                     beanFactory.getBeanProvider(SlackTypedAnswerHandler.class),
