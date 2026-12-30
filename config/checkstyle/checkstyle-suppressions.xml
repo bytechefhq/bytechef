@@ -36,6 +36,7 @@
     <suppress files="ApplicationProperties\.java" checks="FileLength"/>
     <suppress files="WorkflowNodeParameterFacadeTest\.java" checks="FileLength"/>
     <suppress files="JobResumeFacadeIntTest\.java" checks="FileLength"/>
+    <suppress files="ProjectDeploymentFacadeIntTest\.java" checks="FileLength"/>
 
     <!-- Central component DSL aggregator; one Modifiable* class per definition type exceeds FileLength. -->
     <suppress files="ComponentDsl\.java" checks="FileLength"/>
