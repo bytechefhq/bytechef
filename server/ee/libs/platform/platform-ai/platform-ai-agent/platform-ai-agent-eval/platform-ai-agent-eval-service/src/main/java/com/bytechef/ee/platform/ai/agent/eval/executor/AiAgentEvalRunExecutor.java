@@ -292,14 +292,6 @@ public class AiAgentEvalRunExecutor {
                 return JudgeModel.MISSING;
             }
 
-            Optional<RuntimeException> refusalOptional = fetchModelRefusal(
-                modelClusterElement.getComponentName(), modelClusterElement.getComponentVersion(),
-                modelClusterElement.getClusterElementName());
-
-            if (refusalOptional.isPresent()) {
-                return new JudgeModel(null, refusalOptional.get());
-            }
-
             Connection connection = connectionService.getConnection(connectionId);
 
             ComponentConnection componentConnection = new ComponentConnection(
@@ -309,6 +301,14 @@ public class AiAgentEvalRunExecutor {
             ModelFunction modelFunction = clusterElementDefinitionService.getClusterElement(
                 modelClusterElement.getComponentName(), modelClusterElement.getComponentVersion(),
                 modelClusterElement.getClusterElementName());
+
+            Optional<RuntimeException> refusalOptional = fetchModelRefusal(
+                modelClusterElement.getComponentName(), modelClusterElement.getComponentVersion(),
+                modelClusterElement.getClusterElementName());
+
+            if (refusalOptional.isPresent()) {
+                return new JudgeModel(null, refusalOptional.get());
+            }
 
             ChatModel chatModel = (ChatModel) modelFunction.apply(
                 ParametersFactory.create(modelClusterElement.getParameters()),
@@ -351,14 +351,14 @@ public class AiAgentEvalRunExecutor {
                 ? ((Number) configuration.get("componentVersion")).intValue()
                 : connection.getConnectionVersion();
 
+            ModelFunction modelFunction = clusterElementDefinitionService.getClusterElement(
+                componentName, componentVersion, "model");
+
             Optional<RuntimeException> refusalOptional = fetchModelRefusal(componentName, componentVersion, "model");
 
             if (refusalOptional.isPresent()) {
                 return new JudgeModel(null, refusalOptional.get());
             }
-
-            ModelFunction modelFunction = clusterElementDefinitionService.getClusterElement(
-                componentName, componentVersion, "model");
 
             Map<String, Object> modelParameters = new HashMap<>();
 

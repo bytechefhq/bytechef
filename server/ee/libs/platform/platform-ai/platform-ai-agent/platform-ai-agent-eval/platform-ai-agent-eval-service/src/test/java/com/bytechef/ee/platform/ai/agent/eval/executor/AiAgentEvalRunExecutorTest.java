@@ -56,7 +56,12 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.chat.prompt.Prompt;
 
 /**
  * @version ee
@@ -189,6 +194,31 @@ class AiAgentEvalRunExecutorTest {
     }
 
     @Test
+    void testExecuteRunJudgesWithTheAgentModelWhenTheComponentOfAJudgeHasNoModel() throws Exception {
+        mockScenario(AiAgentJudgeType.LLM_RULE, Map.of("rule", "Polite", "connectionId", 3L));
+        mockMissingModel(1);
+
+        AiAgentEvalResult aiAgentEvalResult = executeRun();
+
+        assertThat(aiAgentEvalResult.getStatus()).isEqualTo(AiAgentEvalResultStatus.COMPLETED);
+
+        verify(chatModel).call(any(Prompt.class));
+    }
+
+    @Test
+    void testExecuteRunJudgesWithTheAgentModelWhenTheComponentVersionOfAJudgeIsUnknown() throws Exception {
+        mockScenario(
+            AiAgentJudgeType.LLM_RULE, Map.of("rule", "Polite", "connectionId", 3L, "componentVersion", 9));
+        mockMissingModel(9);
+
+        AiAgentEvalResult aiAgentEvalResult = executeRun();
+
+        assertThat(aiAgentEvalResult.getStatus()).isEqualTo(AiAgentEvalResultStatus.COMPLETED);
+
+        verify(chatModel).call(any(Prompt.class));
+    }
+
+    @Test
     void testExecuteRunJudgesWithoutAModelWhenTheAgentModelIsDisabled() throws Exception {
         mockScenario(AiAgentJudgeType.CONTAINS_TEXT, Map.of("text", "Hello", "mode", "MUST_CONTAIN"));
 
@@ -213,11 +243,27 @@ class AiAgentEvalRunExecutorTest {
         return aiAgentEvalResultCaptor.getValue();
     }
 
+    private void mockMissingModel(int componentVersion) {
+        IllegalArgumentException modelMissingException = new IllegalArgumentException("The model does not exist");
+
+        doThrow(modelMissingException).when(clusterElementDefinitionFacade)
+            .checkToolEnabled("anthropic", componentVersion, "model");
+        when(clusterElementDefinitionService.getClusterElement("anthropic", componentVersion, "model"))
+            .thenThrow(modelMissingException);
+
+        ChatOptions.Builder<?> chatOptionsBuilder = ChatOptions.builder();
+
+        when(chatModel.getOptions()).thenReturn(chatOptionsBuilder.build());
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+            new ChatResponse(List.of(new Generation(new AssistantMessage("YES")))));
+    }
+
     private void mockScenario(AiAgentJudgeType aiAgentJudgeType, Map<String, Object> configuration) throws Exception {
         mockAgent(List.of(new WorkflowTestConfigurationConnection(2L, "openAi_1", "aiAgent_1")));
 
         Connection connection = mock(Connection.class);
 
+        when(clusterElementDefinitionService.getClusterElement("anthropic", 1, "model")).thenReturn(modelFunction);
         when(connection.getComponentName()).thenReturn("anthropic");
         when(connection.getConnectionVersion()).thenReturn(1);
         when(connectionService.getConnection(3L)).thenReturn(connection);
