@@ -98,6 +98,9 @@ checks it first through `ToolEnabledUtils`, so no rule is evaluated, no approval
 a disabled tool; the model gets the documented message as the tool's result. The gate
 (`ApprovalGateToolCallback`), the AI Hub gate (`AiHubApprovalGateToolCallback`) and the AI Hub tool
 (`ClusterElementToolCallback`) check it first too. A check that fails for another reason refuses the tool.
+The same holds for the tools of a nested agent: a disabled tool is refused with that message and never as a denied
+approval. A disabled gate is not opened there, so it does not keep the nested agent from starting. `AiAgentChatToolTest`
+pins it.
 
 - `RuleEnforcingToolCallback` is the only check for the single tools of a provider (`mcpClient`, `aiAgentUtils`), because
   they never reach `ClusterElementDefinitionService.executeTool`. This relies on `platform-component-rule-enforcer` and

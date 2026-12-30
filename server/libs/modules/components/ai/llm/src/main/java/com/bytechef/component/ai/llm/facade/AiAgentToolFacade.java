@@ -201,6 +201,8 @@ public class AiAgentToolFacade extends AbstractToolFacade {
             if (context.isEditorEnvironment() && APPROVAL.equals(componentName) &&
                 REQUEST_APPROVAL.equals(clusterElementName)) {
 
+                clusterElementDefinitionService.checkToolEnabled(componentName, componentVersion, clusterElementName);
+
                 String message = "An agent that another agent calls cannot pause for an approval";
 
                 throw new ToolSuspensionException(message, new IllegalStateException(message));
