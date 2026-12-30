@@ -63,6 +63,20 @@ class BytechefProfileSecurityLimitsTest {
         assertThat(standardEnvironment.getProperty("bytechef.workflow.config.allowed-prefixes")).isBlank();
     }
 
+    @Test
+    void testTheBytechefProfileAllowsNoPrivateHost() throws IOException {
+        StandardEnvironment standardEnvironment = loadEnvironment();
+
+        for (String name : List.of(
+            "bytechef.ai.agent-utils", "bytechef.component.http", "bytechef.oauth2.discovery",
+            "bytechef.webhook-delivery")) {
+
+            assertThat(standardEnvironment.getProperty(name + ".allowed-private-hosts"))
+                .as(name)
+                .isBlank();
+        }
+    }
+
     private static <T> T bind(String name, Class<T> type) throws IOException {
         return Binder.get(loadEnvironment())
             .bind(name, type)

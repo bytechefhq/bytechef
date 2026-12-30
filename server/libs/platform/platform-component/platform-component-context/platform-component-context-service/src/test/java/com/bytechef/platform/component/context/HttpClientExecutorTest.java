@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.commons.util.UrlValidationException;
 import com.bytechef.commons.util.XmlUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Authorization.ApplyResponse;
@@ -33,6 +34,7 @@ import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.TriggerContext;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
@@ -113,7 +115,16 @@ public class HttpClientExecutorTest {
         context = Mockito.mock(ActionContext.class);
         tempFileStorage = Mockito.mock(TempFileStorage.class);
         applicationContext = Mockito.mock(ApplicationContext.class);
-        httpClientExecutor = new HttpClientExecutor(applicationContext, tempFileStorage);
+        httpClientExecutor =
+            new HttpClientExecutor(applicationContext, createHttpProperties(), tempFileStorage);
+    }
+
+    private static ApplicationProperties.Component.Http createHttpProperties() {
+        ApplicationProperties.Component.Http httpProperties = new ApplicationProperties.Component.Http();
+
+        httpProperties.setAllowedPrivateHosts(List.of("10.0.0.0/8", "127.0.0.0/8", "192.168.0.0/16", "::1/128"));
+
+        return httpProperties;
     }
 
     @Nested
@@ -1589,7 +1600,8 @@ public class HttpClientExecutorTest {
             Mockito.when(applicationContext.getBean(ActionDefinitionService.class))
                 .thenReturn(actionDefinitionService);
 
-            httpClientExecutor = new HttpClientExecutor(applicationContext, tempFileStorage);
+            httpClientExecutor =
+                new HttpClientExecutor(applicationContext, createHttpProperties(), tempFileStorage);
         }
 
         @Test
@@ -1716,7 +1728,8 @@ public class HttpClientExecutorTest {
             Mockito.when(applicationContext.getBean(ConnectionDefinitionService.class))
                 .thenReturn(connectionDefinitionService);
 
-            httpClientExecutor = new HttpClientExecutor(applicationContext, tempFileStorage);
+            httpClientExecutor =
+                new HttpClientExecutor(applicationContext, createHttpProperties(), tempFileStorage);
         }
 
         @Test
@@ -1973,7 +1986,8 @@ public class HttpClientExecutorTest {
             Mockito.when(applicationContext.getBean(ActionDefinitionService.class))
                 .thenReturn(actionDefinitionService);
 
-            httpClientExecutor = new HttpClientExecutor(applicationContext, tempFileStorage);
+            httpClientExecutor =
+                new HttpClientExecutor(applicationContext, createHttpProperties(), tempFileStorage);
         }
 
         @Test
@@ -2124,7 +2138,8 @@ public class HttpClientExecutorTest {
             Mockito.when(applicationContext.getBean(TriggerDefinitionService.class))
                 .thenReturn(triggerDefinitionService);
 
-            httpClientExecutor = new HttpClientExecutor(applicationContext, tempFileStorage);
+            httpClientExecutor =
+                new HttpClientExecutor(applicationContext, createHttpProperties(), tempFileStorage);
         }
 
         @Test
@@ -2528,7 +2543,8 @@ public class HttpClientExecutorTest {
             Mockito.when(applicationContext.getBean(ConnectionDefinitionService.class))
                 .thenReturn(connectionDefinitionService);
 
-            httpClientExecutor = new HttpClientExecutor(applicationContext, tempFileStorage);
+            httpClientExecutor =
+                new HttpClientExecutor(applicationContext, createHttpProperties(), tempFileStorage);
         }
 
         @Test
@@ -2635,7 +2651,8 @@ public class HttpClientExecutorTest {
             Mockito.when(applicationContext.getBean(ConnectionDefinitionService.class))
                 .thenReturn(connectionDefinitionService);
 
-            httpClientExecutor = new HttpClientExecutor(applicationContext, tempFileStorage);
+            httpClientExecutor =
+                new HttpClientExecutor(applicationContext, createHttpProperties(), tempFileStorage);
         }
 
         @Test
@@ -3791,7 +3808,7 @@ public class HttpClientExecutorTest {
                 .proxy("localhost:invalid")
                 .build();
 
-            assertThrows(NumberFormatException.class, () -> httpClientExecutor.createHttpClient(
+            assertThrows(UrlValidationException.class, () -> httpClientExecutor.createHttpClient(
                 new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, context, MASKER));
         }
     }
@@ -4317,8 +4334,8 @@ public class HttpClientExecutorTest {
         void testSilentServerFailsWithinDefaultRequestTimeout() throws Exception {
             List<Socket> acceptedSockets = new CopyOnWriteArrayList<>();
 
-            HttpClientExecutor shortDefaultTimeoutHttpClientExecutor = new HttpClientExecutor(
-                applicationContext, tempFileStorage) {
+            HttpClientExecutor shortDefaultTimeoutHttpClientExecutor = new HttpClientExecutor(applicationContext,
+                createHttpProperties(), tempFileStorage) {
 
                 @Override
                 Duration defaultRequestTimeout() {

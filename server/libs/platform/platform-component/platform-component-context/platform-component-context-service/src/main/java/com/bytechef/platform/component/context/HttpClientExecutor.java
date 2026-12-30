@@ -21,6 +21,8 @@ import static com.bytechef.component.definition.Context.Http.ResponseType;
 import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MimeTypeUtils;
+import com.bytechef.commons.util.PrivateAddressGuardedHttpClient;
+import com.bytechef.commons.util.UrlValidatorUtils;
 import com.bytechef.commons.util.XmlUtils;
 import com.bytechef.component.definition.Authorization.ApplyResponse;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
@@ -34,6 +36,7 @@ import com.bytechef.component.definition.Context.Http.Response;
 import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.TriggerContext;
 import com.bytechef.component.exception.ProviderException;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -72,6 +75,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -106,11 +110,16 @@ class HttpClientExecutor {
     private static final Pattern SENSITIVE_XML_ELEMENT_PATTERN = Pattern.compile(
         "(?i)(<([\\w:.-]*(?:" + SENSITIVE_KEY_WORDS + ")[\\w:.-]*)(?=[\\s>])[^>]*>)[^<]*(</\\2>)");
 
+    private final Set<String> allowedPrivateHosts;
     private final ApplicationContext applicationContext;
     private final TempFileStorage tempFileStorage;
 
     @SuppressFBWarnings("EI")
-    public HttpClientExecutor(ApplicationContext applicationContext, TempFileStorage tempFileStorage) {
+    public HttpClientExecutor(
+        ApplicationContext applicationContext, ApplicationProperties.Component.Http httpProperties,
+        TempFileStorage tempFileStorage) {
+
+        this.allowedPrivateHosts = Set.copyOf(httpProperties.getAllowedPrivateHosts());
         this.applicationContext = applicationContext;
         this.tempFileStorage = tempFileStorage;
     }
@@ -281,17 +290,15 @@ class HttpClientExecutor {
                     configuration.isIgnoreResponseCode(), connectionValueMasker, context));
         }
 
-        if (configuration.isFollowRedirect()) {
-            builder.followRedirects(HttpClient.Redirect.NORMAL);
-        }
+        HttpClient.Redirect redirect = resolveRedirect(configuration);
 
-        if (configuration.isFollowAllRedirects()) {
-            builder.followRedirects(HttpClient.Redirect.ALWAYS);
-        }
+        builder.followRedirects(redirect);
 
         String proxy = configuration.getProxy();
 
         if (StringUtils.isNoneEmpty(proxy)) {
+            UrlValidatorUtils.validate("http://" + proxy, allowedPrivateHosts);
+
             String[] hostPortArray = proxy.split(":");
 
             builder.proxy(
@@ -300,7 +307,7 @@ class HttpClientExecutor {
 
         builder.connectTimeout(resolveConnectTimeout(configuration));
 
-        return builder.build();
+        return new PrivateAddressGuardedHttpClient(builder, allowedPrivateHosts, redirect);
     }
 
     Duration defaultRequestTimeout() {
@@ -395,6 +402,14 @@ class HttpClientExecutor {
         }
 
         return bodyHandler;
+    }
+
+    private static HttpClient.Redirect resolveRedirect(Configuration configuration) {
+        if (configuration.isFollowAllRedirects()) {
+            return HttpClient.Redirect.ALWAYS;
+        }
+
+        return configuration.isFollowRedirect() ? HttpClient.Redirect.NORMAL : HttpClient.Redirect.NEVER;
     }
 
     private void addFileEntry(MultipartBodyPublisher.Builder builder, String name, FileEntry fileEntry) {

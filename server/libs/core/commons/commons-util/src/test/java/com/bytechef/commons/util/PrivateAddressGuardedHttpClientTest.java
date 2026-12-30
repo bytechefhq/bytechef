@@ -106,6 +106,30 @@ class PrivateAddressGuardedHttpClientTest {
     }
 
     @Test
+    void testSendDoesNotFollowARedirectWhenRedirectsAreOff() throws Exception {
+        HttpClient httpClient = new PrivateAddressGuardedHttpClient(
+            HttpClient.newBuilder(), Set.of("localhost"), HttpClient.Redirect.NEVER);
+
+        HttpResponse<String> response = get(httpClient, url("/to-allowed-host"));
+
+        assertThat(response.statusCode()).isEqualTo(302);
+        assertThat(httpClient.followRedirects()).isEqualTo(HttpClient.Redirect.NEVER);
+        assertThat(requestedPaths).containsExactly("/to-allowed-host");
+    }
+
+    @Test
+    void testSendRefusesARedirectToAPrivateAddressWhenAllRedirectsAreFollowed() {
+        HttpClient httpClient = new PrivateAddressGuardedHttpClient(
+            HttpClient.newBuilder(), Set.of("localhost"), HttpClient.Redirect.ALWAYS);
+
+        assertThatThrownBy(() -> get(httpClient, url("/to-loopback-address")))
+            .isInstanceOf(IOException.class)
+            .hasMessageContaining("private or loopback address");
+
+        assertThat(requestedPaths).containsExactly("/to-loopback-address");
+    }
+
+    @Test
     void testSendAsyncRefusesARedirectToAPrivateAddress() {
         HttpClient httpClient = createHttpClient(Set.of("localhost"));
 

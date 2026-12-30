@@ -4286,6 +4286,11 @@ public class ApplicationProperties implements InitializingBean {
         private Filesystem filesystem = new Filesystem();
 
         /**
+         * Configuration of the HTTP client that components call through their context
+         */
+        private Http http = new Http();
+
+        /**
          * Component registry configuration
          */
         private Registry registry = new Registry();
@@ -4306,6 +4311,10 @@ public class ApplicationProperties implements InitializingBean {
             return filesystem;
         }
 
+        public Http getHttp() {
+            return http;
+        }
+
         public Registry getRegistry() {
             return registry;
         }
@@ -4324,6 +4333,10 @@ public class ApplicationProperties implements InitializingBean {
 
         public void setFilesystem(Filesystem filesystem) {
             this.filesystem = filesystem;
+        }
+
+        public void setHttp(Http http) {
+            this.http = http;
         }
 
         public void setRegistry(Registry registry) {
@@ -4489,6 +4502,26 @@ public class ApplicationProperties implements InitializingBean {
 
             public void setEnabled(boolean enabled) {
                 this.enabled = enabled;
+            }
+        }
+
+        /**
+         * Settings of the HTTP client that components call through their context.
+         */
+        public static class Http {
+
+            /**
+             * Hosts that component HTTP requests may reach even though they resolve to a private or loopback address,
+             * given as names, wildcards or ranges. When empty, every private address is refused.
+             */
+            private List<String> allowedPrivateHosts = List.of();
+
+            public List<String> getAllowedPrivateHosts() {
+                return allowedPrivateHosts;
+            }
+
+            public void setAllowedPrivateHosts(List<String> allowedPrivateHosts) {
+                this.allowedPrivateHosts = allowedPrivateHosts == null ? List.of() : List.copyOf(allowedPrivateHosts);
             }
         }
 
