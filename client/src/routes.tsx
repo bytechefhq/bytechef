@@ -1908,10 +1908,10 @@ export const getRouter = (queryClient: QueryClient) =>
                                                 return queryClient.query({
                                                     queryFn: () =>
                                                         new IntegrationApi().getIntegration({
-                                                            id: parseInt(params.integrationId!),
+                                                            id: Number.parseInt(params.integrationId!),
                                                         }),
                                                     queryKey: IntegrationKeys.integration(
-                                                        parseInt(params.integrationId!)
+                                                        Number.parseInt(params.integrationId!)
                                                     ),
                                                     staleTime: 'static',
                                                 });
