@@ -10,6 +10,7 @@ package com.bytechef.ee.platform.user.scim.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
@@ -57,6 +58,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
@@ -1124,8 +1126,10 @@ class ScimUserFacadeIntTest {
     @Test
     void testAnEmailOfAnotherTenantIsRefused() {
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
-        when(tenantService.getTenantIdsByUserEmail("taken@example.com")).thenReturn(List.of("000002"));
-        when(tenantService.getTenantIdsByUserLogin("login@example.com")).thenReturn(List.of("000002"));
+        when(tenantService.getTenantIdsByUserIdentityIncludingPendingDeletion("taken@example.com"))
+            .thenReturn(List.of("000002"));
+        when(tenantService.getTenantIdsByUserIdentityIncludingPendingDeletion("login@example.com"))
+            .thenReturn(List.of("000002"));
 
         long userCount = userService.countUsers();
 
@@ -1161,7 +1165,7 @@ class ScimUserFacadeIntTest {
     @Test
     void testCreateUserAcceptsAnEmailOfTheCurrentTenant() {
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
-        when(tenantService.getTenantIdsByUserEmail("jane@example.com"))
+        when(tenantService.getTenantIdsByUserIdentityIncludingPendingDeletion("jane@example.com"))
             .thenReturn(List.of(TenantContext.DEFAULT_TENANT_ID));
 
         User account = createUnboundUser("jane", "jane@example.com");
@@ -1169,6 +1173,13 @@ class ScimUserFacadeIntTest {
         User createdUser = scimUserFacade.createUser(identityProviderId, createScimUser("jane@example.com", true));
 
         assertThat(createdUser.getId()).isEqualTo(account.getId());
+
+        InOrder inOrder = inOrder(tenantService);
+
+        inOrder.verify(tenantService)
+            .lockUserIdentity("jane@example.com");
+        inOrder.verify(tenantService)
+            .getTenantIdsByUserIdentityIncludingPendingDeletion("jane@example.com");
     }
 
     @ParameterizedTest

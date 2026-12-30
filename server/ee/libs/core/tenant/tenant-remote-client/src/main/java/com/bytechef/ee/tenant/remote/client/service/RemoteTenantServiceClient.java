@@ -84,6 +84,11 @@ public class RemoteTenantServiceClient implements TenantService {
     }
 
     @Override
+    public List<String> getTenantIdsByUserIdentityIncludingPendingDeletion(String identity) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public List<String> getTenantIdsByUserLogin(String login) {
         throw new UnsupportedOperationException();
     }
@@ -95,6 +100,11 @@ public class RemoteTenantServiceClient implements TenantService {
 
     @Override
     public void loadChangelog(List<String> tenantIds, Tenancy tenancy) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void lockUserIdentity(String identity) {
         throw new UnsupportedOperationException();
     }
 

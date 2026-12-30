@@ -15,7 +15,6 @@ interface UseIdentityProviderDialogI {
     domainInput: string;
     domains: string[];
     editingProvider: IdentityProviderType | null;
-    editingProviderId: string | null;
     handleAddDomain: () => void;
     handleClose: () => void;
     handleOpenChange: (open: boolean) => void;
@@ -214,7 +213,6 @@ export default function useIdentityProviderDialog(): UseIdentityProviderDialogI 
         domainInput,
         domains,
         editingProvider: identityProvider,
-        editingProviderId: identityProvider?.id || null,
         handleAddDomain,
         handleClose,
         handleOpenChange,

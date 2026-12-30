@@ -10,6 +10,7 @@ package com.bytechef.ee.security.sso.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -62,6 +63,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.AbstractJdbcConfiguration;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
@@ -457,6 +459,27 @@ class SsoSignInIntTest {
                 identityProviderId, new SamlRequest(samlRequest.samlRequest(), relayState), samlResponse));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        EMAIL, LOGIN, " SOMEONE ", "unknown@example.com"
+    })
+    void testPasswordSignInIsBlockedWhenSsoIsEnforced(String username) throws Exception {
+        long identityProviderId = createIdentityProvider(Protocol.OIDC, "example.com");
+
+        saveUser(LOGIN, EMAIL, true, null);
+        saveUser("other", "other@example.org", true, null);
+
+        IdentityProvider identityProvider = identityProviderService.getIdentityProvider(identityProviderId);
+
+        identityProvider.setEnforced(true);
+
+        identityProviderRepository.save(identityProvider);
+
+        assertThat(getPasswordSignInResponse(username)).contains("requires SSO login");
+        assertThat(getPasswordSignInResponse("other")).doesNotContain("requires SSO login");
+        assertThat(getPasswordSignInResponse("nobody")).doesNotContain("requires SSO login");
+    }
+
     private void assertRefused(Protocol protocol, ResultActions resultActions) throws Exception {
         MvcResult mvcResult = resultActions.andExpect(
             redirectedUrl(protocol == Protocol.OIDC ? "/login?error=oauth2" : "/login?error=saml"))
@@ -509,6 +532,18 @@ class SsoSignInIntTest {
         IdentityProvider createdIdentityProvider = identityProviderService.create(identityProvider);
 
         return Objects.requireNonNull(createdIdentityProvider.getId());
+    }
+
+    private String getPasswordSignInResponse(String username) throws Exception {
+        MvcResult mvcResult = mockMvc.perform(
+            post("/api/authentication").with(csrf())
+                .param("password", "password")
+                .param("username", username))
+            .andReturn();
+
+        MockHttpServletResponse response = mvcResult.getResponse();
+
+        return response.getContentAsString();
     }
 
     private static @Nullable String getQueryParam(MvcResult mvcResult, String name) {
@@ -643,7 +678,8 @@ class SsoSignInIntTest {
 
     @ComponentScan(
         basePackages = {
-            "com.bytechef.ee.platform.user.service", "com.bytechef.ee.security.sso", "com.bytechef.encryption",
+            "com.bytechef.ee.platform.user.facade", "com.bytechef.ee.platform.user.service",
+            "com.bytechef.ee.security.sso", "com.bytechef.encryption",
             "com.bytechef.platform.user.callback", "com.bytechef.platform.user.service",
             "com.bytechef.security.config", "com.bytechef.security.web.oauth2"
         },

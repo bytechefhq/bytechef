@@ -1,4 +1,5 @@
 dependencies {
+    implementation(libs.commons.validator)
     compileOnly("jakarta.servlet:jakarta.servlet-api")
 
     implementation("org.slf4j:slf4j-api")
@@ -14,6 +15,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-user:platform-user-api"))
     implementation(project(":server:ee:libs:platform:platform-user:platform-user-api"))
 
+    testImplementation("org.awaitility:awaitility")
     testImplementation("jakarta.servlet:jakarta.servlet-api")
     testImplementation("org.springframework:spring-test")
     testImplementation("org.springframework.boot:spring-boot-starter-cache-test")
@@ -29,5 +31,6 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-user:platform-user-rest"))
     testImplementation(project(":server:libs:platform:platform-user:platform-user-service"))
     testImplementation(project(":server:libs:test:test-int-support"))
+    testImplementation(project(":server:ee:libs:core:tenant:tenant-multi-service"))
     testImplementation(project(":server:ee:libs:platform:platform-user:platform-user-service"))
 }
