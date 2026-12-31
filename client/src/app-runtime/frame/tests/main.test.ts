@@ -229,7 +229,7 @@ describe('main', () => {
             const worker = startApp();
 
             worker.send({...chat, html: '<b>'});
-            worker.send({...chat, side: 'right'});
+            worker.send({...chat, side: 'top'});
             worker.send({kind: 'chatClosed', text: 'x', version: 1});
 
             expect(messages.slice(1)).toEqual([chat, {kind: 'chatClosed', version: 1}]);
