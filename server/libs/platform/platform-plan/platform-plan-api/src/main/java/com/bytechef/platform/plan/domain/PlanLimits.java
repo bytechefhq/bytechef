@@ -24,14 +24,16 @@ import org.jspecify.annotations.Nullable;
  */
 public record PlanLimits(
     @Nullable Integer apiRequestsPerMinute, @Nullable Integer asyncRequestsPerMinute,
+    @Nullable Integer connectedUserRequestsPerMinute,
     @Nullable Integer maxConcurrentExecutions, @Nullable Integer syncRequestsPerMinute, int burstMultiplier,
     @Nullable Duration staleExecutionAfter) {
 
-    public static final PlanLimits UNLIMITED = new PlanLimits(null, null, null, null, 1, null);
+    public static final PlanLimits UNLIMITED = new PlanLimits(null, null, null, null, null, 1, null);
 
     public PlanLimits {
         validateLimit("apiRequestsPerMinute", apiRequestsPerMinute);
         validateLimit("asyncRequestsPerMinute", asyncRequestsPerMinute);
+        validateLimit("connectedUserRequestsPerMinute", connectedUserRequestsPerMinute);
         validateLimit("maxConcurrentExecutions", maxConcurrentExecutions);
         validateLimit("syncRequestsPerMinute", syncRequestsPerMinute);
 

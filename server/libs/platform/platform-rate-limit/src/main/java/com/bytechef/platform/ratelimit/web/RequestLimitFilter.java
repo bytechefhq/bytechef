@@ -20,6 +20,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.ratelimit.RateLimitDecision;
 import com.bytechef.platform.ratelimit.RequestLimitType;
 import com.bytechef.platform.ratelimit.RequestLimiter;
+import com.bytechef.platform.security.web.authentication.AbstractApiKeyAuthenticationToken;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -70,10 +71,11 @@ public class RequestLimitFilter extends OncePerRequestFilter {
             return;
         }
 
+        Long connectedUserId = getConnectedUserId();
         HttpServletRequest limitedHttpServletRequest = httpServletRequest;
         boolean charged = true;
 
-        if (requestLimitType == RequestLimitType.MCP && requestLimiter.isLimited(requestLimitType)) {
+        if (requestLimitType == RequestLimitType.MCP && isMcpLimited(connectedUserId)) {
             BufferedBodyHttpServletRequest bufferedBodyHttpServletRequest = new BufferedBodyHttpServletRequest(
                 httpServletRequest);
 
@@ -82,7 +84,7 @@ public class RequestLimitFilter extends OncePerRequestFilter {
         }
 
         if (charged) {
-            RateLimitDecision rateLimitDecision = requestLimiter.tryConsume(requestLimitType);
+            RateLimitDecision rateLimitDecision = tryConsume(requestLimitType, connectedUserId);
 
             if (!rateLimitDecision.allowed()) {
                 RequestLimitResponses.write(rateLimitDecision, httpServletResponse);
@@ -92,6 +94,15 @@ public class RequestLimitFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(limitedHttpServletRequest, httpServletResponse);
+    }
+
+    private static @Nullable Long getConnectedUserId() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        Authentication authentication = securityContext.getAuthentication();
+
+        return authentication instanceof AbstractApiKeyAuthenticationToken apiKeyAuthenticationToken
+            ? apiKeyAuthenticationToken.getConnectedUserId() : null;
     }
 
     private static String getPath(HttpServletRequest httpServletRequest) {
@@ -132,6 +143,11 @@ public class RequestLimitFilter extends OncePerRequestFilter {
             !(authentication instanceof AnonymousAuthenticationToken);
     }
 
+    private boolean isMcpLimited(@Nullable Long connectedUserId) {
+        return requestLimiter.isLimited(RequestLimitType.MCP) ||
+            (connectedUserId != null && requestLimiter.isLimited(RequestLimitType.CONNECTED_USER));
+    }
+
     private static boolean isMcpToolCall(String body) {
         try {
             Map<String, ?> jsonRpcMessage = JsonUtils.readMap(body);
@@ -146,5 +162,17 @@ public class RequestLimitFilter extends OncePerRequestFilter {
         Matcher matcher = pattern.matcher(path);
 
         return matcher.matches();
+    }
+
+    private RateLimitDecision tryConsume(RequestLimitType requestLimitType, @Nullable Long connectedUserId) {
+        if (connectedUserId != null) {
+            RateLimitDecision rateLimitDecision = requestLimiter.tryConsumeConnectedUser(connectedUserId);
+
+            if (!rateLimitDecision.allowed()) {
+                return rateLimitDecision;
+            }
+        }
+
+        return requestLimiter.tryConsume(requestLimitType);
     }
 }

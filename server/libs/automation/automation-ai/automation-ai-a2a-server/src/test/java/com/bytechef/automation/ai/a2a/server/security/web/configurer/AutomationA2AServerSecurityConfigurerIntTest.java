@@ -162,7 +162,7 @@ class AutomationA2AServerSecurityConfigurerIntTest {
 
             return new JSONRPCErrorResponse(invocation.getArgument(1), new TaskNotFoundError());
         });
-        when(planLimitsProvider.getPlanLimits(any())).thenReturn(new PlanLimits(null, null, null, 1, 1, null));
+        when(planLimitsProvider.getPlanLimits(any())).thenReturn(new PlanLimits(null, null, null, null, 1, 1, null));
         when(rateLimiter.tryConsume(any(), any())).thenReturn(RateLimitDecision.ALLOWED);
     }
 

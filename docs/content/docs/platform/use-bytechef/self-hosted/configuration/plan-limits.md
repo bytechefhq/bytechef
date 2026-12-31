@@ -1,6 +1,6 @@
 ---
 title: Plan Limits
-description: Limit how many requests a tenant may send per minute, how many workflow runs it may start, and how many may run at the same time.
+description: Limit how many requests a tenant or one connected user may send per minute, how many workflow runs it may start, and how many may run at the same time.
 ---
 
 Plan limits cap what one tenant may consume, so that one tenant cannot slow down the others. The
@@ -41,6 +41,31 @@ bytechef:
 - `BYTECHEF_PLAN_LIMITS_BURST_MULTIPLIER` (default `2`) allows short peaks. With 300 requests per
   minute and a multiplier of 2, a tenant that was idle may send 600 requests at once. After that the
   budget refills at 300 requests per minute.
+
+### Requests of one connected user
+
+In an [embedded](/platform/embedded/get-started) deployment all connected users of a tenant share the limits above.
+`BYTECHEF_PLAN_LIMITS_CONNECTED_USER_REQUESTS_PER_MINUTE` limits each connected user as well, so that one of them
+cannot use up the budget of the others:
+
+```yaml
+bytechef:
+  plan:
+    limits:
+      connected-user-requests-per-minute: 60
+```
+
+- It counts requests to `/api/embedded/v1` and tool calls to an Embedded MCP server, together in one budget. It does
+  not matter whether the connected user sends the request with their own token, or your backend sends it with an API
+  key and the external user ID in the path.
+- Requests that name no connected user count only towards the limit of the tenant.
+- A connected user has a separate budget in each environment.
+- A request must fit into both limits. A request that is refused because of the connected user does not use the budget
+  of the tenant. A request that is refused because of the tenant does use the budget of the connected user.
+- You can set this limit without setting a limit for the tenant.
+- Webhook calls and workflow runs are not limited per connected user.
+
+The burst multiplier and the answer to a refused request are the same as for the other limits.
 
 ### What a caller receives
 
@@ -171,7 +196,7 @@ workflow run limits do not refuse runs that the webhook and configuration apps s
 ## Observability
 
 Every refused request increments the `bytechef_plan_limit_rejection` counter. Its `limit` tag is `api`,
-`sync`, `mcp` or `a2a`, and `run` or `concurrent_run` for a refused workflow run. The server also logs a warning with the name of the tenant, at most once per
+`sync`, `mcp`, `a2a` or `connected_user`, and `run` or `concurrent_run` for a refused workflow run. The server also logs a warning with the name of the tenant, at most once per
 minute for each tenant and limit.
 
 Every request that was allowed because it could not be checked in Redis increments the

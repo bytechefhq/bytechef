@@ -96,13 +96,13 @@ These apply without configuration, including on a single-tenant deployment, wher
 
 **Metrics and traces are not tagged by tenant.** Logs are. For per-customer dashboards or alerts, derive them from the logs or add the tag in your own collector.
 
-**There is no per-tenant or per-user rate limiting.** One customer's traffic can increase another customer's latency. See [Limits and Concurrency](/platform/embedded/configure/limits).
+**Rate limits are off by default.** You can limit the requests of each tenant and of each connected user, see [Plan Limits](/platform/use-bytechef/self-hosted/configuration/plan-limits). Without them, one customer's traffic can increase another customer's latency. See [Limits and Concurrency](/platform/embedded/configure/limits).
 
 ### Your responsibilities
 
 - [ ] **Mint one JWT per end user**, with `sub` set to that user's id. Never reuse one token for several users. The token decides which connected user a request acts for.
 - [ ] **Keep API Keys on your backend.** An API Key can act for any external user id you put in the request path.
-- [ ] **Rate-limit per customer at your own ingress**, so one customer cannot degrade the others.
+- [ ] **Rate-limit per customer**, with the [limit per connected user](/platform/use-bytechef/self-hosted/configuration/plan-limits#requests-of-one-connected-user) or at your own ingress, so one customer cannot degrade the others.
 - [ ] **Supply the encryption key from your secret manager**, not from a checked-in configuration file (`BYTECHEF_ENCRYPTION_PROVIDER=PROPERTY` with `BYTECHEF_ENCRYPTION_PROPERTY_KEY`).
 - [ ] **Back up the encryption key separately from the database.** A restored database without its key cannot decrypt any stored credential.
 

@@ -238,7 +238,7 @@ abstract class AbstractRunLimitIntTest {
 
     @Test
     void testAConcurrentRunRefusalDoesNotUseTheRunRate() {
-        planLimitsProvider.setPlanLimits(new PlanLimits(null, 2, 1, null, 1, STALE_EXECUTION_AFTER));
+        planLimitsProvider.setPlanLimits(new PlanLimits(null, 2, null, 1, null, 1, STALE_EXECUTION_AFTER));
 
         long jobId = createJob(JobStartSource.CALLER);
 
@@ -254,7 +254,7 @@ abstract class AbstractRunLimitIntTest {
 
     @Test
     void testLaterItemsOfARequestAreNeitherCountedPerMinuteNorRefused() {
-        planLimitsProvider.setPlanLimits(new PlanLimits(null, 1, 1, null, 1, STALE_EXECUTION_AFTER));
+        planLimitsProvider.setPlanLimits(new PlanLimits(null, 1, null, 1, null, 1, STALE_EXECUTION_AFTER));
 
         createSyncJob(JobStartSource.REQUEST);
 
@@ -341,7 +341,7 @@ abstract class AbstractRunLimitIntTest {
 
     @Test
     void testTriggerRunsCountTowardsBothLimitsAndAreNeverRefused() {
-        planLimitsProvider.setPlanLimits(new PlanLimits(null, 2, 2, null, 1, STALE_EXECUTION_AFTER));
+        planLimitsProvider.setPlanLimits(new PlanLimits(null, 2, null, 2, null, 1, STALE_EXECUTION_AFTER));
 
         for (int i = 0; i < 5; i++) {
             callWithTenantId(
@@ -360,7 +360,7 @@ abstract class AbstractRunLimitIntTest {
 
     @Test
     void testJobsCreatedWithoutStartingCountAndAreNeverRefused() {
-        planLimitsProvider.setPlanLimits(new PlanLimits(null, 1, 1, null, 1, STALE_EXECUTION_AFTER));
+        planLimitsProvider.setPlanLimits(new PlanLimits(null, 1, null, 1, null, 1, STALE_EXECUTION_AFTER));
 
         for (int i = 0; i < 3; i++) {
             callWithTenantId(
@@ -431,7 +431,7 @@ abstract class AbstractRunLimitIntTest {
 
     @Test
     void testFailedRunRecordsAreNeitherCountedPerMinuteNorRefused() {
-        planLimitsProvider.setPlanLimits(new PlanLimits(null, 1, 1, null, 1, STALE_EXECUTION_AFTER));
+        planLimitsProvider.setPlanLimits(new PlanLimits(null, 1, null, 1, null, 1, STALE_EXECUTION_AFTER));
 
         for (int i = 0; i < 3; i++) {
             Job job = callWithTenantId(
@@ -547,11 +547,11 @@ abstract class AbstractRunLimitIntTest {
 
     private void limitConcurrentRuns(int maxConcurrentExecutions) {
         planLimitsProvider.setPlanLimits(
-            new PlanLimits(null, null, maxConcurrentExecutions, null, 1, STALE_EXECUTION_AFTER));
+            new PlanLimits(null, null, null, maxConcurrentExecutions, null, 1, STALE_EXECUTION_AFTER));
     }
 
     private void limitRunsPerMinute(int asyncRequestsPerMinute) {
-        planLimitsProvider.setPlanLimits(new PlanLimits(null, asyncRequestsPerMinute, null, null, 1, null));
+        planLimitsProvider.setPlanLimits(new PlanLimits(null, asyncRequestsPerMinute, null, null, null, 1, null));
     }
 
     private static JobParametersDTO newJobParameters() {
