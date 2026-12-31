@@ -14,6 +14,7 @@ import com.bytechef.ee.automation.configuration.audit.WorkspaceUserAuditEvents;
 import com.bytechef.ee.automation.configuration.config.WorkspacePermissionIntTestConfiguration;
 import com.bytechef.ee.automation.configuration.domain.ScimGroupWorkspaceRole;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
+import com.bytechef.ee.automation.configuration.listener.ScimGroupsChangedListener;
 import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
@@ -25,6 +26,7 @@ import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
 import com.bytechef.ee.platform.audit.service.AuditEventServiceImpl;
+import com.bytechef.ee.platform.user.event.ScimGroupsChangedEvent;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
@@ -39,10 +41,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @version ee
@@ -59,6 +63,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class ScimGroupMembershipReconcilerIntTest {
 
     @Autowired
+    private ApplicationEventPublisher applicationEventPublisher;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -69,6 +76,9 @@ class ScimGroupMembershipReconcilerIntTest {
 
     @Autowired
     private ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -247,6 +257,50 @@ class ScimGroupMembershipReconcilerIntTest {
     }
 
     @Test
+    void testAScimChangeIsAppliedOnlyAfterItsCommit() {
+        link(marketingGroupId, WorkspaceRole.EDITOR, 0);
+
+        transactionTemplate.executeWithoutResult(transactionStatus -> {
+            join(marketingGroupId, userId);
+
+            applicationEventPublisher.publishEvent(new ScimGroupsChangedEvent(identityProviderId, false));
+
+            assertThat(workspaceUserRepository.findAllByWorkspaceId(workspaceId)).isEmpty();
+        });
+
+        assertThat(workspaceUserRepository.findAllByWorkspaceId(workspaceId)).hasSize(1);
+
+        transactionTemplate.executeWithoutResult(transactionStatus -> {
+            leave(marketingGroupId, userId);
+
+            applicationEventPublisher.publishEvent(new ScimGroupsChangedEvent(identityProviderId, false));
+
+            transactionStatus.setRollbackOnly();
+        });
+
+        assertThat(workspaceUserRepository.findAllByWorkspaceId(workspaceId)).hasSize(1);
+    }
+
+    @Test
+    void testDeletingTheIdentityProviderEndsTheAccess() {
+        link(marketingGroupId, WorkspaceRole.EDITOR, 0);
+        join(marketingGroupId, userId);
+
+        scimGroupMembershipReconciler.reconcileWorkspace(workspaceId);
+
+        assertThat(workspaceScopeCache.getWorkspaceScopes(userId, workspaceId)).isNotEmpty();
+
+        transactionTemplate.executeWithoutResult(transactionStatus -> {
+            jdbcTemplate.update("DELETE FROM identity_provider WHERE id = ?", identityProviderId);
+
+            applicationEventPublisher.publishEvent(new ScimGroupsChangedEvent(identityProviderId, true));
+        });
+
+        assertThat(workspaceUserRepository.findAllByWorkspaceId(workspaceId)).isEmpty();
+        assertThat(workspaceScopeCache.getWorkspaceScopes(userId, workspaceId)).isEmpty();
+    }
+
+    @Test
     void testASecondRunWritesNothing() {
         link(marketingGroupId, WorkspaceRole.EDITOR, 0);
         join(marketingGroupId, userId);
@@ -349,7 +403,7 @@ class ScimGroupMembershipReconcilerIntTest {
     @Configuration
     @Import({
         AuditAspect.class, AuditCaptureAspect.class, AuditEventServiceImpl.class, AuditMapperResolver.class,
-        ScimGroupMembershipReconciler.class, ScimGroupMembershipWriter.class
+        ScimGroupMembershipReconciler.class, ScimGroupMembershipWriter.class, ScimGroupsChangedListener.class
     })
     static class AuditConfiguration {
     }

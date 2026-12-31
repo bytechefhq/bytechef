@@ -20,7 +20,16 @@ service AuthorityRemoteService {
 }
 
 service UserEventRemoteService {
+  rpc RecordScimGroupsChanged(ScimGroupsChangedRequest) returns (ScimGroupsChangedResponse);
   rpc RecordUserDeleting(UserDeletingRequest) returns (UserDeletingResponse);
+}
+
+message ScimGroupsChangedRequest {
+  int64 identity_provider_id = 1;
+  bool deleted = 2;
+}
+
+message ScimGroupsChangedResponse {
 }
 
 message UserDeletingRequest {

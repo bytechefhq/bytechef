@@ -7,6 +7,9 @@
 
 package com.bytechef.ee.platform.user.remote.grpc;
 
+import com.bytechef.ee.platform.user.event.ScimGroupsChangedEvent;
+import com.bytechef.ee.platform.user.remote.grpc.proto.ScimGroupsChangedRequest;
+import com.bytechef.ee.platform.user.remote.grpc.proto.ScimGroupsChangedResponse;
 import com.bytechef.ee.platform.user.remote.grpc.proto.UserDeletingRequest;
 import com.bytechef.ee.platform.user.remote.grpc.proto.UserDeletingResponse;
 import com.bytechef.ee.platform.user.remote.grpc.proto.UserEventRemoteServiceGrpc;
@@ -32,6 +35,17 @@ public class UserEventRemoteServiceGrpcServer extends UserEventRemoteServiceGrpc
 
         this.applicationEventPublisher = applicationEventPublisher;
         this.transactionOperations = transactionOperations;
+    }
+
+    @Override
+    public void recordScimGroupsChanged(
+        ScimGroupsChangedRequest request, StreamObserver<ScimGroupsChangedResponse> responseObserver) {
+
+        applicationEventPublisher.publishEvent(
+            new ScimGroupsChangedEvent(request.getIdentityProviderId(), request.getDeleted()));
+
+        responseObserver.onNext(ScimGroupsChangedResponse.getDefaultInstance());
+        responseObserver.onCompleted();
     }
 
     @Override

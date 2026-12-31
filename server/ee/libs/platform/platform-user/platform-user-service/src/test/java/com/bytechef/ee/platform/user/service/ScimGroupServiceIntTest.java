@@ -14,6 +14,7 @@ import com.bytechef.ee.platform.user.domain.ScimGroup;
 import com.bytechef.ee.platform.user.domain.ScimGroupContent;
 import com.bytechef.ee.platform.user.domain.ScimGroupMember;
 import com.bytechef.ee.platform.user.domain.ScimGroupUpdate;
+import com.bytechef.ee.platform.user.event.ScimGroupsChangedEvent;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.ArrayList;
@@ -41,12 +42,15 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 
 /**
  * @version ee
  *
  * @author Ivica Cardic
  */
+@RecordApplicationEvents
 @SpringBootTest(
     classes = IdentityProviderServiceIntTest.IdentityProviderServiceTestConfiguration.class,
     properties = {
@@ -59,6 +63,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 class ScimGroupServiceIntTest {
 
     private static final long UNKNOWN_ID = 987654321L;
+
+    @Autowired
+    private ApplicationEvents applicationEvents;
 
     private long identityProviderId;
 
@@ -203,6 +210,30 @@ class ScimGroupServiceIntTest {
 
         assertThat(unchangedScimGroup.getVersion()).isEqualTo(changedScimGroup.getVersion());
         assertThat(unchangedScimGroup.getLastModifiedDate()).isEqualTo(changedScimGroup.getLastModifiedDate());
+    }
+
+    @Test
+    void testOnlyChangedMembersAndDeletedGroupsAreAnnounced() {
+        long userId = createUser("announced", identityProviderId);
+        ScimGroup scimGroup = createGroup(identityProviderId, "Announced");
+
+        rename(scimGroup, "Renamed");
+
+        assertThat(applicationEvents.stream(ScimGroupsChangedEvent.class)).isEmpty();
+
+        replaceMembers(scimGroup, toMemberIds(userId));
+        replaceMembers(scimGroup, toMemberIds(userId));
+
+        assertThat(applicationEvents.stream(ScimGroupsChangedEvent.class))
+            .containsExactly(new ScimGroupsChangedEvent(identityProviderId, false));
+
+        scimGroupService.delete(otherIdentityProviderId, scimGroup.getId());
+        scimGroupService.delete(identityProviderId, scimGroup.getId());
+
+        assertThat(applicationEvents.stream(ScimGroupsChangedEvent.class))
+            .containsExactly(
+                new ScimGroupsChangedEvent(identityProviderId, false),
+                new ScimGroupsChangedEvent(identityProviderId, true));
     }
 
     @Test

@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.user.service;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
+import com.bytechef.ee.platform.user.event.ScimGroupsChangedEvent;
 import com.bytechef.ee.platform.user.repository.IdentityProviderRepository;
 import com.bytechef.ee.platform.user.util.ScimKeyUtils;
 import com.bytechef.encryption.Encryption;
@@ -22,6 +23,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,14 +40,17 @@ public class IdentityProviderServiceImpl implements IdentityProviderService {
     private static final String OIDC_IDENTITY_PROVIDER = "an OIDC identity provider";
     private static final String SAML_IDENTITY_PROVIDER = "a SAML identity provider";
 
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final Encryption encryption;
     private final IdentityProviderRepository identityProviderRepository;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public IdentityProviderServiceImpl(
-        Encryption encryption, IdentityProviderRepository identityProviderRepository, UserService userService) {
+        ApplicationEventPublisher applicationEventPublisher, Encryption encryption,
+        IdentityProviderRepository identityProviderRepository, UserService userService) {
 
+        this.applicationEventPublisher = applicationEventPublisher;
         this.encryption = encryption;
         this.identityProviderRepository = identityProviderRepository;
         this.userService = userService;
@@ -69,6 +74,8 @@ public class IdentityProviderServiceImpl implements IdentityProviderService {
         userService.unbindIdentityProvider(id);
 
         identityProviderRepository.deleteById(id);
+
+        applicationEventPublisher.publishEvent(new ScimGroupsChangedEvent(id, true));
     }
 
     @Override

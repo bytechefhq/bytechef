@@ -11,6 +11,7 @@ import com.bytechef.ee.platform.user.domain.ScimGroup;
 import com.bytechef.ee.platform.user.domain.ScimGroupContent;
 import com.bytechef.ee.platform.user.domain.ScimGroupMember;
 import com.bytechef.ee.platform.user.domain.ScimGroupUpdate;
+import com.bytechef.ee.platform.user.event.ScimGroupsChangedEvent;
 import com.bytechef.ee.platform.user.repository.ScimGroupRepository;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -26,6 +27,7 @@ import java.util.stream.Gatherers;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -45,10 +47,14 @@ public class ScimGroupServiceImpl implements ScimGroupService {
 
     private static final int BATCH_SIZE = 1000;
 
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final ScimGroupRepository scimGroupRepository;
 
     @SuppressFBWarnings("EI")
-    public ScimGroupServiceImpl(ScimGroupRepository scimGroupRepository) {
+    public ScimGroupServiceImpl(
+        ApplicationEventPublisher applicationEventPublisher, ScimGroupRepository scimGroupRepository) {
+
+        this.applicationEventPublisher = applicationEventPublisher;
         this.scimGroupRepository = scimGroupRepository;
     }
 
@@ -73,7 +79,13 @@ public class ScimGroupServiceImpl implements ScimGroupService {
 
     @Override
     public boolean delete(long identityProviderId, long id) {
-        return scimGroupRepository.deleteByIdentityProviderIdAndId(identityProviderId, id) > 0;
+        boolean deleted = scimGroupRepository.deleteByIdentityProviderIdAndId(identityProviderId, id) > 0;
+
+        if (deleted) {
+            applicationEventPublisher.publishEvent(new ScimGroupsChangedEvent(identityProviderId, true));
+        }
+
+        return deleted;
     }
 
     @Override
@@ -142,7 +154,14 @@ public class ScimGroupServiceImpl implements ScimGroupService {
 
         ScimGroupUpdate scimGroupUpdate = updateMembers(scimGroup, memberIds, scimGroupContent.memberIds());
 
-        boolean changed = scimGroupUpdate.addedMembers() > 0 || scimGroupUpdate.removedMembers() > 0 ||
+        boolean membersChanged = scimGroupUpdate.addedMembers() > 0 || scimGroupUpdate.removedMembers() > 0;
+
+        if (membersChanged) {
+            applicationEventPublisher.publishEvent(
+                new ScimGroupsChangedEvent(scimGroup.getIdentityProviderId(), false));
+        }
+
+        boolean changed = membersChanged ||
             !Objects.equals(scimGroup.getDisplayName(), scimGroupContent.displayName()) ||
             !Objects.equals(scimGroup.getExternalId(), scimGroupContent.externalId());
 
