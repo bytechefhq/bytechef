@@ -1572,7 +1572,8 @@ job inputs. Workflow calls of an app put theirs inside the input of the trigger 
 ### In-app apps over MCP
 
 `ByteChefAppMcpTools` (`automation-app-tool`) gives an assistant outside ByteChef `listApps`, `createApp`,
-`proposeAppNeeds`, `getApp`, `getAppSource`, `saveAppSource`, `undoAppSource` and `getAppPreviewErrors`.
+`proposeAppNeeds`, `getApp`, `getAppSource`, `saveAppSource`, `undoAppSource`, `getAppPreviewErrors` and
+`getAppSelection`.
 `ByteChefAppMcpContributorConfiguration` registers them in the area `BYTECHEF_APPS` ("In-app apps") through
 `WorkspaceScopedFlatToolCallback`, only when the app module is present.
 
@@ -1634,6 +1635,34 @@ person, app and source.
   code of the app. A server that does not know the state refuses the report with 400, and the viewer goes on.
 - The viewer writes a refused report to the console of the browser, with the status only.
 - A report that fails for a network error, a timeout or a 5xx is sent once more, unless a newer one took its place.
+
+### Select a part in the preview
+
+**Select** in the viewer page tells the assistant which part of the app a person means.
+
+- **Lines.** Only the preview compiles with `withLines`: `compileSource` then returns the JSX elements of the source
+  (`sourceElements.ts`: line, name, parent) and passes the line of each element to `createElement`. `worker/sourceLines.ts`
+  keeps it in a WeakMap from the props to the line, so the app never sees it. Published apps have none of this.
+- **Which part.** The layer over the frame (`SelectLayer.tsx`) takes the pointer and the keyboard, so the app gets no
+  events; `frame/events.ts` pauses its listeners too. A move of the pointer is answered by the frame alone, with the
+  rectangle. On a click, Enter or an arrow key the frame asks the worker (`locate`), which walks its own tree to the next
+  line (`worker/locate.ts`) and, in a table, to the column of the cell.
+- **What the app can fake.** The app runs in the same worker, so it can answer `located` itself. The frame accepts one
+  answer for each open question and counts every other one as a message of the app. The viewer takes only a line and a
+  column from it and looks up the names in its own list of elements, so an app can at most point at another of its parts.
+- **Storage.** `POST /api/automation/internal/bytechef-app-instances/{id}/preview-selection` takes
+  `{sha256, line, names, parents, column?}`, `DELETE` removes it. `ByteChefAppPreviewSelectionFacade` stores it as
+  `AppPreviewMessageType.SELECTION` for one hour per person and app. It refuses a source that is not the accepted one, a
+  line outside it and names that are no identifiers, and drops a column that no accepted table need has. Rights and
+  refusals are those of the reports.
+- **Reading.** `fetchSelectedPart(appId)` answers only the same person and only for the accepted source, with up to five
+  lines of the source from that line on. `getAppSelection` returns it over MCP. In the AI Hub
+  `ByteChefAppUiAgentToolCallback` adds it to the request itself, marked as data, so it also works after an approval and a
+  retry. A selection that cannot be read is left out there.
+- **AI Hub page.** The viewer page posts `appSelection` to its parent, and `useAppSelection` puts it into
+  `useAiHubAppSelectionStore` for the chip. The state of the chat carries only `selectedAppId`, from which the system
+  message says that a part is selected. `removeAppSelection` deletes the stored one when the run that could use it has
+  settled (not while a tool call waits for an approval), when the frame loads again or goes, and with the chip.
 
 ### The published source
 

@@ -106,7 +106,9 @@ step needs the first two rows, and the other rows add to them:
    works with the real data of Development.
 5. Ask for changes in the chat, as often as you like. **Undo** above the preview takes back the last change of the page.
    It does not change the data tables, the workflows or the plan. When a change needs another table, column, workflow or
-   agent, a card shows the changed plan first.
+   agent, a card shows the changed plan first. To show which part you mean, click **Select** above the app and then the
+   part: it appears above the message field as *Selected*, and you can write *make this button red*. The selection ends
+   when the assistant has answered.
 6. Ask the assistant to publish. A card shows every app of the project and the source that nobody has read yet. Read it,
    then click **Allow**. This publishes the whole project, with all its workflows.
 
@@ -375,7 +377,9 @@ of its tools accepts needs: a person does that.
    page open. It starts every new source by itself within a few seconds. What you typed into the app is gone then.
 4. The assistant reads the errors that your open preview reports and corrects them. Open the preview as the same person
    who connected the assistant: it doesn't see the reports of others.
-5. Read the change on the app page and publish the project. The assistant can't confirm the source for you.
+5. To ask for a change of one part, click **Select** in the bar of the preview and then the part, and tell the assistant
+   what to do with *the selected part*. See [Select a part of the app](#select-a-part-of-the-app).
+6. Read the change on the app page and publish the project. The assistant can't confirm the source for you.
 
 When the assistant creates an app or proposes other data tables, workflows or agents, the app page shows
 *Proposed over MCP by ... at ...*. Check the proposal on the **Needs** tab, change it if you like, and click **Save and
@@ -399,6 +403,21 @@ the draft on the app page. The same holds for proposed needs that nobody has dec
 
 An administrator can switch the tools off under **Settings** → **MCP Server** → **Tools**, in **In-app apps**. An open
 preview asks the server for a new source every few seconds, so your session stays active while the page is visible.
+
+### Select a part of the app
+
+**Select** in the bar of the preview lets you show the assistant what you mean instead of describing it. The app does not
+react while you select.
+
+- **With the mouse:** click the part. **On a touch screen:** tap it, then tap **Select this**.
+- **With the keyboard:** go through the parts with the arrow keys, press Enter to select and Escape to leave.
+
+The bar then says what is selected, for example *Button in Card*, and for a cell of a table also its column. **Clear**
+takes the selection back. It also ends when the app gets a new source, and after an hour.
+
+The assistant learns where the part is in the source and what it is called there. It does not get a picture of the app or
+the rows that it shows. A connected assistant gets the selection only when the same person made it. Some parts can only be
+selected together, for example everything inside a chart, and the chat of an agent is one part.
 
 ## The app page
 
