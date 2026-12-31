@@ -115,19 +115,19 @@ automation/app/
 
 ### Library (`library/`)
 
-| Script                      | Description                                                               |
-| --------------------------- | ------------------------------------------------------------------------- |
-| `npm run build`             | Type-check, then build the five entry points with their declaration files |
-| `npm run watch`             | Rebuild on change                                                         |
-| `npm run typecheck`         | Type-check the sources and vite.config.ts without emitting                |
-| `npm run lint`              | Lint the sources and vite.config.ts                                       |
-| `npm run test`              | Run the unit tests                                                        |
-| `npm run generate:api`      | Regenerate `src/generated/openapi.ts` from the server's OpenAPI contract  |
-| `npm run check:api`         | Fail when `src/generated/openapi.ts` has drifted from the contract        |
-| `npm run generate:pictures` | Copy the shared picture files of the client to `src/generated/pictures`   |
-| `npm run check:pictures`    | Fail when a file in `src/generated/pictures` differs from the client's    |
-| `npm run check`             | `check:api`, `check:pictures`, lint, format, typecheck and test           |
-| `npm run publish:local`     | Publish to the local registry                                             |
+| Script                      | Description                                                              |
+| --------------------------- | ------------------------------------------------------------------------ |
+| `npm run build`             | Type-check, then build the six entry points with their declaration files |
+| `npm run watch`             | Rebuild on change                                                        |
+| `npm run typecheck`         | Type-check the sources and vite.config.ts without emitting               |
+| `npm run lint`              | Lint the sources and vite.config.ts                                      |
+| `npm run test`              | Run the unit tests                                                       |
+| `npm run generate:api`      | Regenerate `src/generated/openapi.ts` from the server's OpenAPI contract |
+| `npm run check:api`         | Fail when `src/generated/openapi.ts` has drifted from the contract       |
+| `npm run generate:pictures` | Copy the shared files of the client to `src/generated/{pictures,chat}`   |
+| `npm run check:pictures`    | Fail when a copied file differs from the client's                        |
+| `npm run check`             | `check:api`, `check:pictures`, lint, format, typecheck and test          |
+| `npm run publish:local`     | Publish to the local registry                                            |
 
 ## Generated API types
 
@@ -140,18 +140,19 @@ changes, regenerate with `npm run generate:api` from `library/` and commit the r
 
 `library/src/generated/pictures/` holds nine files of `client/src/app-runtime/shared/`, byte for byte: the checks, the
 redrawing of pictures, the names and the texts that apps run by ByteChef use too. The package is published on its own, so it
-can't import them from the client. Change a file in the client, never the copy, then run `npm run generate:pictures` in
+can't import them from the client. `library/src/generated/chat/` holds five files of `client/src/app-runtime/shared/chat/` in the
+same way: the state of a chat, the following of an answer and the texts. Change a file in the client, never the copy, then run `npm run generate:pictures` in
 `library/` and commit both.
 
 Two checks compare them: `check:pictures`, part of `npm run check`, and
 `client/src/app-runtime/shared/tests/sdkCopies.test.ts` in the client's tests. The CI job `sdk-app` also runs when
-only `client/src/app-runtime/shared/` changed. A copied file may import only other copied files; the list is `FILES` in
+only `client/src/app-runtime/shared/` changed. A copied file may import only other copied files; the lists are `SETS` in
 `library/scripts/generate-pictures.mjs`, and a new file goes into the list of the client's test too.
 
 ## Test app
 
-`test-app/` is a blank TanStack Start app that uses the library's `tanstack-start`, `tanstack-start/server-fns` and
-`ai-sdk` entry points. It resolves `@bytechef/app` through the workspace link to `library/dist`, so run
+`test-app/` is a blank TanStack Start app that uses the library's `tanstack-start`, `tanstack-start/server-fns`, `ai-sdk` and
+`chat` entry points. Its page `/chat` talks to the agent with the key `support`. It resolves `@bytechef/app` through the workspace link to `library/dist`, so run
 `npm run build:all` first, then `npm run dev` in `test-app/` with a `.env` copied from `.env.example`.
 
 `npm run check:test-app` (workspace root) builds and type-checks the app and runs `test-app/scripts/check-bundle.mjs`,
@@ -307,5 +308,5 @@ The committed `src/generated/openapi.ts` no longer matches the OpenAPI contract.
 
 ### `check:pictures` or `sdkCopies.test.ts` fails
 
-A file in `client/src/app-runtime/shared/` and its copy in `src/generated/pictures/` differ. Run
+A file in `client/src/app-runtime/shared/` and its copy in `src/generated/` differ. Run
 `npm run generate:pictures` in `library/` and commit the copies.

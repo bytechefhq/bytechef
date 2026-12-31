@@ -511,8 +511,8 @@ An app can use the AI agents of its own project and of other projects. Click **A
 one, or let the assistant [choose one in AI Hub](#build-an-app-in-ai-hub). An app that already uses an
 agent as a workflow keeps working, but agents are not offered under workflows any more.
 
-An app that runs in ByteChef can show a [chat](#a-chat-in-an-app-that-bytechef-runs) with these agents. **An app on its
-own host cannot show a chat yet.** For now you can choose its agents, confirm them and see what they can do.
+An app that runs in ByteChef can show a [chat](#a-chat-in-an-app-that-bytechef-runs) with these agents, and so can an
+[app on its own host](#a-chat-in-an-app-on-its-own-host).
 
 **Everyone who can open the app can use the agent's tools through it.** They need no rights on the agent, its tools or
 its connections. Everyone reaches the same data: the agent doesn't limit what it reads to the person who uses the app. So
@@ -644,6 +644,21 @@ these messages are not deleted with them, and the text of a file can stand in an
 an agent that the agent calls keeps in its own memory, and a memory other than the Chat Memory component.
 
 The files are in the file storage of the server. When that is the database, each file makes the database larger.
+
+### A chat in an app on its own host
+
+An app on its own host draws the chat itself, with the hook `useAgentChat` of the package `@bytechef/app`. One route of the
+app passes the messages to ByteChef, so the app key never reaches the browser. The README of the package shows both under
+*Chat with an agent*.
+
+- **People sign in to the app first.** A chat needs a person, so an app without a sign-in can't have one, and a visitor of
+  an app with an optional sign-in is asked to sign in.
+- **Messages, limits and how long everything is kept** are the same as [above](#a-chat-in-an-app-that-bytechef-runs). A
+  person sees their last conversation again, goes on with earlier ones and deletes them.
+- **The app sees the messages.** They pass through its server and its page, so the people who build and run the app could
+  store them. ByteChef can't prevent that.
+- **Files can't be sent yet** in the chat of an app on its own host.
+- **When a person loses access to the app,** a running answer reaches them no longer than about a minute.
 
 ### Preview
 

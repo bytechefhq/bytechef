@@ -1,7 +1,7 @@
 # @bytechef/app
 
-`@bytechef/app` is the SDK for ByteChef Apps. It runs on the server of your app; only `@bytechef/app/files` is made for the
-browser. Each instance of an app holds one key that works only against ByteChef, and an instance can sign its users in
+`@bytechef/app` is the SDK for ByteChef Apps. It runs on the server of your app; only `@bytechef/app/files` and
+`@bytechef/app/chat` are made for the browser. Each instance of an app holds one key that works only against ByteChef, and an instance can sign its users in
 through ByteChef. An administrator allow-lists what the app may do: the API collections it can call, the workflows it can
 start, the connections it can use and the actions, tools and proxy requests on each connection. Everything else is refused
 by ByteChef, whatever the app asks for. The key stays on your server and never reaches the browser.
@@ -12,6 +12,8 @@ by ByteChef, whatever the app asks for. The key stays on your server and never r
   (`@bytechef/app/tanstack-start/server-fns`).
 - **Files in the browser** - `@bytechef/app/files` uploads a file, loads a picture and downloads a file through two routes of
   your app.
+- **Chat with an agent** - one route of your app and the hook of `@bytechef/app/chat` give a page a chat with an agent that
+  was confirmed for the app.
 - **Vercel AI SDK** - one call turns the app's tools and workflows into tools for `generateText`.
 
 ## Install
@@ -28,7 +30,8 @@ itself requires (`@bytechef/app` does not use it):
 npm install ai @ai-sdk/anthropic zod
 ```
 
-`@tanstack/react-start` and `ai` are optional peer dependencies; install the ones you use.
+`@tanstack/react-start`, `ai` and `react` (18 or later, for `@bytechef/app/chat`) are optional peer dependencies; install the
+ones you use.
 
 ## Environment
 
@@ -360,6 +363,32 @@ const response = await signedIn.tables.own.getFile('requests', request.id, 'phot
 - ByteChef limits how many files are sent and read at the same time and in a minute. A call above that throws
   `APP_CALL_LIMIT_EXCEEDED` (429) with `error.retryAfterSeconds`.
 
+### Agents
+
+`bytechef.agents` talks to the agents that were confirmed for the app, for the signed-in person. In an app with TanStack Start
+the [chat route](#chat-with-an-agent) does this for you.
+
+```ts
+const {agentLabel, conversation, maxMessageLength, remembers} = await bytechef.agents.getChat('support');
+
+const conversationId = conversation?.id ?? crypto.randomUUID();
+
+await bytechef.agents.sendMessage('support', conversationId, {clientMessageId: crypto.randomUUID(), text: 'Hello'});
+
+const events = await bytechef.agents.openEvents('support', conversationId, {signal}); // a ReadableStream of bytes
+```
+
+- Every conversation belongs to one person, one agent and one instance of the app. So the client needs a `userToken`; without
+  one a call throws `APP_USER_REQUIRED`, also in an app with the sign-in `OPTIONAL` or `NONE`.
+- `sendMessage` starts a conversation when its id, a UUID, is new. It resolves with the answer while that is still empty. The
+  same `clientMessageId` again gives the same answer and does not run the agent a second time, so send the same one when you
+  don't know whether a message arrived.
+- `openEvents` follows the last answer as [server-sent events](https://developer.mozilla.org/docs/Web/API/Server-sent_events):
+  `snapshot` with the text so far, `text` with an `offset` and more text, `working` about every 15 seconds, and `done` or
+  `failed` with the finished answer. `timeoutMs` covers only the time until the stream opens; after that your `signal` ends it.
+  ByteChef ends it when the access token of the person expires.
+- `getConversation`, `listConversations` (the last 50), `deleteConversation` and `stopAnswer` do what they say.
+
 ### Sign-in: `context` and `auth`
 
 Both are on the client and run on the server only.
@@ -412,7 +441,7 @@ Codes the client raises itself:
 | `ABORTED`               | The `signal` you passed was aborted. Carries `runId` when a workflow wait was aborted.                                                                                                                                                                               |
 | `HTTP_ERROR`            | An error status without a ByteChef error body (a proxy or gateway in between); `status` is set.                                                                                                                                                                      |
 | `INVALID_RESPONSE`      | A success status whose body is empty, not JSON, or not the JSON array or object the endpoint returns, or a proxy body marked `BASE64` that is not base64; check that `BYTECHEF_URL` points at the ByteChef server.                                                   |
-| `INVALID_PATH`          | An API path has a `.` or `..` segment, or a table key or row id is empty, `.` or `..`; nothing was sent.                                                                                                                                                             |
+| `INVALID_PATH`          | An API path has a `.` or `..` segment, or a table key, a row id, an agent key or the id of a conversation is empty, `.` or `..`; nothing was sent.                                                                                                                   |
 | `REDIRECTED`            | ByteChef's address answered with a redirect. The SDK follows none, so the key and the user token reach no other server: correct `BYTECHEF_URL`, for example https instead of http. From `api.call` it can also be a redirect the endpoint's workflow answers itself. |
 | `APP_TOOL_NOT_FOUND`    | `tools.executeByName` found no tool of that name that the app may use.                                                                                                                                                                                               |
 | `SIGN_IN_UNAVAILABLE`   | The instance has no OAuth2 client (no URL, or sign-in off), so `auth` cannot start a sign-in.                                                                                                                                                                        |
@@ -440,6 +469,10 @@ Refusals and failures from ByteChef arrive with the server's own `code`, `messag
   store or read a file, it answers 500 `APP_EXECUTION_FAILED`; the activity of the app then says "The file could not be
   stored" or "The file could not be read". When the sending stops in the middle, the server itself can answer 408, which
   is an `HTTP_ERROR`.
+- For [agents](#agents): `APP_AGENT_NOT_FOUND` (404, no confirmed agent under this key), `APP_AGENT_UNAVAILABLE` (409, the
+  agent can't run, for example because its project is not deployed), `APP_CONVERSATION_NOT_FOUND` (404, also for a
+  conversation of someone else or with another agent), `APP_CHAT_MESSAGE_INVALID` (400), `APP_CHAT_ANSWER_RUNNING` (409),
+  `APP_CHAT_DAILY_LIMIT_REACHED` (429) and `APP_CALL_LIMIT_EXCEEDED` (429).
 - `UNAUTHORIZED` - ByteChef rejected the app key (`APP_DISABLED` when the app is disabled).
 - `COMPONENT_ERROR` - the action or tool itself failed.
 - `PROVIDER_ERROR` - the external service behind the connection answered with an error.
@@ -810,6 +843,108 @@ export async function sendPhoto(file: File, showMessage: (message: string) => vo
   old session can end. The functions here avoid it: they let a request that is still waiting for its answer finish, for up
   to 30 seconds, while the page is open.
 
+### Chat with an agent
+
+A page can have a chat with an agent that was confirmed for the app. One route of your app passes the calls on, so the key and
+the token of the person stay on your server, and a hook holds the state of the chat. You draw the chat.
+
+```ts
+// src/routes/api/chat/$.ts
+import {chatHandler} from '@bytechef/app/tanstack-start';
+import {createFileRoute} from '@tanstack/react-router';
+
+import {withUser} from '../../../server/bytechef';
+
+const handleChat = chatHandler({agents: ['support'], appUrl: process.env.APP_URL || undefined});
+
+export const Route = createFileRoute('/api/chat/$')({
+    server: {
+        handlers: {DELETE: handleChat, GET: handleChat, POST: handleChat},
+        middleware: [withUser],
+    },
+});
+```
+
+```tsx
+import {getEndText, useAgentChat} from '@bytechef/app/chat';
+import {useState} from 'react';
+
+export function SupportChat() {
+    const {agent, error, isWorking, messages, needsSignIn, send, stop} = useAgentChat('support');
+    const [text, setText] = useState('');
+
+    return (
+        <section aria-label={agent?.label ?? 'Chat'}>
+            {messages.map((message) => (
+                <article key={message.id}>
+                    <p style={{whiteSpace: 'pre-wrap'}}>{message.text}</p>
+                    <small>{getEndText(message)}</small>
+                </article>
+            ))}
+            {error && <p role="alert">{error}</p>}
+            {needsSignIn && <a href="/auth/login?returnTo=%2Fsupport">Sign in</a>}
+            <form
+                onSubmit={async (event) => {
+                    event.preventDefault();
+
+                    if (await send(text)) {
+                        setText('');
+                    }
+                }}
+            >
+                <textarea aria-label="Message" onChange={(event) => setText(event.target.value)} value={text} />
+                {isWorking ? (
+                    <button onClick={stop} type="button">
+                        Stop
+                    </button>
+                ) : (
+                    <button type="submit">Send</button>
+                )}
+            </form>
+        </section>
+    );
+}
+```
+
+As for the [file routes](#file-routes), the route needs `bytechefRequestMiddleware()` in `src/start.ts`, and `withUser` is the
+second of the two middleware it returns.
+
+- **`agents` opens the route.** An agent that is not in the list answers 404, and outside of production the log of the app says
+  so once. Everybody who is signed in to the app can talk to every agent in the list.
+- **A chat needs a signed-in person.** In an app without a sign-in the hook says so in `error`. For a visitor of an app with the
+  sign-in `OPTIONAL`, and for a person whose session ended, `needsSignIn` is true.
+- **The text of an answer comes from an AI model.** Show it as text, or as Markdown with a library that lets no HTML through.
+  Think about links and pictures too: a picture in an answer can tell another server something about the conversation.
+- **The hook** opens the last conversation of the person and goes on with an answer that still runs, also after a reload or in a
+  second tab. `newChat` starts another conversation, `loadConversations` fills `conversations`, and `openConversation` and
+  `deleteConversation` take an id from there. `send` resolves with `false` when the message was not sent; keep the text then.
+  `getEndText(message)` says why an answer ended early.
+- **Approvals, questions and files** are not part of this chat yet. When the agent needs an approval or asks a question, the
+  answer stops, and `getEndText` says so.
+- **A host that ends long requests** does no harm: the hook connects again and shows the text so far. If the host holds the
+  answer back until its end, the hook reads the conversation every five seconds instead.
+- **Each running answer keeps one request open** for every tab that shows it. One process of your app takes 200 of them, and 6
+  for one person; more answer 429, and the hook tries again.
+- **Another path** than `/api/chat` goes into `basePath` of both: `chatHandler({agents, basePath: '/api/help'})` and
+  `useAgentChat('support', {basePath: '/api/help'})`.
+- **Behind a proxy that changes the host, set `appUrl`,** as for the file routes. Without it every message is 403.
+- Errors are `{code, message}`. Those a person can act on keep ByteChef's code, which begins with `APP_`. The handler adds these
+  of its own:
+
+| Code                     | Status | Meaning                                                                        |
+| ------------------------ | ------ | ------------------------------------------------------------------------------ |
+| `NO_SIGN_IN`             | 401    | The app has no sign-in, and a chat needs one                                   |
+| `ORIGIN_NOT_ALLOWED`     | 403    | The request does not come from the app itself                                  |
+| `NOT_FOUND`              | 404    | The chat has no such address                                                   |
+| `METHOD_NOT_ALLOWED`     | 405    | The address takes another method, which the header `Allow` names               |
+| `REQUEST_INVALID`        | 400    | The JSON of a message is not valid                                             |
+| `REQUEST_NOT_RECEIVED`   | 408    | The JSON of a message did not arrive completely                                |
+| `REQUEST_TOO_LARGE`      | 413    | The JSON of a message has more than 64 KB                                      |
+| `UNSUPPORTED_MEDIA_TYPE` | 415    | The `Content-Type` of a message is another than `application/json`             |
+| `CHAT_SERVICE_FAILED`    | 502    | Everything else that goes wrong at ByteChef; the code is in the log of the app |
+
+The log of the app never holds a message, an answer or the name of a person.
+
 ## Vercel AI SDK
 
 `@bytechef/app/ai-sdk` needs `ai` (Node 22.12 or later), which in turn needs `zod`. `toAiSdkTools` turns the app's component tools - and,
@@ -875,7 +1010,7 @@ your app's decisions; ByteChef governs only what the tools can do.
 ## Runtimes
 
 The core needs Node 20.19 or later. TanStack Start and the AI SDK need Node 22.12 or later, which is what their own packages
-require. `@bytechef/app/files` runs in browsers. The core uses only `fetch`, `AbortController`, `TextEncoder`/`TextDecoder`
+require. `@bytechef/app/files` and `@bytechef/app/chat` run in browsers. The core uses only `fetch`, `AbortController`, `TextEncoder`/`TextDecoder`
 and `atob`/`btoa`, so it should run on any runtime that provides them; CI runs it on Node 22.
 
 ## License
