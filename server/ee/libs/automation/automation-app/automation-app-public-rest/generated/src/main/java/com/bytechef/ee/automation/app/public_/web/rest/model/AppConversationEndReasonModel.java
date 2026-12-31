@@ -33,7 +33,9 @@ public enum AppConversationEndReasonModel {
   
   TOO_LONG("TOO_LONG"),
   
-  PAYMENT_REQUIRED("PAYMENT_REQUIRED");
+  PAYMENT_REQUIRED("PAYMENT_REQUIRED"),
+  
+  EXPIRED("EXPIRED");
 
   private final String value;
 
