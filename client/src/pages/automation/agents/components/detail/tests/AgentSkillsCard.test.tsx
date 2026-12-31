@@ -13,19 +13,23 @@ beforeAll(() => {
     Element.prototype.scrollIntoView = vi.fn();
 });
 
-const {addAgentElementMutate, deleteAgentElementMutate} = vi.hoisted(() => ({
+const {addAgentElementMutate, deleteAgentElementMutate, updateAgentElementMutate} = vi.hoisted(() => ({
     addAgentElementMutate: vi.fn(),
     deleteAgentElementMutate: vi.fn(),
+    updateAgentElementMutate: vi.fn(),
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
     useAddAiAgentElementMutation: () => ({isPending: false, mutate: addAgentElementMutate}),
+    useAiSkillVersionsQuery: vi.fn(),
     useAiSkillsQuery: vi.fn(),
     useDeleteAiAgentElementMutation: () => ({isPending: false, mutate: deleteAgentElementMutate}),
+    useUpdateAiAgentElementMutation: () => ({isPending: false, mutate: updateAgentElementMutate}),
 }));
 
-const {useAiSkillsQuery} = await import('@/shared/middleware/graphql');
+const {useAiSkillVersionsQuery, useAiSkillsQuery} = await import('@/shared/middleware/graphql');
 
+const mockUseAiSkillVersionsQuery = vi.mocked(useAiSkillVersionsQuery);
 const mockUseAiSkillsQuery = vi.mocked(useAiSkillsQuery);
 
 const SKILL = {
@@ -55,6 +59,11 @@ const wrap = (ui: ReactNode) => {
 beforeEach(() => {
     addAgentElementMutate.mockReset();
     deleteAgentElementMutate.mockReset();
+    updateAgentElementMutate.mockReset();
+    mockUseAiSkillVersionsQuery.mockReset().mockReturnValue({
+        data: {aiSkillVersions: [{version: 3}, {version: 2}, {version: 1}]},
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     mockUseAiSkillsQuery.mockReset().mockReturnValue({data: {aiSkills: [SKILL]}} as any);
 });
@@ -106,5 +115,66 @@ describe('AgentSkillsCard', () => {
         wrap(<AgentSkillsCard agentId="agent-1" elements={[]} />);
 
         expect(screen.getByText('No skills added yet.')).toBeInTheDocument();
+    });
+
+    it('uses the latest version by default and offers the versions of the skill', async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        wrap(<AgentSkillsCard agentId="agent-1" elements={[SKILL_ELEMENT] as any} />);
+
+        const versionSelect = screen.getByLabelText('Version of Refunds');
+
+        expect(versionSelect).toHaveTextContent('Latest');
+
+        await userEvent.click(versionSelect);
+
+        const options = await screen.findAllByRole('option');
+
+        expect(options.map((option) => option.textContent)).toEqual(['Latest', 'V3', 'V2', 'V1']);
+    });
+
+    it('saves the chosen version in the parameters of the element', async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        wrap(<AgentSkillsCard agentId="agent-1" elements={[SKILL_ELEMENT] as any} />);
+
+        await userEvent.click(screen.getByLabelText('Version of Refunds'));
+        await userEvent.click(await screen.findByRole('option', {name: 'V3'}));
+
+        expect(updateAgentElementMutate).toHaveBeenCalledWith({input: {id: 'element-1', parameters: {version: 3}}});
+    });
+
+    it('removes the version when the latest one is chosen again', async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        wrap(<AgentSkillsCard agentId="agent-1" elements={[{...SKILL_ELEMENT, parameters: {version: 2}}] as any} />);
+
+        const versionSelect = screen.getByLabelText('Version of Refunds');
+
+        expect(versionSelect).toHaveTextContent('V2');
+
+        await userEvent.click(versionSelect);
+        await userEvent.click(await screen.findByRole('option', {name: 'Latest'}));
+
+        expect(updateAgentElementMutate).toHaveBeenCalledWith({input: {id: 'element-1', parameters: {}}});
+    });
+
+    it('says that a chosen version was deleted', () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        wrap(<AgentSkillsCard agentId="agent-1" elements={[{...SKILL_ELEMENT, parameters: {version: 9}}] as any} />);
+
+        expect(screen.getByLabelText('Version of Refunds')).toHaveTextContent('V9 (deleted)');
+    });
+
+    it('says that a skill no longer exists and lets it be removed', async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        mockUseAiSkillsQuery.mockReturnValue({data: {aiSkills: []}} as any);
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        wrap(<AgentSkillsCard agentId="agent-1" elements={[SKILL_ELEMENT] as any} />);
+
+        expect(screen.getByText('Skill no longer exists')).toBeInTheDocument();
+        expect(screen.queryByLabelText(/^Version of/)).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Delete skill'}));
+
+        expect(deleteAgentElementMutate).toHaveBeenCalledWith({id: 'element-1'});
     });
 });
