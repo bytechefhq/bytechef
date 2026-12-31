@@ -36,6 +36,7 @@ import com.bytechef.component.definition.Context.Http.RequestMethod;
 import com.bytechef.component.definition.Context.Http.Response;
 import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.TriggerContext;
+import com.bytechef.component.exception.HttpResponseTooLargeException;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.component.ComponentConnection;
@@ -378,7 +379,7 @@ class HttpClientExecutor {
         return switch (responseType.getType()) {
             case ResponseType.Type.BINARY -> new ResponseImpl(
                 httpHeaders.map(),
-                readBinaryResponseBody(configuration, httpHeaders, (InputStream) httpResponseBody, statusCode),
+                readBinaryResponseBody(configuration, httpHeaders, (InputStream) httpResponseBody, statusCode, context),
                 statusCode);
             case ResponseType.Type.JSON -> new ResponseImpl(
                 httpHeaders.map(),
@@ -803,7 +804,8 @@ class HttpClientExecutor {
     }
 
     private Object readBinaryResponseBody(
-        Configuration configuration, HttpHeaders httpHeaders, InputStream httpResponseBody, int statusCode) {
+        Configuration configuration, HttpHeaders httpHeaders, InputStream httpResponseBody, int statusCode,
+        Context context) {
 
         try (InputStream inputStream = httpResponseBody) {
             if (!configuration.isIgnoreResponseCode() && (statusCode < 200 || statusCode > 299)) {
@@ -815,12 +817,12 @@ class HttpClientExecutor {
                 .orElse(0);
 
             if (progressListener == null || contentLength <= 0) {
-                return storeBinaryResponseBody(configuration, httpHeaders.map(), inputStream);
+                return storeBinaryResponseBody(configuration, httpHeaders.map(), inputStream, context);
             }
 
             return storeBinaryResponseBody(
                 configuration, httpHeaders.map(),
-                new ProgressInputStream(inputStream, contentLength, progressListener));
+                new ProgressInputStream(inputStream, contentLength, progressListener), context);
         } catch (IOException ioException) {
             throw new UncheckedIOException("Unable to read the response body", ioException);
         }
@@ -851,7 +853,8 @@ class HttpClientExecutor {
     }
 
     private FileEntry storeBinaryResponseBody(
-        Configuration configuration, Map<String, List<String>> headers, InputStream httpResponseBody) {
+        Configuration configuration, Map<String, List<String>> headers, InputStream httpResponseBody,
+        Context context) {
 
         String filename = configuration.getFilename();
 
@@ -869,7 +872,40 @@ class HttpClientExecutor {
             }
         }
 
-        return new FileEntryImpl(tempFileStorage.storeFileContent(filename, httpResponseBody));
+        Long maxResponseBytes = configuration.getMaxResponseBytes();
+
+        if (maxResponseBytes == null) {
+            return new FileEntryImpl(tempFileStorage.storeFileContent(filename, httpResponseBody));
+        }
+
+        MaxResponseBytesInputStream maxResponseBytesInputStream = new MaxResponseBytesInputStream(
+            httpResponseBody, maxResponseBytes);
+
+        com.bytechef.file.storage.domain.FileEntry storedFileEntry = tempFileStorage.storeFileContent(
+            filename, maxResponseBytesInputStream);
+
+        if (!maxResponseBytesInputStream.isExceeded()) {
+            return new FileEntryImpl(storedFileEntry);
+        }
+
+        HttpResponseTooLargeException httpResponseTooLargeException = new HttpResponseTooLargeException(
+            maxResponseBytes);
+
+        IOException closeException = maxResponseBytesInputStream.getCloseException();
+
+        if (closeException != null) {
+            httpResponseTooLargeException.addSuppressed(closeException);
+        }
+
+        try {
+            tempFileStorage.deleteFile(storedFileEntry);
+        } catch (RuntimeException deleteException) {
+            httpResponseTooLargeException.addSuppressed(deleteException);
+
+            context.log(log -> log.warn("Unable to delete the spool of an oversized HTTP response", deleteException));
+        }
+
+        throw httpResponseTooLargeException;
     }
 
     @Nullable
