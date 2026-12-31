@@ -18,7 +18,16 @@ import type {BytechefAuthContextI} from './authMiddleware';
 import {getErrorName} from './errorName';
 import {createFilePlaces, holdReadPlace, streamFile} from './filePlaces';
 import {readRequestBody, requireAnnouncedSize, RequestBodyError} from './requestBody';
-import {isCrossSite, isOwnOrigin} from './sameOrigin';
+import {
+    createOriginCheck,
+    giveHint,
+    isProduction,
+    jsonResponse,
+    requireContentType,
+    requireValidAppUrl,
+    RouteRefusal,
+    toHintName,
+} from './routeRefusal';
 import {readEnv} from './session';
 
 export interface FileReadI {
@@ -89,25 +98,6 @@ interface FileQueryI {
     rowId: string | undefined;
 }
 
-class FileRefusal extends Error {
-    constructor(
-        readonly status: number,
-        readonly code: string | undefined,
-        message: string,
-        readonly retryAfterSeconds?: number
-    ) {
-        super(message);
-
-        this.name = 'FileRefusal';
-    }
-}
-
-const APP_URL_HELP = 'Set appUrl in the options of the file handlers to the public URL of the app.';
-
-const APP_URL_MISSING_WARNING = `A file request was refused because its origin is not the address of this app. ${APP_URL_HELP}`;
-
-const APP_URL_WRONG_WARNING = `A file request was refused because appUrl is not the address people use. ${APP_URL_HELP}`;
-
 const BUSY_RETRY_SECONDS = 2;
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
@@ -125,10 +115,6 @@ const FILE_HEADERS = {
 };
 
 const LARGEST_ROW_ID = BigInt('9223372036854775807');
-
-const MAX_HINTS = 100;
-
-const MAX_HINT_NAME_LENGTH = 100;
 
 const MAX_QUERY_BYTES = 1024;
 
@@ -162,9 +148,11 @@ const readPlaces = createFilePlaces({all: 20, person: 4, visitors: 12});
 
 const uploadPlaces = createFilePlaces({all: 10, person: 2, visitors: 0});
 
-const givenHints = new Set<string>();
-
-let hasWarnedAboutOrigin = false;
+const requireOwnOrigin = createOriginCheck({
+    handlerName: 'file handlers',
+    refusalMessage: 'Files can be sent and read from the app itself only.',
+    requestName: 'file request',
+});
 
 /** The `mayRead` of a column whose files everybody may read who may read any of them. */
 export const everyRow: MayRead = () => true;
@@ -172,9 +160,7 @@ export const everyRow: MayRead = () => true;
 function requireValidOptions({appUrl, columns, maxFileSizeBytes}: FileRouteOptionsI): void {
     const names = new Set<string>();
 
-    if (appUrl !== undefined && !isWebAddress(appUrl)) {
-        throw new Error('appUrl must be an absolute URL such as https://app.example.com');
-    }
+    requireValidAppUrl(appUrl);
 
     if (maxFileSizeBytes !== undefined && !isSize(maxFileSizeBytes)) {
         throw new Error('maxFileSizeBytes must be zero or a positive whole number of bytes');
@@ -213,62 +199,24 @@ function requireValidOptions({appUrl, columns, maxFileSizeBytes}: FileRouteOptio
     }
 }
 
-function isWebAddress(url: string): boolean {
-    return URL.canParse(url) && ['http:', 'https:'].includes(new URL(url).protocol);
-}
-
 function isSize(value: unknown): value is number {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-function isProduction(): boolean {
-    try {
-        return process.env.NODE_ENV === 'production';
-    } catch {
-        return true;
-    }
+function notFound(): RouteRefusal {
+    return new RouteRefusal(404, 'APP_FILE_NOT_FOUND', 'The file does not exist');
 }
 
-function giveHint(hint: string): void {
-    if (isProduction() || givenHints.has(hint) || givenHints.size >= MAX_HINTS) {
-        return;
-    }
-
-    givenHints.add(hint);
-
-    console.error(hint);
+function busy(): RouteRefusal {
+    return new RouteRefusal(429, 'APP_CALL_LIMIT_EXCEEDED', BUSY_MESSAGE, BUSY_RETRY_SECONDS);
 }
 
-function toHintName(name: unknown): string {
-    const text = typeof name === 'string' ? name : '';
-
-    return JSON.stringify(text.slice(0, MAX_HINT_NAME_LENGTH));
+function signInNeeded(): RouteRefusal {
+    return new RouteRefusal(401, 'APP_USER_REQUIRED', SIGN_IN_MESSAGE);
 }
 
-function notFound(): FileRefusal {
-    return new FileRefusal(404, 'APP_FILE_NOT_FOUND', 'The file does not exist');
-}
-
-function busy(): FileRefusal {
-    return new FileRefusal(429, 'APP_CALL_LIMIT_EXCEEDED', BUSY_MESSAGE, BUSY_RETRY_SECONDS);
-}
-
-function signInNeeded(): FileRefusal {
-    return new FileRefusal(401, 'APP_USER_REQUIRED', SIGN_IN_MESSAGE);
-}
-
-function noSignIn(message: string): FileRefusal {
-    return new FileRefusal(401, 'NO_SIGN_IN', message);
-}
-
-function jsonResponse(body: unknown, status: number, retryAfterSeconds?: number): Response {
-    const headers = new Headers({'cache-control': 'no-store', 'x-content-type-options': 'nosniff'});
-
-    if (retryAfterSeconds !== undefined) {
-        headers.set('retry-after', String(retryAfterSeconds));
-    }
-
-    return Response.json(body, {headers, status});
+function noSignIn(message: string): RouteRefusal {
+    return new RouteRefusal(401, 'NO_SIGN_IN', message);
 }
 
 function toColumnText({column, tableKey}: FileColumnI): string {
@@ -279,14 +227,14 @@ function toRequestText(fileColumn: FileColumnI | undefined): string {
     return fileColumn === undefined ? 'file request' : `file request for ${toColumnText(fileColumn)}`;
 }
 
-function serviceFailed(...details: [message: string, error?: unknown]): FileRefusal {
+function serviceFailed(...details: [message: string, error?: unknown]): RouteRefusal {
     console.error(...details);
 
-    return new FileRefusal(502, 'FILE_SERVICE_FAILED', SERVICE_FAILED_MESSAGE);
+    return new RouteRefusal(502, 'FILE_SERVICE_FAILED', SERVICE_FAILED_MESSAGE);
 }
 
-function toRefusal(error: unknown, request: Request, fileColumn: FileColumnI | undefined): FileRefusal {
-    if (error instanceof FileRefusal) {
+function toRefusal(error: unknown, request: Request, fileColumn: FileColumnI | undefined): RouteRefusal {
+    if (error instanceof RouteRefusal) {
         return error;
     }
 
@@ -294,7 +242,7 @@ function toRefusal(error: unknown, request: Request, fileColumn: FileColumnI | u
         const {code, message, retryAfterSeconds, status} = error;
 
         if (isSignInRequired(error)) {
-            return new FileRefusal(401, code, SIGN_IN_MESSAGE);
+            return new RouteRefusal(401, code, SIGN_IN_MESSAGE);
         }
 
         if (code === 'APP_FILE_NOT_FOUND') {
@@ -302,7 +250,7 @@ function toRefusal(error: unknown, request: Request, fileColumn: FileColumnI | u
         }
 
         if (PASSED_CODES.includes(code) && status !== undefined && status >= 400) {
-            return new FileRefusal(
+            return new RouteRefusal(
                 status,
                 code,
                 message,
@@ -312,7 +260,7 @@ function toRefusal(error: unknown, request: Request, fileColumn: FileColumnI | u
     }
 
     if (request.signal.aborted) {
-        return new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
+        return new RouteRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
     }
 
     return serviceFailed(`A ${toRequestText(fileColumn)} failed: ${getErrorName(error)}`);
@@ -343,43 +291,6 @@ function createFileHandler(
             return jsonResponse({code, message}, status, retryAfterSeconds);
         }
     };
-}
-
-function getOriginWarning(request: Request, appUrl: string | undefined): string | undefined {
-    if (appUrl === undefined) {
-        return isCrossSite(request, appUrl) ? APP_URL_MISSING_WARNING : undefined;
-    }
-
-    const {headers} = request;
-    const isSentByApp = headers.get('sec-fetch-site') === 'same-origin' && URL.canParse(headers.get('origin') ?? '');
-
-    return isSentByApp ? APP_URL_WRONG_WARNING : undefined;
-}
-
-function requireOwnOrigin(request: Request, appUrl: string | undefined): void {
-    if (isOwnOrigin(request, appUrl)) {
-        return;
-    }
-
-    const warning = getOriginWarning(request, appUrl);
-
-    if (warning !== undefined && !hasWarnedAboutOrigin) {
-        hasWarnedAboutOrigin = true;
-
-        console.error(warning);
-    }
-
-    throw new FileRefusal(403, 'ORIGIN_NOT_ALLOWED', 'Files can be sent and read from the app itself only.');
-}
-
-function requireContentType(request: Request, expected: string): void {
-    const contentType = request.headers.get('content-type') ?? '';
-    const [type = ''] = contentType.split(';');
-    const trimmedType = type.trim();
-
-    if (trimmedType.toLowerCase() !== expected) {
-        throw new FileRefusal(415, 'UNSUPPORTED_MEDIA_TYPE', `The Content-Type must be ${expected}`);
-    }
 }
 
 function toUploadStatus(user: BytechefAuthContextI['user'], userAuthMode: AppUserAuthMode): FileLimitI['uploadStatus'] {
@@ -413,7 +324,7 @@ function readFileName(request: Request): string {
     }
 
     if (fileName === '') {
-        throw new FileRefusal(400, 'APP_FILE_NAME_INVALID', 'The name of the file is missing or not valid');
+        throw new RouteRefusal(400, 'APP_FILE_NAME_INVALID', 'The name of the file is missing or not valid');
     }
 
     return fileName;
@@ -425,12 +336,12 @@ function toBodyRefusal(error: unknown, maxFileSizeBytes: number): unknown {
     }
 
     if (error.failure === 'NOT_RECEIVED') {
-        return new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
+        return new RouteRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
     }
 
     return error.cause === undefined
-        ? new FileRefusal(413, 'APP_FILE_TOO_LARGE', getTooLargeMessage(maxFileSizeBytes))
-        : new FileRefusal(413, undefined, HOST_SIZE_MESSAGE);
+        ? new RouteRefusal(413, 'APP_FILE_TOO_LARGE', getTooLargeMessage(maxFileSizeBytes))
+        : new RouteRefusal(413, undefined, HOST_SIZE_MESSAGE);
 }
 
 async function readBody(request: Request, maxBytes: number, fileColumn?: FileColumnI): Promise<Blob> {
@@ -460,10 +371,10 @@ async function readFileQuery(request: Request): Promise<FileQueryI> {
         body = await readBody(request, MAX_QUERY_BYTES);
     } catch (error) {
         if (error instanceof RequestBodyError && error.failure === 'TOO_LARGE') {
-            throw new FileRefusal(413, 'REQUEST_TOO_LARGE', 'The request is too large');
+            throw new RouteRefusal(413, 'REQUEST_TOO_LARGE', 'The request is too large');
         }
 
-        throw new FileRefusal(408, 'REQUEST_NOT_RECEIVED', 'The request was not received completely');
+        throw new RouteRefusal(408, 'REQUEST_NOT_RECEIVED', 'The request was not received completely');
     }
 
     let query: unknown;
@@ -477,7 +388,7 @@ async function readFileQuery(request: Request): Promise<FileQueryI> {
     const {column, key, purpose = 'SAVE', rowId} = (query ?? {}) as Record<string, unknown>;
 
     if (typeof query !== 'object' || query === null || (purpose !== 'SAVE' && purpose !== 'SHOW')) {
-        throw new FileRefusal(400, 'REQUEST_INVALID', 'The request is not valid');
+        throw new RouteRefusal(400, 'REQUEST_INVALID', 'The request is not valid');
     }
 
     return {column, key, purpose, rowId: toRowId(rowId)};
@@ -573,7 +484,7 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
         requireContentType(request, 'application/octet-stream');
 
         if (maxFileSizeBytes === 0) {
-            throw new FileRefusal(413, 'APP_FILE_TOO_LARGE', UPLOADS_OFF_MESSAGE);
+            throw new RouteRefusal(413, 'APP_FILE_TOO_LARGE', UPLOADS_OFF_MESSAGE);
         }
 
         try {
@@ -593,7 +504,7 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
             const file = await readBody(request, maxFileSizeBytes, fileColumn);
 
             if (file.size === 0) {
-                throw new FileRefusal(400, 'APP_FILE_EMPTY', EMPTY_MESSAGE);
+                throw new RouteRefusal(400, 'APP_FILE_EMPTY', EMPTY_MESSAGE);
             }
 
             const {column, rows, tableKey} = fileColumn;

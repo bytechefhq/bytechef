@@ -79,7 +79,11 @@ function withCookies<T extends {response: Response}>(result: T, cookies: string[
         }
     }
 
-    response.headers.set('cache-control', 'no-store');
+    const cacheControl = response.headers.get('cache-control') ?? '';
+
+    if (!cacheControl.includes('no-store')) {
+        response.headers.set('cache-control', 'no-store');
+    }
 
     return response === result.response ? result : {...result, response};
 }
