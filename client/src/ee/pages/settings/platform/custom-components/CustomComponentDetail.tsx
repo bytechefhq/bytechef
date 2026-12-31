@@ -2,7 +2,7 @@ import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import PageLoader from '@/components/PageLoader';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import MonacoEditorWrapper from '@/shared/components/MonacoEditorWrapper';
+import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
 import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
@@ -28,13 +28,15 @@ import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {getCustomComponentDraftKey, useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {ArrowLeftIcon, SendIcon, SparklesIcon, ZapIcon} from 'lucide-react';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
 import {useLocation, useNavigate, useParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
 import CustomComponentDefinitionItemList from './components/CustomComponentDefinitionItemList';
 
 import type {editor} from 'monaco-editor';
+
+const MonacoEditorWrapper = lazy(() => import('@/shared/components/MonacoEditorWrapper'));
 
 const MONACO_LANGUAGE_BY_CUSTOM_COMPONENT_LANGUAGE: Record<CustomComponentLanguage, string> = {
     [CustomComponentLanguage.Java]: 'java',
@@ -231,20 +233,22 @@ const CustomComponentSourceEditor = ({monacoLanguage, onChange, value}: CustomCo
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="relative min-h-0 flex-1">
                 <div className="absolute inset-0">
-                    <MonacoEditorWrapper
-                        defaultLanguage={monacoLanguage}
-                        onChange={onChange}
-                        onMount={(mountedEditor) => setModel(mountedEditor.getModel() ?? undefined)}
-                        options={{
-                            automaticLayout: true,
-                            folding: true,
-                            lineNumbers: 'on',
-                            minimap: {enabled: false},
-                            scrollBeyondLastLine: false,
-                            wordWrap: 'on',
-                        }}
-                        value={value}
-                    />
+                    <Suspense fallback={<MonacoEditorLoader />}>
+                        <MonacoEditorWrapper
+                            defaultLanguage={monacoLanguage}
+                            onChange={onChange}
+                            onMount={(mountedEditor) => setModel(mountedEditor.getModel() ?? undefined)}
+                            options={{
+                                automaticLayout: true,
+                                folding: true,
+                                lineNumbers: 'on',
+                                minimap: {enabled: false},
+                                scrollBeyondLastLine: false,
+                                wordWrap: 'on',
+                            }}
+                            value={value}
+                        />
+                    </Suspense>
                 </div>
             </div>
         </div>

@@ -129,13 +129,13 @@ describe('AiHub', () => {
             vi.useRealTimers();
         });
 
-        it('renders the resource panel on the home view when a tab is open', () => {
+        it('renders the resource panel on the home view when a tab is open', async () => {
             aiHubTabsStore.setState({activeTabId: 'tab-1', openTabs: [WORKFLOW_TAB], rightPanelOpen: true});
 
             renderAt('/automation/ai-hub');
 
             expect(screen.getByTestId('home-panel')).toBeInTheDocument();
-            expect(screen.getByTestId('resource-panel')).toBeInTheDocument();
+            expect(await screen.findByTestId('resource-panel')).toBeInTheDocument();
         });
 
         it('keeps the plain home view when no tabs are open', () => {
@@ -145,12 +145,14 @@ describe('AiHub', () => {
             expect(screen.queryByTestId('resource-panel')).not.toBeInTheDocument();
         });
 
-        it('keeps the resource panel mounted through the collapse animation after the last tab closes', () => {
-            vi.useFakeTimers();
-
+        it('keeps the resource panel mounted through the collapse animation after the last tab closes', async () => {
             aiHubTabsStore.setState({activeTabId: 'tab-1', openTabs: [WORKFLOW_TAB], rightPanelOpen: true});
 
             renderAt('/automation/ai-hub');
+
+            await screen.findByTestId('resource-panel');
+
+            vi.useFakeTimers();
 
             act(() => {
                 aiHubTabsStore.setState({activeTabId: undefined, openTabs: []});

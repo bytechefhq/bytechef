@@ -1,13 +1,15 @@
-import MonacoEditorWrapper from '@/shared/components/MonacoEditorWrapper';
+import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
 import {markdownComponents} from '@/shared/components/markdown/markdownComponents';
 import {DownloadIcon, FileTextIcon} from 'lucide-react';
-import {useMemo} from 'react';
+import {Suspense, lazy, useMemo} from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 import {getAssetFileContentUrl} from './assetFileContentUrl';
 import {toHtmlPreviewDocument} from './htmlPreviewDocument';
 import useAssetFileContent from './useAssetFileContent';
+
+const MonacoEditorWrapper = lazy(() => import('@/shared/components/MonacoEditorWrapper'));
 
 export type AssetFileViewerModeType = 'editor' | 'preview' | 'split';
 
@@ -135,13 +137,15 @@ const EditorPane = ({content, mimeType, name, onContentChange}: PanePropsI) => {
 
     return (
         <div className="size-full">
-            <MonacoEditorWrapper
-                defaultLanguage={language}
-                onChange={onContentChange ? (value) => onContentChange(value ?? '') : noop}
-                onMount={noop}
-                options={onContentChange ? undefined : {readOnly: true}}
-                value={content}
-            />
+            <Suspense fallback={<MonacoEditorLoader />}>
+                <MonacoEditorWrapper
+                    defaultLanguage={language}
+                    onChange={onContentChange ? (value) => onContentChange(value ?? '') : noop}
+                    onMount={noop}
+                    options={onContentChange ? undefined : {readOnly: true}}
+                    value={content}
+                />
+            </Suspense>
         </div>
     );
 };

@@ -3,7 +3,7 @@ import Button from '@/components/Button/Button';
 import PageLoader from '@/components/PageLoader';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import useCodeWorkflowHeaderStore from '@/pages/platform/code-workflow/stores/useCodeWorkflowHeaderStore';
-import MonacoEditorWrapper from '@/shared/components/MonacoEditorWrapper';
+import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
 import {CompletionContextType, ScriptLanguageType} from '@/shared/components/monaco/completion/completionTypes';
 import {useCompletionContext} from '@/shared/components/monaco/completion/useCompletionContext';
 import {useComponentCatalog} from '@/shared/components/monaco/completion/useComponentCatalog';
@@ -15,10 +15,12 @@ import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import getCodeWorkflowLanguageLabel from '@/shared/util/codeWorkflowLanguage-utils';
 import {Settings2Icon} from 'lucide-react';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
 import {useShallow} from 'zustand/shallow';
 
 import type {editor} from 'monaco-editor';
+
+const MonacoEditorWrapper = lazy(() => import('@/shared/components/MonacoEditorWrapper'));
 
 const MONACO_LANGUAGE_BY_CODE_WORKFLOW_LANGUAGE: Record<CodeWorkflowLanguage, string> = {
     [CodeWorkflowLanguage.Java]: 'java',
@@ -275,20 +277,22 @@ const CodeWorkflowSourceEditor = ({
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-background">
                         <div className="relative min-h-0 flex-1">
                             <div className="absolute inset-0">
-                                <MonacoEditorWrapper
-                                    defaultLanguage={monacoLanguage}
-                                    onChange={handleSourceChange}
-                                    onMount={(mountedEditor) => setModel(mountedEditor.getModel() ?? undefined)}
-                                    options={{
-                                        automaticLayout: true,
-                                        folding: true,
-                                        lineNumbers: 'on',
-                                        minimap: {enabled: false},
-                                        scrollBeyondLastLine: false,
-                                        wordWrap: 'on',
-                                    }}
-                                    value={isSourceDirty ? latestSourceRef.current : (source ?? '')}
-                                />
+                                <Suspense fallback={<MonacoEditorLoader />}>
+                                    <MonacoEditorWrapper
+                                        defaultLanguage={monacoLanguage}
+                                        onChange={handleSourceChange}
+                                        onMount={(mountedEditor) => setModel(mountedEditor.getModel() ?? undefined)}
+                                        options={{
+                                            automaticLayout: true,
+                                            folding: true,
+                                            lineNumbers: 'on',
+                                            minimap: {enabled: false},
+                                            scrollBeyondLastLine: false,
+                                            wordWrap: 'on',
+                                        }}
+                                        value={isSourceDirty ? latestSourceRef.current : (source ?? '')}
+                                    />
+                                </Suspense>
                             </div>
                         </div>
                     </div>
