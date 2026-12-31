@@ -1,0 +1,3 @@
+mutation deleteAiSkillSource($id: ID!) {
+    deleteAiSkillSource(id: $id)
+}

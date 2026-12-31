@@ -1,0 +1,12 @@
+mutation checkAiSkillUpdate($id: ID!) {
+    checkAiSkillUpdate(id: $id) {
+        aiSkillId
+        repositoryOwner
+        repositoryName
+        branch
+        path
+        commitSha
+        updateAvailable
+        checkedDate
+    }
+}

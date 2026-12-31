@@ -490,6 +490,14 @@ export type UpdateAiAutoMemoryMutationVariables = Exact<{
 
 export type UpdateAiAutoMemoryMutation = { updateAiAutoMemory: { id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, content: string, environmentId: any, createdAt: any, updatedAt: any, version: any } };
 
+export type AcceptAiSkillUpdateMutationVariables = Exact<{
+  id: string | number;
+  commitSha: string;
+}>;
+
+
+export type AcceptAiSkillUpdateMutation = { acceptAiSkillUpdate: { id: string, name: string } };
+
 export type AiSkillQueryVariables = Exact<{
   id: string | number;
 }>;
@@ -512,10 +520,32 @@ export type AiSkillFilePathsQueryVariables = Exact<{
 
 export type AiSkillFilePathsQuery = { aiSkillFilePaths: Array<string> };
 
+export type AiSkillImportPreviewQueryVariables = Exact<{
+  repository: string;
+  branch?: string | null | undefined;
+  path?: string | null | undefined;
+  connectionId?: string | number | null | undefined;
+}>;
+
+
+export type AiSkillImportPreviewQuery = { aiSkillImportPreview: { repositoryOwner: string, repositoryName: string, branch: string, commitSha: string, candidates: Array<{ path: string, name: string, description: string | null, fileCount: number, scriptCount: number, size: any, problem: string | null }> } };
+
+export type AiSkillSourcesQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AiSkillSourcesQuery = { aiSkillSources: Array<{ aiSkillId: string, repositoryOwner: string, repositoryName: string, branch: string, path: string, commitSha: string, updateAvailable: boolean, checkedDate: any }> };
+
 export type AiSkillTagsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type AiSkillTagsQuery = { aiSkillTags: Array<{ id: string, name: string }> };
+
+export type AiSkillUpdateQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type AiSkillUpdateQuery = { aiSkillUpdate: { commitSha: string, name: string, description: string | null, editedSinceImport: boolean, files: Array<{ path: string, changeType: Types.AiSkillFileChangeType, binary: boolean, currentContent: string | null, newContent: string | null }> } };
 
 export type AiSkillUsagesQueryVariables = Exact<{
   id: string | number;
@@ -554,6 +584,13 @@ export type AiSkillsQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type AiSkillsQuery = { aiSkills: Array<{ id: string, name: string, description: string | null, createdDate: any, lastModifiedDate: any, tags: Array<{ id: string, name: string }> }> };
 
+export type CheckAiSkillUpdateMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type CheckAiSkillUpdateMutation = { checkAiSkillUpdate: { aiSkillId: string, repositoryOwner: string, repositoryName: string, branch: string, path: string, commitSha: string, updateAvailable: boolean, checkedDate: any } };
+
 export type CreateAdditionalFilesInSkillMutationVariables = Exact<{
   id: string | number;
   additionalFiles: any;
@@ -588,6 +625,13 @@ export type DeleteAiSkillMutationVariables = Exact<{
 
 export type DeleteAiSkillMutation = { deleteAiSkill: boolean };
 
+export type DeleteAiSkillSourceMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteAiSkillSourceMutation = { deleteAiSkillSource: boolean };
+
 export type DeleteAiSkillVersionMutationVariables = Exact<{
   id: string | number;
   version: number;
@@ -595,6 +639,13 @@ export type DeleteAiSkillVersionMutationVariables = Exact<{
 
 
 export type DeleteAiSkillVersionMutation = { deleteAiSkillVersion: boolean };
+
+export type ImportAiSkillsMutationVariables = Exact<{
+  input: Types.AiSkillImportInput;
+}>;
+
+
+export type ImportAiSkillsMutation = { importAiSkills: Array<{ id: string, name: string }> };
 
 export type RemoveFileInSkillMutationVariables = Exact<{
   id: string | number;
@@ -5739,6 +5790,28 @@ export const useUpdateAiAutoMemoryMutation = <
   }
     )};
 
+export const AcceptAiSkillUpdateDocument = new TypedDocumentString(`
+    mutation acceptAiSkillUpdate($id: ID!, $commitSha: String!) {
+  acceptAiSkillUpdate(id: $id, commitSha: $commitSha) {
+    id
+    name
+  }
+}
+    `);
+
+export const useAcceptAiSkillUpdateMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<AcceptAiSkillUpdateMutation, TError, AcceptAiSkillUpdateMutationVariables, TContext>) => {
+    
+    return useMutation<AcceptAiSkillUpdateMutation, TError, AcceptAiSkillUpdateMutationVariables, TContext>(
+      {
+    mutationKey: ['acceptAiSkillUpdate'],
+    mutationFn: (variables?: AcceptAiSkillUpdateMutationVariables) => fetcher<AcceptAiSkillUpdateMutation, AcceptAiSkillUpdateMutationVariables>(AcceptAiSkillUpdateDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const AiSkillDocument = new TypedDocumentString(`
     query aiSkill($id: ID!) {
   aiSkill(id: $id) {
@@ -5811,6 +5884,78 @@ export const useAiSkillFilePathsQuery = <
   }
     )};
 
+export const AiSkillImportPreviewDocument = new TypedDocumentString(`
+    query aiSkillImportPreview($repository: String!, $branch: String, $path: String, $connectionId: ID) {
+  aiSkillImportPreview(
+    repository: $repository
+    branch: $branch
+    path: $path
+    connectionId: $connectionId
+  ) {
+    repositoryOwner
+    repositoryName
+    branch
+    commitSha
+    candidates {
+      path
+      name
+      description
+      fileCount
+      scriptCount
+      size
+      problem
+    }
+  }
+}
+    `);
+
+export const useAiSkillImportPreviewQuery = <
+      TData = AiSkillImportPreviewQuery,
+      TError = unknown
+    >(
+      variables: AiSkillImportPreviewQueryVariables,
+      options?: Omit<UseQueryOptions<AiSkillImportPreviewQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiSkillImportPreviewQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiSkillImportPreviewQuery, TError, TData>(
+      {
+    queryKey: ['aiSkillImportPreview', variables],
+    queryFn: fetcher<AiSkillImportPreviewQuery, AiSkillImportPreviewQueryVariables>(AiSkillImportPreviewDocument, variables),
+    ...options
+  }
+    )};
+
+export const AiSkillSourcesDocument = new TypedDocumentString(`
+    query aiSkillSources {
+  aiSkillSources {
+    aiSkillId
+    repositoryOwner
+    repositoryName
+    branch
+    path
+    commitSha
+    updateAvailable
+    checkedDate
+  }
+}
+    `);
+
+export const useAiSkillSourcesQuery = <
+      TData = AiSkillSourcesQuery,
+      TError = unknown
+    >(
+      variables?: AiSkillSourcesQueryVariables,
+      options?: Omit<UseQueryOptions<AiSkillSourcesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiSkillSourcesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiSkillSourcesQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['aiSkillSources'] : ['aiSkillSources', variables],
+    queryFn: fetcher<AiSkillSourcesQuery, AiSkillSourcesQueryVariables>(AiSkillSourcesDocument, variables),
+    ...options
+  }
+    )};
+
 export const AiSkillTagsDocument = new TypedDocumentString(`
     query aiSkillTags {
   aiSkillTags {
@@ -5832,6 +5977,40 @@ export const useAiSkillTagsQuery = <
       {
     queryKey: variables === undefined ? ['aiSkillTags'] : ['aiSkillTags', variables],
     queryFn: fetcher<AiSkillTagsQuery, AiSkillTagsQueryVariables>(AiSkillTagsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AiSkillUpdateDocument = new TypedDocumentString(`
+    query aiSkillUpdate($id: ID!) {
+  aiSkillUpdate(id: $id) {
+    commitSha
+    name
+    description
+    editedSinceImport
+    files {
+      path
+      changeType
+      binary
+      currentContent
+      newContent
+    }
+  }
+}
+    `);
+
+export const useAiSkillUpdateQuery = <
+      TData = AiSkillUpdateQuery,
+      TError = unknown
+    >(
+      variables: AiSkillUpdateQueryVariables,
+      options?: Omit<UseQueryOptions<AiSkillUpdateQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiSkillUpdateQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiSkillUpdateQuery, TError, TData>(
+      {
+    queryKey: ['aiSkillUpdate', variables],
+    queryFn: fetcher<AiSkillUpdateQuery, AiSkillUpdateQueryVariables>(AiSkillUpdateDocument, variables),
     ...options
   }
     )};
@@ -5991,6 +6170,34 @@ export const useAiSkillsQuery = <
   }
     )};
 
+export const CheckAiSkillUpdateDocument = new TypedDocumentString(`
+    mutation checkAiSkillUpdate($id: ID!) {
+  checkAiSkillUpdate(id: $id) {
+    aiSkillId
+    repositoryOwner
+    repositoryName
+    branch
+    path
+    commitSha
+    updateAvailable
+    checkedDate
+  }
+}
+    `);
+
+export const useCheckAiSkillUpdateMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<CheckAiSkillUpdateMutation, TError, CheckAiSkillUpdateMutationVariables, TContext>) => {
+    
+    return useMutation<CheckAiSkillUpdateMutation, TError, CheckAiSkillUpdateMutationVariables, TContext>(
+      {
+    mutationKey: ['checkAiSkillUpdate'],
+    mutationFn: (variables?: CheckAiSkillUpdateMutationVariables) => fetcher<CheckAiSkillUpdateMutation, CheckAiSkillUpdateMutationVariables>(CheckAiSkillUpdateDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const CreateAdditionalFilesInSkillDocument = new TypedDocumentString(`
     mutation createAdditionalFilesInSkill($id: ID!, $additionalFiles: Map!) {
   createAdditionalFilesInSkill(id: $id, additionalFiles: $additionalFiles) {
@@ -6093,6 +6300,25 @@ export const useDeleteAiSkillMutation = <
   }
     )};
 
+export const DeleteAiSkillSourceDocument = new TypedDocumentString(`
+    mutation deleteAiSkillSource($id: ID!) {
+  deleteAiSkillSource(id: $id)
+}
+    `);
+
+export const useDeleteAiSkillSourceMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteAiSkillSourceMutation, TError, DeleteAiSkillSourceMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteAiSkillSourceMutation, TError, DeleteAiSkillSourceMutationVariables, TContext>(
+      {
+    mutationKey: ['deleteAiSkillSource'],
+    mutationFn: (variables?: DeleteAiSkillSourceMutationVariables) => fetcher<DeleteAiSkillSourceMutation, DeleteAiSkillSourceMutationVariables>(DeleteAiSkillSourceDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const DeleteAiSkillVersionDocument = new TypedDocumentString(`
     mutation deleteAiSkillVersion($id: ID!, $version: Int!) {
   deleteAiSkillVersion(id: $id, version: $version)
@@ -6108,6 +6334,28 @@ export const useDeleteAiSkillVersionMutation = <
       {
     mutationKey: ['deleteAiSkillVersion'],
     mutationFn: (variables?: DeleteAiSkillVersionMutationVariables) => fetcher<DeleteAiSkillVersionMutation, DeleteAiSkillVersionMutationVariables>(DeleteAiSkillVersionDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const ImportAiSkillsDocument = new TypedDocumentString(`
+    mutation importAiSkills($input: AiSkillImportInput!) {
+  importAiSkills(input: $input) {
+    id
+    name
+  }
+}
+    `);
+
+export const useImportAiSkillsMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<ImportAiSkillsMutation, TError, ImportAiSkillsMutationVariables, TContext>) => {
+    
+    return useMutation<ImportAiSkillsMutation, TError, ImportAiSkillsMutationVariables, TContext>(
+      {
+    mutationKey: ['importAiSkills'],
+    mutationFn: (variables?: ImportAiSkillsMutationVariables) => fetcher<ImportAiSkillsMutation, ImportAiSkillsMutationVariables>(ImportAiSkillsDocument, variables)(),
     ...options
   }
     )};

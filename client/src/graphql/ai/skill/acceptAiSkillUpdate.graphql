@@ -1,0 +1,6 @@
+mutation acceptAiSkillUpdate($id: ID!, $commitSha: String!) {
+    acceptAiSkillUpdate(id: $id, commitSha: $commitSha) {
+        id
+        name
+    }
+}

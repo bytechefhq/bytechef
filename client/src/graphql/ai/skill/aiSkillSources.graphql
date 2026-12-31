@@ -1,0 +1,12 @@
+query aiSkillSources {
+    aiSkillSources {
+        aiSkillId
+        repositoryOwner
+        repositoryName
+        branch
+        path
+        commitSha
+        updateAvailable
+        checkedDate
+    }
+}
