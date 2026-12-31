@@ -48,6 +48,7 @@ import com.bytechef.automation.task.web.graphql.ApprovalTaskGraphQlController.Ap
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.web.expression.MethodSecurityExpressionContributor;
+import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
@@ -62,6 +63,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -102,8 +104,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
         "bytechef.coordinator.enabled=true",
         "spring.graphql.schema.locations=classpath*:/graphql/"
     })
+@MockitoBean(name = "approvalTaskRuleApprovalResolver", types = ApprovalTaskRuleApprovalResolver.class)
 @MockitoBean(types = {
-    ApprovalTaskRuleApprovalResolver.class, ApprovalTaskService.class, ApprovalTokens.class,
+    ApprovalTaskService.class, ApprovalTokens.class,
     JobPrincipalAccessorRegistry.class, JobResumeFacade.class, JobService.class, PermissionService.class,
     PrincipalJobService.class, ProjectDeploymentService.class, TaskExecutionService.class, UserService.class,
     WorkflowService.class
@@ -353,6 +356,9 @@ class ApprovalTaskGraphQlControllerIntTest {
         private ApprovalTaskFacade approvalTaskFacade;
 
         @Autowired
+        private ApprovalTaskRuleApprovalResolver approvalTaskRuleApprovalResolver;
+
+        @Autowired
         private ApprovalTaskService approvalTaskService;
 
         @Autowired
@@ -363,6 +369,9 @@ class ApprovalTaskGraphQlControllerIntTest {
 
         @Autowired
         private PrincipalJobService principalJobService;
+
+        @Autowired
+        private UserService userService;
 
         @BeforeEach
         void beforeEach() {
@@ -476,28 +485,21 @@ class ApprovalTaskGraphQlControllerIntTest {
             verifyNoMoreInteractions(permissionService);
         }
 
-        @ParameterizedTest(name = "scopeGranted={0} assignee={1}")
-        @CsvSource({
-            "false, false, false", "false, true, true", "true, false, true"
+        @ParameterizedTest(name = "granted={0}")
+        @ValueSource(booleans = {
+            false, true
         })
-        void testUpdateApprovalTaskRequiresDeploymentEditOnTheTasksJobOrItsAssignee(
-            boolean scopeGranted, boolean assignee, boolean expected) {
-
+        void testUpdateApprovalTaskRequiresDeploymentEditOnTheTasksJobEvenForItsAssignee(boolean granted) {
             when(permissionService.hasResourceScope(APPROVAL_TASK_ID, "ApprovalTask", "DEPLOYMENT_EDIT"))
-                .thenReturn(scopeGranted);
-            when(permissionService.isResourceOwner("ApprovalTask", APPROVAL_TASK_ID)).thenReturn(assignee);
+                .thenReturn(granted);
+            when(approvalTaskRuleApprovalResolver.getAssigneeId(APPROVAL_TASK_ID)).thenReturn(CURRENT_USER_ID);
+            when(permissionService.isCurrentUser(CURRENT_USER_ID)).thenReturn(true);
+            when(permissionService.isResourceOwner("ApprovalTask", APPROVAL_TASK_ID)).thenReturn(true);
 
             assertInvocationOutcome(
-                () -> approvalTaskFacade.updateApprovalTask(approvalTask(APPROVAL_TASK_ID, null)), expected);
+                () -> approvalTaskFacade.updateApprovalTask(approvalTask(APPROVAL_TASK_ID, CURRENT_USER_ID)), granted);
 
             verify(permissionService).hasResourceScope(APPROVAL_TASK_ID, "ApprovalTask", "DEPLOYMENT_EDIT");
-
-            if (scopeGranted) {
-                verify(permissionService, never()).isResourceOwner("ApprovalTask", APPROVAL_TASK_ID);
-            } else {
-                verify(permissionService).isResourceOwner("ApprovalTask", APPROVAL_TASK_ID);
-            }
-
             verifyNoMoreInteractions(permissionService);
         }
 
@@ -510,16 +512,17 @@ class ApprovalTaskGraphQlControllerIntTest {
 
             when(permissionService.hasResourceScope(APPROVAL_TASK_ID, "ApprovalTask", "DEPLOYMENT_VIEW"))
                 .thenReturn(scopeGranted);
-            when(permissionService.isResourceOwner("ApprovalTask", APPROVAL_TASK_ID)).thenReturn(assignee);
+            when(approvalTaskRuleApprovalResolver.getAssigneeId(APPROVAL_TASK_ID)).thenReturn(CURRENT_USER_ID);
+            when(permissionService.isCurrentUser(CURRENT_USER_ID)).thenReturn(assignee);
 
             assertInvocationOutcome(() -> approvalTaskGraphQlController.approvalTask(APPROVAL_TASK_ID), expected);
 
             verify(permissionService).hasResourceScope(APPROVAL_TASK_ID, "ApprovalTask", "DEPLOYMENT_VIEW");
 
             if (scopeGranted) {
-                verify(permissionService, never()).isResourceOwner("ApprovalTask", APPROVAL_TASK_ID);
+                verify(permissionService, never()).isCurrentUser(anyLong());
             } else {
-                verify(permissionService).isResourceOwner("ApprovalTask", APPROVAL_TASK_ID);
+                verify(permissionService).isCurrentUser(CURRENT_USER_ID);
             }
 
             verifyNoMoreInteractions(permissionService);
@@ -539,6 +542,14 @@ class ApprovalTaskGraphQlControllerIntTest {
 
             when(approvalTaskService.getApprovalTasks((Integer) null))
                 .thenReturn(new ArrayList<>(List.of(assignedToCaller, assignedToAnotherUser, unassigned)));
+
+            User currentUser = new User();
+
+            currentUser.setId(CURRENT_USER_ID);
+
+            when(userService.fetchCurrentUser()).thenReturn(Optional.of(currentUser));
+            when(approvalTaskService.getAssignedApprovalTasks(CURRENT_USER_ID, null))
+                .thenReturn(List.of(assignedToCaller, assignedToAnotherUser));
 
             List<ApprovalTask> visibleApprovalTasks = approvalTaskGraphQlController.approvalTasks(null);
 
