@@ -673,4 +673,57 @@ describe('startAppSession', () => {
         expect(sendCall).not.toHaveBeenCalled();
         expect(ends).toEqual([]);
     });
+
+    describe('while selecting', () => {
+        const getQuestions = () => sentToFrame.filter(({kind}) => kind === 'locate');
+
+        beforeEach(() => {
+            receiveReady();
+
+            session.setSelecting(true);
+        });
+
+        it('takes the frame out of the tab order until the end', () => {
+            expect(frame).toHaveAttribute('tabindex', '-1');
+            expect(sentToFrame.at(-1)).toEqual({isOn: true, kind: 'selecting', version: 1});
+
+            session.setSelecting(false);
+
+            expect(frame).not.toHaveAttribute('tabindex');
+        });
+
+        it('takes the answer to its newest question and checks it', async () => {
+            const first = session.locate({point: {x: 1, y: 2}, withLine: true});
+            const second = session.locate({step: 'next'});
+
+            const [{requestId: firstId}, {requestId: secondId}] = getQuestions();
+
+            receive({kind: 'located', line: 3, requestId: firstId, version: 1});
+            receive({
+                column: 'not a key',
+                kind: 'located',
+                line: 4,
+                rect: {height: 1, width: 1, x: 0, y: Infinity},
+                requestId: secondId,
+                version: 1,
+            });
+
+            expect(await first).toBeUndefined();
+            expect(await second).toEqual({line: 4});
+        });
+
+        it('gives up after two seconds and when the app ends', async () => {
+            const first = session.locate({step: 'next'});
+
+            await vi.advanceTimersByTimeAsync(2000);
+
+            expect(await first).toBeUndefined();
+
+            const second = session.locate({step: 'next'});
+
+            session.stop();
+
+            expect(await second).toBeUndefined();
+        });
+    });
 });

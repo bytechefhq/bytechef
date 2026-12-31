@@ -854,4 +854,19 @@ describe('main', () => {
         expect(messages.slice(1)).toEqual([{budget: 'operations', kind: 'budgetExceeded', version: 1}]);
         expect(worker.isTerminated).toBe(true);
     });
+
+    it('confirms that the person selects and counts answers nobody asked for', () => {
+        const worker = startApp();
+
+        sendFromParent({isOn: true, kind: 'selecting', version: 1});
+
+        expect(messages.at(-1)).toEqual({isOn: true, kind: 'selecting', version: 1});
+
+        for (let count = 0; count <= 400; count++) {
+            worker.send({kind: 'located', line: 5, requestId: 1, version: 1});
+        }
+
+        expect(messages.at(-1)).toMatchObject({budget: 'messages', kind: 'budgetExceeded'});
+        expect(messages.some(({kind}) => kind === 'located')).toBe(false);
+    });
 });

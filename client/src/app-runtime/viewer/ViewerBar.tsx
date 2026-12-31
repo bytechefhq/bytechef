@@ -1,6 +1,6 @@
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
-import {AppWindowIcon, MessageSquareIcon, PlayIcon, SquareIcon} from 'lucide-react';
+import {AppWindowIcon, MessageSquareIcon, MousePointerClickIcon, PlayIcon, SquareIcon} from 'lucide-react';
 
 import {ChatButton} from './chat/ChatButton';
 
@@ -16,6 +16,12 @@ export interface ChatViewI {
     onShowChat: () => void;
 }
 
+export interface SelectButtonI {
+    buttonRef: Ref<HTMLButtonElement>;
+    isPressed: boolean;
+    onPress: () => void;
+}
+
 interface ViewerBarProps {
     appName?: string;
     chatView?: ChatViewI;
@@ -25,6 +31,7 @@ interface ViewerBarProps {
     onStart?: () => void;
     onStop: () => void;
     ownerName?: string;
+    selectButton?: SelectButtonI;
 }
 
 export const ViewerBar = ({
@@ -36,6 +43,7 @@ export const ViewerBar = ({
     onStart,
     onStop,
     ownerName,
+    selectButton,
 }: ViewerBarProps) => (
     <header className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-stroke-neutral-secondary bg-surface-neutral-primary px-3 py-1 text-sm">
         <div className="flex min-w-0 flex-1 basis-60 items-center gap-2">
@@ -54,6 +62,19 @@ export const ViewerBar = ({
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
             {chatView && <ChatViewButtons chatView={chatView} />}
+
+            {selectButton && (
+                <Button
+                    aria-pressed={selectButton.isPressed}
+                    icon={<MousePointerClickIcon />}
+                    label="Select"
+                    onClick={selectButton.onPress}
+                    onMouseDown={(event) => event.preventDefault()}
+                    ref={selectButton.buttonRef}
+                    size="sm"
+                    variant={selectButton.isPressed ? 'secondary' : 'ghost'}
+                />
+            )}
 
             {isRunning && <Button icon={<SquareIcon />} label="Stop" onClick={onStop} size="sm" variant="ghost" />}
 

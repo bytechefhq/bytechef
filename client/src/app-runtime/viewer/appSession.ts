@@ -4,11 +4,12 @@ import {DOWNLOAD_TOO_LARGE_MESSAGE, type DownloadContentType, readDownload} from
 import {PROTOCOL_VERSION} from '../worker/protocol';
 import {createCallQueue} from './callQueue';
 import {CallError} from './callSender';
+import {type ElementTargetType, type LocatedElementI, createElementQuestions} from './elementQuestions';
 import {isFileRequest} from './fileTransfers';
 import {isRecord, toCallRequest} from './frameCalls';
 import {createHeartbeat} from './heartbeat';
 
-import type {BudgetType, FileAnswerType, ViewerMessageType} from '../frame/frameProtocol';
+import type {BudgetType, FileAnswerType, PointI, ViewerMessageType} from '../frame/frameProtocol';
 import type {CallRequestI, ErrorPlaceType} from '../worker/protocol';
 import type {FileTransfersI} from './fileTransfers';
 
@@ -37,13 +38,17 @@ export interface AppSessionOptionsI {
     onOpenLink: (address: string) => void;
     onRendered: () => void;
     onReport: (report: AppReportI) => void;
+    onSelecting?: (isSelecting: boolean) => void;
     sendCall: (call: CallRequestI, signal: AbortSignal) => Promise<unknown>;
     title: string;
     workerCode: string;
 }
 
 export interface AppSessionI {
+    locate: (target: ElementTargetType) => Promise<LocatedElementI | undefined>;
+    scroll: (point: PointI, deltaX: number, deltaY: number) => void;
     sendChatAnswered: () => void;
+    setSelecting: (isSelecting: boolean) => void;
     stop: () => void;
 }
 
@@ -75,6 +80,7 @@ export function startAppSession({
     onOpenLink,
     onRendered,
     onReport,
+    onSelecting,
     sendCall,
     title,
     workerCode,
@@ -87,6 +93,7 @@ export function startAppSession({
 
     let isEnded = false;
     let isRendered = false;
+    let isSelecting = false;
     let isStarted = false;
 
     const stop = () => {
@@ -102,6 +109,7 @@ export function startAppSession({
 
         clearTimeout(startTimeoutId);
 
+        elementQuestions.cancel();
         fileTransfers.stop();
         heartbeat.stop();
         queue.stop();
@@ -120,6 +128,8 @@ export function startAppSession({
             frameWindow?.postMessage(message, '*', transfer);
         }
     };
+
+    const elementQuestions = createElementQuestions(send);
 
     const fileTransfers = createFileTransfers(send);
 
@@ -245,6 +255,26 @@ export function startAppSession({
         }
     };
 
+    const receiveSelecting = ({isOn}: Record<string, unknown>) => {
+        if (isOn === isSelecting) {
+            onSelecting?.(isSelecting);
+        }
+    };
+
+    const setSelecting = (isOn: boolean) => {
+        elementQuestions.cancel();
+
+        isSelecting = isOn;
+
+        if (isOn) {
+            frame.setAttribute('tabindex', '-1');
+        } else {
+            frame.removeAttribute('tabindex');
+        }
+
+        send({isOn, kind: 'selecting', version: PROTOCOL_VERSION});
+    };
+
     const receiveReady = () => {
         if (isStarted) {
             return;
@@ -294,6 +324,10 @@ export function startAppSession({
             const budget = BUDGETS.find((name) => name === data.budget);
 
             end({...(budget && {budget}), type: 'budget'});
+        } else if (data.kind === 'located') {
+            elementQuestions.receive(data);
+        } else if (data.kind === 'selecting') {
+            receiveSelecting(data);
         } else if (isFileRequest(data)) {
             fileTransfers.receive(data);
         }
@@ -307,7 +341,13 @@ export function startAppSession({
 
     const startTimeoutId = setTimeout(() => end({type: 'start'}), START_TIME);
 
-    return {sendChatAnswered: () => send({kind: 'chatAnswered', version: PROTOCOL_VERSION}), stop};
+    return {
+        locate: elementQuestions.ask,
+        scroll: ({x, y}, deltaX, deltaY) => send({deltaX, deltaY, kind: 'scroll', version: PROTOCOL_VERSION, x, y}),
+        sendChatAnswered: () => send({kind: 'chatAnswered', version: PROTOCOL_VERSION}),
+        setSelecting,
+        stop,
+    };
 }
 
 function getFailedRunMessage({errorMessage}: Record<string, unknown>) {

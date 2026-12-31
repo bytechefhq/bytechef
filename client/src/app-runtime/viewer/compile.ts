@@ -1,16 +1,16 @@
 import CompileWorker from './compileWorker?worker&inline';
 
-import type {CompileResultType} from './compileSource';
+import type {CompileRequestI, CompileResultType} from './compileSource';
 
 export interface CompileWorkerI {
     onerror: ((event: ErrorEvent) => void) | null;
     onmessage: ((event: MessageEvent) => void) | null;
-    postMessage(source: string): void;
+    postMessage(request: CompileRequestI): void;
     terminate(): void;
 }
 
 export function compileInWorker(
-    source: string,
+    request: CompileRequestI,
     timeoutMs = 2000,
     createWorker: () => CompileWorkerI = () => new CompileWorker()
 ): Promise<CompileResultType> {
@@ -38,6 +38,6 @@ export function compileInWorker(
 
         worker.onmessage = ({data}) => finish(data as CompileResultType);
 
-        worker.postMessage(source);
+        worker.postMessage(request);
     });
 }

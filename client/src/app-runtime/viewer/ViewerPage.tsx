@@ -1,5 +1,15 @@
 import Button from '@/components/Button/Button';
-import {Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {
+    type FocusEvent,
+    Suspense,
+    lazy,
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
 import {createPortal} from 'react-dom';
 import {twMerge} from 'tailwind-merge';
 
@@ -17,6 +27,8 @@ import {
     STORED_FILE_TEXT,
     SaveBar,
 } from './SaveBar';
+import {SelectLayer} from './SelectLayer';
+import {SelectingBar, SelectionBar} from './SelectionBar';
 import {type ChatViewI, ViewerBar} from './ViewerBar';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from './appSession';
 import {SessionEndedError, createCallSender} from './callSender';
@@ -33,10 +45,12 @@ import {toOpenableAddress} from './openableAddress';
 import {type PreviewRunI, createPreviewReports} from './previewReports';
 import {useChatWidth} from './useChatWidth';
 import {useEarlyInputGuard} from './useEarlyInputGuard';
+import {useSelecting} from './useSelecting';
 import {useShownView} from './useShownView';
 import {useSourceChanges} from './useSourceChanges';
 
 import type {ChatRequestI} from '../shared/chatRequest';
+import type {SourceElementI} from './sourceElements';
 
 const ChatPane = lazy(() => import('./chat/ChatPane'));
 
@@ -70,7 +84,13 @@ type ViewerStateType =
     | {app: LoadedAppI; end: EndType; type: 'ended'}
     | {app?: LoadedAppI; type: 'loading'}
     | {app: LoadedAppI; type: 'starting'}
-    | {app: LoadedAppI; previewRun?: PreviewRunI; type: 'running'; workerCode: string};
+    | {
+          app: LoadedAppI;
+          elements?: SourceElementI[];
+          previewRun?: PreviewRunI;
+          type: 'running';
+          workerCode: string;
+      };
 
 const DEFAULT_CHAT_WIDTH = 40;
 const LOADING_BAR_DELAY = 300;
@@ -123,7 +143,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
     const start = useCallback(
         async (app: LoadedAppI, request: number) => {
-            const result = await compileInWorker(app.source);
+            const result = await compileInWorker({source: app.source, withLines: mode === 'preview'});
 
             if (request !== requestRef.current) {
                 return;
@@ -148,12 +168,13 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             setReports(NO_REPORTS);
             setState({
                 app,
+                elements: result.elements,
                 previewRun,
                 type: 'running',
-                workerCode: createWorkerSource(runtimeScript, app.user, result.code, app.hasIcon),
+                workerCode: createWorkerSource(runtimeScript, app.user, result.code, app.hasIcon, mode === 'preview'),
             });
         },
-        [previewReports, runtimeScript]
+        [mode, previewReports, runtimeScript]
     );
 
     const attempt = useCallback(async (action: (request: number) => Promise<void>) => {
@@ -313,6 +334,43 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         }
     }, [barFile, focusApp]);
 
+    const selecting = useSelecting({
+        elements: state.type === 'running' ? state.elements : undefined,
+        instanceId,
+        onSessionEnded: endSession,
+        sessionRef,
+        sha256: state.app?.sha256,
+    });
+
+    const {
+        end: endSelecting,
+        isSelecting,
+        receiveSelecting,
+        reset: resetSelecting,
+        selectChat,
+        start: startSelecting,
+    } = selecting;
+
+    const pressSelect = () => {
+        if (isSelecting) {
+            endSelecting();
+
+            return;
+        }
+
+        if (shownView === 'chat') {
+            showApp();
+        }
+
+        startSelecting();
+    };
+
+    const endSelectingOutside = ({currentTarget, relatedTarget, target}: FocusEvent) => {
+        if (isSelecting && document.activeElement !== target && !currentTarget.contains(relatedTarget)) {
+            endSelecting(false);
+        }
+    };
+
     const isStoppedByPerson = state.type === 'ended' && state.end.type === 'person';
 
     useSourceChanges({
@@ -340,9 +398,12 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         chatRequest?.opening?.count,
         chatRequest?.side,
         chatRequest?.width,
+        isSelecting,
         isSessionEnded,
         reports.count,
         restartGuard,
+        selecting.message,
+        selecting.selectedPart,
         shownFileId,
         shownView,
     ]);
@@ -478,6 +539,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             },
             onRendered: () => previewRun?.reportRendered(),
             onReport: receiveReport,
+            onSelecting: receiveSelecting,
             sendCall: async (call, signal) => {
                 try {
                     return await sendCall(call, signal);
@@ -506,10 +568,11 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             setBarFile(undefined);
             setChatRequest(undefined);
             forgetChoices();
+            resetSelecting();
 
             run.finish('clean');
         };
-    }, [focusApp, forgetChoices, frameDocument, instanceId, state]);
+    }, [focusApp, forgetChoices, frameDocument, instanceId, receiveSelecting, resetSelecting, state]);
 
     const chatView: ChatViewI | undefined = chatRequest && {
         buttonRef: attachChatButton,
@@ -524,11 +587,26 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     const isChatRight = chatRequest?.side === 'right';
 
     const chatSlot = chatRequest && (
-        <ChatSlot
-            className={twMerge('min-w-0', !isChatShown && 'hidden', shownView === 'both' ? 'shrink-0' : 'flex-1')}
-            host={chatHost}
+        <div
+            className={twMerge(
+                'relative min-w-0',
+                !isChatShown && 'hidden',
+                shownView === 'both' ? 'shrink-0' : 'flex-1'
+            )}
             style={shownView === 'both' ? {width: `${width}%`} : undefined}
-        />
+        >
+            <ChatSlot className="h-full" host={chatHost} />
+
+            {isSelecting && (
+                <button
+                    aria-label="Select the chat"
+                    className="absolute inset-0 cursor-crosshair outline-none hover:bg-surface-brand-primary/10 hover:ring-2 hover:ring-stroke-brand-primary hover:ring-inset focus-visible:ring-2 focus-visible:ring-stroke-brand-primary focus-visible:ring-inset"
+                    onClick={selectChat}
+                    onMouseDown={(event) => event.preventDefault()}
+                    type="button"
+                />
+            )}
+        </div>
     );
 
     const chatDivider = shownView === 'both' && (
@@ -547,6 +625,11 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                     onStart={isStopped ? () => void open() : undefined}
                     onStop={stop}
                     ownerName={state.app?.ownerName}
+                    selectButton={
+                        mode === 'preview' && state.type === 'running'
+                            ? {buttonRef: selecting.buttonRef, isPressed: isSelecting, onPress: pressSelect}
+                            : undefined
+                    }
                 />
 
                 <p aria-live="polite" className="sr-only" role="status">
@@ -580,23 +663,36 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
                 {reports.count > 0 && <Reports reports={reports} />}
 
+                {selecting.message && (
+                    <p className="shrink-0 border-b border-stroke-neutral-secondary px-3 py-2 text-sm" role="alert">
+                        {selecting.message}
+                    </p>
+                )}
+
+                <SelectionBar selecting={selecting} />
+
                 {state.type === 'running' ? (
-                    <div className="flex min-h-0 flex-1">
-                        {!isChatRight && chatSlot}
+                    <div className="flex min-h-0 flex-1 flex-col" onBlur={endSelectingOutside}>
+                        {isSelecting && <SelectingBar selecting={selecting} />}
 
-                        {!isChatRight && chatDivider}
+                        <div className="flex min-h-0 flex-1">
+                            {!isChatRight && chatSlot}
 
-                        <div
-                            className={twMerge(
-                                'min-w-0 flex-1 [&>iframe]:size-full [&>iframe]:border-0',
-                                shownView === 'chat' && 'hidden'
-                            )}
-                            ref={containerRef}
-                        />
+                            {!isChatRight && chatDivider}
 
-                        {isChatRight && chatDivider}
+                            <div className={twMerge('relative min-w-0 flex-1', shownView === 'chat' && 'hidden')}>
+                                <div
+                                    className="size-full [&>iframe]:size-full [&>iframe]:border-0"
+                                    ref={containerRef}
+                                />
 
-                        {isChatRight && chatSlot}
+                                {isSelecting && <SelectLayer selecting={selecting} />}
+                            </div>
+
+                            {isChatRight && chatDivider}
+
+                            {isChatRight && chatSlot}
+                        </div>
                     </div>
                 ) : (
                     <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">

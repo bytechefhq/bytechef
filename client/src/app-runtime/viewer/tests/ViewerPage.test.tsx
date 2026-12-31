@@ -50,7 +50,10 @@ describe('ViewerPage', () => {
             sessions.push(session);
 
             return {
+                locate: vi.fn(),
+                scroll: vi.fn(),
                 sendChatAnswered: vi.fn(),
+                setSelecting: vi.fn(),
                 stop: () => {
                     session.isStopped = true;
                 },
@@ -70,7 +73,7 @@ describe('ViewerPage', () => {
         const {options} = await waitForSession();
 
         expect(loadApp).toHaveBeenCalledWith('7', 'published');
-        expect(compileInWorker).toHaveBeenCalledWith('app source');
+        expect(compileInWorker).toHaveBeenCalledWith({source: 'app source', withLines: false});
         expect(screen.getByText('Purchase requests')).toBeInTheDocument();
         expect(screen.getByText('by Marko Horvat')).toBeInTheDocument();
         expect(screen.getByText('Production')).toBeInTheDocument();
@@ -335,7 +338,7 @@ describe('ViewerPage', () => {
             await waitForSession(2);
 
             expect(session.isStopped).toBe(true);
-            expect(compileInWorker).toHaveBeenLastCalledWith('new source');
+            expect(compileInWorker).toHaveBeenLastCalledWith({source: 'new source', withLines: true});
 
             await wait(6);
 
@@ -381,7 +384,7 @@ describe('ViewerPage', () => {
         });
 
         it('does not ask inside another page, which starts new sources itself', async () => {
-            vi.stubGlobal('parent', {});
+            vi.stubGlobal('parent', {postMessage: vi.fn()});
 
             renderPage('preview');
 

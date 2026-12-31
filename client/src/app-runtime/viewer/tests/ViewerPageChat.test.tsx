@@ -96,7 +96,13 @@ describe('ViewerPage with a chat', () => {
 
             sessionOptions.container.append(frame);
 
-            return {sendChatAnswered, stop: () => frame.remove()};
+            return {
+                locate: vi.fn(),
+                scroll: vi.fn(),
+                sendChatAnswered,
+                setSelecting: vi.fn(),
+                stop: () => frame.remove(),
+            };
         });
     });
 
@@ -121,7 +127,7 @@ describe('ViewerPage with a chat', () => {
 
         const pane = screen.getByRole('region', {name: 'Chat'});
 
-        expect(pane.parentElement?.parentElement).toHaveStyle({width: '30%'});
+        expect(pane.parentElement?.parentElement?.parentElement).toHaveStyle({width: '30%'});
         expect(pane.compareDocumentPosition(getFrame()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(isShown(pane)).toBe(true);
         expect(isShown(getFrame())).toBe(true);

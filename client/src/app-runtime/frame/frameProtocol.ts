@@ -71,6 +71,49 @@ export interface FileUploadedMessageI {
     version: number;
 }
 
+export type StepType = 'first' | 'last' | 'next' | 'previous';
+
+export interface FrameLocatedMessageI {
+    column?: string;
+    kind: 'located';
+    line?: number;
+    rect?: RectI;
+    requestId: number;
+    version: number;
+}
+
+export interface LocateElementMessageI {
+    kind: 'locate';
+    point?: PointI;
+    requestId: number;
+    step?: StepType;
+    version: number;
+    withLine: boolean;
+}
+
+export interface PointI {
+    x: number;
+    y: number;
+}
+
+export interface RectI extends PointI {
+    height: number;
+    width: number;
+}
+
+export interface ScrollMessageI extends PointI {
+    deltaX: number;
+    deltaY: number;
+    kind: 'scroll';
+    version: number;
+}
+
+export interface SelectingMessageI {
+    isOn: boolean;
+    kind: 'selecting';
+    version: number;
+}
+
 export interface LoadIconMessageI {
     kind: 'loadIcon';
     requestId: number;
@@ -166,13 +209,23 @@ export type FrameMessageType =
     | DownloadMessageType
     | ErrorMessageI
     | FileRequestType
+    | FrameLocatedMessageI
     | OpenLinkMessageI
     | PongMessageI
     | ReadyMessageI
     | RenderedMessageI
-    | RendererMessageType;
+    | RendererMessageType
+    | SelectingMessageI;
 
-export type ViewerMessageType = ChatAnsweredMessageI | FileAnswerType | PingMessageI | ResultMessageI | StartMessageI;
+export type ViewerMessageType =
+    | ChatAnsweredMessageI
+    | FileAnswerType
+    | LocateElementMessageI
+    | PingMessageI
+    | ResultMessageI
+    | ScrollMessageI
+    | SelectingMessageI
+    | StartMessageI;
 
 const FILE_ANSWER_KINDS: FileAnswerType['kind'][] = [
     'fileFailed',
@@ -182,7 +235,7 @@ const FILE_ANSWER_KINDS: FileAnswerType['kind'][] = [
     'pictureLoaded',
 ];
 
-function isMessage(data: unknown, kind: string): data is Record<string, unknown> {
+export function isMessage(data: unknown, kind: string): data is Record<string, unknown> {
     if (typeof data !== 'object' || data === null) {
         return false;
     }
@@ -196,8 +249,20 @@ export function isFileAnswerMessage(data: unknown): data is FileAnswerType {
     return FILE_ANSWER_KINDS.some((kind) => isMessage(data, kind) && Number.isSafeInteger(data.requestId));
 }
 
+export function isLocateElementMessage(data: unknown): data is LocateElementMessageI {
+    return isMessage(data, 'locate') && Number.isSafeInteger(data.requestId);
+}
+
 export function isPingMessage(data: unknown): data is PingMessageI {
     return isMessage(data, 'ping') && Number.isSafeInteger(data.sequence);
+}
+
+export function isScrollMessage(data: unknown): data is ScrollMessageI {
+    return isMessage(data, 'scroll');
+}
+
+export function isSelectingMessage(data: unknown): data is SelectingMessageI {
+    return isMessage(data, 'selecting') && typeof data.isOn === 'boolean';
 }
 
 export function isStartMessage(data: unknown): data is StartMessageI {

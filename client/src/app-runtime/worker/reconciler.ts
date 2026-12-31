@@ -4,10 +4,18 @@ import {ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, NoEventPrio
 
 import {reportError} from './errors';
 import {acknowledgeEvent, holdMessages, queueOperation, sendOperations} from './operationQueue';
+import {hasLines} from './sourceLines';
 
 import type {AttributeValueType, AttributesType, EventMessageI, EventTypeType, StyleType} from './protocol';
 
 type PropsType = Record<string, unknown>;
+
+export interface FiberI {
+    key: string | null;
+    memoizedProps: unknown;
+    return: FiberI | null;
+    type: unknown;
+}
 
 interface NodeI {
     id: number;
@@ -19,6 +27,7 @@ interface NodeI {
 interface ElementNodeI extends NodeI {
     attributes: AttributesType;
     children: NodeType[];
+    fiber?: FiberI;
     handle: {focus: () => void; scrollIntoView: () => void};
     props: PropsType;
     tag: string;
@@ -192,6 +201,10 @@ export function dispatchEvent(message: EventMessageI) {
     }
 }
 
+export function getFiber(nodeId: number) {
+    return elementNodes.get(nodeId)?.fiber;
+}
+
 function appendChild(parent: ElementNodeI, child: NodeType) {
     placeChild(parent, child);
 
@@ -259,12 +272,19 @@ function commitWithoutViewTransition(
     return null;
 }
 
-function createElementNode(tag: string, props: PropsType): ElementNodeI {
+function createElementNode(
+    tag: string,
+    props: PropsType,
+    rootContainer: unknown,
+    hostContext: unknown,
+    fiber: FiberI
+): ElementNodeI {
     const id = ++lastNodeId;
 
     return {
         attributes: toAttributes(props),
         children: [],
+        ...(hasLines() && {fiber}),
         handle: {
             focus: () => sendToElement(['focus', id]),
             scrollIntoView: () => sendToElement(['scrollIntoView', id]),
@@ -457,8 +477,12 @@ function updateAttributes(node: ElementNodeI) {
     }
 }
 
-function updateElement(node: ElementNodeI, tag: string, previousProps: PropsType, props: PropsType) {
+function updateElement(node: ElementNodeI, tag: string, previousProps: PropsType, props: PropsType, fiber: FiberI) {
     node.props = props;
+
+    if (hasLines()) {
+        node.fiber = fiber;
+    }
 
     updateAttributes(node);
 }
