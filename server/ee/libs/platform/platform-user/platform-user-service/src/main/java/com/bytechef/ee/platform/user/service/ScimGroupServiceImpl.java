@@ -10,6 +10,7 @@ package com.bytechef.ee.platform.user.service;
 import com.bytechef.ee.platform.user.domain.ScimGroup;
 import com.bytechef.ee.platform.user.domain.ScimGroupContent;
 import com.bytechef.ee.platform.user.domain.ScimGroupMember;
+import com.bytechef.ee.platform.user.domain.ScimGroupSummary;
 import com.bytechef.ee.platform.user.domain.ScimGroupUpdate;
 import com.bytechef.ee.platform.user.event.ScimGroupsChangedEvent;
 import com.bytechef.ee.platform.user.repository.ScimGroupRepository;
@@ -111,6 +112,12 @@ public class ScimGroupServiceImpl implements ScimGroupService {
     @Transactional(readOnly = true)
     public List<ScimGroup> getGroupsByExternalId(long identityProviderId, String externalId) {
         return scimGroupRepository.findAllByIdentityProviderIdAndExternalIdOrderById(identityProviderId, externalId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ScimGroupSummary> getGroupSummaries(long identityProviderId) {
+        return scimGroupRepository.findAllSummaries(identityProviderId);
     }
 
     @Override

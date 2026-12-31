@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.user.facade;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
+import com.bytechef.ee.platform.user.domain.ScimGroupSummary;
 import java.util.List;
 
 /**
@@ -29,6 +30,8 @@ public interface IdentityProviderFacade {
     IdentityProvider getIdentityProvider(Long id);
 
     List<IdentityProvider> getIdentityProviders();
+
+    List<ScimGroupSummary> getScimGroups(long identityProviderId);
 
     void revokeScimKey(Long id);
 

@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.user.repository;
 
 import com.bytechef.ee.platform.user.domain.ScimGroup;
 import com.bytechef.ee.platform.user.domain.ScimGroupMember;
+import com.bytechef.ee.platform.user.domain.ScimGroupSummary;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -51,6 +52,16 @@ public interface ScimGroupRepository extends Repository<ScimGroup, Long> {
         """)
     List<ScimGroupMember> findAllMembers(
         @Param("identityProviderId") long identityProviderId, @Param("ids") Collection<Long> ids);
+
+    @Query("""
+        SELECT scim_group.id, scim_group.display_name, COUNT(scim_group_member.user_id) AS member_count
+        FROM scim_group
+        LEFT JOIN scim_group_member ON scim_group_member.scim_group_id = scim_group.id
+        WHERE scim_group.identity_provider_id = :identityProviderId
+        GROUP BY scim_group.id, scim_group.display_name, scim_group.display_name_key
+        ORDER BY scim_group.display_name_key
+        """)
+    List<ScimGroupSummary> findAllSummaries(@Param("identityProviderId") long identityProviderId);
 
     Optional<ScimGroup> findByIdentityProviderIdAndDisplayNameKey(long identityProviderId, String displayNameKey);
 

@@ -10,6 +10,7 @@ package com.bytechef.ee.platform.user.service;
 import com.bytechef.ee.platform.user.domain.ScimGroup;
 import com.bytechef.ee.platform.user.domain.ScimGroupContent;
 import com.bytechef.ee.platform.user.domain.ScimGroupMember;
+import com.bytechef.ee.platform.user.domain.ScimGroupSummary;
 import com.bytechef.ee.platform.user.domain.ScimGroupUpdate;
 import java.util.Collection;
 import java.util.List;
@@ -38,6 +39,8 @@ public interface ScimGroupService {
     Page<ScimGroup> getGroups(long identityProviderId, Pageable pageable);
 
     List<ScimGroup> getGroupsByExternalId(long identityProviderId, String externalId);
+
+    List<ScimGroupSummary> getGroupSummaries(long identityProviderId);
 
     List<ScimGroupMember> getMembers(long identityProviderId, Collection<Long> ids);
 

@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bytechef.ee.platform.user.domain.ScimGroup;
 import com.bytechef.ee.platform.user.domain.ScimGroupContent;
 import com.bytechef.ee.platform.user.domain.ScimGroupMember;
+import com.bytechef.ee.platform.user.domain.ScimGroupSummary;
 import com.bytechef.ee.platform.user.domain.ScimGroupUpdate;
 import com.bytechef.ee.platform.user.event.ScimGroupsChangedEvent;
 import com.bytechef.platform.user.service.UserService;
@@ -234,6 +235,21 @@ class ScimGroupServiceIntTest {
             .containsExactly(
                 new ScimGroupsChangedEvent(identityProviderId, false),
                 new ScimGroupsChangedEvent(identityProviderId, true));
+    }
+
+    @Test
+    void testGroupSummariesCountTheMembersOfEveryGroupOfTheProvider() {
+        ScimGroup scimGroup = createGroup(identityProviderId, "Writers");
+        ScimGroup emptyScimGroup = createGroup(identityProviderId, "editors");
+
+        createGroup(otherIdentityProviderId, "Other");
+        replaceMembers(
+            scimGroup,
+            toMemberIds(createUser("summary-1", identityProviderId), createUser("summary-2", identityProviderId)));
+
+        assertThat(scimGroupService.getGroupSummaries(identityProviderId)).containsExactly(
+            new ScimGroupSummary(emptyScimGroup.getId(), "editors", 0),
+            new ScimGroupSummary(scimGroup.getId(), "Writers", 2));
     }
 
     @Test

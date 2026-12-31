@@ -10,7 +10,9 @@ package com.bytechef.ee.platform.user.facade;
 import com.bytechef.ee.platform.user.audit.IdentityProviderAuditEvents;
 import com.bytechef.ee.platform.user.audit.IdentityProviderScimKeyAuditMapper;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
+import com.bytechef.ee.platform.user.domain.ScimGroupSummary;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
+import com.bytechef.ee.platform.user.service.ScimGroupService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
@@ -30,10 +32,12 @@ import org.springframework.stereotype.Component;
 class IdentityProviderFacadeImpl implements IdentityProviderFacade {
 
     private final IdentityProviderService identityProviderService;
+    private final ScimGroupService scimGroupService;
 
     @SuppressFBWarnings("EI")
-    IdentityProviderFacadeImpl(IdentityProviderService identityProviderService) {
+    IdentityProviderFacadeImpl(IdentityProviderService identityProviderService, ScimGroupService scimGroupService) {
         this.identityProviderService = identityProviderService;
+        this.scimGroupService = scimGroupService;
     }
 
     @Override
@@ -77,6 +81,12 @@ class IdentityProviderFacadeImpl implements IdentityProviderFacade {
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public List<IdentityProvider> getIdentityProviders() {
         return identityProviderService.getIdentityProviders();
+    }
+
+    @Override
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public List<ScimGroupSummary> getScimGroups(long identityProviderId) {
+        return scimGroupService.getGroupSummaries(identityProviderId);
     }
 
     @Override

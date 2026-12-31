@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.configuration.repository;
 
 import com.bytechef.ee.automation.configuration.domain.ScimGroupWorkspaceRole;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jdbc.repository.query.Query;
@@ -26,6 +27,13 @@ import org.springframework.stereotype.Repository;
 public interface ScimGroupWorkspaceRoleRepository extends ListCrudRepository<ScimGroupWorkspaceRole, Long> {
 
     long countByCustomRoleId(long customRoleId);
+
+    @Query("""
+        SELECT COUNT(*) FROM scim_group
+        WHERE scim_group.identity_provider_id = :identityProviderId AND scim_group.id IN (:scimGroupIds)
+        """)
+    long countScimGroups(
+        @Param("identityProviderId") long identityProviderId, @Param("scimGroupIds") Collection<Long> scimGroupIds);
 
     boolean existsByWorkspaceId(long workspaceId);
 
