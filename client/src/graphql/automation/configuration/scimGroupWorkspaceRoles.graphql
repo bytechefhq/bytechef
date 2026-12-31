@@ -1,0 +1,9 @@
+query ScimGroupWorkspaceRoles($identityProviderId: ID!) {
+    scimGroupWorkspaceRoles(identityProviderId: $identityProviderId) {
+        id
+        scimGroupId
+        workspaceId
+        workspaceRole
+        customRoleId
+    }
+}

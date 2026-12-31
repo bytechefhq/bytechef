@@ -3393,6 +3393,13 @@ export type Mutation = {
    * tenant.
    */
   saveComponentRule: ComponentRule;
+  /**
+   * Replace the links of an identity provider. The order of the list is the priority: a member of several linked
+   * groups gets the role of the first one. Members of the groups are added to the workspaces at once, and members
+   * whose link is gone lose the role it gave. Supply exactly one of `workspaceRole` or `customRoleId` per link.
+   * Requires tenant admin.
+   */
+  saveScimGroupWorkspaceRoles: Array<ScimGroupWorkspaceRole>;
   saveWorkflowTestConfigurationConnection?: Maybe<Scalars['Boolean']['output']>;
   sendTriggerSubscriptionTestEvent: TriggerSubscriptionTestEventResult;
   setDataSyncElement: DataSyncElement;
@@ -3406,6 +3413,13 @@ export type Mutation = {
    * the WORKSPACE_MEMBER_MANAGE scope in the named environment.
    */
   setWorkspaceUserEnvironmentRole: WorkspaceUser;
+  /**
+   * Turn "Managed by group" on or off for members. On: the role given by the highest matching identity
+   * provider group replaces the roles the member holds; fails for all of them when one matches no linked
+   * group. Off: the member keeps the role, and it can be changed by hand again. Requires the
+   * WORKSPACE_MEMBER_MANAGE scope in every environment of the workspace.
+   */
+  setWorkspaceUsersManagedByGroup: Scalars['Boolean']['output'];
   startAiAgentEvalRun: AiAgentEvalRun;
   startDiscoverEndpoints: EndpointDiscoveryResult;
   startGenerateForEndpoints: GenerationJobStatus;
@@ -4606,6 +4620,12 @@ export type MutationSaveComponentRuleArgs = {
 };
 
 
+export type MutationSaveScimGroupWorkspaceRolesArgs = {
+  identityProviderId: Scalars['ID']['input'];
+  links: Array<ScimGroupWorkspaceRoleInput>;
+};
+
+
 export type MutationSaveWorkflowTestConfigurationConnectionArgs = {
   connectionId: Scalars['Long']['input'];
   environmentId: Scalars['Long']['input'];
@@ -4637,6 +4657,13 @@ export type MutationSetWorkspaceUserEnvironmentRoleArgs = {
   environment: EnvironmentEnum;
   role?: InputMaybe<WorkspaceRole>;
   userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationSetWorkspaceUsersManagedByGroupArgs = {
+  managed: Scalars['Boolean']['input'];
+  userIds: Array<Scalars['ID']['input']>;
   workspaceId: Scalars['ID']['input'];
 };
 
@@ -5992,6 +6019,13 @@ export type Query = {
   provisionableConnectedUserProjects: Array<ProvisionableConnectedUserProject>;
   registeredClientGrants?: Maybe<Array<Maybe<RegisteredClientGrant>>>;
   registeredClients?: Maybe<Array<Maybe<RegisteredClient>>>;
+  /**
+   * The links from the groups of an identity provider to workspace roles, highest priority first. Requires tenant
+   * admin.
+   */
+  scimGroupWorkspaceRoles: Array<ScimGroupWorkspaceRole>;
+  /** The groups that the identity provider sent through SCIM. Requires tenant admin. */
+  scimGroups: Array<ScimGroup>;
   searchKnowledgeBase?: Maybe<Array<Maybe<KnowledgeBaseDocumentChunk>>>;
   sharedProject?: Maybe<SharedProject>;
   sharedWorkflow?: Maybe<SharedWorkflow>;
@@ -7121,6 +7155,16 @@ export type QueryRegisteredClientGrantsArgs = {
 };
 
 
+export type QueryScimGroupWorkspaceRolesArgs = {
+  identityProviderId: Scalars['ID']['input'];
+};
+
+
+export type QueryScimGroupsArgs = {
+  identityProviderId: Scalars['ID']['input'];
+};
+
+
 export type QuerySearchKnowledgeBaseArgs = {
   id: Scalars['ID']['input'];
   metadataFilters?: InputMaybe<Scalars['String']['input']>;
@@ -7454,6 +7498,32 @@ export enum RiskLevel {
   Low = 'LOW',
   Medium = 'MEDIUM'
 }
+
+export type ScimGroup = {
+  __typename?: 'ScimGroup';
+  displayName: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  memberCount: Scalars['Int']['output'];
+};
+
+/** The workspace role that the members of an identity provider group get */
+export type ScimGroupWorkspaceRole = {
+  __typename?: 'ScimGroupWorkspaceRole';
+  /** Custom role ID, null if using a built-in role */
+  customRoleId?: Maybe<Scalars['ID']['output']>;
+  id: Scalars['ID']['output'];
+  scimGroupId: Scalars['ID']['output'];
+  workspaceId: Scalars['ID']['output'];
+  /** Built-in workspace role, null if using a custom role */
+  workspaceRole?: Maybe<WorkspaceRole>;
+};
+
+export type ScimGroupWorkspaceRoleInput = {
+  customRoleId?: InputMaybe<Scalars['ID']['input']>;
+  scimGroupId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+  workspaceRole?: InputMaybe<WorkspaceRole>;
+};
 
 export type ScriptTestExecution = {
   __typename?: 'ScriptTestExecution';
@@ -8063,6 +8133,8 @@ export type WorkspaceUser = {
   customRoleId?: Maybe<Scalars['ID']['output']>;
   /** The environment this role applies to, or null when it applies to every environment */
   environment?: Maybe<EnvironmentEnum>;
+  /** True when an identity provider group linked to the workspace would give this member a role */
+  groupAvailable: Scalars['Boolean']['output'];
   /** Membership row id, or null for an inherited entry which has no row */
   id?: Maybe<Scalars['ID']['output']>;
   /**
@@ -8071,6 +8143,11 @@ export type WorkspaceUser = {
    * no row to change. Revoke tenant admin instead.
    */
   inherited: Scalars['Boolean']['output'];
+  /**
+   * The identity provider group that gives this role, or null when the role was given by hand. A role
+   * given by a group cannot be changed or removed by hand.
+   */
+  scimGroupName?: Maybe<Scalars['String']['output']>;
   /** The person behind the membership, or null when no account answers to `userId` */
   user?: Maybe<WorkspaceUserInfo>;
   userId: Scalars['ID']['output'];

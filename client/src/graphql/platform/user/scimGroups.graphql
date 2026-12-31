@@ -1,0 +1,7 @@
+query scimGroups($identityProviderId: ID!) {
+    scimGroups(identityProviderId: $identityProviderId) {
+        id
+        displayName
+        memberCount
+    }
+}
