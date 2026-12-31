@@ -924,11 +924,11 @@ second of the two middleware it returns.
 - **Files** go with a message. Give `addFiles` the files of an `<input accept={ACCEPTED_FILES} multiple type="file">`: JPEG, PNG and
   WebP pictures, which are made smaller when they are too large, and `.txt`, `.md` and `.csv` files. They are sent at once, one after
   the other. `files` lists them with `percent`, an `error` of their own, and `storedFile` once they are ready; `removeFile(key)`
-  takes one out. `send` takes the files along and does nothing while one is not ready or has an error, which `fileError` says.
+  takes one out, but not while the message is being sent. `send` takes the files along and does nothing while one is not ready or has an error, which `fileError` says.
   `message.files` are the files of a sent message, and `downloadFile(file)` saves one. `agent.fileLimits` has the limits.
 - **A person reads only their own files,** through every agent of the app that they may use. ByteChef deletes a file that was not
   sent, and the files of a conversation with it.
-- **The largest file** is ByteChef's limit, and 4 MB when the variable `VERCEL` is set. `maxFileSizeBytes` in the options of
+- **The largest file** is ByteChef's limit, never above 10 MB, and 4 MB when the variable `VERCEL` is set. `maxFileSizeBytes` in the options of
   `chatHandler` replaces the 4 MB. The files share the memory and the places of the [file routes](#file-routes).
 - **Approvals and questions** are not part of this chat yet. When the agent needs an approval or asks a question, the
   answer stops, and `getEndText` says so.
