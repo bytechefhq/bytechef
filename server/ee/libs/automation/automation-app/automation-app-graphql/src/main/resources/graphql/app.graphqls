@@ -46,6 +46,7 @@ extend type Mutation {
     createApp(projectId: ID!, input: AppInput!): App!
     deleteApp(id: ID!): Boolean!
     deleteDormantApp(appInstanceId: ID!): Boolean!
+    discardAppNeedsProposal(appId: ID!, expectedNeedsSha256: String!): AppDraft!
     enableAppInstance(id: ID!, enable: Boolean!): AppInstance!
     grantAppInstanceAccess(workspaceId: ID!, appInstanceId: ID!, userId: ID!): Boolean!
     revokeAppInstanceAccess(workspaceId: ID!, appInstanceId: ID!, userId: ID!): Boolean!
@@ -66,7 +67,7 @@ extend type Mutation {
     setByteChefAppSourceDraft(appId: ID!, assetFileId: ID!): Boolean!
     updateApp(id: ID!, input: AppUpdateInput!): App!
     undoByteChefAppSource(appId: ID!, expectedSha256: String!): String!
-    updateAppNeeds(appId: ID!, needs: AppNeedsInput!): AppDraft!
+    updateAppNeeds(appId: ID!, needs: AppNeedsInput!, expectedNeedsSha256: String): AppDraft!
     updateAppInstance(id: ID!, input: AppInstanceUpdateInput!): AppInstance!
     updateAppInstanceConfiguration(id: ID!, configuration: Map!): AppInstance!
     updateAppInstanceDeploymentSettings(id: ID!, input: AppInstanceDeploymentSettingsInput!): AppInstance!
@@ -378,7 +379,9 @@ type AppDraft {
     acceptedDate: String
     needs: AppNeeds!
     needsSha256: String!
+    needsWithSchemasSha256: String!
     needsAccepted: Boolean!
+    proposal: AppNeedsProposal
     acceptedNeeds: AppNeeds
     acceptedNeedsSha256: String!
     sourceSha256: String
@@ -388,6 +391,11 @@ type AppDraft {
     gitCommitSha: String
     acceptedGitRef: String
     acceptedGitCommitSha: String
+}
+
+type AppNeedsProposal {
+    proposedBy: String!
+    proposedDate: String!
 }
 
 type AppNeeds {
