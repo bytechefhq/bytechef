@@ -17,6 +17,7 @@
 package com.bytechef.platform.webhook.executor;
 
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.component.util.StreamJobUtils;
@@ -60,7 +61,9 @@ import org.slf4j.LoggerFactory;
  * already seen the job suspend (remembered for 30 minutes); otherwise when the resumed task starts, when the job
  * suspends, stops, completes or fails, or two minutes after the job's first pending registration, by which time any
  * leftover events have been delivered. When the resumed job is a called workflow of a streamed run, its events activate
- * the registration, which then receives the events of the streamed run.
+ * the registration, which then receives the events of the streamed run. Such a registration also ends, with
+ * {@link SseStreamBridge#onSuspend()}, when two checks in a row find that the streamed run and the workflows it called
+ * only wait for people: a request that was sent before the registration brings no event of its own.
  *
  * <p>
  * Job ids are only unique within a tenant, so registrations are keyed by the tenant current at registration time and
@@ -75,6 +78,8 @@ public class SseStreamBridgeRegistry {
     private static final Duration PENDING_REGISTRATION_TIMEOUT = Duration.ofMinutes(2);
     private static final int UNDELIVERED_QUESTION_MAX_ATTEMPTS = 30;
     private static final Duration UNDELIVERED_QUESTION_RETRY_DELAY = Duration.ofSeconds(2);
+    private static final Duration WAIT_CHECK_DELAY = Duration.ofSeconds(2);
+    private static final int WAIT_CHECKS_BEFORE_END = 2;
 
     private final Cache<JobKey, CopyOnWriteArrayList<SseStreamBridge>> bridges = Caffeine.newBuilder()
         .expireAfterAccess(30, TimeUnit.MINUTES)
@@ -94,7 +99,9 @@ public class SseStreamBridgeRegistry {
     private final @Nullable JobService jobService;
     private final @Nullable MessageBroker messageBroker;
     private final Cache<JobKey, List<PendingRegistration>> pendingRegistrations;
+    private final @Nullable StreamedRunWaitDetector streamedRunWaitDetector;
     private final Duration undeliveredQuestionRetryDelay;
+    private final Duration waitCheckDelay;
 
     private final Cache<JobKey, Boolean> stoppedJobKeys = Caffeine.newBuilder()
         .expireAfterWrite(30, TimeUnit.MINUTES)
@@ -102,17 +109,25 @@ public class SseStreamBridgeRegistry {
         .build();
 
     public SseStreamBridgeRegistry() {
-        this(null, (JobService) null, null);
+        this(null, null, null, null);
     }
 
     @SuppressFBWarnings("EI")
     public SseStreamBridgeRegistry(
         @Nullable JobResumeFacade jobResumeFacade, @Nullable JobService jobService,
-        @Nullable MessageBroker messageBroker) {
+        @Nullable MessageBroker messageBroker, @Nullable TaskExecutionService taskExecutionService) {
+
+        this(jobResumeFacade, jobService, messageBroker, taskExecutionService, WAIT_CHECK_DELAY);
+    }
+
+    SseStreamBridgeRegistry(
+        @Nullable JobResumeFacade jobResumeFacade, @Nullable JobService jobService,
+        @Nullable MessageBroker messageBroker, @Nullable TaskExecutionService taskExecutionService,
+        Duration waitCheckDelay) {
 
         this(
             PENDING_REGISTRATION_TIMEOUT, Ticker.systemTicker(), ForkJoinPool.commonPool(), jobResumeFacade,
-            jobService, messageBroker, UNDELIVERED_QUESTION_RETRY_DELAY);
+            jobService, messageBroker, UNDELIVERED_QUESTION_RETRY_DELAY, taskExecutionService, waitCheckDelay);
     }
 
     SseStreamBridgeRegistry(Duration pendingRegistrationTimeout, Ticker ticker, Executor executor) {
@@ -124,11 +139,25 @@ public class SseStreamBridgeRegistry {
         @Nullable JobResumeFacade jobResumeFacade, @Nullable JobService jobService,
         @Nullable MessageBroker messageBroker, Duration undeliveredQuestionRetryDelay) {
 
+        this(
+            pendingRegistrationTimeout, ticker, executor, jobResumeFacade, jobService, messageBroker,
+            undeliveredQuestionRetryDelay, null, WAIT_CHECK_DELAY);
+    }
+
+    private SseStreamBridgeRegistry(
+        Duration pendingRegistrationTimeout, Ticker ticker, Executor executor,
+        @Nullable JobResumeFacade jobResumeFacade, @Nullable JobService jobService,
+        @Nullable MessageBroker messageBroker, Duration undeliveredQuestionRetryDelay,
+        @Nullable TaskExecutionService taskExecutionService, Duration waitCheckDelay) {
+
         this.executor = executor;
         this.jobResumeFacade = jobResumeFacade;
         this.jobService = jobService;
         this.messageBroker = messageBroker;
+        this.streamedRunWaitDetector = jobService == null || taskExecutionService == null
+            ? null : new StreamedRunWaitDetector(jobService, taskExecutionService);
         this.undeliveredQuestionRetryDelay = undeliveredQuestionRetryDelay;
+        this.waitCheckDelay = waitCheckDelay;
 
         pendingRegistrations = Caffeine.newBuilder()
             .expireAfterWrite(pendingRegistrationTimeout)
@@ -298,7 +327,45 @@ public class SseStreamBridgeRegistry {
             jobPendingRegistrations.add(pendingRegistration);
         }
 
+        endWhenOnlyWaitingForPeople(streamJobKey, pendingRegistration, 0);
+
         return new Registration(pendingRegistration::close, pendingRegistration.completion);
+    }
+
+    private void endWhenOnlyWaitingForPeople(
+        JobKey streamJobKey, PendingRegistration pendingRegistration, int previousWaitChecks) {
+
+        if (streamedRunWaitDetector == null) {
+            return;
+        }
+
+        Executor delayedExecutor = CompletableFuture.delayedExecutor(
+            waitCheckDelay.toMillis(), TimeUnit.MILLISECONDS, executor);
+
+        delayedExecutor.execute(() -> TenantContext.runWithTenantId(streamJobKey.tenantId(), () -> {
+            if (pendingRegistration.isEnded()) {
+                return;
+            }
+
+            int waitChecks = isWaitingOnlyForPeople(streamJobKey.jobId()) ? previousWaitChecks + 1 : 0;
+
+            if (waitChecks < WAIT_CHECKS_BEFORE_END) {
+                endWhenOnlyWaitingForPeople(streamJobKey, pendingRegistration, waitChecks);
+            } else {
+                pendingRegistration.suspend();
+            }
+        }));
+    }
+
+    private boolean isWaitingOnlyForPeople(long streamJobId) {
+        try {
+            return Objects.requireNonNull(streamedRunWaitDetector)
+                .isWaitingOnlyForPeople(streamJobId);
+        } catch (RuntimeException exception) {
+            log.warn("Failed to check whether the streamed run {} only waits for people", streamJobId, exception);
+
+            return false;
+        }
     }
 
     private long getStreamJobId(long jobId) {
@@ -553,6 +620,28 @@ public class SseStreamBridgeRegistry {
 
                 registration.completion()
                     .whenComplete((unused, throwable) -> completion.complete(null));
+            }
+        }
+
+        private synchronized boolean isEnded() {
+            return closed || completion.isDone();
+        }
+
+        private void suspend() {
+            if (isEnded()) {
+                return;
+            }
+
+            try {
+                close();
+
+                sseStreamBridge.onSuspend();
+            } catch (Exception exception) {
+                if (log.isTraceEnabled()) {
+                    log.trace(exception.getMessage(), exception);
+                }
+            } finally {
+                completion.complete(null);
             }
         }
 

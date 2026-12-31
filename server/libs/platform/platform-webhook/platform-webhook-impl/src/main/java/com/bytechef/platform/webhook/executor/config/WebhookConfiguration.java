@@ -110,11 +110,12 @@ public class WebhookConfiguration {
     @Bean
     SseStreamBridgeRegistry sseStreamBridgeRegistry(
         ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, ObjectProvider<JobService> jobServiceProvider,
-        ObjectProvider<MessageBroker> messageBrokerProvider) {
+        ObjectProvider<MessageBroker> messageBrokerProvider,
+        ObjectProvider<TaskExecutionService> taskExecutionServiceProvider) {
 
         return new SseStreamBridgeRegistry(
             jobResumeFacadeProvider.getIfAvailable(), jobServiceProvider.getIfAvailable(),
-            messageBrokerProvider.getIfAvailable());
+            messageBrokerProvider.getIfAvailable(), taskExecutionServiceProvider.getIfAvailable());
     }
 
     @Bean

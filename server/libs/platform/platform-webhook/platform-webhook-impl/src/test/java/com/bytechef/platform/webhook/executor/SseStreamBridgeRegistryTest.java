@@ -33,7 +33,9 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.component.constant.MetadataConstants;
@@ -58,6 +60,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.stubbing.OngoingStubbing;
 import org.slf4j.LoggerFactory;
 
 /**
@@ -582,7 +585,7 @@ class SseStreamBridgeRegistryTest {
 
         when(jobService.fetchJob(JOB_ID)).thenThrow(new IllegalStateException("DB down"));
 
-        SseStreamBridgeRegistry registry = new SseStreamBridgeRegistry(null, jobService, null);
+        SseStreamBridgeRegistry registry = new SseStreamBridgeRegistry(null, jobService, null, null);
 
         registry.registerForResume(JOB_ID, sseStreamBridge);
 
@@ -590,6 +593,48 @@ class SseStreamBridgeRegistryTest {
         registry.onSseStreamEvent(new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_DATA, "answer"));
 
         verify(sseStreamBridge).onEvent("answer");
+    }
+
+    @Test
+    void testAResumedRunEndsWhenItOnlyWaitsForPeople() {
+        SseStreamBridgeRegistry registry = createRegistryOfAWaitingRun(createWaitingJob());
+
+        Registration registration = registry.registerForResume(JOB_ID, sseStreamBridge);
+
+        verify(sseStreamBridge, timeout(5000)).onSuspend();
+
+        assertThat(registration.completion()
+            .toCompletableFuture()).succeedsWithin(Duration.ofSeconds(5));
+
+        registry.onSseStreamEvent(new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_TASK_STARTED, 7L));
+        registry.onSseStreamEvent(new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_DATA, "later"));
+
+        verify(sseStreamBridge, never()).onEvent(any());
+    }
+
+    @Test
+    void testAResumedRunGoesOnWhenItOnlyLooksIdleForAMoment() {
+        Job runningJob = new Job(JOB_ID);
+
+        runningJob.setStatus(Job.Status.STARTED);
+
+        SseStreamBridgeRegistry registry = createRegistryOfAWaitingRun(
+            createWaitingJob(), runningJob, createWaitingJob(), runningJob);
+
+        registry.registerForResume(JOB_ID, sseStreamBridge);
+
+        verify(sseStreamBridge, after(500).never()).onSuspend();
+    }
+
+    @Test
+    void testAClosedRegistrationIsNotCheckedAnyMore() {
+        SseStreamBridgeRegistry registry = createRegistryOfAWaitingRun(createWaitingJob());
+
+        Registration registration = registry.registerForResume(JOB_ID, sseStreamBridge);
+
+        registration.close();
+
+        verify(sseStreamBridge, after(500).never()).onSuspend();
     }
 
     @Test
@@ -733,7 +778,37 @@ class SseStreamBridgeRegistryTest {
 
         when(jobService.fetchJob(CALLED_JOB_ID)).thenReturn(Optional.of(calledJob));
 
-        return new SseStreamBridgeRegistry(null, jobService, null);
+        return new SseStreamBridgeRegistry(null, jobService, null, null);
+    }
+
+    private static SseStreamBridgeRegistry createRegistryOfAWaitingRun(Job... checkedJobs) {
+        JobService jobService = mock(JobService.class);
+        TaskExecutionService taskExecutionService = mock(TaskExecutionService.class);
+
+        OngoingStubbing<Optional<Job>> ongoingStubbing = when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.empty());
+
+        for (Job checkedJob : checkedJobs) {
+            ongoingStubbing = ongoingStubbing.thenReturn(Optional.of(checkedJob));
+        }
+
+        TaskExecution taskExecution = new TaskExecution();
+
+        taskExecution.putMetadata(MetadataConstants.JOB_RESUME_ID, "resume-id");
+        taskExecution.setStatus(TaskExecution.Status.COMPLETED);
+
+        when(taskExecutionService.getJobTaskExecutions(JOB_ID)).thenReturn(List.of(taskExecution));
+
+        return new SseStreamBridgeRegistry(null, jobService, null, taskExecutionService, Duration.ofMillis(50));
+    }
+
+    private static Job createWaitingJob() {
+        Job job = new Job(JOB_ID);
+
+        job.setMetadata(
+            Map.of(MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.JOB_RESUME_ID, "resume-id"));
+        job.setStatus(Job.Status.WAITING);
+
+        return job;
     }
 
     private void sendData(Object payload) {
