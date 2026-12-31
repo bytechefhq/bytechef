@@ -23,6 +23,7 @@ import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.component.util.StreamJobUtils;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.webhook.event.SseStreamEvent;
+import com.bytechef.platform.webhook.executor.StreamedRunWaitDetector.WaitState;
 import com.bytechef.platform.webhook.message.route.SseStreamMessageRoute;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
@@ -347,7 +348,13 @@ public class SseStreamBridgeRegistry {
                 return;
             }
 
-            int waitChecks = isWaitingOnlyForPeople(streamJobKey.jobId()) ? previousWaitChecks + 1 : 0;
+            WaitState waitState = getWaitState(streamJobKey.jobId());
+
+            if (waitState == WaitState.NOBODY) {
+                return;
+            }
+
+            int waitChecks = waitState == WaitState.ONLY_PEOPLE ? previousWaitChecks + 1 : 0;
 
             if (waitChecks < WAIT_CHECKS_BEFORE_END) {
                 endWhenOnlyWaitingForPeople(streamJobKey, pendingRegistration, waitChecks);
@@ -357,14 +364,14 @@ public class SseStreamBridgeRegistry {
         }));
     }
 
-    private boolean isWaitingOnlyForPeople(long streamJobId) {
+    private WaitState getWaitState(long streamJobId) {
         try {
             return Objects.requireNonNull(streamedRunWaitDetector)
-                .isWaitingOnlyForPeople(streamJobId);
+                .getWaitState(streamJobId);
         } catch (RuntimeException exception) {
             log.warn("Failed to check whether the streamed run {} only waits for people", streamJobId, exception);
 
-            return false;
+            return WaitState.ALSO_PEOPLE;
         }
     }
 
