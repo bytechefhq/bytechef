@@ -233,6 +233,7 @@ const AppDetail = () => {
                                         <AppDraftPanel
                                             app={app}
                                             canDeploy={canDeploy}
+                                            onOpenNeeds={() => setActiveTab('needs')}
                                             previewAppInstanceId={previewAppInstance?.id}
                                         />
                                     </TabsContent>

@@ -1,5 +1,6 @@
 import {AppAgentType} from '@/pages/automation/apps/hooks/useAppAgents';
 import {EVERYONE_TEXT, toAppAgent} from '@/pages/automation/apps/tests/appAgentFixtures';
+import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {
     act,
     mockScrollIntoView,
@@ -15,6 +16,8 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AppNeedsEditor from '../AppNeedsEditor';
 
+const SHOWN_SHA256 = 'a'.repeat(64);
+
 const emptyNeeds = {agents: [], apiCollections: [], connections: [], tables: [], workflows: []};
 
 const hoisted = vi.hoisted(() => ({
@@ -23,7 +26,10 @@ const hoisted = vi.hoisted(() => ({
     aiAgents: [] as Record<string, unknown>[],
     appAgents: [] as AppAgentType[],
     draftNeeds: undefined as Record<string, unknown> | undefined,
+    missingNeeds: [] as string[],
     needsAccepted: true,
+    needsWithSchemasSha256: '',
+    proposal: null as {proposedBy: string; proposedDate: string} | null,
     unsavedAgents: [] as AppAgentType[],
     workspaceAgents: [] as Record<string, unknown>[],
 }));
@@ -50,10 +56,15 @@ vi.mock('@/shared/middleware/graphql', async () => ({
                 appId: '5',
                 needs: hoisted.draftNeeds,
                 needsAccepted: hoisted.needsAccepted,
+                needsWithSchemasSha256: hoisted.needsWithSchemasSha256,
+                proposal: hoisted.proposal,
             },
         },
         error: null,
         isLoading: false,
+    })),
+    useAppPreviewQuery: vi.fn((_variables: unknown, options: {enabled?: boolean}) => ({
+        data: options.enabled === false ? undefined : {appPreview: {missingNeeds: hoisted.missingNeeds}},
     })),
     useDataTablesQuery: vi.fn(() => ({
         data: {
@@ -126,6 +137,7 @@ vi.mock('@/shared/middleware/graphql', async () => ({
             ],
         },
     })),
+    useDiscardAppNeedsProposalMutation: vi.fn(),
     useUpdateAppNeedsMutation: vi.fn(),
     useWorkspaceAppAgentsQuery: vi.fn((_variables: unknown, options: {enabled?: boolean}) => ({
         data: options.enabled === false ? undefined : {workspaceAppAgents: hoisted.workspaceAgents},
@@ -168,9 +180,12 @@ const {
     useAiAgentsQuery,
     useAppAgentsQuery,
     useAppComponentOperationsQuery,
+    useDiscardAppNeedsProposalMutation,
     useUpdateAppNeedsMutation,
     useWorkspaceAppAgentsQuery,
 } = await import('@/shared/middleware/graphql');
+
+const discardProposalMutation = stubMutation(vi.mocked(useDiscardAppNeedsProposalMutation));
 
 const updateNeedsMutation = stubMutation(vi.mocked(useUpdateAppNeedsMutation));
 
@@ -209,7 +224,10 @@ describe('AppNeedsEditor', () => {
         hoisted.aiAgents = [];
         hoisted.appAgents = [];
         hoisted.draftNeeds = emptyNeeds;
+        hoisted.missingNeeds = [];
         hoisted.needsAccepted = true;
+        hoisted.needsWithSchemasSha256 = SHOWN_SHA256;
+        hoisted.proposal = null;
         hoisted.unsavedAgents = [];
         hoisted.workspaceAgents = [supportAgent, billingAgent];
     });
@@ -247,6 +265,7 @@ describe('AppNeedsEditor', () => {
 
             expect(updateNeedsMutation.mutate).toHaveBeenCalledWith({
                 appId: '5',
+                expectedNeedsSha256: SHOWN_SHA256,
                 needs: {
                     ...emptyNeeds,
                     agents: [{key: 'support', projectUuid: 'project-4', workflowUuid: 'agent-41'}],
@@ -303,7 +322,11 @@ describe('AppNeedsEditor', () => {
             await userEvent.click(within(agents).getByRole('button', {name: 'Remove need'}));
             await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
 
-            expect(updateNeedsMutation.mutate).toHaveBeenCalledWith({appId: '5', needs: emptyNeeds});
+            expect(updateNeedsMutation.mutate).toHaveBeenCalledWith({
+                appId: '5',
+                expectedNeedsSha256: SHOWN_SHA256,
+                needs: emptyNeeds,
+            });
         });
 
         it('names a saved agent that the person can no longer choose', () => {
@@ -464,6 +487,7 @@ describe('AppNeedsEditor', () => {
 
         expect(updateNeedsMutation.mutate).toHaveBeenCalledWith({
             appId: '5',
+            expectedNeedsSha256: SHOWN_SHA256,
             needs: {
                 agents: [],
                 apiCollections: [],
@@ -680,6 +704,7 @@ describe('AppNeedsEditor', () => {
 
         expect(updateNeedsMutation.mutate).toHaveBeenCalledWith({
             appId: '5',
+            expectedNeedsSha256: SHOWN_SHA256,
             needs: {...emptyNeeds, workflows: [workflowNeed]},
         });
     });
@@ -693,7 +718,142 @@ describe('AppNeedsEditor', () => {
 
         await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
 
-        expect(updateNeedsMutation.mutate).toHaveBeenCalledWith({appId: '5', needs: emptyNeeds});
+        expect(updateNeedsMutation.mutate).toHaveBeenCalledWith({
+            appId: '5',
+            expectedNeedsSha256: SHOWN_SHA256,
+            needs: emptyNeeds,
+        });
+    });
+
+    describe('with needs that changed elsewhere', () => {
+        const LATER_SHA256 = 'b'.repeat(64);
+
+        const variables = {appId: '5', needs: emptyNeeds};
+
+        const needsChangedError = () =>
+            new GraphQLResponseError('The needs changed', {
+                entityClass: 'App',
+                errorCode: 'NEEDS_CHANGED',
+                errorKey: 197,
+            });
+
+        it('saves with the needs that were shown at the first edit', async () => {
+            const {rerender} = render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Add workflow'}));
+
+            hoisted.needsWithSchemasSha256 = LATER_SHA256;
+
+            rerender(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Remove need'}));
+            await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
+
+            expect(updateNeedsMutation.mutate).toHaveBeenCalledWith({
+                appId: '5',
+                expectedNeedsSha256: SHOWN_SHA256,
+                needs: emptyNeeds,
+            });
+        });
+
+        it('keeps the edits when they are refused, and drops them only when asked', async () => {
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Add workflow'}));
+
+            act(() => updateNeedsMutation.triggerOnError(needsChangedError(), variables));
+
+            expect(screen.getByRole('alert')).toHaveTextContent('Your changes are still here.');
+            expect(screen.getByRole('textbox', {name: 'Key'})).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Drop my changes and show the current needs'}));
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+            expect(screen.queryByRole('textbox', {name: 'Key'})).not.toBeInTheDocument();
+        });
+
+        it('asks to review the needs again when nothing was edited', () => {
+            hoisted.needsAccepted = false;
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            act(() => updateNeedsMutation.triggerOnError(needsChangedError(), variables));
+
+            expect(screen.getByRole('alert')).toHaveTextContent('Review them again.');
+            expect(
+                screen.queryByRole('button', {name: 'Drop my changes and show the current needs'})
+            ).not.toBeInTheDocument();
+        });
+
+        it('says nothing about changed needs after another failure', () => {
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            act(() => updateNeedsMutation.triggerOnError(new Error('Access denied'), variables));
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        });
+    });
+
+    describe('with proposed needs', () => {
+        beforeEach(() => {
+            hoisted.needsAccepted = false;
+            hoisted.proposal = {proposedBy: 'dana@localhost.com', proposedDate: '2026-12-31T03:00:00Z'};
+        });
+
+        it('says who proposed them, and discards them by keyboard after a question', async () => {
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            const notice = screen.getByRole('region', {name: 'Proposed needs'});
+
+            expect(notice).toHaveTextContent('Proposed over MCP by dana@localhost.com at');
+
+            within(notice).getByRole('button', {name: 'Discard proposal'}).focus();
+
+            await userEvent.keyboard('{Enter}');
+
+            const dialog = await screen.findByRole('alertdialog', {name: 'Discard proposal?'});
+
+            expect(discardProposalMutation.mutate).not.toHaveBeenCalled();
+
+            within(dialog).getByRole('button', {name: 'Discard'}).focus();
+
+            await userEvent.keyboard('{Enter}');
+
+            expect(discardProposalMutation.mutate).toHaveBeenCalledWith({
+                appId: '5',
+                expectedNeedsSha256: SHOWN_SHA256,
+            });
+
+            hoisted.needsAccepted = true;
+            hoisted.proposal = null;
+
+            act(() =>
+                discardProposalMutation.triggerOnSuccess(undefined, {appId: '5', expectedNeedsSha256: SHOWN_SHA256})
+            );
+
+            const discardedText = await screen.findByText('The proposal was discarded.');
+
+            expect(discardedText).toHaveAttribute('role', 'status');
+        });
+
+        it('says before the discard that unsaved changes are lost', async () => {
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Add workflow'}));
+            await userEvent.click(screen.getByRole('button', {name: 'Discard proposal'}));
+
+            expect(await screen.findByText(/Your unsaved changes are lost too/)).toBeInTheDocument();
+        });
+
+        it('says after the accept what the preview still misses', async () => {
+            hoisted.missingNeeds = ['requests'];
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            act(() => updateNeedsMutation.triggerOnSuccess(undefined, {appId: '5', needs: emptyNeeds}));
+
+            expect(await screen.findByText(/The preview still misses requests/)).toHaveAttribute('role', 'status');
+        });
     });
 
     it('has nothing to save while the accepted needs are unchanged', () => {

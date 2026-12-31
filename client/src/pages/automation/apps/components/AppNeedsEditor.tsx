@@ -9,9 +9,11 @@ import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCol
 import AppAgentAbilities from '@/pages/automation/apps/components/AppAgentAbilities';
 import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppNeedChangeList from '@/pages/automation/apps/components/AppNeedChangeList';
+import AppNeedsProposalNotice from '@/pages/automation/apps/components/AppNeedsProposalNotice';
 import {APP_DATA_TABLE_OPERATIONS, APP_DATA_TABLE_OPERATION_LABELS} from '@/pages/automation/apps/constants';
 import useAppAgents from '@/pages/automation/apps/hooks/useAppAgents';
 import useAppWorkflowNames, {AppWorkflowItemI} from '@/pages/automation/apps/hooks/useAppWorkflowNames';
+import {isAppNeedsChangedError} from '@/pages/automation/apps/utils/appErrors';
 import {
     AppLinkNeedType,
     addLink,
@@ -55,6 +57,7 @@ import {
     useAiAgentsQuery,
     useAppComponentOperationsQuery,
     useAppDraftQuery,
+    useAppPreviewQuery,
     useDataTablesQuery,
     useUpdateAppNeedsMutation,
     useWorkspaceAppAgentsQuery,
@@ -819,6 +822,8 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
     const [agentPickerOpened, setAgentPickerOpened] = useState(false);
     const [editedNeeds, setEditedNeeds] = useState<AppNeedsType | undefined>();
     const [errors, setErrors] = useState<string[]>([]);
+    const [editedNeedsSha256, setEditedNeedsSha256] = useState<string | undefined>();
+    const [needsChanged, setNeedsChanged] = useState(false);
     const [editedSavedTables, setEditedSavedTables] = useState<(AppTableNeedType | undefined)[] | undefined>();
     const [saved, setSaved] = useState(false);
 
@@ -846,11 +851,29 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
         {enabled: collidingAgentNames.size > 0}
     );
 
+    const {data: previewData} = useAppPreviewQuery({appId: app.id}, {enabled: saved});
+
+    const missingPreviewNeeds = previewData?.appPreview.missingNeeds ?? [];
+
+    const clearEdits = () => {
+        setAddedNeed(undefined);
+        setEditedNeeds(undefined);
+        setEditedNeedsSha256(undefined);
+        setEditedSavedTables(undefined);
+        setErrors([]);
+        setNeedsChanged(false);
+    };
+
     const updateAppNeedsMutation = useUpdateAppNeedsMutation({
+        onError: (updateError) => {
+            if (isAppNeedsChangedError(updateError)) {
+                setNeedsChanged(true);
+
+                void invalidateAppDraftQueries(queryClient);
+            }
+        },
         onSuccess: () => {
-            setAddedNeed(undefined);
-            setEditedNeeds(undefined);
-            setEditedSavedTables(undefined);
+            clearEdits();
             setSaved(true);
 
             void invalidateAppDraftQueries(queryClient);
@@ -907,6 +930,15 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
         [aiAgentsData, collidingAgentNames, workspaceAgents]
     );
 
+    const startEditing = () => {
+        setSaved(false);
+
+        if (!editedNeeds) {
+            setEditedNeedsSha256(data?.appDraft.needsWithSchemasSha256);
+            setNeedsChanged(false);
+        }
+    };
+
     const updateNeed = <GroupType extends AppNeedGroupType>(
         group: GroupType,
         index: number,
@@ -920,7 +952,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
             groupNeeds.splice(index, 1);
         }
 
-        setSaved(false);
+        startEditing();
         setEditedNeeds({...needs, [group]: groupNeeds});
         setEditedSavedTables(
             group === 'tables' && !need ? savedTables.filter((_, tableIndex) => tableIndex !== index) : savedTables
@@ -929,7 +961,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
 
     const addNeed = (group: AppNeedGroupType) => {
         setAddedNeed({group, index: needs[group].length});
-        setSaved(false);
+        startEditing();
         setEditedNeeds({...needs, [group]: [...needs[group], NEW_NEEDS[group]]});
         setEditedSavedTables(savedTables);
     };
@@ -940,7 +972,13 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
         setErrors(validationErrors);
 
         if (validationErrors.length === 0) {
-            updateAppNeedsMutation.mutate({appId: app.id, needs: toAppNeedsInput(needs)});
+            setNeedsChanged(false);
+
+            updateAppNeedsMutation.mutate({
+                appId: app.id,
+                expectedNeedsSha256: editedNeeds ? editedNeedsSha256 : data?.appDraft.needsWithSchemasSha256,
+                needs: toAppNeedsInput(needs),
+            });
         }
     };
 
@@ -1046,6 +1084,17 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                     and the next publish of the project publishes them.
                 </p>
 
+                {data && (
+                    <AppNeedsProposalNotice
+                        appDraft={data.appDraft}
+                        onDiscarded={() => {
+                            clearEdits();
+                            setSaved(false);
+                        }}
+                        unsavedChanges={!!editedNeeds}
+                    />
+                )}
+
                 {allowedGroups.map((group) => (
                     <section aria-label={APP_NEED_GROUP_LABELS[group]} className="space-y-2" key={group}>
                         <h2 className="text-sm font-semibold">{`${APP_NEED_GROUP_LABELS[group]} needs`}</h2>
@@ -1086,6 +1135,27 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                     </ul>
                 )}
 
+                {needsChanged && (
+                    <div
+                        className="space-y-2 rounded-md border border-stroke-destructive-secondary p-3 text-sm"
+                        role="alert"
+                    >
+                        <p>
+                            {editedNeeds
+                                ? 'The needs changed since you started to edit them, so nothing was saved. Your changes are still here.'
+                                : 'The needs changed since they were shown, so nothing was saved. Review them again.'}
+                        </p>
+
+                        {editedNeeds && (
+                            <Button
+                                label="Drop my changes and show the current needs"
+                                onClick={clearEdits}
+                                variant="outline"
+                            />
+                        )}
+                    </div>
+                )}
+
                 {savable && (
                     <section aria-label="What saving accepts" className="space-y-2">
                         <h2 className="text-sm font-semibold">What saving accepts</h2>
@@ -1110,21 +1180,13 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                         tabIndex={-1}
                     >
                         The needs are saved and accepted.
+                        {missingPreviewNeeds.length > 0 &&
+                            ` The preview still misses ${missingPreviewNeeds.map(toVisibleName).join(', ')}. Choose what fills them on the app's Preview tab.`}
                     </p>
                 )}
 
                 <div className="flex justify-end gap-2">
-                    {editedNeeds && (
-                        <Button
-                            label="Discard changes"
-                            onClick={() => {
-                                setEditedNeeds(undefined);
-                                setEditedSavedTables(undefined);
-                                setErrors([]);
-                            }}
-                            variant="outline"
-                        />
-                    )}
+                    {editedNeeds && <Button label="Discard changes" onClick={clearEdits} variant="outline" />}
 
                     <Button
                         disabled={!savable || updateAppNeedsMutation.isPending}
