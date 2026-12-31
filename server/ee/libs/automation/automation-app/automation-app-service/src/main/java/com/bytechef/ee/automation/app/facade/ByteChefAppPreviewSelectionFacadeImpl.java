@@ -52,6 +52,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @ConditionalOnEEVersion
+@SuppressFBWarnings(value = "REDOS", justification = "Every part starts with a point, so a name matches in one way")
 public class ByteChefAppPreviewSelectionFacadeImpl implements ByteChefAppPreviewSelectionFacade {
 
     private static final int MAX_NAMES = 3;
@@ -124,6 +125,8 @@ public class ByteChefAppPreviewSelectionFacadeImpl implements ByteChefAppPreview
     @Override
     @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and hasPermission(#appInstanceId, " +
         "'AppInstance', 'APP_MANAGE')")
+    @SuppressFBWarnings(
+        value = "UNSAFE_HASH_EQUALS", justification = "The hash names a version of the source, it is not a secret")
     public ByteChefAppPreviewSelectionDTO select(long appInstanceId, ByteChefAppPreviewSelectionDTO selection) {
         AppInstance appInstance = getPreviewInstance(appInstanceId);
 
