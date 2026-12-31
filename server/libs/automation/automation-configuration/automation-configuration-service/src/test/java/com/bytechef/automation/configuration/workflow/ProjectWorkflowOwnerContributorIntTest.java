@@ -38,11 +38,13 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.platform.configuration.workflow.WorkflowOwner;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 
@@ -149,7 +151,11 @@ class ProjectWorkflowOwnerContributorIntTest {
 
         when(permissionService.hasWorkflowScope(anyString(), eq("WORKFLOW_VIEW"))).thenReturn(granted);
 
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory(
+            Map.of("permissionService", permissionService));
+
         return new ProjectWorkflowOwnerContributor(
-            permissionService, projectService, projectWorkflowRepository, workflowService);
+            beanFactory.getBeanProvider(PermissionService.class), projectService, projectWorkflowRepository,
+            workflowService);
     }
 }

@@ -31,6 +31,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -42,17 +43,17 @@ public class ProjectWorkflowOwnerContributor implements WorkflowOwnerContributor
     private static final String OWNER_TYPE = "PROJECT";
     private static final String WORKFLOW_VIEW = "WORKFLOW_VIEW";
 
-    private final PermissionService permissionService;
+    private final ObjectProvider<PermissionService> permissionServiceProvider;
     private final ProjectService projectService;
     private final ProjectWorkflowRepository projectWorkflowRepository;
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
     public ProjectWorkflowOwnerContributor(
-        PermissionService permissionService, ProjectService projectService,
+        ObjectProvider<PermissionService> permissionServiceProvider, ProjectService projectService,
         ProjectWorkflowRepository projectWorkflowRepository, WorkflowService workflowService) {
 
-        this.permissionService = permissionService;
+        this.permissionServiceProvider = permissionServiceProvider;
         this.projectService = projectService;
         this.projectWorkflowRepository = projectWorkflowRepository;
         this.workflowService = workflowService;
@@ -80,6 +81,7 @@ public class ProjectWorkflowOwnerContributor implements WorkflowOwnerContributor
         Map<String, String> workflowLabels = getWorkflowLabels(projectWorkflows);
 
         List<WorkflowOwner> workflowOwners = new ArrayList<>();
+        PermissionService permissionService = permissionServiceProvider.getObject();
 
         for (ProjectWorkflow projectWorkflow : projectWorkflows) {
             Project project = projects.get(projectWorkflow.getProjectId());
