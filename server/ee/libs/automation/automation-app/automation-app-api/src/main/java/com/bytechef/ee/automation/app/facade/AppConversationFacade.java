@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.ee.automation.app.chat.AppChatListener;
+import com.bytechef.ee.automation.app.chat.AppChatRequestDecision;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
@@ -20,6 +21,9 @@ import java.util.List;
  * @author Ivica Cardic
  */
 public interface AppConversationFacade {
+
+    AppConversationMessageDTO answerRequest(
+        String conversationId, String requestId, AppChatRequestDecision appChatRequestDecision);
 
     void deleteConversation(String conversationId);
 

@@ -45,11 +45,16 @@ import com.bytechef.ee.automation.app.agent.AppAgentResolver.ResolvedAgent;
 import com.bytechef.ee.automation.app.chat.AppChatAnswerRegistry;
 import com.bytechef.ee.automation.app.chat.AppChatAnswerSweepJob;
 import com.bytechef.ee.automation.app.chat.AppChatListener;
+import com.bytechef.ee.automation.app.chat.AppChatRequestDecision;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationFile;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.bytechef.ee.automation.app.domain.AppConversationRequestContent;
+import com.bytechef.ee.automation.app.domain.AppConversationRequestDecider;
+import com.bytechef.ee.automation.app.domain.AppConversationRequestKind;
+import com.bytechef.ee.automation.app.domain.AppConversationRequestState;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppKind;
@@ -60,6 +65,7 @@ import com.bytechef.ee.automation.app.dto.AppChatFileContentDTO;
 import com.bytechef.ee.automation.app.dto.AppChatFileDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
+import com.bytechef.ee.automation.app.dto.AppConversationRequestDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationSummaryDTO;
 import com.bytechef.ee.automation.app.facade.AppChatFileFacade;
 import com.bytechef.ee.automation.app.facade.AppConversationFacade;
@@ -158,6 +164,7 @@ import tools.jackson.databind.ObjectMapper;
 class ByteChefAppChatRunIntTest {
 
     private static final String ADDITION_TOOL_NAME = "MATHHELPER_ADDITION";
+    private static final String ACCOUNT_LOGIN = "admin";
     private static final String AGENT_KEY = "assistant";
     private static final String APP_USER_LOGIN = "ana@example.com";
     private static final Map<String, Object> CALLER = Map.of("id", 7, "login", APP_USER_LOGIN);
@@ -876,9 +883,13 @@ class ByteChefAppChatRunIntTest {
             .isEqualTo("owner=" + APP_USER_LOGIN);
     }
 
-    @Test
-    void testApprovalStopsTheAnswer() {
+    @ParameterizedTest
+    @CsvSource({
+        "true, APPROVED, The sum is 42.", "false, REJECTED, I did not add them."
+    })
+    void testAnswerGoesOnAfterTheDecision(boolean approved, AppConversationRequestState state, String reply) {
         createApp(createApprovalAgent());
+        signInWithAnAccount();
 
         scriptedModelServer.answerToolCalls(new ToolCall(ADDITION_TOOL_NAME, NUMBERS));
 
@@ -886,7 +897,79 @@ class ByteChefAppChatRunIntTest {
 
         sendToApp(conversationId, "Add 40 and 2");
 
-        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.APPROVAL, "");
+        AppConversationRequestDTO request = awaitRequest(conversationId);
+
+        assertThat(request.kind()).isEqualTo(AppConversationRequestKind.APPROVAL);
+        assertThat(request.decider()).isEqualTo(AppConversationRequestDecider.PERSON);
+        assertThat(request.needsForm()).isFalse();
+        assertThat(request.title()).contains(ADDITION_TOOL_NAME);
+
+        long jobId = getAnswerJobId(conversationId);
+
+        assertThat(getStatus(jobId)).isEqualTo(Job.Status.WAITING);
+
+        RecordingListener recordingListener = listen(conversationId);
+
+        scriptedModelServer.answerText(reply);
+
+        AppChatRequestDecision decision = new AppChatRequestDecision(approved, null);
+
+        AppConversationMessageDTO answer = answerRequest(conversationId, request, decision);
+
+        assertThat(answer.requests()).extracting(AppConversationRequestDTO::state)
+            .containsExactly(state);
+
+        assertAnswer(conversationId, AppConversationMessageState.COMPLETED, null, reply);
+        assertThat(getAnswerJobId(conversationId)).isEqualTo(jobId);
+        assertThat(getLastMessage(conversationId).requests()).extracting(AppConversationRequestDTO::state)
+            .containsExactly(state);
+        assertThatThrownBy(() -> answerRequest(conversationId, request, decision))
+            .isInstanceOf(ConfigurationException.class);
+
+        assertThat(recordingListener.closed).isTrue();
+        assertThat(listen(conversationId).snapshots).containsExactly(reply);
+
+        assertNextAnswerWorks(conversationId);
+    }
+
+    @Test
+    void testDecisionMadeElsewhereClosesTheRequest() {
+        createApp(createApprovalAgent());
+
+        scriptedModelServer.answerToolCalls(new ToolCall(ADDITION_TOOL_NAME, NUMBERS));
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Add 40 and 2");
+        awaitRequest(conversationId);
+
+        scriptedModelServer.answerText("The sum is 42.");
+
+        String jobResumeId = getJobResumeId(getAnswerJobId(conversationId));
+
+        assertThat(resume(approvalTokens.toSignedToken(jobResumeId, Duration.ofMinutes(5))))
+            .isEqualTo(JobResumeOutcome.OK);
+
+        assertAnswer(conversationId, AppConversationMessageState.COMPLETED, null, "The sum is 42.");
+        assertThat(getLastMessage(conversationId).requests()).extracting(AppConversationRequestDTO::state)
+            .containsExactly(AppConversationRequestState.CLOSED);
+    }
+
+    @Test
+    void testWaitingAnswerIsStoppedByThePerson() {
+        createApp(createApprovalAgent());
+
+        scriptedModelServer.answerToolCalls(new ToolCall(ADDITION_TOOL_NAME, NUMBERS));
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Add 40 and 2");
+        awaitRequest(conversationId);
+        stopAnswer(conversationId);
+
+        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.PERSON, "");
+        assertThat(getLastMessage(conversationId).requests()).extracting(AppConversationRequestDTO::state)
+            .containsExactly(AppConversationRequestState.CLOSED);
 
         Job job = jobService.getJob(getAnswerJobId(conversationId));
 
@@ -897,8 +980,9 @@ class ByteChefAppChatRunIntTest {
     }
 
     @Test
-    void testQuestionStopsTheAnswer() {
+    void testAnswerGoesOnAfterAQuestion() {
         createApp(createAgent("Asker"));
+        signInWithAnAccount();
 
         scriptedModelServer.answerToolCalls(new ToolCall(QUESTION_TOOL_NAME, QUESTION));
 
@@ -906,9 +990,20 @@ class ByteChefAppChatRunIntTest {
 
         sendToApp(conversationId, "Paint it");
 
-        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.QUESTION, "");
-        assertThat(getStatus(getAnswerJobId(conversationId))).isEqualTo(Job.Status.STOPPED);
+        AppConversationRequestDTO request = awaitRequest(conversationId);
 
+        assertThat(request.kind()).isEqualTo(AppConversationRequestKind.QUESTION);
+        assertThat(request.questions()).extracting(AppConversationRequestContent.Question::text)
+            .containsExactly("Which color do you want?");
+
+        scriptedModelServer.answerText("It is red now.");
+
+        answerRequest(
+            conversationId, request,
+            new AppChatRequestDecision(null, List.of(new AppChatRequestDecision.Answer(List.of(1), null))));
+
+        assertAnswer(conversationId, AppConversationMessageState.COMPLETED, null, "It is red now.");
+        assertThat(getLastModelMessages()).anyMatch(message -> message.contains("Red"));
         assertNextAnswerWorks(conversationId);
     }
 
@@ -940,15 +1035,16 @@ class ByteChefAppChatRunIntTest {
             .untilAsserted(() -> {
                 AppConversationMessageDTO answer = getLastMessage(conversationId);
 
-                assertThat(answer.state()).isIn(
-                    AppConversationMessageState.COMPLETED, AppConversationMessageState.STOPPED);
-                assertThat(answer.endReason()).isEqualTo(
-                    answer.state() == AppConversationMessageState.STOPPED ? AppConversationEndReason.QUESTION : null);
+                assertThat(
+                    answer.state() == AppConversationMessageState.COMPLETED || !answer.requests()
+                        .isEmpty()).isTrue();
             });
+
+        stopAnswer(conversationId);
     }
 
     @Test
-    void testApprovalInACalledAgentStopsTheAnswer() {
+    void testAnswerWaitsForTheApprovalOfACalledAgent() {
         AiAgentDTO calledAgent = createApprovalAgent();
 
         createApp(createCallingAgent(calledAgent));
@@ -960,19 +1056,25 @@ class ByteChefAppChatRunIntTest {
 
         sendToApp(conversationId, "Ask the other agent");
 
-        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.APPROVAL, "");
-
         long jobId = getAnswerJobId(conversationId);
 
-        long calledJobId = getLastJobId();
+        long calledJobId = awaitCalledJob(jobId);
 
-        assertThat(calledJobId).isGreaterThan(jobId);
-        assertThat(getStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        awaitStatus(calledJobId, Job.Status.WAITING);
+        sweepAnswers();
 
-        awaitStatus(calledJobId, Job.Status.STOPPED);
+        AppConversationMessageDTO answer = getLastMessage(conversationId);
 
-        assertThat(JobSuspends.isStoppedWhileWaiting(jobService.getJob(calledJobId))).isTrue();
-        assertThat(resume(getJobResumeId(calledJobId))).isEqualTo(JobResumeOutcome.GONE);
+        assertThat(answer.state()).isEqualTo(AppConversationMessageState.RUNNING);
+        assertThat(answer.requests()).isEmpty();
+
+        scriptedModelServer.answerText("The sum is 42.");
+        scriptedModelServer.answerText("The other agent says 42.");
+
+        assertThat(resume(approvalTokens.toSignedToken(getJobResumeId(calledJobId), Duration.ofMinutes(5))))
+            .isEqualTo(JobResumeOutcome.OK);
+
+        assertAnswer(conversationId, AppConversationMessageState.COMPLETED, null, "The other agent says 42.");
     }
 
     @Test
@@ -1115,7 +1217,7 @@ class ByteChefAppChatRunIntTest {
 
         AppConversationMessageDTO endedAnswer = new AppConversationMessageDTO(
             answer.id(), AppConversationMessageRole.ASSISTANT, AppConversationMessageState.COMPLETED, null,
-            "One two three", List.of());
+            "One two three", List.of(), List.of());
 
         for (RecordingListener currentRecordingListener : List.of(recordingListener, lateRecordingListener)) {
             await().atMost(TIMEOUT)
@@ -1217,8 +1319,10 @@ class ByteChefAppChatRunIntTest {
         scriptedModelServer.answerToolCalls(new ToolCall(ADDITION_TOOL_NAME, NUMBERS));
 
         sendToApp(conversationId, "Add 40 and 2");
+        awaitRequest(conversationId);
+        stopAnswer(conversationId);
 
-        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.APPROVAL, "");
+        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.PERSON, "");
 
         assertNextAnswerWorks(conversationId);
 
@@ -1340,6 +1444,12 @@ class ByteChefAppChatRunIntTest {
             .isEmpty();
     }
 
+    private AppConversationMessageDTO answerRequest(
+        String conversationId, AppConversationRequestDTO request, AppChatRequestDecision decision) {
+
+        return asPerson(() -> appConversationFacade.answerRequest(conversationId, request.id(), decision));
+    }
+
     private <T> T asPerson(Supplier<T> supplier) {
         return SecurityUtils.runAs(
             UsernamePasswordAuthenticationToken.authenticated(
@@ -1404,6 +1514,19 @@ class ByteChefAppChatRunIntTest {
         assertThat(runFiles).allSatisfy(
             runFile -> assertThatThrownBy(() -> tempFileStorage.getInputStream(runFile))
                 .isInstanceOf(FileStorageException.class));
+    }
+
+    private AppConversationRequestDTO awaitRequest(String conversationId) {
+        await().atMost(TIMEOUT)
+            .untilAsserted(() -> assertThat(getLastMessage(conversationId).requests()).hasSize(1));
+
+        AppConversationMessageDTO answer = getLastMessage(conversationId);
+
+        assertThat(answer.state()).isEqualTo(AppConversationMessageState.RUNNING);
+
+        List<AppConversationRequestDTO> requests = answer.requests();
+
+        return requests.getFirst();
     }
 
     private void awaitStatus(long jobId, Job.Status status) {
@@ -1580,10 +1703,6 @@ class ByteChefAppChatRunIntTest {
                 Long.class, conversationId));
     }
 
-    private long getLastJobId() {
-        return Objects.requireNonNull(jdbcTemplate.queryForObject("SELECT MAX(id) FROM job", Long.class));
-    }
-
     private AppConversationMessageDTO getLastMessage(String conversationId) {
         AppConversationDTO conversation = asPerson(() -> appConversationFacade.getConversation(conversationId));
 
@@ -1746,6 +1865,25 @@ class ByteChefAppChatRunIntTest {
         awaitStatus(jobId, Job.Status.COMPLETED);
     }
 
+    private void signInWithAnAccount() {
+        AppPrincipal currentAppPrincipal = Objects.requireNonNull(appPrincipal);
+
+        Long userId = Objects.requireNonNull(
+            jdbcTemplate.queryForObject("SELECT id FROM \"user\" WHERE login = ?", Long.class, ACCOUNT_LOGIN));
+
+        appPrincipal = new AppPrincipal(
+            currentAppPrincipal.tenantId(), currentAppPrincipal.appId(), currentAppPrincipal.appInstanceId(),
+            currentAppPrincipal.workspaceId(), currentAppPrincipal.environment(), new AppUser(userId, ACCOUNT_LOGIN));
+    }
+
+    private void stopAnswer(String conversationId) {
+        asPerson(() -> {
+            appConversationFacade.stopAnswer(conversationId);
+
+            return true;
+        });
+    }
+
     private void stop(long jobId) {
         SecurityUtils.runAsSystem(() -> {
             if (!jobResumeFacade.cancelApproval(jobId) && !jobResumeFacade.cancelSuspendedJob(jobId)) {
@@ -1840,6 +1978,7 @@ class ByteChefAppChatRunIntTest {
         private final List<AppConversationMessageDTO> ends = new CopyOnWriteArrayList<>();
         private final List<String> snapshots = new CopyOnWriteArrayList<>();
         private final StringBuffer textBuffer = new StringBuffer();
+        private volatile boolean closed;
 
         @Override
         public void onSnapshot(AppConversationMessageDTO answer) {
@@ -1868,6 +2007,8 @@ class ByteChefAppChatRunIntTest {
 
         @Override
         public void onClose() {
+            closed = true;
+
             assertThat(ends).isEmpty();
         }
 

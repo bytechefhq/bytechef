@@ -24,6 +24,7 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
+import com.bytechef.automation.task.facade.ApprovalTaskFacade;
 import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
@@ -82,8 +83,10 @@ import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
+import com.bytechef.platform.workflow.execution.facade.ApprovalFormFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
+import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.concurrent.TenantTaskDecorator;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -368,6 +371,21 @@ public class AppIntTestConfiguration {
     @Bean
     JobFacade jobFacade() {
         return Mockito.mock(JobFacade.class);
+    }
+
+    @Bean
+    ApprovalFormFacade approvalFormFacade() {
+        return Mockito.mock(ApprovalFormFacade.class);
+    }
+
+    @Bean
+    ApprovalTaskFacade approvalTaskFacade() {
+        return Mockito.mock(ApprovalTaskFacade.class);
+    }
+
+    @Bean
+    ApprovalTokens approvalTokens() {
+        return Mockito.mock(ApprovalTokens.class);
     }
 
     @Bean

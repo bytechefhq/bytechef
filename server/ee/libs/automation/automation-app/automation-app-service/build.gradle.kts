@@ -41,6 +41,7 @@ dependencies {
     implementation(project(":server:libs:automation:automation-asset-file:automation-asset-file-api"))
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     implementation(project(":server:libs:automation:automation-data-table:automation-data-table-api"))
+    implementation(project(":server:libs:automation:automation-task:automation-task-api"))
     implementation(project(":server:libs:config:app-config"))
     implementation(project(":server:libs:config:async-config"))
     implementation(project(":server:libs:core:commons:commons-util"))

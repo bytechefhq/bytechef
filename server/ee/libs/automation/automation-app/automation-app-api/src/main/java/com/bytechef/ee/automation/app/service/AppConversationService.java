@@ -42,6 +42,8 @@ public interface AppConversationService {
 
     Optional<AppConversationMessage> fetchMessage(long conversationId, String clientMessageId);
 
+    Optional<Long> fetchUserId(long conversationId);
+
     boolean finishAnswer(long answerId, AppConversationMessageState state);
 
     boolean finishAnswer(long answerId, AppConversationMessageState state, String text);
@@ -69,6 +71,10 @@ public interface AppConversationService {
     boolean startDeletion(AppConversation appConversation, Instant deletionStartDate);
 
     boolean updateEndReason(long answerId, AppConversationEndReason endReason);
+
+    void updateLastWaitedDate(long answerId, Instant lastWaitedDate);
+
+    boolean updatePausedText(long answerId, String text, Instant heartbeatDate);
 
     boolean updateText(long answerId, String text, Instant heartbeatDate);
 }

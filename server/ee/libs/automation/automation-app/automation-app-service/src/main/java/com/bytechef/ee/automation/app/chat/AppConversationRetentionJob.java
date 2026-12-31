@@ -10,6 +10,8 @@ package com.bytechef.ee.automation.app.chat;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppConversation;
+import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
+import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.service.AppChatUsageService;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.ee.automation.app.service.AppPreviewMessageService;
@@ -47,6 +49,7 @@ public class AppConversationRetentionJob {
     private static final Duration PREVIEW_MESSAGE_RETENTION = Duration.ofDays(1);
     private static final int USAGE_RETENTION_DAYS = 7;
 
+    private final AppChatJobStopper appChatJobStopper;
     private final AppChatUsageService appChatUsageService;
     private final AppConversationRemover appConversationRemover;
     private final AppConversationService appConversationService;
@@ -56,10 +59,12 @@ public class AppConversationRetentionJob {
 
     @SuppressFBWarnings("EI")
     public AppConversationRetentionJob(
-        AppChatUsageService appChatUsageService, AppConversationRemover appConversationRemover,
-        AppConversationService appConversationService, ApplicationProperties applicationProperties,
-        AppPreviewMessageService appPreviewMessageService, ObjectProvider<TenantService> tenantServiceObjectProvider) {
+        AppChatJobStopper appChatJobStopper, AppChatUsageService appChatUsageService,
+        AppConversationRemover appConversationRemover, AppConversationService appConversationService,
+        ApplicationProperties applicationProperties, AppPreviewMessageService appPreviewMessageService,
+        ObjectProvider<TenantService> tenantServiceObjectProvider) {
 
+        this.appChatJobStopper = appChatJobStopper;
         this.appChatUsageService = appChatUsageService;
         this.appConversationRemover = appConversationRemover;
         this.appConversationService = appConversationService;
@@ -133,9 +138,25 @@ public class AppConversationRetentionJob {
 
     private void remove(AppConversation appConversation) {
         try {
+            Long answerId = appConversation.getRunningMessageId();
+
+            if (answerId != null) {
+                stopAnswer(answerId);
+
+                return;
+            }
+
             appConversationRemover.remove(appConversation);
         } catch (RuntimeException runtimeException) {
             log.warn("Could not remove app conversation {}", appConversation.getId(), runtimeException);
         }
+    }
+
+    private void stopAnswer(long answerId) {
+        appConversationService.updateEndReason(answerId, AppConversationEndReason.TIME_LIMIT);
+
+        appConversationService.fetchAnswer(answerId)
+            .map(AppConversationMessage::getJobId)
+            .ifPresent(appChatJobStopper::stop);
     }
 }

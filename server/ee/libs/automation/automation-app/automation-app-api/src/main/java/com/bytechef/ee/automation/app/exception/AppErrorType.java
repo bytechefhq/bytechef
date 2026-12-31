@@ -129,6 +129,10 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_CHAT_MESSAGE_INVALID = new AppErrorType(212);
     public static final AppErrorType APP_CHAT_DAILY_LIMIT_REACHED = new AppErrorType(213);
     public static final AppErrorType APP_CHAT_FILE_TYPE_NOT_SUPPORTED = new AppErrorType(214);
+    public static final AppErrorType APP_CHAT_REQUEST_CLOSED = new AppErrorType(215);
+    public static final AppErrorType APP_CHAT_REQUEST_NOT_ALLOWED = new AppErrorType(216);
+    public static final AppErrorType APP_CHAT_REQUEST_INVALID = new AppErrorType(217);
+    public static final AppErrorType APP_CHAT_REQUEST_FAILED = new AppErrorType(218);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -234,7 +238,11 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_CHAT_ANSWER_RUNNING.getErrorKey(), "APP_CHAT_ANSWER_RUNNING"),
         Map.entry(APP_CHAT_MESSAGE_INVALID.getErrorKey(), "APP_CHAT_MESSAGE_INVALID"),
         Map.entry(APP_CHAT_DAILY_LIMIT_REACHED.getErrorKey(), "APP_CHAT_DAILY_LIMIT_REACHED"),
-        Map.entry(APP_CHAT_FILE_TYPE_NOT_SUPPORTED.getErrorKey(), "APP_CHAT_FILE_TYPE_NOT_SUPPORTED"));
+        Map.entry(APP_CHAT_FILE_TYPE_NOT_SUPPORTED.getErrorKey(), "APP_CHAT_FILE_TYPE_NOT_SUPPORTED"),
+        Map.entry(APP_CHAT_REQUEST_CLOSED.getErrorKey(), "APP_CHAT_REQUEST_CLOSED"),
+        Map.entry(APP_CHAT_REQUEST_NOT_ALLOWED.getErrorKey(), "APP_CHAT_REQUEST_NOT_ALLOWED"),
+        Map.entry(APP_CHAT_REQUEST_INVALID.getErrorKey(), "APP_CHAT_REQUEST_INVALID"),
+        Map.entry(APP_CHAT_REQUEST_FAILED.getErrorKey(), "APP_CHAT_REQUEST_FAILED"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);

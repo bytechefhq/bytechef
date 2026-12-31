@@ -19,17 +19,21 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.bytechef.ee.automation.app.domain.AppConversationRequestState;
+import com.bytechef.ee.automation.app.service.AppConversationRequestService;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Clock;
 import java.time.Duration;
@@ -71,6 +75,8 @@ class AppChatAnswerFinisherTest {
     private final AppConversationMessage answer = new AppConversationMessage();
     private final AppChatAnswerRegistry appChatAnswerRegistry = mock(AppChatAnswerRegistry.class);
     private final AppChatFileStore appChatFileStore = mock(AppChatFileStore.class);
+    private final AppConversationRequestService appConversationRequestService =
+        mock(AppConversationRequestService.class);
     private final AppConversationService appConversationService = mock(AppConversationService.class);
     private final TaskExecutionService taskExecutionService = mock(TaskExecutionService.class);
     private final TaskFileStorage taskFileStorage = mock(TaskFileStorage.class);
@@ -89,9 +95,8 @@ class AppChatAnswerFinisherTest {
         chat.setMaxAnswerLength(20);
 
         appChatAnswerFinisher = new AppChatAnswerFinisher(
-            appChatAnswerRegistry, appChatFileStore, appConversationService, applicationProperties,
-            taskExecutionService,
-            taskFileStorage);
+            appChatAnswerRegistry, appChatFileStore, appConversationRequestService, appConversationService,
+            applicationProperties, taskExecutionService, taskFileStorage);
 
         answer.setId(ANSWER_ID);
         answer.setConversationId(CONVERSATION_ID);
@@ -126,6 +131,46 @@ class AppChatAnswerFinisherTest {
         endOrder.verify(appChatFileStore)
             .deleteRunFiles(CONVERSATION_ID, ANSWER_ID);
         verifyNoInteractions(taskFileStorage);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "null", value = {
+        "One. Two.|5|Two.|One. Two.", "'One. '|5|Two.|One. Two.", "One. Tw|5|Two.|One. Two.",
+        "One. Two.|5|One. Two.|One. Two.", "One. Two.|null|Three.|Three."
+    })
+    void testTextBeforeAPauseStays(String liveText, @Nullable Integer pausedTextLength, String reply, String text) {
+        answer.setPausedTextLength(pausedTextLength);
+
+        when(appConversationService.fetchAnswer(ANSWER_ID)).thenReturn(Optional.of(answer));
+        when(appChatAnswerRegistry.fetchText(ANSWER_ID)).thenReturn(Optional.of(liveText));
+
+        stubOutput(Map.of("message", reply));
+
+        appChatAnswerFinisher.finish(answer, newJob(Job.Status.COMPLETED));
+
+        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.COMPLETED, text);
+    }
+
+    @Test
+    void testExpiredRequestStopsTheAnswerWithItsReason() {
+        Job job = newJob(Job.Status.FAILED);
+
+        job.setMetadata(
+            Map.of(
+                MetadataConstants.EXPIRED_JOB_RESUME_ID, "resume-1", MetadataConstants.JOB_RESUME_ID, "resume-1"));
+
+        appChatAnswerFinisher.finish(answer, job);
+
+        verify(appConversationService).updateEndReason(ANSWER_ID, AppConversationEndReason.EXPIRED);
+        verify(appConversationRequestService).closeOpenRequests(ANSWER_ID, AppConversationRequestState.EXPIRED);
+        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.STOPPED);
+    }
+
+    @Test
+    void testOpenRequestIsClosedWithTheAnswer() {
+        appChatAnswerFinisher.finish(answer, newJob(Job.Status.STOPPED));
+
+        verify(appConversationRequestService).closeOpenRequests(ANSWER_ID, AppConversationRequestState.CLOSED);
     }
 
     @ParameterizedTest
@@ -343,9 +388,8 @@ class AppChatAnswerFinisherTest {
 
     private AppChatAnswerFinisher newFinisher(AppChatAnswerRegistry registry, AppChatAnswerTable appChatAnswerTable) {
         return new AppChatAnswerFinisher(
-            registry, appChatFileStore, appChatAnswerTable.getAppConversationService(), applicationProperties,
-            taskExecutionService,
-            taskFileStorage);
+            registry, appChatFileStore, appConversationRequestService, appChatAnswerTable.getAppConversationService(),
+            applicationProperties, taskExecutionService, taskFileStorage);
     }
 
     private AppChatAnswerRegistry newRegistry(AppChatAnswerTable appChatAnswerTable) {
@@ -353,7 +397,10 @@ class AppChatAnswerFinisherTest {
         chat.setMaxOpenStreams(5);
 
         return new AppChatAnswerRegistry(
-            Runnable::run, mock(AppChatJobStopper.class), appChatAnswerTable.getAppConversationService(),
+            Runnable::run, mock(AppChatJobStopper.class), new AppConversationMessageReader(
+                mock(AppConversationRequestService.class), applicationProperties, mock(ApprovalTokens.class),
+                mock(JobService.class)),
+            appChatAnswerTable.getAppConversationService(),
             applicationProperties, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

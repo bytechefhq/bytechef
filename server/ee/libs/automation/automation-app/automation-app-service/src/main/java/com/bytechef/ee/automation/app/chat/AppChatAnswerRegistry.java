@@ -13,6 +13,7 @@ import com.bytechef.ee.automation.app.chat.AppChatLiveAnswer.Subscription;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.bytechef.ee.automation.app.domain.AppConversationRequest;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
 import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.service.AppConversationService;
@@ -23,6 +24,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -60,6 +62,7 @@ public class AppChatAnswerRegistry {
 
     private final Executor appChatExecutor;
     private final AppChatJobStopper appChatJobStopper;
+    private final AppConversationMessageReader appConversationMessageReader;
     private final AppConversationService appConversationService;
     private final ApplicationProperties applicationProperties;
     private final Clock clock;
@@ -71,18 +74,23 @@ public class AppChatAnswerRegistry {
     @SuppressFBWarnings("EI")
     public AppChatAnswerRegistry(
         @Qualifier(AsyncConfiguration.APP_CHAT_EXECUTOR) Executor appChatExecutor, AppChatJobStopper appChatJobStopper,
-        AppConversationService appConversationService, ApplicationProperties applicationProperties) {
+        AppConversationMessageReader appConversationMessageReader, AppConversationService appConversationService,
+        ApplicationProperties applicationProperties) {
 
-        this(appChatExecutor, appChatJobStopper, appConversationService, applicationProperties, Clock.systemUTC());
+        this(
+            appChatExecutor, appChatJobStopper, appConversationMessageReader, appConversationService,
+            applicationProperties, Clock.systemUTC());
     }
 
     @SuppressFBWarnings("EI")
     AppChatAnswerRegistry(
-        Executor appChatExecutor, AppChatJobStopper appChatJobStopper, AppConversationService appConversationService,
+        Executor appChatExecutor, AppChatJobStopper appChatJobStopper,
+        AppConversationMessageReader appConversationMessageReader, AppConversationService appConversationService,
         ApplicationProperties applicationProperties, Clock clock) {
 
         this.appChatExecutor = appChatExecutor;
         this.appChatJobStopper = appChatJobStopper;
+        this.appConversationMessageReader = appConversationMessageReader;
         this.appConversationService = appConversationService;
         this.applicationProperties = applicationProperties;
         this.clock = clock;
@@ -122,9 +130,17 @@ public class AppChatAnswerRegistry {
         return heartbeatDate != null && heartbeatDate.isAfter(now.minus(HEARTBEAT_TIME_LIMIT));
     }
 
+    public void letGo(long answerId) {
+        AppChatLiveAnswer liveAnswer = liveAnswers.get(AnswerKey.of(answerId));
+
+        if (liveAnswer != null) {
+            letGo(liveAnswer);
+        }
+    }
+
     public Runnable listen(AppConversationMessage answer, long userId, AppChatListener appChatListener) {
         if (answer.getState() != AppConversationMessageState.RUNNING) {
-            appChatListener.onSnapshot(new AppConversationMessageDTO(answer));
+            appChatListener.onSnapshot(appConversationMessageReader.getMessage(answer));
             appChatListener.onClose();
 
             return () -> {};
@@ -137,6 +153,8 @@ public class AppChatAnswerRegistry {
         while (true) {
             AppChatLiveAnswer liveAnswer = liveAnswers.computeIfAbsent(
                 answerKey, newAnswerKey -> newLiveAnswer(newAnswerKey, answer.getText(), false));
+
+            updateRequests(liveAnswer, answer);
 
             Subscription subscription = liveAnswer.subscribe(answer, userId, appChatListener, Instant.now(clock));
 
@@ -155,6 +173,25 @@ public class AppChatAnswerRegistry {
             AnswerKey.of(answerId),
             (answerKey, currentLiveAnswer) -> currentLiveAnswer != null && currentLiveAnswer.hold()
                 ? currentLiveAnswer : newLiveAnswer(answerKey, "", true));
+
+        return new AppChatStreamBridge(this, liveAnswer);
+    }
+
+    public SseStreamBridge resume(long answerId) {
+        AnswerKey answerKey = AnswerKey.of(answerId);
+
+        String text = fetchText(answerId)
+            .or(() -> appConversationService.fetchAnswer(answerId)
+                .map(AppConversationMessage::getText))
+            .orElse("");
+
+        AppChatLiveAnswer liveAnswer = newLiveAnswer(answerKey, text, true);
+
+        AppChatLiveAnswer previousLiveAnswer = liveAnswers.put(answerKey, liveAnswer);
+
+        if (previousLiveAnswer != null) {
+            close(previousLiveAnswer, null);
+        }
 
         return new AppChatStreamBridge(this, liveAnswer);
     }
@@ -187,6 +224,16 @@ public class AppChatAnswerRegistry {
             saving.set(false);
 
             throw runtimeException;
+        }
+    }
+
+    public void showRequests(long answerId) {
+        AppChatLiveAnswer liveAnswer = liveAnswers.get(AnswerKey.of(answerId));
+
+        if (liveAnswer != null && !liveAnswer.isHeld()) {
+            updateReadAnswer(liveAnswer);
+
+            wake(liveAnswer);
         }
     }
 
@@ -257,6 +304,31 @@ public class AppChatAnswerRegistry {
         });
     }
 
+    void pauseText(AppChatLiveAnswer liveAnswer) {
+        boolean becameTooLong = liveAnswer.appendRest();
+
+        liveAnswer.appendPause();
+        liveAnswer.markPaused();
+
+        wake(liveAnswer);
+
+        if (becameTooLong) {
+            stopTooLong(liveAnswer);
+        }
+
+        execute(liveAnswer, () -> {
+            CompletableFuture<Void> textStored = liveAnswer.getTextStored();
+
+            try {
+                savePaused(liveAnswer);
+
+                letGo(liveAnswer);
+            } finally {
+                textStored.complete(null);
+            }
+        });
+    }
+
     private void close(AppChatLiveAnswer liveAnswer, @Nullable AppConversationMessageDTO end) {
         liveAnswer.close(end);
 
@@ -269,7 +341,7 @@ public class AppChatAnswerRegistry {
         appConversationService.fetchAnswer(liveAnswer.getAnswerId())
             .ifPresentOrElse(answer -> {
                 if (answer.getState() != AppConversationMessageState.RUNNING) {
-                    close(liveAnswer, new AppConversationMessageDTO(answer));
+                    close(liveAnswer, appConversationMessageReader.getMessage(answer));
                 }
             }, () -> close(liveAnswer, null));
     }
@@ -290,6 +362,14 @@ public class AppChatAnswerRegistry {
         return app.getChat();
     }
 
+    private void letGo(AppChatLiveAnswer liveAnswer) {
+        liveAnswer.letGo();
+
+        updateReadAnswer(liveAnswer);
+
+        wake(liveAnswer);
+    }
+
     private AppChatLiveAnswer newLiveAnswer(AnswerKey answerKey, String text, boolean held) {
         ApplicationProperties.App.Chat chat = getChatProperties();
 
@@ -308,6 +388,10 @@ public class AppChatAnswerRegistry {
     }
 
     private boolean save(AppChatLiveAnswer liveAnswer) {
+        return save(liveAnswer, appConversationService::updateText);
+    }
+
+    private boolean save(AppChatLiveAnswer liveAnswer, TextUpdate textUpdate) {
         Lock saveLock = liveAnswer.getSaveLock();
 
         saveLock.lock();
@@ -315,7 +399,7 @@ public class AppChatAnswerRegistry {
         try {
             Instant now = Instant.now(clock);
 
-            return appConversationService.updateText(liveAnswer.getAnswerId(), liveAnswer.takeTextToSave(now), now);
+            return textUpdate.update(liveAnswer.getAnswerId(), liveAnswer.takeTextToSave(now), now);
         } catch (RuntimeException runtimeException) {
             liveAnswer.markChanged();
 
@@ -323,6 +407,10 @@ public class AppChatAnswerRegistry {
         } finally {
             saveLock.unlock();
         }
+    }
+
+    private void savePaused(AppChatLiveAnswer liveAnswer) {
+        save(liveAnswer, appConversationService::updatePausedText);
     }
 
     private void send(AppChatLiveAnswer liveAnswer, Subscription subscription) {
@@ -387,6 +475,10 @@ public class AppChatAnswerRegistry {
 
         if (now.isAfter(forgetDate)) {
             close(liveAnswer, null);
+        } else if (liveAnswer.isPaused()) {
+            savePaused(liveAnswer);
+
+            letGo(liveAnswer);
         } else if (liveAnswer.isSaveDue(now, HEARTBEAT_INTERVAL)) {
             if (!save(liveAnswer)) {
                 end(liveAnswer);
@@ -430,8 +522,19 @@ public class AppChatAnswerRegistry {
             close(liveAnswer, null);
         } else if (answer.getState() == AppConversationMessageState.RUNNING) {
             liveAnswer.replaceText(answer.getText());
+
+            updateRequests(liveAnswer, answer);
         } else {
-            close(liveAnswer, new AppConversationMessageDTO(answer));
+            close(liveAnswer, appConversationMessageReader.getMessage(answer));
+        }
+    }
+
+    private void updateRequests(AppChatLiveAnswer liveAnswer, AppConversationMessage answer) {
+        List<AppConversationRequest> appConversationRequests = appConversationMessageReader.getStoredRequests(answer);
+
+        if (!liveAnswer.hasRequests(appConversationRequests)) {
+            liveAnswer.setRequests(
+                appConversationRequests, appConversationMessageReader.toRequests(answer, appConversationRequests));
         }
     }
 
@@ -449,5 +552,11 @@ public class AppChatAnswerRegistry {
     }
 
     private record Person(String tenantId, long userId) {
+    }
+
+    @FunctionalInterface
+    private interface TextUpdate {
+
+        boolean update(long answerId, String text, Instant heartbeatDate);
     }
 }

@@ -56,6 +56,8 @@ final class AppChatAnswerTable {
 
             return updateText(invocation.getArgument(1), invocation.getArgument(2));
         });
+        when(appConversationService.updatePausedText(anyLong(), anyString(), any())).thenAnswer(
+            invocation -> updateText(invocation.getArgument(1), invocation.getArgument(2)));
         when(appConversationService.updateEndReason(anyLong(), any())).thenAnswer(invocation -> {
             if (endReason == null) {
                 endReason = invocation.getArgument(1);

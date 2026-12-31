@@ -14,5 +14,5 @@ package com.bytechef.ee.automation.app.domain;
  */
 public enum AppConversationEndReason {
 
-    PERSON, TIME_LIMIT, APPROVAL, QUESTION, TOO_LONG, PAYMENT_REQUIRED
+    PERSON, TIME_LIMIT, APPROVAL, QUESTION, TOO_LONG, PAYMENT_REQUIRED, EXPIRED
 }

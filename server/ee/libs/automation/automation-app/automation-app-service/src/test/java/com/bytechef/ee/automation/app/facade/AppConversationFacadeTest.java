@@ -24,6 +24,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.config.ApplicationProperties;
@@ -36,6 +37,9 @@ import com.bytechef.ee.automation.app.chat.AppChatAnswerFinisher;
 import com.bytechef.ee.automation.app.chat.AppChatAnswerRegistry;
 import com.bytechef.ee.automation.app.chat.AppChatFileStore;
 import com.bytechef.ee.automation.app.chat.AppChatJobStopper;
+import com.bytechef.ee.automation.app.chat.AppChatRequestAnswerer;
+import com.bytechef.ee.automation.app.chat.AppChatRequestDecision;
+import com.bytechef.ee.automation.app.chat.AppConversationMessageReader;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConversation;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
@@ -64,6 +68,7 @@ import com.bytechef.ee.automation.app.security.AppRunMetadata;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppChatUsageService;
 import com.bytechef.ee.automation.app.service.AppConversationFileService;
+import com.bytechef.ee.automation.app.service.AppConversationRequestService;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -78,6 +83,7 @@ import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
+import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -134,6 +140,7 @@ class AppConversationFacadeTest {
     private final AppChatAnswerRegistry appChatAnswerRegistry = mock(AppChatAnswerRegistry.class);
     private final AppChatJobStopper appChatJobStopper = mock(AppChatJobStopper.class);
     private final AppChatFileStore appChatFileStore = mock(AppChatFileStore.class);
+    private final AppChatRequestAnswerer appChatRequestAnswerer = mock(AppChatRequestAnswerer.class);
     private final AppChatUsageService appChatUsageService = mock(AppChatUsageService.class);
     private final AppConversationFileService appConversationFileService = mock(AppConversationFileService.class);
     private final AppConversationService appConversationService = mock(AppConversationService.class);
@@ -174,11 +181,14 @@ class AppConversationFacadeTest {
         appConversationFacade = new AppConversationFacadeImpl(
             appAgentResolver, appChatAgentReader,
             new AppChatAnswerFinisher(
-                appChatAnswerRegistry, appChatFileStore, appConversationService, applicationProperties,
-                mock(TaskExecutionService.class),
+                appChatAnswerRegistry, appChatFileStore, mock(AppConversationRequestService.class),
+                appConversationService, applicationProperties, mock(TaskExecutionService.class),
                 mock(TaskFileStorage.class)),
             appChatAnswerRegistry, appChatFileStore, appChatJobStopper, new AppChatRateLimiter(applicationProperties),
-            appChatUsageService, appConversationFileService,
+            appChatRequestAnswerer, appChatUsageService, appConversationFileService,
+            new AppConversationMessageReader(
+                mock(AppConversationRequestService.class), applicationProperties, mock(ApprovalTokens.class),
+                mock(JobService.class)),
             appConversationService, appInstanceService, applicationProperties, appReachResolver,
             appService, Clock.fixed(NOW, ZoneOffset.ofHours(5)), externalInvocationRecorder,
             platformTransactionManager, webhookWorkflowExecutor);
@@ -255,6 +265,51 @@ class AppConversationFacadeTest {
     }
 
     @Test
+    void testAnswerToARequestIsPassedOnAndCounted() {
+        AppChatRequestDecision appChatRequestDecision = new AppChatRequestDecision(true, null);
+
+        AppConversation appConversation = newConversation();
+
+        appConversation.setRunningMessageId(ANSWER_ID);
+        chat.setMessagesPerMinute(1);
+
+        when(appConversationService.fetchConversation(CONVERSATION_ID, APP_INSTANCE_ID, USER_ID))
+            .thenReturn(Optional.of(appConversation));
+
+        appConversationFacade.answerRequest(CONVERSATION_ID, "r1", appChatRequestDecision);
+
+        verify(appChatRequestAnswerer).answer(answer, "r1", appChatRequestDecision, "ada");
+        verify(externalInvocationRecorder).record(any());
+
+        assertThatThrownBy(
+            () -> appConversationFacade.answerRequest(CONVERSATION_ID, "r1", appChatRequestDecision))
+                .isInstanceOf(AppCallLimitExceededException.class);
+
+        verify(appChatRequestAnswerer).answer(any(), anyString(), any(), anyString());
+    }
+
+    @Test
+    void testRequestOfAnEndedAnswerIsClosed() {
+        when(appConversationService.fetchConversation(CONVERSATION_ID, APP_INSTANCE_ID, USER_ID))
+            .thenReturn(Optional.of(newConversation()));
+
+        assertError(
+            () -> appConversationFacade.answerRequest(CONVERSATION_ID, "r1", new AppChatRequestDecision(true, null)),
+            AppErrorType.APP_CHAT_REQUEST_CLOSED);
+
+        verifyNoInteractions(appChatRequestAnswerer);
+    }
+
+    @Test
+    void testRequestOfSomeoneElseIsNotFound() {
+        assertError(
+            () -> appConversationFacade.answerRequest(CONVERSATION_ID, "r1", new AppChatRequestDecision(true, null)),
+            AppErrorType.APP_CONVERSATION_NOT_FOUND);
+
+        verifyNoInteractions(appChatRequestAnswerer);
+    }
+
+    @Test
     void testMemoryKeyIsNotReturned() {
         when(appConversationService.fetchLatestConversation(
             APP_INSTANCE_ID, USER_ID, AGENT_KEY, AGENT_WORKFLOW_UUID)).thenReturn(Optional.of(newConversation()));
@@ -267,7 +322,7 @@ class AppConversationFacadeTest {
                 CONVERSATION_ID, List.of(
                     new AppConversationMessageDTO(
                         answer.getPublicId(), AppConversationMessageRole.ASSISTANT,
-                        AppConversationMessageState.RUNNING, null, "", List.of()))));
+                        AppConversationMessageState.RUNNING, null, "", List.of(), List.of()))));
         assertThat(String.valueOf(chatDTO)).doesNotContain(MEMORY_ID, "agent-uuid");
     }
 

@@ -20,6 +20,8 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppConversation;
+import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
+import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.service.AppChatUsageService;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.ee.automation.app.service.AppPreviewMessageService;
@@ -32,6 +34,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +49,7 @@ import org.springframework.beans.factory.ObjectProvider;
  */
 class AppConversationRetentionJobTest {
 
+    private final AppChatJobStopper appChatJobStopper = mock(AppChatJobStopper.class);
     private final AppChatUsageService appChatUsageService = mock(AppChatUsageService.class);
     private final AppConversationRemover appConversationRemover = mock(AppConversationRemover.class);
     private final AppConversationService appConversationService = mock(AppConversationService.class);
@@ -56,8 +60,8 @@ class AppConversationRetentionJobTest {
     private final ObjectProvider<TenantService> tenantServiceObjectProvider = mock(ObjectProvider.class);
 
     private final AppConversationRetentionJob appConversationRetentionJob = new AppConversationRetentionJob(
-        appChatUsageService, appConversationRemover, appConversationService, applicationProperties,
-        appPreviewMessageService, tenantServiceObjectProvider);
+        appChatJobStopper, appChatUsageService, appConversationRemover, appConversationService,
+        applicationProperties, appPreviewMessageService, tenantServiceObjectProvider);
 
     @BeforeEach
     void beforeEach() {
@@ -67,6 +71,26 @@ class AppConversationRetentionJobTest {
     @AfterEach
     void afterEach() {
         TenantContext.resetCurrentTenantId();
+    }
+
+    @Test
+    void testWaitingAnswerIsStoppedAndItsConversationStaysUntilTheNextRun() {
+        AppConversation conversation = newConversation(1L);
+        AppConversationMessage answer = new AppConversationMessage();
+
+        answer.setJobId(7L);
+        conversation.setRunningMessageId(71L);
+
+        when(appConversationService.getExpiredConversations(any(), anyInt()))
+            .thenReturn(List.of(conversation))
+            .thenReturn(List.of());
+        when(appConversationService.fetchAnswer(71L)).thenReturn(Optional.of(answer));
+
+        appConversationRetentionJob.purgeExpiredConversations();
+
+        verify(appConversationService).updateEndReason(71L, AppConversationEndReason.TIME_LIMIT);
+        verify(appChatJobStopper).stop(7L);
+        verify(appConversationRemover, never()).remove(any());
     }
 
     @Test

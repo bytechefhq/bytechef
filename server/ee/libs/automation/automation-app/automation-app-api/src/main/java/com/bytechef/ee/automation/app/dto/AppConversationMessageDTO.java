@@ -23,19 +23,25 @@ import org.jspecify.annotations.Nullable;
 public record AppConversationMessageDTO(
     String id, AppConversationMessageRole role, AppConversationMessageState state,
     @Nullable AppConversationEndReason endReason, String text,
-    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<AppChatFileDTO> files) {
+    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<AppChatFileDTO> files,
+    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<AppConversationRequestDTO> requests) {
 
     public AppConversationMessageDTO {
         files = files == null ? List.of() : List.copyOf(files);
+        requests = requests == null ? List.of() : List.copyOf(requests);
     }
 
     public AppConversationMessageDTO(AppConversationMessage appConversationMessage) {
-        this(appConversationMessage, List.of());
+        this(appConversationMessage, List.of(), List.of());
     }
 
-    public AppConversationMessageDTO(AppConversationMessage appConversationMessage, List<AppChatFileDTO> files) {
+    public AppConversationMessageDTO(
+        AppConversationMessage appConversationMessage, List<AppChatFileDTO> files,
+        List<AppConversationRequestDTO> requests) {
+
         this(
             appConversationMessage.getPublicId(), appConversationMessage.getRole(), appConversationMessage.getState(),
-            appConversationMessage.getEndReason(), appConversationMessage.getText(), files);
+            appConversationMessage.getEndReason(), appConversationMessage.getText(), files,
+            requests);
     }
 }

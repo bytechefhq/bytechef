@@ -15,8 +15,11 @@ import com.bytechef.ee.automation.app.chat.AppChatTexts.Reply;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.bytechef.ee.automation.app.domain.AppConversationRequestState;
+import com.bytechef.ee.automation.app.service.AppConversationRequestService;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.util.WorkflowCallResults;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
@@ -40,6 +43,7 @@ public class AppChatAnswerFinisher {
 
     private final AppChatAnswerRegistry appChatAnswerRegistry;
     private final AppChatFileStore appChatFileStore;
+    private final AppConversationRequestService appConversationRequestService;
     private final AppConversationService appConversationService;
     private final ApplicationProperties applicationProperties;
     private final TaskExecutionService taskExecutionService;
@@ -48,11 +52,13 @@ public class AppChatAnswerFinisher {
     @SuppressFBWarnings("EI")
     public AppChatAnswerFinisher(
         AppChatAnswerRegistry appChatAnswerRegistry, AppChatFileStore appChatFileStore,
-        AppConversationService appConversationService, ApplicationProperties applicationProperties,
-        TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage) {
+        AppConversationRequestService appConversationRequestService, AppConversationService appConversationService,
+        ApplicationProperties applicationProperties, TaskExecutionService taskExecutionService,
+        TaskFileStorage taskFileStorage) {
 
         this.appChatAnswerRegistry = appChatAnswerRegistry;
         this.appChatFileStore = appChatFileStore;
+        this.appConversationRequestService = appConversationRequestService;
         this.appConversationService = appConversationService;
         this.applicationProperties = applicationProperties;
         this.taskExecutionService = taskExecutionService;
@@ -67,7 +73,15 @@ public class AppChatAnswerFinisher {
 
                 end(answer, AppConversationMessageState.STOPPED);
             }
-            case FAILED -> end(answer, AppConversationMessageState.FAILED);
+            case FAILED -> {
+                if (JobSuspends.isApprovalExpired(job)) {
+                    appConversationService.updateEndReason(answer.getId(), AppConversationEndReason.EXPIRED);
+
+                    end(answer, AppConversationMessageState.STOPPED, AppConversationRequestState.EXPIRED);
+                } else {
+                    end(answer, AppConversationMessageState.FAILED);
+                }
+            }
             case PAYMENT_REQUIRED -> {
                 appConversationService.updateEndReason(answer.getId(), AppConversationEndReason.PAYMENT_REQUIRED);
 
@@ -100,7 +114,8 @@ public class AppChatAnswerFinisher {
         Reply reply = replyOptional.get();
 
         String text = AppChatTexts.join(
-            readLiveText(answerId), new Reply(AppChatFileAddresses.replace(reply.text()), reply.replacesText()));
+            readLiveText(answerId), readPausedTextLength(answerId),
+            new Reply(AppChatFileAddresses.replace(reply.text()), reply.replacesText()));
 
         int cutLength = AppChatTexts.getCutLength(text, Math.max(1, chat.getMaxAnswerLength()));
 
@@ -110,6 +125,8 @@ public class AppChatAnswerFinisher {
             text = text.substring(0, cutLength);
         }
 
+        appConversationRequestService.closeOpenRequests(answerId, AppConversationRequestState.CLOSED);
+
         appConversationService.finishAnswer(answerId, AppConversationMessageState.COMPLETED, text);
 
         appChatAnswerRegistry.end(answerId);
@@ -118,9 +135,17 @@ public class AppChatAnswerFinisher {
     }
 
     private void end(AppConversationMessage answer, AppConversationMessageState state) {
+        end(answer, state, AppConversationRequestState.CLOSED);
+    }
+
+    private void end(
+        AppConversationMessage answer, AppConversationMessageState state, AppConversationRequestState requestState) {
+
         long answerId = answer.getId();
 
         appChatAnswerRegistry.save(answerId);
+
+        appConversationRequestService.closeOpenRequests(answerId, requestState);
 
         appConversationService.finishAnswer(answerId, state);
 
@@ -134,6 +159,12 @@ public class AppChatAnswerFinisher {
             .or(() -> appConversationService.fetchAnswer(answerId)
                 .map(AppConversationMessage::getText))
             .orElse("");
+    }
+
+    private int readPausedTextLength(long answerId) {
+        return appConversationService.fetchAnswer(answerId)
+            .map(AppConversationMessage::getPausedTextLength)
+            .orElse(0);
     }
 
     private Optional<Reply> readReply(Job job) {

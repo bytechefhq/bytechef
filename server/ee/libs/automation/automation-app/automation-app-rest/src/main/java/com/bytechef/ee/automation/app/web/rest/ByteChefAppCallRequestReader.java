@@ -16,11 +16,13 @@ import static com.bytechef.ee.automation.app.table.AppTableCallReader.requireFie
 import static com.bytechef.ee.automation.app.table.AppTableCallReader.requireObject;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.chat.AppChatRequestDecision;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewSelectionDTO;
+import com.bytechef.ee.automation.app.table.AppChatRequestDecisionReader;
 import com.bytechef.ee.automation.app.table.AppFilePurpose;
 import com.bytechef.ee.automation.app.table.AppTableCallReader;
 import java.io.InputStream;
@@ -111,6 +113,10 @@ class ByteChefAppCallRequestReader {
             }
             default -> throw invalid("The method is unknown");
         };
+    }
+
+    AppChatRequestDecision readDecision(InputStream inputStream) {
+        return AppChatRequestDecisionReader.read(appTableCallReader.readBody(inputStream, MAX_SMALL_BODY_BYTES));
     }
 
     ByteChefAppFileRequest readFileRequest(InputStream inputStream) {

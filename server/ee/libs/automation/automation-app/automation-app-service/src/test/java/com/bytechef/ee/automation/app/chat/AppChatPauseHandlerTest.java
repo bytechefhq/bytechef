@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -22,8 +23,11 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.bytechef.ee.automation.app.domain.AppConversationRequest;
+import com.bytechef.ee.automation.app.service.AppConversationRequestService;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import java.util.HashMap;
@@ -34,9 +38,9 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
+import org.springframework.dao.DuplicateKeyException;
 
 /**
  * @version ee
@@ -55,12 +59,18 @@ class AppChatPauseHandlerTest {
     private static final long WAITING_JOB_ID = 3L;
 
     private final AppConversationMessage answer = new AppConversationMessage();
+    private final AppChatAnswerRegistry appChatAnswerRegistry = mock(AppChatAnswerRegistry.class);
     private final AppChatJobStopper appChatJobStopper = mock(AppChatJobStopper.class);
+    private final AppChatRequestReader appChatRequestReader = mock(AppChatRequestReader.class);
+    private final AppConversationRequest appConversationRequest = mock(AppConversationRequest.class);
+    private final AppConversationRequestService appConversationRequestService =
+        mock(AppConversationRequestService.class);
     private final AppConversationService appConversationService = mock(AppConversationService.class);
     private final JobService jobService = mock(JobService.class);
 
     private final AppChatPauseHandler appChatPauseHandler = new AppChatPauseHandler(
-        appChatJobStopper, appConversationService, jobService);
+        appChatAnswerRegistry, appChatJobStopper, appChatRequestReader, appConversationRequestService,
+        appConversationService, jobService);
 
     @BeforeEach
     void beforeEach() {
@@ -68,33 +78,62 @@ class AppChatPauseHandlerTest {
         answer.setJobId(ANSWER_JOB_ID);
         answer.setState(AppConversationMessageState.RUNNING);
 
+        when(appChatRequestReader.read(any(), any())).thenReturn(Optional.of(appConversationRequest));
         when(appConversationService.fetchAnswerByJobId(ANSWER_JOB_ID)).thenReturn(Optional.of(answer));
     }
 
-    static Stream<Arguments> waitsForAPerson() {
-        return Stream.of(
-            Arguments.of(APPROVAL, AppConversationEndReason.APPROVAL),
-            Arguments.of(QUESTION, AppConversationEndReason.QUESTION),
-            Arguments.of(STREAMED_QUESTION, AppConversationEndReason.QUESTION));
+    static Stream<Map<String, Object>> waitsForAPerson() {
+        return Stream.of(APPROVAL, QUESTION, STREAMED_QUESTION);
     }
 
     @ParameterizedTest
     @MethodSource("waitsForAPerson")
-    void testApprovalAndQuestionAreStoppedWithTheirReason(
-        Map<String, Object> metadata, AppConversationEndReason endReason) {
-
-        appChatPauseHandler.handleWait(waitingJob(ANSWER_JOB_ID, metadata));
-
-        assertStopped(endReason);
-    }
-
-    @Test
-    void testComponentRuleApprovalStops() {
-        Job job = waitingJob(ANSWER_JOB_ID, APPROVAL, Map.of("componentRuleApproval", true));
+    void testApprovalAndQuestionOpenARequest(Map<String, Object> metadata) {
+        Job job = waitingJob(ANSWER_JOB_ID, metadata);
 
         appChatPauseHandler.handleWait(job);
 
-        assertStopped(AppConversationEndReason.APPROVAL);
+        InOrder inOrder = inOrder(appConversationService, appConversationRequestService, appChatAnswerRegistry);
+
+        inOrder.verify(appConversationService)
+            .updateLastWaitedDate(eq(ANSWER_ID), any());
+        inOrder.verify(appConversationRequestService)
+            .closeOtherRequests(ANSWER_ID, getFingerprint(job));
+        inOrder.verify(appConversationRequestService)
+            .open(appConversationRequest);
+        inOrder.verify(appChatAnswerRegistry)
+            .showRequests(ANSWER_ID);
+
+        verifyNoInteractions(appChatJobStopper);
+    }
+
+    @Test
+    void testStoredRequestIsNotOpenedAgain() {
+        Job job = waitingJob(ANSWER_JOB_ID, APPROVAL);
+
+        when(appConversationRequestService.hasRequest(ANSWER_ID, getFingerprint(job))).thenReturn(true);
+
+        assertThat(appChatPauseHandler.handleWaitOfAnswer(answer, job)).isTrue();
+
+        verify(appConversationService).updateLastWaitedDate(eq(ANSWER_ID), any());
+        verify(appConversationRequestService, never()).open(any());
+        verifyNoInteractions(appChatAnswerRegistry);
+    }
+
+    @Test
+    void testRequestStoredByAnotherNodeAtTheSameTimeIsKept() {
+        when(appConversationRequestService.open(any())).thenThrow(new DuplicateKeyException("fingerprint"));
+
+        appChatPauseHandler.handleWait(waitingJob(ANSWER_JOB_ID, APPROVAL));
+
+        verifyNoInteractions(appChatAnswerRegistry, appChatJobStopper);
+    }
+
+    @Test
+    void testWaitWithoutAnAddressStopsTheAnswer() {
+        appChatPauseHandler.handleWait(waitingJobWithoutAnAddress(ANSWER_JOB_ID, Map.of()));
+
+        assertStopped();
     }
 
     @Test
@@ -112,27 +151,38 @@ class AppChatPauseHandlerTest {
     }
 
     @Test
-    void testWaitOfAJobTwoLevelsDownStopsTheAnswer() {
+    void testRequestOfACalledRunIsNotShownInTheChat() {
+        Job waitingJob =
+            waitingJob(WAITING_JOB_ID, APPROVAL, new AgentSubflowLink(ANSWER_JOB_ID, "r1", null).toMetadata());
+
+        appChatPauseHandler.handleWait(waitingJob);
+
+        verifyNoInteractions(appConversationRequestService, appChatAnswerRegistry, appChatJobStopper);
+    }
+
+    @Test
+    void testWaitWithoutAnAddressTwoLevelsDownStopsTheAnswer() {
         Job answerJob = waitingJob(ANSWER_JOB_ID, SUBFLOW);
         Job calledJob =
             waitingJob(CALLED_JOB_ID, SUBFLOW, new AgentSubflowLink(ANSWER_JOB_ID, "r1", null).toMetadata());
         Job waitingJob =
-            waitingJob(WAITING_JOB_ID, APPROVAL, new AgentSubflowLink(CALLED_JOB_ID, "r2", null).toMetadata());
+            waitingJobWithoutAnAddress(
+                WAITING_JOB_ID, new AgentSubflowLink(CALLED_JOB_ID, "r2", null).toMetadata());
 
         when(jobService.fetchJob(ANSWER_JOB_ID)).thenReturn(Optional.of(answerJob));
         when(jobService.fetchJob(CALLED_JOB_ID)).thenReturn(Optional.of(calledJob));
 
         appChatPauseHandler.handleWait(waitingJob);
 
-        assertStopped(AppConversationEndReason.APPROVAL);
+        assertStopped();
     }
 
     @Test
-    void testWaitOfAWorkflowCalledByAWorkflowStopsTheAnswer() {
+    void testWaitWithoutAnAddressInAWorkflowCalledByAWorkflowStopsTheAnswer() {
         Job answerJob = waitingJob(ANSWER_JOB_ID, SUBFLOW);
         Job calledJob =
             waitingJob(CALLED_JOB_ID, SUBFLOW, new AgentSubflowLink(ANSWER_JOB_ID, "r1", null).toMetadata());
-        Job waitingJob = waitingJob(WAITING_JOB_ID, APPROVAL);
+        Job waitingJob = waitingJobWithoutAnAddress(WAITING_JOB_ID, Map.of());
 
         waitingJob.setParentTaskExecutionId(55L);
 
@@ -141,7 +191,7 @@ class AppChatPauseHandlerTest {
 
         appChatPauseHandler.handleWait(waitingJob);
 
-        assertStopped(AppConversationEndReason.APPROVAL);
+        assertStopped();
     }
 
     @Test
@@ -160,13 +210,23 @@ class AppChatPauseHandlerTest {
         appChatPauseHandler.handleWait(waitingJob(ANSWER_JOB_ID, APPROVAL));
 
         verify(appConversationService, never()).updateEndReason(anyLong(), any());
-        verifyNoInteractions(appChatJobStopper);
+        verifyNoInteractions(appChatJobStopper, appConversationRequestService);
+    }
+
+    @Test
+    void testStoppedAnswerOpensNoRequest() {
+        answer.setEndReason(AppConversationEndReason.PERSON);
+
+        appChatPauseHandler.handleWait(waitingJob(ANSWER_JOB_ID, APPROVAL));
+
+        verifyNoInteractions(appConversationRequestService);
     }
 
     @Test
     void testCircleOfCallsEnds() {
         Job firstJob =
-            waitingJob(CALLED_JOB_ID, APPROVAL, new AgentSubflowLink(WAITING_JOB_ID, "r1", null).toMetadata());
+            waitingJobWithoutAnAddress(
+                CALLED_JOB_ID, new AgentSubflowLink(WAITING_JOB_ID, "r1", null).toMetadata());
         Job secondJob =
             waitingJob(WAITING_JOB_ID, SUBFLOW, new AgentSubflowLink(CALLED_JOB_ID, "r2", null).toMetadata());
 
@@ -179,7 +239,7 @@ class AppChatPauseHandlerTest {
     }
 
     @Test
-    void testMissedApprovalInACalledJobIsFound() {
+    void testWaitInACalledJobKeepsTheAnswerOpen() {
         Job answerJob = waitingJob(ANSWER_JOB_ID, SUBFLOW);
         Job calledJob = new Job(CALLED_JOB_ID);
 
@@ -193,9 +253,10 @@ class AppChatPauseHandlerTest {
         when(jobService.getChildJobIds(CALLED_JOB_ID)).thenReturn(List.of(WAITING_JOB_ID));
         when(jobService.fetchJob(WAITING_JOB_ID)).thenReturn(Optional.of(waitingJob));
 
-        assertThat(appChatPauseHandler.stopAnswerThatWaits(answer, answerJob)).isTrue();
+        assertThat(appChatPauseHandler.handleWaitOfAnswer(answer, answerJob)).isTrue();
 
-        assertStopped(AppConversationEndReason.QUESTION);
+        verify(appConversationService).updateLastWaitedDate(eq(ANSWER_ID), any());
+        verifyNoInteractions(appChatJobStopper, appConversationRequestService);
     }
 
     @Test
@@ -210,18 +271,32 @@ class AppChatPauseHandlerTest {
 
         when(jobService.fetchJob(CALLED_JOB_ID)).thenReturn(Optional.of(calledJob));
 
-        assertThat(appChatPauseHandler.stopAnswerThatWaits(answer, answerJob)).isFalse();
+        assertThat(appChatPauseHandler.handleWaitOfAnswer(answer, answerJob)).isFalse();
 
         verifyNoInteractions(appChatJobStopper);
     }
 
-    private void assertStopped(AppConversationEndReason endReason) {
+    private void assertStopped() {
         InOrder inOrder = inOrder(appConversationService, appChatJobStopper);
 
         inOrder.verify(appConversationService)
-            .updateEndReason(ANSWER_ID, endReason);
+            .updateEndReason(ANSWER_ID, AppConversationEndReason.APPROVAL);
         inOrder.verify(appChatJobStopper)
             .stop(ANSWER_JOB_ID);
+    }
+
+    private static String getFingerprint(Job job) {
+        return AppChatRequestReader.fetchFingerprint(job)
+            .orElseThrow();
+    }
+
+    private static Job waitingJobWithoutAnAddress(long jobId, Map<String, Object> metadata) {
+        Job job = new Job(jobId);
+
+        job.setMetadata(metadata);
+        job.setStatus(Job.Status.WAITING);
+
+        return job;
     }
 
     private static Job waitingJob(long jobId, Map<String, Object> wait) {
@@ -232,7 +307,7 @@ class AppChatPauseHandlerTest {
         Map<String, Object> metadata = new HashMap<>(otherMetadata);
 
         metadata.putAll(wait);
-        metadata.put(MetadataConstants.JOB_RESUME_ID, "resume-" + jobId);
+        metadata.put(MetadataConstants.JOB_RESUME_ID, String.valueOf(JobResumeId.of(jobId)));
 
         Job job = new Job(jobId);
 
