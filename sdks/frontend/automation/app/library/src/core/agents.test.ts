@@ -55,6 +55,7 @@ const ANSWERED_CALLS: AgentCallType[] = [
 ];
 
 const EMPTY_CALLS: AgentCallType[] = [
+    ['deleteFile', (agents) => agents.deleteFile('support', 'f1'), 'DELETE', '/files/f1', undefined],
     [
         'deleteConversation',
         (agents) => agents.deleteConversation('support', CONVERSATION_ID),
@@ -92,9 +93,25 @@ describe('agents', () => {
         await expect(call(agents)).rejects.toMatchObject({code: 'INVALID_RESPONSE'});
     });
 
-    it('sends only the id and the text of a message', async () => {
+    it('names the files of a message only when it has some', async () => {
         const {agents, calls} = agentsWith(jsonResponse({body: ANSWER, status: 202}));
-        const message = {clientMessageId: MESSAGE_ID, other: 1, text: 'Hi'};
+
+        await agents.sendMessage('support', CONVERSATION_ID, {
+            clientMessageId: MESSAGE_ID,
+            fileIds: ['f1'],
+            text: 'Hi',
+        });
+
+        expect(JSON.parse(lastRequest(calls).body as string)).toEqual({
+            clientMessageId: MESSAGE_ID,
+            fileIds: ['f1'],
+            text: 'Hi',
+        });
+    });
+
+    it('sends only the id and the text of a message without files', async () => {
+        const {agents, calls} = agentsWith(jsonResponse({body: ANSWER, status: 202}));
+        const message = {clientMessageId: MESSAGE_ID, fileIds: [], other: 1, text: 'Hi'};
 
         await agents.sendMessage('support', CONVERSATION_ID, message);
 
@@ -111,9 +128,62 @@ describe('agents', () => {
         for (const segment of ['', '.', '..', undefined as unknown as string]) {
             await expect(agents.getChat(segment)).rejects.toMatchObject({code: 'INVALID_PATH'});
             await expect(agents.stopAnswer('support', segment)).rejects.toMatchObject({code: 'INVALID_PATH'});
+            await expect(agents.getFile('support', segment)).rejects.toMatchObject({code: 'INVALID_PATH'});
         }
 
         expect(calls).toHaveLength(1);
+    });
+});
+
+describe('the files of a chat', () => {
+    const FILE = {id: 'f1', name: 'čaj.txt', size: 2, type: 'TEXT'};
+
+    const ATTACHMENT = {
+        'content-disposition': 'attachment; filename="a.txt"',
+        'content-security-policy': 'sandbox',
+        'content-type': 'text/plain',
+        'x-content-type-options': 'nosniff',
+    };
+
+    it('are uploaded as they are, with their name in a header', async () => {
+        const {agents, calls} = agentsWith(jsonResponse({body: FILE, status: 201}));
+
+        await expect(agents.uploadFile('support', new File(['Hi'], 'čaj.txt'))).resolves.toEqual(FILE);
+
+        const sent = lastRequest(calls);
+
+        expect(sent.method).toBe('POST');
+        expect(sent.url).toBe(`${ADDRESS}/files`);
+        expect(sent.headers.get('content-type')).toBe('application/octet-stream');
+        expect(sent.headers.get('x-bytechef-file-name')).toBe('%C4%8Daj.txt');
+        expect(sent.headers.get('x-bytechef-user-token')).toBe('token-secret');
+
+        await expect(agents.uploadFile('support', new Blob(['Hi']))).rejects.toThrow('together with the name option');
+        expect(calls).toHaveLength(1);
+    });
+
+    it('need an id in the answer to an upload', async () => {
+        const {agents} = agentsWith(jsonResponse({body: {name: 'a.txt'}, status: 201}));
+
+        await expect(agents.uploadFile('support', new File(['Hi'], 'a.txt'))).rejects.toMatchObject({
+            code: 'INVALID_RESPONSE',
+        });
+    });
+
+    it('are read as an attachment and refused without the headers that protect a browser', async () => {
+        const {agents, calls} = agentsWith(
+            () => new Response('Hi', {headers: {...ATTACHMENT, 'set-cookie': 'a=1', 'x-internal': 'yes'}})
+        );
+
+        const file = await agents.getFile('support', 'f1');
+
+        expect(lastRequest(calls).url).toBe(`${ADDRESS}/files/f1`);
+        expect(await file.text()).toBe('Hi');
+        expect(Object.fromEntries(file.headers)).toEqual(ATTACHMENT);
+
+        const {agents: unprotectedAgents} = agentsWith(() => new Response('Hi'));
+
+        await expect(unprotectedAgents.getFile('support', 'f1')).rejects.toMatchObject({code: 'INVALID_RESPONSE'});
     });
 });
 

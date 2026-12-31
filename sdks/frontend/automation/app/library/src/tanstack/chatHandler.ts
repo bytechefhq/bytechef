@@ -1,16 +1,25 @@
 import {
     CHAT_BUSY_MESSAGE,
+    CHAT_FILES_NOT_SUPPORTED_MESSAGE,
     CHAT_SERVICE_FAILED_MESSAGE,
     CHAT_SIGN_IN_MESSAGE,
     NO_CHAT_SIGN_IN_MESSAGE,
 } from '../chat/chatRefusals';
 import type {AgentsApi} from '../core/agents';
 import {BytechefAppError, isSignInRequired} from '../core/errors';
-import type {AgentMessageInput} from '../core/types';
+import type {AgentChat, AgentMessageInput} from '../core/types';
 import {NO_ACCESS_MESSAGE} from '../files/fileTexts';
 import type {BytechefAuthContextI} from './authMiddleware';
 import {getErrorName} from './errorName';
 import {createFilePlaces} from './filePlaces';
+import {
+    BUSY_RETRY_SECONDS,
+    DEFAULT_MAX_FILE_SIZE_BYTES,
+    getHostMaxFileSizeBytes,
+    giveOutFile,
+    passOnUpload,
+    requireValidMaxFileSize,
+} from './fileTransfers';
 import {readRequestBody, RequestBodyError} from './requestBody';
 import {
     createOriginCheck,
@@ -33,6 +42,8 @@ export interface ChatRouteOptionsI {
     appUrl?: string;
     /** The path of the route, the same as in `useAgentChat`. Defaults to `/api/chat`. */
     basePath?: string;
+    /** The largest file the host of the app takes. ByteChef's limits apply too. Defaults to 4 MB on Vercel. */
+    maxFileSizeBytes?: number;
 }
 
 export interface ChatRouteContextI {
@@ -46,6 +57,8 @@ interface ChatCallI {
     agentKey: string;
     agents: AgentsApi;
     conversationId: string;
+    fileId: string;
+    maxFileSizeBytes: number;
     personId: number;
     request: Request;
 }
@@ -56,15 +69,14 @@ type ChatRouteType = Partial<Record<string, AnswerChatCallType>>;
 
 interface ChatPlaceI {
     agentKey: string;
-    conversationId: string;
+    conversationId?: string;
+    fileId?: string;
     route: ChatRouteType;
 }
 
 export const DEFAULT_CHAT_BASE_PATH = '/api/chat';
 
 const BASE_PATH = /^(\/[\w.~-]+)+$/;
-
-const BUSY_RETRY_SECONDS = 2;
 
 const EVENT_HEADERS = {
     'cache-control': 'no-store, no-transform',
@@ -75,6 +87,8 @@ const EVENT_HEADERS = {
 
 const FORBIDDEN_CODES: readonly string[] = ['APP_DISABLED', 'APP_USER_FORBIDDEN'];
 
+const MAX_FILE_IDS = 20;
+
 const MAX_MESSAGE_BYTES = 65_536;
 
 const PASSED_CODES: readonly string[] = [
@@ -83,8 +97,15 @@ const PASSED_CODES: readonly string[] = [
     'APP_CALL_LIMIT_EXCEEDED',
     'APP_CHAT_ANSWER_RUNNING',
     'APP_CHAT_DAILY_LIMIT_REACHED',
+    'APP_CHAT_FILE_TYPE_NOT_SUPPORTED',
     'APP_CHAT_MESSAGE_INVALID',
     'APP_CONVERSATION_NOT_FOUND',
+    'APP_FILE_EMPTY',
+    'APP_FILE_NAME_INVALID',
+    'APP_FILE_NOT_FOUND',
+    'APP_FILE_NOT_RECEIVED',
+    'APP_FILE_SPACE_EXCEEDED',
+    'APP_FILE_TOO_LARGE',
 ];
 
 const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
@@ -98,7 +119,11 @@ const requireOwnOrigin = createOriginCheck({
 });
 
 const CHAT_ROUTE: ChatRouteType = {
-    GET: async ({agentKey, agents, request: {signal}}) => jsonResponse(await agents.getChat(agentKey, {signal}), 200),
+    GET: async ({agentKey, agents, maxFileSizeBytes, request: {signal}}) => {
+        const chat = await agents.getChat(agentKey, {signal});
+
+        return jsonResponse(lowerFileLimits(chat, maxFileSizeBytes), 200);
+    },
 };
 
 const CONVERSATIONS_ROUTE: ChatRouteType = {
@@ -114,6 +139,45 @@ const CONVERSATION_ROUTE: ChatRouteType = {
     },
     GET: async ({agentKey, agents, conversationId, request: {signal}}) =>
         jsonResponse(await agents.getConversation(agentKey, conversationId, {signal}), 200),
+};
+
+const FILES_ROUTE: ChatRouteType = {
+    GET: () => Promise.resolve(emptyResponse()),
+    POST: async ({agentKey, agents, maxFileSizeBytes, personId, request}) =>
+        await passOnUpload(
+            {
+                maxFileSizeBytes: Math.min(maxFileSizeBytes, DEFAULT_MAX_FILE_SIZE_BYTES),
+                personId,
+                request,
+                requestText: 'chat upload',
+            },
+            async (file, name) => {
+                try {
+                    return await agents.uploadFile(agentKey, file, {name, signal: request.signal});
+                } catch (error) {
+                    throw isUnknownPath(error)
+                        ? new RouteRefusal(404, 'APP_CHAT_FILES_NOT_SUPPORTED', CHAT_FILES_NOT_SUPPORTED_MESSAGE)
+                        : error;
+                }
+            }
+        ),
+};
+
+const FILE_ROUTE: ChatRouteType = {
+    DELETE: async ({agentKey, agents, fileId, request: {signal}}) => {
+        await agents.deleteFile(agentKey, fileId, {signal});
+
+        return emptyResponse();
+    },
+    GET: async ({agentKey, agents, fileId, personId, request}) =>
+        await giveOutFile({personId, request}, async (signal) => {
+            const file = await agents.getFile(agentKey, fileId, {signal});
+
+            return {
+                bytes: new Uint8Array(await file.arrayBuffer()),
+                contentDisposition: file.headers.get('content-disposition'),
+            };
+        }),
 };
 
 const CONVERSATION_ACTION_ROUTES: ReadonlyMap<string, ChatRouteType> = new Map([
@@ -208,6 +272,25 @@ function passOnEvents(
     );
 }
 
+function lowerFileLimits(chat: AgentChat, maxFileSizeBytes: number): AgentChat {
+    const {files} = chat as Partial<AgentChat>;
+
+    return files === undefined
+        ? chat
+        : {
+              ...chat,
+              files: {
+                  ...files,
+                  maxPictureSizeBytes: Math.min(files.maxPictureSizeBytes, maxFileSizeBytes),
+                  maxTextSizeBytes: Math.min(files.maxTextSizeBytes, maxFileSizeBytes),
+              },
+          };
+}
+
+function isUnknownPath(error: unknown): boolean {
+    return error instanceof BytechefAppError && error.status === 404 && error.code === 'INVALID_REQUEST';
+}
+
 function emptyResponse(): Response {
     return new Response(null, {headers: NO_STORE_HEADERS, status: 204});
 }
@@ -216,8 +299,14 @@ function notFound(): RouteRefusal {
     return new RouteRefusal(404, 'NOT_FOUND', 'This address does not exist');
 }
 
-function requireValidOptions({agents, appUrl, basePath = DEFAULT_CHAT_BASE_PATH}: ChatRouteOptionsI): void {
+function requireValidOptions({
+    agents,
+    appUrl,
+    basePath = DEFAULT_CHAT_BASE_PATH,
+    maxFileSizeBytes,
+}: ChatRouteOptionsI): void {
     requireValidAppUrl(appUrl);
+    requireValidMaxFileSize(maxFileSizeBytes);
 
     if (!BASE_PATH.test(basePath)) {
         throw new Error('basePath must be a path such as /api/chat, without a slash at its end');
@@ -248,7 +337,11 @@ function findPlace(request: Request, basePath: string): ChatPlaceI {
     const [agentKey = '', collection, conversationId, action, ...otherSegments] = toSegments(request, basePath);
 
     if (collection === undefined) {
-        return {agentKey, conversationId: '', route: CHAT_ROUTE};
+        return {agentKey, route: CHAT_ROUTE};
+    }
+
+    if (collection === 'files') {
+        return findFilePlace(agentKey, conversationId, action);
     }
 
     if (collection !== 'conversations' || otherSegments.length > 0) {
@@ -256,7 +349,7 @@ function findPlace(request: Request, basePath: string): ChatPlaceI {
     }
 
     if (conversationId === undefined) {
-        return {agentKey, conversationId: '', route: CONVERSATIONS_ROUTE};
+        return {agentKey, route: CONVERSATIONS_ROUTE};
     }
 
     const route = action === undefined ? CONVERSATION_ROUTE : CONVERSATION_ACTION_ROUTES.get(action);
@@ -266,6 +359,18 @@ function findPlace(request: Request, basePath: string): ChatPlaceI {
     }
 
     return {agentKey, conversationId, route};
+}
+
+function findFilePlace(agentKey: string, fileId: string | undefined, action: string | undefined): ChatPlaceI {
+    if (fileId === undefined) {
+        return {agentKey, route: FILES_ROUTE};
+    }
+
+    if (action !== undefined || !UUID.test(fileId)) {
+        throw notFound();
+    }
+
+    return {agentKey, fileId, route: FILE_ROUTE};
 }
 
 function requireListedAgent(agentKey: string, agents: readonly string[]): void {
@@ -313,7 +418,7 @@ async function readMessage(request: Request): Promise<AgentMessageInput> {
         message = undefined;
     }
 
-    const {clientMessageId, text} = (message ?? {}) as Record<string, unknown>;
+    const {clientMessageId, fileIds = [], text} = (message ?? {}) as Record<string, unknown>;
 
     if (typeof clientMessageId !== 'string' || !UUID.test(clientMessageId) || typeof text !== 'string') {
         throw new RouteRefusal(
@@ -323,7 +428,19 @@ async function readMessage(request: Request): Promise<AgentMessageInput> {
         );
     }
 
-    return {clientMessageId, text};
+    if (!isFileIds(fileIds)) {
+        throw new RouteRefusal(400, 'REQUEST_INVALID', 'The fileIds of a message must be a list of UUIDs');
+    }
+
+    return {clientMessageId, fileIds, text};
+}
+
+function isFileIds(value: unknown): value is string[] {
+    return (
+        Array.isArray(value) &&
+        value.length <= MAX_FILE_IDS &&
+        value.every((fileId) => typeof fileId === 'string' && UUID.test(fileId))
+    );
 }
 
 function toRefusal(error: unknown, request: Request): RouteRefusal {
@@ -373,7 +490,7 @@ export function chatHandler(options: ChatRouteOptionsI): ChatRouteHandler {
         try {
             requireOwnOrigin(request, appUrl);
 
-            const {agentKey, conversationId, route} = findPlace(request, basePath);
+            const {agentKey, conversationId = '', fileId = '', route} = findPlace(request, basePath);
             const answer = Object.hasOwn(route, request.method) ? route[request.method] : undefined;
 
             if (answer === undefined) {
@@ -392,7 +509,15 @@ export function chatHandler(options: ChatRouteOptionsI): ChatRouteHandler {
             const personId = await requirePersonId(context);
             const {agents} = context.bytechef;
 
-            return await answer({agentKey, agents, conversationId, personId, request});
+            return await answer({
+                agentKey,
+                agents,
+                conversationId,
+                fileId,
+                maxFileSizeBytes: getHostMaxFileSizeBytes(options.maxFileSizeBytes),
+                personId,
+                request,
+            });
         } catch (error) {
             const {code, message, retryAfterSeconds, status} = toRefusal(error, request);
 

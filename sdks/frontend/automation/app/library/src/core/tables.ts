@@ -1,4 +1,5 @@
 import type {CallOptions} from './connections';
+import {FILE_TIMEOUT_MS, toFileNameHeaders, toFileResponse, type UploadFileOptions} from './fileCalls';
 import {encodePathSegment} from './paths';
 import type {Requester, RequestOptions, RequestResult} from './request';
 import {expectArray, expectObject, invalidResponse} from './response';
@@ -18,11 +19,6 @@ import type {
 export interface GetFileOptions extends CallOptions {
     /** `SHOW` when the app only shows the file. Otherwise ByteChef lists the read in the activity of the app. */
     purpose?: 'SAVE' | 'SHOW';
-}
-
-export interface UploadFileOptions extends CallOptions {
-    /** The name of the file. A `File` brings its own; a `Blob` needs this one. */
-    name?: string;
 }
 
 export interface TableCalls {
@@ -52,19 +48,6 @@ export interface TablesApi {
     /** The tables the app may use, with their columns and operations but no rows, from `GET /tables`. */
     describe(options?: CallOptions): Promise<AppTable[]>;
 }
-
-const FILE_HEADERS: readonly string[] = [
-    'cache-control',
-    'content-disposition',
-    'content-security-policy',
-    'content-type',
-    'cross-origin-resource-policy',
-    'x-content-type-options',
-];
-
-const FILE_NAME_HEADER = 'x-bytechef-file-name';
-
-const FILE_TIMEOUT_MS = 130_000;
 
 const TABLES_PATH = '/tables';
 
@@ -148,33 +131,6 @@ function shortenUploads(values: Record<string, unknown>): Record<string, unknown
     );
 }
 
-function encodeFileName(name: string): string {
-    return encodeURIComponent(name.replace(/\p{Cs}/gu, '\ufffd'));
-}
-
-function requireFileName(file: Blob, name: string | undefined): string {
-    const fileName = name ?? (file as Partial<File> | undefined)?.name;
-
-    if (!(file instanceof Blob) || typeof fileName !== 'string') {
-        throw new TypeError('Pass a File, or a Blob together with the name option');
-    }
-
-    return fileName;
-}
-
-function isProtected(headers: Record<string, string>): boolean {
-    const [contentTypeOptions = ''] = (headers['x-content-type-options'] ?? '').split(',');
-
-    const contentDisposition = headers['content-disposition'] ?? '';
-    const contentSecurityPolicy = headers['content-security-policy'] ?? '';
-
-    return (
-        /^\s*attachment\s*(;|$)/i.test(contentDisposition) &&
-        /^\s*nosniff\s*$/i.test(contentTypeOptions) &&
-        /\S/.test(contentSecurityPolicy)
-    );
-}
-
 function createTableCalls(request: Requester, rows: AppTable['rows']): TableCalls {
     const send = (
         method: RequestOptions['method'],
@@ -201,11 +157,7 @@ function createTableCalls(request: Requester, rows: AppTable['rows']): TableCall
             requireExactRowId(rowId);
 
             const path = `${tablePath(tableKey)}/files`;
-            const {
-                data,
-                headers = {},
-                status,
-            } = await request<ArrayBuffer>({
+            const result = await request<ArrayBuffer>({
                 body: {column, purpose, rowId},
                 method: 'POST',
                 minTimeoutMs: FILE_TIMEOUT_MS,
@@ -215,13 +167,7 @@ function createTableCalls(request: Requester, rows: AppTable['rows']): TableCall
                 signal,
             });
 
-            if (status !== 200 || !isProtected(headers)) {
-                throw invalidResponse(status, path, 'a file and the headers that keep it from running in a browser');
-            }
-
-            return new Response(data, {
-                headers: Object.entries(headers).filter(([name]) => FILE_HEADERS.includes(name)),
-            });
+            return toFileResponse(result, path);
         },
 
         async insert(tableKey, values, options = {}) {
@@ -273,11 +219,11 @@ function createTableCalls(request: Requester, rows: AppTable['rows']): TableCall
         },
 
         async uploadFile(tableKey, column, file, {name, signal} = {}) {
-            const fileName = requireFileName(file, name);
+            const headers = toFileNameHeaders(file, name);
             const path = `${tablePath(tableKey)}/uploads`;
             const result = await request({
                 bytes: file,
-                headers: {[FILE_NAME_HEADER]: encodeFileName(fileName)},
+                headers,
                 method: 'POST',
                 minTimeoutMs: FILE_TIMEOUT_MS,
                 path,

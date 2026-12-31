@@ -85,6 +85,9 @@ export type TableFileUpload = components['schemas']['AppFileUpload'];
 /** An agent of the app and the last conversation the signed-in person had with it. */
 export type AgentChat = components['schemas']['AppChat'];
 
+/** A file of a chat. `id` goes into `fileIds` of a message. */
+export type AgentFile = components['schemas']['AppChatFile'];
+
 export type AgentConversation = components['schemas']['AppConversation'];
 
 export type AgentConversationSummary = components['schemas']['AppConversationSummary'];
