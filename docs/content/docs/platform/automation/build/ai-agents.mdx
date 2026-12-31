@@ -31,6 +31,19 @@ runs.
 | **Knowledge base** | Documents the agent searches before it answers, from your [knowledge bases](/platform/automation/data/knowledge-base). **Top K** sets how many passages it retrieves. |
 | **Sub-agents** | Other agents this agent can call for part of the work, such as a fact checker. |
 
+## Limit a tool to the person in the chat
+
+When an app shows a chat with the agent, a tool can work with the data of the person who chats, for example only with
+their own rows. In the settings of the tool, click the person button beside an input and choose **Login** or **ID**. The
+model can't change the value and can't be talked into another one.
+
+- **Such a tool runs only in the chat of an app**, for a signed-in person. In a channel, on a schedule, over MCP, in the
+  test chat of the agent and in an agent that another agent calls, the tool doesn't run, and the model is told why.
+- **The value fills the whole input.** You can't put text around it, and you can't use it in the instructions of the
+  agent. To combine it with other values, for example in a filter, let the tool call a workflow that takes it as an input.
+- **The model reads what the tool returns.** The value limits what goes into the tool. Check that the tool uses it to
+  choose the data.
+
 ## Decide what an MCP server's tools may do
 
 A tool that comes from an MCP server, such as Notion or Linear, brings many tools at once. In place of **Requires
