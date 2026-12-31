@@ -37,6 +37,7 @@ need the scope in every environment.
 | **Email** | The member's email address. |
 | **Name** | First and last name, when set. |
 | **Role** | For a member with a workspace-wide role, a dropdown listing the built-in workspace roles plus every custom role. Custom roles are tenant-global and defined on **Settings → Roles**. For a member with per-environment roles, one dropdown per environment. Changes apply immediately. |
+| **Managed by group** | A switch, shown when a linked group of an identity provider matches a member. See [Managed by group](#managed-by-group). |
 | *(actions)* | A **remove** (trash) button. |
 
 An organization admin appears in the list with the role **Admin - inherited from tenant admin**, shown
@@ -77,6 +78,28 @@ are denied. See [Per-environment roles](/platform/settings/users#per-environment
 
 You can edit a member's role in an environment only where you hold `WORKSPACE_MEMBER_MANAGE`
 yourself. The other environment dropdowns are disabled.
+
+## Managed by group
+
+An organization admin can [link the groups of an identity provider](/platform/settings/identity-providers#give-groups-a-workspace-role)
+to workspace roles. A member whose role comes from a group has the note "Given by the group ..." under
+the role. That role is locked: it changes only when the group or the link changes, and the member has no
+**remove** button.
+
+The **Managed by group** switch decides where the role of a member comes from:
+
+- **Turn it on** for a member with a role given by hand who is also in a linked group. After you confirm,
+  the role of the group replaces the role they have now, including per-environment roles. They lose
+  access when they leave the group.
+- **Turn it off** to keep the current role as a role given by hand. The group no longer changes it, and
+  you can edit or remove it.
+
+The switch appears only for members who are in a linked group, and needs `WORKSPACE_MEMBER_MANAGE` in
+every environment. To change several members at once, tick their checkboxes and use **Turn on Managed by
+group** or **Turn off Managed by group** above the table.
+
+A member who is removed while they are still in a linked group is added again with the role of the group.
+Remove them from the group in the identity provider instead.
 
 ## Remove a member
 

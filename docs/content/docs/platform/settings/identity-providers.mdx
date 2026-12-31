@@ -91,7 +91,7 @@ Identity providers configured here are used for signing in to ByteChef. MCP serv
 
 ## Provision users with SCIM
 
-With SCIM 2.0, the IdP creates, changes and deactivates ByteChef users by itself. It can also send its groups, which ByteChef stores but does not use for access yet. See [Groups](#groups). SCIM works in single-tenant and multi-tenant deployments and needs `bytechef.security.sso.enabled`, the same setting as signing in through an IdP.
+With SCIM 2.0, the IdP creates, changes and deactivates ByteChef users by itself. It can also send its groups, which you can link to workspace roles. See [Groups](#groups) and [Give groups a workspace role](#give-groups-a-workspace-role). SCIM works in single-tenant and multi-tenant deployments and needs `bytechef.security.sso.enabled`, the same setting as signing in through an IdP.
 
 ### Generate a key
 
@@ -133,7 +133,7 @@ curl -H "Authorization: Bearer <key>" \
 | Find users | `eq` filters on `userName`, `externalId` and `emails[type eq "work"].value`, joined with `and`. |
 | Change a user (`PUT`, `PATCH`) | Changes the user name, email, first and last name, external ID and the active state. The login name and the role never change. |
 | Deactivate a user (`active: false` or `DELETE`) | Ends the user's access. See [When access ends](/platform/settings/users#when-access-ends). The account is kept, so setting `active: true` brings it back with the same role. |
-| Create, find, change and delete groups | Stores the groups and their members. Groups give no access. See [Groups](#groups). |
+| Create, find, change and delete groups | Stores the groups and their members. A group gives access only when it is linked to a workspace role. See [Groups](#groups). |
 
 These rules apply:
 
@@ -145,7 +145,7 @@ These rules apply:
 
 ### Groups
 
-ByteChef stores the groups that the IdP sends, with their names, external IDs and members. **Groups give no access yet**: membership in a group never adds, changes or removes a role or a workspace membership, whatever the name of the group is. Assign roles in each workspace. ByteChef does not show the groups in its pages. The IdP reads them over SCIM.
+ByteChef stores the groups that the IdP sends, with their names, external IDs and members. A group gives no access by itself, whatever its name is. To give its members a role in a workspace, [link the group](#give-groups-a-workspace-role).
 
 | Request | Result |
 |---|---|
@@ -159,9 +159,36 @@ These rules apply:
 
 - A provider sees and changes only its own groups. Other groups answer `404`.
 - The name of a group is unique within its provider, in any letter case, and can have up to 255 characters. A name that is already used answers `409`. ByteChef keeps the spelling that the IdP sent.
-- Only users who belong to the provider can be members. ByteChef skips other members and nested groups, writes a warning to the server log and saves the rest. The audit event of the request holds the number of skipped members. When a skipped user is provisioned later, the IdP has to send the membership again.
+- Only users who belong to the provider can be members. ByteChef skips other members and nested groups, writes a warning to the server log and saves the rest. The audit event of the request holds the number of skipped members. When a skipped user is provisioned later, the IdP has to send the membership again, so provision the users before the groups.
 - A deactivated user stays in the groups. A deleted user leaves them.
 - Revoking the SCIM key keeps the groups.
+
+### Give groups a workspace role
+
+An organization admin links groups to workspace roles. Open the provider on **Settings → Identity Providers** and use **Group roles**. The section appears after the provider is saved and lists the groups that the IdP has sent.
+
+1. Click **Add link** and choose a group, a workspace and a role. The role can be a built-in or a [custom role](/platform/settings/users#custom-roles).
+2. Order the links with the arrows. When a user is in several groups that are linked to the same workspace, the first link in the list gives the role.
+3. Click **Save group roles**. This button saves only the links. The **Save** button of the dialog saves the provider.
+
+ByteChef then keeps the memberships up to date:
+
+| Change | Result |
+|---|---|
+| A user joins a linked group | The user becomes a member of the workspace with the role of the link, in every environment. |
+| A user leaves a linked group | The role is removed. If another linked group of the user matches the workspace, the user gets that role instead. |
+| A link, a group or the provider is deleted | The roles it gave are removed, or replaced by the role of another matching link. |
+| The role or the order of the links changes | The members get the role of the first matching link. |
+
+These rules apply:
+
+- A role given by hand never changes. A user who already has one, for the whole workspace or per environment, keeps it when they join a linked group. To hand that role over to the group, turn on [Managed by group](/platform/automation/settings/users#managed-by-group).
+- A role given by a group cannot be changed or removed by hand. Change the group in the IdP, or turn off **Managed by group** for the member.
+- Removing members from a group can leave a workspace without an admin. Organization admins still have access to it.
+- A group can be linked to a workspace once, and to any number of workspaces.
+- A custom role cannot be deleted while a link uses it.
+- Changes apply shortly after the IdP sends them. An hourly check repairs anything that was missed.
+- When the IdP deletes a group and creates it again, the new group has no links. Add them again.
 
 ## What does not get federated
 
