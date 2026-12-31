@@ -111,6 +111,9 @@ export interface GetWorkflowRequest {
 }
 
 export interface GetWorkspaceWorkflowsRequest {
+    /**
+     * The id of a workspace.
+     */
     id: number;
 }
 

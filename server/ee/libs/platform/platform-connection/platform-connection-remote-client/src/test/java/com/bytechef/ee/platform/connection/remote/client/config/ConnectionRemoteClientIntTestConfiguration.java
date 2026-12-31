@@ -54,6 +54,7 @@ import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.connection.security.ConnectionOwnershipExemption;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.connection.service.ConnectionServiceImpl;
+import com.bytechef.platform.connection.usage.ConnectionUsageChecker;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.file.storage.EditorTempFileStorageImpl;
 import com.bytechef.platform.file.storage.TempFileStorageImpl;
@@ -149,12 +150,13 @@ public class ConnectionRemoteClientIntTestConfiguration {
         ConnectionService connectionService, JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
         OAuth2Service oAuth2Service, TagService tagService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
-        ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        ObjectProvider<MeterRegistry> meterRegistryProvider,
+        ObjectProvider<ConnectionUsageChecker> connectionUsageCheckerProvider) {
 
         return new ConnectionFacadeImpl(
             connectionDefinitionService, connectionOwnershipExemptionProvider, connectionService, "CE",
             jobPrincipalAccessorRegistry, Mockito.mock(OAuth2AuthorizationContextService.class), oAuth2Service,
-            tagService, workflowTestConfigurationService, meterRegistryProvider);
+            tagService, workflowTestConfigurationService, meterRegistryProvider, connectionUsageCheckerProvider);
     }
 
     @Bean

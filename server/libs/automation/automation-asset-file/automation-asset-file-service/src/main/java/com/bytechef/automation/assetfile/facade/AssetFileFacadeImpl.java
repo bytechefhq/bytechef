@@ -226,7 +226,7 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
     @Audited(event = AssetFileAuditEvents.ASSET_FILE_DELETED, platform = PlatformType.AUTOMATION, data = {
         @AuditData(key = "assetFileId", value = "#id")
     })
-    @PreAuthorize("hasPermission(#id, 'AssetFile', 'ASSET_FILE_EDIT')")
+    @PreAuthorize("hasPermission(#id, 'AssetFile', 'ASSET_FILE_DELETE')")
     public void delete(Long id) {
         checkMembershipOfOwner(id);
 
@@ -242,8 +242,8 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
     }
 
     @Override
-    @Transactional(readOnly = true)
     @PreAuthorize("hasPermission(#id, 'AssetFile', 'ASSET_FILE_VIEW')")
+    @Transactional(readOnly = true)
     public InputStream downloadContent(Long id) {
         checkMembershipOfOwner(id);
 
@@ -254,8 +254,8 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
     }
 
     @Override
-    @Transactional(readOnly = true)
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'ASSET_FILE_VIEW')")
+    @Transactional(readOnly = true)
     public List<AssetFile> findAllByWorkspaceIdAndEnvironment(
         Long workspaceId, int environment, List<Long> tagIds) {
 
@@ -265,8 +265,8 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
     }
 
     @Override
-    @Transactional(readOnly = true)
     @PreAuthorize("hasPermission(#id, 'AssetFile', 'ASSET_FILE_VIEW')")
+    @Transactional(readOnly = true)
     public AssetFile findById(Long id) {
         checkMembershipOfOwner(id);
 
@@ -274,8 +274,8 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
     }
 
     @Override
-    @Transactional(readOnly = true)
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'ASSET_FILE_VIEW')")
+    @Transactional(readOnly = true)
     public AssetFile findByIdInWorkspace(Long id, Long workspaceId) {
         checkMembership(workspaceId);
 
@@ -322,7 +322,7 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
         @AuditData(key = "targetEnvironmentId", value = "#targetEnvironmentId"),
         @AuditData(key = "workspaceId", value = "#workspaceId")
     })
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'ASSET_FILE_CREATE')")
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'ASSET_FILE_CREATE') and hasPermission(#id, 'AssetFile', 'ASSET_FILE_VIEW')")
     public AssetFile cloneToEnvironment(
         Long id, Long workspaceId, int targetEnvironmentId, String newName) {
 
@@ -390,8 +390,8 @@ public class AssetFileFacadeImpl implements AssetFileFacade {
     }
 
     @Override
-    @Transactional(readOnly = true)
     @PreAuthorize("hasPermission(#id, 'AssetFile', 'ASSET_FILE_VIEW')")
+    @Transactional(readOnly = true)
     public List<AssetFileVersion> getVersions(Long id) {
         checkMembershipOfOwner(id);
 

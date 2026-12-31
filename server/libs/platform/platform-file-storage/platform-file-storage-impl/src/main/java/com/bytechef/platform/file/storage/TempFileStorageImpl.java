@@ -38,6 +38,13 @@ public class TempFileStorageImpl implements TempFileStorage {
     }
 
     @Override
+    public void deleteFile(FileEntry fileEntry) {
+        checkDirectory(fileEntry);
+
+        fileStorageService.deleteFile(TEMP_DIR, fileEntry);
+    }
+
+    @Override
     public long getContentLength(FileEntry fileEntry) {
         checkDirectory(fileEntry);
 

@@ -30,6 +30,7 @@ import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.ownership.ProjectOwnerContributor;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.security.ProjectVisibilityPolicy;
 import com.bytechef.automation.configuration.security.ProjectWorkflowConnectionAccessResolver;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
@@ -94,6 +95,7 @@ import tools.jackson.databind.json.JsonMapper;
 @EnableCaching
 @Import({
     LiquibaseConfiguration.class, JacksonConfiguration.class, ProjectServiceImpl.class,
+    ProjectVisibilityFilter.class,
     ProjectWorkflowServiceImpl.class, ProjectDeploymentServiceImpl.class, ProjectDeploymentWorkflowServiceImpl.class,
     ProjectWorkflowCallback.class, WorkflowTestConfigurationServiceImpl.class, WorkflowNodeTestOutputServiceImpl.class,
     ProjectWorkflowConnectionAccessResolver.class, ConnectionServiceImpl.class, WorkspaceConnectionServiceImpl.class

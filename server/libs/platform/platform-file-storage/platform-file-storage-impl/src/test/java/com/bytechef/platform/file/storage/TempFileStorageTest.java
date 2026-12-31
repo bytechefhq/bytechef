@@ -63,6 +63,17 @@ class TempFileStorageTest {
     }
 
     @Test
+    void testDeletesAFileOfItsDirectory() {
+        FileEntry fileEntry = new FileEntry("invoice.pdf", "s3://bucket/public/temp/invoice.pdf");
+
+        when(fileStorageService.isStoredIn(DIRECTORY, fileEntry)).thenReturn(true);
+
+        tempFileStorage.deleteFile(fileEntry);
+
+        verify(fileStorageService).deleteFile(DIRECTORY, fileEntry);
+    }
+
+    @Test
     void testRefusesAFileOfAnotherDirectory() {
         FileEntry fileEntry = new FileEntry("1.json", "s3://bucket/public/outputs/workflow_jobs/1.json");
 
@@ -71,7 +82,7 @@ class TempFileStorageTest {
         List<ThrowingCallable> throwingCallables = List.of(
             () -> tempFileStorage.getContentLength(fileEntry), () -> tempFileStorage.getInputStream(fileEntry),
             () -> tempFileStorage.getOutputStream(fileEntry), () -> tempFileStorage.getOutputStream(fileEntry, true),
-            () -> tempFileStorage.readFileToString(fileEntry));
+            () -> tempFileStorage.readFileToString(fileEntry), () -> tempFileStorage.deleteFile(fileEntry));
 
         for (ThrowingCallable throwingCallable : throwingCallables) {
             assertThatThrownBy(throwingCallable).isInstanceOf(FileStorageException.class);
@@ -82,6 +93,7 @@ class TempFileStorageTest {
         verify(fileStorageService, never()).getOutputStream(anyString(), any(FileEntry.class));
         verify(fileStorageService, never()).getOutputStream(anyString(), any(FileEntry.class), eq(true));
         verify(fileStorageService, never()).readFileToString(anyString(), any(FileEntry.class));
+        verify(fileStorageService, never()).deleteFile(anyString(), any(FileEntry.class));
     }
 
     @Test

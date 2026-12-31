@@ -9,6 +9,7 @@
     "chats",
     "mcp-servers",
     "a2a-servers",
-    "api-platform"
+    "api-platform",
+    "apps"
   ]
 }

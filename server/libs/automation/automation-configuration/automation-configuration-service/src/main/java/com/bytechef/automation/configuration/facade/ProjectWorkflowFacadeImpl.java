@@ -29,8 +29,10 @@ import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.SharedTemplate;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
+import com.bytechef.automation.configuration.dto.WorkflowApplyResultDTO;
 import com.bytechef.automation.configuration.dto.WorkflowTemplateDTO;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
+import com.bytechef.automation.configuration.exception.WorkflowApplyException;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -39,6 +41,9 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowCreator;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
 import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
+import com.bytechef.automation.configuration.workflow.CallableWorkflowCheck;
+import com.bytechef.automation.configuration.workflow.WorkflowKind;
+import com.bytechef.automation.configuration.workflow.WorkflowKindChecker;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
@@ -47,7 +52,9 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
+import com.bytechef.platform.component.allowlist.AllowedComponentUtils;
 import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.cache.WorkflowCacheManager;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChange;
@@ -66,6 +73,8 @@ import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
 import com.bytechef.platform.githubproxy.client.model.WorkflowTemplate;
 import com.bytechef.platform.githubproxy.client.model.WorkflowTemplateAuthor;
 import com.bytechef.platform.githubproxy.client.model.WorkflowTemplateSummary;
+import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
+import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade.WorkflowValidationResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -73,6 +82,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -86,12 +96,16 @@ import java.util.zip.ZipOutputStream;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.Validate;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
@@ -110,6 +124,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
 
     private final BoundedZipReader boundedZipReader;
     private final ComponentDefinitionHelper componentDefinitionHelper;
+    private final ComponentDefinitionService componentDefinitionService;
     private final EnvironmentService environmentService;
     private final PreBuiltTemplateService preBuiltTemplateService;
     private final List<ProjectContentContributor> projectContentContributors;
@@ -126,10 +141,12 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     private final WorkflowFacade workflowFacade;
     private final List<WorkflowPreDeleteListener> workflowPreDeleteListeners;
     private final WorkflowService workflowService;
+    private final ObjectProvider<WorkflowKindChecker> workflowKindCheckerProvider;
     private final ObjectProvider<WorkflowNodeTestOutputFacade> workflowNodeTestOutputFacadeProvider;
     private final ObjectProvider<WorkflowTestConfigurationFacade> workflowTestConfigurationFacadeProvider;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final List<WorkflowUpdateGuard> workflowUpdateGuards;
+    private final ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider;
 
     @SuppressFBWarnings("EI")
     public ProjectWorkflowFacadeImpl(
@@ -145,11 +162,15 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         ObjectProvider<WorkflowNodeTestOutputFacade> workflowNodeTestOutputFacadeProvider,
         ObjectProvider<WorkflowTestConfigurationFacade> workflowTestConfigurationFacadeProvider,
         WorkflowTestConfigurationService workflowTestConfigurationService,
-        ProjectWorkflowCreator projectWorkflowCreator,
-        List<ProjectContentContributor> projectContentContributors, List<WorkflowUpdateGuard> workflowUpdateGuards) {
+        ProjectWorkflowCreator projectWorkflowCreator, ComponentDefinitionService componentDefinitionService,
+        ObjectProvider<WorkflowKindChecker> workflowKindCheckerProvider,
+        ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider,
+        List<ProjectContentContributor> projectContentContributors,
+        List<WorkflowUpdateGuard> workflowUpdateGuards) {
 
         this.boundedZipReader = BoundedZipReader.of(applicationProperties);
         this.componentDefinitionHelper = componentDefinitionHelper;
+        this.componentDefinitionService = componentDefinitionService;
         this.preBuiltTemplateService = preBuiltTemplateService;
         this.projectContentContributors = projectContentContributors;
         this.environmentService = environmentService;
@@ -169,7 +190,9 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         this.workflowTestConfigurationFacadeProvider = workflowTestConfigurationFacadeProvider;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.projectWorkflowCreator = projectWorkflowCreator;
+        this.workflowKindCheckerProvider = workflowKindCheckerProvider;
         this.workflowUpdateGuards = workflowUpdateGuards;
+        this.workflowValidatorFacadeProvider = workflowValidatorFacadeProvider;
     }
 
     @Override
@@ -180,6 +203,70 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     @PreAuthorize("hasResourceScopeInEnvironment(#projectId, 'Project', 'WORKFLOW_CREATE', " + DEVELOPMENT + ")")
     public ProjectWorkflow addWorkflow(long projectId, String definition) {
         return projectWorkflowCreator.addWorkflow(projectId, toJsonDefinition(definition));
+    }
+
+    @Override
+    @PreAuthorize("hasWorkflowScopeInEnvironment(#workflowId, 'WORKFLOW_EDIT', " + DEVELOPMENT + ")")
+    public WorkflowApplyResultDTO applyWorkflow(
+        String workflowId, String definition, int version, @Nullable WorkflowKind kind, long environmentId,
+        @Nullable Set<String> allowedComponentNames) {
+
+        if (allowedComponentNames != null) {
+            checkAllowedComponents(definition, allowedComponentNames);
+        }
+
+        checkDraft(workflowId);
+
+        Workflow currentWorkflow = workflowService.getWorkflow(workflowId);
+
+        if (currentWorkflow.getVersion() != version) {
+            throw createVersionConflictException(workflowId, version, currentWorkflow.getVersion());
+        }
+
+        List<String> warnings = validateBeforeApply(definition, workflowId, environmentId);
+
+        WorkflowKindChecker workflowKindChecker = kind == null ? null : getWorkflowKindChecker(kind);
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                new WorkflowCacheRollbackSynchronization(workflowId));
+        }
+
+        ProjectWorkflowDTO projectWorkflowDTO;
+
+        try {
+            projectWorkflowDTO = updateWorkflow(workflowId, definition, version);
+        } catch (OptimisticLockingFailureException optimisticLockingFailureException) {
+            Workflow concurrentWorkflow = workflowService.getWorkflow(workflowId);
+
+            throw createVersionConflictException(workflowId, version, concurrentWorkflow.getVersion());
+        }
+
+        if (workflowKindChecker != null) {
+            checkKind(workflowKindChecker, workflowId);
+        }
+
+        return new WorkflowApplyResultDTO(projectWorkflowDTO, warnings);
+    }
+
+    @Override
+    @PreAuthorize("hasWorkflowScope(#workflowId, 'WORKFLOW_VIEW')")
+    @Transactional(readOnly = true)
+    public void checkDraft(String workflowId) {
+        ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
+        Project project = projectService.getProject(projectWorkflow.getProjectId());
+
+        if (projectWorkflow.getProjectVersion() == project.getLastProjectVersion()) {
+            return;
+        }
+
+        String draftWorkflowId = projectWorkflowService.getLastWorkflowId(projectWorkflow.getUuidAsString());
+
+        throw new WorkflowApplyException(
+            WorkflowApplyException.Reason.NOT_DRAFT,
+            ("Workflow %s belongs to published version %d of project %d and cannot be edited; edit the DRAFT " +
+                "workflow %s instead").formatted(
+                    workflowId, projectWorkflow.getProjectVersion(), projectWorkflow.getProjectId(), draftWorkflowId));
     }
 
     @Override
@@ -734,6 +821,89 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         return getProjectWorkflow(workflowId);
     }
 
+    private void checkAllowedComponents(String definition, Set<String> allowedComponentNames) {
+        List<String> disallowedComponentNames = AllowedComponentUtils.getDisallowedComponentNames(
+            definition, allowedComponentNames,
+            this::isConnectionRequired);
+
+        if (!disallowedComponentNames.isEmpty()) {
+            throw new WorkflowApplyException(
+                WorkflowApplyException.Reason.DISALLOWED_COMPONENTS,
+                AllowedComponentUtils.getNotAllowedMessage(disallowedComponentNames), disallowedComponentNames);
+        }
+    }
+
+    private boolean isConnectionRequired(String componentName) {
+        Optional<ComponentDefinition> componentDefinitionOptional = componentDefinitionService.fetchComponentDefinition(
+            componentName, null);
+
+        return componentDefinitionOptional.map(ComponentDefinition::isConnectionRequired)
+            .orElse(false);
+    }
+
+    private static WorkflowApplyException createVersionConflictException(
+        String workflowId, int version, int currentVersion) {
+
+        return new WorkflowApplyException(
+            WorkflowApplyException.Reason.VERSION_CONFLICT,
+            ("Workflow %s was modified after version %d was read (current version %d), so nothing was written. " +
+                "Call getWorkflow to re-read it, re-apply your changes to the current definition and retry " +
+                "updateWorkflow with the current version.").formatted(workflowId, version, currentVersion));
+    }
+
+    private static void checkKind(WorkflowKindChecker workflowKindChecker, String workflowId) {
+        CallableWorkflowCheck callableWorkflowCheck = workflowKindChecker.check(workflowId);
+
+        if (callableWorkflowCheck.callable()) {
+            return;
+        }
+
+        List<String> problems = callableWorkflowCheck.problems();
+
+        throw new WorkflowApplyException(
+            WorkflowApplyException.Reason.KIND,
+            "Nothing was saved: workflow %s is not a %s workflow: %s".formatted(
+                workflowId, workflowKindChecker.kind(), String.join("; ", problems)),
+            problems);
+    }
+
+    private WorkflowKindChecker getWorkflowKindChecker(WorkflowKind kind) {
+        return workflowKindCheckerProvider.orderedStream()
+            .filter(workflowKindChecker -> workflowKindChecker.kind() == kind)
+            .findFirst()
+            .orElseThrow(() -> new WorkflowApplyException(
+                WorkflowApplyException.Reason.KIND,
+                "Workflow kind %s is not available on this server".formatted(kind)));
+    }
+
+    private List<String> validateBeforeApply(String definition, String workflowId, long environmentId) {
+        WorkflowValidatorFacade workflowValidatorFacade = workflowValidatorFacadeProvider.getIfAvailable();
+
+        if (workflowValidatorFacade == null) {
+            return List.of();
+        }
+
+        WorkflowValidationResult workflowValidationResult = workflowValidatorFacade.validateWorkflow(
+            definition, workflowId, environmentId);
+
+        List<String> savingErrors = workflowValidationResult.savingErrors();
+
+        if (!savingErrors.isEmpty()) {
+            throw new WorkflowApplyException(
+                WorkflowApplyException.Reason.VALIDATION,
+                "Nothing was saved: the workflow definition has " + savingErrors.size() + " validation error(s). " +
+                    "Fix every one of them and save the complete definition again.\n- " +
+                    String.join("\n- ", savingErrors),
+                savingErrors);
+        }
+
+        List<String> warnings = new ArrayList<>(workflowValidationResult.warnings());
+
+        warnings.addAll(workflowValidationResult.errors());
+
+        return warnings;
+    }
+
     private WorkflowTemplateDTO toWorkflowTemplateDTO(WorkflowTemplate workflowTemplate) {
         Workflow workflow = new Workflow(String.valueOf(workflowTemplate.workflowDefinition()), Workflow.Format.JSON);
 
@@ -830,5 +1000,21 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     private record TemplateFiles(String templateJson, String workflowJson) {
+    }
+
+    private final class WorkflowCacheRollbackSynchronization implements TransactionSynchronization {
+
+        private final String workflowId;
+
+        private WorkflowCacheRollbackSynchronization(String workflowId) {
+            this.workflowId = workflowId;
+        }
+
+        @Override
+        public void afterCompletion(int status) {
+            if (status == STATUS_ROLLED_BACK) {
+                workflowService.refreshCache(workflowId);
+            }
+        }
     }
 }

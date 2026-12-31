@@ -35,11 +35,11 @@ vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
 
 const defaultProps = {
     apiCollectionId: 1,
-    onChangeProjectVersionClick: vi.fn(),
     onDeleteClick: vi.fn(),
     onEditClick: vi.fn(),
     onNewEndpoint: vi.fn(),
     onPromoteClick: vi.fn(),
+    onUpdateProjectVersionClick: vi.fn(),
 };
 
 const openMenu = async () => {
@@ -65,7 +65,7 @@ describe('ApiCollectionListItemDropDownMenu', () => {
         await openMenu();
 
         expect(screen.getByRole('menuitem', {name: 'Edit'})).toBeInTheDocument();
-        expect(screen.getByRole('menuitem', {name: 'Change Project Version'})).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', {name: 'Update Project Version'})).toBeInTheDocument();
         expect(screen.getByRole('menuitem', {name: 'New Endpoint'})).toBeInTheDocument();
         expect(screen.getByRole('menuitem', {name: 'Download OpenAPI Spec'})).toBeInTheDocument();
         expect(screen.getByRole('menuitem', {name: /Promote to environment/})).toBeInTheDocument();
@@ -81,22 +81,22 @@ describe('ApiCollectionListItemDropDownMenu', () => {
         expect(screen.getByRole('menuitem', {name: 'Edit'})).toBeInTheDocument();
     });
 
-    it('should hide Edit and New Endpoint without API_PLATFORM_EDIT', async () => {
+    it('should hide Edit, Update Project Version and New Endpoint without API_PLATFORM_EDIT', async () => {
         hoistedScope.grantedScopes = ['API_PLATFORM_DELETE', 'DEPLOYMENT_CREATE'];
 
         await openMenu();
 
         expect(screen.queryByRole('menuitem', {name: 'Edit'})).not.toBeInTheDocument();
         expect(screen.queryByRole('menuitem', {name: 'New Endpoint'})).not.toBeInTheDocument();
-        expect(screen.getByRole('menuitem', {name: 'Change Project Version'})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'Update Project Version'})).not.toBeInTheDocument();
     });
 
-    it('should hide Change Project Version without DEPLOYMENT_CREATE', async () => {
+    it('should hide Update Project Version without DEPLOYMENT_CREATE', async () => {
         hoistedScope.grantedScopes = ['API_PLATFORM_EDIT', 'API_PLATFORM_DELETE'];
 
         await openMenu();
 
-        expect(screen.queryByRole('menuitem', {name: 'Change Project Version'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'Update Project Version'})).not.toBeInTheDocument();
         expect(screen.getByRole('menuitem', {name: 'Edit'})).toBeInTheDocument();
     });
 

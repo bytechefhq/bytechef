@@ -52,6 +52,7 @@ import org.springframework.security.authentication.AuthenticationServiceExceptio
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.authentication.WebAuthenticationDetails;
 
 /**
@@ -90,8 +91,9 @@ class ApiKeyAuthenticationFilterTest {
     void testDoFilterAnswersThroughTheGivenEntryPointWhenAuthenticationFails() throws Exception {
         filter = new ApiKeyAuthenticationFilter(
             servletRequest -> true, servletRequest -> new TestApiKeyAuthenticationToken(), authenticationManager, null,
-            (servletRequest, servletResponse, authenticationException) -> servletResponse.setStatus(
-                HttpStatus.FORBIDDEN.value()));
+            (AuthenticationEntryPoint) (
+                servletRequest, servletResponse, authenticationException) -> servletResponse.setStatus(
+                    HttpStatus.FORBIDDEN.value()));
 
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Invalid secret key"));
 

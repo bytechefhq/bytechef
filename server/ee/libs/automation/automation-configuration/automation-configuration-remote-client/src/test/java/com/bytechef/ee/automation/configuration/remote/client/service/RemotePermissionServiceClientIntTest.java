@@ -23,6 +23,7 @@ import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
 import com.bytechef.ee.remote.grpc.InProcessGrpc;
 import com.bytechef.ee.remote.grpc.interceptor.UserContextClientInterceptor;
 import com.bytechef.ee.remote.grpc.interceptor.UserContextServerInterceptor;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.user.domain.User;
 import java.io.IOException;
@@ -295,6 +296,59 @@ class RemotePermissionServiceClientIntTest {
     }
 
     @Test
+    void testEnvironmentChecksGrantTenantAdminsAndFailClosedForUnknownCallers() {
+        long workspaceId = workspace.getId();
+        long projectId = project.getId();
+        String workflowId = projectWorkflow.getWorkflowId();
+
+        authenticate(ADMIN_LOGIN, "ROLE_ADMIN");
+
+        assertThat(
+            remotePermissionServiceClient.hasWorkspaceScope(workspaceId, "PROJECT_DELETE", Environment.PRODUCTION))
+                .isTrue();
+        assertThat(remotePermissionServiceClient.hasWorkspaceScopeInEveryEnvironment(workspaceId, "PROJECT_DELETE"))
+            .isTrue();
+        assertThat(
+            remotePermissionServiceClient.hasWorkspaceScopeForProject(
+                projectId, "PROJECT_DELETE", Environment.PRODUCTION))
+                    .isTrue();
+        assertThat(
+            remotePermissionServiceClient.hasWorkflowScope(workflowId, "WORKFLOW_EDIT", Environment.PRODUCTION))
+                .isTrue();
+
+        authenticate(GHOST_LOGIN, "ROLE_USER");
+
+        assertThat(
+            remotePermissionServiceClient.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW", Environment.PRODUCTION))
+                .isFalse();
+        assertThat(remotePermissionServiceClient.hasWorkspaceScopeInEveryEnvironment(workspaceId, "WORKFLOW_VIEW"))
+            .isFalse();
+        assertThat(
+            remotePermissionServiceClient.hasWorkspaceScopeForProject(
+                projectId, "PROJECT_VIEW", Environment.PRODUCTION))
+                    .isFalse();
+        assertThat(
+            remotePermissionServiceClient.hasWorkflowScope(workflowId, "WORKFLOW_VIEW", Environment.PRODUCTION))
+                .isFalse();
+        assertThat(remotePermissionServiceClient.getMyWorkspaceScopes(workspaceId, Environment.PRODUCTION)).isEmpty();
+    }
+
+    @Test
+    void testEmbeddedChecksGrantTenantAdminsAndFailClosedForUnknownCallers() {
+        authenticate(ADMIN_LOGIN, "ROLE_ADMIN");
+
+        assertThat(remotePermissionServiceClient.isEmbeddedMember()).isTrue();
+        assertThat(remotePermissionServiceClient.hasEmbeddedScopeInEveryEnvironment("INTEGRATION_CREATE")).isTrue();
+        assertThat(remotePermissionServiceClient.getMyEmbeddedScopes(null)).contains("INTEGRATION_CREATE");
+
+        authenticate(GHOST_LOGIN, "ROLE_USER");
+
+        assertThat(remotePermissionServiceClient.isEmbeddedMember()).isFalse();
+        assertThat(remotePermissionServiceClient.hasEmbeddedScope("INTEGRATION_CREATE")).isFalse();
+        assertThat(remotePermissionServiceClient.getMyEmbeddedScopes(null)).isEmpty();
+    }
+
+    @Test
     void testSkippedChecksAreGrantedWithoutACall() throws Throwable {
         authenticate(GHOST_LOGIN, "ROLE_USER");
 
@@ -304,6 +358,31 @@ class RemotePermissionServiceClientIntTest {
             () -> remotePermissionServiceClient.hasWorkspaceScope(workspace.getId(), "WORKFLOW_VIEW"));
 
         assertThat(granted).isTrue();
+    }
+
+    @Test
+    void testRoleAndOwnerChecksAskTheServerWhileChecksAreSkipped() throws Throwable {
+        authenticate(GHOST_LOGIN, "ROLE_USER");
+
+        List<Boolean> deniedAnswers = AutomationAuthorizationContext.callSkippingChecks(this::askRoleAndOwnerChecks);
+
+        assertThat(deniedAnswers).containsExactly(false, false, false, false);
+
+        authenticate(ADMIN_LOGIN, "ROLE_ADMIN");
+
+        List<Boolean> grantedAnswers = AutomationAuthorizationContext.callSkippingChecks(this::askRoleAndOwnerChecks);
+
+        assertThat(grantedAnswers).containsExactly(true, true, true, true);
+    }
+
+    private List<Boolean> askRoleAndOwnerChecks() {
+        long mcpServerId = mcpServer.getId();
+
+        return List.of(
+            remotePermissionServiceClient.isCurrentUser(adminUser.getId()),
+            remotePermissionServiceClient.hasWorkspaceRole(workspace.getId(), "VIEWER"),
+            remotePermissionServiceClient.isResourceOwner("McpServer", mcpServerId),
+            remotePermissionServiceClient.hasResourceRole(mcpServerId, "McpServer", "VIEWER"));
     }
 
     private static void authenticate(String login, String... authorities) {

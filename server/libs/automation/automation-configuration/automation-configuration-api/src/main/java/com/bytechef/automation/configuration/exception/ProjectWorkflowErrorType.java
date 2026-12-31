@@ -38,6 +38,7 @@ public class ProjectWorkflowErrorType extends AbstractErrorType {
     public static final ProjectWorkflowErrorType PUBLISHED_WORKFLOW_READ_ONLY = new ProjectWorkflowErrorType(111);
     public static final ProjectWorkflowErrorType TEST_WORKFLOW = new ProjectWorkflowErrorType(112);
     public static final ProjectWorkflowErrorType SAVE_SAMPLE_OUTPUT = new ProjectWorkflowErrorType(113);
+    public static final ProjectWorkflowErrorType APPLY_WORKFLOW = new ProjectWorkflowErrorType(114);
 
     private ProjectWorkflowErrorType(int errorKey) {
         super(ProjectWorkflow.class, errorKey);

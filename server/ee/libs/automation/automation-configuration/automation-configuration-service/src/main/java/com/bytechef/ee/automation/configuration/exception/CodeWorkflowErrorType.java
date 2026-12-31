@@ -33,6 +33,8 @@ public class CodeWorkflowErrorType extends AbstractErrorType {
 
     public static final CodeWorkflowErrorType JAVA_CODE_WORKFLOW_DISABLED = new CodeWorkflowErrorType(107);
 
+    public static final CodeWorkflowErrorType SOURCE_VERSION_CONFLICT = new CodeWorkflowErrorType(108);
+
     private CodeWorkflowErrorType(int errorKey) {
         super(CodeWorkflowContainer.class, errorKey);
     }

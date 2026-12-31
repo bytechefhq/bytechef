@@ -79,6 +79,13 @@ class AuditDataContractTest {
     private static final String RESULT_VARIABLE = "result";
     private static final List<String> READ_METHOD_PREFIXES = List.of(
         "count", "exists", "fetch", "find", "get", "has", "is", "list", "load", "read", "search");
+    private static final String APP_AUDIT_PUBLISHER = "recorded by AppAuditPublisher once the change is made";
+    private static final String DRAFT_CHECK = "read-only check that a workflow belongs to the DRAFT project version";
+    private static final String PORTAL_BOOKKEEPING =
+        "per-user App Portal bookkeeping, not a change to a governed resource";
+    private static final String PROMOTION_DISMISSAL =
+        "hides the notice of a failed promotion, whose failure is already recorded";
+    private static final String VERSION_LABEL = "version label; the deployment that names it is recorded";
     private static final String AGENT_EVALUATION =
         "agent evaluation tests, scenarios, judges, tool simulations and runs are test data and are not recorded";
     private static final String CHAT_ARTIFACT = "chat artifact references are chat content and are not recorded";
@@ -154,6 +161,51 @@ class AuditDataContractTest {
         Map.entry("ApiCollectionPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("ApiCollectionPromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("ApiConnectorFacadeImpl.generateSpecification", SUGGESTION),
+        Map.entry("ApiCollectionFacadeImpl.enableApiCollection", DELEGATES),
+        Map.entry("ApiCollectionFacadeImpl.enableApiCollectionEndpoint", DELEGATES),
+        Map.entry("ApiCollectionFacadeImpl.updateApiCollectionEndpointWorkflow", WORKFLOW_INPUTS),
+        Map.entry("AppApiCollectionFacadeImpl.bindApiCollection", APP_AUDIT_PUBLISHER),
+        Map.entry("AppApiCollectionFacadeImpl.unbindApiCollection", APP_AUDIT_PUBLISHER),
+        Map.entry("AppDeploymentFacadeImpl.cancel", APP_AUDIT_PUBLISHER),
+        Map.entry("AppDeploymentFacadeImpl.createVersion", VERSION_LABEL),
+        Map.entry("AppDeploymentFacadeImpl.deploy", APP_AUDIT_PUBLISHER),
+        Map.entry("AppDeploymentFacadeImpl.recordDeployment", APP_AUDIT_PUBLISHER),
+        Map.entry("AppDeploymentFacadeImpl.rollback", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.createApp", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.deleteApp", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.deleteAppIcon", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.updateApp", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.updateAppIcon", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.updateAppStatus", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.updateAppTags", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.bindConnection", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.createAppInstance", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.deleteAppInstance", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.dismissPromotion", PROMOTION_DISMISSAL),
+        Map.entry("AppInstanceFacadeImpl.dropPendingPromotion", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.linkPromotionTarget", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.rotateSecretKey", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.unlinkPromotionTarget", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.unbindConnection", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.updateAppInstance", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.updateAppInstanceConfiguration", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.updateAppInstanceDeploymentSettings", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.updateAppInstanceStatus", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstancePromotionContributor.preview", PROMOTION_PREVIEW),
+        Map.entry("AppInstancePromotionContributor.promote", RECORDED_BY_CALLER),
+        Map.entry("AppInstanceFacadeImpl.updateAppInstanceUserAuth", APP_AUDIT_PUBLISHER),
+        Map.entry("AppPortalFacadeImpl.recordAppLaunch", PORTAL_BOOKKEEPING),
+        Map.entry("AppPortalFacadeImpl.setAppFavorite", PORTAL_BOOKKEEPING),
+        Map.entry("AppSharingFacadeImpl.grantAppAccess", APP_AUDIT_PUBLISHER),
+        Map.entry("AppSharingFacadeImpl.grantAppInstanceAccess", APP_AUDIT_PUBLISHER),
+        Map.entry("AppSharingFacadeImpl.revokeAppAccess", APP_AUDIT_PUBLISHER),
+        Map.entry("AppSharingFacadeImpl.revokeAppInstanceAccess", APP_AUDIT_PUBLISHER),
+        Map.entry("AppSharingFacadeImpl.setAppInstanceVisibility", APP_AUDIT_PUBLISHER),
+        Map.entry("AppSharingFacadeImpl.setAppVisibility", APP_AUDIT_PUBLISHER),
+        Map.entry("AppWorkflowFacadeImpl.bindWorkflow", APP_AUDIT_PUBLISHER),
+        Map.entry("AppWorkflowFacadeImpl.unbindWorkflow", APP_AUDIT_PUBLISHER),
+        Map.entry("ProjectWorkflowFacadeImpl.applyWorkflow", DEFINITION_EDIT),
+        Map.entry("ProjectWorkflowFacadeImpl.checkDraft", DRAFT_CHECK),
         Map.entry("ApprovalTaskFacadeImpl.createApprovalTask", RUNTIME_APPROVAL),
         Map.entry("ApprovalTaskFacadeImpl.createRespondentApprovalTasks", RUNTIME_APPROVAL),
         Map.entry("AssetFileFacadeImpl.downloadContent", "read-only download"),

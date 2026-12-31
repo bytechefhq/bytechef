@@ -31,6 +31,7 @@ import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationSharedMocks;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.dto.ProjectPublishResultDTO;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.SharedTemplateRepository;
@@ -252,6 +253,23 @@ class ProjectFacadeAuditIntTest {
                 "result", "SUCCESS", "projectId", String.valueOf(projectId), "projectVersion",
                 String.valueOf(projectVersion), "syncWithGit", "false"));
         assertThat(persistentAuditEvent.getData()).doesNotContainValue("first release");
+    }
+
+    @Test
+    void testPublishProjectWithDraftWorkflowsRecordsTheNewVersion() {
+        long projectId = createProjectWithWorkflow();
+
+        ProjectPublishResultDTO projectPublishResultDTO = projectFacade.publishProjectWithDraftWorkflows(
+            projectId, "first release", false);
+
+        PersistentAuditEvent persistentAuditEvent = findSingleEvent(ProjectAuditEvents.PROJECT_PUBLISHED);
+
+        assertSuccess(persistentAuditEvent);
+        assertData(
+            persistentAuditEvent, "publishProjectWithDraftWorkflows",
+            Map.of(
+                "result", "SUCCESS", "projectId", String.valueOf(projectId), "projectVersion",
+                String.valueOf(projectPublishResultDTO.draftProjectVersion()), "syncWithGit", "false"));
     }
 
     @Test

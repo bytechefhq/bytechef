@@ -42,6 +42,7 @@ import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.SharedTemplate;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.dto.ProjectPublishResultDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.listener.ProjectDeleteEventListener;
@@ -803,7 +804,7 @@ public class ProjectFacadeIntTest {
         projectRepository.save(project);
 
         assertThat(
-            projectTagFacade.getProjectTags(Validate.notNull(workspace.getId(), "id"))
+            projectTagFacade.getProjectTags(workspace.getId())
                 .stream()
                 .map(Tag::getName)
                 .collect(Collectors.toSet())).contains("tag1", "tag2");
@@ -821,7 +822,7 @@ public class ProjectFacadeIntTest {
         projectRepository.save(project);
 
         assertThat(
-            projectTagFacade.getProjectTags(Validate.notNull(workspace.getId(), "id"))
+            projectTagFacade.getProjectTags(workspace.getId())
                 .stream()
                 .map(Tag::getName)
                 .collect(Collectors.toSet())).contains("tag1", "tag2", "tag3");
@@ -829,7 +830,7 @@ public class ProjectFacadeIntTest {
         projectRepository.deleteById(Validate.notNull(project.getId(), "id"));
 
         assertThat(
-            projectTagFacade.getProjectTags(Validate.notNull(workspace.getId(), "id"))
+            projectTagFacade.getProjectTags(workspace.getId())
                 .stream()
                 .map(Tag::getName)
                 .collect(Collectors.toSet())).contains("tag1", "tag2");
@@ -1501,6 +1502,34 @@ public class ProjectFacadeIntTest {
     }
 
     @Test
+    public void testPublishProjectWithDraftWorkflowsReturnsTheNewDraftIdsAndVersions() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        ProjectWorkflow publishedProjectWorkflow = projectWorkflowRepository
+            .findAllByProjectIdAndProjectVersion(projectDTO.id(), 1)
+            .getFirst();
+
+        ProjectPublishResultDTO projectPublishResultDTO = projectFacade.publishProjectWithDraftWorkflows(
+            projectDTO.id(), "first", false);
+
+        ProjectWorkflow draftProjectWorkflow = projectWorkflowRepository
+            .findAllByProjectIdAndProjectVersion(projectDTO.id(), 2)
+            .getFirst();
+
+        Workflow draftWorkflow = workflowRepository.findById(draftProjectWorkflow.getWorkflowId())
+            .orElseThrow();
+
+        assertThat(draftProjectWorkflow.getWorkflowId()).isNotEqualTo(publishedProjectWorkflow.getWorkflowId());
+        assertThat(projectPublishResultDTO.draftProjectVersion()).isEqualTo(2);
+        assertThat(projectPublishResultDTO.draftWorkflows()).containsExactly(
+            new ProjectPublishResultDTO.DraftWorkflow(
+                publishedProjectWorkflow.getUuidAsString(), draftProjectWorkflow.getWorkflowId(),
+                draftWorkflow.getVersion()));
+    }
+
+    @Test
     public void testCreateProjectStartsAtDraftVersionOneWithEqualDates() {
         ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
 
@@ -1851,7 +1880,8 @@ public class ProjectFacadeIntTest {
             "createProject", "deleteProject", "deleteProjectVersion", "deleteSharedProject", "duplicateProject",
             "exportProject", "exportSharedProject", "getNonSystemProjects", "getProject", "getProjectEntity",
             "getProjectVersions", "getProjects", "getWorkspaceProjectWorkflows", "getWorkspaceProjects",
-            "importProject", "importProjectTemplate", "publishProject", "restoreProjectVersion", "updateProject");
+            "importProject", "importProjectTemplate", "publishProject", "publishProjectWithDraftWorkflows",
+            "restoreProjectVersion", "updateProject");
         private static final String PROJECT_CREATE = "PROJECT_CREATE";
         private static final String PROJECT_DELETE = "PROJECT_DELETE";
         private static final long PROJECT_ID = 42L;
@@ -2214,6 +2244,28 @@ public class ProjectFacadeIntTest {
             grant(PROJECT_ID, PROJECT_TYPE, PROJECT_PUBLISH);
 
             assertBodyReached(() -> projectFacade.publishProject(PROJECT_ID, "description", false));
+        }
+
+        @Test
+        void testPublishProjectWithDraftWorkflowsDeniesWithoutTheEditScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
+
+            assertDenied(() -> projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, "description", false));
+        }
+
+        @Test
+        void testPublishProjectWithDraftWorkflowsDeniesWithoutThePublishScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, PROJECT_PUBLISH);
+
+            assertDenied(() -> projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, "description", false));
+        }
+
+        @Test
+        void testPublishProjectWithDraftWorkflowsAllowsWithTheEditAndPublishScopes() {
+            grant(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
+            grant(PROJECT_ID, PROJECT_TYPE, PROJECT_PUBLISH);
+
+            assertBodyReached(() -> projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, "description", false));
         }
 
         @Test

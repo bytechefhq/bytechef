@@ -28,6 +28,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.security.ConnectionOwnershipExemption;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.connection.usage.ConnectionUsageChecker;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.oauth2.service.OAuth2AuthorizationContextService;
 import com.bytechef.platform.oauth2.service.OAuth2Service;
@@ -41,6 +42,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 @ExtendWith(MockitoExtension.class)
 class ConnectionFacadeTest {
@@ -183,6 +185,7 @@ class ConnectionFacadeTest {
         return new ConnectionFacadeImpl(
             connectionDefinitionService, connectionOwnershipExemptionProvider, connectionService, edition,
             jobPrincipalAccessorRegistry, mock(OAuth2AuthorizationContextService.class), oAuth2Service, tagService,
-            workflowTestConfigurationService, meterRegistryProvider);
+            workflowTestConfigurationService, meterRegistryProvider,
+            new StaticListableBeanFactory().getBeanProvider(ConnectionUsageChecker.class));
     }
 }

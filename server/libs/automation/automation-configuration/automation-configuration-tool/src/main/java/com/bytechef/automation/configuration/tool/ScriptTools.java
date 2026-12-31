@@ -19,8 +19,10 @@ package com.bytechef.automation.configuration.tool;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType;
+import com.bytechef.automation.configuration.exception.WorkflowApplyException;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
+import com.bytechef.automation.configuration.tool.util.WorkflowApplyToolUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
@@ -71,6 +73,10 @@ public class ScriptTools {
         try {
             ProjectWorkflowDTO projectWorkflowDTO = projectWorkflowFacade.getProjectWorkflow(workflowId);
 
+            if (WorkflowApplyToolUtils.isAppCallable(toolContext)) {
+                projectWorkflowFacade.checkDraft(workflowId);
+            }
+
             String workflowDefinition = projectWorkflowDTO.getDefinition();
 
             if (!workflowDefinition.contains(scriptName)) {
@@ -117,6 +123,9 @@ public class ScriptTools {
                 updatedProjectWorkflowDTO.getVersion(),
                 projectWorkflowDTO.getCreatedDate() != null ? projectWorkflowDTO.getCreatedDate() : null,
                 projectWorkflowDTO.getLastModifiedDate() != null ? projectWorkflowDTO.getLastModifiedDate() : null);
+        } catch (WorkflowApplyException workflowApplyException) {
+            throw WorkflowApplyToolUtils.toExecutionException(
+                workflowApplyException, ProjectWorkflowErrorType.UPDATE_SCRIPT);
         } catch (Exception e) {
             log.error(
                 "updateScriptComponentCode({}, {}): Failed to update Script component in workflow {}", workflowId,

@@ -19,7 +19,7 @@ package com.bytechef.ai.copilot.subagent;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.copilot.tool.AskUserQuestionToolCallback;
 import com.bytechef.ai.copilot.tool.ToolStateVisibilityMetrics;
-import com.bytechef.ai.copilot.tool.context.LookupPropertyTracker;
+import com.bytechef.ai.tool.context.LookupPropertyTracker;
 import com.bytechef.commons.util.JsonUtils;
 import java.util.HashMap;
 import java.util.Map;

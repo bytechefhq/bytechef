@@ -46,12 +46,12 @@ public class RemoteExternalInvocationLogFacadeClient implements ExternalInvocati
     public Page<ExternalInvocationLogDTO> getExternalInvocationLogs(
         PlatformType type, @Nullable Long environmentId, @Nullable ExternalInvocationSource source,
         @Nullable ExternalInvocationStatus status, @Nullable Long mcpServerId, @Nullable Long a2aServerId,
-        @Nullable Long connectedUserId, @Nullable Long integrationInstanceId, @Nullable Instant startDate,
-        @Nullable Instant endDate, int pageNumber) {
+        @Nullable Long connectedUserId, @Nullable Long integrationInstanceId, @Nullable Long appId,
+        @Nullable Instant startDate, @Nullable Instant endDate, int pageNumber) {
 
         ExternalInvocationLogsRequest.Builder builder = toBuilder(
-            type, source, status, mcpServerId, a2aServerId, connectedUserId, integrationInstanceId, startDate, endDate,
-            pageNumber);
+            type, source, status, mcpServerId, a2aServerId, connectedUserId, integrationInstanceId, appId, startDate,
+            endDate, pageNumber);
 
         if (environmentId != null) {
             builder.setEnvironmentId(environmentId);
@@ -64,15 +64,19 @@ public class RemoteExternalInvocationLogFacadeClient implements ExternalInvocati
     public Page<ExternalInvocationLogDTO> getWorkspaceExternalInvocationLogs(
         PlatformType type, long workspaceId, long environmentId, @Nullable ExternalInvocationSource source,
         @Nullable ExternalInvocationStatus status, @Nullable Long mcpServerId, @Nullable Long a2aServerId,
-        @Nullable Long connectedUserId, @Nullable Long integrationInstanceId, @Nullable Instant startDate,
-        @Nullable Instant endDate, int pageNumber) {
+        @Nullable Long connectedUserId, @Nullable Long integrationInstanceId, @Nullable Long appId,
+        @Nullable Long appInstanceId, @Nullable Instant startDate, @Nullable Instant endDate, int pageNumber) {
 
         ExternalInvocationLogsRequest.Builder builder = toBuilder(
-            type, source, status, mcpServerId, a2aServerId, connectedUserId, integrationInstanceId, startDate, endDate,
-            pageNumber);
+            type, source, status, mcpServerId, a2aServerId, connectedUserId, integrationInstanceId, appId, startDate,
+            endDate, pageNumber);
 
         builder.setEnvironmentId(environmentId);
         builder.setWorkspaceId(workspaceId);
+
+        if (appInstanceId != null) {
+            builder.setAppInstanceId(appInstanceId);
+        }
 
         return externalInvocationEventProtoMapper.toPage(
             getStub().getWorkspaceExternalInvocationLogs(builder.build()));
@@ -85,8 +89,8 @@ public class RemoteExternalInvocationLogFacadeClient implements ExternalInvocati
     private static ExternalInvocationLogsRequest.Builder toBuilder(
         PlatformType type, @Nullable ExternalInvocationSource source,
         @Nullable ExternalInvocationStatus status, @Nullable Long mcpServerId, @Nullable Long a2aServerId,
-        @Nullable Long connectedUserId, @Nullable Long integrationInstanceId, @Nullable Instant startDate,
-        @Nullable Instant endDate, int pageNumber) {
+        @Nullable Long connectedUserId, @Nullable Long integrationInstanceId, @Nullable Long appId,
+        @Nullable Instant startDate, @Nullable Instant endDate, int pageNumber) {
 
         ExternalInvocationLogsRequest.Builder builder = ExternalInvocationLogsRequest.newBuilder()
             .setPageNumber(pageNumber)
@@ -114,6 +118,10 @@ public class RemoteExternalInvocationLogFacadeClient implements ExternalInvocati
 
         if (integrationInstanceId != null) {
             builder.setIntegrationInstanceId(integrationInstanceId);
+        }
+
+        if (appId != null) {
+            builder.setAppId(appId);
         }
 
         if (startDate != null) {

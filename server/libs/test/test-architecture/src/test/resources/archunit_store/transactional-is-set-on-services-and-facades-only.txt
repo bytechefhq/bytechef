@@ -1,1 +1,2 @@
 Class <com.bytechef.platform.ai.auto.memory.AiAutoMemoryServiceImpl> is annotated with @Transactional in (AiAutoMemoryServiceImpl.java:0)
+Class <com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizerImpl> is annotated with @Transactional in (AppDeploymentSynchronizerImpl.java:0)

@@ -105,7 +105,7 @@ class ProjectCodeWorkflowFacadeDraftTest {
             projectService, projectWorkflowService, codeWorkflowContainerFacade, projectCodeWorkflowService,
             codeWorkflowContainerService, mock(CodeWorkflowFileStorage.class), workflowService);
 
-        projectCodeWorkflowFacade.updateCodeWorkflowSource(1L, jsScript("my-code-project"));
+        projectCodeWorkflowFacade.updateCodeWorkflowSource(1L, jsScript("my-code-project"), null);
 
         verify(codeWorkflowContainerFacade).update(
             eq(draftCodeWorkflowContainer), any(), any(), any(), eq(PlatformType.AUTOMATION));
@@ -173,7 +173,7 @@ class ProjectCodeWorkflowFacadeDraftTest {
             projectService, projectWorkflowService, codeWorkflowContainerFacade, projectCodeWorkflowService,
             codeWorkflowContainerService, mock(CodeWorkflowFileStorage.class), workflowService);
 
-        projectCodeWorkflowFacade.updateCodeWorkflowSource(1L, jsScript("my-code-project"));
+        projectCodeWorkflowFacade.updateCodeWorkflowSource(1L, jsScript("my-code-project"), null);
 
         ArgumentCaptor<Map<String, String>> reusableWorkflowNameIdsCaptor = ArgumentCaptor.forClass(Map.class);
 
@@ -237,7 +237,7 @@ class ProjectCodeWorkflowFacadeDraftTest {
             projectService, projectWorkflowService, codeWorkflowContainerFacade, projectCodeWorkflowService,
             codeWorkflowContainerService, mock(CodeWorkflowFileStorage.class), workflowService);
 
-        projectCodeWorkflowFacade.updateCodeWorkflowSource(1L, jsScript("my-code-project"));
+        projectCodeWorkflowFacade.updateCodeWorkflowSource(1L, jsScript("my-code-project"), null);
 
         verify(projectWorkflowService).addWorkflow(1L, 3, "id-n");
         verify(projectWorkflowService).delete(1L, 3, "id-o");

@@ -106,6 +106,12 @@ public class ExternalInvocationEventProtoMapper {
             builder.setWorkflowName(workflowName);
         }
 
+        String userName = externalInvocationLogDTO.userName();
+
+        if (userName != null) {
+            builder.setUserName(userName);
+        }
+
         return builder.build();
     }
 
@@ -113,6 +119,7 @@ public class ExternalInvocationEventProtoMapper {
         return new ExternalInvocationLogDTO(
             Objects.requireNonNull(
                 jsonBytes.read(entry.getExternalInvocationLog(), EXTERNAL_INVOCATION_LOG_TYPE_REFERENCE)),
-            entry.hasWorkflowName() ? entry.getWorkflowName() : null);
+            entry.hasWorkflowName() ? entry.getWorkflowName() : null,
+            entry.hasUserName() ? entry.getUserName() : null);
     }
 }

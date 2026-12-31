@@ -75,6 +75,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.Cache;
@@ -166,6 +167,9 @@ class UserServiceIntTest {
     @Autowired
     private UserService userService;
 
+    @Autowired
+    private ObjectProvider<WorkspaceMembershipAssigner> workspaceMembershipAssignerProvider;
+
     @MockitoBean
     private DateTimeProvider dateTimeProvider;
 
@@ -208,6 +212,28 @@ class UserServiceIntTest {
         assertThat(userRepository.clearActivationKey(userId, "invitation-key")).isEqualTo(1);
         assertThat(userRepository.clearActivationKey(userId, "invitation-key")).isZero();
         assertThat(userRepository.findByActivationKey("invitation-key")).isEmpty();
+    }
+
+    @Test
+    @Transactional
+    void testGetUsersReturnsTheUsersWithTheGivenIdsAndSkipsUnknownIds() {
+        User savedUser = userRepository.save(user);
+
+        User otherUser = new User();
+
+        otherUser.setActivated(true);
+        otherUser.setEmail("other@localhost");
+        otherUser.setLangKey(DEFAULT_LANGKEY);
+        otherUser.setLogin("other");
+        otherUser.setPassword(RandomStringUtils.randomAlphanumeric(60));
+
+        userRepository.save(otherUser);
+
+        List<User> users = userService.getUsers(List.of(savedUser.getId(), Long.MAX_VALUE));
+
+        assertThat(users).extracting(User::getLogin)
+            .containsExactly(DEFAULT_LOGIN);
+        assertThat(userService.getUsers(List.of())).isEmpty();
     }
 
     @Test

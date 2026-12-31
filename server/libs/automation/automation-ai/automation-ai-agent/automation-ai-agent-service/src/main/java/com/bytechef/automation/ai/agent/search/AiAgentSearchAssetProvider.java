@@ -19,6 +19,7 @@ package com.bytechef.automation.ai.agent.search;
 import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.service.AiAgentService;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.search.SearchAssetProvider;
 import com.bytechef.automation.search.SearchAssetType;
@@ -39,10 +40,15 @@ class AiAgentSearchAssetProvider implements SearchAssetProvider {
 
     private final AiAgentService aiAgentService;
     private final ProjectService projectService;
+    private final ProjectVisibilityFilter projectVisibilityFilter;
 
-    AiAgentSearchAssetProvider(AiAgentService aiAgentService, ProjectService projectService) {
+    AiAgentSearchAssetProvider(
+        AiAgentService aiAgentService, ProjectService projectService,
+        ProjectVisibilityFilter projectVisibilityFilter) {
+
         this.aiAgentService = aiAgentService;
         this.projectService = projectService;
+        this.projectVisibilityFilter = projectVisibilityFilter;
     }
 
     @Override
@@ -65,8 +71,10 @@ class AiAgentSearchAssetProvider implements SearchAssetProvider {
             .distinct()
             .toList();
 
-        Map<Long, String> projectNames = projectService.getProjects(distinctProjectIds)
-            .stream()
+        List<Project> visibleProjects = projectVisibilityFilter.filterVisible(
+            projectService.getProjects(distinctProjectIds));
+
+        Map<Long, String> projectNames = visibleProjects.stream()
             .collect(Collectors.toMap(Project::getId, Project::getName));
 
         Comparator<AiAgent> aiAgentComparator = Comparator

@@ -16,8 +16,8 @@
 
 package com.bytechef.platform.ai.tool;
 
-import com.bytechef.ai.copilot.tool.context.LookupPropertyTracker;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.ai.tool.context.LookupPropertyTracker;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;

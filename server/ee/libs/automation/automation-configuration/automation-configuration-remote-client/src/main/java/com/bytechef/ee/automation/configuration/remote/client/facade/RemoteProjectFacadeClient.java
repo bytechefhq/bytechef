@@ -11,6 +11,7 @@ import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.dto.ProjectPublishResultDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedProjectDTO;
@@ -158,6 +159,13 @@ public class RemoteProjectFacadeClient implements ProjectFacade {
 
     @Override
     public int publishProject(long id, String description, boolean syncWithGit) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public ProjectPublishResultDTO publishProjectWithDraftWorkflows(
+        long id, String description, boolean syncWithGit) {
+
         throw new UnsupportedOperationException();
     }
 

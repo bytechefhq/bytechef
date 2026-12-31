@@ -24,6 +24,7 @@ import {twMerge} from 'tailwind-merge';
 
 export interface ExternalInvocationsProps {
     a2aServerOptions?: Array<ComboBoxItemType>;
+    appOptions?: Array<ComboBoxItemType>;
     environmentId?: number;
     /* Shown instead of the filters and the table when nothing has been recorded yet and no filter is set. */
     firstRunEmptyState: ReactNode;
@@ -36,6 +37,7 @@ export interface ExternalInvocationsProps {
 
 export const ExternalInvocations = ({
     a2aServerOptions,
+    appOptions,
     environmentId,
     firstRunEmptyState,
     mcpServerOptions,
@@ -57,6 +59,7 @@ export const ExternalInvocations = ({
         externalInvocationLogsIsFetching,
         externalInvocationLogsIsLoading,
         filterA2aServerId,
+        filterAppId,
         filterEndDate,
         filterMcpServerId,
         filterPageNumber,
@@ -85,6 +88,7 @@ export const ExternalInvocations = ({
 
     const hasActiveFilters =
         !!filterA2aServerId ||
+        !!filterAppId ||
         !!filterEndDate ||
         !!filterMcpServerId ||
         !!filterStatus ||
@@ -147,6 +151,7 @@ export const ExternalInvocations = ({
                 <div className="space-y-4 px-2">
                     <ExternalInvocationsFilterFields
                         a2aServerOptions={a2aServerOptions}
+                        appOptions={appOptions}
                         externalInvocations={externalInvocationsState}
                         mcpServerOptions={mcpServerOptions}
                         type={type}

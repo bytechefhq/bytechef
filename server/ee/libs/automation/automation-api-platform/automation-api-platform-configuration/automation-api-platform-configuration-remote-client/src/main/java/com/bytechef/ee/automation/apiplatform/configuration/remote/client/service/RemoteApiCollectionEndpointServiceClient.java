@@ -15,6 +15,7 @@ import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectio
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -44,6 +45,11 @@ public class RemoteApiCollectionEndpointServiceClient implements ApiCollectionEn
 
     @Override
     public void delete(long id) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Optional<ApiCollectionEndpoint> fetchApiCollectionEndpoint(long id) {
         throw new UnsupportedOperationException();
     }
 

@@ -59,7 +59,8 @@ function handlesErrorInline(url: string): boolean {
         url.includes('/ai/chat/ai_hub/status') ||
         url.includes('/internal/ai/transcribe') ||
         url.includes('/internal/asset-files/upload') ||
-        /\/ai\/chat\/ai_hub\/[^/]+\/presence/.test(url)
+        /\/ai\/chat\/ai_hub\/[^/]+\/presence/.test(url) ||
+        /\/automation\/internal\/apps\/[^/]+\/icon(\?|$)/.test(url)
     );
 }
 

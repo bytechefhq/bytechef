@@ -48,6 +48,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -490,6 +491,33 @@ class RemoteConnectionFacadeClientIntTest {
             .isInstanceOf(StatusRuntimeException.class)
             .hasMessageContaining("Connection id=%s is used".formatted(connection.getId()));
 
+        assertThat(connectionRepository.findById(connection.getId())).isPresent();
+    }
+
+    @Test
+    void testDeleteReleasesTheReferencesOfAnUnusedConnection() {
+        Connection connection = createConnection("To delete", PlatformType.AUTOMATION, 0);
+        AtomicBoolean released = new AtomicBoolean();
+
+        remoteConnectionFacadeClient.delete(connection.getId(), () -> released.set(true));
+
+        assertThat(released).isTrue();
+        assertThat(connectionRepository.findById(connection.getId())).isEmpty();
+    }
+
+    @Test
+    void testDeleteOfAUsedConnectionKeepsItsReferences() {
+        Connection connection = createConnection("Used", PlatformType.AUTOMATION, 0);
+        AtomicBoolean released = new AtomicBoolean();
+
+        workflowTestConfigurationService.saveWorkflowTestConfigurationConnection(
+            WORKFLOW_ID, "trigger_1", "connection", connection.getId(), false, 0);
+
+        assertThatThrownBy(() -> remoteConnectionFacadeClient.delete(connection.getId(), () -> released.set(true)))
+            .isInstanceOf(StatusRuntimeException.class)
+            .hasMessageContaining("Connection id=%s is used".formatted(connection.getId()));
+
+        assertThat(released).isFalse();
         assertThat(connectionRepository.findById(connection.getId())).isPresent();
     }
 

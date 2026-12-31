@@ -31,6 +31,8 @@ public interface AssetFileService {
 
     void delete(Long id);
 
+    Optional<AssetFile> fetchById(Long id);
+
     Optional<AssetFile> fetchByPublicLinkToken(String publicLinkToken);
 
     Optional<AssetFile> fetchByWorkspaceIdAndEnvironmentAndName(Long workspaceId, int environment, String name);

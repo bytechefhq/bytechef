@@ -19,6 +19,7 @@ package com.bytechef.platform.security.web.configurer;
 import static org.springframework.security.web.util.matcher.RegexRequestMatcher.regexMatcher;
 
 import com.bytechef.platform.security.web.filter.ApiKeyAuthenticationFilter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationEventPublisher;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -28,6 +29,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.authentication.AuthenticationConverter;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -88,15 +90,29 @@ public class AbstractApiKeyHttpConfigurer
             requestMatcher = (RequestMatcher) pathPattern;
         }
 
-        ApiKeyAuthenticationFilter filter = new ApiKeyAuthenticationFilter(
-            requestMatcher, authenticationConverter, authenticationManager, authenticationEventPublisher,
-            getAuthenticationEntryPoint());
+        AuthenticationFailureHandler authenticationFailureHandler = getAuthenticationFailureHandler();
+
+        ApiKeyAuthenticationFilter filter = authenticationFailureHandler == null
+            ? new ApiKeyAuthenticationFilter(
+                requestMatcher, authenticationConverter, authenticationManager, authenticationEventPublisher,
+                getAuthenticationEntryPoint())
+            : new ApiKeyAuthenticationFilter(
+                requestMatcher, authenticationConverter, authenticationManager, authenticationEventPublisher,
+                authenticationFailureHandler);
 
         http.addFilterBefore(filter, BasicAuthenticationFilter.class);
     }
 
     protected AuthenticationEntryPoint getAuthenticationEntryPoint() {
         return new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
+    }
+
+    /**
+     * The handler answering a failed authentication on this configurer's paths; {@code null} answers through
+     * {@link #getAuthenticationEntryPoint()}.
+     */
+    protected @Nullable AuthenticationFailureHandler getAuthenticationFailureHandler() {
+        return null;
     }
 
     protected void registerCsrfOverride(CsrfConfigurer<?> csrf) {

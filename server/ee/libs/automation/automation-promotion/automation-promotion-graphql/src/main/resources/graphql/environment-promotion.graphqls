@@ -94,6 +94,15 @@ input PromotionConnectionMappingInput {
 }
 
 """
+A resource-specific promotion parameter, such as the app version an app instance should be promoted with. Keys must
+be unique within one request.
+"""
+input PromotionParameterInput {
+    key: String!
+    value: String!
+}
+
+"""
 Input for promoting a resource into another environment.
 """
 input PromoteToEnvironmentInput {
@@ -103,6 +112,7 @@ input PromoteToEnvironmentInput {
     targetEnvironmentId: ID!
     connectionMappings: [PromotionConnectionMappingInput!]!
     expectedDestructiveChangesHash: String
+    parameters: [PromotionParameterInput!]
 }
 
 """
@@ -136,7 +146,7 @@ extend type Query {
     """
     environmentPromotionPreview(
         resourceType: PromotionResourceType!, sourceId: ID!, sourceEnvironmentId: ID!,
-        targetEnvironmentId: ID!): EnvironmentPromotionPreview!
+        targetEnvironmentId: ID!, parameters: [PromotionParameterInput!]): EnvironmentPromotionPreview!
 }
 
 extend type Mutation {

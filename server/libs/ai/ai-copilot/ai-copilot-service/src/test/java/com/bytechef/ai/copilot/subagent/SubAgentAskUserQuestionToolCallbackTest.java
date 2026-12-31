@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ai.copilot.tool.AskUserQuestionToolCallback;
 import com.bytechef.ai.copilot.tool.ToolStateVisibilityMetrics;
-import com.bytechef.ai.copilot.tool.context.LookupPropertyTracker;
+import com.bytechef.ai.tool.context.LookupPropertyTracker;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.HashMap;
 import java.util.Map;

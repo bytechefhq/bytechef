@@ -593,7 +593,8 @@ class WorkspaceConnectionFacadeTest {
                 new com.bytechef.platform.connection.facade.ConnectionFacadeImpl(
                     connectionDefinitionService, exemptionProvider, realDepConnectionService, "CE",
                     jobPrincipalAccessorRegistry, mock(OAuth2AuthorizationContextService.class), oAuth2Service,
-                    tagService, testConfigService, emptyProvider);
+                    tagService, testConfigService, emptyProvider, new StaticListableBeanFactory().getBeanProvider(
+                        com.bytechef.platform.connection.usage.ConnectionUsageChecker.class));
 
             // Capture the Connection passed to the persistence layer — that's the moment of truth.
             // The real ConnectionFacadeImpl.create call path writes connection.setVisibility(WORKSPACE)

@@ -11,6 +11,7 @@ import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.WorkspaceService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
@@ -51,8 +52,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     ApiKeyFacade.class, ApiKeyService.class, AuthorityService.class, ComponentConnectionFacade.class,
     ComponentDefinitionService.class, ConnectionFacade.class, ConnectionLifecycleFacade.class,
     ConnectionService.class, EnvironmentService.class, GitHubProxyClient.class, JobFacade.class, JobService.class,
-    PermissionService.class, PrincipalJobFacade.class, PrincipalJobService.class, SharedTemplateFileStorage.class,
-    TaskExecutionService.class,
+    PermissionService.class, PrincipalJobFacade.class, PrincipalJobService.class, ResourceVisibilityResolver.class,
+    SharedTemplateFileStorage.class, TaskExecutionService.class,
     TriggerDefinitionService.class, TriggerExecutionService.class, TriggerLifecycleFacade.class, UserService.class,
     WorkflowCacheManager.class, WorkflowNodeParameterFacade.class, WorkflowNodeTestOutputService.class,
     WorkflowTemplateProxyClient.class, WorkflowTestConfigurationService.class, WorkspaceService.class

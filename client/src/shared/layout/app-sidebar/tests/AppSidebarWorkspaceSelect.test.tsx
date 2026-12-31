@@ -25,6 +25,7 @@ vi.mock('@/shared/queries/automation/workspaces.queries', () => ({
 }));
 
 vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
+    EditionType: {CE: 'CE', EE: 'EE'},
     useApplicationInfoStore: vi.fn(
         (
             selector: (state: {

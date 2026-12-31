@@ -349,7 +349,8 @@ class ProjectDeploymentFacadeChatWorkflowTest {
             triggerDefinitionService,
             null, null, applicationProperties, null, null, workflowService, null, List.of(),
             new StaticListableBeanFactory().getBeanProvider(SubflowAiAgentDataSource.class),
-            new StaticListableBeanFactory().getBeanProvider(WorkflowConnectionAccessResolver.class));
+            new StaticListableBeanFactory().getBeanProvider(WorkflowConnectionAccessResolver.class),
+            null, null);
     }
 
     private record StubbedChatWorkflow(

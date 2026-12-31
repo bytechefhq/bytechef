@@ -25,5 +25,10 @@ public enum ExternalInvocationSource {
     API_ACTION,
     API_TOOL,
     A2A_SERVER,
-    API_TRIGGER
+    API_TRIGGER,
+    APP_ACTION,
+    APP_TOOL,
+    APP_PROXY,
+    APP_WORKFLOW,
+    APP_API
 }

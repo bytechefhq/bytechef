@@ -65,6 +65,46 @@ class PromotionChangeHashesTest {
     }
 
     @Test
+    void testFingerprintedHashDiffersWhenAFingerprintDiffers() {
+        PromotionChange destructive = new PromotionChange(
+            PromotionChange.Kind.CREATE, "APP_CONNECTION", "slack", null, "slack", null, true);
+
+        assertThat(
+            PromotionChangeHashes.destructiveChangesHash(List.of(destructive), List.of("APP_CONNECTION|slack|20")))
+                .isNotEqualTo(
+                    PromotionChangeHashes.destructiveChangesHash(List.of(destructive),
+                        List.of("APP_CONNECTION|slack|22")));
+    }
+
+    @Test
+    void testFingerprintedHashIgnoresOrder() {
+        PromotionChange first = new PromotionChange(
+            PromotionChange.Kind.CREATE, "APP_CONNECTION", "slack", null, "slack", null, true);
+        PromotionChange second = new PromotionChange(
+            PromotionChange.Kind.CREATE, "APP_WORKFLOW", "createTicket", null, "createTicket", null, true);
+
+        assertThat(
+            PromotionChangeHashes.destructiveChangesHash(
+                List.of(first, second), List.of("APP_CONNECTION|slack|20", "APP_WORKFLOW|createTicket|d/w")))
+                    .isEqualTo(
+                        PromotionChangeHashes.destructiveChangesHash(
+                            List.of(second, first),
+                            List.of("APP_WORKFLOW|createTicket|d/w", "APP_CONNECTION|slack|20")));
+    }
+
+    @Test
+    void testFingerprintedHashWithoutFingerprintsEqualsTheChangesHash() {
+        PromotionChange destructive = new PromotionChange(
+            PromotionChange.Kind.DELETE, "COLUMN", "a", "orders", "a", null, true);
+        PromotionChange update = new PromotionChange(
+            PromotionChange.Kind.UPDATE, "WORKFLOW", "w", null, "w", null, false);
+
+        assertThat(PromotionChangeHashes.destructiveChangesHash(List.of(destructive, update), List.of()))
+            .isEqualTo(PromotionChangeHashes.destructiveChangesHash(List.of(destructive, update)));
+        assertThat(PromotionChangeHashes.destructiveChangesHash(List.of(), List.of())).isEqualTo(EMPTY_SET_HASH);
+    }
+
+    @Test
     void testNullParentNameHashesAsEmpty() {
         PromotionChange withNull = new PromotionChange(
             PromotionChange.Kind.DELETE, "DATA_TABLE", "t", null, "t", null, true);

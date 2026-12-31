@@ -286,10 +286,48 @@ class AutomationMethodSecurityConfigurationTest {
         Map.entry("ApiKeyGraphQlController#createApiKey", "ApiKeyFacadeImpl requires a tenant admin"),
         Map.entry("ApiKeyGraphQlController#deleteApiKey", "ApiKeyFacadeImpl checks the caller owns the key"),
         Map.entry("ApiKeyGraphQlController#updateApiKey", "ApiKeyFacadeImpl checks the caller owns the key"),
-        Map.entry("ApiPlatformHandlerController#handleDeleteMethod", "API platform runtime, authenticated by API key"),
-        Map.entry("ApiPlatformHandlerController#handlePatchMethod", "API platform runtime, authenticated by API key"),
-        Map.entry("ApiPlatformHandlerController#handlePostMethod", "API platform runtime, authenticated by API key"),
-        Map.entry("ApiPlatformHandlerController#handlePutMethod", "API platform runtime, authenticated by API key"),
+        Map.entry(
+            "ApiPlatformHandlerController#getBasePath",
+            "template hook of AbstractApiPlatformEndpointController, not an endpoint"),
+        Map.entry(
+            "ApiPlatformHandlerController#getEnvironment",
+            "template hook of AbstractApiPlatformEndpointController, not an endpoint"),
+        Map.entry(
+            "ApiPlatformHandlerController#getSearchableApiCollections",
+            "template hook of AbstractApiPlatformEndpointController, not an endpoint"),
+        Map.entry(
+            "AppApiEndpointController#doHandle",
+            "app runtime, authenticated by the app secret key and confined to the calling app's own bindings"),
+        Map.entry(
+            "AppApiEndpointController#executeEndpoint",
+            "app runtime, authenticated by the app secret key and confined to the calling app's own bindings"),
+        Map.entry(
+            "AppApiEndpointController#getBasePath",
+            "template hook of AbstractApiPlatformEndpointController, not an endpoint"),
+        Map.entry(
+            "AppApiEndpointController#getEnvironment",
+            "template hook of AbstractApiPlatformEndpointController, not an endpoint"),
+        Map.entry(
+            "AppApiEndpointController#getSearchableApiCollections",
+            "template hook of AbstractApiPlatformEndpointController, not an endpoint"),
+        Map.entry(
+            "AppApiEndpointController#notFound",
+            "template hook of AbstractApiPlatformEndpointController, not an endpoint"),
+        Map.entry(
+            "AppApiEndpointController#unavailable",
+            "template hook of AbstractApiPlatformEndpointController, not an endpoint"),
+        Map.entry(
+            "AppConnectionApiController#executeAction",
+            "app runtime, authenticated by the app secret key and confined to the calling app's own bindings"),
+        Map.entry(
+            "AppProxyApiController#proxy",
+            "app runtime, authenticated by the app secret key and confined to the calling app's own bindings"),
+        Map.entry(
+            "AppToolApiController#executeTool",
+            "app runtime, authenticated by the app secret key and confined to the calling app's own bindings"),
+        Map.entry(
+            "AppWorkflowApiController#executeWorkflow",
+            "app runtime, authenticated by the app secret key and confined to the calling app's own bindings"),
         Map.entry("ApprovalController#approve", "permit-all inbound callback addressed by an approval id"),
         Map.entry(
             "ApprovalController#approveFromConfirmationPage",

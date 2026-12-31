@@ -27,6 +27,7 @@ import com.bytechef.automation.project.ProjectHandler;
 import com.bytechef.automation.project.definition.ProjectDefinition;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.configuration.domain.ProjectCodeWorkflow;
+import com.bytechef.ee.automation.configuration.dto.CodeWorkflowSourceDTO;
 import com.bytechef.ee.automation.configuration.exception.CodeWorkflowErrorType;
 import com.bytechef.ee.automation.configuration.service.ProjectCodeWorkflowService;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer;
@@ -62,6 +63,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.cache.CacheManager;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -233,15 +236,25 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
     @Transactional(readOnly = true)
     @Override
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
-    public String getCodeWorkflowSource(long projectId) {
-        CodeWorkflowContainer codeWorkflowContainer = getCodeWorkflowContainer(projectId);
+    public CodeWorkflowSourceDTO getCodeWorkflowSource(long projectId) {
+        SourceVersion sourceVersion = readSourceVersion(projectId);
 
-        if (codeWorkflowContainer.getLanguage() == Language.JAVA) {
+        CodeWorkflowContainer codeWorkflowContainer = sourceVersion.latestCodeWorkflowContainer();
+
+        if (codeWorkflowContainer == null) {
+            throw new IllegalArgumentException("No code workflow found for project id=" + projectId);
+        }
+
+        Language language = codeWorkflowContainer.getLanguage();
+
+        if (language == Language.JAVA) {
             throw new ConfigurationException(
                 "Java code workflows have no editable source", CodeWorkflowErrorType.LANGUAGE_NOT_SUPPORTED);
         }
 
-        return codeWorkflowFileStorage.readCodeWorkflowFileContent(codeWorkflowContainer.getWorkflows());
+        String source = codeWorkflowFileStorage.readCodeWorkflowFileContent(codeWorkflowContainer.getWorkflows());
+
+        return new CodeWorkflowSourceDTO(projectId, language, source, sourceVersion.version());
     }
 
     @Override
@@ -266,7 +279,7 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
 
     @Override
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
-    public void updateCodeWorkflowSource(long projectId, String content) {
+    public int updateCodeWorkflowSource(long projectId, String content, @Nullable Integer version) {
         CodeWorkflowContainer codeWorkflowContainer = getCodeWorkflowContainer(projectId);
 
         Language language = codeWorkflowContainer.getLanguage();
@@ -285,6 +298,18 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
                 CodeWorkflowErrorType.EMBEDDED_BRIDGE_PROJECT_NOT_EDITABLE);
         }
 
+        CodeWorkflowContainer checkedCodeWorkflowContainer = null;
+
+        if (version != null) {
+            SourceVersion sourceVersion = readSourceVersion(projectId);
+
+            if (sourceVersion.version() != version) {
+                throw createSourceVersionConflictException(projectId, version, sourceVersion.version());
+            }
+
+            checkedCodeWorkflowContainer = Objects.requireNonNull(sourceVersion.latestCodeWorkflowContainer());
+        }
+
         byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
 
         ProjectDefinition projectDefinition;
@@ -300,7 +325,26 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
             project = renameProject(project, projectDefinition.getName());
         }
 
-        projectCodeWorkflowDraftFacade.saveDraft(project, projectDefinition, bytes, language);
+        try {
+            if (checkedCodeWorkflowContainer == null) {
+                projectCodeWorkflowDraftFacade.saveDraft(project, projectDefinition, bytes, language);
+            } else {
+                projectCodeWorkflowDraftFacade.saveDraft(
+                    project, projectDefinition, bytes, language, checkedCodeWorkflowContainer);
+            }
+        } catch (RuntimeException exception) {
+            if (version != null && hasCause(exception, OptimisticLockingFailureException.class)) {
+                if (hasCause(exception, DuplicateKeyException.class)) {
+                    throw createSourceVersionConflictException(projectId, version);
+                }
+
+                throw createSourceVersionConflictException(projectId, version, getSourceVersion(projectId));
+            }
+
+            throw exception;
+        }
+
+        return getSourceVersion(projectId);
     }
 
     @Override
@@ -666,6 +710,68 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
         return projectDeploymentWorkflow;
     }
 
+    private int getSourceVersion(long projectId) {
+        SourceVersion sourceVersion = readSourceVersion(projectId);
+
+        return sourceVersion.version();
+    }
+
+    private SourceVersion readSourceVersion(long projectId) {
+        int version = 0;
+        long latestProjectCodeWorkflowId = Long.MIN_VALUE;
+        CodeWorkflowContainer latestCodeWorkflowContainer = null;
+
+        for (ProjectCodeWorkflow projectCodeWorkflow : projectCodeWorkflowService.getProjectCodeWorkflows(projectId)) {
+            CodeWorkflowContainer codeWorkflowContainer = codeWorkflowContainerService.getCodeWorkflowContainer(
+                projectCodeWorkflow.getCodeWorkflowContainerId());
+
+            version += codeWorkflowContainer.getVersion();
+
+            Long projectCodeWorkflowId = projectCodeWorkflow.getId();
+
+            long id = projectCodeWorkflowId == null ? Long.MIN_VALUE : projectCodeWorkflowId;
+
+            if (latestCodeWorkflowContainer == null || id >= latestProjectCodeWorkflowId) {
+                latestProjectCodeWorkflowId = id;
+                latestCodeWorkflowContainer = codeWorkflowContainer;
+            }
+        }
+
+        return new SourceVersion(version, latestCodeWorkflowContainer);
+    }
+
+    private static ConfigurationException createSourceVersionConflictException(
+        long projectId, int version, int currentVersion) {
+
+        return new ConfigurationException(
+            ("Code workflow project %d was modified after version %d was read (current version %d), so nothing was " +
+                "written. Call getCodeWorkflowSource to read the source again, re-apply your changes to it and retry " +
+                "updateCodeWorkflowSource with the version it returns.").formatted(projectId, version, currentVersion),
+            CodeWorkflowErrorType.SOURCE_VERSION_CONFLICT);
+    }
+
+    private static ConfigurationException createSourceVersionConflictException(long projectId, int version) {
+        return new ConfigurationException(
+            ("Code workflow project %d was modified after version %d was read, so nothing was written. Call " +
+                "getCodeWorkflowSource to read the source again, re-apply your changes to it and retry " +
+                "updateCodeWorkflowSource with the version it returns.").formatted(projectId, version),
+            CodeWorkflowErrorType.SOURCE_VERSION_CONFLICT);
+    }
+
+    private static boolean hasCause(Throwable throwable, Class<? extends Throwable> causeClass) {
+        Throwable cause = throwable;
+
+        while (cause != null) {
+            if (causeClass.isInstance(cause)) {
+                return true;
+            }
+
+            cause = cause.getCause();
+        }
+
+        return false;
+    }
+
     private CodeWorkflowContainer getCodeWorkflowContainer(long projectId) {
         ProjectCodeWorkflow projectCodeWorkflow = projectCodeWorkflowService.getProjectCodeWorkflow(projectId);
 
@@ -759,5 +865,8 @@ public class ProjectCodeWorkflowFacadeImpl implements ProjectCodeWorkflowFacade 
     }
 
     private record PublishedProject(Project project, int projectVersion) {
+    }
+
+    private record SourceVersion(int version, @Nullable CodeWorkflowContainer latestCodeWorkflowContainer) {
     }
 }
