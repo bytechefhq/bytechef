@@ -41,7 +41,8 @@ class ManagementMcpToolContributorAreaTest {
     private static final Pattern CONTRIBUTOR_PATTERN = Pattern.compile(
         "McpServerToolCallbackContributor\\s+\\w+\\s*\\(|implements\\s+McpServerToolCallbackContributor");
     private static final Set<String> CORE_CONTRIBUTORS = Set.of(
-        "CodeWorkflowViewerMcpContributorConfiguration", "CodeWorkflowWriteMcpContributorConfiguration",
+        "BuildingRuleMcpContributorConfiguration", "CodeWorkflowViewerMcpContributorConfiguration",
+        "CodeWorkflowWriteMcpContributorConfiguration",
         "CopilotAgentMcpContributorConfiguration", "DeploymentMcpContributorConfiguration",
         "EmbeddedMcpContributorConfiguration", "EmbeddedMcpServerMcpContributorConfiguration",
         "EmbeddedWorkflowExecutionMcpContributorConfiguration", "ProjectMcpContributorConfiguration",

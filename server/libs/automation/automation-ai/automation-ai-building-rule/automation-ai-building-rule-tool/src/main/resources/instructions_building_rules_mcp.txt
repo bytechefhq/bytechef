@@ -1,0 +1,4 @@
+Before you build or change a workflow or an agent, call getBuildingRules with the workspaceId, and with the
+projectId when you work in a project. It returns the standing rules the organization, the workspace, the
+project and the user set for building. Follow them. A direct request of the user wins over a rule: do what
+the user asks and say which rule you did not follow.
