@@ -359,8 +359,8 @@ class RemoteAiSkillFacadeClientIntTest {
 
     @ComponentScan(
         basePackages = {
-            "com.bytechef.platform.ai.skill.facade", "com.bytechef.platform.ai.skill.service",
-            "com.bytechef.platform.tag.service"
+            "com.bytechef.platform.ai.skill.facade", "com.bytechef.platform.ai.skill.github",
+            "com.bytechef.platform.ai.skill.service", "com.bytechef.platform.tag.service"
         },
         excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
     @EnableAutoConfiguration

@@ -38,6 +38,7 @@ public class AiSkillErrorType extends AbstractErrorType {
     public static final AiSkillErrorType GET_SKILL_VERSIONS = new AiSkillErrorType(112);
     public static final AiSkillErrorType RESTORE_SKILL_VERSION = new AiSkillErrorType(113);
     public static final AiSkillErrorType SKILL_VERSIONS_INVALID = new AiSkillErrorType(115);
+    public static final AiSkillErrorType IMPORT_SKILL = new AiSkillErrorType(114);
 
     private AiSkillErrorType(int errorKey) {
         super(AiSkill.class, errorKey);

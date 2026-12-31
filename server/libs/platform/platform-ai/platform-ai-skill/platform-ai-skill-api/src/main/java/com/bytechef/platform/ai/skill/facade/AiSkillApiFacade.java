@@ -17,14 +17,19 @@
 package com.bytechef.platform.ai.skill.facade;
 
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import com.bytechef.platform.ai.skill.domain.AiSkillSource;
 import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
+import com.bytechef.platform.ai.skill.dto.AiSkillImportPreviewDTO;
+import com.bytechef.platform.ai.skill.dto.AiSkillUpdateDTO;
 import com.bytechef.platform.ai.skill.dto.AiSkillUsagesDTO;
 import com.bytechef.platform.ai.skill.dto.AiSkillVersionFileDTO;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade.AiSkillDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillImportFacade.ImportRequest;
 import com.bytechef.platform.ai.skill.facade.AiSkillVersionFacade.RestoreResult;
 import com.bytechef.platform.tag.domain.Tag;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -84,4 +89,21 @@ public interface AiSkillApiFacade {
     AiSkill updateAiSkillTags(long id, List<Tag> tags);
 
     AiSkill updateAiSkillContent(long id, @Nullable String path, String content);
+
+    AiSkill acceptAiSkillUpdate(long id, String commitSha);
+
+    AiSkillSource checkAiSkillUpdate(long id);
+
+    void deleteAiSkillSource(long id);
+
+    Optional<AiSkillSource> fetchAiSkillSource(long id);
+
+    List<AiSkillSource> getAiSkillSources();
+
+    AiSkillUpdateDTO getAiSkillUpdate(long id);
+
+    List<AiSkill> importAiSkills(ImportRequest importRequest);
+
+    AiSkillImportPreviewDTO previewAiSkillImport(
+        String repository, @Nullable String branch, @Nullable String path, @Nullable Long connectionId);
 }

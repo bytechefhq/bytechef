@@ -17,15 +17,22 @@
 package com.bytechef.platform.ai.skill.facade;
 
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import com.bytechef.platform.ai.skill.domain.AiSkillSource;
 import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
+import com.bytechef.platform.ai.skill.dto.AiSkillImportPreviewDTO;
+import com.bytechef.platform.ai.skill.dto.AiSkillUpdateDTO;
 import com.bytechef.platform.ai.skill.dto.AiSkillUsagesDTO;
 import com.bytechef.platform.ai.skill.dto.AiSkillVersionFileDTO;
+import com.bytechef.platform.ai.skill.facade.AiSkillImportFacade.ImportRequest;
 import com.bytechef.platform.ai.skill.facade.AiSkillVersionFacade.RestoreResult;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.tag.domain.Tag;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -42,10 +49,15 @@ import org.springframework.stereotype.Service;
 class AiSkillApiFacadeImpl implements AiSkillApiFacade {
 
     private final AiSkillFacade aiSkillFacade;
+    private final AiSkillImportFacade aiSkillImportFacade;
     private final AiSkillVersionFacade aiSkillVersionFacade;
 
-    AiSkillApiFacadeImpl(AiSkillFacade aiSkillFacade, AiSkillVersionFacade aiSkillVersionFacade) {
+    AiSkillApiFacadeImpl(
+        AiSkillFacade aiSkillFacade, AiSkillImportFacade aiSkillImportFacade,
+        AiSkillVersionFacade aiSkillVersionFacade) {
+
         this.aiSkillFacade = aiSkillFacade;
+        this.aiSkillImportFacade = aiSkillImportFacade;
         this.aiSkillVersionFacade = aiSkillVersionFacade;
     }
 
@@ -212,6 +224,66 @@ class AiSkillApiFacadeImpl implements AiSkillApiFacade {
         checkOwnerOrAdmin(id);
 
         return aiSkillFacade.updateAiSkillContent(id, path, content);
+    }
+
+    @Override
+    public AiSkill acceptAiSkillUpdate(long id, String commitSha) {
+        checkOwnerOrAdmin(id);
+
+        return aiSkillImportFacade.acceptAiSkillUpdate(id, commitSha);
+    }
+
+    @Override
+    public AiSkillSource checkAiSkillUpdate(long id) {
+        checkOwnerOrAdmin(id);
+
+        return aiSkillImportFacade.checkAiSkillUpdate(id);
+    }
+
+    @Override
+    public void deleteAiSkillSource(long id) {
+        checkOwnerOrAdmin(id);
+
+        aiSkillImportFacade.deleteAiSkillSource(id);
+    }
+
+    @Override
+    public Optional<AiSkillSource> fetchAiSkillSource(long id) {
+        checkOwnerOrAdmin(id);
+
+        return aiSkillImportFacade.fetchAiSkillSource(id);
+    }
+
+    @Override
+    public List<AiSkillSource> getAiSkillSources() {
+        Set<Long> aiSkillIds = getAiSkills()
+            .stream()
+            .map(AiSkill::getId)
+            .collect(Collectors.toSet());
+
+        return aiSkillImportFacade.getAiSkillSources()
+            .stream()
+            .filter(aiSkillSource -> aiSkillIds.contains(aiSkillSource.getAiSkillId()))
+            .toList();
+    }
+
+    @Override
+    public AiSkillUpdateDTO getAiSkillUpdate(long id) {
+        checkOwnerOrAdmin(id);
+
+        return aiSkillImportFacade.getAiSkillUpdate(id);
+    }
+
+    @Override
+    public List<AiSkill> importAiSkills(ImportRequest importRequest) {
+        return aiSkillImportFacade.importAiSkills(importRequest);
+    }
+
+    @Override
+    public AiSkillImportPreviewDTO previewAiSkillImport(
+        String repository, @Nullable String branch, @Nullable String path, @Nullable Long connectionId) {
+
+        return aiSkillImportFacade.previewAiSkillImport(repository, branch, path, connectionId);
     }
 
     /**
