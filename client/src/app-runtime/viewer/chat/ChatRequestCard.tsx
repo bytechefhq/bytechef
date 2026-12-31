@@ -30,12 +30,12 @@ export const ChatRequestCard = ({request}: {request: ChatRequestI}) => {
     };
 
     useLayoutEffect(() => {
-        if (state !== 'OPEN' && isAnsweredHereRef.current) {
+        if (isAnsweredHereRef.current && (state !== 'OPEN' || !isAnswering)) {
             cardRef.current?.focus();
 
             isAnsweredHereRef.current = false;
         }
-    }, [state]);
+    }, [isAnswering, state]);
 
     if (closedText) {
         return (

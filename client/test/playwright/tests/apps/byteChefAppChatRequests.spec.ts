@@ -47,7 +47,9 @@ test.describe('The approvals and questions in the chat of an app', () => {
             await expect(approveButton).toHaveCount(0, {timeout: 5000});
         }).toPass({timeout: 30000});
 
-        await expect(chat.getByText(new RegExp(`The tool answered:.*${scriptedAgents.sum}`))).toBeVisible({timeout: 60000});
+        await expect(chat.getByText(new RegExp(`The tool answered:.*${scriptedAgents.sum}`))).toBeVisible({
+            timeout: 60000,
+        });
 
         await expect(chat.getByText(/^Approved/)).toBeVisible();
 

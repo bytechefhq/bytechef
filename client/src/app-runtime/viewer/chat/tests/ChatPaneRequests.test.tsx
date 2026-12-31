@@ -124,6 +124,21 @@ describe('ChatPane requests', () => {
         expect(FakeEventSource.instances).toHaveLength(2);
     });
 
+    it('moves the focus to the card when the decision did not arrive', async () => {
+        await open(APPROVAL);
+
+        server.answers.answer = () => Response.json({errorCode: 'APP_CHAT_REQUEST_FAILED', status: 409}, {status: 409});
+
+        server.answers.conversation = () =>
+            Response.json({id: CONVERSATION_ID, messages: [QUESTION, toAnswer(APPROVAL)]});
+
+        fireEvent.click(getButton('Approve'));
+
+        await waitFor(() => expect(screen.getByRole('group', {name: 'Approval'})).toHaveFocus());
+
+        expect(getButton('Approve')).toBeEnabled();
+    });
+
     it('sends the answers of all questions at once', async () => {
         await open(QUESTIONS);
 
@@ -213,10 +228,12 @@ describe('ChatPane requests', () => {
     it('sends one answer for two presses', async () => {
         await open(APPROVAL);
 
+        server.answers.answer = () => Response.json(toAnswer({...APPROVAL, state: 'APPROVED'}), {status: 202});
+
         fireEvent.click(getButton('Approve'));
         fireEvent.click(getButton('Reject'));
 
-        await waitFor(() => expect(getButton('Approve')).toBeEnabled());
+        await screen.findByText('Approved: Refund the order?');
 
         expect(server.getAnswers()).toHaveLength(1);
     });

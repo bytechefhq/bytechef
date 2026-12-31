@@ -56,11 +56,15 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
         listener.onMessage(message);
     };
 
-    const isOlder = ({requests = [], state, text}: ChatMessageI) =>
-        state === 'RUNNING' &&
-        (text.length < currentAnswer.text.length || hasOlderRequests(requests, currentAnswer.requests ?? []));
+    const hasOlderText = ({state, text}: ChatMessageI) =>
+        state === 'RUNNING' && text.length < currentAnswer.text.length;
+
+    const hasOlderState = ({requests = [], state}: ChatMessageI) =>
+        state === 'RUNNING' && hasOlderRequests(requests, currentAnswer.requests ?? []);
 
     const read = async () => {
+        const {requests: requestsBefore} = currentAnswer;
+
         try {
             const message = await readAnswer();
 
@@ -68,7 +72,9 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
                 return false;
             }
 
-            if (message && !isOlder(message)) {
+            const hasSameRequests = currentAnswer.requests === requestsBefore;
+
+            if (message && !hasOlderText(message) && (hasSameRequests || !hasOlderState(message))) {
                 show(message);
             }
 
@@ -147,7 +153,9 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
 
             listener.onConnection(true);
 
-            if (!isOlder(message)) {
+            if (hasOlderState(message)) {
+                void read();
+            } else if (!hasOlderText(message)) {
                 show(message);
             }
         };

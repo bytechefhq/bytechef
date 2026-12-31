@@ -45,12 +45,12 @@ export function ChatRequest({isAnswering, onAnswer, request}: ChatRequestProps) 
     };
 
     useLayoutEffect(() => {
-        if (state !== 'OPEN' && isAnsweredHereRef.current) {
+        if (isAnsweredHereRef.current && (state !== 'OPEN' || !isAnswering)) {
             cardRef.current?.focus();
 
             isAnsweredHereRef.current = false;
         }
-    }, [state]);
+    }, [isAnswering, state]);
 
     if (closedText) {
         return (
