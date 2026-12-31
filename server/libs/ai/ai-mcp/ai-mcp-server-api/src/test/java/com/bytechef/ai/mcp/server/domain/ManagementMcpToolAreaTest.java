@@ -40,7 +40,7 @@ class ManagementMcpToolAreaTest {
         assertThat(Arrays.stream(ManagementMcpToolArea.values())
             .map(ManagementMcpToolArea::getTitle))
                 .containsExactly(
-                    "Projects and workflows", "AI agents", "API Platform", "Asset files", "Data tables",
+                    "Projects and workflows", "AI agents", "API Platform", "In-app apps", "Asset files", "Data tables",
                     "Knowledge bases", "Data syncs", "MCP and A2A servers", "Custom components");
     }
 }

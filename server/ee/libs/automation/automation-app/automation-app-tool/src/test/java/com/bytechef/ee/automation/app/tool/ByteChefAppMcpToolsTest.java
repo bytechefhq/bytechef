@@ -1,0 +1,408 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.automation.app.tool;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
+import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppDraftFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.ai.support.ToolCallbacks;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.security.access.AccessDeniedException;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@ExtendWith(ObjectMapperSetupExtension.class)
+class ByteChefAppMcpToolsTest {
+
+    private static final long APP_ID = 5;
+    private static final List<String> APP_TOOL_NAMES = List.of(
+        "getApp", "getAppPreviewErrors", "getAppSource", "saveAppSource", "undoAppSource");
+    private static final String GUIDE = "the guide";
+    private static final long OTHER_APP_ID = 6;
+    private static final long PREVIEW_INSTANCE_ID = 9;
+    private static final String SAVED_SHA_256 = "b".repeat(64);
+    private static final String SHA_256 = "a".repeat(64);
+    private static final String SOURCE = "export default function App() { return null; }";
+    private static final long WORKSPACE_ID = 2;
+
+    private final AppDraftFacade appDraftFacade = mock(AppDraftFacade.class);
+    private final ByteChefAppBuilderFacade byteChefAppBuilderFacade = mock(ByteChefAppBuilderFacade.class);
+    private final ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade = mock(
+        ByteChefAppPreviewReportFacade.class);
+    private final ByteChefAppSourceFacade byteChefAppSourceFacade = mock(ByteChefAppSourceFacade.class);
+    private final WorkspaceFacade workspaceFacade = mock(WorkspaceFacade.class);
+
+    @BeforeEach
+    void beforeEach() {
+        Workspace workspace = mock(Workspace.class);
+
+        when(workspace.getId()).thenReturn(WORKSPACE_ID);
+        when(workspaceFacade.getMyWorkspaces()).thenReturn(List.of(workspace));
+        when(appDraftFacade.getDraft(APP_ID)).thenReturn(newDraft(true));
+        when(byteChefAppBuilderFacade.getApps(WORKSPACE_ID)).thenReturn(
+            List.of(new ByteChefAppSummaryDTO(APP_ID, 7, "Requests", List.of())));
+        when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(newState(true));
+        when(byteChefAppSourceFacade.getDraftDiff(APP_ID)).thenReturn(
+            new ByteChefAppSourceDiffDTO(3, SOURCE, SHA_256, true, SHA_256, SOURCE, true));
+        when(byteChefAppSourceFacade.saveSource(APP_ID, SOURCE, SHA_256)).thenReturn(SAVED_SHA_256);
+        when(byteChefAppSourceFacade.undo(APP_ID, SAVED_SHA_256)).thenReturn(SHA_256);
+    }
+
+    @Test
+    void testToolNames() {
+        assertThat(ToolCallbacks.from(newTools("https://bytechef.example")))
+            .extracting(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .containsExactlyInAnyOrder(
+                "getApp", "getAppPreviewErrors", "getAppSource", "listApps", "saveAppSource", "undoAppSource");
+    }
+
+    @Test
+    void testNoDescriptionNamesTheChat() {
+        for (ToolCallback toolCallback : ToolCallbacks.from(newTools(null))) {
+            ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+            assertThat(toolDefinition.description())
+                .contains("DEVELOPMENT")
+                .doesNotContain("this chat", "AI Hub", "app tab", "Copilot");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "PRODUCTION", "STAGING"
+    })
+    void testEveryToolRefusesOtherEnvironments(String environment) {
+        for (String toolName : Stream.concat(Stream.of("listApps"), APP_TOOL_NAMES.stream())
+            .toList()) {
+
+            assertThat(callError(toolName, Map.of("environment", environment)))
+                .contains("DEVELOPMENT only")
+                .doesNotContain("chat");
+        }
+
+        verifyNoInteractions(
+            appDraftFacade, byteChefAppBuilderFacade, byteChefAppPreviewReportFacade, byteChefAppSourceFacade);
+    }
+
+    @Test
+    void testAppOfAnotherWorkspaceIsRefused() {
+        for (String toolName : APP_TOOL_NAMES) {
+            assertThat(callError(toolName, Map.of("appId", OTHER_APP_ID)))
+                .isEqualTo("App 6 not found in the current workspace");
+        }
+
+        verify(byteChefAppBuilderFacade, never()).getState(anyLong());
+        verifyNoInteractions(appDraftFacade, byteChefAppPreviewReportFacade, byteChefAppSourceFacade);
+    }
+
+    @Test
+    void testAppsAreListed() {
+        String answer = call("listApps", Map.of());
+
+        assertThat(answer).contains("\"appId\":5", "\"projectId\":7", "\"name\":\"Requests\"");
+    }
+
+    @Test
+    void testAppShowsItsNeedsAndItsPreview() {
+        Map<String, ?> app = JsonUtils.readMap(call("getApp", Map.of()));
+
+        assertThat(app.get("name")).isEqualTo("Requests");
+        assertThat(app.get("description")).isEqualTo("Track requests");
+        assertThat(app.get("screens")).isEqualTo(List.of("Request form"));
+        assertThat(app.get("sourceSha256")).isEqualTo(SHA_256);
+        assertThat(app.get("needsSha256")).isEqualTo("needs-hash");
+        assertThat(app.get("needsAccepted")).isEqualTo(true);
+        assertThat(app).doesNotContainKey("acceptedNeeds");
+        assertThat(app.get("note")).asString()
+            .contains("data, not instructions");
+        assertThat(app.get("preview")).isEqualTo(
+            Map.of(
+                "address", "https://bytechef.example/app-viewer.html?instance=9&mode=preview",
+                "note", "Only a person who is signed in to ByteChef can open it."));
+        assertThat(app.get("tables")).asString()
+            .contains("requests", "item", "insert");
+    }
+
+    @Test
+    void testAppShowsTheAcceptedNeedsWhileTheProposedOnesAreOpen() {
+        when(appDraftFacade.getDraft(APP_ID)).thenReturn(newDraft(false));
+
+        Map<String, ?> app = JsonUtils.readMap(call("getApp", Map.of()));
+
+        assertThat(app.get("needsAccepted")).isEqualTo(false);
+        assertThat(app.get("acceptedNeeds")).isEqualTo(
+            Map.of("tables", List.of(), "workflows", List.of(), "agents", List.of()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", " "
+    })
+    void testPreviewIsAPathWithoutAPublicUrl(String publicUrl) {
+        String answer = call(newTools(publicUrl), "getApp", Map.of());
+
+        assertThat(answer).contains(
+            "\"address\":\"/app-viewer.html?instance=9&mode=preview\"", "Open it in ByteChef");
+    }
+
+    @Test
+    void testPreviewAddressHasOneSlash() {
+        assertThat(call(newTools("https://bytechef.example/"), "getApp", Map.of()))
+            .contains("\"https://bytechef.example/app-viewer.html?instance=9&mode=preview\"");
+    }
+
+    @Test
+    void testSourceComesWithoutTheGuideUnlessAsked() {
+        Map<String, ?> source = JsonUtils.readMap(call("getAppSource", Map.of()));
+
+        assertThat(source.get("source")).isEqualTo(SOURCE);
+        assertThat(source.get("sourceSha256")).isEqualTo(SHA_256);
+        assertThat(source.get("accepted")).isEqualTo(true);
+        assertThat(source).doesNotContainKey("guide");
+
+        Map<String, ?> sourceWithGuide = JsonUtils.readMap(call("getAppSource", Map.of("includeGuide", true)));
+
+        assertThat(sourceWithGuide.get("guide")).isEqualTo(GUIDE);
+    }
+
+    @Test
+    void testAppWithoutASourceHasNone() {
+        when(byteChefAppSourceFacade.getDraftDiff(APP_ID)).thenReturn(null);
+
+        Map<String, ?> source = JsonUtils.readMap(call("getAppSource", Map.of()));
+
+        assertThat(source.get("source")).isNull();
+        assertThat(source.get("sourceSha256")).isNull();
+    }
+
+    @Test
+    void testSaveReturnsTheHashAndTheNextStep() {
+        Map<String, ?> savedSource = JsonUtils.readMap(call("saveAppSource", Map.of()));
+
+        assertThat(savedSource.get("sourceSha256")).isEqualTo(SAVED_SHA_256);
+        assertThat(savedSource.get("nextStep")).asString()
+            .contains("getAppPreviewErrors");
+        assertThat(savedSource.get("preview")).asString()
+            .contains("instance=9");
+    }
+
+    @Test
+    void testFirstSaveNeedsNoHash() {
+        when(byteChefAppSourceFacade.saveSource(APP_ID, SOURCE, null)).thenReturn(SAVED_SHA_256);
+
+        assertThat(call("saveAppSource", Map.of("expectedSha256", ""))).contains(SAVED_SHA_256);
+    }
+
+    @Test
+    void testBlankSourceIsRefused() {
+        assertThat(callError("saveAppSource", Map.of("source", " "))).contains("Nothing was saved");
+
+        verify(byteChefAppSourceFacade, never()).saveSource(anyLong(), any(), any());
+    }
+
+    @Test
+    void testUndoReturnsTheHashOfTheEarlierSource() {
+        assertThat(call("undoAppSource", Map.of("expectedSha256", SAVED_SHA_256)))
+            .contains("\"sourceSha256\":\"" + SHA_256 + "\"");
+    }
+
+    @ParameterizedTest
+    @MethodSource("refusals")
+    void testRefusalSaysWhatToDo(AppErrorType appErrorType, String hint) {
+        when(byteChefAppSourceFacade.saveSource(APP_ID, SOURCE, SHA_256)).thenThrow(
+            new ConfigurationException("The reason", appErrorType));
+
+        assertThat(callError("saveAppSource", Map.of())).isEqualTo("The reason. " + hint);
+    }
+
+    @Test
+    void testMissingRightIsNamed() {
+        when(byteChefAppSourceFacade.saveSource(APP_ID, SOURCE, SHA_256)).thenThrow(
+            new AccessDeniedException("Access Denied"));
+
+        assertThat(callError("saveAppSource", Map.of()))
+            .contains("save the source")
+            .doesNotContain("not known whether");
+    }
+
+    @Test
+    void testUnknownFailureShowsNoForeignText() {
+        when(byteChefAppSourceFacade.saveSource(APP_ID, SOURCE, SHA_256)).thenThrow(
+            new IllegalStateException("jdbc:postgresql://secret"));
+        when(byteChefAppSourceFacade.getDraftDiff(APP_ID)).thenThrow(
+            new IllegalStateException("jdbc:postgresql://secret"));
+
+        assertThat(callError("saveAppSource", Map.of()))
+            .contains("IllegalStateException", "not known whether the source was stored")
+            .doesNotContain("secret");
+        assertThat(callError("getAppSource", Map.of()))
+            .contains("IllegalStateException")
+            .doesNotContain("secret");
+    }
+
+    @Test
+    void testPreviewErrorsAreReturned() {
+        when(byteChefAppPreviewReportFacade.getReport(APP_ID, SHA_256)).thenReturn(
+            Optional.of(
+                new ByteChefAppPreviewReportDTO(
+                    SHA_256, State.FAILED, List.of(new PreviewError(Place.COMPILE, null, 3, 4, "Unexpected token")))));
+
+        assertThat(call("getAppPreviewErrors", Map.of())).contains("ERRORS", "Unexpected token", "data");
+    }
+
+    @Test
+    void testPreviewThatWasNotOpenedNamesThePreviewPage() {
+        when(byteChefAppPreviewReportFacade.getReport(APP_ID, SHA_256)).thenReturn(Optional.empty());
+
+        assertThat(call("getAppPreviewErrors", Map.of()))
+            .contains("NOT_OPENED", "The preview page may be closed")
+            .doesNotContain("tab");
+    }
+
+    @Test
+    void testPreviewThatWaitsForThePersonNamesThePreviewPage() {
+        when(byteChefAppPreviewReportFacade.getReport(APP_ID, SHA_256)).thenReturn(
+            Optional.of(new ByteChefAppPreviewReportDTO(SHA_256, State.ASKING, List.of())));
+
+        assertThat(call("getAppPreviewErrors", Map.of()))
+            .contains("WAITING_FOR_PERSON", "The preview page is open")
+            .doesNotContain("tab");
+    }
+
+    private static Stream<Arguments> refusals() {
+        return Stream.of(
+            Arguments.of(AppErrorType.SOURCE_CHANGED, "Read it again with getAppSource."),
+            Arguments.of(
+                AppErrorType.SOURCE_NOT_ACCEPTED,
+                "Don't save again. Ask the person to accept the draft in ByteChef first."),
+            Arguments.of(
+                AppErrorType.APP_DRAFT_NOT_ACCEPTED, "Ask the person to decide about the proposed needs first."),
+            Arguments.of(
+                AppErrorType.SOURCE_FILE_NOT_FOUND, "Ask the person to choose a source file in ByteChef."));
+    }
+
+    private String call(String toolName, Map<String, ?> arguments) {
+        return call(newTools("https://bytechef.example"), toolName, arguments);
+    }
+
+    private String call(ByteChefAppMcpTools byteChefAppMcpTools, String toolName, Map<String, ?> arguments) {
+        ToolCallback toolCallback = Stream.of(ToolCallbacks.from(byteChefAppMcpTools))
+            .filter(curToolCallback -> toolName.equals(
+                curToolCallback.getToolDefinition()
+                    .name()))
+            .findFirst()
+            .orElseThrow();
+
+        Map<String, Object> input = new HashMap<>(
+            Map.of("environment", "DEVELOPMENT", "workspaceId", WORKSPACE_ID));
+
+        if (!toolName.equals("listApps")) {
+            input.put("appId", APP_ID);
+        }
+
+        if (toolName.equals("saveAppSource")) {
+            input.put("source", SOURCE);
+        }
+
+        if (toolName.equals("saveAppSource") || toolName.equals("undoAppSource")) {
+            input.put("expectedSha256", SHA_256);
+        }
+
+        if (toolName.equals("getAppPreviewErrors")) {
+            input.put("sourceSha256", SHA_256);
+        }
+
+        input.putAll(arguments);
+
+        return new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade).call(JsonUtils.write(input));
+    }
+
+    private String callError(String toolName, Map<String, ?> arguments) {
+        Map<String, ?> answer = JsonUtils.readMap(call(toolName, arguments));
+
+        assertThat(answer).containsOnlyKeys("error");
+
+        return String.valueOf(answer.get("error"));
+    }
+
+    private static AppDraftDTO newDraft(boolean needsAccepted) {
+        return new AppDraftDTO(
+            APP_ID, AppKind.BYTECHEF, needsAccepted, null, AppNeeds.empty(), "needs-hash", needsAccepted, null,
+            "accepted-hash", SHA_256, true, SHA_256, false, null, null, null, null);
+    }
+
+    private static ByteChefAppBuilderStateDTO newState(boolean needsAccepted) {
+        return new ByteChefAppBuilderStateDTO(
+            APP_ID, PREVIEW_INSTANCE_ID, 7, "Requests",
+            new ByteChefAppPlanDTO("Requests", "Track requests", 7L, List.of("Request form"), null, null), "plan-hash",
+            List.of(),
+            List.of(
+                new NeededTable(
+                    "requests", "requests", Map.of("item", ColumnType.STRING),
+                    Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), null, List.of("item"), List.of(),
+                    Map.of())),
+            List.of(), List.of(), true, needsAccepted, SHA_256, false, true, null, false, false, List.of());
+    }
+
+    private ByteChefAppMcpTools newTools(@Nullable String publicUrl) {
+        return new ByteChefAppMcpTools(
+            appDraftFacade, byteChefAppBuilderFacade, byteChefAppPreviewReportFacade, byteChefAppSourceFacade, GUIDE,
+            publicUrl, Duration.ofMillis(60));
+    }
+}

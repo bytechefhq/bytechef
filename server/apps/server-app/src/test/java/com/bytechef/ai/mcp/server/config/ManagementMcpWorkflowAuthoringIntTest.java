@@ -50,6 +50,11 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
+import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacade;
+import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.automation.configuration.service.WorkspaceService;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.file.storage.domain.FileEntry;
@@ -79,6 +84,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -127,6 +133,9 @@ class ManagementMcpWorkflowAuthoringIntTest {
     private ApplicationContext applicationContext;
 
     @Autowired
+    private ByteChefAppBuilderFacade byteChefAppBuilderFacade;
+
+    @Autowired
     private ContextService contextService;
 
     @Autowired
@@ -167,6 +176,9 @@ class ManagementMcpWorkflowAuthoringIntTest {
 
     @Autowired
     private WorkspaceService workspaceService;
+
+    @Autowired
+    private WorkspaceUserFacade workspaceUserFacade;
 
     private String authorLogin;
     private long connectionId;
@@ -245,6 +257,8 @@ class ManagementMcpWorkflowAuthoringIntTest {
                 Map.entry("createProjectWorkflow", ManagementMcpToolArea.CORE),
                 Map.entry("listAiAgents", ManagementMcpToolArea.AI_AGENTS),
                 Map.entry("listApiCollections", ManagementMcpToolArea.API_PLATFORM),
+                Map.entry("listApps", ManagementMcpToolArea.BYTECHEF_APPS),
+                Map.entry("saveAppSource", ManagementMcpToolArea.BYTECHEF_APPS),
                 Map.entry("listAssetFiles", ManagementMcpToolArea.ASSET_FILES),
                 Map.entry("listDataTables", ManagementMcpToolArea.DATA_TABLES),
                 Map.entry("listDataSyncs", ManagementMcpToolArea.DATA_SYNCS),
@@ -268,6 +282,111 @@ class ManagementMcpWorkflowAuthoringIntTest {
         }
 
         assertThat(getServedToolNames()).contains("deleteProject", "listDataTables", "queryDataTable");
+    }
+
+    @Test
+    void testInAppAppIsReadSavedAndUndoneButNotPublishedUnread() {
+        assertThat(toolCallbacks).doesNotContainKey("publishProjectWithApps");
+
+        ByteChefAppBuilderStateDTO state = createByteChefApp();
+
+        long appId = state.appId();
+
+        assertThat(callToolSuccessfully("listApps", Map.of("workspaceId", workspaceId)))
+            .contains("\"appId\":" + appId);
+        assertThat(callToolSuccessfully("getApp", Map.of("appId", appId, "workspaceId", workspaceId)))
+            .contains("/app-viewer.html?instance=" + state.previewInstanceId() + "&mode=preview");
+
+        String firstSha256 = saveAppSource(appId, "export default function App() { return <p>First</p>; }", null);
+        String secondSha256 = saveAppSource(
+            appId, "export default function App() { return <p>Second</p>; }", firstSha256);
+
+        ToolResult staleSaveResult = callTool(
+            "saveAppSource",
+            Map.of(
+                "appId", appId, "expectedSha256", firstSha256, "source",
+                "export default function App() { return <p>Third</p>; }", "workspaceId", workspaceId));
+
+        assertThat(staleSaveResult.error()).isTrue();
+        assertThat(staleSaveResult.text()).contains("Read it again with getAppSource.");
+
+        assertThat(callToolSuccessfully("getAppSource", Map.of("appId", appId, "workspaceId", workspaceId)))
+            .contains("Second", secondSha256);
+
+        callToolSuccessfully(
+            "undoAppSource", Map.of("appId", appId, "expectedSha256", secondSha256, "workspaceId", workspaceId));
+
+        assertThat(callToolSuccessfully("getAppSource", Map.of("appId", appId, "workspaceId", workspaceId)))
+            .contains("First", firstSha256);
+
+        ToolResult publishResult = callTool("publishProject", Map.of("projectId", state.projectId()));
+
+        assertThat(publishResult.error()).isTrue();
+
+        ProjectDTO project = projectFacade.getProject(state.projectId());
+
+        assertThat(project.lastProjectVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void testInAppAppIsRefusedOutsideDevelopmentAndWithoutTheRight() {
+        ByteChefAppBuilderStateDTO state = createByteChefApp();
+
+        long appId = state.appId();
+
+        ToolResult stagingResult = callToolAsIs(
+            "getAppSource",
+            Map.of("appId", appId, "environment", Environment.STAGING.name(), "workspaceId", workspaceId));
+
+        assertThat(stagingResult.error()).isTrue();
+        assertThat(stagingResult.text()).contains("DEVELOPMENT only");
+
+        ToolResult otherWorkspaceResult = callTool(
+            "getAppSource", Map.of("appId", appId, "workspaceId", createWorkspace()));
+
+        assertThat(otherWorkspaceResult.error()).isTrue();
+        assertThat(otherWorkspaceResult.text()).contains("not found in the current workspace");
+
+        String viewerLogin = createUser(AuthorityConstants.USER);
+
+        User viewer = userService.getUser(viewerLogin);
+
+        workspaceUserFacade.addWorkspaceUser(viewer.getId(), workspaceId, WorkspaceRole.VIEWER, null);
+
+        authenticate(viewerLogin, AuthorityConstants.USER);
+
+        for (String toolName : List.of("getAppSource", "saveAppSource")) {
+            ToolResult viewerResult = callTool(
+                toolName, Map.of("appId", appId, "source", "export default null;", "workspaceId", workspaceId));
+
+            assertThat(viewerResult.error()).as(toolName)
+                .isTrue();
+        }
+
+        authenticate(authorLogin, AuthorityConstants.ADMIN);
+
+        assertThat(callToolSuccessfully("getAppSource", Map.of("appId", appId, "workspaceId", workspaceId)))
+            .contains("\"source\":null");
+    }
+
+    private ByteChefAppBuilderStateDTO createByteChefApp() {
+        return byteChefAppBuilderFacade.createApp(
+            workspaceId,
+            new ByteChefAppPlanDTO(
+                "MCP app " + UUID.randomUUID(), null, null, List.of("A greeting"), List.of(), List.of()));
+    }
+
+    private String saveAppSource(long appId, String source, @Nullable String expectedSha256) {
+        Map<String, Object> input = new HashMap<>(
+            Map.of("appId", appId, "source", source, "workspaceId", workspaceId));
+
+        if (expectedSha256 != null) {
+            input.put("expectedSha256", expectedSha256);
+        }
+
+        Map<String, ?> savedSource = JsonUtils.readMap(callToolSuccessfully("saveAppSource", input));
+
+        return String.valueOf(savedSource.get("sourceSha256"));
     }
 
     private Set<String> getServedToolNames() {

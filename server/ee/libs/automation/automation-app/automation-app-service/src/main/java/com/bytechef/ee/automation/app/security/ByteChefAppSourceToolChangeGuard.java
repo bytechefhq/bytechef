@@ -43,8 +43,8 @@ public class ByteChefAppSourceToolChangeGuard implements AssetFileToolChangeGuar
             return "Asset file %s is the source of an app, and this tool never changes it.".formatted(assetFileId);
         }
 
-        return ("Asset file %s is the source of app %s, and this tool never changes it. Call buildByteChefAppUi with " +
-            "appId %s instead. Without that tool, ask the person to change the app in AI Hub or to edit the file " +
-            "themselves.").formatted(assetFileId, appId, appId);
+        return ("Asset file %s is the source of app %s, and this tool never changes it. Call buildByteChefAppUi, or " +
+            "saveAppSource over MCP, with appId %s instead. Without these tools, ask the person to change the " +
+            "app in AI Hub or to edit the file themselves.").formatted(assetFileId, appId, appId);
     }
 }

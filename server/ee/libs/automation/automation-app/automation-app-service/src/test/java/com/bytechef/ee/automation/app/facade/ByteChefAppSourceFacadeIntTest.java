@@ -748,9 +748,9 @@ class ByteChefAppSourceFacadeIntTest {
         when(projectService.fetchProject(WORKSPACE_ID)).thenReturn(Optional.of(new Project()));
 
         assertThat(assetFileToolChangeGuard.fetchRefusal(assetFileId)).hasValue(
-            ("Asset file %s is the source of app %s, and this tool never changes it. Call buildByteChefAppUi with " +
-                "appId %s instead. Without that tool, ask the person to change the app in AI Hub or to edit the file " +
-                "themselves.").formatted(assetFileId, appId, appId));
+            ("Asset file %s is the source of app %s, and this tool never changes it. Call buildByteChefAppUi, or " +
+                "saveAppSource over MCP, with appId %s instead. Without these tools, ask the person to change the " +
+                "app in AI Hub or to edit the file themselves.").formatted(assetFileId, appId, appId));
         assertThat(assetFileToolChangeGuard.fetchRefusal(otherAssetFileId)).isEmpty();
 
         assetFileFacade.updateContent(
