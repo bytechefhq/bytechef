@@ -31,9 +31,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.chat.AppChatListener;
+import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
+import com.bytechef.ee.automation.app.domain.AppConversationFileType;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
+import com.bytechef.ee.automation.app.dto.AppChatFileDTO;
 import com.bytechef.ee.automation.app.dto.AppChatFileLimitsDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
@@ -50,10 +53,19 @@ import com.bytechef.ee.automation.app.security.AppStreamAccess;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
+import java.io.IOException;
+import java.lang.reflect.RecordComponent;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -78,6 +90,11 @@ import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import org.yaml.snakeyaml.Yaml;
 
 /**
  * @version ee
@@ -126,6 +143,9 @@ class AppConversationApiControllerIntTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private RequestMappingHandlerMapping requestMappingHandlerMapping;
 
     @BeforeEach
     void beforeEach() {
@@ -421,6 +441,85 @@ class AppConversationApiControllerIntTest {
         mockAsyncContext.complete();
 
         verify(closeListener, atLeastOnce()).run();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testTheApiDescriptionFitsTheRoutesAndTheAnswers() throws IOException {
+        Map<String, Object> description = new Yaml().load(Files.readString(Path.of("openapi.yaml")));
+
+        Map<String, Map<String, Object>> paths = (Map<String, Map<String, Object>>) description.get("paths");
+        Set<String> describedRoutes = new TreeSet<>();
+
+        for (Map.Entry<String, Map<String, Object>> entry : paths.entrySet()) {
+            String path = entry.getKey();
+
+            if (path.startsWith("/agents/")) {
+                Map<String, Object> operations = entry.getValue();
+
+                for (String method : operations.keySet()) {
+                    describedRoutes.add(method.toUpperCase(Locale.ROOT) + " /api/app/v1" + path);
+                }
+            }
+        }
+
+        assertThat(getRegisteredRoutes()).hasSize(7)
+            .isEqualTo(describedRoutes);
+
+        Map<String, Object> components = (Map<String, Object>) description.get("components");
+
+        Map<String, Map<String, Object>> schemas = (Map<String, Map<String, Object>>) components.get("schemas");
+
+        Map<String, Class<?>> recordClasses = Map.of(
+            "AppChat", AppChatDTO.class, "AppChatFile", AppChatFileDTO.class, "AppChatFileLimits",
+            AppChatFileLimitsDTO.class, "AppConversation", AppConversationDTO.class, "AppConversationMessage",
+            AppConversationMessageDTO.class, "AppConversationSummary", AppConversationSummaryDTO.class);
+
+        recordClasses.forEach((name, recordClass) -> {
+            Map<String, Object> schema = schemas.get(name);
+
+            Map<String, Object> properties = (Map<String, Object>) schema.get("properties");
+
+            assertThat(properties.keySet()).containsExactlyInAnyOrderElementsOf(
+                Arrays.stream(recordClass.getRecordComponents())
+                    .map(RecordComponent::getName)
+                    .toList());
+        });
+
+        Map<String, Enum<?>[]> enumValues = Map.of(
+            "AppChatFileType", AppConversationFileType.values(), "AppConversationEndReason",
+            AppConversationEndReason.values(), "AppConversationMessageRole", AppConversationMessageRole.values(),
+            "AppConversationMessageState", AppConversationMessageState.values());
+
+        enumValues.forEach((name, values) -> {
+            Map<String, Object> schema = schemas.get(name);
+
+            List<String> names = (List<String>) schema.get("enum");
+
+            assertThat(names).containsExactlyInAnyOrderElementsOf(
+                Arrays.stream(values)
+                    .map(Enum::name)
+                    .toList());
+        });
+    }
+
+    private Set<String> getRegisteredRoutes() {
+        Map<RequestMappingInfo, HandlerMethod> handlerMethods = requestMappingHandlerMapping.getHandlerMethods();
+        Set<String> registeredRoutes = new TreeSet<>();
+
+        handlerMethods.forEach((requestMappingInfo, handlerMethod) -> {
+            if (AppConversationApiController.class.equals(handlerMethod.getBeanType())) {
+                for (RequestMethod requestMethod : requestMappingInfo.getMethodsCondition()
+                    .getMethods()) {
+
+                    for (String pattern : requestMappingInfo.getPatternValues()) {
+                        registeredRoutes.add(requestMethod + " " + pattern);
+                    }
+                }
+            }
+        });
+
+        return registeredRoutes;
     }
 
     private AppChatListener getAppChatListener() {
