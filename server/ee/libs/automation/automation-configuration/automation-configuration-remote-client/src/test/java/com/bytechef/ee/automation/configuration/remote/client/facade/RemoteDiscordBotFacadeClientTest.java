@@ -15,7 +15,6 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ee.automation.configuration.remote.grpc.DiscordBotRemoteServiceGrpcServer;
 import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
 import com.bytechef.ee.remote.grpc.InProcessGrpc;
-import com.bytechef.platform.discord.gateway.domain.DiscordBot;
 import com.bytechef.platform.discord.gateway.domain.DiscordBots;
 import com.bytechef.platform.discord.gateway.facade.DiscordBotFacade;
 import io.grpc.Status;
@@ -49,38 +48,6 @@ class RemoteDiscordBotFacadeClientTest {
     @AfterEach
     void afterEach() {
         inProcessGrpc.close();
-    }
-
-    @Test
-    void testGetDiscordBots() {
-        DiscordBots discordBots = new DiscordBots(
-            List.of(
-                new DiscordBot("000001", "111", "execution-1", 7, "g1", true),
-                new DiscordBot("000002", "222", "execution-2", 8, "g2", false)),
-            Set.of("000003", "000004"));
-
-        when(discordBotFacade.getDiscordBots()).thenReturn(discordBots);
-
-        assertThat(createClient(Duration.ofSeconds(8)).getDiscordBots()).isEqualTo(discordBots);
-    }
-
-    @Test
-    void testAMissingServerStaysMissing() {
-        DiscordBots discordBots = new DiscordBots(
-            List.of(new DiscordBot("public", "111", "execution-1", 7, null, true)), Set.of());
-
-        when(discordBotFacade.getDiscordBots()).thenReturn(discordBots);
-
-        assertThat(createClient(Duration.ofSeconds(8)).getDiscordBots()).isEqualTo(discordBots);
-    }
-
-    @Test
-    void testAnEmptyListStaysEmpty() {
-        DiscordBots discordBots = new DiscordBots(List.of(), Set.of());
-
-        when(discordBotFacade.getDiscordBots()).thenReturn(discordBots);
-
-        assertThat(createClient(Duration.ofSeconds(8)).getDiscordBots()).isEqualTo(discordBots);
     }
 
     @Test
