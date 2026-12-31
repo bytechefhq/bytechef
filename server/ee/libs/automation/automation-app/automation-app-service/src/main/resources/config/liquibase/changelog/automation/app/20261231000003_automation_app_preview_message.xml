@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261231000003-1" author="Ivica Cardic">
+        <createTable tableName="app_preview_message">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="app_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="source_hash" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="has_errors" type="BOOLEAN">
+                <constraints nullable="false"/>
+            </column>
+            <column name="content" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="app_preview_message" columnNames="app_id, user_id, type"
+            constraintName="uk_app_preview_message_app_user_type"/>
+
+        <addForeignKeyConstraint
+            baseTableName="app_preview_message"
+            baseColumnNames="app_id"
+            constraintName="fk_app_preview_message_app"
+            referencedTableName="app"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <addForeignKeyConstraint
+            baseTableName="app_preview_message"
+            baseColumnNames="user_id"
+            constraintName="fk_app_preview_message_user"
+            referencedTableName="user"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+
+        <createIndex tableName="app_preview_message" indexName="idx_app_preview_message_user">
+            <column name="user_id"/>
+        </createIndex>
+        <createIndex tableName="app_preview_message" indexName="idx_app_preview_message_created_date">
+            <column name="created_date"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>
