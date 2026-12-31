@@ -620,6 +620,13 @@ class WorkspaceUserServiceIntTest {
                 .thenReturn(List.of(WorkspaceUser.forRole(USER_ID, WORKSPACE_ID, WorkspaceRole.ADMIN)));
             when(workspaceUserRepository.countAdminsForEnvironment(anyLong(), anyInt(), anyInt())).thenReturn(1L);
 
+            User deletedUser = new User();
+
+            deletedUser.setId(USER_ID);
+            deletedUser.setLogin("bob");
+
+            when(userService.getUser(USER_ID)).thenReturn(deletedUser);
+
             workspaceUserFacade.removeDeletedUserWorkspaceUser(USER_ID, WORKSPACE_ID);
 
             PersistentAuditEvent persistentAuditEvent = captureSavedEvent();

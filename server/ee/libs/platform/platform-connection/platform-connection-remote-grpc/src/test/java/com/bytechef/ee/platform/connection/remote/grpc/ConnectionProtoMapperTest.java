@@ -13,6 +13,7 @@ import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.tag.domain.Tag;
 import java.time.Instant;
 import java.util.List;
@@ -47,7 +48,8 @@ class ConnectionProtoMapperTest {
             true, AuthorizationType.API_KEY, Map.of("token", "abc"), "https://api.airtable.com", "airtable",
             Map.of("key", "secret"), 1, "admin@localhost.com", Instant.parse("2026-10-26T10:00:00Z"),
             Connection.CredentialStatus.VALID, 2, 7L, "user@localhost.com", Instant.parse("2026-10-26T11:00:00Z"),
-            "My Airtable", Map.of("key", "secret", "count", 5), ConnectionStatus.ACTIVE, List.of(tag(), tag()), 3);
+            "My Airtable", Map.of("key", "secret", "count", 5), ConnectionStatus.ACTIVE, List.of(tag(), tag()), 3,
+            ResourceVisibility.PRIVATE);
 
         assertThat(connectionProtoMapper.toConnectionDTO(connectionProtoMapper.toProto(connectionDTO)))
             .usingRecursiveComparison()
@@ -83,7 +85,7 @@ class ConnectionProtoMapperTest {
                 "environmentId":2,"id":7,"lastModifiedBy":"user@localhost.com",
                 "lastModifiedDate":"2026-10-26T11:00:00Z","name":"My Airtable",
                 "parameters":{"key":"secret","count":5,"nested":{"a":[1,2]}},"status":"PENDING_REASSIGNMENT",
-                "tagIds":[1,2],"type":"EMBEDDED","version":3}
+                "tagIds":[1,2],"type":"EMBEDDED","version":3,"visibility":"PRIVATE"}
                 """,
             Connection.class);
     }

@@ -39,6 +39,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -49,19 +50,31 @@ public class ProjectDeploymentJobPrincipalAccessor implements JobPrincipalAccess
 
     private static final Logger log = LoggerFactory.getLogger(ProjectDeploymentJobPrincipalAccessor.class);
 
+    private final boolean automationEnabled;
+    private final ObjectProvider<ConnectedUserProjectDeploymentResolver> connectedUserProjectDeploymentResolverProvider;
     private final ConnectionService connectionService;
+    private final boolean embeddedEnabled;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
 
     @SuppressFBWarnings("EI")
-    public ProjectDeploymentJobPrincipalAccessor(ConnectionService connectionService,
+    public ProjectDeploymentJobPrincipalAccessor(
+        ApplicationProperties applicationProperties,
+        ObjectProvider<ConnectedUserProjectDeploymentResolver> connectedUserProjectDeploymentResolverProvider,
+        ConnectionService connectionService,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService) {
 
+        ApplicationProperties.Automation automation = applicationProperties.getAutomation();
+        ApplicationProperties.Embedded embedded = applicationProperties.getEmbedded();
+
+        this.automationEnabled = automation.isEnabled();
+        this.connectedUserProjectDeploymentResolverProvider = connectedUserProjectDeploymentResolverProvider;
         this.connectionService = connectionService;
+        this.embeddedEnabled = embedded.isEnabled();
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectService = projectService;
@@ -191,5 +204,25 @@ public class ProjectDeploymentJobPrincipalAccessor implements JobPrincipalAccess
             .toList();
 
         connectionService.validateConnectionsActive(jobPrincipalId, workflowId, connectionIds);
+    }
+
+    /**
+     * A connected user's workflows and trigger subscriptions are deployed as automation projects but belong to
+     * Embedded, so they follow the Embedded setting.
+     */
+    private boolean isPlatformTypeEnabled(long projectDeploymentId) {
+        if (automationEnabled == embeddedEnabled) {
+            return automationEnabled;
+        }
+
+        return isConnectedUserProjectDeployment(projectDeploymentId) ? embeddedEnabled : automationEnabled;
+    }
+
+    private boolean isConnectedUserProjectDeployment(long projectDeploymentId) {
+        ConnectedUserProjectDeploymentResolver connectedUserProjectDeploymentResolver =
+            connectedUserProjectDeploymentResolverProvider.getIfAvailable();
+
+        return connectedUserProjectDeploymentResolver != null &&
+            connectedUserProjectDeploymentResolver.isConnectedUserProjectDeployment(projectDeploymentId);
     }
 }

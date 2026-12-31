@@ -259,6 +259,15 @@ class WorkspaceUserServiceTest {
     }
 
     @Test
+    void testDeleteWorkspaceUserPublishesWorkspaceUserRemovedEvent() {
+        workspaceUserService.deleteWorkspaceUser(USER_ID, WORKSPACE_ID);
+
+        verify(workspaceUserRepository).deleteByUserIdAndWorkspaceId(USER_ID, WORKSPACE_ID);
+        verify(applicationEventPublisher)
+            .publishEvent(new WorkspaceUserRemovedEvent(WORKSPACE_ID, USER_ID, "removed@example.com"));
+    }
+
+    @Test
     void testRemoveWorkspaceUserDoesNotPublishWhenNotMember() {
         when(workspaceUserRepository.findAllByUserIdAndWorkspaceId(USER_ID, WORKSPACE_ID)).thenReturn(List.of());
 

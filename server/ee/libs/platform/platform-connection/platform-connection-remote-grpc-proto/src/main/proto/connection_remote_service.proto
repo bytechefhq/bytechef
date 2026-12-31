@@ -18,13 +18,18 @@ service ConnectionRemoteService {
   rpc GetConnection(IdRequest) returns (RemoteConnection);
   rpc GetConnectionsByIds(IdsRequest) returns (RemoteConnections);
   rpc GetConnectionsByType(TypeRequest) returns (RemoteConnections);
+  rpc GetConnectionsByVisibility(VisibilityTypeRequest) returns (RemoteConnections);
+  rpc GetInactiveConnections(IdsRequest) returns (RemoteConnections);
+  rpc ReassignOwner(ReassignConnectionOwnerRequest) returns (RemoteConnection);
   rpc ReplaceParameters(ConnectionParametersRequest) returns (RemoteConnection);
   rpc Update(UpdateConnectionRequest) returns (RemoteConnection);
-  rpc UpdateCreatedBy(UpdateConnectionCreatedByRequest) returns (RemoteConnection);
   rpc UpdateCredentialStatus(ConnectionStatusRequest) returns (RemoteConnection);
   rpc UpdateParameters(ConnectionParametersRequest) returns (RemoteConnection);
   rpc UpdateStatus(ConnectionStatusRequest) returns (RemoteConnection);
+  rpc UpdateStatusIfOwnedBy(OwnedConnectionStatusRequest) returns (BoolResponse);
   rpc UpdateTagIds(UpdateConnectionTagIdsRequest) returns (RemoteConnection);
+  rpc UpdateVisibility(ConnectionVisibilityRequest) returns (RemoteConnection);
+  rpc ValidateConnectionsActive(ValidateConnectionsActiveRequest) returns (google.protobuf.Empty);
 }
 
 service ConnectionFacadeRemoteService {
@@ -65,6 +70,7 @@ message RemoteConnection {
   repeated int64 tag_ids = 15;
   optional string type = 16;
   optional int32 version = 17;
+  optional string visibility = 18;
 }
 
 message RemoteConnections {
@@ -106,6 +112,7 @@ message RemoteConnectionDTO {
   optional string status = 17;
   repeated RemoteTag tags = 18;
   optional int32 version = 19;
+  optional string visibility = 20;
 }
 
 message RemoteConnectionDTOs {
@@ -160,9 +167,31 @@ message GetComponentConnectionsRequest {
   optional string type = 3;
 }
 
-message UpdateConnectionCreatedByRequest {
+message ReassignConnectionOwnerRequest {
   int64 id = 1;
-  string created_by = 2;
+  string new_owner_login = 2;
+}
+
+message VisibilityTypeRequest {
+  string visibility = 1;
+  optional string type = 2;
+}
+
+message ConnectionVisibilityRequest {
+  int64 connection_id = 1;
+  string visibility = 2;
+}
+
+message OwnedConnectionStatusRequest {
+  int64 connection_id = 1;
+  string owner_login = 2;
+  string status = 3;
+}
+
+message ValidateConnectionsActiveRequest {
+  int64 job_principal_id = 1;
+  string workflow_id = 2;
+  repeated int64 connection_ids = 3;
 }
 
 message UpdateConnectionTagIdsRequest {

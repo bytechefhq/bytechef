@@ -208,7 +208,7 @@ class ProjectFacadeVisibilityTest {
             (resourceType, workspaceId, candidates) -> Set.of(1L);
 
         return new ProjectFacadeImpl(
-            edition, mock(ApplicationProperties.class), mock(CategoryService.class),
+            edition, new ApplicationProperties(), mock(CategoryService.class),
             mock(ComponentDefinitionHelper.class), mock(PreBuiltTemplateService.class), mock(ObjectProvider.class),
             projectWorkflowService,
             mock(ProjectDeploymentService.class), mock(ProjectOwnershipService.class), projectService,

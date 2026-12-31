@@ -140,6 +140,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
     private static final String CONNECTION_RESOURCE_TYPE = "Connection";
 
+    private final ApplicationEventPublisher applicationEventPublisher;
+    private final BotGuard botGuard;
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectionService connectionService;
     private final Evaluator evaluator;

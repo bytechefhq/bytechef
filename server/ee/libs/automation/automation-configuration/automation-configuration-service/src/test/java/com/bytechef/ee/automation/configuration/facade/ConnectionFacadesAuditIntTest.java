@@ -27,7 +27,7 @@ import com.bytechef.ee.platform.audit.aspect.AuditMapperResolver;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
-import com.bytechef.ee.platform.audit.service.AuditEventService;
+import com.bytechef.ee.platform.audit.service.AuditEventServiceImpl;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.domain.ConnectionStatus;
@@ -71,7 +71,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
         EeAutomationConfigurationIntTestConfiguration.class, ConnectionFacadesAuditIntTest.AuditConfiguration.class
     },
     properties = {
-        "bytechef.edition=ee", "bytechef.audit.enabled=true"
+        "bytechef.edition=ee", "bytechef.audit.enabled=true", "spring.liquibase.contexts=mono,dev"
     })
 @ActiveProfiles("testint")
 @Import(PostgreSQLContainerConfiguration.class)
@@ -279,8 +279,8 @@ class ConnectionFacadesAuditIntTest {
 
     @Configuration
     @Import({
-        AuditAspect.class, AuditCaptureAspect.class, AuditEventService.class, AuditMapperResolver.class,
-        ConnectionAuditMapper.class
+        AuditAspect.class, AuditCaptureAspect.class, AuditEventServiceImpl.class,
+        AuditMapperResolver.class, ConnectionAuditMapper.class
     })
     static class AuditConfiguration {
 

@@ -464,6 +464,12 @@ never an approval.
 
 Never add notification logic under `server/libs/atlas/`. See `.agents/hitl-approvals.md`.
 
+### Discord agent channel
+
+`discord/v1/newAgentMessage` has no webhook: `platform-discord-gateway` holds a WebSocket to Discord for each bot of a
+published workflow, on one server at a time (a claim in the shared cache). Nothing about it is stored in the database.
+Before changing it, read `.agents/discord-gateway.md`.
+
 ### Project versioning and audit dates
 
 A project's dates behave like a directory's: its `lastModifiedDate` follows changes to its list of workflows (add,

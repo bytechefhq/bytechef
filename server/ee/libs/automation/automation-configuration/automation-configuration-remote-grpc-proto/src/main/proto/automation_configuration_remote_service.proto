@@ -259,6 +259,7 @@ message RemoteProject {
   optional string uuid = 11;
   optional int32 version = 12;
   optional int64 workspace_id = 13;
+  optional string visibility = 14;
 }
 
 message RemoteProjects {

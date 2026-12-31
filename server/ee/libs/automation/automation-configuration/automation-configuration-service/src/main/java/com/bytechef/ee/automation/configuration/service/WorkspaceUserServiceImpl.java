@@ -136,6 +136,12 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
      * every workspace through {@code isTenantAdmin()} and appear in the members view as an inherited entry, so telling
      * an operator they are "not a member" describes the row rather than the access and reads as a bug.
      */
+    private void publishWorkspaceUserRemovedEvent(long userId, long workspaceId) {
+        User user = userService.getUser(userId);
+
+        applicationEventPublisher.publishEvent(new WorkspaceUserRemovedEvent(workspaceId, userId, user.getLogin()));
+    }
+
     private ConfigurationException missingMembership(long userId, long workspaceId) {
         boolean tenantAdmin = userService.getUsersByAuthorityName(AuthorityConstants.ADMIN)
             .stream()
@@ -381,6 +387,8 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
     @Override
     public void deleteWorkspaceUser(long userId, long workspaceId) {
         workspaceUserRepository.deleteByUserIdAndWorkspaceId(userId, workspaceId);
+
+        publishWorkspaceUserRemovedEvent(userId, workspaceId);
     }
 
     @Override
@@ -417,9 +425,7 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
 
         permissionService.evictWorkspaceScopeCache(userId, workspaceId);
 
-        User user = userService.getUser(userId);
-
-        applicationEventPublisher.publishEvent(new WorkspaceUserRemovedEvent(workspaceId, userId, user.getLogin()));
+        publishWorkspaceUserRemovedEvent(userId, workspaceId);
 
         return true;
     }
