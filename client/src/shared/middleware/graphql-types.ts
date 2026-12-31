@@ -653,9 +653,57 @@ export type AiSkill = {
   tags: Array<Tag>;
 };
 
+export type AiSkillRestoreResult = {
+  __typename?: 'AiSkillRestoreResult';
+  aiSkill: AiSkill;
+  /** True when another skill uses the name of the restored version */
+  nameKept: Scalars['Boolean']['output'];
+  /** The latest version after the restore */
+  version: Scalars['Int']['output'];
+};
+
 export type AiSkillTagInput = {
   id?: InputMaybe<Scalars['ID']['input']>;
   name: Scalars['String']['input'];
+};
+
+export type AiSkillUsage = {
+  __typename?: 'AiSkillUsage';
+  aiSkillVersion: Scalars['Int']['output'];
+  behind: Scalars['Boolean']['output'];
+  ownerName: Scalars['String']['output'];
+  ownerType: Scalars['String']['output'];
+  ownerVersion: Scalars['Int']['output'];
+  pinned: Scalars['Boolean']['output'];
+  workflowId: Scalars['ID']['output'];
+  workflowLabel: Scalars['String']['output'];
+};
+
+export type AiSkillUsages = {
+  __typename?: 'AiSkillUsages';
+  drafts: Array<AiSkillUsage>;
+  hiddenDraftCount: Scalars['Int']['output'];
+  hiddenPublishedCount: Scalars['Int']['output'];
+  published: Array<AiSkillUsage>;
+};
+
+export type AiSkillVersion = {
+  __typename?: 'AiSkillVersion';
+  createdBy: Scalars['String']['output'];
+  /** Epoch milliseconds (UTC) */
+  createdDate: Scalars['Long']['output'];
+  description?: Maybe<Scalars['String']['output']>;
+  latest: Scalars['Boolean']['output'];
+  name: Scalars['String']['output'];
+  restoredFromVersion?: Maybe<Scalars['Int']['output']>;
+  version: Scalars['Int']['output'];
+};
+
+export type AiSkillVersionFile = {
+  __typename?: 'AiSkillVersionFile';
+  binary: Scalars['Boolean']['output'];
+  contentHash: Scalars['String']['output'];
+  path: Scalars['String']['output'];
 };
 
 export type ApiCollectionSearchResult = SearchResult & {
@@ -3152,6 +3200,7 @@ export type Mutation = {
   deleteAiHubChatArtifact: Scalars['Boolean']['output'];
   deleteAiHubToolApprovalRule: Scalars['Boolean']['output'];
   deleteAiSkill: Scalars['Boolean']['output'];
+  deleteAiSkillVersion: Scalars['Boolean']['output'];
   deleteApiConnector: Scalars['Boolean']['output'];
   deleteApiKey: Scalars['Boolean']['output'];
   deleteApprovalTask?: Maybe<Scalars['Boolean']['output']>;
@@ -3271,6 +3320,7 @@ export type Mutation = {
    */
   resetComponentRuleSettings: ComponentRuleSettings;
   resolveAiHubToolApproval: AiHubToolApprovalResolution;
+  restoreAiSkillVersion: AiSkillRestoreResult;
   restoreAssetFileVersion: AssetFile;
   restoreAutomationProjectVersion: Scalars['Boolean']['output'];
   revokeIdentityProviderScimKey: Scalars['Boolean']['output'];
@@ -3834,6 +3884,12 @@ export type MutationDeleteAiSkillArgs = {
 };
 
 
+export type MutationDeleteAiSkillVersionArgs = {
+  id: Scalars['ID']['input'];
+  version: Scalars['Int']['input'];
+};
+
+
 export type MutationDeleteApiConnectorArgs = {
   id: Scalars['ID']['input'];
 };
@@ -4322,6 +4378,12 @@ export type MutationResolveAiHubToolApprovalArgs = {
   approved: Scalars['Boolean']['input'];
   comment?: InputMaybe<Scalars['String']['input']>;
   workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationRestoreAiSkillVersionArgs = {
+  id: Scalars['ID']['input'];
+  version: Scalars['Int']['input'];
 };
 
 
@@ -5505,6 +5567,10 @@ export type Query = {
   aiSkillFileContent: Scalars['String']['output'];
   aiSkillFilePaths: Array<Scalars['String']['output']>;
   aiSkillTags: Array<Tag>;
+  aiSkillUsages: AiSkillUsages;
+  aiSkillVersionFileContent: Scalars['String']['output'];
+  aiSkillVersionFiles: Array<AiSkillVersionFile>;
+  aiSkillVersions: Array<AiSkillVersion>;
   aiSkills: Array<AiSkill>;
   apiConnector?: Maybe<ApiConnector>;
   apiConnectors: Array<ApiConnector>;
@@ -5941,6 +6007,30 @@ export type QueryAiSkillFileContentArgs = {
 
 
 export type QueryAiSkillFilePathsArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QueryAiSkillUsagesArgs = {
+  id: Scalars['ID']['input'];
+  version?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+export type QueryAiSkillVersionFileContentArgs = {
+  id: Scalars['ID']['input'];
+  path: Scalars['String']['input'];
+  version: Scalars['Int']['input'];
+};
+
+
+export type QueryAiSkillVersionFilesArgs = {
+  id: Scalars['ID']['input'];
+  version: Scalars['Int']['input'];
+};
+
+
+export type QueryAiSkillVersionsArgs = {
   id: Scalars['ID']['input'];
 };
 

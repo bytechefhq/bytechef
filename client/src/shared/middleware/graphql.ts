@@ -517,6 +517,38 @@ export type AiSkillTagsQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type AiSkillTagsQuery = { aiSkillTags: Array<{ id: string, name: string }> };
 
+export type AiSkillUsagesQueryVariables = Exact<{
+  id: string | number;
+  version?: number | null | undefined;
+}>;
+
+
+export type AiSkillUsagesQuery = { aiSkillUsages: { hiddenPublishedCount: number, hiddenDraftCount: number, published: Array<{ workflowId: string, workflowLabel: string, ownerType: string, ownerName: string, ownerVersion: number, aiSkillVersion: number, pinned: boolean, behind: boolean }>, drafts: Array<{ workflowId: string, workflowLabel: string, ownerType: string, ownerName: string, ownerVersion: number, aiSkillVersion: number, pinned: boolean, behind: boolean }> } };
+
+export type AiSkillVersionFileContentQueryVariables = Exact<{
+  id: string | number;
+  version: number;
+  path: string;
+}>;
+
+
+export type AiSkillVersionFileContentQuery = { aiSkillVersionFileContent: string };
+
+export type AiSkillVersionFilesQueryVariables = Exact<{
+  id: string | number;
+  version: number;
+}>;
+
+
+export type AiSkillVersionFilesQuery = { aiSkillVersionFiles: Array<{ path: string, contentHash: string, binary: boolean }> };
+
+export type AiSkillVersionsQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type AiSkillVersionsQuery = { aiSkillVersions: Array<{ version: number, name: string, description: string | null, restoredFromVersion: number | null, createdBy: string, createdDate: any, latest: boolean }> };
+
 export type AiSkillsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -556,6 +588,14 @@ export type DeleteAiSkillMutationVariables = Exact<{
 
 export type DeleteAiSkillMutation = { deleteAiSkill: boolean };
 
+export type DeleteAiSkillVersionMutationVariables = Exact<{
+  id: string | number;
+  version: number;
+}>;
+
+
+export type DeleteAiSkillVersionMutation = { deleteAiSkillVersion: boolean };
+
 export type RemoveFileInSkillMutationVariables = Exact<{
   id: string | number;
   path: string;
@@ -563,6 +603,14 @@ export type RemoveFileInSkillMutationVariables = Exact<{
 
 
 export type RemoveFileInSkillMutation = { removeFileInSkill: { description: string | null, id: string, lastModifiedDate: any, name: string } };
+
+export type RestoreAiSkillVersionMutationVariables = Exact<{
+  id: string | number;
+  version: number;
+}>;
+
+
+export type RestoreAiSkillVersionMutation = { restoreAiSkillVersion: { version: number, nameKept: boolean, aiSkill: { id: string, name: string } } };
 
 export type UpdateAiSkillMutationVariables = Exact<{
   id: string | number;
@@ -5788,6 +5836,129 @@ export const useAiSkillTagsQuery = <
   }
     )};
 
+export const AiSkillUsagesDocument = new TypedDocumentString(`
+    query aiSkillUsages($id: ID!, $version: Int) {
+  aiSkillUsages(id: $id, version: $version) {
+    published {
+      workflowId
+      workflowLabel
+      ownerType
+      ownerName
+      ownerVersion
+      aiSkillVersion
+      pinned
+      behind
+    }
+    hiddenPublishedCount
+    drafts {
+      workflowId
+      workflowLabel
+      ownerType
+      ownerName
+      ownerVersion
+      aiSkillVersion
+      pinned
+      behind
+    }
+    hiddenDraftCount
+  }
+}
+    `);
+
+export const useAiSkillUsagesQuery = <
+      TData = AiSkillUsagesQuery,
+      TError = unknown
+    >(
+      variables: AiSkillUsagesQueryVariables,
+      options?: Omit<UseQueryOptions<AiSkillUsagesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiSkillUsagesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiSkillUsagesQuery, TError, TData>(
+      {
+    queryKey: ['aiSkillUsages', variables],
+    queryFn: fetcher<AiSkillUsagesQuery, AiSkillUsagesQueryVariables>(AiSkillUsagesDocument, variables),
+    ...options
+  }
+    )};
+
+export const AiSkillVersionFileContentDocument = new TypedDocumentString(`
+    query aiSkillVersionFileContent($id: ID!, $version: Int!, $path: String!) {
+  aiSkillVersionFileContent(id: $id, version: $version, path: $path)
+}
+    `);
+
+export const useAiSkillVersionFileContentQuery = <
+      TData = AiSkillVersionFileContentQuery,
+      TError = unknown
+    >(
+      variables: AiSkillVersionFileContentQueryVariables,
+      options?: Omit<UseQueryOptions<AiSkillVersionFileContentQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiSkillVersionFileContentQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiSkillVersionFileContentQuery, TError, TData>(
+      {
+    queryKey: ['aiSkillVersionFileContent', variables],
+    queryFn: fetcher<AiSkillVersionFileContentQuery, AiSkillVersionFileContentQueryVariables>(AiSkillVersionFileContentDocument, variables),
+    ...options
+  }
+    )};
+
+export const AiSkillVersionFilesDocument = new TypedDocumentString(`
+    query aiSkillVersionFiles($id: ID!, $version: Int!) {
+  aiSkillVersionFiles(id: $id, version: $version) {
+    path
+    contentHash
+    binary
+  }
+}
+    `);
+
+export const useAiSkillVersionFilesQuery = <
+      TData = AiSkillVersionFilesQuery,
+      TError = unknown
+    >(
+      variables: AiSkillVersionFilesQueryVariables,
+      options?: Omit<UseQueryOptions<AiSkillVersionFilesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiSkillVersionFilesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiSkillVersionFilesQuery, TError, TData>(
+      {
+    queryKey: ['aiSkillVersionFiles', variables],
+    queryFn: fetcher<AiSkillVersionFilesQuery, AiSkillVersionFilesQueryVariables>(AiSkillVersionFilesDocument, variables),
+    ...options
+  }
+    )};
+
+export const AiSkillVersionsDocument = new TypedDocumentString(`
+    query aiSkillVersions($id: ID!) {
+  aiSkillVersions(id: $id) {
+    version
+    name
+    description
+    restoredFromVersion
+    createdBy
+    createdDate
+    latest
+  }
+}
+    `);
+
+export const useAiSkillVersionsQuery = <
+      TData = AiSkillVersionsQuery,
+      TError = unknown
+    >(
+      variables: AiSkillVersionsQueryVariables,
+      options?: Omit<UseQueryOptions<AiSkillVersionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiSkillVersionsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiSkillVersionsQuery, TError, TData>(
+      {
+    queryKey: ['aiSkillVersions', variables],
+    queryFn: fetcher<AiSkillVersionsQuery, AiSkillVersionsQueryVariables>(AiSkillVersionsDocument, variables),
+    ...options
+  }
+    )};
+
 export const AiSkillsDocument = new TypedDocumentString(`
     query aiSkills {
   aiSkills {
@@ -5922,6 +6093,25 @@ export const useDeleteAiSkillMutation = <
   }
     )};
 
+export const DeleteAiSkillVersionDocument = new TypedDocumentString(`
+    mutation deleteAiSkillVersion($id: ID!, $version: Int!) {
+  deleteAiSkillVersion(id: $id, version: $version)
+}
+    `);
+
+export const useDeleteAiSkillVersionMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteAiSkillVersionMutation, TError, DeleteAiSkillVersionMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteAiSkillVersionMutation, TError, DeleteAiSkillVersionMutationVariables, TContext>(
+      {
+    mutationKey: ['deleteAiSkillVersion'],
+    mutationFn: (variables?: DeleteAiSkillVersionMutationVariables) => fetcher<DeleteAiSkillVersionMutation, DeleteAiSkillVersionMutationVariables>(DeleteAiSkillVersionDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const RemoveFileInSkillDocument = new TypedDocumentString(`
     mutation removeFileInSkill($id: ID!, $path: String!) {
   removeFileInSkill(id: $id, path: $path) {
@@ -5942,6 +6132,32 @@ export const useRemoveFileInSkillMutation = <
       {
     mutationKey: ['removeFileInSkill'],
     mutationFn: (variables?: RemoveFileInSkillMutationVariables) => fetcher<RemoveFileInSkillMutation, RemoveFileInSkillMutationVariables>(RemoveFileInSkillDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RestoreAiSkillVersionDocument = new TypedDocumentString(`
+    mutation restoreAiSkillVersion($id: ID!, $version: Int!) {
+  restoreAiSkillVersion(id: $id, version: $version) {
+    aiSkill {
+      id
+      name
+    }
+    version
+    nameKept
+  }
+}
+    `);
+
+export const useRestoreAiSkillVersionMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RestoreAiSkillVersionMutation, TError, RestoreAiSkillVersionMutationVariables, TContext>) => {
+    
+    return useMutation<RestoreAiSkillVersionMutation, TError, RestoreAiSkillVersionMutationVariables, TContext>(
+      {
+    mutationKey: ['restoreAiSkillVersion'],
+    mutationFn: (variables?: RestoreAiSkillVersionMutationVariables) => fetcher<RestoreAiSkillVersionMutation, RestoreAiSkillVersionMutationVariables>(RestoreAiSkillVersionDocument, variables)(),
     ...options
   }
     )};
