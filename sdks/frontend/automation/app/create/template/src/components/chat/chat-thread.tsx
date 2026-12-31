@@ -6,29 +6,52 @@ import {
     useAuiState,
     useExternalStoreRuntime,
 } from '@assistant-ui/react';
-import {type ChatFileI, type ChatMessageI, getEndText} from '@bytechef/app/chat';
+import {
+    type ChatDecisionType,
+    type ChatFileI,
+    type ChatMessageI,
+    findOpenRequest,
+    getEndText,
+    isContinuing,
+} from '@bytechef/app/chat';
 import {createContext, type ReactNode, useContext, useMemo} from 'react';
 
 import {SentFiles} from './chat-files';
+import {ChatRequest} from './chat-request';
 import {ChatText} from './chat-text';
 
 interface ChatThreadProps {
     children?: ReactNode;
+    isAnswering: boolean;
     isConnecting: boolean;
     isWorking: boolean;
     messages: ChatMessageI[];
+    onAnswer: (requestId: string, decision: ChatDecisionType) => void;
     onDownload: (file: ChatFileI) => void;
 }
 
 const MESSAGE_PARTS = {Text: ChatText};
 
-const ThreadContext = createContext<Pick<ChatThreadProps, 'isConnecting' | 'onDownload'>>({
+const ThreadContext = createContext<Pick<ChatThreadProps, 'isAnswering' | 'isConnecting' | 'onAnswer' | 'onDownload'>>({
+    isAnswering: false,
     isConnecting: false,
+    onAnswer: () => undefined,
     onDownload: () => undefined,
 });
 
-export function ChatThread({children, isConnecting, isWorking, messages, onDownload}: ChatThreadProps) {
-    const threadContext = useMemo(() => ({isConnecting, onDownload}), [isConnecting, onDownload]);
+export function ChatThread({
+    children,
+    isAnswering,
+    isConnecting,
+    isWorking,
+    messages,
+    onAnswer,
+    onDownload,
+}: ChatThreadProps) {
+    const threadContext = useMemo(
+        () => ({isAnswering, isConnecting, onAnswer, onDownload}),
+        [isAnswering, isConnecting, onAnswer, onDownload]
+    );
 
     const runtime = useExternalStoreRuntime({
         convertMessage,
@@ -56,7 +79,7 @@ export function ChatThread({children, isConnecting, isWorking, messages, onDownl
 
 function ChatMessage() {
     const {custom} = useAuiState(({message}) => message.metadata);
-    const {isConnecting, onDownload} = useContext(ThreadContext);
+    const {isAnswering, isConnecting, onAnswer, onDownload} = useContext(ThreadContext);
 
     const chatMessage = custom.chatMessage as ChatMessageI | undefined;
 
@@ -64,7 +87,7 @@ function ChatMessage() {
         return null;
     }
 
-    const {files, role, state, text} = chatMessage;
+    const {files, requests = [], role, state, text} = chatMessage;
 
     if (role === 'USER') {
         return (
@@ -79,6 +102,7 @@ function ChatMessage() {
     }
 
     const endText = getEndText(chatMessage);
+    const isWaiting = findOpenRequest(chatMessage) !== undefined;
 
     return (
         <MessagePrimitive.Root className="flex flex-col gap-2">
@@ -86,7 +110,11 @@ function ChatMessage() {
 
             {text && <MessagePrimitive.Parts components={MESSAGE_PARTS} />}
 
-            {state === 'RUNNING' && (isConnecting || !text) && (
+            {requests.map((request) => (
+                <ChatRequest isAnswering={isAnswering} key={request.id} onAnswer={onAnswer} request={request} />
+            ))}
+
+            {state === 'RUNNING' && (isConnecting || (!isWaiting && isContinuing(chatMessage))) && (
                 <p className="text-sm text-muted-foreground motion-safe:animate-pulse">
                     {isConnecting ? 'Connecting again' : 'Working'}
                 </p>

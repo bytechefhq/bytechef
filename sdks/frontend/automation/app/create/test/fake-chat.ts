@@ -4,7 +4,8 @@ import {vi} from 'vitest';
 import type * as chat from '../../library/src/chat';
 
 export type * from '../../library/src/chat';
-export {getEndText} from '../../library/src/generated/chat/chatTexts';
+export * from '../../library/src/generated/chat/chatTexts';
+export * from '../../library/src/generated/chat/questionAnswers';
 export {ACCEPTED_FILES} from '../../library/src/generated/pictures/chatFiles';
 export {formatFileSize} from '../../library/src/generated/pictures/fileChecks';
 
@@ -18,13 +19,16 @@ const createChat = (): chat.AgentChatI => ({
         maxMessageLength: 100,
         remembers: true,
     },
+    answerRequest: vi.fn(async () => true),
     deleteConversation: vi.fn(async () => true),
     downloadFile: vi.fn(async () => undefined),
     files: [],
+    isAnswering: false,
     isConnecting: false,
     isLoading: false,
     isLoadingConversations: false,
     isSending: false,
+    isWaiting: false,
     isWorking: false,
     loadConversations: vi.fn(),
     messages: [],
