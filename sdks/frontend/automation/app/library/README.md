@@ -390,6 +390,10 @@ const events = await bytechef.agents.openEvents('support', conversationId, {sign
   `failed` with the finished answer. `timeoutMs` covers only the time until the stream opens; after that your `signal` ends it.
   ByteChef ends it soon after the access token was renewed or has expired: open it again with a client that has the new token.
 - `getConversation`, `listConversations` (the last 50), `deleteConversation` and `stopAnswer` do what they say.
+- An answer that waits for a person stays `RUNNING` and has an open request in `requests`. `answerRequest('support',
+  conversationId, requestId, {approved: true})` answers an approval, and `{answers: [{optionIndexes: [0]}]}` answers questions,
+  one entry for each question in its order, with `other` for a text of the person. See
+  [approvals and questions](#approvals-and-questions).
 
 ### Sign-in: `context` and `auth`
 
@@ -474,7 +478,9 @@ Refusals and failures from ByteChef arrive with the server's own `code`, `messag
 - For [agents](#agents): `APP_AGENT_NOT_FOUND` (404, no confirmed agent under this key), `APP_AGENT_UNAVAILABLE` (409, the
   agent can't run, for example because its project is not deployed), `APP_CONVERSATION_NOT_FOUND` (404, also for a
   conversation of someone else or with another agent), `APP_CHAT_MESSAGE_INVALID` (400), `APP_CHAT_ANSWER_RUNNING` (409),
-  `APP_CHAT_DAILY_LIMIT_REACHED` (429) and `APP_CALL_LIMIT_EXCEEDED` (429).
+  `APP_CHAT_DAILY_LIMIT_REACHED` (429), `APP_CHAT_REQUEST_CLOSED` (409, somebody has decided or it has expired),
+  `APP_CHAT_REQUEST_FAILED` (409, try again), `APP_CHAT_REQUEST_INVALID` (400), `APP_CHAT_REQUEST_NOT_ALLOWED` (403) and
+  `APP_CALL_LIMIT_EXCEEDED` (429).
 - `UNAUTHORIZED` - ByteChef rejected the app key (`APP_DISABLED` when the app is disabled).
 - `COMPONENT_ERROR` - the action or tool itself failed.
 - `PROVIDER_ERROR` - the external service behind the connection answered with an error.
@@ -932,8 +938,67 @@ second of the two middleware it returns.
   sent, and the files of a conversation with it.
 - **The largest file** is ByteChef's limit, never above 10 MB, and 4 MB when the variable `VERCEL` is set. `maxFileSizeBytes` in the options of
   `chatHandler` replaces the 4 MB. The files share the memory and the places of the [file routes](#file-routes).
-- **Approvals and questions** are not part of this chat yet. When the agent needs an approval or asks a question, the
-  answer stops, and `getEndText` says so.
+
+#### Approvals and questions
+
+When the agent needs an approval or asks a question, the last message gets an open request and the answer waits, for days if
+necessary. `isWaiting` is true then. Show the request, or the person sees a chat that never goes on:
+
+```tsx
+import {findOpenRequest, getRequestNote, getRequestTitle, useAgentChat} from '@bytechef/app/chat';
+
+export function SupportRequest({chat}: {chat: ReturnType<typeof useAgentChat>}) {
+    const request = findOpenRequest(chat.messages.at(-1));
+
+    if (!request) {
+        return null;
+    }
+
+    const canApprove = request.kind === 'APPROVAL' && request.decider === 'PERSON' && !request.needsForm;
+
+    return (
+        <section aria-label="The agent needs you">
+            <p>{getRequestTitle(request)}</p>
+            <p style={{whiteSpace: 'pre-wrap'}}>{request.description}</p>
+            <p>{getRequestNote(request)}</p>
+            {request.formUrl && (
+                <a href={request.formUrl} rel="noreferrer" target="_blank">
+                    Open the form
+                </a>
+            )}
+            {canApprove && (
+                <>
+                    <button
+                        disabled={chat.isAnswering}
+                        onClick={() => chat.answerRequest(request.id, {approved: true})}
+                        type="button"
+                    >
+                        Approve
+                    </button>
+                    <button
+                        disabled={chat.isAnswering}
+                        onClick={() => chat.answerRequest(request.id, {approved: false})}
+                        type="button"
+                    >
+                        Reject
+                    </button>
+                </>
+            )}
+        </section>
+    );
+}
+```
+
+- **Questions** are in `request.questions`, each with `text`, `options` and `multiple`. Send `{answers}` with one
+  `{optionIndexes, other}` for each question. `createEmptyAnswers`, `chooseOption`, `typeOther` and `hasAnswer` keep these answers
+  for a form.
+- **`decider`** says who can decide. Only `PERSON` can do it in this chat. ByteChef checks that again when the answer arrives.
+- **`formUrl`** is there when the request needs a form, or when somebody else has to decide and was not asked yet. Whoever has
+  the link can open the form, so show it only to the person.
+- **Somebody can decide in another place.** The request closes then, and `getClosedRequestText` gives a line for it.
+- **Title, description and options** can come from an AI model. Show them as plain text.
+
+The chat of an app made with `create-bytechef-app` has all of this in `src/components/chat/chat-request.tsx`.
 - **A host that ends long requests** does no harm: the hook connects again and shows the text so far. If the host holds the
   answer back until its end, the hook reads the conversation every five seconds instead.
 - **Each running answer keeps one request open** for every tab that shows it. One process of your app takes 200 of them, and 5
