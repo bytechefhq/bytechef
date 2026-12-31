@@ -113,6 +113,9 @@ class ByteChefAppSourceFacadeAuthorizationIntTest {
     void testGetRunnableDraftRequiresAppManage(String login) {
         authenticate(login);
 
+        assertThatThrownBy(() -> byteChefAppSourceFacade.getSourceState(APP_INSTANCE))
+            .isInstanceOf(AccessDeniedException.class);
+
         assertThatThrownBy(() -> byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE))
             .isInstanceOf(AccessDeniedException.class)
             .hasMessage("Access Denied");
@@ -168,6 +171,9 @@ class ByteChefAppSourceFacadeAuthorizationIntTest {
         assertErrorType(() -> byteChefAppSourceFacade.undo(APP, "a".repeat(64)), AppErrorType.APP_NOT_FOUND);
         assertErrorType(
             () -> byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE), AppErrorType.APP_INSTANCE_NOT_FOUND);
+
+        assertErrorType(
+            () -> byteChefAppSourceFacade.getSourceState(APP_INSTANCE), AppErrorType.APP_INSTANCE_NOT_FOUND);
 
         verify(appService, never()).updateSourceAssetFileId(anyLong(), anyLong());
     }

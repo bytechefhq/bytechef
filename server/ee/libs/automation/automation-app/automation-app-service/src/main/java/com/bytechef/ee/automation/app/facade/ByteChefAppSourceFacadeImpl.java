@@ -19,6 +19,7 @@ import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSourceStateDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -127,14 +128,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
         "'AppInstance', 'APP_MANAGE')")
     @Transactional(readOnly = true)
     public ByteChefAppSourceDTO getRunnableDraft(long appInstanceId) {
-        AppInstance appInstance = appInstanceService.fetchAppInstance(appInstanceId)
-            .filter(currentAppInstance -> currentAppInstance.getHostingTarget() == AppHostingTarget.BYTECHEF)
-            .orElseThrow(() -> new AccessDeniedException("Access denied"));
-
-        if (!appInstance.isPreview()) {
-            throw ByteChefAppSourceDraftReader
-                .newNotAcceptedException("The source draft of an app runs only in its preview");
-        }
+        AppInstance appInstance = getPreviewInstance(appInstanceId);
 
         App app = appService.getApp(appInstance.getAppId());
 
@@ -144,6 +138,20 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
 
         return ByteChefAppSources.toByteChefAppSourceDTO(
             app, appInstance, content, publicUrl, dataTableFileFacadeProvider, userService);
+    }
+
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and hasPermission(#appInstanceId, " +
+        "'AppInstance', 'APP_MANAGE')")
+    @Transactional(readOnly = true)
+    public ByteChefAppSourceStateDTO getSourceState(long appInstanceId) {
+        AppInstance appInstance = getPreviewInstance(appInstanceId);
+
+        App app = appService.getApp(appInstance.getAppId());
+
+        AppDraftChecks.checkInDraft(app);
+
+        return new ByteChefAppSourceStateDTO(app.getAcceptedSourceHash());
     }
 
     @Override
@@ -324,6 +332,19 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
         } catch (ConfigurationException configurationException) {
             return null;
         }
+    }
+
+    private AppInstance getPreviewInstance(long appInstanceId) {
+        AppInstance appInstance = appInstanceService.fetchAppInstance(appInstanceId)
+            .filter(currentAppInstance -> currentAppInstance.getHostingTarget() == AppHostingTarget.BYTECHEF)
+            .orElseThrow(() -> new AccessDeniedException("Access denied"));
+
+        if (!appInstance.isPreview()) {
+            throw ByteChefAppSourceDraftReader
+                .newNotAcceptedException("The source draft of an app runs only in its preview");
+        }
+
+        return appInstance;
     }
 
     private static String getSourceFileName(String appName) {

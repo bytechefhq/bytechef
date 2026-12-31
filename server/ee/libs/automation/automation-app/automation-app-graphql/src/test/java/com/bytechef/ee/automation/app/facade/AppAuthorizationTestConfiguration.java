@@ -62,6 +62,7 @@ import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppFavoriteService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
+import com.bytechef.ee.automation.app.service.AppPreviewMessageService;
 import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
@@ -206,6 +207,11 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     ApplicationProperties applicationProperties() {
         return new ApplicationProperties();
+    }
+
+    @Bean
+    AppPreviewMessageService appPreviewMessageService() {
+        return new InMemoryAppPreviewMessageService();
     }
 
     @Bean

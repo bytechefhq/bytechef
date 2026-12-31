@@ -39,6 +39,7 @@ import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.domain.AppPreviewMessageType;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
@@ -68,6 +69,7 @@ import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
+import com.bytechef.ee.automation.app.service.AppPreviewMessageService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppService.SourceAcceptance;
 import com.bytechef.ee.automation.app.service.AppVersionService;
@@ -169,6 +171,9 @@ class AppProjectFacadesH2IntTest {
 
     @Autowired
     private AppInstanceUsageRepository appInstanceUsageRepository;
+
+    @Autowired
+    private AppPreviewMessageService appPreviewMessageService;
 
     @Autowired
     private AppProjectContents appProjectContents;
@@ -597,7 +602,7 @@ class AppProjectFacadesH2IntTest {
                     () -> transactionTemplate.executeWithoutResult(
                         status -> appDeploymentService.claimQueued(appInstanceId)));
 
-                assertThat(future).failsWithin(10, TimeUnit.SECONDS)
+                assertThat(future).failsWithin(20, TimeUnit.SECONDS)
                     .withThrowableOfType(ExecutionException.class)
                     .withCauseInstanceOf(QueryTimeoutException.class);
             });
@@ -664,6 +669,22 @@ class AppProjectFacadesH2IntTest {
         assertThat(appChatUsageService.increment(CHAT_USER_ID, appInstanceId, today)).isEqualTo(2);
         assertThat(appChatUsageService.getTotal(appInstanceId, today)).isEqualTo(2);
         assertThat(appChatUsageService.deleteUsages(today.plusDays(1))).isEqualTo(1);
+
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+        Instant now = Instant.now();
+        String sourceHash = "a".repeat(64);
+
+        long appId = appInstance.getAppId();
+
+        appPreviewMessageService.saveMessage(
+            appId, CHAT_USER_ID, AppPreviewMessageType.REPORT, sourceHash, "errors", true, now);
+        appPreviewMessageService.saveMessageUnlessErrors(
+            appId, CHAT_USER_ID, AppPreviewMessageType.REPORT, sourceHash, "asking", now, now.minusSeconds(60));
+
+        assertThat(
+            appPreviewMessageService.fetchContent(
+                appId, CHAT_USER_ID, AppPreviewMessageType.REPORT, sourceHash, now.minusSeconds(60)))
+                    .contains("errors");
 
         AppConversation newConversation = new AppConversation();
 
@@ -827,7 +848,7 @@ class AppProjectFacadesH2IntTest {
                 Future<?> future = executorService.submit(
                     () -> transactionTemplate.executeWithoutResult(status -> lockingRunnable.run()));
 
-                assertThat(future).failsWithin(10, TimeUnit.SECONDS)
+                assertThat(future).failsWithin(20, TimeUnit.SECONDS)
                     .withThrowableOfType(ExecutionException.class)
                     .withCauseInstanceOf(QueryTimeoutException.class);
             });

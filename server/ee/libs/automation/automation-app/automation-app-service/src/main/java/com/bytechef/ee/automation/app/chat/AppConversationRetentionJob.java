@@ -12,6 +12,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppConversation;
 import com.bytechef.ee.automation.app.service.AppChatUsageService;
 import com.bytechef.ee.automation.app.service.AppConversationService;
+import com.bytechef.ee.automation.app.service.AppPreviewMessageService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
@@ -43,24 +44,27 @@ public class AppConversationRetentionJob {
     private static final Logger log = LoggerFactory.getLogger(AppConversationRetentionJob.class);
 
     private static final int GROUP_SIZE = 100;
+    private static final Duration PREVIEW_MESSAGE_RETENTION = Duration.ofDays(1);
     private static final int USAGE_RETENTION_DAYS = 7;
 
     private final AppChatUsageService appChatUsageService;
     private final AppConversationRemover appConversationRemover;
     private final AppConversationService appConversationService;
     private final ApplicationProperties applicationProperties;
+    private final AppPreviewMessageService appPreviewMessageService;
     private final ObjectProvider<TenantService> tenantServiceObjectProvider;
 
     @SuppressFBWarnings("EI")
     public AppConversationRetentionJob(
         AppChatUsageService appChatUsageService, AppConversationRemover appConversationRemover,
         AppConversationService appConversationService, ApplicationProperties applicationProperties,
-        ObjectProvider<TenantService> tenantServiceObjectProvider) {
+        AppPreviewMessageService appPreviewMessageService, ObjectProvider<TenantService> tenantServiceObjectProvider) {
 
         this.appChatUsageService = appChatUsageService;
         this.appConversationRemover = appConversationRemover;
         this.appConversationService = appConversationService;
         this.applicationProperties = applicationProperties;
+        this.appPreviewMessageService = appPreviewMessageService;
         this.tenantServiceObjectProvider = tenantServiceObjectProvider;
     }
 
@@ -88,6 +92,10 @@ public class AppConversationRetentionJob {
         appChatUsageService.deleteUsages(
             LocalDate.now(ZoneOffset.UTC)
                 .minusDays(USAGE_RETENTION_DAYS));
+
+        appPreviewMessageService.deleteMessages(
+            Instant.now()
+                .minus(PREVIEW_MESSAGE_RETENTION));
 
         for (AppConversation appConversation : appConversationService.getPartlyDeletedConversations()) {
             remove(appConversation);

@@ -48,6 +48,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSourceStateDTO;
 import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppFacade;
@@ -174,6 +175,8 @@ class ByteChefAppCallApiControllerIntTest {
         "{\"sha256\":\"%s\",\"state\":\"RUNNING\",\"errors\":[]}".formatted("a".repeat(64));
     private static final String RUN_WORKFLOW_BODY = "{\"method\":\"runWorkflow\",\"key\":\"approve\"}";
     private static final String SOURCE_PATH = "/api/automation/internal/bytechef-app-instances/{id}/source";
+    private static final String SOURCE_STATE_PATH =
+        "/api/automation/internal/bytechef-app-instances/{id}/source-state";
     private static final String SESSION_PRINCIPAL_PATH = "/api/automation/internal/principal";
     private static final String SUMMARIZE_BODY = summarizeBody(
         "{\"measures\":[{\"name\":\"rows\",\"function\":\"COUNT\"}]}");
@@ -1248,6 +1251,31 @@ class ByteChefAppCallApiControllerIntTest {
             .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(byteChefAppSourceFacade);
+    }
+
+    @Test
+    void testSourceState() throws Exception {
+        when(byteChefAppSourceFacade.getSourceState(APP_INSTANCE_ID)).thenReturn(
+            new ByteChefAppSourceStateDTO("hash"));
+
+        mockMvc.perform(get(SOURCE_STATE_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(content().json("{\"sha256\":\"hash\"}", JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void testSourceStateIsRefused() throws Exception {
+        mockMvc.perform(get(SOURCE_STATE_PATH, APP_INSTANCE_ID))
+            .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(byteChefAppSourceFacade);
+
+        when(byteChefAppSourceFacade.getSourceState(anyLong())).thenThrow(new AccessDeniedException("Access Denied"));
+
+        mockMvc.perform(get(SOURCE_STATE_PATH, 99L).session(session("viewer")))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.errorCode").value("ACCESS_DENIED"));
     }
 
     @ParameterizedTest

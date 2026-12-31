@@ -24,6 +24,7 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSourceStateDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -143,6 +144,34 @@ class ByteChefAppSourceFacadeTest {
                 "source", SOURCE_SHA256, "Purchase requests", Environment.DEVELOPMENT, null, null, 0, false));
 
         verify(assetFileFacade, times(1)).downloadContent(ASSET_FILE_ID);
+    }
+
+    @Test
+    void testSourceStateReadsNoFile() {
+        ByteChefAppSourceStateDTO sourceState = byteChefAppSourceFacade.getSourceState(APP_INSTANCE_ID);
+
+        assertThat(sourceState.sha256()).isEqualTo(SOURCE_SHA256);
+
+        verifyNoInteractions(assetFileFacade);
+    }
+
+    @Test
+    void testSourceStateIsRefusedOutsideThePreview() {
+        AppInstance appInstance = new AppInstance();
+
+        appInstance.setAppId(APP_ID);
+        appInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
+        appInstance.setProjectDeploymentId(1L);
+
+        when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID)).thenReturn(Optional.of(appInstance));
+
+        assertErrorType(
+            () -> byteChefAppSourceFacade.getSourceState(APP_INSTANCE_ID), AppErrorType.SOURCE_NOT_ACCEPTED);
+
+        appInstance.setHostingTarget(AppHostingTarget.VERCEL);
+
+        assertThatThrownBy(() -> byteChefAppSourceFacade.getSourceState(APP_INSTANCE_ID))
+            .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
