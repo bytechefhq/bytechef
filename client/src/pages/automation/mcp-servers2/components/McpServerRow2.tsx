@@ -6,10 +6,12 @@ import McpComponentDialog from '@/pages/automation/mcp-servers/components/mcp-co
 import McpServerToolsContent from '@/pages/automation/mcp-servers/components/mcp-server-list/McpServerToolsContent';
 import useMcpServerListItem from '@/pages/automation/mcp-servers/components/mcp-server-list/hooks/useMcpServerListItem';
 import ServerRow from '@/pages/automation/servers2/components/ServerRow';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import McpServerListItemDropdownMenu from '@/shared/components/mcp-server/McpServerListItemDropdownMenu';
 import McpServerSheet from '@/shared/components/mcp-server/McpServerSheet';
 import McpConnectPanel from '@/shared/components/mcp-server/connect/McpConnectPanel';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {McpServer, PromotionResourceType, Tag} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 import {useEffect, useState} from 'react';
@@ -39,6 +41,12 @@ const McpServerRow2 = ({
 }: McpServerRow2Props) => {
     const [sheetOpen, setSheetOpen] = useState(false);
 
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canDeleteMcpServer = useHasWorkspaceScope(currentWorkspaceId, 'MCP_DELETE');
+    const canEditMcpServer = useHasWorkspaceScope(currentWorkspaceId, 'MCP_EDIT');
+    const canPromoteMcpServer = useHasWorkspaceScope(currentWorkspaceId, 'MCP_CREATE');
+
     const {
         handleDeleteClick,
         handleOnCheckedChange,
@@ -67,10 +75,14 @@ const McpServerRow2 = ({
                 arrived={arrived}
                 enablePending={isEnablePending}
                 enabled={mcpServer.enabled}
+                enabledChangeDisabled={!canEditMcpServer}
                 id={mcpServer.id}
                 lastModifiedDate={mcpServer.lastModifiedDate}
                 menu={
                     <McpServerListItemDropdownMenu
+                        canDelete={canDeleteMcpServer}
+                        canEdit={canEditMcpServer}
+                        canPromote={canPromoteMcpServer}
                         mcpServer={mcpServer}
                         onDeleteClick={() => setShowDeleteDialog(true)}
                         onEditClick={() => setShowEditDialog(true)}
@@ -85,6 +97,7 @@ const McpServerRow2 = ({
                 tags={
                     <McpServerTagList
                         mcpServer={mcpServer}
+                        readOnly={!canEditMcpServer}
                         tags={tags}
                         updateTagsMutation={updateMcpServerTagsMutation}
                     />
@@ -97,6 +110,7 @@ const McpServerRow2 = ({
 
             {sheetOpen && (
                 <McpServerSheet
+                    canEdit={canEditMcpServer}
                     connectContent={
                         <McpConnectPanel
                             authenticationRequired={mcpServer.authenticationRequired}

@@ -31,6 +31,8 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
         selector({currentWorkspaceId: 1}),
 }));
 
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({useHasWorkspaceScope: () => true}));
+
 vi.mock('@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarNav', () => ({default: () => null}));
 
 vi.mock('@/ee/pages/automation/api-platform/ApiPlatformLeftSidebarHeader', () => ({default: () => null}));

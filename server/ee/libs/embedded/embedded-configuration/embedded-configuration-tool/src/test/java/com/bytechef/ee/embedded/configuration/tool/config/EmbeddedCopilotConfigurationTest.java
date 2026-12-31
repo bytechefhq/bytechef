@@ -43,10 +43,12 @@ import com.bytechef.platform.component.tool.TaskTools;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
 import com.bytechef.platform.workflow.tool.WorkflowValidatorTools;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
@@ -63,6 +65,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class EmbeddedCopilotConfigurationTest {
 
     private static final Resource PROMPT_RESOURCE = new ByteArrayResource("prompt".getBytes(StandardCharsets.UTF_8));
@@ -207,6 +210,7 @@ class EmbeddedCopilotConfigurationTest {
 
     @Test
     void testWorkflowEditorEmbeddedAgentsGetAnOutlineInsteadOfTheDefinition() throws AGUIException {
+        PermissionService permissionService = mock(PermissionService.class);
         WorkflowService workflowService = mock(WorkflowService.class);
         Workflow workflow = new Workflow(
             "wf-1",
@@ -216,20 +220,21 @@ class EmbeddedCopilotConfigurationTest {
 
         workflow.setVersion(3);
 
+        when(permissionService.hasWorkflowScope("wf-1", "WORKFLOW_VIEW")).thenReturn(true);
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
 
         WorkflowEditorSpringAIAgent askAgent = embeddedCopilotConfiguration.workflowEditorEmbeddedAskSpringAIAgent(
             mock(ChatMemory.class), mock(ChatModel.class), new ReadIntegrationTools(integrationTools),
             new ReadIntegrationWorkflowTools(integrationWorkflowTools), mock(ComponentTools.class),
             mock(TaskTools.class), mock(WebSearchToolCallbacks.class), workflowService,
-            mock(WorkflowNodeOutputFacade.class), mock(Advisor.class), mock(PermissionService.class),
+            mock(WorkflowNodeOutputFacade.class), mock(Advisor.class), permissionService,
             mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class), mock(ObjectProvider.class));
 
         WorkflowEditorSpringAIAgent buildAgent =
             embeddedCopilotConfiguration.workflowEditorEmbeddedBuildSpringAIAgent(
                 mock(ChatMemory.class), mock(ChatModel.class), integrationTools, integrationWorkflowTools,
                 mock(ComponentTools.class), mock(TaskTools.class), workflowService,
-                mock(WorkflowNodeOutputFacade.class), mock(PermissionService.class),
+                mock(WorkflowNodeOutputFacade.class), permissionService,
                 mock(SecurityContextRehydrator.class), mock(OverrideChatClientResolver.class),
                 mock(ObjectProvider.class));
 

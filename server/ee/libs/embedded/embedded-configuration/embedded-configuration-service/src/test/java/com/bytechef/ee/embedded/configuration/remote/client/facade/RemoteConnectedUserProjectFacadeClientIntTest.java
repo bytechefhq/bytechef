@@ -141,7 +141,7 @@ class RemoteConnectedUserProjectFacadeClientIntTest {
         String workflowUuid = automationProjectFacade.createProjectWorkflow(
             projectId, TEMPLATE_DEFINITION, null);
 
-        automationProjectFacade.publishProject(projectId);
+        automationProjectFacade.publishProject(projectId, null);
 
         automationProjectConfigurationService.create(
             projectId, Environment.PRODUCTION.ordinal(), "Default", null, 1, true, true);

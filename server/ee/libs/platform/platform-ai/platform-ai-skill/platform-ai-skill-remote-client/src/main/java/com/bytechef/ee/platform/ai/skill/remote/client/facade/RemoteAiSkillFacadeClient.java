@@ -150,6 +150,12 @@ public class RemoteAiSkillFacadeClient implements AiSkillFacade {
     }
 
     @Override
+    public List<Tag> getAiSkillTags() {
+        return aiSkillProtoMapper.toTags(
+            call(() -> getStub().getAiSkillTags(Empty.getDefaultInstance())).getTags());
+    }
+
+    @Override
     public List<Tag> getTags(List<Long> tagIds) {
         return aiSkillProtoMapper.toTags(
             call(() -> getStub().getTags(

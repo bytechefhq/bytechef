@@ -28,6 +28,7 @@ export interface CommandContextI {
     knowledgeBaseEnabled: boolean;
     pathname: string;
     platformMode: PlatformType;
+    tenantAdmin?: boolean;
     workspaceId?: number;
 }
 

@@ -25,6 +25,7 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.execution.domain.PrincipalJob;
 import com.bytechef.platform.workflow.execution.dto.WorkflowExecutionRowDTO;
 import com.bytechef.platform.workflow.execution.dto.WorkflowExecutionRowDTO.Kind;
@@ -104,7 +105,8 @@ public class EmbeddedWorkflowExecutionFacadeImpl implements EmbeddedWorkflowExec
                     externalUserId, environmentId, id));
         }
 
-        return EmbeddedWorkflowExecutionDTO.of(projectWorkflowExecutionFacade.getWorkflowExecution(id, false));
+        return EmbeddedWorkflowExecutionDTO.of(
+            SecurityUtils.runAsSystem(() -> projectWorkflowExecutionFacade.getWorkflowExecution(id, false)));
     }
 
     @Override
@@ -132,7 +134,11 @@ public class EmbeddedWorkflowExecutionFacadeImpl implements EmbeddedWorkflowExec
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("#connectedUserId != null ? "
+        + "(hasEmbeddedScopeInEnvironmentId('EXECUTION_VIEW', #environmentId) and "
+        + "hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_VIEW')) : "
+        + "(hasEmbeddedScopeInEnvironmentId('EXECUTION_VIEW', #environmentId) and "
+        + "hasEmbeddedScopeInEnvironmentId('CONNECTED_USER_VIEW', #environmentId))")
     @Transactional(readOnly = true)
     public Page<EmbeddedWorkflowExecutionDTO> getWorkflowExecutions(
         @Nullable Long environmentId, @Nullable Status jobStatus, @Nullable Instant jobStartDate,
@@ -252,9 +258,11 @@ public class EmbeddedWorkflowExecutionFacadeImpl implements EmbeddedWorkflowExec
         Page<WorkflowExecutionRowDTO> rowsPage = workflowExecutionRowService.getWorkflowExecutionRows(
             jobStatus, jobStartDate, jobEndDate, List.of(jobWorkflowExecutionScopeDTO), true, pageNumber);
 
-        List<EmbeddedWorkflowExecutionDTO> embeddedWorkflowExecutionDTOs = projectWorkflowExecutionFacade
-            .getWorkflowExecutions(rowsPage.getContent())
-            .stream()
+        List<com.bytechef.automation.workflow.execution.dto.WorkflowExecutionDTO> workflowExecutionDTOs =
+            SecurityUtils.runAsSystem(
+                () -> projectWorkflowExecutionFacade.getWorkflowExecutions(rowsPage.getContent()));
+
+        List<EmbeddedWorkflowExecutionDTO> embeddedWorkflowExecutionDTOs = workflowExecutionDTOs.stream()
             .map(EmbeddedWorkflowExecutionDTO::of)
             .toList();
 
@@ -297,7 +305,11 @@ public class EmbeddedWorkflowExecutionFacadeImpl implements EmbeddedWorkflowExec
         Job job = connectedUserJob.job();
 
         try {
-            jobResumeFacade.restartFailedJob(id, job.getStartDate());
+            SecurityUtils.runAsSystem(() -> {
+                jobResumeFacade.restartFailedJob(id, job.getStartDate());
+
+                return null;
+            });
         } catch (JobRestartRejectedException exception) {
             throw new WorkflowExecutionRestartException(id, getRestartReason(exception.getReason()), exception);
         }

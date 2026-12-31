@@ -6,7 +6,10 @@ import AppEventListSkeleton from '@/ee/pages/embedded/app-events2/components/App
 import DevelopmentAutomationConfigurationsRedirect from '@/ee/pages/embedded/automation-configurations/DevelopmentAutomationConfigurationsRedirect';
 import ConnectedUserListSkeleton from '@/ee/pages/embedded/connected-users2/components/ConnectedUserListSkeleton';
 import loadEmbeddedIndexRedirect from '@/ee/pages/embedded/getting-started/loadEmbeddedIndexRedirect';
-import {EMBEDDED_GETTING_STARTED_ROUTE_PATH} from '@/ee/pages/embedded/getting-started/resolveEmbeddedIndexRedirect';
+import {
+    EMBEDDED_DEFAULT_ROUTE_PATH,
+    EMBEDDED_GETTING_STARTED_ROUTE_PATH,
+} from '@/ee/pages/embedded/getting-started/resolveEmbeddedIndexRedirect';
 import DevelopmentIntegrationInstanceConfigurationsRedirect from '@/ee/pages/embedded/integration-instance-configurations/DevelopmentIntegrationInstanceConfigurationsRedirect';
 import ConfigurationListSkeleton from '@/ee/pages/embedded/integration-instance-configurations2/components/ConfigurationListSkeleton';
 import IntegrationListSkeleton from '@/ee/pages/embedded/integrations2/components/IntegrationListSkeleton';
@@ -50,8 +53,13 @@ import EEVersion from '@/shared/edition/EEVersion';
 import ErrorPage from '@/shared/error/ErrorPage';
 import LazyLoadWrapper from '@/shared/error/LazyLoadWrapper';
 import PageNotFound from '@/shared/error/PageNotFound';
+import AutomationEnvironmentAccessGuard from '@/shared/layout/AutomationEnvironmentAccessGuard';
+import EmbeddedEnvironmentAccessGuard from '@/shared/layout/EmbeddedEnvironmentAccessGuard';
+import EmbeddedIndexRedirect from '@/shared/layout/EmbeddedIndexRedirect';
 import Settings from '@/shared/layout/Settings';
+import SettingsIndexRedirect from '@/shared/layout/SettingsIndexRedirect';
 import SettingsLayout from '@/shared/layout/SettingsLayout';
+import {getSettingsNavItems} from '@/shared/layout/settingsNavItems';
 import {ProjectApi} from '@/shared/middleware/automation/configuration';
 import {EnvironmentApi} from '@/shared/middleware/platform/configuration';
 import LegacyAgentsRedirect from '@/shared/navigation/LegacyAgentsRedirect';
@@ -154,6 +162,7 @@ const ApiConnectorImportPage = lazy(
 const ApiConnectorAiPage = lazy(() => import('@/ee/pages/settings/platform/api-connectors/pages/ApiConnectorAiPage'));
 const EmbeddedApiKeys = lazy(() => import('@/ee/pages/settings/embedded/api-keys/ApiKeys'));
 const EmbeddedApiKeys2 = lazy(() => import('@/ee/pages/settings/embedded/api-keys2/ApiKeys2'));
+const EmbeddedMembers = lazy(() => import('@/ee/pages/settings/embedded/members/EmbeddedMembers'));
 const EmbeddedMemories = lazy(() => import('@/ee/pages/settings/embedded/memories/EmbeddedMemories'));
 const EmbeddedMemories2 = lazy(() => import('@/ee/pages/settings/embedded/memories2/EmbeddedMemories2'));
 const AppEvents = lazy(() => import('@/ee/pages/embedded/app-events/AppEvents'));
@@ -241,6 +250,8 @@ const TriggerEvents = lazy(() => import('@/ee/pages/settings/embedded/trigger-ev
 const TrustedLogins = lazy(() => import('@/ee/pages/settings/embedded/trusted-logins/TrustedLogins'));
 const WorkspaceApiKeys = lazy(() => import('@/pages/settings/automation/workspace-api-keys/WorkspaceApiKeys'));
 const WorkspaceApiKeys2 = lazy(() => import('@/pages/settings/automation/workspace-api-keys2/WorkspaceApiKeys2'));
+const WorkspaceUsers = lazy(() => import('@/ee/pages/settings/automation/users/WorkspaceUsers'));
+const GlobalCustomRoles = lazy(() => import('@/ee/pages/settings/platform/custom-roles/GlobalCustomRoles'));
 const Workspaces = lazy(() => import('@/ee/pages/settings/automation/workspaces/Workspaces'));
 const Workspaces2 = lazy(() => import('@/ee/pages/settings/automation/workspaces2/Workspaces2'));
 const UsersPage = lazy(() => import('@/pages/settings/platform/users/UsersPage'));
@@ -304,6 +315,24 @@ const getAccountRoutes = (path: string) => ({
 // Current workspace settings routes
 const currentWorkspaceSettingsRoutes = {
     children: [
+        {
+            // ADMIN *or* USER: a workspace admin need not be a tenant admin, and gating this on ROLE_ADMIN would
+            // reinstate the very problem the page exists to solve. The page itself checks the
+            // WORKSPACE_MEMBER_MANAGE scope for the current workspace.
+            element: (
+                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                    <EEVersion>
+                        <LazyLoadWrapper>
+                            <WorkspaceUsers />
+                        </LazyLoadWrapper>
+                    </EEVersion>
+                </PrivateRoute>
+            ),
+            // Not 'users': the tenant Users page already claims that path, and both route sets are spread into the
+            // same children array under /automation/settings — so sharing it made this page shadow the tenant one,
+            // and the sidebar's `href === 'users'` feature-flag filter hid this one behind a flag meant for that one.
+            path: 'workspace-users',
+        },
         {
             element: (
                 <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
@@ -483,6 +512,19 @@ const platformSettingsRoutes = {
             path: 'users',
         },
         {
+            // Tenant-global roles are assignable in every workspace, so managing them is a tenant-wide act.
+            element: (
+                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                    <EEVersion>
+                        <LazyLoadWrapper>
+                            <GlobalCustomRoles />
+                        </LazyLoadWrapper>
+                    </EEVersion>
+                </PrivateRoute>
+            ),
+            path: 'global-custom-roles',
+        },
+        {
             element: (
                 <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
                     <LazyLoadWrapper>
@@ -656,7 +698,7 @@ const platformSettingsRoutes = {
                 },
                 {
                     element: (
-                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
                             <EEVersion>
                                 <LazyLoadWrapper>
                                     <Components tab="policies" />
@@ -668,7 +710,7 @@ const platformSettingsRoutes = {
                 },
                 {
                     element: (
-                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
                             <EEVersion>
                                 <LazyLoadWrapper>
                                     <Components tab="component-visibility" />
@@ -868,6 +910,14 @@ export const loadEnvironments = async (queryClient: QueryClient) => {
     }
 };
 
+export const loadProjectWorkflowEditor = async (queryClient: QueryClient, projectId: number) =>
+    redirectOutsideDevelopmentEnvironment('/automation/deployments') ??
+    queryClient.query({
+        queryFn: () => new ProjectApi().getProject({id: projectId}),
+        queryKey: ProjectKeys.project(projectId),
+        staleTime: 'static',
+    });
+
 const isAiHubFirstPage = async () => {
     if (!useAiHubSettingsStore.getState().firstPage) {
         return false;
@@ -1065,193 +1115,362 @@ export const getRouter = (queryClient: QueryClient) =>
                         {
                             children: [
                                 {
-                                    index: true,
-                                    loader: () => redirectAutomationIndex(queryClient),
-                                },
-                                getAccountRoutes('/automation'),
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <AutomationGettingStarted />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: async () =>
-                                        redirectOutsideDevelopmentEnvironment('/automation/deployments'),
-                                    path: AUTOMATION_GETTING_STARTED_ROUTE_PATH,
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <Projects />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: async () =>
-                                        redirectOutsideDevelopmentEnvironment('/automation/deployments'),
-                                    path: 'projects',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper
-                                                fallback={
-                                                    <ListPageSkeleton
-                                                        list={<ProjectListSkeleton />}
-                                                        sidebarSections={['Categories', 'Tags']}
-                                                        title="Projects"
-                                                    />
-                                                }
-                                            >
-                                                <Projects2 />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: () =>
-                                        redirectOutsideDevelopmentEnvironment('/automation/project-deployments2'),
-                                    path: 'projects2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <Project />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: async ({params}) =>
-                                        redirectOutsideDevelopmentEnvironment('/automation/deployments') ??
-                                        queryClient.query({
-                                            queryFn: () =>
-                                                new ProjectApi().getProject({
-                                                    id: parseInt(params.projectId!),
-                                                }),
-                                            queryKey: ProjectKeys.project(parseInt(params.projectId!)),
-                                            staleTime: 'static',
-                                        }),
-                                    path: 'projects/:projectId/project-workflows/:projectWorkflowId',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper fallback={<ProjectAgentSkeleton />}>
-                                                <ProjectAgent />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'projects/:projectId/agents/:agentId',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <ProjectDataSync />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'projects/:projectId/data-syncs/:dataSyncId',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <PrebuiltTemplatesRoute>
-                                                <LazyLoadWrapper>
-                                                    <ProjectTemplates />
-                                                </LazyLoadWrapper>
-                                            </PrebuiltTemplatesRoute>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'projects/templates',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <PrebuiltTemplatesRoute>
-                                                <LazyLoadWrapper>
-                                                    <ProjectTemplateDetail />
-                                                </LazyLoadWrapper>
-                                            </PrebuiltTemplatesRoute>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'projects/templates/:id',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <PrebuiltTemplatesRoute>
-                                                <LazyLoadWrapper>
-                                                    <WorkflowTemplates />
-                                                </LazyLoadWrapper>
-                                            </PrebuiltTemplatesRoute>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'projects/:projectId/templates',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <PrebuiltTemplatesRoute>
-                                                <LazyLoadWrapper>
-                                                    <WorkflowTemplate fromInternalFlow sharedWorkflow={false} />
-                                                </LazyLoadWrapper>
-                                            </PrebuiltTemplatesRoute>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'projects/:projectId/templates/:id',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <DevelopmentProjectDeploymentsRedirect>
-                                                <LazyLoadWrapper>
-                                                    <ProjectDeployments />
-                                                </LazyLoadWrapper>
-                                            </DevelopmentProjectDeploymentsRedirect>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'deployments',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <DevelopmentProjectDeploymentsRedirect projectsPath="/automation/projects2">
-                                                <LazyLoadWrapper
-                                                    fallback={
-                                                        <ListPageSkeleton
-                                                            list={<DeploymentListSkeleton />}
-                                                            sidebarSections={['Projects', 'Tags']}
-                                                            title="Deployments"
-                                                        />
-                                                    }
-                                                >
-                                                    <ProjectDeployments2 />
-                                                </LazyLoadWrapper>
-                                            </DevelopmentProjectDeploymentsRedirect>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'project-deployments2',
-                                },
-                                {
                                     children: [
                                         {
                                             index: true,
-                                            loader: async () => {
-                                                return redirect('api-collections');
-                                            },
+                                            loader: () => redirectAutomationIndex(queryClient),
+                                        },
+                                        getAccountRoutes('/automation'),
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <AutomationGettingStarted />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: async () =>
+                                                redirectOutsideDevelopmentEnvironment('/automation/deployments'),
+                                            path: AUTOMATION_GETTING_STARTED_ROUTE_PATH,
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <Projects />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: async () =>
+                                                redirectOutsideDevelopmentEnvironment('/automation/deployments'),
+                                            path: 'projects',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper
+                                                        fallback={
+                                                            <ListPageSkeleton
+                                                                list={<ProjectListSkeleton />}
+                                                                sidebarSections={['Categories', 'Tags']}
+                                                                title="Projects"
+                                                            />
+                                                        }
+                                                    >
+                                                        <Projects2 />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: () =>
+                                                redirectOutsideDevelopmentEnvironment(
+                                                    '/automation/project-deployments2'
+                                                ),
+                                            path: 'projects2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <Project />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: async ({params}) =>
+                                                loadProjectWorkflowEditor(
+                                                    queryClient,
+                                                    Number.parseInt(params.projectId!)
+                                                ),
+                                            path: 'projects/:projectId/project-workflows/:projectWorkflowId',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper fallback={<ProjectAgentSkeleton />}>
+                                                        <ProjectAgent />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'projects/:projectId/agents/:agentId',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <ProjectDataSync />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'projects/:projectId/data-syncs/:dataSyncId',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <PrebuiltTemplatesRoute>
+                                                        <LazyLoadWrapper>
+                                                            <ProjectTemplates />
+                                                        </LazyLoadWrapper>
+                                                    </PrebuiltTemplatesRoute>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'projects/templates',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <PrebuiltTemplatesRoute>
+                                                        <LazyLoadWrapper>
+                                                            <ProjectTemplateDetail />
+                                                        </LazyLoadWrapper>
+                                                    </PrebuiltTemplatesRoute>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'projects/templates/:id',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <PrebuiltTemplatesRoute>
+                                                        <LazyLoadWrapper>
+                                                            <WorkflowTemplates />
+                                                        </LazyLoadWrapper>
+                                                    </PrebuiltTemplatesRoute>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'projects/:projectId/templates',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <PrebuiltTemplatesRoute>
+                                                        <LazyLoadWrapper>
+                                                            <WorkflowTemplate fromInternalFlow sharedWorkflow={false} />
+                                                        </LazyLoadWrapper>
+                                                    </PrebuiltTemplatesRoute>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'projects/:projectId/templates/:id',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <DevelopmentProjectDeploymentsRedirect>
+                                                        <LazyLoadWrapper>
+                                                            <ProjectDeployments />
+                                                        </LazyLoadWrapper>
+                                                    </DevelopmentProjectDeploymentsRedirect>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'deployments',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <DevelopmentProjectDeploymentsRedirect projectsPath="/automation/projects2">
+                                                        <LazyLoadWrapper
+                                                            fallback={
+                                                                <ListPageSkeleton
+                                                                    list={<DeploymentListSkeleton />}
+                                                                    sidebarSections={['Projects', 'Tags']}
+                                                                    title="Deployments"
+                                                                />
+                                                            }
+                                                        >
+                                                            <ProjectDeployments2 />
+                                                        </LazyLoadWrapper>
+                                                    </DevelopmentProjectDeploymentsRedirect>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'project-deployments2',
+                                        },
+                                        {
+                                            children: [
+                                                {
+                                                    index: true,
+                                                    loader: async () => {
+                                                        return redirect('api-collections');
+                                                    },
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute
+                                                            hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}
+                                                        >
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <ApiCollections />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'api-collections',
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper
+                                                                    fallback={
+                                                                        <ListPageSkeleton
+                                                                            list={
+                                                                                <ServerListSkeleton
+                                                                                    label="Loading API collections"
+                                                                                    toolsLabel="Endpoints"
+                                                                                />
+                                                                            }
+                                                                            sidebarSections={['Projects', 'Tags']}
+                                                                            title="API Collections"
+                                                                        />
+                                                                    }
+                                                                >
+                                                                    <ApiCollections2 />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'api-collections2',
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute
+                                                            hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}
+                                                        >
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <ApiClients />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'api-clients',
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute
+                                                            hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}
+                                                        >
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <ApiClients2 />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'api-clients2',
+                                                },
+                                            ],
+                                            path: 'api-platform',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <McpServers />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'mcp-servers',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper
+                                                        fallback={
+                                                            <ListPageSkeleton
+                                                                list={
+                                                                    <ServerListSkeleton
+                                                                        label="Loading MCP servers"
+                                                                        toolsLabel="Tools"
+                                                                    />
+                                                                }
+                                                                sidebarSections={['Components', 'Projects', 'Tags']}
+                                                                title="MCP Servers"
+                                                            />
+                                                        }
+                                                    >
+                                                        <McpServers2 />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'mcp-servers2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <A2aServers />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'a2a-servers',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper
+                                                        fallback={
+                                                            <ListPageSkeleton
+                                                                list={
+                                                                    <ServerListSkeleton
+                                                                        label="Loading A2A servers"
+                                                                        toolsLabel="Skills"
+                                                                    />
+                                                                }
+                                                                sidebarSections={['Projects', 'Tags']}
+                                                                title="A2A Servers"
+                                                            />
+                                                        }
+                                                    >
+                                                        <A2aServers2 />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'a2a-servers2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <AutomationExecutions />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'workflow-executions',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper
+                                                        fallback={
+                                                            <ListPageSkeleton
+                                                                list={
+                                                                    <ExecutionListSkeleton
+                                                                        contextLabel="Project"
+                                                                        detailLabel="Source"
+                                                                    />
+                                                                }
+                                                                sidebarFieldCount={6}
+                                                                sidebarSections={[]}
+                                                                title="Executions"
+                                                            />
+                                                        }
+                                                    >
+                                                        <AutomationExecutions2 />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'workflow-executions2',
                                         },
                                         {
                                             element: (
                                                 <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                                     <EEVersion>
                                                         <LazyLoadWrapper>
-                                                            <ApiCollections />
+                                                            <AutomationExternalInvocations />
                                                         </LazyLoadWrapper>
                                                     </EEVersion>
                                                 </PrivateRoute>
                                             ),
-                                            path: 'api-collections',
+                                            path: 'external-invocations',
                                         },
                                         {
                                             element: (
@@ -1260,486 +1479,333 @@ export const getRouter = (queryClient: QueryClient) =>
                                                         <LazyLoadWrapper
                                                             fallback={
                                                                 <ListPageSkeleton
-                                                                    list={
-                                                                        <ServerListSkeleton
-                                                                            label="Loading API collections"
-                                                                            toolsLabel="Endpoints"
-                                                                        />
-                                                                    }
-                                                                    sidebarSections={['Projects', 'Tags']}
-                                                                    title="API Collections"
+                                                                    list={<ExternalInvocationListSkeleton />}
+                                                                    sidebarFieldCount={6}
+                                                                    sidebarSections={[]}
+                                                                    title="External Invocations"
                                                                 />
                                                             }
                                                         >
-                                                            <ApiCollections2 />
+                                                            <AutomationExternalInvocations2 />
                                                         </LazyLoadWrapper>
                                                     </EEVersion>
                                                 </PrivateRoute>
                                             ),
-                                            path: 'api-collections2',
+                                            path: 'external-invocations2',
                                         },
-                                        {
-                                            element: (
-                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                                    <EEVersion>
-                                                        <LazyLoadWrapper>
-                                                            <ApiClients />
-                                                        </LazyLoadWrapper>
-                                                    </EEVersion>
-                                                </PrivateRoute>
-                                            ),
-                                            path: 'api-clients',
-                                        },
-                                        {
-                                            element: (
-                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                                    <EEVersion>
-                                                        <LazyLoadWrapper>
-                                                            <ApiClients2 />
-                                                        </LazyLoadWrapper>
-                                                    </EEVersion>
-                                                </PrivateRoute>
-                                            ),
-                                            path: 'api-clients2',
-                                        },
-                                    ],
-                                    path: 'api-platform',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <McpServers />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'mcp-servers',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper
-                                                fallback={
-                                                    <ListPageSkeleton
-                                                        list={
-                                                            <ServerListSkeleton
-                                                                label="Loading MCP servers"
-                                                                toolsLabel="Tools"
-                                                            />
-                                                        }
-                                                        sidebarSections={['Components', 'Projects', 'Tags']}
-                                                        title="MCP Servers"
-                                                    />
-                                                }
-                                            >
-                                                <McpServers2 />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'mcp-servers2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <A2aServers />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'a2a-servers',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper
-                                                fallback={
-                                                    <ListPageSkeleton
-                                                        list={
-                                                            <ServerListSkeleton
-                                                                label="Loading A2A servers"
-                                                                toolsLabel="Skills"
-                                                            />
-                                                        }
-                                                        sidebarSections={['Projects', 'Tags']}
-                                                        title="A2A Servers"
-                                                    />
-                                                }
-                                            >
-                                                <A2aServers2 />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'a2a-servers2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <AutomationExecutions />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'workflow-executions',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper
-                                                fallback={
-                                                    <ListPageSkeleton
-                                                        list={
-                                                            <ExecutionListSkeleton
-                                                                contextLabel="Project"
-                                                                detailLabel="Source"
-                                                            />
-                                                        }
-                                                        sidebarFieldCount={6}
-                                                        sidebarSections={[]}
-                                                        title="Executions"
-                                                    />
-                                                }
-                                            >
-                                                <AutomationExecutions2 />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'workflow-executions2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <AutomationExternalInvocations />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'external-invocations',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper
-                                                    fallback={
-                                                        <ListPageSkeleton
-                                                            list={<ExternalInvocationListSkeleton />}
-                                                            sidebarFieldCount={6}
-                                                            sidebarSections={[]}
-                                                            title="External Invocations"
-                                                        />
-                                                    }
-                                                >
-                                                    <AutomationExternalInvocations2 />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'external-invocations2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <AutomationConnections />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'connections',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper
-                                                fallback={
-                                                    <ListPageSkeleton
-                                                        list={<ConnectionListSkeleton />}
-                                                        sidebarSections={['Components', 'Tags']}
-                                                        title="Connections"
-                                                    />
-                                                }
-                                            >
-                                                <AutomationConnections2 />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'connections2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <DataTables />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'datatables',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper
-                                                fallback={
-                                                    <ListPageSkeleton
-                                                        list={<DataTableListSkeleton />}
-                                                        sidebarSections={['Tags']}
-                                                        title="Data Tables"
-                                                    />
-                                                }
-                                            >
-                                                <DataTables2 />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'datatables2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <DataTable />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'datatables/:id',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <KnowledgeBases />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'knowledge-bases',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper
-                                                fallback={
-                                                    <ListPageSkeleton
-                                                        list={<KnowledgeBaseListSkeleton />}
-                                                        sidebarSections={['Tags']}
-                                                        title="Knowledge Bases"
-                                                    />
-                                                }
-                                            >
-                                                <KnowledgeBases2 />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'knowledge-bases2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <KnowledgeBase2 />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'knowledge-bases2/:id',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <KnowledgeBase />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'knowledge-bases/:id',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <AssetFiles />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: redirectWhenAssetFilesDisabled,
-                                    path: 'asset-files',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <AssetFiles />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: redirectWhenAssetFilesDisabled,
-                                    path: 'asset-files/:fileId',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper
-                                                fallback={
-                                                    <ListPageSkeleton
-                                                        list={<AssetFileListSkeleton />}
-                                                        sidebarSections={['Tags']}
-                                                        title="Files"
-                                                    />
-                                                }
-                                            >
-                                                <AssetFiles2 />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: redirectWhenAssetFilesDisabled,
-                                    path: 'asset-files2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper
-                                                fallback={
-                                                    <ListPageSkeleton
-                                                        list={<AssetFileListSkeleton />}
-                                                        sidebarSections={['Tags']}
-                                                        title="Files"
-                                                    />
-                                                }
-                                            >
-                                                <AssetFiles2 />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: redirectWhenAssetFilesDisabled,
-                                    path: 'asset-files2/:fileId',
-                                },
-                                {
-                                    children: [
                                         {
                                             element: (
                                                 <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                                     <LazyLoadWrapper>
-                                                        <Chat />
+                                                        <AutomationConnections />
                                                     </LazyLoadWrapper>
                                                 </PrivateRoute>
                                             ),
-                                            path: ':workflowExecutionId',
-                                        },
-                                    ],
-                                    element: (
-                                        <LazyLoadWrapper>
-                                            <Chats />
-                                        </LazyLoadWrapper>
-                                    ),
-                                    path: 'chats',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <AiHubEnabled>
-                                                    <LazyLoadWrapper fallback={<AiHubPageSkeleton />}>
-                                                        <AiHub />
-                                                    </LazyLoadWrapper>
-                                                </AiHubEnabled>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'ai-hub',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <AiHubEnabled>
-                                                    <LazyLoadWrapper fallback={<AiHubPageSkeleton />}>
-                                                        <AiHub />
-                                                    </LazyLoadWrapper>
-                                                </AiHubEnabled>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'ai-hub/chats/:chatId',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <ApprovalTasks />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'approval-tasks',
-                                },
-                                {
-                                    loader: async () => redirect(AI_SKILLS_SETTINGS_PATH),
-                                    path: 'ai',
-                                },
-                                {
-                                    loader: async () => redirect(AI_SKILLS_SETTINGS_PATH),
-                                    path: 'ai/skills',
-                                },
-                                {
-                                    loader: async () => redirect(AI_SKILLS_SETTINGS_PATH),
-                                    path: 'ai/skills/create',
-                                },
-                                {
-                                    loader: async () => redirect(AI_SKILLS_SETTINGS_PATH),
-                                    path: 'ai/skills/create/write',
-                                },
-                                {
-                                    loader: async () => redirect(AI_SKILLS_SETTINGS_PATH),
-                                    path: 'ai/skills/create/upload',
-                                },
-                                {
-                                    loader: async () => redirect(AI_SKILL_COMPOSER_SETTINGS_PATH),
-                                    path: 'ai/skills/create/ai',
-                                },
-                                {
-                                    loader: async ({params}) =>
-                                        redirect(`${AI_SKILLS_SETTINGS_PATH}/${params.skillId}`),
-                                    path: 'ai/skills/:skillId',
-                                },
-                                {
-                                    loader: () => redirect(MEMORIES_SETTINGS_PATH),
-                                    path: 'ai/memories',
-                                },
-                                {
-                                    children: [
-                                        {
-                                            index: true,
-                                            loader: async () => {
-                                                return redirect('workspaces');
-                                            },
+                                            path: 'connections',
                                         },
                                         {
                                             element: (
-                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                                                    <EEVersion>
-                                                        <LazyLoadWrapper>
-                                                            <Workspaces />
-                                                        </LazyLoadWrapper>
-                                                    </EEVersion>
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper
+                                                        fallback={
+                                                            <ListPageSkeleton
+                                                                list={<ConnectionListSkeleton />}
+                                                                sidebarSections={['Components', 'Tags']}
+                                                                title="Connections"
+                                                            />
+                                                        }
+                                                    >
+                                                        <AutomationConnections2 />
+                                                    </LazyLoadWrapper>
                                                 </PrivateRoute>
                                             ),
-                                            path: 'workspaces',
+                                            path: 'connections2',
                                         },
                                         {
                                             element: (
-                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <DataTables />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'datatables',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper
+                                                        fallback={
+                                                            <ListPageSkeleton
+                                                                list={<DataTableListSkeleton />}
+                                                                sidebarSections={['Tags']}
+                                                                title="Data Tables"
+                                                            />
+                                                        }
+                                                    >
+                                                        <DataTables2 />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'datatables2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <DataTable />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'datatables/:id',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <KnowledgeBases />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'knowledge-bases',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper
+                                                        fallback={
+                                                            <ListPageSkeleton
+                                                                list={<KnowledgeBaseListSkeleton />}
+                                                                sidebarSections={['Tags']}
+                                                                title="Knowledge Bases"
+                                                            />
+                                                        }
+                                                    >
+                                                        <KnowledgeBases2 />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'knowledge-bases2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <KnowledgeBase2 />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'knowledge-bases2/:id',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <KnowledgeBase />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'knowledge-bases/:id',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <AssetFiles />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: redirectWhenAssetFilesDisabled,
+                                            path: 'asset-files',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <AssetFiles />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: redirectWhenAssetFilesDisabled,
+                                            path: 'asset-files/:fileId',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper
+                                                        fallback={
+                                                            <ListPageSkeleton
+                                                                list={<AssetFileListSkeleton />}
+                                                                sidebarSections={['Tags']}
+                                                                title="Files"
+                                                            />
+                                                        }
+                                                    >
+                                                        <AssetFiles2 />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: redirectWhenAssetFilesDisabled,
+                                            path: 'asset-files2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper
+                                                        fallback={
+                                                            <ListPageSkeleton
+                                                                list={<AssetFileListSkeleton />}
+                                                                sidebarSections={['Tags']}
+                                                                title="Files"
+                                                            />
+                                                        }
+                                                    >
+                                                        <AssetFiles2 />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: redirectWhenAssetFilesDisabled,
+                                            path: 'asset-files2/:fileId',
+                                        },
+                                        {
+                                            children: [
+                                                {
+                                                    element: (
+                                                        <PrivateRoute
+                                                            hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}
+                                                        >
+                                                            <LazyLoadWrapper>
+                                                                <Chat />
+                                                            </LazyLoadWrapper>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: ':workflowExecutionId',
+                                                },
+                                            ],
+                                            element: (
+                                                <LazyLoadWrapper>
+                                                    <Chats />
+                                                </LazyLoadWrapper>
+                                            ),
+                                            path: 'chats',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                                     <EEVersion>
-                                                        <LazyLoadWrapper>
-                                                            <Workspaces2 />
-                                                        </LazyLoadWrapper>
+                                                        <AiHubEnabled>
+                                                            <LazyLoadWrapper fallback={<AiHubPageSkeleton />}>
+                                                                <AiHub />
+                                                            </LazyLoadWrapper>
+                                                        </AiHubEnabled>
                                                     </EEVersion>
                                                 </PrivateRoute>
                                             ),
-                                            path: 'workspaces2',
+                                            path: 'ai-hub',
                                         },
-                                        ...currentWorkspaceSettingsRoutes.children,
-                                        ...organizationSettingsRedirectRoutes,
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <AiHubEnabled>
+                                                            <LazyLoadWrapper fallback={<AiHubPageSkeleton />}>
+                                                                <AiHub />
+                                                            </LazyLoadWrapper>
+                                                        </AiHubEnabled>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'ai-hub/chats/:chatId',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <LazyLoadWrapper>
+                                                        <ApprovalTasks />
+                                                    </LazyLoadWrapper>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'approval-tasks',
+                                        },
+                                        {
+                                            loader: async () => redirect(AI_SKILLS_SETTINGS_PATH),
+                                            path: 'ai',
+                                        },
+                                        {
+                                            loader: async () => redirect(AI_SKILLS_SETTINGS_PATH),
+                                            path: 'ai/skills',
+                                        },
+                                        {
+                                            loader: async () => redirect(AI_SKILLS_SETTINGS_PATH),
+                                            path: 'ai/skills/create',
+                                        },
+                                        {
+                                            loader: async () => redirect(AI_SKILLS_SETTINGS_PATH),
+                                            path: 'ai/skills/create/write',
+                                        },
+                                        {
+                                            loader: async () => redirect(AI_SKILLS_SETTINGS_PATH),
+                                            path: 'ai/skills/create/upload',
+                                        },
+                                        {
+                                            loader: async () => redirect(AI_SKILL_COMPOSER_SETTINGS_PATH),
+                                            path: 'ai/skills/create/ai',
+                                        },
+                                        {
+                                            loader: async ({params}) =>
+                                                redirect(`${AI_SKILLS_SETTINGS_PATH}/${params.skillId}`),
+                                            path: 'ai/skills/:skillId',
+                                        },
+                                        {
+                                            loader: () => redirect(MEMORIES_SETTINGS_PATH),
+                                            path: 'ai/memories',
+                                        },
+                                        {
+                                            children: [
+                                                {
+                                                    element: (
+                                                        <SettingsIndexRedirect
+                                                            fallbackHref="/automation/account"
+                                                            sidebarNavItems={getSettingsNavItems(
+                                                                PlatformType.AUTOMATION
+                                                            )}
+                                                            tenantAdminHref="workspaces"
+                                                        />
+                                                    ),
+                                                    index: true,
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <Workspaces />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'workspaces',
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <Workspaces2 />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'workspaces2',
+                                                },
+                                                ...currentWorkspaceSettingsRoutes.children,
+                                                ...organizationSettingsRedirectRoutes,
+                                            ],
+                                            element: <SettingsLayout />,
+                                            path: 'settings',
+                                        },
                                     ],
-                                    element: <SettingsLayout />,
-                                    path: 'settings',
+                                    element: <AutomationEnvironmentAccessGuard />,
                                 },
                             ],
                             element: <PlatformTypeRoute type={PlatformType.AUTOMATION} />,
@@ -1750,545 +1816,615 @@ export const getRouter = (queryClient: QueryClient) =>
                         {
                             children: [
                                 {
-                                    index: true,
-                                    loader: async () => redirect(await loadEmbeddedIndexRedirect(queryClient)),
-                                },
-                                getAccountRoutes('/embedded'),
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <EmbeddedGettingStarted />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: EMBEDDED_GETTING_STARTED_ROUTE_PATH,
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <Integrations />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: async () =>
-                                        redirectOutsideDevelopmentEnvironment('/embedded/configurations'),
-                                    path: 'integrations',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper
-                                                    fallback={
-                                                        <ListPageSkeleton
-                                                            list={<IntegrationListSkeleton />}
-                                                            sidebarSections={['Categories', 'Tags']}
-                                                            title="Integrations"
-                                                        />
-                                                    }
-                                                >
-                                                    <Integrations2 />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: () => redirectOutsideDevelopmentEnvironment('/embedded/configurations2'),
-                                    path: 'integrations2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <EEVersion>
-                                                    <Integration />
-                                                </EEVersion>
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: async ({params}) => {
-                                        const redirectResponse =
-                                            redirectOutsideDevelopmentEnvironment('/embedded/configurations');
+                                    children: [
+                                        {
+                                            element: (
+                                                <EmbeddedIndexRedirect
+                                                    fallbackHref="account"
+                                                    tenantAdminHref="integrations"
+                                                />
+                                            ),
+                                            index: true,
+                                            loader: async () => {
+                                                const redirectPath = await loadEmbeddedIndexRedirect(queryClient);
 
-                                        if (redirectResponse) {
-                                            return redirectResponse;
-                                        }
-
-                                        const [{IntegrationApi}, {IntegrationKeys}] = await Promise.all([
-                                            import('@/ee/shared/middleware/embedded/configuration'),
-                                            import('@/ee/shared/queries/embedded/integrations.queries'),
-                                        ]);
-
-                                        return queryClient.query({
-                                            queryFn: () =>
-                                                new IntegrationApi().getIntegration({
-                                                    id: parseInt(params.integrationId!),
-                                                }),
-                                            queryKey: IntegrationKeys.integration(parseInt(params.integrationId!)),
-                                            staleTime: 'static',
-                                        });
-                                    },
-                                    path: 'integrations/:integrationId/integration-workflows/:integrationWorkflowId',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <DevelopmentIntegrationInstanceConfigurationsRedirect>
+                                                return redirectPath === EMBEDDED_DEFAULT_ROUTE_PATH
+                                                    ? null
+                                                    : redirect(redirectPath);
+                                            },
+                                        },
+                                        getAccountRoutes('/embedded'),
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <EmbeddedGettingStarted />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: EMBEDDED_GETTING_STARTED_ROUTE_PATH,
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <Integrations />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: async () =>
+                                                redirectOutsideDevelopmentEnvironment('/embedded/configurations'),
+                                            path: 'integrations',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper
+                                                            fallback={
+                                                                <ListPageSkeleton
+                                                                    list={<IntegrationListSkeleton />}
+                                                                    sidebarSections={['Categories', 'Tags']}
+                                                                    title="Integrations"
+                                                                />
+                                                            }
+                                                        >
+                                                            <Integrations2 />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: () =>
+                                                redirectOutsideDevelopmentEnvironment('/embedded/configurations2'),
+                                            path: 'integrations2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                                     <LazyLoadWrapper>
-                                                        <IntegrationInstanceConfigurations />
+                                                        <EEVersion>
+                                                            <Integration />
+                                                        </EEVersion>
                                                     </LazyLoadWrapper>
-                                                </DevelopmentIntegrationInstanceConfigurationsRedirect>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'configurations',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <DevelopmentIntegrationInstanceConfigurationsRedirect>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: async ({params}) => {
+                                                const redirectResponse =
+                                                    redirectOutsideDevelopmentEnvironment('/embedded/configurations');
+
+                                                if (redirectResponse) {
+                                                    return redirectResponse;
+                                                }
+
+                                                const [{IntegrationApi}, {IntegrationKeys}] = await Promise.all([
+                                                    import('@/ee/shared/middleware/embedded/configuration'),
+                                                    import('@/ee/shared/queries/embedded/integrations.queries'),
+                                                ]);
+
+                                                return queryClient.query({
+                                                    queryFn: () =>
+                                                        new IntegrationApi().getIntegration({
+                                                            id: Number.parseInt(params.integrationId!),
+                                                        }),
+                                                    queryKey: IntegrationKeys.integration(
+                                                        Number.parseInt(params.integrationId!)
+                                                    ),
+                                                    staleTime: 'static',
+                                                });
+                                            },
+                                            path: 'integrations/:integrationId/integration-workflows/:integrationWorkflowId',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <DevelopmentIntegrationInstanceConfigurationsRedirect>
+                                                            <LazyLoadWrapper>
+                                                                <IntegrationInstanceConfigurations />
+                                                            </LazyLoadWrapper>
+                                                        </DevelopmentIntegrationInstanceConfigurationsRedirect>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'configurations',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <DevelopmentIntegrationInstanceConfigurationsRedirect>
+                                                            <LazyLoadWrapper
+                                                                fallback={
+                                                                    <ListPageSkeleton
+                                                                        list={<ConfigurationListSkeleton />}
+                                                                        sidebarSections={['Integrations', 'Tags']}
+                                                                        title="Configurations"
+                                                                    />
+                                                                }
+                                                            >
+                                                                <IntegrationInstanceConfigurations2 />
+                                                            </LazyLoadWrapper>
+                                                        </DevelopmentIntegrationInstanceConfigurationsRedirect>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'configurations2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <Automations />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: async () =>
+                                                redirectOutsideDevelopmentEnvironment(
+                                                    '/embedded/automation-configurations'
+                                                ),
+                                            path: 'automations',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper
+                                                            fallback={
+                                                                <ListPageSkeleton
+                                                                    list={
+                                                                        <IntegrationListSkeleton label="Loading projects" />
+                                                                    }
+                                                                    sidebarSections={['Categories', 'Tags']}
+                                                                    title="Automations"
+                                                                />
+                                                            }
+                                                        >
+                                                            <Automations2 />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: () =>
+                                                redirectOutsideDevelopmentEnvironment(
+                                                    '/embedded/automation-configurations'
+                                                ),
+                                            path: 'automations2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <Automation />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            loader: async () =>
+                                                redirectOutsideDevelopmentEnvironment(
+                                                    '/embedded/automation-configurations'
+                                                ),
+                                            path: 'automations/:workflowUuid/editor',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <DevelopmentAutomationConfigurationsRedirect>
+                                                            <LazyLoadWrapper>
+                                                                <AutomationConfigurations />
+                                                            </LazyLoadWrapper>
+                                                        </DevelopmentAutomationConfigurationsRedirect>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'automation-configurations',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <AutomationProjectCodeWorkflow />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'automations/projects/:automationProjectId/code',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <ConnectedUsers />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'connected-users',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper
+                                                            fallback={
+                                                                <ListPageSkeleton
+                                                                    list={<ConnectedUserListSkeleton />}
+                                                                    sidebarSections={['Connections', 'Integrations']}
+                                                                    title="Connected Users"
+                                                                />
+                                                            }
+                                                        >
+                                                            <ConnectedUsers2 />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'connected-users2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <EmbeddedTriggerSubscriptions />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'trigger-subscriptions',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper
+                                                            fallback={
+                                                                <ListPageSkeleton
+                                                                    list={<TriggerSubscriptionListSkeleton />}
+                                                                    sidebarSections={[
+                                                                        'Connected User',
+                                                                        'Status',
+                                                                        'Components',
+                                                                    ]}
+                                                                    title="Trigger Subscriptions"
+                                                                />
+                                                            }
+                                                        >
+                                                            <TriggerSubscriptions2 />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'trigger-subscriptions2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <AppEvents />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'app-events',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper
+                                                            fallback={
+                                                                <ListPageSkeleton
+                                                                    list={<AppEventListSkeleton />}
+                                                                    sidebarSections={[]}
+                                                                    title="App Events"
+                                                                />
+                                                            }
+                                                        >
+                                                            <AppEvents2 />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'app-events2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <EmbeddedIntegrationWorkflowExecutions />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'workflow-executions',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                                     <LazyLoadWrapper
                                                         fallback={
                                                             <ListPageSkeleton
-                                                                list={<ConfigurationListSkeleton />}
-                                                                sidebarSections={['Integrations', 'Tags']}
-                                                                title="Configurations"
+                                                                list={
+                                                                    <ExecutionListSkeleton
+                                                                        contextLabel="Source"
+                                                                        detailLabel="Connected user"
+                                                                    />
+                                                                }
+                                                                sidebarFieldCount={6}
+                                                                sidebarSections={[]}
+                                                                title="Executions"
                                                             />
                                                         }
                                                     >
-                                                        <IntegrationInstanceConfigurations2 />
+                                                        <EmbeddedWorkflowExecutions2 />
                                                     </LazyLoadWrapper>
-                                                </DevelopmentIntegrationInstanceConfigurationsRedirect>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'configurations2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <Automations />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: async () =>
-                                        redirectOutsideDevelopmentEnvironment('/embedded/automation-configurations'),
-                                    path: 'automations',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper
-                                                    fallback={
-                                                        <ListPageSkeleton
-                                                            list={<IntegrationListSkeleton label="Loading projects" />}
-                                                            sidebarSections={['Categories', 'Tags']}
-                                                            title="Automations"
-                                                        />
-                                                    }
-                                                >
-                                                    <Automations2 />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: () =>
-                                        redirectOutsideDevelopmentEnvironment('/embedded/automation-configurations'),
-                                    path: 'automations2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <Automation />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    loader: async () =>
-                                        redirectOutsideDevelopmentEnvironment('/embedded/automation-configurations'),
-                                    path: 'automations/:workflowUuid/editor',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <DevelopmentAutomationConfigurationsRedirect>
-                                                    <LazyLoadWrapper>
-                                                        <AutomationConfigurations />
-                                                    </LazyLoadWrapper>
-                                                </DevelopmentAutomationConfigurationsRedirect>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'automation-configurations',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <AutomationProjectCodeWorkflow />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'automations/projects/:automationProjectId/code',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <ConnectedUsers />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'connected-users',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper
-                                                    fallback={
-                                                        <ListPageSkeleton
-                                                            list={<ConnectedUserListSkeleton />}
-                                                            sidebarSections={['Connections', 'Integrations']}
-                                                            title="Connected Users"
-                                                        />
-                                                    }
-                                                >
-                                                    <ConnectedUsers2 />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'connected-users2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <EmbeddedTriggerSubscriptions />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'trigger-subscriptions',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper
-                                                    fallback={
-                                                        <ListPageSkeleton
-                                                            list={<TriggerSubscriptionListSkeleton />}
-                                                            sidebarSections={['Connected User', 'Status', 'Components']}
-                                                            title="Trigger Subscriptions"
-                                                        />
-                                                    }
-                                                >
-                                                    <TriggerSubscriptions2 />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'trigger-subscriptions2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <AppEvents />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'app-events',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper
-                                                    fallback={
-                                                        <ListPageSkeleton
-                                                            list={<AppEventListSkeleton />}
-                                                            sidebarSections={[]}
-                                                            title="App Events"
-                                                        />
-                                                    }
-                                                >
-                                                    <AppEvents2 />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'app-events2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <EmbeddedIntegrationWorkflowExecutions />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'workflow-executions',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper
-                                                fallback={
-                                                    <ListPageSkeleton
-                                                        list={
-                                                            <ExecutionListSkeleton
-                                                                contextLabel="Source"
-                                                                detailLabel="Connected user"
-                                                            />
-                                                        }
-                                                        sidebarFieldCount={6}
-                                                        sidebarSections={[]}
-                                                        title="Executions"
-                                                    />
-                                                }
-                                            >
-                                                <EmbeddedWorkflowExecutions2 />
-                                            </LazyLoadWrapper>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'workflow-executions2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <EmbeddedExternalInvocations />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'external-invocations',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper
-                                                    fallback={
-                                                        <ListPageSkeleton
-                                                            list={<ExternalInvocationListSkeleton showConnectedUser />}
-                                                            sidebarFieldCount={6}
-                                                            sidebarSections={[]}
-                                                            title="External Invocations"
-                                                        />
-                                                    }
-                                                >
-                                                    <EmbeddedExternalInvocations2 />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'external-invocations2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <EmbeddedConnections />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'connections',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper
-                                                    fallback={
-                                                        <ListPageSkeleton
-                                                            list={<ConnectionListSkeleton />}
-                                                            sidebarSections={['Connected Users', 'Components', 'Tags']}
-                                                            title="Connections"
-                                                        />
-                                                    }
-                                                >
-                                                    <EmbeddedConnections2 />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'connections2',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper>
-                                                    <EmbeddedMcpServers />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'mcp-servers',
-                                },
-                                {
-                                    element: (
-                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <EEVersion>
-                                                <LazyLoadWrapper
-                                                    fallback={
-                                                        <ListPageSkeleton
-                                                            list={
-                                                                <ServerListSkeleton
-                                                                    label="Loading MCP servers"
-                                                                    toolsLabel="Tools"
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'workflow-executions2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <EmbeddedExternalInvocations />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'external-invocations',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper
+                                                            fallback={
+                                                                <ListPageSkeleton
+                                                                    list={
+                                                                        <ExternalInvocationListSkeleton
+                                                                            showConnectedUser
+                                                                        />
+                                                                    }
+                                                                    sidebarFieldCount={6}
+                                                                    sidebarSections={[]}
+                                                                    title="External Invocations"
                                                                 />
                                                             }
-                                                            sidebarSections={['Components', 'Integrations', 'Tags']}
-                                                            title="MCP Servers"
+                                                        >
+                                                            <EmbeddedExternalInvocations2 />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'external-invocations2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <EmbeddedConnections />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'connections',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper
+                                                            fallback={
+                                                                <ListPageSkeleton
+                                                                    list={<ConnectionListSkeleton />}
+                                                                    sidebarSections={[
+                                                                        'Connected Users',
+                                                                        'Components',
+                                                                        'Tags',
+                                                                    ]}
+                                                                    title="Connections"
+                                                                />
+                                                            }
+                                                        >
+                                                            <EmbeddedConnections2 />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'connections2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <EmbeddedMcpServers />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'mcp-servers',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper
+                                                            fallback={
+                                                                <ListPageSkeleton
+                                                                    list={
+                                                                        <ServerListSkeleton
+                                                                            label="Loading MCP servers"
+                                                                            toolsLabel="Tools"
+                                                                        />
+                                                                    }
+                                                                    sidebarSections={[
+                                                                        'Components',
+                                                                        'Integrations',
+                                                                        'Tags',
+                                                                    ]}
+                                                                    title="MCP Servers"
+                                                                />
+                                                            }
+                                                        >
+                                                            <EmbeddedMcpServers2 />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'mcp-servers2',
+                                        },
+                                        {
+                                            children: [
+                                                {
+                                                    element: (
+                                                        <SettingsIndexRedirect
+                                                            fallbackHref="/embedded/account"
+                                                            sidebarNavItems={getSettingsNavItems(PlatformType.EMBEDDED)}
+                                                            tenantAdminHref="signing-keys"
                                                         />
-                                                    }
-                                                >
-                                                    <EmbeddedMcpServers2 />
-                                                </LazyLoadWrapper>
-                                            </EEVersion>
-                                        </PrivateRoute>
-                                    ),
-                                    path: 'mcp-servers2',
-                                },
-                                {
-                                    children: [
-                                        {
-                                            index: true,
-                                            loader: async () => {
-                                                return redirect('signing-keys');
-                                            },
+                                                    ),
+                                                    index: true,
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute
+                                                            hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}
+                                                        >
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <EmbeddedMembers />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'members',
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute
+                                                            hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}
+                                                        >
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <SigningKeys />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'signing-keys',
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute
+                                                            hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}
+                                                        >
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <SigningKeys2 />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'signing-keys2',
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <TrustedLogins />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'trusted-logins',
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute
+                                                            hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}
+                                                        >
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <EmbeddedApiKeys />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'api-keys',
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute
+                                                            hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}
+                                                        >
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <EmbeddedApiKeys2 />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'api-keys2',
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <TriggerEvents />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'trigger-events',
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <EmbeddedMemories />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'ai/memories',
+                                                },
+                                                {
+                                                    element: (
+                                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                            <EEVersion>
+                                                                <LazyLoadWrapper>
+                                                                    <EmbeddedMemories2 />
+                                                                </LazyLoadWrapper>
+                                                            </EEVersion>
+                                                        </PrivateRoute>
+                                                    ),
+                                                    path: 'ai/memories2',
+                                                },
+                                                ...organizationSettingsRedirectRoutes,
+                                            ],
+                                            element: <SettingsLayout />,
+                                            path: 'settings',
                                         },
-                                        {
-                                            element: (
-                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                                                    <EEVersion>
-                                                        <LazyLoadWrapper>
-                                                            <SigningKeys />
-                                                        </LazyLoadWrapper>
-                                                    </EEVersion>
-                                                </PrivateRoute>
-                                            ),
-                                            path: 'signing-keys',
-                                        },
-                                        {
-                                            element: (
-                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                                                    <EEVersion>
-                                                        <LazyLoadWrapper>
-                                                            <SigningKeys2 />
-                                                        </LazyLoadWrapper>
-                                                    </EEVersion>
-                                                </PrivateRoute>
-                                            ),
-                                            path: 'signing-keys2',
-                                        },
-                                        {
-                                            element: (
-                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                                                    <EEVersion>
-                                                        <LazyLoadWrapper>
-                                                            <TrustedLogins />
-                                                        </LazyLoadWrapper>
-                                                    </EEVersion>
-                                                </PrivateRoute>
-                                            ),
-                                            path: 'trusted-logins',
-                                        },
-                                        {
-                                            element: (
-                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                                                    <EEVersion>
-                                                        <LazyLoadWrapper>
-                                                            <EmbeddedApiKeys />
-                                                        </LazyLoadWrapper>
-                                                    </EEVersion>
-                                                </PrivateRoute>
-                                            ),
-                                            path: 'api-keys',
-                                        },
-                                        {
-                                            element: (
-                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                                                    <EEVersion>
-                                                        <LazyLoadWrapper>
-                                                            <EmbeddedApiKeys2 />
-                                                        </LazyLoadWrapper>
-                                                    </EEVersion>
-                                                </PrivateRoute>
-                                            ),
-                                            path: 'api-keys2',
-                                        },
-                                        {
-                                            element: (
-                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                                                    <EEVersion>
-                                                        <LazyLoadWrapper>
-                                                            <TriggerEvents />
-                                                        </LazyLoadWrapper>
-                                                    </EEVersion>
-                                                </PrivateRoute>
-                                            ),
-                                            path: 'trigger-events',
-                                        },
-                                        {
-                                            element: (
-                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                                                    <EEVersion>
-                                                        <LazyLoadWrapper>
-                                                            <EmbeddedMemories />
-                                                        </LazyLoadWrapper>
-                                                    </EEVersion>
-                                                </PrivateRoute>
-                                            ),
-                                            path: 'ai/memories',
-                                        },
-                                        {
-                                            element: (
-                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
-                                                    <EEVersion>
-                                                        <LazyLoadWrapper>
-                                                            <EmbeddedMemories2 />
-                                                        </LazyLoadWrapper>
-                                                    </EEVersion>
-                                                </PrivateRoute>
-                                            ),
-                                            path: 'ai/memories2',
-                                        },
-                                        ...organizationSettingsRedirectRoutes,
                                     ],
-                                    element: <SettingsLayout />,
-                                    path: 'settings',
+                                    element: <EmbeddedEnvironmentAccessGuard />,
                                 },
                             ],
                             element: <PlatformTypeRoute type={PlatformType.EMBEDDED} />,

@@ -18,6 +18,7 @@ import com.bytechef.automation.configuration.audit.WorkspaceConnectionAuditEvent
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacadeImpl;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
+import com.bytechef.automation.configuration.security.AutomationPermissionEvaluator;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -35,7 +36,6 @@ import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.web.expression.MethodSecurityExpressionContributor;
-import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
@@ -106,6 +106,8 @@ class WorkspaceConnectionAuditIntTest {
     void testDisconnectRecordsTheConnectionOnTheAutomationPlatform() {
         authenticate(AuthorityConstants.ADMIN);
 
+        when(permissionService.hasResourceScope(CONNECTION_ID, "Connection", "CONNECTION_DELETE")).thenReturn(true);
+
         workspaceConnectionFacade.disconnectConnection(CONNECTION_ID);
 
         PersistentAuditEvent persistentAuditEvent = findSingle();
@@ -122,6 +124,8 @@ class WorkspaceConnectionAuditIntTest {
     @Test
     void testFailedDisconnectIsRecordedAsAnError() {
         authenticate(AuthorityConstants.ADMIN);
+
+        when(permissionService.hasResourceScope(CONNECTION_ID, "Connection", "CONNECTION_DELETE")).thenReturn(true);
 
         doThrow(new IllegalStateException("boom")).when(projectDeploymentWorkflowService)
             .deleteProjectDeploymentWorkflowConnection(CONNECTION_ID);
@@ -209,8 +213,13 @@ class WorkspaceConnectionAuditIntTest {
             PermissionService permissionService,
             ObjectProvider<MethodSecurityExpressionContributor> methodSecurityExpressionContributorProvider) {
 
-            return new AutomationMethodSecurityExpressionHandler(
-                permissionService, methodSecurityExpressionContributorProvider);
+            AutomationMethodSecurityExpressionHandler expressionHandler =
+                new AutomationMethodSecurityExpressionHandler(
+                    permissionService, methodSecurityExpressionContributorProvider);
+
+            expressionHandler.setPermissionEvaluator(new AutomationPermissionEvaluator(permissionService));
+
+            return expressionHandler;
         }
 
         @Bean
@@ -219,8 +228,8 @@ class WorkspaceConnectionAuditIntTest {
 
             return new WorkspaceConnectionFacadeImpl(
                 mock(ConnectionFacade.class), mock(ConnectionLifecycleFacade.class), connectionService,
-                mock(ProjectDeploymentService.class), projectDeploymentWorkflowService, mock(ProjectService.class),
-                mock(ProjectWorkflowService.class), mock(TagService.class), mock(WorkflowService.class),
+                mock(PermissionService.class), mock(ProjectDeploymentService.class), projectDeploymentWorkflowService,
+                mock(ProjectService.class), mock(ProjectWorkflowService.class), mock(WorkflowService.class),
                 mock(WorkflowTestConfigurationService.class), mock(WorkspaceConnectionService.class));
         }
     }

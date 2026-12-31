@@ -47,7 +47,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.task.config.ApprovalTaskMethodSecurityTestConfiguration;
-import com.bytechef.automation.task.config.ApprovalTaskMethodSecurityTestConfiguration.TenantAdminCheck;
+import com.bytechef.automation.task.config.ApprovalTaskMethodSecurityTestConfiguration.AuthorizationCheck;
 import com.bytechef.automation.task.config.AutomationTaskIntTestConfiguration;
 import com.bytechef.automation.task.domain.ApprovalTask;
 import com.bytechef.automation.task.domain.ApprovalTaskDecisionRoute;
@@ -56,6 +56,7 @@ import com.bytechef.automation.task.domain.PendingApproval;
 import com.bytechef.automation.task.domain.RespondentApprovalTasks;
 import com.bytechef.automation.task.listener.ApprovalTaskCompletionListener;
 import com.bytechef.automation.task.listener.ApprovalTaskExpiryListener;
+import com.bytechef.automation.task.security.ApprovalTaskJobResolver;
 import com.bytechef.automation.task.security.ApprovalTaskRuleApprovalResolver;
 import com.bytechef.automation.task.service.ApprovalTaskService;
 import com.bytechef.component.approval.task.cluster.ApprovalTaskApprovalChannel;
@@ -114,6 +115,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -1408,7 +1410,7 @@ class ApprovalTaskFacadeIntTest {
 
     @Nested
     @Import({
-        ApprovalTaskMethodSecurityTestConfiguration.class,
+        ApprovalTaskJobResolver.class, ApprovalTaskMethodSecurityTestConfiguration.class,
         ApprovalTaskFacadeIntTest.MethodSecurityFacadeConfiguration.class
     })
     class MethodSecurity {
@@ -1426,7 +1428,7 @@ class ApprovalTaskFacadeIntTest {
         private ApprovalTaskFacade securedApprovalTaskFacade;
 
         @Autowired
-        private TenantAdminCheck tenantAdminCheck;
+        private AuthorizationCheck authorizationCheck;
 
         @BeforeEach
         void setAuthentication() {
@@ -1440,7 +1442,7 @@ class ApprovalTaskFacadeIntTest {
         void clearAuthentication() {
             SecurityContextHolder.clearContext();
 
-            reset(permissionService, securedJobResumeFacade, tenantAdminCheck);
+            reset(authorizationCheck, permissionService, securedJobResumeFacade);
         }
 
         @Test
@@ -1454,7 +1456,9 @@ class ApprovalTaskFacadeIntTest {
             assertThatExceptionOfType(AccessDeniedException.class)
                 .isThrownBy(() -> securedApprovalTaskFacade.deleteApprovalTask(approvalTaskId));
             assertThatExceptionOfType(AccessDeniedException.class)
-                .isThrownBy(() -> securedApprovalTaskFacade.getApprovalTasks(List.of(approvalTaskId)));
+                .isThrownBy(() -> securedApprovalTaskFacade.getApprovalTask(approvalTaskId));
+            assertThat(securedApprovalTaskFacade.getApprovalTasks((Integer) null)).isEmpty();
+            assertThat(securedApprovalTaskFacade.getApprovalTasks(List.of(approvalTaskId))).isEmpty();
             assertThatExceptionOfType(AccessDeniedException.class)
                 .isThrownBy(() -> securedApprovalTaskFacade.getPendingApprovals(null));
             assertThatExceptionOfType(AccessDeniedException.class)
@@ -1494,7 +1498,7 @@ class ApprovalTaskFacadeIntTest {
             assertThatExceptionOfType(AccessDeniedException.class)
                 .isThrownBy(() -> securedApprovalTaskFacade.decideApprovalTask(getId(approvalTask), true, null));
 
-            when(tenantAdminCheck.isTenantAdmin()).thenReturn(true);
+            when(authorizationCheck.isTenantAdmin()).thenReturn(true);
 
             securedApprovalTaskFacade.decideApprovalTask(getId(approvalTask), true, null);
 
@@ -1517,7 +1521,7 @@ class ApprovalTaskFacadeIntTest {
             saveAssignedApprovalTask(22L);
             saveAssignedApprovalTask(null);
 
-            when(tenantAdminCheck.isCurrentUser(21L)).thenReturn(true);
+            when(authorizationCheck.isCurrentUser(21L)).thenReturn(true);
 
             for (Integer environmentId : Arrays.asList(null, Environment.DEVELOPMENT.ordinal())) {
                 assertThat(securedApprovalTaskFacade.getApprovalTasks(environmentId))
@@ -1526,7 +1530,7 @@ class ApprovalTaskFacadeIntTest {
             }
 
             when(permissionService.isTenantAdmin()).thenReturn(true);
-            when(tenantAdminCheck.isTenantAdmin()).thenReturn(true);
+            when(authorizationCheck.isTenantAdmin()).thenReturn(true);
 
             assertThat(securedApprovalTaskFacade.getApprovalTasks((Integer) null)).hasSize(3);
         }
@@ -1538,7 +1542,7 @@ class ApprovalTaskFacadeIntTest {
             saveAssignedApprovalTask(22L);
             saveAssignedApprovalTask(null);
 
-            when(tenantAdminCheck.isTenantAdmin()).thenReturn(true);
+            when(authorizationCheck.isTenantAdmin()).thenReturn(true);
 
             for (Integer environmentId : Arrays.asList(null, Environment.DEVELOPMENT.ordinal())) {
                 assertThat(securedApprovalTaskFacade.getApprovalTasks(environmentId))
@@ -1555,14 +1559,14 @@ class ApprovalTaskFacadeIntTest {
 
             assertThat(securedApprovalTaskFacade.getApprovalTasks((Integer) null)).isEmpty();
 
-            verify(tenantAdminCheck).isCurrentUser(21L);
+            verify(authorizationCheck).isCurrentUser(21L);
         }
 
         @Test
         void testTheAssigneeReadsTheTaskAndItsRouteWithoutAnyWorkspaceRole() {
             ApprovalTask approvalTask = saveAssignedApprovalTask(21L);
 
-            when(tenantAdminCheck.isCurrentUser(21L)).thenReturn(true);
+            when(authorizationCheck.isCurrentUser(21L)).thenReturn(true);
 
             ApprovalTask readApprovalTask = securedApprovalTaskFacade.getApprovalTask(getId(approvalTask));
 
@@ -1585,7 +1589,7 @@ class ApprovalTaskFacadeIntTest {
             assertThatExceptionOfType(AccessDeniedException.class)
                 .isThrownBy(() -> securedApprovalTaskFacade.getApprovalTask(getId(approvalTask)));
 
-            verify(tenantAdminCheck).isCurrentUser(-1L);
+            verify(authorizationCheck).isCurrentUser(-1L);
         }
 
         @Test
@@ -1593,7 +1597,7 @@ class ApprovalTaskFacadeIntTest {
             ApprovalTask otherApprovalTask = saveAssignedApprovalTask(22L);
             ApprovalTask approvalTask = saveAssignedApprovalTask(null);
 
-            when(tenantAdminCheck.isCurrentUser(21L)).thenReturn(true);
+            when(authorizationCheck.isCurrentUser(21L)).thenReturn(true);
 
             long missingApprovalTaskId = getId(approvalTask) + 1000;
 
@@ -1613,7 +1617,8 @@ class ApprovalTaskFacadeIntTest {
 
             long approvalTaskId = getId(approvalTask);
 
-            when(tenantAdminCheck.isCurrentUser(21L)).thenReturn(true);
+            when(authorizationCheck.isCurrentUser(21L)).thenReturn(true);
+            when(authorizationCheck.isResourceOwner(approvalTaskId, "ApprovalTask")).thenReturn(true);
 
             assertThatExceptionOfType(AccessDeniedException.class)
                 .isThrownBy(() -> securedApprovalTaskFacade.updateApprovalTask(approvalTask));
@@ -1623,8 +1628,6 @@ class ApprovalTaskFacadeIntTest {
                 .isThrownBy(() -> securedApprovalTaskFacade.decideApprovalTask(approvalTaskId, true, null));
             assertThatExceptionOfType(AccessDeniedException.class)
                 .isThrownBy(() -> securedApprovalTaskFacade.getPendingApprovals(null));
-            assertThatExceptionOfType(AccessDeniedException.class)
-                .isThrownBy(() -> securedApprovalTaskFacade.getApprovalTasks(List.of(approvalTaskId)));
 
             verifyNoInteractions(securedJobResumeFacade);
 
@@ -1634,7 +1637,7 @@ class ApprovalTaskFacadeIntTest {
         @Test
         void testAdminManagesManualApprovalTasks() {
             when(permissionService.isTenantAdmin()).thenReturn(true);
-            when(tenantAdminCheck.isTenantAdmin()).thenReturn(true);
+            when(authorizationCheck.isTenantAdmin()).thenReturn(true);
 
             ApprovalTask manualApprovalTask = manualApprovalTask("Review");
 
@@ -1650,22 +1653,90 @@ class ApprovalTaskFacadeIntTest {
                 .containsExactly(approvalTask.getId());
             assertThat(securedApprovalTaskFacade.getApprovalTasks(Environment.DEVELOPMENT.ordinal())).isEmpty();
 
+            when(authorizationCheck.hasPermission(approvalTask.getId(), "ApprovalTask", "DEPLOYMENT_EDIT"))
+                .thenReturn(true);
+
             securedApprovalTaskFacade.deleteApprovalTask(Objects.requireNonNull(approvalTask.getId()));
 
             assertThat(approvalTaskService.countApprovalTasks()).isZero();
         }
 
         @Test
-        void testRunCreatesItsApprovalTaskWithoutAnAdmin() {
-            SecurityContextHolder.clearContext();
+        void testOwnerReadsTheirTasksByIdWithoutAnAdmin() {
+            ApprovalTask approvalTask = saveAssignedApprovalTask(21L);
+            ApprovalTask otherApprovalTask = saveAssignedApprovalTask(22L);
 
+            when(authorizationCheck.isResourceOwner(approvalTask.getId(), "ApprovalTask")).thenReturn(true);
+
+            assertThat(
+                securedApprovalTaskFacade.getApprovalTasks(List.of(getId(approvalTask), getId(otherApprovalTask))))
+                    .extracting(ApprovalTask::getId)
+                    .containsExactly(approvalTask.getId());
+        }
+
+        @Test
+        void testDeploymentEditorUpdatesTheTaskWithoutAnAdmin() {
+            ApprovalTask approvalTask = approvalTaskService.create(manualApprovalTask("Review"));
+
+            when(authorizationCheck.hasPermission(approvalTask.getId(), "ApprovalTask", "DEPLOYMENT_EDIT"))
+                .thenReturn(true);
+
+            approvalTask.setName("Reviewed");
+
+            assertThat(securedApprovalTaskFacade.updateApprovalTask(approvalTask))
+                .extracting(ApprovalTask::getName)
+                .isEqualTo("Reviewed");
+        }
+
+        @Test
+        void testRunWithoutDeploymentEditOnItsJobCannotCreateRespondentApprovalTasks() {
+            long jobId = saveJob(Job.Status.STOPPED, null);
+
+            assertThatExceptionOfType(AccessDeniedException.class)
+                .isThrownBy(
+                    () -> securedApprovalTaskFacade.createRespondentApprovalTasks(
+                        approvalTask(signedToken(jobId)), List.of("jane@example.com"), false));
+
+            verify(authorizationCheck).hasPermission(jobId, "Job", "DEPLOYMENT_EDIT");
+
+            assertThat(approvalTaskService.countApprovalTasks()).isZero();
+        }
+
+        @Test
+        void testRunCreatesItsApprovalTaskWithoutAnAdmin() {
             long jobId = saveJob(Job.Status.WAITING, null);
+
+            when(authorizationCheck.hasPermission(jobId, "Job", "DEPLOYMENT_EDIT")).thenReturn(true);
 
             ApprovalTask approvalTask = securedApprovalTaskFacade.createApprovalTask(approvalTask(jobResumeId(jobId)));
 
             assertThat(approvalTaskService.getApprovalTask(Objects.requireNonNull(approvalTask.getId())))
                 .extracting(ApprovalTask::getEnvironment)
                 .isEqualTo(Environment.DEVELOPMENT);
+        }
+
+        @Test
+        void testRunWithoutDeploymentEditOnItsJobCannotCreateItsApprovalTask() {
+            long jobId = saveJob(Job.Status.STOPPED, null);
+
+            assertThatExceptionOfType(AccessDeniedException.class)
+                .isThrownBy(() -> securedApprovalTaskFacade.createApprovalTask(approvalTask(signedToken(jobId))));
+
+            verify(authorizationCheck).hasPermission(jobId, "Job", "DEPLOYMENT_EDIT");
+
+            assertThat(approvalTaskService.countApprovalTasks()).isZero();
+        }
+
+        @Test
+        void testUnauthenticatedRunCannotCreateItsApprovalTask() {
+            SecurityContextHolder.clearContext();
+
+            long jobId = saveJob(Job.Status.STOPPED, null);
+
+            assertThatThrownBy(() -> securedApprovalTaskFacade.createApprovalTask(approvalTask(jobResumeId(jobId))))
+                .isInstanceOfAny(AccessDeniedException.class, AuthenticationCredentialsNotFoundException.class);
+
+            assertThat(approvalTaskService.countApprovalTasks()).isZero();
         }
 
         private ApprovalTask saveAssignedApprovalTask(Long assigneeId) {

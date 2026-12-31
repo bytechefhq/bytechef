@@ -17,6 +17,7 @@
 package com.bytechef.platform.workflow.execution.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -24,9 +25,13 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.core.read.ListAppender;
+import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -118,6 +123,25 @@ class SubflowJobStopperTest {
     }
 
     @Test
+    void testStopRunsAsTheSystemUserWithoutACurrentUser() {
+        List<Boolean> admins = new ArrayList<>();
+
+        when(jobResumeFacade.cancelSuspendedJob(CHILD_JOB_ID)).thenAnswer(
+            invocation -> !admins.add(SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN)));
+        when(jobService.getJob(CHILD_JOB_ID)).thenReturn(createStartedJob());
+        doAnswer(invocation -> admins.add(SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN)))
+            .when(jobFacade)
+            .stopJob(CHILD_JOB_ID);
+
+        assertThat(SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN)).isFalse();
+
+        subflowJobStopper.stop(CALLER_JOB_ID, CHILD_JOB_ID);
+
+        assertThat(admins).containsExactly(true, true);
+        assertThat(SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN)).isFalse();
+    }
+
+    @Test
     void testStopStopsRetryingWithoutAGaveUpWarningWhenInterrupted() {
         when(jobResumeFacade.cancelSuspendedJob(CHILD_JOB_ID)).thenAnswer(invocation -> {
             Thread currentThread = Thread.currentThread();
@@ -140,5 +164,14 @@ class SubflowJobStopperTest {
             .extracting(ILoggingEvent::getFormattedMessage)
             .noneMatch(message -> message.contains("gave up"))
             .anyMatch(message -> message.contains("Interrupted"));
+    }
+
+    private static Job createStartedJob() {
+        Job job = new Job();
+
+        job.setId(CHILD_JOB_ID);
+        job.setStatus(Job.Status.STARTED);
+
+        return job;
     }
 }

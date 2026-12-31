@@ -29,6 +29,7 @@ message RemoteApiKey {
 message ExistsRequest {
   string secret_key = 1;
   int64 environment_id = 2;
+  string type = 3;
 }
 
 message ExistsResponse {

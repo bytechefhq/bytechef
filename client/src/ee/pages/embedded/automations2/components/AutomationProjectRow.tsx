@@ -84,7 +84,7 @@ const AutomationProjectRow = ({
 }: AutomationProjectRowProps) => {
     const project = entry.project;
 
-    const {dialogs, menu} = useAutomationProjectListItemActions({
+    const {canManageSettings, dialogs, menu} = useAutomationProjectListItemActions({
         onCreateConfiguration,
         onCreateWorkflow,
         onEditProject,
@@ -215,6 +215,7 @@ const AutomationProjectRow = ({
                             <TagList
                                 getRequest={(_id, updatedTags) => updatedTags.map((tag) => tag.name)}
                                 id={0}
+                                readOnly={!canManageSettings}
                                 remainingTags={remainingTags}
                                 tags={projectTags}
                                 updateTagsMutation={updateTagsMutation}

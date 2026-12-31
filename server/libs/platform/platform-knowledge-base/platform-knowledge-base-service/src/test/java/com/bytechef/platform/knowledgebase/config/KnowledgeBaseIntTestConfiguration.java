@@ -61,6 +61,7 @@ import tools.jackson.databind.json.JsonMapper;
             KnowledgeBaseVectorStoreMetadataConfiguration.class
         }))
 @EnableAutoConfiguration(excludeName = {
+    "com.bytechef.automation.configuration.config.AutomationConfigurationJdbcRepositoryConfiguration",
     "org.springframework.ai.model.openai.autoconfigure.OpenAiAudioSpeechAutoConfiguration",
     "org.springframework.ai.model.openai.autoconfigure.OpenAiAudioTranscriptionAutoConfiguration",
     "org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration",

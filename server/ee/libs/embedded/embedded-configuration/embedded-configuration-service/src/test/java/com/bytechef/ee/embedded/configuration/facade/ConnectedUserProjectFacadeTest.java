@@ -84,7 +84,7 @@ class ConnectedUserProjectFacadeTest {
     void beforeEach() {
         connectedUserProjectFacade = new ConnectedUserProjectFacadeImpl(
             automationProjectConfigurationResolver, null, automationProjectFacade, automationProjectService,
-            componentDefinitionService, null, connectedUserProjectService, null,
+            componentDefinitionService, null, null, connectedUserProjectService, null,
             connectedUserProjectWorkflowManager,
             connectedUserProjectWorkflowService, null, null, connectedUserService, connectedUserWorkflowValidator,
             null, null, environmentService, integrationInstanceConfigurationService, integrationService, null, null,

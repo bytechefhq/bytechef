@@ -68,7 +68,7 @@ const settle = (call: number, error?: Error) => {
 
 const getCurrentParameters = () => useWorkflowNodeDetailsPanelStore.getState().currentNode?.parameters;
 
-const renderTab = (parameters: Record<string, unknown>, clusterElements?: ClusterElementsType) => {
+const renderTab = (parameters: Record<string, unknown>, clusterElements?: ClusterElementsType, readOnly?: boolean) => {
     const agentClusterElements = clusterElements ?? {tools: [getMcpClient(parameters)]};
 
     const agent = {
@@ -111,7 +111,13 @@ const renderTab = (parameters: Record<string, unknown>, clusterElements?: Cluste
         } as NodeDataType,
     });
 
-    render(<McpToolPermissionsTab connectionId={4} updateWorkflowMutation={{isPending: false, mutate} as never} />);
+    render(
+        <McpToolPermissionsTab
+            connectionId={4}
+            readOnly={readOnly}
+            updateWorkflowMutation={{isPending: false, mutate} as never}
+        />
+    );
 };
 
 const choose = async (label: string, permission: string) => {
@@ -343,5 +349,17 @@ describe('McpToolPermissionsTab', () => {
         expect(getSavedTools(1)[0].clusterElements.tools).toEqual([
             getMcpClient({...ALLOW_ALL, toolPermissions: {send: 'ask'}}),
         ]);
+    });
+
+    it('does not ask the server for the tools when the panel is read-only', () => {
+        renderTab(ALLOW_ALL, undefined, true);
+
+        expect(hoisted.useTools).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({enabled: false}));
+    });
+
+    it('asks the server for the tools when the panel can be edited', () => {
+        renderTab(ALLOW_ALL);
+
+        expect(hoisted.useTools).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({enabled: true}));
     });
 });

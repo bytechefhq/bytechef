@@ -33,6 +33,14 @@ public class RemoteKnowledgeBaseDocumentChunkServiceClient extends AbstractRemot
     }
 
     @Override
+    public Optional<KnowledgeBaseDocumentChunk> fetchKnowledgeBaseDocumentChunk(long id) {
+        List<KnowledgeBaseDocumentChunk> knowledgeBaseDocumentChunks = getKnowledgeBaseDocumentChunks(List.of(id));
+
+        return knowledgeBaseDocumentChunks.stream()
+            .findFirst();
+    }
+
+    @Override
     public KnowledgeBaseDocumentChunk getKnowledgeBaseDocumentChunk(Long id) {
         throw new UnsupportedOperationException();
     }

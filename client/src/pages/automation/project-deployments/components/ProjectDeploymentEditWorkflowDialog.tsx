@@ -6,6 +6,7 @@ import getWorkflowComponentConnections from '@/pages/automation/project-deployme
 import invalidateDeployedContentQueries from '@/pages/automation/project-deployments/utils/invalidateDeployedContentQueries';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import WorkflowEditDialog from '@/shared/components/workflow-configuration/WorkflowEditDialog';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {
     ProjectDeployment,
     ProjectDeploymentWorkflow,
@@ -38,6 +39,8 @@ const ProjectDeploymentEditWorkflowDialog = ({
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
+    const canViewConnections = useHasWorkspaceScope(currentWorkspaceId, 'CONNECTION_VIEW');
+
     const componentConnections = getWorkflowComponentConnections(workflow);
 
     const {data: connections} = useGetWorkspaceConnectionsQuery(
@@ -45,7 +48,7 @@ const ProjectDeploymentEditWorkflowDialog = ({
             environmentId: currentEnvironmentId,
             id: currentWorkspaceId!,
         },
-        !!currentWorkspaceId
+        !!currentWorkspaceId && canViewConnections
     );
 
     const form = useForm<ProjectDeployment>({

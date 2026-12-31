@@ -7,6 +7,8 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import PromoteToEnvironmentMenuItem from '@/ee/shared/components/environment-promotion/PromoteToEnvironmentMenuItem';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {EditIcon, EllipsisVerticalIcon, RefreshCcwIcon, Trash2Icon} from 'lucide-react';
 
 interface ProjectDeploymentListItemDropdownMenuProps {
@@ -22,26 +24,52 @@ const ProjectDeploymentListItemDropdownMenu = ({
     onEditClick,
     onPromoteClick,
 }: ProjectDeploymentListItemDropdownMenuProps) => {
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canDelete = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_DELETE');
+    const canPromote = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_PUSH');
+    const canUpdate = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_CREATE');
+
+    if (!canUpdate && !canDelete && !canPromote) {
+        return null;
+    }
+
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button icon={<EllipsisVerticalIcon />} size="icon" variant="ghost" />
+                <Button
+                    aria-label="More Deployment Actions"
+                    icon={<EllipsisVerticalIcon />}
+                    size="icon"
+                    variant="ghost"
+                />
             </DropdownMenuTrigger>
 
             <DropdownMenuContent align="end">
-                <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={onEditClick} />
+                {canUpdate && <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={onEditClick} />}
 
-                <DropdownMenuItem
-                    icon={<RefreshCcwIcon />}
-                    label="Change Project Version"
-                    onClick={onChangeProjectVersionClick}
-                />
+                {canUpdate && (
+                    <DropdownMenuItem
+                        icon={<RefreshCcwIcon />}
+                        label="Change Project Version"
+                        onClick={onChangeProjectVersionClick}
+                    />
+                )}
 
-                {onPromoteClick && <PromoteToEnvironmentMenuItem onClick={onPromoteClick} />}
+                {canPromote && onPromoteClick && <PromoteToEnvironmentMenuItem onClick={onPromoteClick} />}
 
-                <DropdownMenuSeparator />
+                {canDelete && (
+                    <>
+                        {(canUpdate || canPromote) && <DropdownMenuSeparator />}
 
-                <DropdownMenuItem icon={<Trash2Icon />} label="Delete" onClick={onDeleteClick} variant="destructive" />
+                        <DropdownMenuItem
+                            icon={<Trash2Icon />}
+                            label="Delete"
+                            onClick={onDeleteClick}
+                            variant="destructive"
+                        />
+                    </>
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );

@@ -19,6 +19,7 @@ import java.util.List;
 import org.springframework.security.access.prepost.PostFilter;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * @version ee
@@ -27,6 +28,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @ConditionalOnEEVersion
+@Transactional
 public class ApiClientFacadeImpl implements ApiClientFacade {
 
     private final ApiClientService apiClientService;
@@ -38,8 +40,10 @@ public class ApiClientFacadeImpl implements ApiClientFacade {
 
     @Override
     @Audited(event = ApiClientAuditEvents.API_CLIENT_CREATED, data = {
+        @AuditData(key = "apiClientId", value = "#apiClient.id"),
         @AuditData(key = "name", value = "#apiClient.name")
     })
+    @PreAuthorize("isAuthenticated()")
     public String create(ApiClient apiClient) {
         return apiClientService.create(apiClient);
     }
@@ -55,12 +59,14 @@ public class ApiClientFacadeImpl implements ApiClientFacade {
 
     @Override
     @PreAuthorize("isResourceOwner(#id, 'ApiClient')")
+    @Transactional(readOnly = true)
     public ApiClient getApiClient(long id) {
         return apiClientService.getApiClient(id);
     }
 
     @Override
     @PostFilter("isResourceOwner(filterObject.id, 'ApiClient')")
+    @Transactional(readOnly = true)
     public List<ApiClient> getApiClients() {
         return new ArrayList<>(apiClientService.getApiClients());
     }

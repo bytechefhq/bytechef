@@ -27,7 +27,9 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.worker.exception.TaskExecutionException;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.workflow.worker.security.JobPrincipalAuthenticationRunner;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.List;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,7 +51,7 @@ public class ComponentTaskHandlerTest {
         ActionDefinitionFacade actionDefinitionFacade = mock(ActionDefinitionFacade.class);
 
         ComponentTaskHandler componentTaskHandler = new ComponentTaskHandler(
-            "example", 1, "perform", actionDefinitionFacade);
+            "example", 1, "perform", actionDefinitionFacade, new JobPrincipalAuthenticationRunner(List.of()));
 
         TaskExecution taskExecution = TaskExecution.builder()
             .jobId(1L)

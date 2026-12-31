@@ -53,11 +53,6 @@ public class EmbeddedMcpServerMcpContributorConfiguration {
             }
 
             @Override
-            public boolean isAdminRequired(String toolName) {
-                return true;
-            }
-
-            @Override
             public List<ToolCallback> getToolCallbacks() {
                 EmbeddedMcpServerToolCallbacksFactory embeddedMcpServerToolCallbacksFactory =
                     embeddedMcpServerToolCallbacksFactoryProvider.getIfAvailable();

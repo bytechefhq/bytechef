@@ -93,6 +93,7 @@ import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -116,6 +117,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.ApplicationEvents;
@@ -286,7 +291,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
         assertThat(
             embeddedMcpToolFacade.getFunctionToolCallback(
-                disabledMcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant"))
+                disabledMcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant", null))
                     .isNull();
 
         verifyNoInteractions(mcpComponentService, clusterElementDefinitionService, mcpIntegrationInstanceToolService);
@@ -310,7 +315,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
         assertThat(
             embeddedMcpToolFacade.getFunctionToolCallback(
-                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant"))
+                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant", null))
                     .isNull();
     }
 
@@ -839,7 +844,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
         assertThat(
             embeddedMcpToolFacade.getFunctionToolCallback(
-                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant"))
+                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant", null))
                     .isNotNull();
     }
 
@@ -863,7 +868,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
         ToolCallback functionToolCallback =
             embeddedMcpToolFacade.getFunctionToolCallback(
-                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant");
+                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant", null);
 
         assertThat(functionToolCallback).isNotNull();
 
@@ -897,7 +902,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
         ToolCallback functionToolCallback =
             embeddedMcpToolFacade.getFunctionToolCallback(
-                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant");
+                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant", null);
 
         assertThat(functionToolCallback).isNotNull();
 
@@ -929,7 +934,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
         assertThat(
             embeddedMcpToolFacade.getFunctionToolCallback(
-                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant"))
+                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant", null))
                     .isNull();
     }
 
@@ -1120,12 +1125,22 @@ class EmbeddedMcpToolFacadeIntTest {
 
         jdbcTemplate.update("UPDATE integration SET allow_multiple_instances = true");
 
+        Authentication authentication = new TestingAuthenticationToken(CONNECTED_EXTERNAL_USER_ID, null);
+        List<Authentication> callAuthentications = new ArrayList<>();
+
         when(jwtTokenService.generateJwtToken(
             eq(CONNECTED_EXTERNAL_USER_ID), eq(integrationId), eq(Environment.PRODUCTION.ordinal()), eq(mcpServerId),
-            eq("tenant"))).thenReturn("token");
+            eq("tenant"))).thenAnswer(invocation -> {
+                SecurityContext securityContext = SecurityContextHolder.getContext();
+
+                callAuthentications.add(securityContext.getAuthentication());
+
+                return "token";
+            });
 
         ToolCallback toolCallback = embeddedMcpToolFacade.getConnectAnotherAccountToolCallback(
-            mcpServerId, Set.of(integrationId), CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant");
+            mcpServerId, Set.of(integrationId), CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant",
+            authentication);
 
         assertThat(toolCallback).isNotNull();
         assertThat(getInputSchema(toolCallback))
@@ -1136,6 +1151,7 @@ class EmbeddedMcpToolFacadeIntTest {
         assertThat(readResult(toolCallback.call("{\"app\": \"httpClient\"}")))
             .doesNotContainKey("error")
             .containsEntry("setupUrl", "http://localhost:8080/connect.html?token=token&newConnection=true");
+        assertThat(callAuthentications).containsExactly(authentication);
         assertThatThrownBy(() -> toolCallback.call("{\"app\": \"other\"}"))
             .hasMessageContaining("httpClient");
     }
@@ -1190,7 +1206,7 @@ class EmbeddedMcpToolFacadeIntTest {
                     .thenReturn(List.of(new Option(option("General", "general"))));
 
         ToolCallback functionToolCallback = embeddedMcpToolFacade.getFunctionToolCallback(
-            mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant");
+            mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant", null);
 
         assertThat(functionToolCallback).isNotNull();
 
@@ -1245,7 +1261,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
         ToolCallback functionToolCallback =
             embeddedMcpToolFacade.getFunctionToolCallback(
-                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant");
+                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant", null);
 
         assertThat(functionToolCallback).isNotNull();
 
@@ -1333,7 +1349,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
         ToolCallback functionToolCallback =
             embeddedMcpToolFacade.getFunctionToolCallback(
-                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant");
+                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant", null);
 
         assertThat(functionToolCallback).isNotNull();
 
@@ -1485,8 +1501,8 @@ class EmbeddedMcpToolFacadeIntTest {
         when(clusterElementDefinitionService.getClusterElementDefinition("httpClient", 1, "post"))
             .thenReturn(clusterElementDefinition);
 
-        ToolCallback functionToolCallback =
-            embeddedMcpToolFacade.getFunctionToolCallback(mcpTool, externalUserId, Environment.PRODUCTION, "tenant");
+        ToolCallback functionToolCallback = embeddedMcpToolFacade.getFunctionToolCallback(
+            mcpTool, externalUserId, Environment.PRODUCTION, "tenant", null);
 
         assertThat(functionToolCallback).isNotNull();
 
@@ -1663,7 +1679,7 @@ class EmbeddedMcpToolFacadeIntTest {
         assertThat(mcpIntegrationInstanceConfigurations).hasSize(1);
 
         return embeddedMcpToolFacade.getFunctionToolCallbacks(
-            mcpIntegrationInstanceConfigurations.getFirst(), externalUserId, Environment.PRODUCTION, "tenant-1");
+            mcpIntegrationInstanceConfigurations.getFirst(), externalUserId, Environment.PRODUCTION, "tenant-1", null);
     }
 
     private void insertNewerSiblingIntegrationInstance(long connectedUserId, long connectionId, long environment) {
@@ -1731,7 +1747,7 @@ class EmbeddedMcpToolFacadeIntTest {
         mockPostClusterElementDefinition();
 
         ToolCallback toolCallback = embeddedMcpToolFacade.getFunctionToolCallback(
-            mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant");
+            mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant", null);
 
         assertThat(toolCallback).isNotNull();
 
@@ -1742,7 +1758,7 @@ class EmbeddedMcpToolFacadeIntTest {
         long integrationId, @Nullable String externalUserId) {
 
         return embeddedMcpToolFacade.getConnectAnotherAccountToolCallback(
-            mcpServerId, Set.of(integrationId), externalUserId, Environment.PRODUCTION, "tenant");
+            mcpServerId, Set.of(integrationId), externalUserId, Environment.PRODUCTION, "tenant", null);
     }
 
     private long insertAccount(String name, int createdMinutesFromNow) {

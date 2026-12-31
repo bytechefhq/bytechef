@@ -74,7 +74,7 @@ class RemoteAutomationProjectFacadeClientIntTest {
                 {"label":"Sync orders","description":"Copies new orders","triggers":[],"tasks":[]}
                 """, "connectedUser.metadata.plan == 'gold'");
 
-        automationProjectFacade.publishProject(projectId);
+        automationProjectFacade.publishProject(projectId, null);
 
         long draftProjectId = automationProjectFacade.createProject(
             "Remote draft " + UUID.randomUUID(), "", null, List.of(), null);

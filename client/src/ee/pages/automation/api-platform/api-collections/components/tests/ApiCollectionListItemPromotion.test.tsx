@@ -21,6 +21,10 @@ const hoisted = vi.hoisted(() => ({
     promotionDialogProps: [] as unknown[],
 }));
 
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => true,
+}));
+
 vi.mock('@tanstack/react-query', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@tanstack/react-query')>();
 
@@ -41,6 +45,10 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
 
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: (selector: (state: Record<string, unknown>) => unknown) => selector({currentWorkspaceId: 1}),
+}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => true,
 }));
 
 vi.mock('@/ee/shared/mutations/automation/apiCollectionTags.mutations', () => ({

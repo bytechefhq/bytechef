@@ -1292,7 +1292,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AGENT_VIEW')")
+    @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'AGENT_VIEW', #environmentId)")
     @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     public List<ChatAgentDTO> getWorkspaceChatAgents(long workspaceId, long environmentId) {
         Environment environment = environmentService.getEnvironment(environmentId);

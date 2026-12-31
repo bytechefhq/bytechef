@@ -147,6 +147,28 @@ describe('McpServerToolsContent', () => {
         expect(screen.getByRole('button', {name: 'Add Automations'})).toBeInTheDocument();
     });
 
+    it('hides Add Automations in the empty state from members who cannot add workflows', () => {
+        hoisted.useMcpComponentList.mockReturnValue({data: undefined, isMcpComponentsLoading: true});
+        hoisted.useMcpIntegrationInstanceConfigurationList.mockReturnValue({
+            isLoading: false,
+            mcpIntegrationInstanceConfigurations: [],
+        });
+
+        render(
+            <McpServerToolsContent
+                {...({
+                    canAddWorkflows: false,
+                    canEdit: true,
+                    mcpServer,
+                    onAddWorkflowsClick: vi.fn(),
+                } as unknown as McpServerToolsContentProps)}
+            />
+        );
+
+        expect(screen.getByTestId('mcp-server-tools-panel')).toHaveAttribute('data-workflow-list-empty', 'true');
+        expect(screen.queryByRole('button', {name: 'Add Automations'})).not.toBeInTheDocument();
+    });
+
     it('doesNotShowWorkflowEmptyStateWhenAutomationsExist', () => {
         hoisted.useMcpComponentList.mockReturnValue({data: undefined, isMcpComponentsLoading: true});
         hoisted.useMcpIntegrationInstanceConfigurationList.mockReturnValue({

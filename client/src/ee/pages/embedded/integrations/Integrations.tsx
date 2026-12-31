@@ -22,6 +22,7 @@ import {useGetIntegrationTagsQuery} from '@/ee/shared/queries/embedded/integrati
 import {IntegrationKeys, useGetIntegrationsQuery} from '@/ee/shared/queries/embedded/integrations.queries';
 import ImportCodeWorkflowDialog from '@/pages/platform/code-workflow/components/ImportCodeWorkflowDialog';
 import BetaBadge from '@/shared/components/BetaBadge';
+import {UNION_ENVIRONMENT_ID, useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
 import CategoryTagLeftSidebarNav from '@/shared/layout/CategoryTagLeftSidebarNav';
 import Header from '@/shared/layout/Header';
@@ -58,6 +59,8 @@ const Integrations = () => {
     const categoryId = searchParams.get('categoryId');
     const tagId = searchParams.get('tagId');
     const unifiedApiCategory = searchParams.get('unifiedApiCategory') ?? undefined;
+
+    const canCreateIntegration = useHasEmbeddedScope('INTEGRATION_CREATE', UNION_ENVIRONMENT_ID);
 
     const ff_743 = useFeatureFlagsStore()('ff-743');
 
@@ -119,6 +122,38 @@ const Integrations = () => {
         </>
     );
 
+    const emptyState = canCreateIntegration ? (
+        <EmptyState
+            actions={
+                <ButtonGroup className="mx-auto">
+                    <Button
+                        aria-label="Create Integration"
+                        label="Create Integration"
+                        onClick={() => setShowIntegrationDialog(true)}
+                    />
+
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button>
+                                <ChevronDownIcon />
+                            </Button>
+                        </DropdownMenuTrigger>
+
+                        <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
+                    </DropdownMenu>
+                </ButtonGroup>
+            }
+            description="An integration connects your product to a third-party app, like Slack or HubSpot. You build its workflows here, and your users turn it on from inside your product."
+            docsLink={{href: EMBEDDED_INTEGRATIONS_DOCUMENTATION_URL, label: 'How integrations work'}}
+            icon={<SquareIcon />}
+            title="Create your first integration"
+        >
+            <JourneySteps aria-label="Getting started" steps={INTEGRATION_STEPS} />
+        </EmptyState>
+    ) : (
+        <EmptyState description="There are no integrations yet." icon={<SquareIcon />} title="No Integrations" />
+    );
+
     return (
         <LayoutContainer
             header={
@@ -126,6 +161,7 @@ const Integrations = () => {
                     centerTitle={true}
                     position="main"
                     right={
+                        canCreateIntegration &&
                         integrations &&
                         (integrations.length > 0 || hasActiveFilter) && (
                             <ButtonGroup>
@@ -196,33 +232,7 @@ const Integrations = () => {
                         title="No matching integrations"
                     />
                 ) : (
-                    <EmptyState
-                        actions={
-                            <ButtonGroup className="mx-auto">
-                                <Button
-                                    aria-label="Create Integration"
-                                    label="Create Integration"
-                                    onClick={() => setShowIntegrationDialog(true)}
-                                />
-
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button>
-                                            <ChevronDownIcon />
-                                        </Button>
-                                    </DropdownMenuTrigger>
-
-                                    <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
-                                </DropdownMenu>
-                            </ButtonGroup>
-                        }
-                        description="An integration connects your product to a third-party app, like Slack or HubSpot. You build its workflows here, and your users turn it on from inside your product."
-                        docsLink={{href: EMBEDDED_INTEGRATIONS_DOCUMENTATION_URL, label: 'How integrations work'}}
-                        icon={<SquareIcon />}
-                        title="Create your first integration"
-                    >
-                        <JourneySteps aria-label="Getting started" steps={INTEGRATION_STEPS} />
-                    </EmptyState>
+                    emptyState
                 )}
             </PageLoader>
 

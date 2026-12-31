@@ -11,7 +11,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.automation.configuration.repository.ProjectRepository;
+import com.bytechef.ee.automation.configuration.repository.EmbeddedUserRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
+import com.bytechef.ee.automation.configuration.service.EmbeddedScopeCacheService;
 import com.bytechef.ee.automation.configuration.service.PermissionScopeRegistry;
 import com.bytechef.ee.automation.configuration.service.WorkspaceScopeCache;
 import com.bytechef.ee.embedded.security.audit.TrustedLoginAuditEvents;
@@ -57,8 +59,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     })
 @Import(PostgreSQLContainerConfiguration.class)
 @MockitoBean(types = {
-    PermissionScopeRegistry.class, ProjectRepository.class, UserService.class, WorkspaceScopeCache.class,
-    WorkspaceUserRepository.class
+    EmbeddedScopeCacheService.class, EmbeddedUserRepository.class, PermissionScopeRegistry.class,
+    ProjectRepository.class, UserService.class, WorkspaceScopeCache.class, WorkspaceUserRepository.class
 })
 class TrustedLoginFacadeIntTest {
 

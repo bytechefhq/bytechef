@@ -39,7 +39,7 @@ class EmbeddedMcpServerContributorConfigurationTest {
     }
 
     @Test
-    void testManagementMcpGetsEnvironmentScopedWriteToolsForEmbeddedAdminsOnly() {
+    void testManagementMcpGetsEnvironmentScopedWriteToolsForEmbeddedMembers() {
         McpServerToolCallbackContributor mcpServerToolCallbackContributor = mcpContributor(present());
 
         List<ToolCallback> toolCallbacks = mcpServerToolCallbackContributor.getToolCallbacks();
@@ -49,7 +49,7 @@ class EmbeddedMcpServerContributorConfigurationTest {
         assertThat(toolNames(toolCallbacks)).contains("updateEmbeddedMcpServer");
         assertThat(mcpServerToolCallbackContributor.getPlatformTypes("getEmbeddedMcpServer"))
             .containsExactly(PlatformType.EMBEDDED);
-        assertThat(mcpServerToolCallbackContributor.isAdminRequired("getEmbeddedMcpServer")).isTrue();
+        assertThat(mcpServerToolCallbackContributor.isAdminRequired("getEmbeddedMcpServer")).isFalse();
         assertThat(mcpServerToolCallbackContributor.getInstructions(Set.of("getEmbeddedMcpServer"))).hasSize(1);
         assertThat(mcpServerToolCallbackContributor.getInstructions(Set.of("listProjects"))).isEmpty();
     }

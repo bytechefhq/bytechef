@@ -18,9 +18,12 @@ package com.bytechef.automation.search.facade;
 
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.search.SearchAssetProvider;
 import com.bytechef.automation.search.SearchAssetType;
 import com.bytechef.automation.search.SearchResult;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -32,6 +35,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -46,14 +50,17 @@ public class AutomationSearchFacadeImpl implements AutomationSearchFacade {
 
     private static final Logger log = LoggerFactory.getLogger(AutomationSearchFacadeImpl.class);
 
+    private final PermissionService permissionService;
     private final List<SearchAssetProvider> providers;
     private final UserService userService;
     private final WorkspaceFacade workspaceFacade;
 
     @SuppressFBWarnings("EI")
     public AutomationSearchFacadeImpl(
-        List<SearchAssetProvider> searchAssetProviders, UserService userService, WorkspaceFacade workspaceFacade) {
+        PermissionService permissionService, List<SearchAssetProvider> searchAssetProviders, UserService userService,
+        WorkspaceFacade workspaceFacade) {
 
+        this.permissionService = permissionService;
         this.providers = List.copyOf(searchAssetProviders);
         this.userService = userService;
         this.workspaceFacade = workspaceFacade;
@@ -64,6 +71,10 @@ public class AutomationSearchFacadeImpl implements AutomationSearchFacade {
     public List<SearchResult<?>> search(
         String query, int limit, Set<SearchAssetType> types, @Nullable Long workspaceId,
         @Nullable Long environmentId) {
+
+        if (NonPlatformUserAuthentication.isCurrent()) {
+            throw new AccessDeniedException("A connected user may not search the tenant");
+        }
 
         List<CompletableFuture<List<SearchResult<?>>>> futures = new ArrayList<>();
 
@@ -94,12 +105,19 @@ public class AutomationSearchFacadeImpl implements AutomationSearchFacade {
         }
 
         for (SearchAssetProvider provider : requestedProviders) {
+            Set<Long> viewableWorkspaceIds = getViewableWorkspaceIds(
+                accessibleWorkspaceIds, provider.getAssetType(), environmentId);
+
+            if (viewableWorkspaceIds.isEmpty()) {
+                continue;
+            }
+
             CompletableFuture<List<SearchResult<?>>> future = CompletableFuture.supplyAsync(() -> {
                 SecurityContextHolder.setContext(securityContext);
 
                 try {
                     return (List<SearchResult<?>>) TenantContext.callWithTenantId(
-                        currentTenantId, () -> provider.search(query, limit, accessibleWorkspaceIds, environmentId));
+                        currentTenantId, () -> provider.search(query, limit, viewableWorkspaceIds, environmentId));
                 } finally {
                     SecurityContextHolder.clearContext();
                 }
@@ -124,5 +142,33 @@ public class AutomationSearchFacadeImpl implements AutomationSearchFacade {
             .map(Workspace::getId)
             .filter(accessibleWorkspaceId -> workspaceId == null || accessibleWorkspaceId.equals(workspaceId))
             .collect(Collectors.toUnmodifiableSet());
+    }
+
+    private Set<Long> getViewableWorkspaceIds(
+        Set<Long> workspaceIds, SearchAssetType searchAssetType, @Nullable Long environmentId) {
+
+        return workspaceIds.stream()
+            .filter(workspaceId -> isViewable(workspaceId, searchAssetType, environmentId))
+            .collect(Collectors.toUnmodifiableSet());
+    }
+
+    private boolean isViewable(long workspaceId, SearchAssetType searchAssetType, @Nullable Long environmentId) {
+        String viewScope = searchAssetType.getViewScope();
+
+        if (!searchAssetType.isEnvironmentBound()) {
+            return permissionService.hasWorkspaceScope(workspaceId, viewScope);
+        }
+
+        if (environmentId == null) {
+            return permissionService.hasWorkspaceScopeInEveryEnvironment(workspaceId, viewScope);
+        }
+
+        Environment[] environments = Environment.values();
+
+        if (environmentId < 0 || environmentId >= environments.length) {
+            return false;
+        }
+
+        return permissionService.hasWorkspaceScope(workspaceId, viewScope, environments[environmentId.intValue()]);
     }
 }

@@ -13,6 +13,7 @@ import {API_PLATFORM_DOCUMENTATION_URL} from '@/pages/automation/journey/automat
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -47,6 +48,8 @@ const ApiCollections = () => {
 
     const location = useLocation();
     const [searchParams] = useSearchParams();
+
+    const canCreateApiCollection = useHasWorkspaceScope(currentWorkspaceId, 'API_PLATFORM_CREATE');
 
     const filterData = location.pathname.includes('api-keys')
         ? {
@@ -85,7 +88,7 @@ const ApiCollections = () => {
         tagId: searchParams.get('tagId') ? parseInt(searchParams.get('tagId')!) : undefined,
     });
 
-    const {data: tags, error: tagsError, isLoading: tagsIsLoading} = useGetApiCollectionTagsQuery();
+    const {data: tags, error: tagsError, isLoading: tagsIsLoading} = useGetApiCollectionTagsQuery(currentWorkspaceId!);
 
     const listIsLoading = apiCollectionsIsLoading || projectsIsLoading || tagsIsLoading;
 
@@ -107,6 +110,7 @@ const ApiCollections = () => {
                     centerTitle={true}
                     position="main"
                     right={
+                        canCreateApiCollection &&
                         apiCollections &&
                         apiCollections.length > 0 && (
                             <ApiCollectionDialog triggerNode={<Button label="New API Collection" />} />
@@ -158,7 +162,11 @@ const ApiCollections = () => {
                     <EmptyFilterResult entityName="API collections" entityTitle="API Collections" />
                 ) : (
                     <EmptyState
-                        actions={<ApiCollectionDialog triggerNode={<Button label="Create API Collection" />} />}
+                        actions={
+                            canCreateApiCollection ? (
+                                <ApiCollectionDialog triggerNode={<Button label="Create API Collection" />} />
+                            ) : undefined
+                        }
                         description="An API collection publishes workflows of one project deployment as REST endpoints under a shared context path. Each endpoint runs its workflow when it is called."
                         docsLink={{href: API_PLATFORM_DOCUMENTATION_URL, label: 'How the API Platform works'}}
                         icon={<Link2Icon />}

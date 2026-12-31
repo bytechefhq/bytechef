@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.atlas.execution.remote.client.facade;
 
+import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
@@ -20,6 +21,7 @@ import io.grpc.StatusRuntimeException;
 import java.util.Map;
 import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -81,6 +83,21 @@ public class RemoteJobFacadeClient implements JobFacade {
 
             throw statusRuntimeException;
         }
+    }
+
+    @Override
+    public Job getJob(long id) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Page<Job> getJobsPage(int pageNumber) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Job getLatestJob() {
+        throw new UnsupportedOperationException();
     }
 
     @Override

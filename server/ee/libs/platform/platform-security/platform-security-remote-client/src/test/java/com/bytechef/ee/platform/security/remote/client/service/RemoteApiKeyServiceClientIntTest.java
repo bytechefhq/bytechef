@@ -108,10 +108,22 @@ class RemoteApiKeyServiceClientIntTest {
     void testExistsMatchesTheSecretKeyInItsEnvironment() {
         ApiKey apiKey = createApiKey(Environment.STAGING, PlatformType.AUTOMATION);
 
-        assertThat(remoteApiKeyServiceClient.exists(apiKey.getSecretKey(), Environment.STAGING.ordinal())).isTrue();
-        assertThat(remoteApiKeyServiceClient.exists(apiKey.getSecretKey(), Environment.PRODUCTION.ordinal()))
-            .isFalse();
-        assertThat(remoteApiKeyServiceClient.exists("unknown-secret-key", Environment.STAGING.ordinal())).isFalse();
+        assertThat(
+            remoteApiKeyServiceClient.exists(
+                apiKey.getSecretKey(), Environment.STAGING.ordinal(), PlatformType.AUTOMATION))
+                    .isTrue();
+        assertThat(
+            remoteApiKeyServiceClient.exists(
+                apiKey.getSecretKey(), Environment.STAGING.ordinal(), PlatformType.EMBEDDED))
+                    .isFalse();
+        assertThat(
+            remoteApiKeyServiceClient.exists(
+                apiKey.getSecretKey(), Environment.PRODUCTION.ordinal(), PlatformType.AUTOMATION))
+                    .isFalse();
+        assertThat(
+            remoteApiKeyServiceClient.exists(
+                "unknown-secret-key", Environment.STAGING.ordinal(), PlatformType.AUTOMATION))
+                    .isFalse();
     }
 
     @Test

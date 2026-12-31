@@ -33,7 +33,10 @@ const AiHubProjectDeploymentViewer = ({resourceId}: AiHubResourceViewerProps) =>
         triggerDefinitions: true,
     });
 
-    const {data: tags} = useGetProjectDeploymentTagsQuery();
+    const {data: tags} = useGetProjectDeploymentTagsQuery({
+        environmentId: currentEnvironmentId,
+        id: workspaceId!,
+    });
 
     const {data: taskDispatcherDefinitions} = useGetTaskDispatcherDefinitionsQuery();
 

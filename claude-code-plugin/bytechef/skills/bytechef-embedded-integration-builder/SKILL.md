@@ -16,8 +16,8 @@ connect their own accounts. Use this skill for integrations and their workflows.
 including the Embedded automation catalog, are a different product area with their own tools and
 skills; do not mix them.
 
-The integration tools need an Enterprise Edition server and a tenant admin: a signed-in admin, an
-Embedded API key an admin created, or an admin API key. An Embedded API key fixes the environment and
+The integration tools need an Enterprise Edition server and an Embedded role that permits the action.
+Connect as a signed-in user, with an Embedded API key or with an admin API key. An Embedded API key fixes the environment and
 reaches only the Embedded integration and automation tools and the component, task and documentation
 lookups.
 <!-- /transport -->

@@ -99,7 +99,7 @@ public final class SimpleAgentToolDefinition implements AgentToolDefinition {
     public SimpleAgentToolDefinition forEmbedded() {
         return new SimpleAgentToolDefinition(
             name, agentType, scopes, chatClientFactoryFunction, toolCallbackFactory, askCapable, instructionsFunction,
-            false, true, true);
+            false, true, adminRequired);
     }
 
     @Override

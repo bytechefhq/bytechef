@@ -42,7 +42,7 @@ public interface WorkspaceConnectionFacade {
     List<ConnectionDTO> getConnections(
         long workspaceId, String componentName, Integer connectionVersion, Long environmentId, Long tagId);
 
-    List<Tag> getConnectionTags(long workspaceId);
+    List<Tag> getConnectionTags(long workspaceId, Long environmentId);
 
     Map<Long, Integer> getConnectionWorkflowCounts(List<Long> connectionIds);
 

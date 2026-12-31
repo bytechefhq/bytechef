@@ -43,6 +43,18 @@ describe('McpAutomationProjectConfigurationList', () => {
         expect(screen.getByRole('button', {name: 'Add Automations'})).toBeInTheDocument();
     });
 
+    it('hidesTheAddControlFromMembersWhoCannotAddAutomations', () => {
+        hoisted.useMcpAutomationProjectConfigurationList.mockReturnValue({
+            isLoading: false,
+            mcpAutomationProjectConfigurations: [{id: 'm1'}],
+        });
+
+        render(<McpAutomationProjectConfigurationList canAddAutomations={false} mcpServer={mcpServer} />);
+
+        expect(screen.getByTestId('automation-item')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Add Automations'})).not.toBeInTheDocument();
+    });
+
     it('rendersAutomationsSectionWithEmptyMessage', () => {
         hoisted.useMcpAutomationProjectConfigurationList.mockReturnValue({
             isLoading: false,

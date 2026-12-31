@@ -14,7 +14,6 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
-import com.bytechef.automation.configuration.security.SkipAutomationAuthorization;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -50,7 +49,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 @ConditionalOnEEVersion
-@SkipAutomationAuthorization
 public class ConnectedUserWorkflowDetailsResolverImpl implements ConnectedUserWorkflowDetailsResolver {
 
     private static final String DEFAULT_NAME = "Untitled workflow";

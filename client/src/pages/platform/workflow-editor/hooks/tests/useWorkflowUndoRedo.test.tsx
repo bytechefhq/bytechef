@@ -3,6 +3,7 @@ import {ReactNode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {WorkflowEditorProvider, WorkflowEditorStateI} from '../../providers/workflowEditorProvider';
+import {WorkflowEditorReadOnlyContext} from '../../providers/workflowEditorReadOnlyContext';
 import useLayoutDirectionStore from '../../stores/useLayoutDirectionStore';
 import useWorkflowDataStore, {setWorkflowWithoutHistory} from '../../stores/useWorkflowDataStore';
 import {extractLayoutDirection} from '../../utils/layoutDirectionDefinitionUtils';
@@ -30,6 +31,12 @@ describe('useWorkflowUndoRedo', () => {
         >
             {children}
         </WorkflowEditorProvider>
+    );
+
+    const readOnlyWrapper = ({children}: {children: ReactNode}) => (
+        <WorkflowEditorReadOnlyContext.Provider value={true}>
+            {wrapper({children})}
+        </WorkflowEditorReadOnlyContext.Provider>
     );
 
     const commitHistoryEntry = () => vi.advanceTimersByTime(200);
@@ -118,5 +125,60 @@ describe('useWorkflowUndoRedo', () => {
 
         expect(useWorkflowDataStore.getState().workflow.definition).toBe(makeDefinition(['task_1']));
         expect(mutateMock.mock.calls[0][0].workflow.definition).toBe(makeDefinition(['task_1']));
+    });
+    describe('in a read-only editor', () => {
+        it('offers neither undo nor redo', () => {
+            const {result} = renderHook(() => useWorkflowUndoRedo(), {wrapper: readOnlyWrapper});
+
+            expect(result.current.canUndo).toBe(false);
+            expect(result.current.canRedo).toBe(false);
+        });
+
+        it('leaves the workflow and the server untouched on undo', () => {
+            const {result} = renderHook(() => useWorkflowUndoRedo(), {wrapper: readOnlyWrapper});
+
+            act(() => {
+                result.current.handleUndo();
+            });
+
+            expect(useWorkflowDataStore.getState().workflow.definition).toBe(makeDefinition(['task_1', 'task_2']));
+            expect(useWorkflowDataStore.temporal.getState().pastStates).toHaveLength(1);
+            expect(mutateMock).not.toHaveBeenCalled();
+        });
+
+        it('leaves the workflow and the server untouched on redo', () => {
+            const {result: editableResult} = renderHook(() => useWorkflowUndoRedo(), {wrapper});
+
+            act(() => {
+                editableResult.current.handleUndo();
+            });
+
+            mutateMock.mockReset();
+
+            const undoneDefinition = useWorkflowDataStore.getState().workflow.definition;
+
+            const {result} = renderHook(() => useWorkflowUndoRedo(), {wrapper: readOnlyWrapper});
+
+            act(() => {
+                result.current.handleRedo();
+            });
+
+            expect(useWorkflowDataStore.getState().workflow.definition).toBe(undoneDefinition);
+            expect(useWorkflowDataStore.temporal.getState().futureStates).toHaveLength(1);
+            expect(mutateMock).not.toHaveBeenCalled();
+        });
+    });
+
+    it('offers undo in an editable editor and applies it', () => {
+        const {result} = renderHook(() => useWorkflowUndoRedo(), {wrapper});
+
+        expect(result.current.canUndo).toBe(true);
+
+        act(() => {
+            result.current.handleUndo();
+        });
+
+        expect(useWorkflowDataStore.getState().workflow.definition).toBe(makeDefinition(['task_1']));
+        expect(mutateMock).toHaveBeenCalledTimes(1);
     });
 });

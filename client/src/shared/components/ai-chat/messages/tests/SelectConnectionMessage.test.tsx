@@ -25,6 +25,12 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     ),
 }));
 
+vi.mock('@/shared/stores/useEnvironmentStore', () => ({
+    useEnvironmentStore: vi.fn((selector: (state: {currentEnvironmentId: number}) => unknown) =>
+        selector({currentEnvironmentId: 2})
+    ),
+}));
+
 vi.mock('@/components/Select/Select', () => ({
     Select: ({children}: {children: ReactNode}) => <div>{children}</div>,
     SelectContent: ({children}: {children: ReactNode}) => <div>{children}</div>,
@@ -68,6 +74,17 @@ describe('SelectConnectionMessage', () => {
 
         expect(screen.getByText('Slack prod')).toBeInTheDocument();
         expect(screen.queryByText('OpenAI (provider)')).not.toBeInTheDocument();
+    });
+
+    it('lists the connections of the current environment', () => {
+        render(
+            <SelectConnectionMessage data={data} name="select-connection" status={{type: 'complete'}} type="data" />
+        );
+
+        expect(useGetWorkspaceConnectionsQuery).toHaveBeenCalledWith(
+            {componentName: 'slack', connectionVersion: 1, environmentId: 2, id: 1},
+            true
+        );
     });
 
     it('shows a loading state, not an empty one, while the connections load', () => {

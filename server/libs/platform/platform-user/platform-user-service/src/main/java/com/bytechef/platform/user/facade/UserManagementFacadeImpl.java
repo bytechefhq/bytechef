@@ -26,17 +26,21 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.user.service.WorkspaceMembershipAssigner;
+import com.bytechef.platform.user.service.WorkspaceMembershipAssigner.WorkspaceAssignment;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -52,22 +56,26 @@ class UserManagementFacadeImpl implements UserManagementFacade {
     private final TenantService tenantService;
     private final UserInvitationFacade userInvitationFacade;
     private final UserService userService;
+    private final ObjectProvider<WorkspaceMembershipAssigner> workspaceMembershipAssignerProvider;
 
     @SuppressFBWarnings("EI")
     UserManagementFacadeImpl(
         AuthorityService authorityService, TenantService tenantService, UserInvitationFacade userInvitationFacade,
-        UserService userService) {
+        UserService userService,
+        ObjectProvider<WorkspaceMembershipAssigner> workspaceMembershipAssignerProvider) {
 
         this.authorityService = authorityService;
         this.tenantService = tenantService;
         this.userInvitationFacade = userInvitationFacade;
         this.userService = userService;
+        this.workspaceMembershipAssignerProvider = workspaceMembershipAssignerProvider;
     }
 
     @Override
     @Audited(event = UserAuditEvents.USER_DELETED, data = {
         @AuditData(key = "login", value = "#login")
     })
+    @Transactional
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public void deleteUser(String login) {
         userService.getUser(login);
@@ -80,8 +88,9 @@ class UserManagementFacadeImpl implements UserManagementFacade {
         @AuditData(key = "email", value = "#email"),
         @AuditData(key = "role", value = "#role")
     })
+    @Transactional
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
-    public void inviteUser(String email, String role) {
+    public void inviteUser(String email, String role, List<WorkspaceAssignment> workspaces) {
         if (tenantService.isMultiTenantEnabled() && tenantService.tenantIdsByUserEmailExist(email)) {
             throw new EmailAlreadyUsedException();
         }
@@ -92,7 +101,42 @@ class UserManagementFacadeImpl implements UserManagementFacade {
             throw new EmailAlreadyUsedException();
         }
 
-        userInvitationFacade.inviteUser(email, role);
+        WorkspaceMembershipAssigner workspaceMembershipAssigner = resolveWorkspaceMembershipAssigner(workspaces);
+
+        if (workspaceMembershipAssigner != null) {
+            workspaceMembershipAssigner.validateAssignments(workspaces);
+        }
+
+        User user = userInvitationFacade.inviteUser(email, role);
+
+        if (workspaceMembershipAssigner != null) {
+            workspaceMembershipAssigner.assign(user.getId(), workspaces);
+        }
+    }
+
+    /**
+     * The {@link WorkspaceMembershipAssigner} that will place the invitee, or {@code null} when there is nothing to
+     * place. Workspace membership lives in the automation modules, which depend on this one, so the call has to invert
+     * through an SPI rather than a direct dependency.
+     *
+     * <p>
+     * An empty request needs no implementation at all: provisioning an account with no workspace is legitimate, and is
+     * how a second tenant admin is created. A non-empty request with no implementation registered means the deployment
+     * has no workspace concept (embedded), which is a caller error rather than something to silently drop.
+     */
+    private WorkspaceMembershipAssigner resolveWorkspaceMembershipAssigner(List<WorkspaceAssignment> workspaces) {
+        if (workspaces.isEmpty()) {
+            return null;
+        }
+
+        WorkspaceMembershipAssigner workspaceMembershipAssigner = workspaceMembershipAssignerProvider.getIfAvailable();
+
+        if (workspaceMembershipAssigner == null) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Workspaces cannot be assigned: this deployment has no workspace support");
+        }
+
+        return workspaceMembershipAssigner;
     }
 
     @Override

@@ -41,13 +41,15 @@ class PropertyCopilotFacadeImpl implements PropertyCopilotFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#request.workflowId, 'Workflow', 'WORKFLOW_VIEW')")
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId("
+        + "#request.workflowId, 'WORKFLOW_VIEW', #request.environmentId)")
     public PropertyCopilotExplanation explainPropertyValue(PropertyCopilotRequest request) {
         return getPropertyCopilotGenerator().explain(request);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#request.workflowId, 'Workflow', 'WORKFLOW_VIEW')")
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId("
+        + "#request.workflowId, 'WORKFLOW_VIEW', #request.environmentId)")
     public PropertyCopilotResult generatePropertyValue(PropertyCopilotRequest request) {
         return getPropertyCopilotGenerator().generate(request);
     }

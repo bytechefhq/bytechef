@@ -201,6 +201,9 @@ class RemoteAiSkillFacadeClientIntTest {
         assertThat(remoteAiSkillFacadeClient.getTags(taggedAiSkill.getTagIds()))
             .extracting(Tag::getName)
             .containsExactly("marketing");
+        assertThat(remoteAiSkillFacadeClient.getAiSkillTags())
+            .extracting(Tag::getName)
+            .containsExactly("marketing");
     }
 
     @Test

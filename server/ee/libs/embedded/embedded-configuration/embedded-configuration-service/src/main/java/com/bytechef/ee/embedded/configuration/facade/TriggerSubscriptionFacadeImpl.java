@@ -191,7 +191,7 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_DELETE')")
     public void deleteConnectedUserTriggerSubscriptions(long connectedUserId) {
         triggerSubscriptionManager.deleteByConnectedUserId(connectedUserId);
     }
@@ -219,7 +219,7 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_MANAGE')")
     public void disableConnectedUserTriggerSubscriptions(
         long connectedUserId, TriggerSubscriptionDisableReason reason) {
 

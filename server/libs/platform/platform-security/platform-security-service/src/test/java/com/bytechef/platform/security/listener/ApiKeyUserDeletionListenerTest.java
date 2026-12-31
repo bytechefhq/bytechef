@@ -19,6 +19,7 @@ package com.bytechef.platform.security.listener;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -69,5 +70,21 @@ class ApiKeyUserDeletionListenerTest {
         when(apiKey.getType()).thenReturn(type);
 
         return apiKey;
+    }
+
+    @Test
+    void testOnUserDeletingKeepsTheSharedEmbeddedKeys() {
+        ApiKey embeddedApiKey = mock(ApiKey.class);
+        ApiKey automationApiKey = mock(ApiKey.class);
+
+        when(embeddedApiKey.getType()).thenReturn(PlatformType.EMBEDDED);
+        when(automationApiKey.getId()).thenReturn(6L);
+        when(automationApiKey.getType()).thenReturn(PlatformType.AUTOMATION);
+        when(apiKeyService.getUserApiKeys(7L)).thenReturn(List.of(embeddedApiKey, automationApiKey));
+
+        apiKeyUserDeletionListener.onUserDeleting(new UserDeletingEvent(7L));
+
+        verify(apiKeyService).delete(6L);
+        verify(apiKeyService, times(1)).delete(anyLong());
     }
 }

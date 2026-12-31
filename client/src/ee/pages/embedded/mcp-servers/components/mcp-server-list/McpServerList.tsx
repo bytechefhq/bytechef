@@ -4,6 +4,8 @@ import McpComponentDialog from '@/ee/pages/embedded/mcp-servers/components/mcp-c
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import McpServerConfigurationCode from '@/shared/components/mcp-server/McpServerConfigurationCode';
 import {McpServerTabsProps} from '@/shared/components/mcp-server/McpServerTabs';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import {
     McpServer,
     Tag,
@@ -91,7 +93,13 @@ const McpServerListEntry = ({arrived = false, tags, ...mcpServerTabsProps}: McpS
     );
 };
 
+const HIDDEN_MCP_SERVER_URL_HINT = 'Only members who can edit this server can see its URL.';
+
 const McpServerList = ({arrivedMcpServerId, mcpServers, tags}: McpServerListProps) => {
+    const canCreateConfiguration = useHasEmbeddedScope('INTEGRATION_INSTANCE_CONFIGURATION_CREATE');
+    const canEditMcpServer = useHasEmbeddedScope('MCP_EDIT');
+    const isTenantAdmin = useIsTenantAdmin();
+
     const {createHandleRefresh, sortedMcpServers} = useMcpServerList(mcpServers);
 
     return (
@@ -102,19 +110,29 @@ const McpServerList = ({arrivedMcpServerId, mcpServers, tags}: McpServerListProp
                 }}
             >
                 {sortedMcpServers.map((mcpServer) => {
-                    const handleRefresh = createHandleRefresh(mcpServer.id!);
-
                     return (
                         <McpServerListEntry
                             arrived={mcpServer.id !== undefined && String(mcpServer.id) === arrivedMcpServerId}
+                            canAddWorkflows={canEditMcpServer && canCreateConfiguration}
+                            canEdit={canEditMcpServer}
                             connectContent={
                                 <div className="flex-1 space-y-4">
                                     <h2 className="font-semibold text-foreground">Server URL</h2>
 
-                                    <McpServerConfigurationCode
-                                        codeSnippet={mcpServer.url || ''}
-                                        onRefresh={handleRefresh}
-                                    />
+                                    {canEditMcpServer && mcpServer.url ? (
+                                        <McpServerConfigurationCode
+                                            codeSnippet={mcpServer.url}
+                                            onRefresh={isTenantAdmin ? createHandleRefresh(mcpServer.id!) : undefined}
+                                        />
+                                    ) : (
+                                        <div className="space-y-1">
+                                            <span className="text-sm text-muted-foreground italic">Hidden</span>
+
+                                            <p className="text-xs text-muted-foreground">
+                                                {HIDDEN_MCP_SERVER_URL_HINT}
+                                            </p>
+                                        </div>
+                                    )}
                                 </div>
                             }
                             key={mcpServer.id}

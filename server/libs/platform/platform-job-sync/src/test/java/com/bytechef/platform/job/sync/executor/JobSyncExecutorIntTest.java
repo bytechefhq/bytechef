@@ -1054,6 +1054,33 @@ class JobSyncExecutorIntTest {
     }
 
     @Test
+    void testDeleteJobCancelsTheRunningTasksOfACalledWorkflow() {
+        long callerJobId = jobSyncExecutor.startJob(
+            new JobParametersDTO(
+                GATE_WORKFLOW_ID, Map.of(), Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true)));
+
+        taskGates.awaitStarted(callerJobId);
+
+        TaskExecution callerTaskExecution = taskExecutionService.getJobTaskExecutions(callerJobId)
+            .getFirst();
+
+        long jobId = startCalledJob(GATE_WORKFLOW_ID, Objects.requireNonNull(callerTaskExecution.getId()));
+
+        taskGates.awaitStarted(jobId);
+        taskGates.release(callerJobId);
+
+        jobSyncExecutor.awaitJob(callerJobId, true);
+
+        jobSyncExecutor.deleteJob(callerJobId);
+
+        awaitCondition()
+            .until(() -> taskGates.isInterrupted(jobId));
+
+        assertThat(jobService.fetchJob(callerJobId)).isEmpty();
+        assertThat(jobService.fetchJob(jobId)).isEmpty();
+    }
+
+    @Test
     void testDeleteJobStopsTheTaskOfACalledWorkflow() {
         long callerJobId = jobSyncExecutor.startJob(
             new JobParametersDTO(

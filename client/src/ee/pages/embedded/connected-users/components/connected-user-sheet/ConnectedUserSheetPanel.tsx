@@ -8,12 +8,17 @@ import ConnectedUserSheetPanelTriggerSubscriptionList from '@/ee/pages/embedded/
 import ConnectedUserSheetPanelWorkflowExecutionList from '@/ee/pages/embedded/connected-users/components/connected-user-sheet/ConnectedUserSheetPanelWorkflowExecutionList';
 import ConnectedUserSheetPanelWorkflowList from '@/ee/pages/embedded/connected-users/components/connected-user-sheet/ConnectedUserSheetPanelWorkflowList';
 import {ConnectedUser} from '@/ee/shared/middleware/embedded/connected-user';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 
 interface ConnectedUserSheetPanelProps {
     connectedUser: ConnectedUser;
 }
 
 const ConnectedUserSheetPanel = ({connectedUser}: ConnectedUserSheetPanelProps) => {
+    const canViewMcpServers = useHasEmbeddedScope('MCP_VIEW');
+    const tenantAdmin = useIsTenantAdmin();
+
     return (
         <div className="flex min-h-full w-full shrink-0 flex-col space-y-10 rounded-lg bg-background p-3">
             <div className="w-full space-y-2">
@@ -28,13 +33,13 @@ const ConnectedUserSheetPanel = ({connectedUser}: ConnectedUserSheetPanelProps) 
 
                     <TabsTrigger value="workflows">Automations</TabsTrigger>
 
-                    <TabsTrigger value="mcp-servers">MCP Servers</TabsTrigger>
+                    {canViewMcpServers && <TabsTrigger value="mcp-servers">MCP Servers</TabsTrigger>}
 
                     <TabsTrigger value="connections">Connections</TabsTrigger>
 
                     <TabsTrigger value="workflow-executions">Workflow Executions</TabsTrigger>
 
-                    <TabsTrigger value="triggers">Triggers</TabsTrigger>
+                    {tenantAdmin && <TabsTrigger value="triggers">Triggers</TabsTrigger>}
 
                     <TabsTrigger value="external-invocations">External Invocations</TabsTrigger>
                 </TabsList>
@@ -59,14 +64,16 @@ const ConnectedUserSheetPanel = ({connectedUser}: ConnectedUserSheetPanelProps) 
                     )}
                 </TabsContent>
 
-                <TabsContent value="mcp-servers">
-                    {connectedUser.id != null && (
-                        <ConnectedUserSheetPanelMcpServerList
-                            connectedUserId={connectedUser.id}
-                            connectedUserIntegrationInstances={connectedUser.integrationInstances ?? []}
-                        />
-                    )}
-                </TabsContent>
+                {canViewMcpServers && (
+                    <TabsContent value="mcp-servers">
+                        {connectedUser.id != null && (
+                            <ConnectedUserSheetPanelMcpServerList
+                                connectedUserId={connectedUser.id}
+                                connectedUserIntegrationInstances={connectedUser.integrationInstances ?? []}
+                            />
+                        )}
+                    </TabsContent>
+                )}
 
                 <TabsContent value="connections">
                     {connectedUser.id != null && (
@@ -83,11 +90,13 @@ const ConnectedUserSheetPanel = ({connectedUser}: ConnectedUserSheetPanelProps) 
                     )}
                 </TabsContent>
 
-                <TabsContent value="triggers">
-                    {connectedUser.id != null && (
-                        <ConnectedUserSheetPanelTriggerSubscriptionList connectedUserId={connectedUser.id} />
-                    )}
-                </TabsContent>
+                {tenantAdmin && (
+                    <TabsContent value="triggers">
+                        {connectedUser.id != null && (
+                            <ConnectedUserSheetPanelTriggerSubscriptionList connectedUserId={connectedUser.id} />
+                        )}
+                    </TabsContent>
+                )}
 
                 <TabsContent value="external-invocations">
                     {connectedUser.id != null && (

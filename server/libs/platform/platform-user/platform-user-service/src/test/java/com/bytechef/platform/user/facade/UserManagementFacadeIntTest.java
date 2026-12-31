@@ -31,6 +31,7 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
+import com.bytechef.platform.user.exception.UserNotFoundException;
 import com.bytechef.platform.user.facade.UserManagementFacade.UserWithAuthorities;
 import com.bytechef.platform.user.facade.UserManagementFacade.UsersWithAuthorities;
 import com.bytechef.platform.user.repository.AuthorityRepository;
@@ -107,7 +108,7 @@ class UserManagementFacadeIntTest {
 
     @Test
     void testInviteUserRegistersAnInvitedUser() {
-        userManagementFacade.inviteUser("newuser@example.com", AuthorityConstants.USER);
+        userManagementFacade.inviteUser("newuser@example.com", AuthorityConstants.USER, List.of());
 
         User user = userService.fetchUserByEmail("newuser@example.com")
             .orElseThrow();
@@ -118,7 +119,7 @@ class UserManagementFacadeIntTest {
 
     @Test
     void testInviteUserUsesLowerCasedEmailAsLogin() {
-        userManagementFacade.inviteUser("Jane.Doe@Example.com", AuthorityConstants.USER);
+        userManagementFacade.inviteUser("Jane.Doe@Example.com", AuthorityConstants.USER, List.of());
 
         User user = userService.fetchUserByEmail("jane.doe@example.com")
             .orElseThrow();
@@ -131,7 +132,7 @@ class UserManagementFacadeIntTest {
     void testInviteUserWithEmailLongerThanTheLoginLimitDoesNotRegister() {
         String email = "firstname.middlename.lastname.department@subdomain.example.com";
 
-        assertThatThrownBy(() -> userManagementFacade.inviteUser(email, AuthorityConstants.USER))
+        assertThatThrownBy(() -> userManagementFacade.inviteUser(email, AuthorityConstants.USER, List.of()))
             .isInstanceOf(InvalidEmailException.class);
 
         assertThat(userService.fetchUserByEmail(email)).isEmpty();
@@ -143,8 +144,9 @@ class UserManagementFacadeIntTest {
     void testInviteUserWithExistingEmailThrows() {
         User existingUser = saveUser("existing", "existing@example.com");
 
-        assertThatThrownBy(() -> userManagementFacade.inviteUser("existing@example.com", AuthorityConstants.USER))
-            .isInstanceOf(EmailAlreadyUsedException.class);
+        assertThatThrownBy(
+            () -> userManagementFacade.inviteUser("existing@example.com", AuthorityConstants.USER, List.of()))
+                .isInstanceOf(EmailAlreadyUsedException.class);
 
         assertThat(userService.fetchUserByEmail("existing@example.com"))
             .map(User::getId)
@@ -158,7 +160,7 @@ class UserManagementFacadeIntTest {
         saveUser("sister", "sister@example.com");
 
         for (String email : List.of("s\u0131ster@example.com", "\u017Fister@example.com")) {
-            assertThatThrownBy(() -> userManagementFacade.inviteUser(email, AuthorityConstants.USER))
+            assertThatThrownBy(() -> userManagementFacade.inviteUser(email, AuthorityConstants.USER, List.of()))
                 .isInstanceOf(EmailAlreadyUsedException.class);
 
             assertThat(userService.fetchUserByEmail(email)).isEmpty();
@@ -172,10 +174,17 @@ class UserManagementFacadeIntTest {
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
         when(tenantService.tenantIdsByUserEmailExist("taken@example.com")).thenReturn(true);
 
-        assertThatThrownBy(() -> userManagementFacade.inviteUser("taken@example.com", AuthorityConstants.USER))
-            .isInstanceOf(EmailAlreadyUsedException.class);
+        assertThatThrownBy(
+            () -> userManagementFacade.inviteUser("taken@example.com", AuthorityConstants.USER, List.of()))
+                .isInstanceOf(EmailAlreadyUsedException.class);
 
         assertThat(userService.fetchUserByEmail("taken@example.com")).isEmpty();
+    }
+
+    @Test
+    void testDeleteUserOfAnUnknownLoginIsRefused() {
+        assertThatThrownBy(() -> userManagementFacade.deleteUser("ghost"))
+            .isInstanceOf(UserNotFoundException.class);
     }
 
     @Test
@@ -201,14 +210,14 @@ class UserManagementFacadeIntTest {
         authenticateAs(AuthorityConstants.USER);
 
         assertThatThrownBy(
-            () -> userManagementFacade.inviteUser("invited@example.com", AuthorityConstants.USER))
+            () -> userManagementFacade.inviteUser("invited@example.com", AuthorityConstants.USER, List.of()))
                 .isInstanceOf(AuthorizationDeniedException.class);
 
         assertThat(userService.fetchUserByEmail("invited@example.com")).isEmpty();
 
         authenticateAs(AuthorityConstants.ADMIN);
 
-        userManagementFacade.inviteUser("invited@example.com", AuthorityConstants.USER);
+        userManagementFacade.inviteUser("invited@example.com", AuthorityConstants.USER, List.of());
 
         assertThat(userService.fetchUserByEmail("invited@example.com")).isPresent();
     }

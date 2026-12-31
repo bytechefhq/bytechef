@@ -1145,7 +1145,8 @@ class TriggerSubscriptionFacadeTest {
     }
 
     @Test
-    void testEveryMethodRequiresTheConnectedUserPrincipalOrTenantAdmin() throws NoSuchMethodException {
+    void testEveryMethodRequiresTheConnectedUserPrincipalAConnectedUserScopeOrTenantAdmin()
+        throws NoSuchMethodException {
         List<String> ungatedMethodNames = new ArrayList<>();
 
         for (Method facadeMethod : TriggerSubscriptionFacade.class.getMethods()) {
@@ -1154,8 +1155,14 @@ class TriggerSubscriptionFacadeTest {
 
             Parameter[] parameters = implementationMethod.getParameters();
 
-            String expectedPreAuthorize = parameters.length > 0 && "externalUserId".equals(parameters[0].getName())
-                ? "#externalUserId == authentication.name" : "isTenantAdmin()";
+            String expectedPreAuthorize = switch (implementationMethod.getName()) {
+                case "deleteConnectedUserTriggerSubscriptions" ->
+                    "hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_DELETE')";
+                case "disableConnectedUserTriggerSubscriptions" ->
+                    "hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_MANAGE')";
+                default -> parameters.length > 0 && "externalUserId".equals(parameters[0].getName())
+                    ? "#externalUserId == authentication.name" : "isTenantAdmin()";
+            };
 
             PreAuthorize preAuthorize = implementationMethod.getAnnotation(PreAuthorize.class);
 

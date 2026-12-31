@@ -84,14 +84,14 @@ public class EmbeddedGettingStartedFacadeImpl implements EmbeddedGettingStartedF
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScope('EMBEDDED_VIEW')")
     @Transactional
     public EmbeddedGettingStartedDTO getEmbeddedGettingStarted() {
         return evaluate(Environment.DEVELOPMENT, getPublishedIntegrationIds());
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScope('EMBEDDED_VIEW')")
     @Transactional
     public boolean isEmbeddedGettingStartedCompleted() {
         if (isCompletionSaved()) {

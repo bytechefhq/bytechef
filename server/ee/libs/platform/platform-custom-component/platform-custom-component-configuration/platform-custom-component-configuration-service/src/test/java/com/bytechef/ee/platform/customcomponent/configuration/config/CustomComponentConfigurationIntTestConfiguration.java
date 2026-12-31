@@ -33,7 +33,8 @@ import tools.jackson.databind.ObjectMapper;
  * @author Ivica Cardic
  */
 @ComponentScan(basePackages = "com.bytechef.ee.platform.customcomponent.configuration")
-@EnableAutoConfiguration
+@EnableAutoConfiguration(
+    excludeName = "com.bytechef.automation.configuration.config.AutomationConfigurationJdbcRepositoryConfiguration")
 @EnableConfigurationProperties(ApplicationProperties.class)
 @EnableMethodSecurity
 @Import(LiquibaseConfiguration.class)
