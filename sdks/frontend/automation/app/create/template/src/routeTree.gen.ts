@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
 import { Route as AuthLogoutRouteImport } from './routes/auth/logout'
+import { Route as ApiChatSplatRouteImport } from './routes/api/chat/$'
 import { Route as ApiFilesContentRouteImport } from './routes/api/files/content'
 import { Route as ApiFilesUploadsRouteImport } from './routes/api/files/uploads'
 
@@ -36,6 +37,11 @@ const AuthLogoutRoute = AuthLogoutRouteImport.update({
   path: '/auth/logout',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiChatSplatRoute = ApiChatSplatRouteImport.update({
+  id: '/api/chat/$',
+  path: '/api/chat/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFilesContentRoute = ApiFilesContentRouteImport.update({
   id: '/api/files/content',
   path: '/api/files/content',
@@ -52,6 +58,7 @@ export interface FileRoutesByFullPath {
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/logout': typeof AuthLogoutRoute
+  '/api/chat/$': typeof ApiChatSplatRoute
   '/api/files/content': typeof ApiFilesContentRoute
   '/api/files/uploads': typeof ApiFilesUploadsRoute
 }
@@ -60,6 +67,7 @@ export interface FileRoutesByTo {
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/logout': typeof AuthLogoutRoute
+  '/api/chat/$': typeof ApiChatSplatRoute
   '/api/files/content': typeof ApiFilesContentRoute
   '/api/files/uploads': typeof ApiFilesUploadsRoute
 }
@@ -69,6 +77,7 @@ export interface FileRoutesById {
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/logout': typeof AuthLogoutRoute
+  '/api/chat/$': typeof ApiChatSplatRoute
   '/api/files/content': typeof ApiFilesContentRoute
   '/api/files/uploads': typeof ApiFilesUploadsRoute
 }
@@ -79,6 +88,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/auth/login'
     | '/auth/logout'
+    | '/api/chat/$'
     | '/api/files/content'
     | '/api/files/uploads'
   fileRoutesByTo: FileRoutesByTo
@@ -87,6 +97,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/auth/login'
     | '/auth/logout'
+    | '/api/chat/$'
     | '/api/files/content'
     | '/api/files/uploads'
   id:
@@ -95,6 +106,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/auth/login'
     | '/auth/logout'
+    | '/api/chat/$'
     | '/api/files/content'
     | '/api/files/uploads'
   fileRoutesById: FileRoutesById
@@ -104,6 +116,7 @@ export interface RootRouteChildren {
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthLoginRoute: typeof AuthLoginRoute
   AuthLogoutRoute: typeof AuthLogoutRoute
+  ApiChatSplatRoute: typeof ApiChatSplatRoute
   ApiFilesContentRoute: typeof ApiFilesContentRoute
   ApiFilesUploadsRoute: typeof ApiFilesUploadsRoute
 }
@@ -138,6 +151,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthLogoutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/chat/$': {
+      id: '/api/chat/$'
+      path: '/api/chat/$'
+      fullPath: '/api/chat/$'
+      preLoaderRoute: typeof ApiChatSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/files/content': {
       id: '/api/files/content'
       path: '/api/files/content'
@@ -160,6 +180,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthCallbackRoute: AuthCallbackRoute,
   AuthLoginRoute: AuthLoginRoute,
   AuthLogoutRoute: AuthLogoutRoute,
+  ApiChatSplatRoute: ApiChatSplatRoute,
   ApiFilesContentRoute: ApiFilesContentRoute,
   ApiFilesUploadsRoute: ApiFilesUploadsRoute,
 }
