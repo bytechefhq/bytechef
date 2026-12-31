@@ -36,10 +36,8 @@ const IdentityProviderDialog = () => {
         isEditing,
         isEnabled,
         isEnforced,
-        isMfaRequired,
         issuerUri,
         metadataUri,
-        mfaMethod,
         name,
         nameIdFormat,
         open,
@@ -52,10 +50,8 @@ const IdentityProviderDialog = () => {
         setIsAutoProvision,
         setIsEnabled,
         setIsEnforced,
-        setIsMfaRequired,
         setIssuerUri,
         setMetadataUri,
-        setMfaMethod,
         setName,
         setNameIdFormat,
         setProviderType,
@@ -215,11 +211,11 @@ const IdentityProviderDialog = () => {
                                                 value={nameIdFormat || 'default'}
                                             >
                                                 <SelectTrigger>
-                                                    <SelectValue placeholder="Default (from metadata)" />
+                                                    <SelectValue placeholder="Default" />
                                                 </SelectTrigger>
 
                                                 <SelectContent>
-                                                    <SelectItem value="default">Default (from metadata)</SelectItem>
+                                                    <SelectItem value="default">Default</SelectItem>
 
                                                     <SelectItem value="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress">
                                                         Email Address
@@ -363,41 +359,6 @@ const IdentityProviderDialog = () => {
                                             Enabled
                                         </label>
                                     </div>
-
-                                    <div className="flex items-center space-x-2">
-                                        <Checkbox
-                                            checked={isMfaRequired}
-                                            id="mfaRequired"
-                                            onCheckedChange={(checked) => setIsMfaRequired(checked === true)}
-                                        />
-
-                                        <label className="text-sm font-normal" htmlFor="mfaRequired">
-                                            Require MFA (policy only)
-                                        </label>
-                                    </div>
-
-                                    {isMfaRequired && (
-                                        <fieldset className="space-y-2 border-0 p-0 pl-6">
-                                            <label className="text-sm font-medium">MFA Method</label>
-
-                                            <Select disabled onValueChange={setMfaMethod} value={mfaMethod}>
-                                                <SelectTrigger>
-                                                    <SelectValue placeholder="Select method" />
-                                                </SelectTrigger>
-
-                                                <SelectContent>
-                                                    <SelectItem value="TOTP">TOTP</SelectItem>
-
-                                                    <SelectItem value="EMAIL">Email</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-
-                                            <p className="text-xs text-muted-foreground">
-                                                MFA enforcement is a policy flag only. Actual MFA implementation is
-                                                planned for a future release.
-                                            </p>
-                                        </fieldset>
-                                    )}
                                 </div>
 
                                 {editingProvider && (
