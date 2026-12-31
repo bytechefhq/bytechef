@@ -8,7 +8,12 @@ query appDraft($appId: ID!) {
             ...AppNeedsFields
         }
         needsSha256
+        needsWithSchemasSha256
         needsAccepted
+        proposal {
+            proposedBy
+            proposedDate
+        }
         acceptedNeeds {
             ...AppNeedsFields
         }
