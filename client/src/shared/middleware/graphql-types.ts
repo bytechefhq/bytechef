@@ -1094,6 +1094,8 @@ export type AppDraft = {
   needs: AppNeeds;
   needsAccepted: Scalars['Boolean']['output'];
   needsSha256: Scalars['String']['output'];
+  needsWithSchemasSha256: Scalars['String']['output'];
+  proposal?: Maybe<AppNeedsProposal>;
   sourceAccepted: Scalars['Boolean']['output'];
   sourceSha256?: Maybe<Scalars['String']['output']>;
 };
@@ -1246,6 +1248,12 @@ export type AppNeedsInput = {
   connections: Array<AppConnectionNeedInput>;
   tables: Array<AppDataTableNeedInput>;
   workflows: Array<AppWorkflowNeedInput>;
+};
+
+export type AppNeedsProposal = {
+  __typename?: 'AppNeedsProposal';
+  proposedBy: Scalars['String']['output'];
+  proposedDate: Scalars['String']['output'];
 };
 
 export type AppPreview = {
@@ -4128,6 +4136,7 @@ export type Mutation = {
   deleteWorkspaceApiKey: Scalars['Boolean']['output'];
   deleteWorkspaceMcpServer?: Maybe<Scalars['Boolean']['output']>;
   disableAssetFilePublicLink: AssetFile;
+  discardAppNeedsProposal: AppDraft;
   /** Unlink a connection from all deployed workflows and test configurations, without deleting the connection itself. */
   disconnectConnection: Scalars['Boolean']['output'];
   /** Remove a connection from one workflow that uses it. The id is the one returned by connectionWorkflows. */
@@ -5157,6 +5166,12 @@ export type MutationDisableAssetFilePublicLinkArgs = {
 };
 
 
+export type MutationDiscardAppNeedsProposalArgs = {
+  appId: Scalars['ID']['input'];
+  expectedNeedsSha256: Scalars['String']['input'];
+};
+
+
 export type MutationDisconnectConnectionArgs = {
   connectionId: Scalars['ID']['input'];
 };
@@ -5974,6 +5989,7 @@ export type MutationUpdateAppInstanceUserAuthArgs = {
 
 export type MutationUpdateAppNeedsArgs = {
   appId: Scalars['ID']['input'];
+  expectedNeedsSha256?: InputMaybe<Scalars['String']['input']>;
   needs: AppNeedsInput;
 };
 
