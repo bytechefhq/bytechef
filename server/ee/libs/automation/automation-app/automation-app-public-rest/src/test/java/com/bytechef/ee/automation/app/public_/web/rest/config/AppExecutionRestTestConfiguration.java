@@ -16,6 +16,7 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionEndpointService;
 import com.bytechef.ee.automation.app.facade.AppApiExecutionFacade;
+import com.bytechef.ee.automation.app.facade.AppChatFileFacade;
 import com.bytechef.ee.automation.app.facade.AppConversationFacade;
 import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.public_.web.rest.AppApiCollectionApiController;
@@ -72,6 +73,11 @@ public class AppExecutionRestTestConfiguration {
     @Bean
     AppCallRateLimiter appCallRateLimiter() {
         return mock(AppCallRateLimiter.class);
+    }
+
+    @Bean
+    AppChatFileFacade appChatFileFacade() {
+        return mock(AppChatFileFacade.class);
     }
 
     @Bean

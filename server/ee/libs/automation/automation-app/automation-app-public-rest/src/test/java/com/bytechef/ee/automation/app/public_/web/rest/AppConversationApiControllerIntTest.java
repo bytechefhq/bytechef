@@ -36,6 +36,7 @@ import com.bytechef.ee.automation.app.domain.AppConversationFileType;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
+import com.bytechef.ee.automation.app.dto.AppChatFileContentDTO;
 import com.bytechef.ee.automation.app.dto.AppChatFileDTO;
 import com.bytechef.ee.automation.app.dto.AppChatFileLimitsDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
@@ -43,6 +44,7 @@ import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationSummaryDTO;
 import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppChatFileFacade;
 import com.bytechef.ee.automation.app.facade.AppConversationFacade;
 import com.bytechef.ee.automation.app.facade.AppExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
@@ -54,7 +56,9 @@ import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.RecordComponent;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -64,8 +68,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -115,6 +121,9 @@ class AppConversationApiControllerIntTest {
     private static final String CONVERSATIONS_PATH = AGENT_PATH + "/conversations";
     private static final String CONVERSATION_PATH = CONVERSATIONS_PATH + "/" + CONVERSATION_ID;
     private static final String EVENTS_PATH = CONVERSATION_PATH + "/events";
+    private static final String FILE_ID = "8a0c2a7e-0000-4000-8000-000000000001";
+    private static final String FILES_PATH = AGENT_PATH + "/files";
+    private static final String FILE_PATH = FILES_PATH + "/" + FILE_ID;
     private static final String MESSAGE_BODY =
         "{\"clientMessageId\":\"" + CLIENT_MESSAGE_ID + "\",\"text\":\"Hello\"}";
     private static final String MESSAGES_PATH = CONVERSATION_PATH + "/messages";
@@ -123,6 +132,9 @@ class AppConversationApiControllerIntTest {
 
     @MockitoBean
     private AppCallRateLimiter appCallRateLimiter;
+
+    @MockitoBean
+    private AppChatFileFacade appChatFileFacade;
 
     @MockitoBean
     private AppConversationFacade appConversationFacade;
@@ -246,7 +258,8 @@ class AppConversationApiControllerIntTest {
     @ValueSource(
         strings = {
             "", "[]", "{", "{\"text\":\"Hello\"}", "{\"clientMessageId\":\"a\",\"text\":7}",
-            "{\"clientMessageId\":\"a\",\"text\":\"Hello\",\"fileIds\":[]}",
+            "{\"clientMessageId\":\"a\",\"text\":\"Hello\",\"fileIds\":\"f\"}",
+            "{\"clientMessageId\":\"a\",\"text\":\"Hello\",\"fileIds\":[7]}",
             "{\"clientMessageId\":\"a\",\"text\":\"Hello\",\"login\":\"bob\"}"
         })
     void testWrongMessageBodiesAreRefused(String body) throws Exception {
@@ -275,6 +288,130 @@ class AppConversationApiControllerIntTest {
             .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
         verifyNoInteractions(appConversationFacade);
+    }
+
+    @Test
+    void testMessageCarriesItsFiles() throws Exception {
+        String body = "{\"clientMessageId\":\"" + CLIENT_MESSAGE_ID + "\",\"text\":\"Hello\",\"fileIds\":[\"" +
+            FILE_ID + "\"]}";
+
+        mockMvc.perform(sendMessage(body))
+            .andExpect(status().isAccepted());
+
+        verify(appConversationFacade).sendMessage(
+            "support", CONVERSATION_ID, CLIENT_MESSAGE_ID, "Hello", List.of(FILE_ID));
+    }
+
+    @Test
+    void testFileIsUploadedWithItsNameAndNotCountedAsACall() throws Exception {
+        byte[] content = {
+            1, 2, 3
+        };
+        AtomicReference<byte[]> receivedContentReference = new AtomicReference<>();
+
+        when(appChatFileFacade.uploadFile(eq("support"), eq("račun 1.txt"), eq(OptionalLong.of(3)), any()))
+            .thenAnswer(invocation -> {
+                InputStream inputStream = invocation.getArgument(3);
+
+                receivedContentReference.set(inputStream.readAllBytes());
+
+                return new AppChatFileDTO(FILE_ID, "račun 1.txt", 3, AppConversationFileType.TEXT);
+            });
+
+        mockMvc.perform(
+            post(FILES_PATH).contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .header("X-ByteChef-File-Name", "ra%C4%8Dun%201.txt")
+                .content(content))
+            .andExpect(status().isCreated())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(
+                content().json(
+                    "{\"id\": \"" + FILE_ID + "\", \"name\": \"račun 1.txt\", \"size\": 3, \"type\": \"TEXT\"}",
+                    JsonCompareMode.STRICT));
+
+        assertThat(receivedContentReference.get()).isEqualTo(content);
+
+        verifyNoInteractions(appCallRateLimiter);
+    }
+
+    @Test
+    void testUploadNeedsAFileAndAName() throws Exception {
+        mockMvc.perform(
+            post(FILES_PATH).contentType(MediaType.APPLICATION_JSON)
+                .header("X-ByteChef-File-Name", "a.txt")
+                .content("{}"))
+            .andExpect(status().isUnsupportedMediaType());
+
+        mockMvc.perform(
+            post(FILES_PATH).contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .content("a"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("APP_FILE_NAME_INVALID"));
+
+        verifyNoInteractions(appChatFileFacade);
+    }
+
+    @Test
+    void testFileIsGivenOutAsAnAttachment() throws Exception {
+        when(appChatFileFacade.getFile(FILE_ID)).thenReturn(
+            new AppChatFileContentDTO("a.txt", AppConversationFileType.TEXT, "Hello".getBytes(StandardCharsets.UTF_8)));
+
+        MvcResult mvcResult = mockMvc.perform(get(FILE_PATH))
+            .andExpect(status().isOk())
+            .andExpect(content().string("Hello"))
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(header().string("Content-Security-Policy", "sandbox"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+            .andReturn();
+
+        MockHttpServletResponse response = mvcResult.getResponse();
+
+        assertThat(response.getHeader("Content-Disposition")).startsWith("attachment;")
+            .contains("a.txt");
+
+        verify(appChatFileFacade).requireAgent("support");
+        verify(appCallRateLimiter).countCall(APP_PRINCIPAL);
+    }
+
+    @Test
+    void testFileIsDeleted() throws Exception {
+        mockMvc.perform(delete(FILE_PATH))
+            .andExpect(status().isNoContent());
+
+        verify(appChatFileFacade).requireAgent("support");
+        verify(appChatFileFacade).deleteFile(FILE_ID);
+        verifyNoInteractions(appCallRateLimiter);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "DELETE", "GET"
+    })
+    void testFileIsNotReachedThroughAnAgentOutsideTheApp(String method) throws Exception {
+        doThrow(new ConfigurationException("No agent", AppErrorType.APP_AGENT_NOT_FOUND)).when(appChatFileFacade)
+            .requireAgent("support");
+
+        mockMvc.perform(request(HttpMethod.valueOf(method), FILE_PATH))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("APP_AGENT_NOT_FOUND"));
+
+        verify(appChatFileFacade, never()).deleteFile(anyString());
+        verify(appChatFileFacade, never()).getFile(anyString());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "APP_FILE_NOT_FOUND, 404", "APP_FILE_NOT_READ, 500"
+    })
+    void testUnreadableFileIsAnError(String name, int status) throws Exception {
+        AppErrorType appErrorType = "APP_FILE_NOT_FOUND".equals(name)
+            ? AppErrorType.APP_FILE_NOT_FOUND : AppErrorType.APP_FILE_NOT_READ;
+
+        when(appChatFileFacade.getFile(FILE_ID)).thenThrow(new ConfigurationException("No file", appErrorType));
+
+        mockMvc.perform(get(FILE_PATH))
+            .andExpect(status().is(status))
+            .andExpect(header().doesNotExist("Content-Disposition"));
     }
 
     @Test
@@ -348,7 +485,7 @@ class AppConversationApiControllerIntTest {
         value = {
             "POST|/chat|GET", "PUT|/conversations|GET", "POST|/conversations/c|DELETE,GET",
             "POST|/conversations/c/events|GET", "GET|/conversations/c/messages|POST",
-            "DELETE|/conversations/c/stop|POST"
+            "DELETE|/conversations/c/stop|POST", "GET|/files|POST", "PUT|/files/f|DELETE,GET"
         })
     void testOtherMethodsAreNotAllowed(String method, String path, String allowedMethods) throws Exception {
         mockMvc.perform(request(HttpMethod.valueOf(method), AGENT_PATH + path))
@@ -361,7 +498,7 @@ class AppConversationApiControllerIntTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "", "/files", "/conversations/c/requests", "/conversations/c/messages/m"
+        "", "/files/f/content", "/conversations/c/requests", "/conversations/c/messages/m"
     })
     void testUnknownPathsAreNotFound(String path) throws Exception {
         mockMvc.perform(get(AGENT_PATH + path))
@@ -463,7 +600,7 @@ class AppConversationApiControllerIntTest {
             }
         }
 
-        assertThat(getRegisteredRoutes()).hasSize(7)
+        assertThat(getRegisteredRoutes()).hasSize(10)
             .isEqualTo(describedRoutes);
 
         Map<String, Object> components = (Map<String, Object>) description.get("components");

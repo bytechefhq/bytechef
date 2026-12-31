@@ -302,6 +302,9 @@ class AutomationMethodSecurityConfigurationTest {
             "AppApiEndpointController#executeEndpoint",
             "app runtime, authenticated by the app secret key and confined to the calling app's own bindings"),
         Map.entry(
+            "AppApiEndpointController#executeWorkflowSync",
+            "app runtime, authenticated by the app secret key and confined to the calling app's own bindings"),
+        Map.entry(
             "AppApiEndpointController#getBasePath",
             "template hook of AbstractApiPlatformEndpointController, not an endpoint"),
         Map.entry(
@@ -332,6 +335,9 @@ class AutomationMethodSecurityConfigurationTest {
             "AppConversationApiController#deleteConversation",
             "app runtime, authenticated by the app secret key and confined to the agents the app's accepted needs name"),
         Map.entry(
+            "AppConversationApiController#deleteFile",
+            "app runtime, authenticated by the app secret key and confined to the agents the app's accepted needs name"),
+        Map.entry(
             "AppConversationApiController#handleConfigurationException",
             "error answer of the app runtime, not an endpoint"),
         Map.entry(
@@ -344,6 +350,9 @@ class AutomationMethodSecurityConfigurationTest {
             "AppConversationApiController#handleOtherMethodOfGetPaths",
             "app runtime, only answers that the path or method does not exist"),
         Map.entry(
+            "AppConversationApiController#handleOtherMethodOfItemPaths",
+            "app runtime, only answers that the path or method does not exist"),
+        Map.entry(
             "AppConversationApiController#handleOtherMethodOfPostPaths",
             "app runtime, only answers that the path or method does not exist"),
         Map.entry(
@@ -354,6 +363,9 @@ class AutomationMethodSecurityConfigurationTest {
             "app runtime, authenticated by the app secret key and confined to the agents the app's accepted needs name"),
         Map.entry(
             "AppConversationApiController#stopAnswer",
+            "app runtime, authenticated by the app secret key and confined to the agents the app's accepted needs name"),
+        Map.entry(
+            "AppConversationApiController#uploadFile",
             "app runtime, authenticated by the app secret key and confined to the agents the app's accepted needs name"),
         Map.entry(
             "ByteChefAppConversationApiController#deleteConversation",
