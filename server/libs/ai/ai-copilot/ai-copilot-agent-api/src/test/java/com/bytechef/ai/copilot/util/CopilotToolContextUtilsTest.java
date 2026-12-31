@@ -147,11 +147,22 @@ class CopilotToolContextUtilsTest {
     void testToToolContextWithoutAllowedComponentNamesIsEmpty() {
         Map<String, Object> stateMap = new HashMap<>();
 
-        stateMap.put("workflowId", "wf-1");
+        stateMap.put("currentSelectedNode", "node");
 
         Map<String, Object> toolContext = CopilotToolContextUtils.toToolContext(new State(stateMap));
 
         assertThat(toolContext).isEmpty();
+    }
+
+    @Test
+    void testToToolContextCarriesTheWorkflowOfTheRun() {
+        Map<String, Object> stateMap = new HashMap<>();
+
+        stateMap.put("workflowId", "wf-1");
+
+        Map<String, Object> toolContext = CopilotToolContextUtils.toToolContext(new State(stateMap));
+
+        assertThat(toolContext).containsEntry(ScopedToolContextKeys.TOOL_CONTEXT_WORKFLOW_ID_KEY, "wf-1");
     }
 
     @Test

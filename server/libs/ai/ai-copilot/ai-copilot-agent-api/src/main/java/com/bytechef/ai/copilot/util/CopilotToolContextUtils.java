@@ -99,6 +99,9 @@ public final class CopilotToolContextUtils {
         putIfNotNull(toolContext, ScopedToolContextKeys.TOOL_CONTEXT_WORKSPACE_ID_KEY, workspaceId);
         putIfNotNull(toolContext, ScopedToolContextKeys.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, environmentId);
         putIfNotNull(
+            toolContext, ScopedToolContextKeys.TOOL_CONTEXT_WORKFLOW_ID_KEY,
+            StringUtils.asString(state.get("workflowId")));
+        putIfNotNull(
             toolContext, ScopedToolContextKeys.TOOL_CONTEXT_PROJECT_OWNER_KEY,
             StringUtils.asString(state.get(CopilotConstants.STATE_PROJECT_OWNER)));
         putIfNotNull(

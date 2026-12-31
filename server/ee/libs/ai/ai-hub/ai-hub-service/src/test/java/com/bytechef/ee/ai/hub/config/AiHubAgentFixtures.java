@@ -312,7 +312,8 @@ public final class AiHubAgentFixtures {
         return aiHubConfiguration.aiHubAskSpringAIAgent(
             aiHubSessionMemory, defaultChatModel, askToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
             inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
-            aiHubMemoryToolCallbackProvider, appliedSkillResolverProvider(), toolSearchAdvisorProvider());
+            aiHubMemoryToolCallbackProvider, appliedSkillResolverProvider(), mock(ObjectProvider.class),
+            mock(ObjectProvider.class), toolSearchAdvisorProvider());
     }
 
     public AiHubSpringAIAgent buildAgent() throws AGUIException {
@@ -325,7 +326,8 @@ public final class AiHubAgentFixtures {
         return aiHubConfiguration.aiHubBuildSpringAIAgent(
             aiHubSessionMemory, defaultChatModel, buildToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
             inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
-            aiHubMemoryToolCallbackProvider, appliedSkillResolverProvider(), toolSearchAdvisorProvider());
+            aiHubMemoryToolCallbackProvider, appliedSkillResolverProvider(), mock(ObjectProvider.class),
+            mock(ObjectProvider.class), toolSearchAdvisorProvider());
     }
 
     public AiHubModeToolCallbacks askToolCallbacks() {

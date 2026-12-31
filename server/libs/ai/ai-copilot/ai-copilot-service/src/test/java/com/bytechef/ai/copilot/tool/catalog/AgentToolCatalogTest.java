@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.agent.tool.AgentType;
 import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.advisor.BuildingRulesAdvisor;
 import com.bytechef.ai.tool.ask.SubAgentAskRelay;
 import com.bytechef.ai.tool.ask.SubAgentAskRelayToolCallback;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
@@ -32,6 +33,8 @@ import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.ai.tool.rule.BuildingRulePromptProvider;
+import com.bytechef.ai.tool.rule.BuildingRuleToolCallbacks;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,6 +47,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.mockito.Answers;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
@@ -127,6 +131,35 @@ class AgentToolCatalogTest {
 
         assertThat(chatClientDecoratorCalls).containsExactly(projectWorkflowAgent);
         assertThat(toolCallbackDecoratorCalls).containsExactly(projectWorkflowAgent);
+    }
+
+    @Test
+    void testSubAgentsGetTheBuildingRulesAndTheToolToReadThem() {
+        ChatClient.Builder chatClientBuilder = mock(ChatClient.Builder.class, Answers.RETURNS_SELF);
+        ChatClient rawChatClient = mock(ChatClient.class);
+        ChatClient ruledChatClient = mock(ChatClient.class);
+        BuildingRuleToolCallbacks buildingRuleToolCallbacks = mock(BuildingRuleToolCallbacks.class);
+        List<ToolCallback> toolCallbacks = List.of(mock(ToolCallback.class));
+
+        when(rawChatClient.mutate()).thenReturn(chatClientBuilder);
+        when(chatClientBuilder.build()).thenReturn(ruledChatClient);
+        when(buildingRuleToolCallbacks.getSubAgentToolCallbacks()).thenReturn(toolCallbacks);
+
+        FakeAgentToolDefinition projectWorkflowAgent = projectScopedDefinition(rawChatClient);
+        AgentToolContributor contributor = () -> List.of(projectWorkflowAgent);
+
+        AgentToolCatalog catalog = new AgentToolCatalogImpl(
+            fixedObjectProvider(contributor), fixedProvider(null),
+            fixedProvider(mock(BuildingRulePromptProvider.class)), fixedProvider(buildingRuleToolCallbacks));
+
+        catalog.getByScope(
+            AgentToolScope.PROJECT, AgentToolVariant.BUILD, identityChatClientDecorator(),
+            identityToolCallbackDecorator());
+
+        assertThat(projectWorkflowAgent.capturedChatClient).isSameAs(ruledChatClient);
+
+        verify(chatClientBuilder).defaultAdvisors(any(BuildingRulesAdvisor.class));
+        verify(chatClientBuilder).defaultTools(toolCallbacks);
     }
 
     @Test
@@ -269,14 +302,15 @@ class AgentToolCatalogTest {
     private static AgentToolCatalog catalogOf(SubAgentAskRelay relay, AgentToolDefinition... definitions) {
         AgentToolContributor contributor = () -> List.of(definitions);
 
-        return new AgentToolCatalogImpl(fixedObjectProvider(contributor), fixedRelayProvider(relay));
+        return new AgentToolCatalogImpl(
+            fixedObjectProvider(contributor), fixedProvider(relay), fixedProvider(null), fixedProvider(null));
     }
 
     @SuppressWarnings("unchecked")
-    private static ObjectProvider<SubAgentAskRelay> fixedRelayProvider(SubAgentAskRelay relay) {
-        ObjectProvider<SubAgentAskRelay> objectProvider = mock(ObjectProvider.class);
+    private static <T> ObjectProvider<T> fixedProvider(@Nullable T object) {
+        ObjectProvider<T> objectProvider = mock(ObjectProvider.class);
 
-        when(objectProvider.getIfAvailable()).thenReturn(relay);
+        when(objectProvider.getIfAvailable()).thenReturn(object);
 
         return objectProvider;
     }

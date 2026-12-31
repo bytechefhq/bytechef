@@ -17,6 +17,7 @@
 package com.bytechef.ai.copilot.tool.catalog;
 
 import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.advisor.BuildingRulesAdvisor;
 import com.bytechef.ai.tool.ask.SubAgentAskRelay;
 import com.bytechef.ai.tool.ask.SubAgentAskRelayToolCallback;
 import com.bytechef.ai.tool.ask.SubAgentQuestionRenderer;
@@ -25,6 +26,8 @@ import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.ai.tool.rule.BuildingRulePromptProvider;
+import com.bytechef.ai.tool.rule.BuildingRuleToolCallbacks;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiFunction;
@@ -43,26 +46,36 @@ public class AgentToolCatalogImpl implements AgentToolCatalog {
 
     private final List<AgentToolDefinition> definitions;
     private final @Nullable SubAgentAskRelay askRelay;
+    private final @Nullable BuildingRulePromptProvider buildingRulePromptProvider;
+    private final @Nullable BuildingRuleToolCallbacks buildingRuleToolCallbacks;
 
     public AgentToolCatalogImpl(ObjectProvider<AgentToolContributor> contributors) {
-        this(contributors, (SubAgentAskRelay) null);
+        this(contributors, null, null, (SubAgentAskRelay) null);
     }
 
     @Autowired
     public AgentToolCatalogImpl(
-        ObjectProvider<AgentToolContributor> contributors, ObjectProvider<SubAgentAskRelay> askRelayProvider) {
+        ObjectProvider<AgentToolContributor> contributors, ObjectProvider<SubAgentAskRelay> askRelayProvider,
+        ObjectProvider<BuildingRulePromptProvider> buildingRulePromptProviderProvider,
+        ObjectProvider<BuildingRuleToolCallbacks> buildingRuleToolCallbacksProvider) {
 
-        this(contributors, askRelayProvider.getIfAvailable());
+        this(
+            contributors, buildingRulePromptProviderProvider.getIfAvailable(),
+            buildingRuleToolCallbacksProvider.getIfAvailable(), askRelayProvider.getIfAvailable());
     }
 
     private AgentToolCatalogImpl(
-        ObjectProvider<AgentToolContributor> contributors, @Nullable SubAgentAskRelay askRelay) {
+        ObjectProvider<AgentToolContributor> contributors,
+        @Nullable BuildingRulePromptProvider buildingRulePromptProvider,
+        @Nullable BuildingRuleToolCallbacks buildingRuleToolCallbacks, @Nullable SubAgentAskRelay askRelay) {
 
         this.definitions = contributors.orderedStream()
             .flatMap(contributor -> contributor.getAgentToolDefinitions()
                 .stream())
             .toList();
         this.askRelay = askRelay;
+        this.buildingRulePromptProvider = buildingRulePromptProvider;
+        this.buildingRuleToolCallbacks = buildingRuleToolCallbacks;
     }
 
     @Override
@@ -128,7 +141,7 @@ public class AgentToolCatalogImpl implements AgentToolCatalog {
 
         AgentToolChatClientFactory decoratedChatClientFactory =
             chatModel -> chatClientDecorator.apply(
-                withAskTool(rawChatClientFactory.get(chatModel), askCapable), definition);
+                withBuildingRules(withAskTool(rawChatClientFactory.get(chatModel), askCapable)), definition);
 
         ToolCallback toolCallback = definition.create(decoratedChatClientFactory);
 
@@ -142,6 +155,17 @@ public class AgentToolCatalogImpl implements AgentToolCatalog {
 
         return chatClient.mutate()
             .defaultTools(askRelay.askUserQuestionToolCallback())
+            .build();
+    }
+
+    private ChatClient withBuildingRules(ChatClient chatClient) {
+        if (buildingRulePromptProvider == null || buildingRuleToolCallbacks == null) {
+            return chatClient;
+        }
+
+        return chatClient.mutate()
+            .defaultAdvisors(new BuildingRulesAdvisor(buildingRulePromptProvider))
+            .defaultTools(buildingRuleToolCallbacks.getSubAgentToolCallbacks())
             .build();
     }
 
