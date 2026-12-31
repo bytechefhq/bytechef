@@ -1,8 +1,11 @@
 import {getCookie} from '@/shared/util/cookie-utils';
 
+import {CallError, SessionEndedError, UnreachableError} from '../shared/chat/callErrors';
 import {STOPPED_MESSAGE} from './callQueue';
 
 import type {CallRequestI} from '../worker/protocol';
+
+export {CallError, SessionEndedError, UnreachableError};
 
 export const INSTANCES_URL = '/api/automation/internal/bytechef-app-instances';
 
@@ -24,19 +27,6 @@ interface RepeatOptionsI {
     signal?: AbortSignal;
     wait?: WaitType;
 }
-
-export class CallError extends Error {
-    constructor(
-        message: string,
-        readonly code?: string
-    ) {
-        super(message);
-    }
-}
-
-export class SessionEndedError extends Error {}
-
-export class UnreachableError extends Error {}
 
 export function createCallSender(
     instanceId: string,

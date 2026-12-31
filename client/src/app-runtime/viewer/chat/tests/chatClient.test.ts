@@ -3,9 +3,11 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {SessionEndedError} from '../../callSender';
-import {type ChatMessageI, createChatClient} from '../chatClient';
+import {createChatClient} from '../chatClient';
 import {CONVERSATION_ID, RUNNING_ANSWER, createFakeChatServer, toProblem} from './fakeChatServer';
 import {FakeEventSource} from './fakeEventSource';
+
+import type {ChatMessageI} from '../../../shared/chat/chatTypes';
 
 interface RecordedChatI {
     endReason: string | null;

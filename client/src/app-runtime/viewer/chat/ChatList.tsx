@@ -1,11 +1,11 @@
 import {ArrowLeftIcon, Trash2Icon} from 'lucide-react';
 import {useContext, useLayoutEffect, useRef, useState} from 'react';
 
+import {WORKING_TEXT} from '../../shared/chat/chatTexts';
 import {ChatButton} from './ChatButton';
-import {WORKING_TEXT} from './chatMessages';
 import {EarlyInputGuardContext} from './earlyInputGuardContext';
 
-import type {ChatSummaryI} from './chatClient';
+import type {ChatSummaryI} from '../../shared/chat/chatTypes';
 
 interface ChatListProps {
     conversationId?: string;

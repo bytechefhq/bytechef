@@ -4,9 +4,10 @@ import {describe, expect, it} from 'vitest';
 
 const COPIES_FOLDER = path.join(
     import.meta.dirname,
-    '../../../../../sdks/frontend/automation/app/library/src/generated/pictures'
+    '../../../../../sdks/frontend/automation/app/library/src/generated'
 );
-const FILE_NAMES = [
+const CHAT_FILE_NAMES = ['appChat.ts', 'callErrors.ts', 'chatTexts.ts', 'chatTypes.ts', 'followAnswer.ts'];
+const PICTURE_FILE_NAMES = [
     'fileChecks.ts',
     'fileMessages.ts',
     'fileNames.ts',
@@ -18,23 +19,28 @@ const FILE_NAMES = [
     'timeLimit.ts',
 ];
 const LIST_MESSAGE =
-    'The App SDK holds other files than FILE_NAMES in this test. If FILES in its generate-pictures.mjs changed, change FILE_NAMES here too, otherwise run "npm run generate:pictures" in sdks/frontend/automation/app/library.';
+    'The App SDK holds other files than the lists in this test. If SETS in its generate-pictures.mjs changed, change the lists here too, otherwise run "npm run generate:pictures" in sdks/frontend/automation/app/library.';
 const REPAIR_MESSAGE =
     'The App SDK has a copy of this file. Run "npm run generate:pictures" in sdks/frontend/automation/app/library.';
 const SHARED_FOLDER = path.join(import.meta.dirname, '..');
 
-describe('the copies in the App SDK', () => {
+describe.each([
+    ['chat', 'chat', CHAT_FILE_NAMES],
+    ['pictures', '.', PICTURE_FILE_NAMES],
+])('the copies in the folder %s of the App SDK', (copiesFolder, sourceFolder, fileNames) => {
     it('are the files of the list', () => {
-        const copiedNames = existsSync(COPIES_FOLDER) ? readdirSync(COPIES_FOLDER) : [];
+        const folder = path.join(COPIES_FOLDER, copiesFolder);
 
-        expect(copiedNames.sort(), LIST_MESSAGE).toEqual(FILE_NAMES);
+        const copiedNames = existsSync(folder) ? readdirSync(folder) : [];
+
+        expect(copiedNames.sort(), LIST_MESSAGE).toEqual(fileNames);
     });
 
-    it.each(FILE_NAMES)('hold %s as it is here', (fileName) => {
-        const copyPath = path.join(COPIES_FOLDER, fileName);
+    it.each(fileNames)('hold %s as it is here', (fileName) => {
+        const copyPath = path.join(COPIES_FOLDER, copiesFolder, fileName);
 
         const copy = existsSync(copyPath) ? readFileSync(copyPath, 'utf8') : undefined;
 
-        expect(copy, REPAIR_MESSAGE).toBe(readFileSync(path.join(SHARED_FOLDER, fileName), 'utf8'));
+        expect(copy, REPAIR_MESSAGE).toBe(readFileSync(path.join(SHARED_FOLDER, sourceFolder, fileName), 'utf8'));
     });
 });

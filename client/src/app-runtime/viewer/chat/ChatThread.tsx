@@ -8,11 +8,11 @@ import {
 } from '@assistant-ui/react';
 import {type ReactNode, createContext, useContext, useMemo} from 'react';
 
+import {CONNECTING_TEXT, WORKING_TEXT, getEndText} from '../../shared/chat/chatTexts';
 import {SentFiles} from './ChatFileList';
 import {ChatText} from './ChatText';
-import {CONNECTING_TEXT, WORKING_TEXT, getEndText} from './chatMessages';
 
-import type {ChatMessageI} from './chatClient';
+import type {ChatMessageI} from '../../shared/chat/chatTypes';
 
 interface ChatThreadProps {
     children?: ReactNode;

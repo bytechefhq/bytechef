@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 const COMMAND = 'npm run generate:pictures';
+const CHAT_FILE_NAMES = ['appChat.ts', 'callErrors.ts', 'chatTexts.ts', 'chatTypes.ts', 'followAnswer.ts'];
 const FILE_NAMES = [
     'fileChecks.ts',
     'fileMessages.ts',
@@ -19,11 +20,12 @@ const FILE_NAMES = [
     'timeLimit.ts',
 ];
 const LIST_MESSAGE =
-    'FILES in generate-pictures.mjs changed. Change FILE_NAMES here and in client/src/app-runtime/shared/tests/sdkCopies.test.ts too.';
+    'SETS in generate-pictures.mjs changed. Change the lists here and in client/src/app-runtime/shared/tests/sdkCopies.test.ts too.';
 const SCRIPT = fileURLToPath(new URL('../scripts/generate-pictures.mjs', import.meta.url));
 const SHARED_FOLDER = fileURLToPath(new URL('../../../../../../client/src/app-runtime/shared', import.meta.url));
 
 describe('generate-pictures', {timeout: 60_000}, () => {
+    let chatTarget: string;
     let folder: string;
     let source: string;
     let target: string;
@@ -31,7 +33,7 @@ describe('generate-pictures', {timeout: 60_000}, () => {
     const run = (...options: string[]) => {
         const {status, stderr} = spawnSync(
             process.execPath,
-            [SCRIPT, '--source', source, '--target', target, ...options],
+            [SCRIPT, '--source', source, '--target', join(folder, 'generated'), ...options],
             {encoding: 'utf8'}
         );
 
@@ -44,6 +46,7 @@ describe('generate-pictures', {timeout: 60_000}, () => {
     beforeEach(() => {
         folder = mkdtempSync(join(tmpdir(), 'generate-pictures-'));
         source = join(folder, 'source');
+        chatTarget = join(folder, 'generated', 'chat');
         target = join(folder, 'generated', 'pictures');
 
         cpSync(SHARED_FOLDER, source, {recursive: true});
@@ -62,12 +65,21 @@ describe('generate-pictures', {timeout: 60_000}, () => {
             expect(readFileSync(join(target, fileName)).equals(readFileSync(join(source, fileName)))).toBe(true);
         }
 
+        expect(readdirSync(chatTarget).sort(), LIST_MESSAGE).toEqual(CHAT_FILE_NAMES);
+
+        for (const fileName of CHAT_FILE_NAMES) {
+            const sourceFile = readFileSync(join(source, 'chat', fileName));
+
+            expect(readFileSync(join(chatTarget, fileName)).equals(sourceFile)).toBe(true);
+        }
+
         expect(run('--check')).toEqual({status: 0, stderr: ''});
     });
 
     it.each([
         ['a changed byte in a copy', () => append(target, 'timeLimit.ts', ' '), 'timeLimit.ts'],
         ['a changed byte in the client', () => append(source, 'fileChecks.ts', '\n'), 'fileChecks.ts'],
+        ['a changed byte in a copy of the chat', () => append(chatTarget, 'appChat.ts', ' '), 'appChat.ts'],
         ['a missing copy', () => rmSync(join(target, 'pictureSize.ts')), 'pictureSize.ts'],
         ['a copy that is not in the list', () => writeFileSync(join(target, 'old.ts'), ''), 'old.ts'],
     ])('fails the check for %s and names the command, which repairs it', (_, change, fileName) => {

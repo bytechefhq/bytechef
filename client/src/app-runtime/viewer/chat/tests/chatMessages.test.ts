@@ -1,9 +1,10 @@
 import {describe, expect, it} from 'vitest';
 
+import {getEndText} from '../../../shared/chat/chatTexts';
 import {CallError} from '../../callSender';
-import {getEndText, getErrorText} from '../chatMessages';
+import {getErrorText} from '../chatMessages';
 
-import type {ChatMessageI} from '../chatClient';
+import type {ChatMessageI} from '../../../shared/chat/chatTypes';
 
 describe('getEndText', () => {
     it.each<[ChatMessageI['state'], ChatMessageI['endReason'], string | undefined]>([

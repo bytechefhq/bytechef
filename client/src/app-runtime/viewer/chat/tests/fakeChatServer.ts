@@ -1,6 +1,6 @@
 import {vi} from 'vitest';
 
-import type {ChatMessageI} from '../chatClient';
+import type {ChatMessageI} from '../../../shared/chat/chatTypes';
 
 export const CONVERSATION_ID = '11111111-2222-4333-8444-555555555555';
 

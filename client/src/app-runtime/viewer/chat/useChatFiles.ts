@@ -4,7 +4,7 @@ import {SessionEndedError} from '../callSender';
 import {createTurns} from '../turns';
 import {MISSING_FILE_TEXT, deleteChatFile, uploadChatFile} from './chatFiles';
 
-import type {ChatFileI, ChatFileLimitsI} from './chatClient';
+import type {ChatFileI, ChatFileLimitsI} from '../../shared/chat/chatTypes';
 
 export interface AddedFileI {
     error?: string;

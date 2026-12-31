@@ -13,6 +13,7 @@ import {
 import {createPortal} from 'react-dom';
 import {twMerge} from 'tailwind-merge';
 
+import {LOADING_CHAT_TEXT} from '../shared/chat/chatTexts';
 import {toStoredFileName} from '../shared/fileNames';
 import {parseLinkAddress} from '../shared/linkAddress';
 import {createWorkerSource} from '../worker/workerSource';
@@ -33,7 +34,6 @@ import {ViewerBar} from './ViewerBar';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from './appSession';
 import {SessionEndedError, createCallSender} from './callSender';
 import {ChatErrorBoundary} from './chat/ChatErrorBoundary';
-import {LOADING_CHAT_TEXT} from './chat/chatMessages';
 import {EarlyInputGuardContext} from './chat/earlyInputGuardContext';
 import {createChatHost} from './chatHost';
 import {compileInWorker} from './compile';

@@ -1,14 +1,7 @@
-import {generateUuid} from '@/shared/util/random-utils';
+import {CallError, SessionEndedError} from './callErrors';
+import {getTooLongText} from './chatTexts';
 
-import {CallError, SessionEndedError} from '../callSender';
-import {
-    type ChatFileI,
-    type ChatFileLimitsI,
-    type ChatMessageI,
-    type ChatSummaryI,
-    createChatClient,
-} from './chatClient';
-import {getErrorText, getTooLongText} from './chatMessages';
+import type {ChatClientI, ChatFileI, ChatFileLimitsI, ChatMessageI, ChatSummaryI} from './chatTypes';
 
 export interface ChatAgentI {
     fileLimits: ChatFileLimitsI;
@@ -32,8 +25,9 @@ export interface AppChatStateI {
 
 export interface AppChatOptionsI {
     agentKey: string;
-    instanceId: string;
-    isPreview: boolean;
+    client: ChatClientI;
+    generateId: () => string;
+    getErrorText: (error: unknown, maxMessageLength?: number) => string;
     onAnswered: () => void;
     onChange: (state: AppChatStateI) => void;
     onFilesMissing: () => void;
@@ -52,16 +46,15 @@ export const INITIAL_CHAT_STATE: AppChatStateI = {
 
 export function createAppChat({
     agentKey,
-    instanceId,
-    isPreview,
+    client,
+    generateId,
+    getErrorText,
     onAnswered,
     onChange,
     onFilesMissing,
     onSessionEnded,
 }: AppChatOptionsI) {
-    const client = createChatClient(instanceId);
-
-    let conversationId = generateUuid();
+    let conversationId = generateId();
     let isClosed = false;
     let isRefreshing = false;
     let lastListRead = 0;
@@ -86,7 +79,7 @@ export function createAppChat({
         if (error instanceof SessionEndedError) {
             onSessionEnded();
         } else {
-            change({[place]: getErrorText(error, {agentKey, isPreview, ...state.agent})});
+            change({[place]: getErrorText(error, state.agent?.maxMessageLength)});
         }
     };
 
@@ -133,7 +126,7 @@ export function createAppChat({
     const startConversation = () => {
         stopFollowing?.();
 
-        conversationId = generateUuid();
+        conversationId = generateId();
         lastOpening++;
         unsentMessage = undefined;
 
@@ -314,7 +307,7 @@ export function createAppChat({
         const fileIds = files.map(({id}) => id);
 
         if (unsentMessage?.text !== text || unsentMessage.fileIds.join() !== fileIds.join()) {
-            unsentMessage = {fileIds, id: generateUuid(), text};
+            unsentMessage = {fileIds, id: generateId(), text};
         }
 
         const {id} = unsentMessage;
