@@ -2,6 +2,7 @@ import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Collapsible} from '@/components/ui/collapsible';
+import ProjectDeploymentAgentList from '@/pages/automation/project-deployments/components/project-deployment-agent-list/ProjectDeploymentAgentList';
 import ProjectDeploymentDataSyncList from '@/pages/automation/project-deployments/components/project-deployment-data-sync-list/ProjectDeploymentDataSyncList';
 import {useProjectDeploymentListItemActions} from '@/pages/automation/project-deployments/components/project-deployment-list/useProjectDeploymentListItemActions';
 import ProjectDeploymentWorkflowList from '@/pages/automation/project-deployments/components/project-deployment-workflow-list/ProjectDeploymentWorkflowList';
@@ -45,6 +46,7 @@ interface DeploymentRowProps {
     attention?: DeploymentAttentionType;
     componentDefinitions?: ComponentDefinitionBasic[];
     embedded?: boolean;
+    hideOpenWorkflowInProject?: boolean;
     latestPublishedVersion?: number;
     nested?: boolean;
     onChanged?: () => void;
@@ -71,6 +73,7 @@ const DeploymentRow = ({
     attention,
     componentDefinitions,
     embedded = false,
+    hideOpenWorkflowInProject,
     latestPublishedVersion,
     nested = false,
     onChanged,
@@ -92,14 +95,16 @@ const DeploymentRow = ({
     const {dialogs, enabledSwitch, menu, openChangeProjectVersion, openEdit, updateProjectDeploymentTagsMutation} =
         useProjectDeploymentListItemActions(projectDeployment, onChanged);
 
-    const {dataSyncDeployments, dataSyncWorkflows, workflows} = useProjectDeploymentContents(projectDeployment);
+    const {agentDeployments, agentWorkflows, dataSyncDeployments, dataSyncWorkflows, workflows} =
+        useProjectDeploymentContents(projectDeployment);
 
     const queryClient = useQueryClient();
 
     const deploymentWorkflows = projectDeployment.projectDeploymentWorkflows ?? [];
     const updateAvailable = isUpdateAvailable(projectDeployment, latestPublishedVersion);
+    const hasAgents = agentWorkflows.length > 0;
     const hasDataSyncs = dataSyncWorkflows.length > 0;
-    const showWorkflows = workflows.length > 0 || !hasDataSyncs;
+    const showWorkflows = workflows.length > 0 || (!hasAgents && !hasDataSyncs);
     const isExpandable = deploymentWorkflows.length > 0 && project?.id !== undefined;
 
     const projectDeploymentEnabled = projectDeploymentMap.has(projectDeployment.id!)
@@ -255,6 +260,10 @@ const DeploymentRow = ({
                                 <span className="truncate">{describeEnabledCount(workflows, 'workflow')}</span>
                             )}
 
+                            {hasAgents && (
+                                <span className="truncate">{describeEnabledCount(agentWorkflows, 'agent')}</span>
+                            )}
+
                             {hasDataSyncs && (
                                 <span className="truncate">{describeEnabledCount(dataSyncWorkflows, 'data sync')}</span>
                             )}
@@ -336,7 +345,8 @@ const DeploymentRow = ({
                                 <ProjectDeploymentWorkflowList
                                     componentDefinitions={componentDefinitions}
                                     environmentId={projectDeployment.environmentId!}
-                                    hideTitle={!hasDataSyncs}
+                                    hideOpenInProject={hideOpenWorkflowInProject}
+                                    hideTitle={!hasAgents && !hasDataSyncs}
                                     projectDeploymentEnabled={projectDeploymentEnabled}
                                     projectDeploymentId={projectDeployment.id!}
                                     projectDeploymentWorkflows={workflows}
@@ -345,6 +355,19 @@ const DeploymentRow = ({
                                     projectVersion={projectDeployment.projectVersion!}
                                     taskDispatcherDefinitions={taskDispatcherDefinitions}
                                 />
+                            )}
+
+                            {hasAgents && (
+                                <section aria-label="Agents">
+                                    <h3 className="flex justify-start pt-3 pl-3 text-sm heading-tertiary">Agents</h3>
+
+                                    {agentDeployments.length > 0 && (
+                                        <ProjectDeploymentAgentList
+                                            agentDeployments={agentDeployments}
+                                            projectDeploymentWorkflows={deploymentWorkflows}
+                                        />
+                                    )}
+                                </section>
                             )}
 
                             {hasDataSyncs && (

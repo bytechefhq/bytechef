@@ -4,11 +4,14 @@ import {getDeploymentAttention} from '@/pages/automation/project-deployments2/ut
 import {ProjectBasic, ProjectDeployment, Tag} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 interface ProjectDeploymentRowsProps {
     componentDefinitions?: ComponentDefinitionBasic[];
+    embedded?: boolean;
     expandAll?: boolean;
     expandedProjectDeploymentId?: number;
+    hideOpenWorkflowInProject?: boolean;
     project: Pick<ProjectBasic, 'id' | 'name'>;
     projectDeployments: ProjectDeployment[];
     tags?: Tag[];
@@ -17,8 +20,10 @@ interface ProjectDeploymentRowsProps {
 
 const ProjectDeploymentRows = ({
     componentDefinitions,
+    embedded = true,
     expandAll = false,
     expandedProjectDeploymentId,
+    hideOpenWorkflowInProject,
     project,
     projectDeployments,
     tags,
@@ -52,7 +57,13 @@ const ProjectDeploymentRows = ({
     };
 
     return (
-        <ul aria-label="Deployments" className="@container/list2">
+        <ul
+            aria-label="Deployments"
+            className={twMerge(
+                '@container/list2',
+                !embedded && 'shrink-0 overflow-hidden rounded-md border border-stroke-neutral-secondary'
+            )}
+        >
             {projectDeployments.map((projectDeployment) => {
                 const projectTagIds = projectDeployment.tags?.map((tag) => tag.id);
 
@@ -60,7 +71,8 @@ const ProjectDeploymentRows = ({
                     <DeploymentRow
                         attention={getDeploymentAttention(projectDeployment)}
                         componentDefinitions={componentDefinitions}
-                        embedded
+                        embedded={embedded}
+                        hideOpenWorkflowInProject={hideOpenWorkflowInProject}
                         key={projectDeployment.id}
                         latestPublishedVersion={
                             projectDeployment.projectId !== undefined

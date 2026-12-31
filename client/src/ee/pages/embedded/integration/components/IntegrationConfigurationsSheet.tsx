@@ -3,11 +3,13 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {Sheet, SheetCloseButton, SheetContent, SheetTitle} from '@/components/ui/sheet';
 import IntegrationInstanceConfigurationsPanel from '@/ee/pages/embedded/integration-instance-configurations/components/IntegrationInstanceConfigurationsPanel';
 import IntegrationInstanceConfigurationWorkflowExecutionsSheet from '@/ee/pages/embedded/integration-instance-configurations/components/integration-instance-configuration-workflow-executions-sheet/IntegrationInstanceConfigurationWorkflowExecutionsSheet';
+import IntegrationConfigurationRows from '@/ee/pages/embedded/integrations2/components/IntegrationConfigurationRows';
 import {Integration} from '@/ee/shared/middleware/embedded/configuration';
 import {useGetIntegrationInstanceConfigurationsQuery} from '@/ee/shared/queries/embedded/integrationInstanceConfigurations.queries';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {ENVIRONMENT_CONFIGS} from '@/shared/constants/environmentConfigs';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {RefreshCwIcon, Settings2Icon} from 'lucide-react';
 import {twMerge} from 'tailwind-merge';
 
@@ -23,6 +25,8 @@ const IntegrationConfigurationsSheet = ({
     sheetOpen,
 }: IntegrationConfigurationsSheetProps) => {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+
+    const newLayoutEnabled = useFeatureFlagsStore()('ff-7980');
 
     const {isFetching: configurationsIsFetching, refetch: refetchConfigurations} =
         useGetIntegrationInstanceConfigurationsQuery(
@@ -75,7 +79,21 @@ const IntegrationConfigurationsSheet = ({
                 </header>
 
                 <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-surface-neutral-primary p-3">
-                    <IntegrationInstanceConfigurationsPanel enabled={sheetOpen} integration={integration} />
+                    <IntegrationInstanceConfigurationsPanel
+                        enabled={sheetOpen}
+                        integration={integration}
+                        renderConfigurations={
+                            newLayoutEnabled
+                                ? (configurations, configurationContext) => (
+                                      <IntegrationConfigurationRows
+                                          {...configurationContext}
+                                          configurations={configurations}
+                                          embedded={false}
+                                      />
+                                  )
+                                : undefined
+                        }
+                    />
                 </div>
 
                 <footer className="flex shrink-0 justify-end gap-x-2 rounded-b-md border-t border-t-border/50 bg-surface-neutral-primary p-3">

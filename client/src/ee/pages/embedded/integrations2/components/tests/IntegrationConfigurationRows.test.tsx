@@ -68,6 +68,15 @@ describe('IntegrationConfigurationRows', () => {
         expect(rows.map((row) => row.dataset.mcpWorkflowIds)).toEqual(['', 'w1']);
     });
 
+    it('draws standalone rows when they are not embedded in an integration row', () => {
+        render(<IntegrationConfigurationRows configurations={configurations} embedded={false} />);
+
+        expect(screen.getAllByTestId('configuration-row').map((row) => row.dataset.embedded)).toEqual([
+            'false',
+            'false',
+        ]);
+    });
+
     it('opens every configuration and lets each one close', async () => {
         render(<IntegrationConfigurationRows configurations={configurations} />);
 

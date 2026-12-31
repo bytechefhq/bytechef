@@ -1,7 +1,10 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import IntegrationConfigurationsSheet from '@/ee/pages/embedded/integration/components/IntegrationConfigurationsSheet';
-import {Integration} from '@/ee/shared/middleware/embedded/configuration';
+import {Integration, IntegrationInstanceConfiguration} from '@/ee/shared/middleware/embedded/configuration';
+import {featureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
+import {NEW_LAYOUT_FEATURE_FLAG, useNewLayoutStore} from '@/shared/stores/useNewLayoutStore';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
+import {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
@@ -27,13 +30,36 @@ vi.mock('@/ee/shared/queries/embedded/integrationInstanceConfigurations.queries'
 vi.mock(
     '@/ee/pages/embedded/integration-instance-configurations/components/IntegrationInstanceConfigurationsPanel',
     () => ({
-        default: (props: {enabled: boolean; integration: Integration}) => {
+        default: (props: {
+            enabled: boolean;
+            integration: Integration;
+            renderConfigurations?: (configurations: IntegrationInstanceConfiguration[], context: object) => ReactNode;
+        }) => {
             hoisted.panelProps(props);
 
-            return <div>{`Configurations of ${props.integration.name}`}</div>;
+            return (
+                <div>
+                    <span>{`Configurations of ${props.integration.name}`}</span>
+
+                    {props.renderConfigurations?.(
+                        [{id: 1, name: 'Production'} as IntegrationInstanceConfiguration],
+                        {}
+                    )}
+                </div>
+            );
         },
     })
 );
+
+vi.mock('@/ee/pages/embedded/integrations2/components/IntegrationConfigurationRows', () => ({
+    default: ({configurations, embedded}: {configurations: IntegrationInstanceConfiguration[]; embedded?: boolean}) => (
+        <ul data-embedded={String(embedded)} data-testid="redesigned-configuration-rows">
+            {configurations.map((configuration) => (
+                <li key={configuration.id}>{configuration.name}</li>
+            ))}
+        </ul>
+    ),
+}));
 
 const onSheetOpenChange = vi.fn();
 
@@ -49,6 +75,26 @@ const renderIntegrationConfigurationsSheet = () =>
 describe('IntegrationConfigurationsSheet', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+
+        featureFlagsStore.setState({featureFlags: {[NEW_LAYOUT_FEATURE_FLAG]: false}, loadingFlags: {}});
+        useNewLayoutStore.setState({enabled: false, optedOut: false});
+    });
+
+    it('leaves the original configuration list in place while the new layout is off', () => {
+        renderIntegrationConfigurationsSheet();
+
+        expect(screen.queryByTestId('redesigned-configuration-rows')).not.toBeInTheDocument();
+    });
+
+    it('draws the redesigned configuration rows while the new layout is on', () => {
+        useNewLayoutStore.setState({enabled: true});
+
+        renderIntegrationConfigurationsSheet();
+
+        const configurationRows = screen.getByTestId('redesigned-configuration-rows');
+
+        expect(configurationRows).toHaveTextContent('Production');
+        expect(configurationRows).toHaveAttribute('data-embedded', 'false');
     });
 
     it('shows the development configurations of the integration', () => {

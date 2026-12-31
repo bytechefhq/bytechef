@@ -2,11 +2,13 @@ import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Sheet, SheetCloseButton, SheetContent, SheetTitle} from '@/components/ui/sheet';
 import ProjectDeploymentsPanel from '@/pages/automation/project/components/ProjectDeploymentsPanel';
+import ProjectDeploymentRows from '@/pages/automation/projects2/components/ProjectDeploymentRows';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {ENVIRONMENT_CONFIGS} from '@/shared/constants/environmentConfigs';
 import {Project} from '@/shared/middleware/automation/configuration';
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {RefreshCwIcon, RocketIcon} from 'lucide-react';
 import {useState} from 'react';
 import {twMerge} from 'tailwind-merge';
@@ -34,6 +36,8 @@ const ProjectDeploymentsSheet = ({
     const [expandedProjectDeploymentId, setExpandedProjectDeploymentId] = useState<number | undefined>(
         initialExpandedProjectDeploymentId
     );
+
+    const newLayoutEnabled = useFeatureFlagsStore()('ff-7980');
 
     const {isFetching: projectDeploymentsIsFetching, refetch: refetchProjectDeployments} =
         useGetWorkspaceProjectDeploymentsQuery(
@@ -92,6 +96,20 @@ const ProjectDeploymentsSheet = ({
                         hideOpenWorkflowInProject
                         onProjectDeploymentSaved={setExpandedProjectDeploymentId}
                         project={project}
+                        renderDeployments={
+                            newLayoutEnabled
+                                ? (projectDeployments, deploymentContext) => (
+                                      <ProjectDeploymentRows
+                                          {...deploymentContext}
+                                          embedded={false}
+                                          expandedProjectDeploymentId={expandedProjectDeploymentId}
+                                          hideOpenWorkflowInProject
+                                          project={project}
+                                          projectDeployments={projectDeployments}
+                                      />
+                                  )
+                                : undefined
+                        }
                     />
                 </div>
 

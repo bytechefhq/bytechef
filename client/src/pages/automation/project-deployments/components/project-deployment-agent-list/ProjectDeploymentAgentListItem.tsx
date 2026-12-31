@@ -55,7 +55,7 @@ const ProjectDeploymentAgentListItem = ({
     );
 
     return (
-        <li className="flex items-center justify-between rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
+        <li className="@container flex items-center justify-between rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
             <div className="flex min-w-0 flex-1 items-center">
                 {agent ? (
                     <Link
@@ -71,13 +71,15 @@ const ProjectDeploymentAgentListItem = ({
                     </div>
                 )}
 
-                <div className="ml-6 hidden min-w-0 items-center sm:flex">
+                <div className="ml-6 hidden min-w-0 items-center @2xl:flex">
                     <AgentDeploymentChannelList title={agentTitle} workflows={agentDeployment.workflows} />
                 </div>
             </div>
 
             <div className="flex shrink-0 items-center gap-x-4">
-                <AgentDeploymentSchedule workflows={agentDeployment.workflows} />
+                <div className="hidden @2xl:block">
+                    <AgentDeploymentSchedule workflows={agentDeployment.workflows} />
+                </div>
 
                 {lastExecutionDate ? (
                     <Tooltip>
@@ -103,7 +105,7 @@ const ProjectDeploymentAgentListItem = ({
                 )}
 
                 <div className="flex items-center gap-x-6">
-                    <div className="min-w-[36px]" />
+                    <div className="hidden min-w-[36px] @2xl:block" />
 
                     {projectDeploymentWorkflow && (
                         <div className="relative flex items-center">
