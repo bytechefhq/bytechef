@@ -76,6 +76,7 @@ const tenantAdminNavItems: SettingsNavItemI[] = [
     {href: 'notifications', title: 'Notifications'},
     {href: 'identity-providers', title: 'Identity Providers'},
     {href: 'audit-events', title: 'Audit Events'},
+    {href: '/embedded/settings/trusted-logins', title: 'Trusted Logins'},
 ];
 
 describe('Settings', () => {
@@ -404,8 +405,10 @@ describe('Settings', () => {
         ['EE' as const, false, false],
         ['CE' as const, true, false],
     ])('on edition %s with an administrator %s shows the Embedded pages: %s', (edition, tenantAdmin, visible) => {
+        const organizationTitles = tenantAdmin ? ['Users'] : [];
+
         hoisted.edition = edition;
-        hoisted.tenantAdmin = tenantAdmin;
+        hoisted.isTenantAdmin = tenantAdmin;
 
         renderSettings(
             [
@@ -422,15 +425,15 @@ describe('Settings', () => {
 
         const embeddedTitles = ['Signing Keys', 'API Keys', 'Trigger Events', 'Memories', 'Trusted Logins'];
 
-        const linkTitles = screen.getAllByRole('link').map((link) => link.textContent);
+        const linkTitles = screen.queryAllByRole('link').map((link) => link.textContent);
 
-        expect(linkTitles).toEqual(visible ? [...embeddedTitles, 'Users'] : ['Users']);
+        expect(linkTitles).toEqual(visible ? [...embeddedTitles, ...organizationTitles] : organizationTitles);
         expect(screen.queryAllByRole('button', {name: 'AI'})).toHaveLength(visible ? 1 : 0);
     });
 
     it('keeps the workspace Memories page visible without the Enterprise Edition or an administrator', () => {
         hoisted.edition = 'CE';
-        hoisted.tenantAdmin = false;
+        hoisted.isTenantAdmin = false;
 
         renderSettings([{href: '/automation/settings/ai/memories', title: 'Memories'}]);
 

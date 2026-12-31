@@ -5,6 +5,7 @@ import EmbeddedEnvironmentAccessGuard from '@/shared/layout/EmbeddedEnvironmentA
 import Settings, {SettingsNavItemI} from '@/shared/layout/Settings';
 import SettingsLayout from '@/shared/layout/SettingsLayout';
 import {getSettingsNavItems} from '@/shared/layout/settingsNavItems';
+import PlatformTypeRoute from '@/shared/navigation/PlatformTypeRoute';
 import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {render} from '@/shared/util/test-utils';
@@ -401,12 +402,20 @@ describe('settings route authorities', () => {
         ]);
     });
 
+    it('lets only a tenant admin open the Trusted Logins settings page', () => {
+        expect(getRouteAuthorities('trusted-logins')).toEqual([[AUTHORITIES.ADMIN]]);
+    });
+
     it('wraps the embedded routes in the environment access guard', () => {
         const router = getRouter(new QueryClient());
 
         const [embeddedRoute] = findRoutesByPath(router.routes as RouteObject[], 'embedded');
 
-        expect((embeddedRoute.element as ReactElement).type).toBe(EmbeddedEnvironmentAccessGuard);
+        const [guardRoute] = embeddedRoute.children!;
+
+        expect((embeddedRoute.element as ReactElement).type).toBe(PlatformTypeRoute);
+        expect(embeddedRoute.children).toHaveLength(1);
+        expect((guardRoute.element as ReactElement).type).toBe(EmbeddedEnvironmentAccessGuard);
     });
 
     it('lets only a tenant admin open the Trigger Subscriptions pages', () => {
@@ -415,11 +424,10 @@ describe('settings route authorities', () => {
         );
     });
 
-    it('lets only a tenant admin open the API Clients page', () => {
-        const authorities = getRouteAuthorities('api-clients');
-
-        expect(authorities.length).toBeGreaterThan(0);
-        authorities.forEach((routeAuthorities) => expect(routeAuthorities).toEqual([AUTHORITIES.ADMIN]));
+    it('lets every user open the API Clients pages, which list only their own clients', () => {
+        ['api-clients', 'api-clients2'].forEach((path) =>
+            expect(getRouteAuthorities(path), path).toEqual([[AUTHORITIES.ADMIN, AUTHORITIES.USER]])
+        );
     });
 });
 
