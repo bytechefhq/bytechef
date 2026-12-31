@@ -38,7 +38,10 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.apache.commons.lang3.StringUtils;
 import org.eclipse.jgit.api.CloneCommand;
+import org.eclipse.jgit.api.CommitCommand;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.LsRemoteCommand;
 import org.eclipse.jgit.dircache.DirCacheIterator;
@@ -52,9 +55,12 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.transport.PushResult;
+import org.eclipse.jgit.transport.RemoteRefUpdate;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.eclipse.jgit.treewalk.FileTreeIterator;
 import org.eclipse.jgit.treewalk.TreeWalk;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ByteArrayResource;
@@ -167,16 +173,12 @@ public class JGitWorkflowOperations implements GitWorkflowOperations {
     }
 
     @Override
-    public String write(List<WorkflowResource> workflowResources, String commitMessage) {
-        return write(workflowResources, Map.of(), commitMessage);
-    }
-
-    @Override
     @SuppressFBWarnings({
         "REC_CATCH_EXCEPTION", "PATH_TRAVERSAL_IN"
     })
     public String write(
-        List<WorkflowResource> workflowResources, Map<String, byte[]> contentFiles, String commitMessage) {
+        List<WorkflowResource> workflowResources, Map<String, byte[]> contentFiles, String commitMessage,
+        @Nullable GitAuthor author) {
 
         ReentrantLock lock = getTenantLock();
         try {
@@ -233,9 +235,14 @@ public class JGitWorkflowOperations implements GitWorkflowOperations {
                         .call();
                 }
 
-                git.commit()
-                    .setMessage(commitMessage)
-                    .call();
+                CommitCommand commitCommand = git.commit()
+                    .setMessage(commitMessage);
+
+                if (author != null) {
+                    commitCommand.setAuthor(author.name(), author.email());
+                }
+
+                commitCommand.call();
 
                 RevCommit latestRevCommit = new Git(repository)
                     .log()
@@ -246,9 +253,11 @@ public class JGitWorkflowOperations implements GitWorkflowOperations {
 
                 String latestCommitHash = latestRevCommit.getName();
 
-                git.push()
+                Iterable<PushResult> pushResults = git.push()
                     .setCredentialsProvider(new UsernamePasswordCredentialsProvider(username, password))
                     .call();
+
+                checkPushResults(pushResults);
 
                 return latestCommitHash;
             } catch (Exception e) {
@@ -256,6 +265,28 @@ public class JGitWorkflowOperations implements GitWorkflowOperations {
             }
         } finally {
             lock.unlock();
+        }
+    }
+
+    /**
+     * JGit reports a ref that the remote refused, for example on a protected branch, only in the push result.
+     */
+    private static void checkPushResults(Iterable<PushResult> pushResults) {
+        for (PushResult pushResult : pushResults) {
+            for (RemoteRefUpdate remoteRefUpdate : pushResult.getRemoteUpdates()) {
+                RemoteRefUpdate.Status status = remoteRefUpdate.getStatus();
+
+                if (status != RemoteRefUpdate.Status.OK && status != RemoteRefUpdate.Status.UP_TO_DATE) {
+                    String details = Stream.of(remoteRefUpdate.getMessage(), pushResult.getMessages())
+                        .filter(StringUtils::isNotBlank)
+                        .map(String::strip)
+                        .collect(Collectors.joining(System.lineSeparator()));
+
+                    throw new IllegalStateException(
+                        "Push to %s was rejected (%s): %s".formatted(
+                            remoteRefUpdate.getRemoteName(), status, details));
+                }
+            }
         }
     }
 

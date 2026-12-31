@@ -10,9 +10,11 @@ package com.bytechef.ee.automation.configuration.service;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.repository.git.GitWorkflowRepository;
 import com.bytechef.atlas.configuration.repository.git.GitWorkflowRepository.GitWorkflows;
+import com.bytechef.atlas.configuration.repository.git.operations.GitWorkflowOperations.GitAuthor;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
@@ -41,11 +43,11 @@ public class ProjectGitService {
 
     public String save(
         List<Workflow> workflows, Map<String, byte[]> contentFiles, List<String> contentDirectories,
-        String commitMessage, String url, String branch, String username, String password) {
+        String commitMessage, @Nullable GitAuthor author, String url, String branch, String username, String password) {
 
         GitWorkflowRepository gitWorkflowRepository = new GitWorkflowRepository(
             url, branch, username, password, contentDirectories);
 
-        return gitWorkflowRepository.save(workflows, contentFiles, commitMessage);
+        return gitWorkflowRepository.save(workflows, contentFiles, commitMessage, author);
     }
 }

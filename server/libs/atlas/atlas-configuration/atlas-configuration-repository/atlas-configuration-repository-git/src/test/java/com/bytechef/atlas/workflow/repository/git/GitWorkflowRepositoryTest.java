@@ -78,7 +78,10 @@ public class GitWorkflowRepositoryTest {
         }
 
         @Override
-        public String write(List<WorkflowResource> workflowResources, String commitMessage) {
+        public String write(
+            List<WorkflowResource> workflowResources, Map<String, byte[]> contentFiles, String commitMessage,
+            GitAuthor author) {
+
             return "aGVsbG8vMTIz";
         }
     }

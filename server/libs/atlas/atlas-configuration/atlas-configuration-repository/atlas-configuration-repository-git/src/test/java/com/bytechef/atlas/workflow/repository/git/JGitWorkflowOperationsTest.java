@@ -20,16 +20,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.atlas.configuration.domain.Workflow.Format;
+import com.bytechef.atlas.configuration.repository.git.operations.GitWorkflowOperations.GitAuthor;
 import com.bytechef.atlas.configuration.repository.git.operations.GitWorkflowOperations.HeadFiles;
 import com.bytechef.atlas.configuration.repository.git.operations.JGitWorkflowOperations;
 import com.bytechef.atlas.configuration.workflow.mapper.WorkflowResource;
 import java.io.File;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.PersonIdent;
+import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.transport.Daemon;
+import org.eclipse.jgit.transport.ReceiveCommand;
+import org.eclipse.jgit.transport.ReceivePack;
 import org.eclipse.jgit.transport.RefSpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,8 +59,7 @@ class JGitWorkflowOperationsTest {
 
     @BeforeEach
     void beforeEach() throws Exception {
-        File originDirectory = tempDirectory.resolve("origin.git")
-            .toFile();
+        File originDirectory = getOriginDirectory();
 
         Git.init()
             .setBare(true)
@@ -95,7 +103,7 @@ class JGitWorkflowOperationsTest {
 
         jGitWorkflowOperations.write(
             List.of(workflowResource("Ordinary", "{\"label\":\"Ordinary\",\"tasks\":[]}")),
-            Map.of("agents/support-bot.json", agentFile), "push");
+            Map.of("agents/support-bot.json", agentFile), "push", null);
 
         HeadFiles headFiles = jGitWorkflowOperations.getHeadFiles();
 
@@ -111,8 +119,103 @@ class JGitWorkflowOperationsTest {
     void testWriteRefusesAContentFileOutsideTheContentDirectories() {
         Map<String, byte[]> contentFiles = Map.of("agents/../escape.json", new byte[0]);
 
-        assertThatThrownBy(() -> jGitWorkflowOperations.write(List.of(), contentFiles, "push"))
+        assertThatThrownBy(() -> jGitWorkflowOperations.write(List.of(), contentFiles, "push", null))
             .hasRootCauseInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void testWriteFailsWhenTheRemoteRejectsThePush() throws Exception {
+        try (Git origin = Git.open(getOriginDirectory())) {
+            ObjectId headObjectId = origin.getRepository()
+                .resolve(BRANCH);
+
+            Daemon daemon = startDaemonRejectingPushes(origin);
+
+            try {
+                JGitWorkflowOperations rejectedJGitWorkflowOperations = new JGitWorkflowOperations(
+                    "git://localhost:" + daemon.getAddress()
+                        .getPort() + "/origin.git",
+                    BRANCH, List.of("json"), List.of(), "user", "password");
+
+                assertThatThrownBy(() -> rejectedJGitWorkflowOperations.write(
+                    List.of(workflowResource("Ordinary", "{\"label\":\"Ordinary\",\"tasks\":[]}")), "push"))
+                        .rootCause()
+                        .hasMessageContaining("refs/heads/" + BRANCH)
+                        .hasMessageContaining("protected branch hook declined")
+                        .hasMessageContaining("Changes must be made through a pull request");
+            } finally {
+                daemon.stopAndWait();
+            }
+
+            assertThat(origin.getRepository()
+                .resolve(BRANCH)).isEqualTo(headObjectId);
+        }
+    }
+
+    @Test
+    void testWriteCommitsAsTheAuthor() throws Exception {
+        jGitWorkflowOperations.write(List.of(), Map.of(), "push", new GitAuthor("Ada Lovelace", "ada@example.com"));
+
+        PersonIdent authorPersonIdent = getLastOriginCommit().getAuthorIdent();
+
+        assertThat(authorPersonIdent.getName()).isEqualTo("Ada Lovelace");
+        assertThat(authorPersonIdent.getEmailAddress()).isEqualTo("ada@example.com");
+    }
+
+    @Test
+    void testWriteCommitsAsTheServerWithoutAnAuthor() throws Exception {
+        jGitWorkflowOperations.write(List.of(), "push");
+
+        RevCommit revCommit = getLastOriginCommit();
+
+        assertThat(revCommit.getAuthorIdent()).isEqualTo(revCommit.getCommitterIdent());
+    }
+
+    private RevCommit getLastOriginCommit() throws Exception {
+        try (Git origin = Git.open(getOriginDirectory())) {
+            return origin.log()
+                .add(origin.getRepository()
+                    .resolve(BRANCH))
+                .setMaxCount(1)
+                .call()
+                .iterator()
+                .next();
+        }
+    }
+
+    private File getOriginDirectory() {
+        return tempDirectory.resolve("origin.git")
+            .toFile();
+    }
+
+    private static Daemon startDaemonRejectingPushes(Git origin) throws Exception {
+        Daemon daemon = new Daemon(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
+
+        daemon.setRepositoryResolver((client, name) -> {
+            origin.getRepository()
+                .incrementOpen();
+
+            return origin.getRepository();
+        });
+        daemon.setReceivePackFactory((client, repository) -> {
+            ReceivePack receivePack = new ReceivePack(repository);
+
+            receivePack.setPreReceiveHook((currentReceivePack, receiveCommands) -> {
+                currentReceivePack.sendMessage("Changes must be made through a pull request");
+
+                for (ReceiveCommand receiveCommand : receiveCommands) {
+                    receiveCommand.setResult(
+                        ReceiveCommand.Result.REJECTED_OTHER_REASON, "protected branch hook declined");
+                }
+            });
+
+            return receivePack;
+        });
+        daemon.getService("git-receive-pack")
+            .setEnabled(true);
+        daemon.start();
+
+        return daemon;
     }
 
     private static WorkflowResource workflowResource(String label, String definition) {

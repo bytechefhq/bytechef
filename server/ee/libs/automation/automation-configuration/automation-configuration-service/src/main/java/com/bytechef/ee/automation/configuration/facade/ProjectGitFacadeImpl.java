@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.configuration.facade;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.repository.git.GitWorkflowRepository.GitWorkflows;
+import com.bytechef.atlas.configuration.repository.git.operations.GitWorkflowOperations.GitAuthor;
 import com.bytechef.atlas.configuration.repository.git.operations.GitWorkflowOperations.GitInfo;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.contributor.ProjectContentContributor;
@@ -26,11 +27,16 @@ import com.bytechef.ee.automation.configuration.service.WorkspaceService;
 import com.bytechef.ee.platform.configuration.dto.GitConfigurationDTO;
 import com.bytechef.ee.platform.configuration.facade.GitConfigurationFacade;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,6 +58,7 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
     private final ProjectService projectService;
     private final ProjectWorkflowFacade projectWorkflowFacade;
     private final ProjectWorkflowService projectWorkflowService;
+    private final UserService userService;
     private final WorkflowService workflowService;
     private final WorkspaceService workspaceService;
 
@@ -60,7 +67,7 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
         GitConfigurationFacade gitConfigurationFacade, ProjectFacade projectFacade,
         ProjectGitConfigurationService projectGitConfigurationService, ProjectGitService projectGitService,
         ProjectService projectService, ProjectWorkflowFacade projectWorkflowFacade,
-        ProjectWorkflowService projectWorkflowService, WorkflowService workflowService,
+        ProjectWorkflowService projectWorkflowService, UserService userService, WorkflowService workflowService,
         WorkspaceService workspaceService, List<ProjectContentContributor> projectContentContributors) {
 
         this.gitConfigurationFacade = gitConfigurationFacade;
@@ -71,6 +78,7 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
         this.projectService = projectService;
         this.projectWorkflowFacade = projectWorkflowFacade;
         this.projectWorkflowService = projectWorkflowService;
+        this.userService = userService;
         this.workflowService = workflowService;
         this.workspaceService = workspaceService;
     }
@@ -181,11 +189,15 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
                 projectContentContributor.exportProjectContent(projectId, project.getLastProjectVersion()));
         }
 
+        GitAuthor author = userService.fetchCurrentUser()
+            .map(ProjectGitFacadeImpl::toGitAuthor)
+            .orElse(null);
+
         return projectGitService.save(
             projectWorkflows.stream()
                 .map(projectWorkflow -> workflowService.getWorkflow(projectWorkflow.getWorkflowId()))
                 .toList(),
-            contentFiles, getContentDirectories(), commitMessage, gitConfigurationDTO.url(),
+            contentFiles, getContentDirectories(), commitMessage, author, gitConfigurationDTO.url(),
             projectGitConfiguration.getBranch(), gitConfigurationDTO.username(), gitConfigurationDTO.password());
     }
 
@@ -207,6 +219,16 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
         }
 
         return directoryContentFiles;
+    }
+
+    private static GitAuthor toGitAuthor(User user) {
+        String fullName = Stream.of(user.getFirstName(), user.getLastName())
+            .filter(StringUtils::isNotBlank)
+            .collect(Collectors.joining(" "));
+
+        return new GitAuthor(
+            StringUtils.defaultIfBlank(fullName, user.getLogin()),
+            StringUtils.defaultIfBlank(user.getEmail(), user.getLogin()));
     }
 
     private List<ProjectWorkflow> getOrdinaryProjectWorkflows(long projectId, int projectVersion) {
