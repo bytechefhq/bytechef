@@ -133,6 +133,7 @@ import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.constant.JobInputConstants;
+import com.bytechef.platform.util.JobInputUtils;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -1124,7 +1125,7 @@ public final class AiAgentWorkflowUtils {
         toolElement.put("type", type);
         toolElement.put("parameters", toolParameters);
 
-        if (AiAgentToolInputUtils.containsCaller(toolParameters)) {
+        if (JobInputUtils.containsCaller(toolParameters)) {
             toolElement.put(WorkflowExtConstants.CALLER_REQUIRED, true);
         }
 

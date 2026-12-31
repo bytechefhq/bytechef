@@ -106,6 +106,7 @@ import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.util.JobInputUtils;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -2925,10 +2926,10 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private static void validateCaller(
         AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements) {
 
-        boolean invalid = AiAgentToolInputUtils.containsCaller(agent.getInstructions()) ||
-            AiAgentToolInputUtils.containsCaller(agent.getSettings()) ||
+        boolean invalid = JobInputUtils.containsCaller(agent.getInstructions()) ||
+            JobInputUtils.containsCaller(agent.getSettings()) ||
             channels.stream()
-                .anyMatch(channel -> AiAgentToolInputUtils.containsCaller(channel.getParameters()))
+                .anyMatch(channel -> JobInputUtils.containsCaller(channel.getParameters()))
             ||
             elements.stream()
                 .anyMatch(AiAgentFacadeImpl::hasInvalidCallerValue);
@@ -2945,14 +2946,14 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         Map<String, ?> parameters = element.getParameters();
 
         if (!AiAgentElement.KIND_TOOL.equals(element.getKind())) {
-            return AiAgentToolInputUtils.containsCaller(parameters);
+            return JobInputUtils.containsCaller(parameters);
         }
 
         Map<String, Object> otherParameters = new HashMap<>(parameters);
 
         Object toolInputs = otherParameters.remove(AiAgentConstants.TOOL_PARAM_PARAMETERS);
 
-        return AiAgentToolInputUtils.containsCaller(otherParameters) ||
+        return JobInputUtils.containsCaller(otherParameters) ||
             AiAgentToolInputUtils.hasInvalidCallerValue(toolInputs);
     }
 

@@ -10,7 +10,9 @@ package com.bytechef.ee.component.codeworkflow.task;
 import static com.bytechef.component.definition.ComponentDsl.component;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.project.ProjectHandler;
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.ai.agent.AiAgentComponentHandler;
@@ -205,6 +207,11 @@ class CodeWorkflowTaskContextIntTest {
         @Bean
         Evaluator evaluator() {
             return SpelEvaluator.create();
+        }
+
+        @Bean
+        JobService jobService() {
+            return mock(JobService.class);
         }
 
         @Bean

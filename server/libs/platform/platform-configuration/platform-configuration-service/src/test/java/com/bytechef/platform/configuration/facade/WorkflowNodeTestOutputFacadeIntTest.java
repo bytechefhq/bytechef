@@ -17,6 +17,7 @@
 package com.bytechef.platform.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -759,6 +760,42 @@ class WorkflowNodeTestOutputFacadeIntTest {
         assertThat(workflowNodeTestOutput.getSampleOutput()).isEqualTo(Map.of("id", "m1"));
 
         verifyNoInteractions(connectionService);
+    }
+
+    @Test
+    void testSaveClusterElementTestOutputRefusesToolThatNeedsThePersonInTheChat() {
+        Workflow workflow = createWorkflow(
+            """
+                {
+                    "triggers": [
+                        {"name": "trigger_1", "type": "manual/v1/manual", "parameters": {}}
+                    ],
+                    "tasks": [
+                        {
+                            "name": "aiAgent_1",
+                            "type": "aiAgent/v1/chat",
+                            "parameters": {},
+                            "clusterElements": {
+                                "tools": [
+                                    {"name": "googleMail_1", "type": "googleMail/v1/getEmail", "parameters": {"id": "${__caller.login}"}}
+                                ]
+                            }
+                        }
+                    ]
+                }
+                """);
+
+        when(triggerDefinitionService.getTriggerDefinition("manual", 1, "manual"))
+            .thenReturn(mock(TriggerDefinition.class));
+        when(clusterElementDefinitionService.getClusterElementType("aiAgent", 1, "tools"))
+            .thenReturn(new ClusterElementType("tools", "tools", "Tools", true, false));
+
+        assertThatThrownBy(
+            () -> workflowNodeTestOutputFacade.saveClusterElementTestOutput(
+                workflow.getId(), "aiAgent_1", "tools", "googleMail_1", ENVIRONMENT_ID))
+                    .hasMessageContaining("person in the chat");
+
+        verifyNoInteractions(clusterElementDefinitionFacade);
     }
 
     private Workflow createWorkflow(String definition) {

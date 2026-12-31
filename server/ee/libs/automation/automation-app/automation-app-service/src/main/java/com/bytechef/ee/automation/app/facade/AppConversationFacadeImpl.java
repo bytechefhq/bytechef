@@ -589,8 +589,6 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
 
         inputs.put(JobInputConstants.TRIGGER_NAME_INPUT, resolvedAgent.triggerName());
 
-        putCaller(inputs, caller);
-
         long startNanoTime = System.nanoTime();
         Long jobId = null;
         RuntimeException failure = null;
@@ -602,6 +600,8 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
             inputs.put(
                 resolvedAgent.triggerName(),
                 Map.of("attachments", attachments, "conversationId", memoryId, "message", text));
+
+            putCaller(inputs, caller);
 
             jobId = webhookWorkflowExecutor.executeStreamed(
                 resolvedAgent.workflowId(), resolvedAgent.projectDeploymentId(), PlatformType.AUTOMATION, inputs,

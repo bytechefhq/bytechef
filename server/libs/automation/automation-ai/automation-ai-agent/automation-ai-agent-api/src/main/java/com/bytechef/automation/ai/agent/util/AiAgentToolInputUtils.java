@@ -25,6 +25,7 @@ import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.StringProperty;
 import com.bytechef.platform.component.domain.ValueProperty;
 import com.bytechef.platform.constant.JobInputConstants;
+import com.bytechef.platform.util.JobInputUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -157,20 +158,13 @@ public final class AiAgentToolInputUtils {
 
     public static boolean hasInvalidCallerValue(@Nullable Object value) {
         return switch (value) {
-            case Map<?, ?> map -> containsCaller(map.keySet()) || hasInvalidCallerValue(map.values());
+            case Map<?, ?> map -> JobInputUtils.containsCaller(map.keySet()) || hasInvalidCallerValue(map.values()) ||
+                CONFIGURATION_INPUT_NAMES.stream()
+                    .map(map::get)
+                    .anyMatch(JobInputUtils::containsCaller);
             case Collection<?> items -> items.stream()
                 .anyMatch(AiAgentToolInputUtils::hasInvalidCallerValue);
-            case String text -> containsCaller(text) && !CALLER_VALUES.contains(text);
-            case null, default -> false;
-        };
-    }
-
-    public static boolean containsCaller(@Nullable Object value) {
-        return switch (value) {
-            case Map<?, ?> map -> containsCaller(map.keySet()) || containsCaller(map.values());
-            case Collection<?> items -> items.stream()
-                .anyMatch(AiAgentToolInputUtils::containsCaller);
-            case String text -> text.contains(JobInputConstants.CALLER_INPUT);
+            case String text -> JobInputUtils.containsCaller(text) && !CALLER_VALUES.contains(text);
             case null, default -> false;
         };
     }

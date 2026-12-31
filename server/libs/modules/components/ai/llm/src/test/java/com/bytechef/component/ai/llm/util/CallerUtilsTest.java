@@ -63,6 +63,17 @@ class CallerUtilsTest {
     }
 
     @Test
+    void testInputOfATriggerNamedLikeTheCallerIsNotTheCaller() {
+        stubJob(
+            Map.of(
+                JobInputConstants.CALLER_INPUT, CALLER, JobInputConstants.TRIGGER_NAME_INPUT,
+                JobInputConstants.CALLER_INPUT),
+            Map.of(MetadataConstants.STARTED_FROM_APP, true));
+
+        assertThat(isCallerKnown(context)).isFalse();
+    }
+
+    @Test
     void testCallerThatIsATextIsNotKnown() {
         stubJob(Map.of(JobInputConstants.CALLER_INPUT, "ana"), Map.of(MetadataConstants.STARTED_FROM_APP, true));
 

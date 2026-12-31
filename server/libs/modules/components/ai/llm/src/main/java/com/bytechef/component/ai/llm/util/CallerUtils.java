@@ -73,6 +73,7 @@ public final class CallerUtils {
         Map<String, ?> inputs = job.getInputs();
 
         return MapUtils.getBoolean(job.getMetadata(), MetadataConstants.STARTED_FROM_APP, false) &&
+            !JobInputConstants.CALLER_INPUT.equals(inputs.get(JobInputConstants.TRIGGER_NAME_INPUT)) &&
             inputs.get(JobInputConstants.CALLER_INPUT) instanceof Map<?, ?>;
     }
 

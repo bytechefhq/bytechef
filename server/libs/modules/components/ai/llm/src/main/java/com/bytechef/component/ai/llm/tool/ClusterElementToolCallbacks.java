@@ -37,6 +37,7 @@ import com.bytechef.platform.component.util.ComponentRuleEnforcerUtils;
 import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
+import com.bytechef.platform.util.JobInputUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -313,7 +314,8 @@ public class ClusterElementToolCallbacks {
     }
 
     private static boolean isCallerRequired(ClusterElement clusterElement) {
-        return MapUtils.getBoolean(clusterElement.getExtensions(), WorkflowExtConstants.CALLER_REQUIRED, false);
+        return MapUtils.getBoolean(clusterElement.getExtensions(), WorkflowExtConstants.CALLER_REQUIRED, false) ||
+            JobInputUtils.containsCaller(clusterElement.getParameters());
     }
 
     private static ToolCallback toStopAwareToolCallback(ToolCallback toolCallback) {

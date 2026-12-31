@@ -160,6 +160,30 @@ class ClusterElementToolCallbacksTest {
     }
 
     @Test
+    void testToolWithTheUnresolvedCallerIsRefusedWithoutTheMark() {
+        ToolCallback providerToolCallback = mock(ToolCallback.class);
+
+        ToolCallbackProviderFunction toolCallbackProviderFunction =
+            (inputParameters, connectionParameters, context) -> ToolCallbackProvider.from(providerToolCallback);
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(toolCallbackProviderFunction);
+
+        ClusterElement clusterElement = new ClusterElement(
+            null, null, Map.of(), null, "aiAgentUtils/v1/grepTool", Map.of("owner", "${__caller.login}"),
+            "grepTool_1");
+
+        List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
+            clusterElement, Map.of(), mock(ActionContext.class));
+
+        ToolCallback toolCallback = toolCallbacks.getFirst();
+
+        assertThat(toolCallback.call("{}", null)).isEqualTo(CallerRequiredToolCallback.CALLER_REQUIRED_MESSAGE);
+
+        verify(providerToolCallback, never()).call("{}", null);
+    }
+
+    @Test
     void testPlainFunctionElementDelegatesToTheFacade() {
         ToolCallback facadeToolCallback = mock(ToolCallback.class);
 

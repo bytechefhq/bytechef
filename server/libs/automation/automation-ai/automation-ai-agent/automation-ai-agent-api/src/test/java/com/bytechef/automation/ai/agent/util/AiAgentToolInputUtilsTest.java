@@ -271,9 +271,8 @@ class AiAgentToolInputUtilsTest {
                 Map.of("filter", Map.of("owners", List.of("${__caller.login}")), "id", "${__caller.id}", "limit", 5)))
                     .isFalse();
         assertThat(AiAgentToolInputUtils.hasInvalidCallerValue(null)).isFalse();
-        assertThat(AiAgentToolInputUtils.containsCaller(Map.of("filter", List.of(Map.of("a", "${__caller.id}")))))
+        assertThat(AiAgentToolInputUtils.hasInvalidCallerValue(Map.of("toolDescription", "${__caller.login}")))
             .isTrue();
-        assertThat(AiAgentToolInputUtils.containsCaller(Map.of("filter", "${trigger_1.id}"))).isFalse();
 
         for (String value : List.of(
             "owner = ${__caller.login}", "${__caller.name}", "${__caller}", "=__caller.login",
