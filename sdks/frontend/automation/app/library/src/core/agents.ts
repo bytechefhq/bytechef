@@ -1,0 +1,112 @@
+import type {CallOptions} from './connections';
+import {encodePathSegment} from './paths';
+import type {Requester} from './request';
+import {expectArray, expectObject, invalidResponse} from './response';
+import type {AgentChat, AgentConversation, AgentConversationSummary, AgentMessage, AgentMessageInput} from './types';
+
+/**
+ * The chat with the agents bound to the app. Every conversation belongs to the signed-in person, so the client needs a
+ * `userToken`; without one a call throws `APP_USER_REQUIRED`.
+ */
+export interface AgentsApi {
+    deleteConversation(agentKey: string, conversationId: string, options?: CallOptions): Promise<void>;
+    /** The agent and the last conversation with it, or `null` for the conversation when there is none. */
+    getChat(agentKey: string, options?: CallOptions): Promise<AgentChat>;
+    getConversation(agentKey: string, conversationId: string, options?: CallOptions): Promise<AgentConversation>;
+    /** The last 50 conversations, the newest first. */
+    listConversations(agentKey: string, options?: CallOptions): Promise<AgentConversationSummary[]>;
+    /**
+     * Follows the last answer as an event stream, which starts with the text so far. Only `signal`, or cancelling the
+     * stream, ends it before the answer does.
+     */
+    openEvents(agentKey: string, conversationId: string, options?: CallOptions): Promise<ReadableStream<Uint8Array>>;
+    /**
+     * Starts the answer of the agent and resolves with it while its text is still empty. A new UUID as `conversationId`
+     * starts a conversation. The same `clientMessageId` again gives the same answer and does not run the agent again.
+     */
+    sendMessage(
+        agentKey: string,
+        conversationId: string,
+        message: AgentMessageInput,
+        options?: CallOptions
+    ): Promise<AgentMessage>;
+    /** Stops the running answer, whose text so far stays. Does nothing without one. */
+    stopAnswer(agentKey: string, conversationId: string, options?: CallOptions): Promise<void>;
+}
+
+const EVENT_STREAM_TYPE = 'text/event-stream';
+
+const PATH_HELP =
+    "The key of an agent and the id of a conversation must be a text, and neither may be empty, '.' or '..'";
+
+function agentPath(agentKey: string): string {
+    return `/agents/${encodePathSegment(agentKey, PATH_HELP)}`;
+}
+
+function conversationPath(agentKey: string, conversationId: string): string {
+    return `${agentPath(agentKey)}/conversations/${encodePathSegment(conversationId, PATH_HELP)}`;
+}
+
+function isEventStream(headers: Record<string, string> | undefined): boolean {
+    const [type = ''] = (headers?.['content-type'] ?? '').split(';');
+
+    return type.trim().toLowerCase() === EVENT_STREAM_TYPE;
+}
+
+export function createAgentsApi(request: Requester): AgentsApi {
+    return {
+        async deleteConversation(agentKey, conversationId, {signal} = {}) {
+            await request({method: 'DELETE', path: conversationPath(agentKey, conversationId), signal});
+        },
+
+        async getChat(agentKey, {signal} = {}) {
+            const path = `${agentPath(agentKey)}/chat`;
+
+            return expectObject<AgentChat>(await request({method: 'GET', path, signal}), path);
+        },
+
+        async getConversation(agentKey, conversationId, {signal} = {}) {
+            const path = conversationPath(agentKey, conversationId);
+
+            return expectObject<AgentConversation>(await request({method: 'GET', path, signal}), path);
+        },
+
+        async listConversations(agentKey, {signal} = {}) {
+            const path = `${agentPath(agentKey)}/conversations`;
+
+            return expectArray<AgentConversationSummary>(await request({method: 'GET', path, signal}), path);
+        },
+
+        async openEvents(agentKey, conversationId, {signal} = {}) {
+            const path = `${conversationPath(agentKey, conversationId)}/events`;
+            const {data, headers, status} = await request<ReadableStream<Uint8Array> | null>({
+                headers: {accept: EVENT_STREAM_TYPE},
+                method: 'GET',
+                path,
+                response: 'stream',
+                signal,
+            });
+
+            if (data === null || !isEventStream(headers)) {
+                data?.cancel().catch(() => undefined);
+
+                throw invalidResponse(status, path, 'an event stream');
+            }
+
+            return data;
+        },
+
+        async sendMessage(agentKey, conversationId, {clientMessageId, text}, {signal} = {}) {
+            const path = `${conversationPath(agentKey, conversationId)}/messages`;
+
+            return expectObject<AgentMessage>(
+                await request({body: {clientMessageId, text}, method: 'POST', path, signal}),
+                path
+            );
+        },
+
+        async stopAnswer(agentKey, conversationId, {signal} = {}) {
+            await request({method: 'POST', path: `${conversationPath(agentKey, conversationId)}/stop`, signal});
+        },
+    };
+}

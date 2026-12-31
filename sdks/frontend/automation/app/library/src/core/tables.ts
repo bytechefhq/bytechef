@@ -1,5 +1,5 @@
 import type {CallOptions} from './connections';
-import {BytechefAppError} from './errors';
+import {encodePathSegment} from './paths';
 import type {Requester, RequestOptions, RequestResult} from './request';
 import {expectArray, expectObject, invalidResponse} from './response';
 import type {
@@ -69,14 +69,10 @@ const FILE_TIMEOUT_MS = 130_000;
 const TABLES_PATH = '/tables';
 
 function encodeSegment(segment: unknown): string {
-    if (typeof segment !== 'string' || segment === '' || segment === '.' || segment === '..') {
-        throw new BytechefAppError(
-            'INVALID_PATH',
-            "A table key must be a text and a row id a text or a number, and neither may be empty, '.' or '..'"
-        );
-    }
-
-    return encodeURIComponent(segment);
+    return encodePathSegment(
+        segment,
+        "A table key must be a text and a row id a text or a number, and neither may be empty, '.' or '..'"
+    );
 }
 
 function tablePath(tableKey: string): string {

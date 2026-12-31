@@ -16,7 +16,11 @@ interface RequestBaseOptions {
      * A body that is not JSON is returned as text. Timeouts and transport failures still throw.
      */
     rawResponse?: boolean;
-    response?: 'bytes';
+    /**
+     * `stream` resolves as soon as the headers are here, with the open body as `data`. The time limit ends there; after that
+     * only `signal` ends the body.
+     */
+    response?: 'bytes' | 'stream';
     signal?: AbortSignal;
 }
 
@@ -285,6 +289,8 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
 
         const controller = new AbortController();
         const onAbort = () => controller.abort(signal && abortError(signal));
+        const fetchSignal =
+            responseType === 'stream' && signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
         const timeout = setTimeout(
             () => controller.abort(new BytechefAppError('TIMEOUT', `ByteChef did not answer within ${timeoutMs} ms`)),
             timeoutMs
@@ -301,7 +307,7 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                     headers,
                     method,
                     redirect: 'manual',
-                    signal: controller.signal,
+                    signal: fetchSignal,
                 });
             } catch (error) {
                 if (controller.signal.aborted) {
@@ -315,6 +321,10 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                 discardBody(response);
 
                 throw redirectError(response, config.baseUrl, rawResponse ? API_CALL_REDIRECT_HELP : REDIRECT_HELP);
+            }
+
+            if (responseType === 'stream' && response.ok) {
+                return {data: response.body as T, headers: toHeaderRecord(response.headers), status: response.status};
             }
 
             let content: ArrayBuffer | string;

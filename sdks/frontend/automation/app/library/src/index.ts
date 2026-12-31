@@ -1,3 +1,4 @@
+export type {AgentsApi} from './core/agents';
 export {
     SIGN_IN_SCOPE,
     type AuthApiI,
@@ -25,6 +26,11 @@ export {
     type WorkflowsApi,
 } from './core/workflows';
 export type {
+    AgentChat,
+    AgentConversation,
+    AgentConversationSummary,
+    AgentMessage,
+    AgentMessageInput,
     AppAction,
     AppApiCollection,
     AppApiEndpoint,
