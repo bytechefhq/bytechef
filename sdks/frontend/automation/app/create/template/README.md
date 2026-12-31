@@ -63,6 +63,14 @@ who may open them. "Files of a row" in `AGENTS.md` shows the whole way from the 
   a preview deployment under another address refuses them too.
 - When a browser goes away during an upload, the log of the app shows `Error: aborted`. Nothing is wrong then.
 
+## Chat
+
+`src/components/chat/` has a finished chat with an agent of ByteChef. The messages go through the route
+`src/routes/api/chat/$.ts`, which opens only the agents that `src/server/chat.ts` names. That list is empty in a new app. Everybody
+who can sign in to the app can talk to every agent in the list. `AGENTS.md` shows how to add one ("A chat with an agent").
+
+Each running answer keeps one request open per tab: up to 200 for one process, and 5 for one person.
+
 ## Dependencies
 
 `package-lock.json` locks every dependency, direct and transitive, so each npm install of this app gets the versions

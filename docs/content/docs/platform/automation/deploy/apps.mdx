@@ -647,9 +647,10 @@ The files are in the file storage of the server. When that is the database, each
 
 ### A chat in an app on its own host
 
-An app on its own host draws the chat itself, with the hook `useAgentChat` of the package `@bytechef/app`. One route of the
-app passes the messages to ByteChef, so the app key never reaches the browser. The README of the package shows both under
-*Chat with an agent*.
+An app on its own host draws the chat itself. An app made with `create-bytechef-app` has a finished chat for that, which takes the
+colors of the app; its `AGENTS.md` says how to switch it on. Any other app uses the hook `useAgentChat` of the package
+`@bytechef/app`. One route of the app passes the messages to ByteChef, so the app key never reaches the browser. The README of the
+package shows both under *Chat with an agent*.
 
 - **People sign in to the app first.** A chat needs a person, so an app without a sign-in can't have one, and a visitor of
   an app with an optional sign-in is asked to sign in.

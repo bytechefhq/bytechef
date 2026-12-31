@@ -3537,8 +3537,7 @@ Everything below is still true. Add a limit here, not in the section it came fro
 
 - Nothing was run against a real Vercel account; the deploy hook provider is tested with mocks and the reference agent
   on its own.
-- A standalone app can have agents, but it cannot show a chat yet.
-- The chat of an app run by ByteChef cannot answer an approval or a question of the agent; the answer is stopped.
+- The chat of an app cannot answer an approval or a question of the agent; the answer is stopped.
 - A project file that was exported before apps had agents removes them when it is pulled or imported over the app.
 - Deleting an agent or a workflow does not warn that an app uses it. The settings and the check before publishing show it
   afterwards.
