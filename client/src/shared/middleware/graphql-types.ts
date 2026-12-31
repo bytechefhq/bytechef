@@ -3454,6 +3454,7 @@ export type Mutation = {
   restoreAutomationProjectVersion: Scalars['Boolean']['output'];
   /** Revoke a grant. Silent when no grant exists. (owner or admin, EE only) */
   revokeConnectionAccess: Scalars['Boolean']['output'];
+  revokeIdentityProviderScimKey: Scalars['Boolean']['output'];
   /** Revoke a grant. Silent when no grant exists. (owner or admin, EE only) */
   revokeProjectAccess: Scalars['Boolean']['output'];
   revokeRegisteredClientGrant: Scalars['Boolean']['output'];
@@ -4673,6 +4674,11 @@ export type MutationRevokeConnectionAccessArgs = {
   connectionId: Scalars['ID']['input'];
   userId: Scalars['ID']['input'];
   workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationRevokeIdentityProviderScimKeyArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
