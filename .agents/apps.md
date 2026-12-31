@@ -1645,13 +1645,14 @@ person, app and source.
   keeps it in a WeakMap from the props to the line, so the app never sees it. Published apps have none of this.
 - **Which part.** The layer over the frame (`SelectLayer.tsx`) takes the pointer and the keyboard, so the app gets no
   events; `frame/events.ts` pauses its listeners too. A move of the pointer is answered by the frame alone, with the
-  rectangle. On a click, Enter or an arrow key the frame asks the worker (`locate`), which walks its own tree to the next
+  rectangle. On a click or an arrow key the frame asks the worker (`locate`), which walks its own tree to the next
   line (`worker/locate.ts`) and, in a table, to the column of the cell.
 - **What the app can fake.** The app runs in the same worker, so it can answer `located` itself. The frame accepts one
   answer for each open question and counts every other one as a message of the app. The viewer takes only a line and a
   column from it and looks up the names in its own list of elements, so an app can at most point at another of its parts.
 - **Storage.** `POST /api/automation/internal/bytechef-app-instances/{id}/preview-selection` takes
-  `{sha256, line, names, parents, column?}`, `DELETE` removes it. `ByteChefAppPreviewSelectionFacade` stores it as
+  `{sha256, line, names, parents, column?}`, `GET` reads it, so that a page that loads again shows it, and `DELETE`
+  removes it. `ByteChefAppPreviewSelectionFacade` stores it as
   `AppPreviewMessageType.SELECTION` for one hour per person and app. It refuses a source that is not the accepted one, a
   line outside it and names that are no identifiers, and drops a column that no accepted table need has. Rights and
   refusals are those of the reports.
@@ -1662,7 +1663,8 @@ person, app and source.
 - **AI Hub page.** The viewer page posts `appSelection` to its parent, and `useAppSelection` puts it into
   `useAiHubAppSelectionStore` for the chip. The state of the chat carries only `selectedAppId`, from which the system
   message says that a part is selected. `removeAppSelection` deletes the stored one when the run that could use it has
-  settled (not while a tool call waits for an approval), when the frame loads again or goes, and with the chip.
+  settled (not while a tool call waits for an approval or a question for an answer), when the tab goes while no run is
+  active, and with the chip. A frame that loads again with the same source reads the selection from the server.
 
 ### The published source
 
