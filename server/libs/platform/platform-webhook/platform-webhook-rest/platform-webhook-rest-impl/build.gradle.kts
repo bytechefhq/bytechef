@@ -48,7 +48,9 @@ dependencies {
     testImplementation(project(":server:libs:modules:task-dispatchers:subflow"))
     testImplementation(project(":server:libs:modules:task-dispatchers:suspend"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-api"))
-    testImplementation(project(":server:libs:platform:platform-coordinator"))
+    testImplementation(project(":server:libs:platform:platform-coordinator")) {
+        exclude(group = "net.javacrumbs.shedlock")
+    }
     testImplementation(project(":server:libs:platform:platform-file-storage:platform-file-storage-api"))
     testImplementation(project(":server:libs:platform:platform-job-sync"))
     testImplementation(project(":server:libs:platform:platform-user:platform-user-api"))
