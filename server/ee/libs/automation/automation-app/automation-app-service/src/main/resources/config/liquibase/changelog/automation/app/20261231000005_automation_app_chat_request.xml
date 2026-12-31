@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261231000005-1" author="Ivica Cardic">
+        <createTable tableName="app_conversation_request">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="public_id" type="VARCHAR(36)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="message_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="state" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="decider" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="content" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="fingerprint" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="closed_date" type="TIMESTAMP"/>
+            <column name="expires_date" type="TIMESTAMP"/>
+        </createTable>
+
+        <addUniqueConstraint tableName="app_conversation_request" columnNames="public_id"
+            constraintName="uk_app_conversation_request_public_id"/>
+
+        <addUniqueConstraint tableName="app_conversation_request" columnNames="message_id, fingerprint"
+            constraintName="uk_app_conversation_request_message_fingerprint"/>
+
+        <addForeignKeyConstraint
+            baseTableName="app_conversation_request"
+            baseColumnNames="message_id"
+            constraintName="fk_app_conversation_request_message"
+            referencedTableName="app_conversation_message"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+    </changeSet>
+
+    <changeSet id="20261231000005-2" author="Ivica Cardic">
+        <addColumn tableName="app_conversation_message">
+            <column name="last_waited_date" type="TIMESTAMP"/>
+            <column name="paused_text_length" type="INT"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>
