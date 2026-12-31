@@ -826,6 +826,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
     const [needsChanged, setNeedsChanged] = useState(false);
     const [editedSavedTables, setEditedSavedTables] = useState<(AppTableNeedType | undefined)[] | undefined>();
     const [saved, setSaved] = useState(false);
+    const [shownProposalDate, setShownProposalDate] = useState<string | null | undefined>();
 
     const savedTextRef = useRef<HTMLParagraphElement | null>(null);
 
@@ -852,6 +853,12 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
     );
 
     const {data: previewData} = useAppPreviewQuery({appId: app.id}, {enabled: saved});
+
+    const proposalDate = data?.appDraft.proposal ? String(data.appDraft.proposal.proposedDate) : null;
+
+    if (data && shownProposalDate === undefined) {
+        setShownProposalDate(proposalDate);
+    }
 
     const missingPreviewNeeds = previewData?.appPreview.missingNeeds ?? [];
 
@@ -970,6 +977,13 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
         const validationErrors = validateAppNeeds(app.kind, needs);
 
         setErrors(validationErrors);
+
+        if (proposalDate !== null && proposalDate !== shownProposalDate) {
+            setNeedsChanged(true);
+            setShownProposalDate(proposalDate);
+
+            return;
+        }
 
         if (validationErrors.length === 0) {
             setNeedsChanged(false);

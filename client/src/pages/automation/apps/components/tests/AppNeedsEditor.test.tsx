@@ -836,6 +836,46 @@ describe('AppNeedsEditor', () => {
             expect(discardedText).toHaveAttribute('role', 'status');
         });
 
+        it('shows the same proposal again when it is made again after a discard', async () => {
+            const {rerender} = render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Discard proposal'}));
+
+            const dialog = await screen.findByRole('alertdialog', {name: 'Discard proposal?'});
+
+            await userEvent.click(within(dialog).getByRole('button', {name: 'Discard'}));
+
+            act(() =>
+                discardProposalMutation.triggerOnSuccess(undefined, {appId: '5', expectedNeedsSha256: SHOWN_SHA256})
+            );
+
+            expect(await screen.findByText('The proposal was discarded.')).toBeInTheDocument();
+
+            hoisted.proposal = {proposedBy: 'dana@localhost.com', proposedDate: '2026-12-31T04:00:00Z'};
+
+            rerender(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.queryByText('The proposal was discarded.')).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Discard proposal'})).toBeInTheDocument();
+        });
+
+        it('asks to review a proposal that replaced the shown one before it is accepted', async () => {
+            const {rerender} = render(<AppNeedsEditor app={byteChefApp} />);
+
+            hoisted.proposal = {proposedBy: 'dana@localhost.com', proposedDate: '2026-12-31T04:00:00Z'};
+
+            rerender(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
+
+            expect(updateNeedsMutation.mutate).not.toHaveBeenCalled();
+            expect(screen.getByRole('alert')).toHaveTextContent('Review them again.');
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
+
+            expect(updateNeedsMutation.mutate).toHaveBeenCalledTimes(1);
+        });
+
         it('says before the discard that unsaved changes are lost', async () => {
             render(<AppNeedsEditor app={byteChefApp} />);
 

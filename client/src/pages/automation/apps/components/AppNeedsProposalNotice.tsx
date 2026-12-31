@@ -19,8 +19,8 @@ const AppNeedsProposalNotice = ({
     onOpenNeeds,
     unsavedChanges = false,
 }: AppNeedsProposalNoticeProps) => {
-    const [discardedSha256, setDiscardedSha256] = useState<string | undefined>();
-    const [showDiscardDialog, setShowDiscardDialog] = useState(false);
+    const [discardedDate, setDiscardedDate] = useState<string | undefined>();
+    const [proposalToDiscard, setProposalToDiscard] = useState<{date: string; needsSha256: string} | undefined>();
 
     const discardedTextRef = useRef<HTMLParagraphElement | null>(null);
 
@@ -30,13 +30,13 @@ const AppNeedsProposalNotice = ({
 
     const discardAppNeedsProposalMutation = useDiscardAppNeedsProposalMutation({
         onError: () => {
-            setShowDiscardDialog(false);
+            setProposalToDiscard(undefined);
 
             void invalidateAppDraftQueries(queryClient);
         },
-        onSuccess: (_, {expectedNeedsSha256}) => {
-            setDiscardedSha256(expectedNeedsSha256);
-            setShowDiscardDialog(false);
+        onSuccess: () => {
+            setDiscardedDate(proposalToDiscard?.date);
+            setProposalToDiscard(undefined);
 
             onDiscarded?.();
 
@@ -44,7 +44,7 @@ const AppNeedsProposalNotice = ({
         },
     });
 
-    const discarded = discardedSha256 !== undefined && (!proposal || discardedSha256 === needsWithSchemasSha256);
+    const discarded = discardedDate !== undefined && (!proposal || discardedDate === String(proposal.proposedDate));
 
     useEffect(() => {
         if (discarded) {
@@ -93,7 +93,12 @@ const AppNeedsProposalNotice = ({
                 <Button
                     disabled={discardAppNeedsProposalMutation.isPending}
                     label="Discard proposal"
-                    onClick={() => setShowDiscardDialog(true)}
+                    onClick={() =>
+                        setProposalToDiscard({
+                            date: String(proposal.proposedDate),
+                            needsSha256: needsWithSchemasSha256,
+                        })
+                    }
                     variant="outline"
                 />
             </div>
@@ -102,11 +107,15 @@ const AppNeedsProposalNotice = ({
                 confirmLabel="Discard"
                 description={description}
                 isPending={discardAppNeedsProposalMutation.isPending}
-                onCancel={() => setShowDiscardDialog(false)}
+                onCancel={() => setProposalToDiscard(undefined)}
                 onConfirm={() =>
-                    discardAppNeedsProposalMutation.mutate({appId, expectedNeedsSha256: needsWithSchemasSha256})
+                    proposalToDiscard &&
+                    discardAppNeedsProposalMutation.mutate({
+                        appId,
+                        expectedNeedsSha256: proposalToDiscard.needsSha256,
+                    })
                 }
-                open={showDiscardDialog}
+                open={!!proposalToDiscard}
                 title="Discard proposal?"
             />
         </section>
