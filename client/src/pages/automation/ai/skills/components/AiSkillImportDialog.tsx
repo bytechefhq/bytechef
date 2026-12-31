@@ -13,6 +13,7 @@ import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/c
 import {Checkbox} from '@/components/ui/checkbox';
 import {Label} from '@/components/ui/label';
 import useAiSkillImportForm, {NO_CONNECTION} from '@/pages/automation/ai/skills/hooks/useAiSkillImportForm';
+import {formatBytes} from '@/pages/automation/asset-files/utils/assetFileFormat';
 import {AiSkillImportCandidate} from '@/shared/middleware/graphql';
 import {FolderGitIcon} from 'lucide-react';
 
@@ -50,7 +51,7 @@ const AiSkillImportCandidateItem = ({candidate, checked, disabled, onToggle}: Ai
                 )}
 
                 <p className="truncate text-xs text-content-neutral-tertiary">
-                    {`${path || 'Repository root'} · ${fileCount} ${fileCount === 1 ? 'file' : 'files'} · ${(size / 1024).toFixed(1)} KB`}
+                    {`${path || 'Repository root'} · ${fileCount} ${fileCount === 1 ? 'file' : 'files'} · ${formatBytes(size)}`}
                 </p>
 
                 {scriptCount > 0 && (

@@ -84,10 +84,16 @@ function isAuthenticationError(error: GraphQlErrorI): boolean {
 }
 
 const SILENT_GRAPHQL_ERROR_PATHS = new Set([
+    'acceptAiSkillUpdate',
     'aiAgentMcpClientTools',
+    'aiSkillImportPreview',
+    'aiSkillUpdate',
+    'checkAiSkillUpdate',
     'decideAiHubWorkflowChatApproval',
+    'deleteAiSkillSource',
     'followAiHubWorkflowChatRequests',
     'generateAiHubChatTitle',
+    'importAiSkills',
     'mcpServerMcpClientTools',
     'workflowNodeMcpClientTools',
 ]);
