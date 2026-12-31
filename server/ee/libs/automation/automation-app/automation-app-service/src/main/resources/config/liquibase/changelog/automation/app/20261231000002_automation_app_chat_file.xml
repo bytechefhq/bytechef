@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261231000002-1" author="Ivica Cardic">
+        <createTable tableName="app_conversation_file">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="public_id" type="VARCHAR(36)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="app_instance_id" type="BIGINT"/>
+            <column name="user_id" type="BIGINT"/>
+            <column name="message_id" type="BIGINT"/>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="environment" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="size" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="file" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="run_file" type="TEXT"/>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="app_conversation_file" columnNames="public_id"
+            constraintName="uk_app_conversation_file_public_id"/>
+
+        <addForeignKeyConstraint
+            baseTableName="app_conversation_file"
+            baseColumnNames="app_instance_id"
+            constraintName="fk_app_conversation_file_app_instance"
+            referencedTableName="app_instance"
+            referencedColumnNames="id"
+            onDelete="SET NULL"/>
+        <addForeignKeyConstraint
+            baseTableName="app_conversation_file"
+            baseColumnNames="user_id"
+            constraintName="fk_app_conversation_file_user"
+            referencedTableName="user"
+            referencedColumnNames="id"
+            onDelete="SET NULL"/>
+        <addForeignKeyConstraint
+            baseTableName="app_conversation_file"
+            baseColumnNames="message_id"
+            constraintName="fk_app_conversation_file_message"
+            referencedTableName="app_conversation_message"
+            referencedColumnNames="id"
+            onDelete="SET NULL"/>
+
+        <createIndex tableName="app_conversation_file" indexName="idx_app_conversation_file_message">
+            <column name="message_id"/>
+        </createIndex>
+        <createIndex tableName="app_conversation_file" indexName="idx_app_conversation_file_owner">
+            <column name="user_id"/>
+            <column name="app_instance_id"/>
+        </createIndex>
+        <createIndex tableName="app_conversation_file" indexName="idx_app_conversation_file_app_instance">
+            <column name="app_instance_id"/>
+        </createIndex>
+        <createIndex tableName="app_conversation_file" indexName="idx_app_conversation_file_workspace">
+            <column name="workspace_id"/>
+            <column name="environment"/>
+        </createIndex>
+        <createIndex tableName="app_conversation_file" indexName="idx_app_conversation_file_created_date">
+            <column name="created_date"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>
