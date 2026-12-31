@@ -63,6 +63,7 @@ interface ComponentConfigPropertiesPropsI {
 }
 
 interface ComponentConfigDialogPropsI {
+    callerOffered?: boolean;
     connectionFilter?: (connection: Connection) => boolean;
     connectionPrefillValue?: string;
     connectionRequired?: boolean;
@@ -85,6 +86,7 @@ interface ComponentConfigDialogPropsI {
 }
 
 const ComponentConfigDialog = ({
+    callerOffered,
     connectionFilter,
     connectionPrefillValue,
     connectionRequired,
@@ -183,6 +185,7 @@ const ComponentConfigDialog = ({
             {target && (
                 <ClusterElementProvider
                     value={{
+                        callerOffered,
                         clusterElementName: target.clusterElementName,
                         componentName: target.componentName,
                         componentVersion: target.componentVersion,

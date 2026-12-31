@@ -1,6 +1,7 @@
 import {createContext, useContext} from 'react';
 
 export interface ClusterElementContextI {
+    callerOffered?: boolean;
     clusterElementName: string;
     componentName: string;
     componentVersion: number;
