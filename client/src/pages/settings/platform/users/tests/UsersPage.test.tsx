@@ -44,6 +44,7 @@ const mockUsers = [
     },
     {
         activated: false,
+        activationPending: true,
         authorities: ['ROLE_USER'],
         email: 'user@test.com',
         externalId: null,
@@ -147,7 +148,9 @@ describe('UsersPage', () => {
         it('should render page description', () => {
             render(<UsersPage />);
 
-            expect(screen.getByText('Manage organization users: invite or delete users.')).toBeInTheDocument();
+            expect(
+                screen.getByText('Manage organization users: invite, deactivate or delete users.')
+            ).toBeInTheDocument();
         });
 
         it('should render Invite User button', () => {

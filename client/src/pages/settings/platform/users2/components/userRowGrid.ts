@@ -1,3 +1,4 @@
+import {USER_STATUS_LABELS, type UserStatusType, getUserStatus} from '@/pages/settings/platform/users/utils/userStatus';
 import {type ListSortI, type SortDirectionType, nameCollator} from '@/shared/components/list2/listSort';
 import {getRoleLabel} from '@/shared/util/role-utils';
 
@@ -7,7 +8,7 @@ export type UserType = NonNullable<ReturnType<typeof useUsersTable>['users'][num
 
 export type UserSortKeyType = 'email' | 'name' | 'role';
 
-export type UserStatusFilterType = 'active' | 'all' | 'pending';
+export type UserStatusFilterType = 'all' | UserStatusType;
 
 export const USER_SORT_KEYS: UserSortKeyType[] = ['name', 'email', 'role'];
 
@@ -25,12 +26,11 @@ export const DEFAULT_USER_SORT_DIRECTIONS: Record<UserSortKeyType, SortDirection
 
 export const DEFAULT_USER_SORT: ListSortI<UserSortKeyType> = {direction: 'asc', key: 'name'};
 
-export const USER_STATUS_FILTERS: UserStatusFilterType[] = ['all', 'active', 'pending'];
+export const USER_STATUS_FILTERS: UserStatusFilterType[] = ['all', 'active', 'pending', 'deactivated'];
 
 export const USER_STATUS_FILTER_LABELS: Record<UserStatusFilterType, string> = {
-    active: 'Active',
+    ...USER_STATUS_LABELS,
     all: 'All',
-    pending: 'Pending',
 };
 
 export const getUserSortDirectionLabel = (sortKey: UserSortKeyType, direction: SortDirectionType) =>
@@ -42,17 +42,8 @@ export const getUserDisplayName = (user: UserType) => getUserFullName(user) || u
 
 export const getUserRoleLabel = (user: UserType) => (user.authorities?.[0] ? getRoleLabel(user.authorities[0]) : '');
 
-export const matchesUserStatusFilter = (user: UserType, statusFilter: UserStatusFilterType) => {
-    if (statusFilter === 'active') {
-        return !!user.activated;
-    }
-
-    if (statusFilter === 'pending') {
-        return !user.activated;
-    }
-
-    return true;
-};
+export const matchesUserStatusFilter = (user: UserType, statusFilter: UserStatusFilterType) =>
+    statusFilter === 'all' || getUserStatus(user) === statusFilter;
 
 export const matchesUserSearch = (user: UserType, normalizedSearchText: string) =>
     [getUserFullName(user), user.email, user.login, user.externalId].some((value) =>

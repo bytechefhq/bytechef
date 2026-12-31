@@ -1,8 +1,11 @@
 import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
+import DeactivateUserAlertDialog from '@/pages/settings/platform/users/components/DeactivateUserAlertDialog';
 import DeleteUserAlertDialog from '@/pages/settings/platform/users/components/DeleteUserAlertDialog';
 import EditUserDialog from '@/pages/settings/platform/users/components/EditUserDialog';
 import InviteUserDialog from '@/pages/settings/platform/users/components/InviteUserDialog';
+import useActivateUser from '@/pages/settings/platform/users/components/hooks/useActivateUser';
+import useDeactivateUserAlertDialog from '@/pages/settings/platform/users/components/hooks/useDeactivateUserAlertDialog';
 import useDeleteUserAlertDialog from '@/pages/settings/platform/users/components/hooks/useDeleteUserAlertDialog';
 import useEditUserDialog from '@/pages/settings/platform/users/components/hooks/useEditUserDialog';
 import useInviteUserDialog from '@/pages/settings/platform/users/components/hooks/useInviteUserDialog';
@@ -47,6 +50,8 @@ const UsersPage2 = () => {
     const ceEdition = useCeEdition();
 
     const {error, isLoading, pageSize, totalElements, totalPages, users} = useUsersTable({pageNumber});
+    const {handleActivate} = useActivateUser();
+    const {handleOpen: handleOpenDeactivate} = useDeactivateUserAlertDialog();
     const {handleOpen: handleOpenDelete} = useDeleteUserAlertDialog();
     const {handleOpen: handleOpenEdit} = useEditUserDialog();
     const {handleOpen: handleOpenInvite} = useInviteUserDialog();
@@ -84,6 +89,7 @@ const UsersPage2 = () => {
         () => ({
             active: loadedUsers.filter((user) => matchesUserStatusFilter(user, 'active')).length,
             all: totalElements,
+            deactivated: loadedUsers.filter((user) => matchesUserStatusFilter(user, 'deactivated')).length,
             pending: loadedUsers.filter((user) => matchesUserStatusFilter(user, 'pending')).length,
         }),
         [loadedUsers, totalElements]
@@ -158,6 +164,8 @@ const UsersPage2 = () => {
             {visibleUsers.map((user) => (
                 <UserRow2
                     key={user.id ?? user.login}
+                    onActivate={handleActivate}
+                    onDeactivate={handleOpenDeactivate}
                     onDelete={handleOpenDelete}
                     onEdit={ceEdition ? undefined : handleOpenEdit}
                     user={user}
@@ -213,6 +221,8 @@ const UsersPage2 = () => {
     return (
         <LayoutContainer footer={footer} header={header} leftSidebarOpen={false}>
             {content}
+
+            <DeactivateUserAlertDialog />
 
             <DeleteUserAlertDialog />
 

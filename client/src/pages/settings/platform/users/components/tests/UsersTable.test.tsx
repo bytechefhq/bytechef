@@ -16,6 +16,7 @@ const mockUsers = [
     },
     {
         activated: false,
+        activationPending: true,
         authorities: ['ROLE_USER'],
         email: 'user@test.com',
         externalId: null,
@@ -28,6 +29,8 @@ const mockUsers = [
 
 const hoisted = vi.hoisted(() => {
     return {
+        handleActivate: vi.fn(),
+        handleOpenDeactivate: vi.fn(),
         handleOpenDelete: vi.fn(),
         handleOpenEdit: vi.fn(),
         mockUseDeleteUserAlertDialog: vi.fn(),
@@ -38,6 +41,14 @@ const hoisted = vi.hoisted(() => {
 
 vi.mock('../hooks/useUsersTable', () => ({
     default: hoisted.mockUseUsersTable,
+}));
+
+vi.mock('../hooks/useActivateUser', () => ({
+    default: () => ({handleActivate: hoisted.handleActivate, isPending: false}),
+}));
+
+vi.mock('../hooks/useDeactivateUserAlertDialog', () => ({
+    default: () => ({handleOpen: hoisted.handleOpenDeactivate}),
 }));
 
 vi.mock('../hooks/useDeleteUserAlertDialog', () => ({
@@ -229,6 +240,33 @@ describe('UsersTable', () => {
                     expect(hoisted.handleOpenDelete).toHaveBeenCalledWith('admin');
                 });
             }
+        });
+    });
+
+    describe('activation', () => {
+        it('should deactivate an active user but not a pending one', async () => {
+            renderUsersTable();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Deactivate admin@test.com'}));
+
+            expect(hoisted.handleOpenDeactivate).toHaveBeenCalledWith('admin');
+            expect(screen.queryByRole('button', {name: 'Deactivate user@test.com'})).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: /^Activate/})).not.toBeInTheDocument();
+        });
+
+        it('should activate a deactivated user', async () => {
+            hoisted.mockUseUsersTable.mockReturnValue({
+                ...defaultMockReturn,
+                users: [{...mockUsers[1], activationPending: false}],
+            });
+
+            renderUsersTable();
+
+            expect(screen.getByText('Deactivated')).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Activate user@test.com'}));
+
+            expect(hoisted.handleActivate).toHaveBeenCalledWith('user');
         });
     });
 

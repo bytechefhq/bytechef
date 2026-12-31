@@ -7,6 +7,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
+import {USER_STATUS_LABELS, type UserStatusType, getUserStatus} from '@/pages/settings/platform/users/utils/userStatus';
 import {
     LIST_ROW_CLASS_NAME,
     LIST_ROW_CONTENT_CLASS_NAME,
@@ -15,7 +16,7 @@ import {
     listRowAttributes,
 } from '@/shared/components/list2/ListTable';
 import isCollapsibleRowClick from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
-import {EllipsisVerticalIcon, PencilIcon, Trash2Icon} from 'lucide-react';
+import {EllipsisVerticalIcon, PencilIcon, Trash2Icon, UserCheckIcon, UserXIcon} from 'lucide-react';
 import {twMerge} from 'tailwind-merge';
 
 import {
@@ -27,16 +28,25 @@ import {
     getUserRoleLabel,
 } from './userRowGrid';
 
+const STATUS_STYLE_TYPES: Record<UserStatusType, 'secondary-outline' | 'success-outline' | 'warning-outline'> = {
+    active: 'success-outline',
+    deactivated: 'secondary-outline',
+    pending: 'warning-outline',
+};
+
 interface UserRow2Props {
+    onActivate: (login: string) => void;
+    onDeactivate: (login: string | null) => void;
     onDelete: (login: string | null) => void;
     onEdit?: (login: string) => void;
     user: UserType;
 }
 
-const UserRow2 = ({onDelete, onEdit, user}: UserRow2Props) => {
+const UserRow2 = ({onActivate, onDeactivate, onDelete, onEdit, user}: UserRow2Props) => {
     const displayName = getUserDisplayName(user);
     const fullName = getUserFullName(user);
     const roleLabel = getUserRoleLabel(user);
+    const status = getUserStatus(user);
 
     const handleEditClick = onEdit ? () => onEdit(user.login ?? '') : undefined;
 
@@ -82,11 +92,7 @@ const UserRow2 = ({onDelete, onEdit, user}: UserRow2Props) => {
                 </div>
 
                 <div className={USER_ROW_AREA_CLASS_NAMES.status}>
-                    {user.activated ? (
-                        <Badge label="Active" styleType="success-outline" />
-                    ) : (
-                        <Badge label="Pending" styleType="warning-outline" />
-                    )}
+                    <Badge label={USER_STATUS_LABELS[status]} styleType={STATUS_STYLE_TYPES[status]} />
                 </div>
 
                 <div className={USER_ROW_AREA_CLASS_NAMES.menu} data-interactive>
@@ -111,6 +117,22 @@ const UserRow2 = ({onDelete, onEdit, user}: UserRow2Props) => {
 
                                     <DropdownMenuSeparator />
                                 </>
+                            )}
+
+                            {status === 'active' && (
+                                <DropdownMenuItem
+                                    icon={<UserXIcon />}
+                                    label="Deactivate"
+                                    onClick={() => onDeactivate(user.login ?? null)}
+                                />
+                            )}
+
+                            {status === 'deactivated' && (
+                                <DropdownMenuItem
+                                    icon={<UserCheckIcon />}
+                                    label="Activate"
+                                    onClick={() => onActivate(user.login ?? '')}
+                                />
                             )}
 
                             <DropdownMenuItem
