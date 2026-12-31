@@ -386,7 +386,7 @@ const events = await bytechef.agents.openEvents('support', conversationId, {sign
 - `openEvents` follows the last answer as [server-sent events](https://developer.mozilla.org/docs/Web/API/Server-sent_events):
   `snapshot` with the text so far, `text` with an `offset` and more text, `working` about every 15 seconds, and `done` or
   `failed` with the finished answer. `timeoutMs` covers only the time until the stream opens; after that your `signal` ends it.
-  ByteChef ends it when the access token of the person expires.
+  ByteChef ends it soon after the access token was renewed or has expired: open it again with a client that has the new token.
 - `getConversation`, `listConversations` (the last 50), `deleteConversation` and `stopAnswer` do what they say.
 
 ### Sign-in: `context` and `auth`
@@ -923,7 +923,7 @@ second of the two middleware it returns.
   answer stops, and `getEndText` says so.
 - **A host that ends long requests** does no harm: the hook connects again and shows the text so far. If the host holds the
   answer back until its end, the hook reads the conversation every five seconds instead.
-- **Each running answer keeps one request open** for every tab that shows it. One process of your app takes 200 of them, and 6
+- **Each running answer keeps one request open** for every tab that shows it. One process of your app takes 200 of them, and 5
   for one person; more answer 429, and the hook tries again.
 - **Another path** than `/api/chat` goes into `basePath` of both: `chatHandler({agents, basePath: '/api/help'})` and
   `useAgentChat('support', {basePath: '/api/help'})`.
