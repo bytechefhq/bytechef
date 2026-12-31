@@ -102,6 +102,8 @@ class SsoSignInIntTest {
     private static final String EMAIL = "someone@example.com";
     private static final String LOGIN = "someone";
     private static final String SUBJECT = "subject";
+    private static final String TRANSIENT_NAME_ID_FORMAT =
+        "urn:oasis:names:tc:SAML:2.0:nameid-format:transient";
     private static final String WHO_AM_I_PATH = "/api/platform/internal/who-am-i";
 
     @MockitoBean
@@ -431,6 +433,63 @@ class SsoSignInIntTest {
         assertSignedIn(postSamlResponse(identityProviderId, samlRequest, samlResponse), EMAIL);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testSamlSigningCertificateIsUsedWhenTheMetadataHasNone(boolean encryptionCertificate) throws Exception {
+        if (encryptionCertificate) {
+            testIdentityProviderServer.publishMetadataWithOnlyAnEncryptionCertificate();
+        } else {
+            testIdentityProviderServer.publishMetadataWithoutCertificate();
+        }
+
+        long identityProviderId = createSamlIdentityProvider(testIdentityProviderServer.getCertificate(), null);
+
+        assertSignedIn(signIn(Protocol.SAML, identityProviderId, SUBJECT, EMAIL), EMAIL);
+    }
+
+    @Test
+    void testSamlResponseSignedWithAnotherCertificateIsRefused() throws Exception {
+        testIdentityProviderServer.publishMetadataWithoutCertificate();
+
+        long identityProviderId = createSamlIdentityProvider(
+            TestIdentityProviderServer.createOtherCertificate(), null);
+
+        assertRefused(Protocol.SAML, signIn(Protocol.SAML, identityProviderId, SUBJECT, EMAIL));
+    }
+
+    @Test
+    void testSamlCertificateOfTheMetadataWins() throws Exception {
+        long identityProviderId = createSamlIdentityProvider(
+            TestIdentityProviderServer.createOtherCertificate(), null);
+
+        assertSignedIn(signIn(Protocol.SAML, identityProviderId, SUBJECT, EMAIL), EMAIL);
+    }
+
+    @Test
+    void testSamlRequestAsksForTheNameIdFormat() throws Exception {
+        long identityProviderId = createSamlIdentityProvider(null, TRANSIENT_NAME_ID_FORMAT);
+        long defaultIdentityProviderId = createIdentityProvider(Protocol.SAML, "other.com");
+
+        SamlRequest samlRequest = startSamlSignIn(identityProviderId);
+        SamlRequest defaultSamlRequest = startSamlSignIn(defaultIdentityProviderId);
+
+        assertThat(TestIdentityProviderServer.getNameIdFormat(samlRequest.samlRequest()))
+            .isEqualTo(TRANSIENT_NAME_ID_FORMAT);
+        assertThat(TestIdentityProviderServer.getNameIdFormat(defaultSamlRequest.samlRequest())).isEmpty();
+    }
+
+    @Test
+    void testUserSignsInAgainWithAnotherTransientNameId() throws Exception {
+        long identityProviderId = createSamlIdentityProvider(null, TRANSIENT_NAME_ID_FORMAT);
+
+        assertSignedIn(signIn(Protocol.SAML, identityProviderId, "first-name-id", EMAIL), EMAIL);
+        assertSignedIn(signIn(Protocol.SAML, identityProviderId, "second-name-id", EMAIL), EMAIL);
+
+        assertThat(userRepository.count()).isEqualTo(1);
+    }
+
     @Test
     void testSamlResponseIsAcceptedOnlyOnce() throws Exception {
         long identityProviderId = createIdentityProvider(Protocol.SAML, "example.com");
@@ -532,6 +591,19 @@ class SsoSignInIntTest {
         IdentityProvider createdIdentityProvider = identityProviderService.create(identityProvider);
 
         return Objects.requireNonNull(createdIdentityProvider.getId());
+    }
+
+    private long createSamlIdentityProvider(@Nullable String signingCertificate, @Nullable String nameIdFormat) {
+        long identityProviderId = createIdentityProvider(Protocol.SAML, "example.com");
+
+        IdentityProvider identityProvider = identityProviderService.getIdentityProvider(identityProviderId);
+
+        identityProvider.setNameIdFormat(nameIdFormat);
+        identityProvider.setSigningCertificate(signingCertificate);
+
+        identityProviderService.update(identityProvider);
+
+        return identityProviderId;
     }
 
     private String getPasswordSignInResponse(String username) throws Exception {

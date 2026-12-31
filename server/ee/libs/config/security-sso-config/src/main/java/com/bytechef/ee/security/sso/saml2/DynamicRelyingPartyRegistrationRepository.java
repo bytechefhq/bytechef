@@ -15,8 +15,15 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.io.IOException;
+import java.io.InputStream;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
+import org.springframework.security.saml2.Saml2Exception;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistration;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrationRepository;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrations;
@@ -37,6 +44,7 @@ import org.springframework.stereotype.Component;
 public class DynamicRelyingPartyRegistrationRepository implements RelyingPartyRegistrationRepository {
 
     private final IdentityProviderService identityProviderService;
+    private final ResourceLoader resourceLoader = new DefaultResourceLoader();
     private final SsoTenants ssoTenants;
 
     @SuppressFBWarnings("EI")
@@ -69,12 +77,30 @@ public class DynamicRelyingPartyRegistrationRepository implements RelyingPartyRe
     private RelyingPartyRegistration buildRelyingPartyRegistration(
         String registrationId, IdentityProvider identityProvider) {
 
-        return RelyingPartyRegistrations
-            .fromMetadataLocation(identityProvider.getMetadataUri())
+        return createRelyingPartyRegistrationBuilder(identityProvider)
             .registrationId(registrationId)
             .entityId("{baseUrl}/saml2/metadata/{registrationId}")
             .assertionConsumerServiceLocation("{baseUrl}/login/saml2/sso/{registrationId}")
             .assertingPartyMetadata(assertingPartyMetadata -> assertingPartyMetadata.wantAuthnRequestsSigned(false))
+            .nameIdFormat(StringUtils.trimToNull(identityProvider.getNameIdFormat()))
             .build();
+    }
+
+    private RelyingPartyRegistration.Builder createRelyingPartyRegistrationBuilder(IdentityProvider identityProvider) {
+        String metadataUri = identityProvider.getMetadataUri();
+        String signingCertificate = identityProvider.getSigningCertificate();
+
+        if (StringUtils.isBlank(signingCertificate)) {
+            return RelyingPartyRegistrations.fromMetadataLocation(metadataUri);
+        }
+
+        Resource resource = resourceLoader.getResource(metadataUri);
+
+        try (InputStream inputStream = resource.getInputStream()) {
+            return RelyingPartyRegistrations.fromMetadata(
+                SamlMetadataCertificates.addMissingSigningCertificate(inputStream, signingCertificate));
+        } catch (IOException ioException) {
+            throw new Saml2Exception(ioException);
+        }
     }
 }
