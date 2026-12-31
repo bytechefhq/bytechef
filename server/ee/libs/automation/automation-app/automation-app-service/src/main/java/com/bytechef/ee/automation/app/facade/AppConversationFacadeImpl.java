@@ -248,6 +248,15 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     }
 
     @Override
+    public void requireConversation(String agentKey, String conversationId) {
+        AppConversation appConversation = getConversation(getCaller(), conversationId);
+
+        if (!Objects.equals(appConversation.getAgentKey(), agentKey)) {
+            throw newConversationNotFoundException();
+        }
+    }
+
+    @Override
     public AppConversationMessageDTO sendMessage(
         String agentKey, String conversationId, String clientMessageId, String text, List<String> fileIds) {
 

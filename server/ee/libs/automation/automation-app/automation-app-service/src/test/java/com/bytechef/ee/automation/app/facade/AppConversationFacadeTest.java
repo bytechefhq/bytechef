@@ -767,11 +767,29 @@ class AppConversationFacadeTest {
     }
 
     @Test
+    void testConversationBelongsToOneAgent() {
+        when(appConversationService.fetchConversation(CONVERSATION_ID, APP_INSTANCE_ID, USER_ID))
+            .thenReturn(Optional.of(newConversation()));
+
+        appConversationFacade.requireConversation(AGENT_KEY, CONVERSATION_ID);
+
+        assertError(
+            () -> appConversationFacade.requireConversation("sales", CONVERSATION_ID),
+            AppErrorType.APP_CONVERSATION_NOT_FOUND);
+        assertError(
+            () -> appConversationFacade.requireConversation(AGENT_KEY, CLIENT_MESSAGE_ID),
+            AppErrorType.APP_CONVERSATION_NOT_FOUND);
+    }
+
+    @Test
     void testAppWithoutAPersonIsRefused() {
         authenticate(new AppPrincipal("public", APP_ID, APP_INSTANCE_ID, WORKSPACE_ID, Environment.PRODUCTION));
 
         assertError(() -> appConversationFacade.getChat(AGENT_KEY), AppErrorType.APP_USER_REQUIRED);
         assertError(() -> appConversationFacade.getConversation(CONVERSATION_ID), AppErrorType.APP_USER_REQUIRED);
+        assertError(
+            () -> appConversationFacade.requireConversation(AGENT_KEY, CONVERSATION_ID),
+            AppErrorType.APP_USER_REQUIRED);
         assertError(() -> sendMessage("Hello"), AppErrorType.APP_USER_REQUIRED);
         assertError(() -> appConversationFacade.stopAnswer(CONVERSATION_ID), AppErrorType.APP_USER_REQUIRED);
         assertError(() -> appConversationFacade.getConversations(AGENT_KEY), AppErrorType.APP_USER_REQUIRED);

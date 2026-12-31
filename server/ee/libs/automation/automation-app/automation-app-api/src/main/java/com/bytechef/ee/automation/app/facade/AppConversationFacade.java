@@ -31,6 +31,8 @@ public interface AppConversationFacade {
 
     Runnable listen(String conversationId, AppChatListener appChatListener);
 
+    void requireConversation(String agentKey, String conversationId);
+
     AppConversationMessageDTO sendMessage(
         String agentKey, String conversationId, String clientMessageId, String text, List<String> fileIds);
 

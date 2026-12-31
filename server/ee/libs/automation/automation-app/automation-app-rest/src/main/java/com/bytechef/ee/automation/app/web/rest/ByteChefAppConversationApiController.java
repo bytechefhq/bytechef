@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.chat.AppChatEmitterListener;
 import com.bytechef.ee.automation.app.chat.AppChatListener;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
