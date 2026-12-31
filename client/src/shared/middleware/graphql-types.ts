@@ -2400,6 +2400,8 @@ export type ExternalInvocationLogPageType = {
 export type ExternalInvocationLogType = {
   __typename?: 'ExternalInvocationLogType';
   a2aServerId?: Maybe<Scalars['Long']['output']>;
+  appId?: Maybe<Scalars['Long']['output']>;
+  appInstanceId?: Maybe<Scalars['Long']['output']>;
   componentName?: Maybe<Scalars['String']['output']>;
   componentVersion?: Maybe<Scalars['Int']['output']>;
   connectedUserId?: Maybe<Scalars['Long']['output']>;
@@ -2419,6 +2421,8 @@ export type ExternalInvocationLogType = {
   operationName?: Maybe<Scalars['String']['output']>;
   source: Scalars['String']['output'];
   status: Scalars['String']['output'];
+  userId?: Maybe<Scalars['Long']['output']>;
+  userName?: Maybe<Scalars['String']['output']>;
   workflowName?: Maybe<Scalars['String']['output']>;
   workspaceId?: Maybe<Scalars['Long']['output']>;
 };
@@ -7020,6 +7024,7 @@ export type QueryExportDataTableCsvArgs = {
 
 export type QueryExternalInvocationLogsArgs = {
   a2aServerId?: InputMaybe<Scalars['Long']['input']>;
+  appId?: InputMaybe<Scalars['Long']['input']>;
   connectedUserId?: InputMaybe<Scalars['Long']['input']>;
   environmentId?: InputMaybe<Scalars['ID']['input']>;
   fromDate?: InputMaybe<Scalars['Long']['input']>;
@@ -7538,6 +7543,8 @@ export type QueryWorkspaceChatWorkflowsArgs = {
 
 export type QueryWorkspaceExternalInvocationLogsArgs = {
   a2aServerId?: InputMaybe<Scalars['Long']['input']>;
+  appId?: InputMaybe<Scalars['Long']['input']>;
+  appInstanceId?: InputMaybe<Scalars['Long']['input']>;
   connectedUserId?: InputMaybe<Scalars['Long']['input']>;
   environmentId: Scalars['ID']['input'];
   fromDate?: InputMaybe<Scalars['Long']['input']>;

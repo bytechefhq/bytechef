@@ -31,7 +31,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "TaskExecution", description = "The execution of a single workflow task, including its input and output.")
 @JsonTypeName("TaskExecution")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-13T15:38:56.240215+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-14T19:07:56.006852+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class TaskExecutionModel {
 
   private @Nullable String id;

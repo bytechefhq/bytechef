@@ -3272,13 +3272,14 @@ export type ExternalInvocationLogsQueryVariables = Exact<{
   a2aServerId?: any;
   connectedUserId?: any;
   integrationInstanceId?: any;
+  appId?: any;
   fromDate?: any;
   toDate?: any;
   page?: number | null | undefined;
 }>;
 
 
-export type ExternalInvocationLogsQuery = { externalInvocationLogs: { number: number, size: number, totalElements: number, totalPages: number, content: Array<{ id: string, source: string, kind: string, invocationName: string | null, componentName: string | null, componentVersion: number | null, operationName: string | null, connectionId: any, environment: number | null, externalUserId: string | null, connectedUserId: any, integrationInstanceId: any, mcpServerId: any, a2aServerId: any, jobId: any, workflowName: string | null, status: string, errorType: string | null, errorMessage: string | null, durationMs: number, createdDate: any }> } };
+export type ExternalInvocationLogsQuery = { externalInvocationLogs: { number: number, size: number, totalElements: number, totalPages: number, content: Array<{ id: string, source: string, kind: string, invocationName: string | null, componentName: string | null, componentVersion: number | null, operationName: string | null, connectionId: any, environment: number | null, externalUserId: string | null, connectedUserId: any, integrationInstanceId: any, mcpServerId: any, a2aServerId: any, jobId: any, appId: any, workflowName: string | null, status: string, errorType: string | null, errorMessage: string | null, durationMs: number, createdDate: any }> } };
 
 export type WorkspaceExternalInvocationLogsQueryVariables = Exact<{
   type: Types.PlatformType;
@@ -3290,13 +3291,15 @@ export type WorkspaceExternalInvocationLogsQueryVariables = Exact<{
   a2aServerId?: any;
   connectedUserId?: any;
   integrationInstanceId?: any;
+  appId?: any;
+  appInstanceId?: any;
   fromDate?: any;
   toDate?: any;
   page?: number | null | undefined;
 }>;
 
 
-export type WorkspaceExternalInvocationLogsQuery = { workspaceExternalInvocationLogs: { number: number, size: number, totalElements: number, totalPages: number, content: Array<{ id: string, source: string, kind: string, invocationName: string | null, componentName: string | null, componentVersion: number | null, operationName: string | null, connectionId: any, environment: number | null, externalUserId: string | null, connectedUserId: any, integrationInstanceId: any, mcpServerId: any, a2aServerId: any, jobId: any, workflowName: string | null, status: string, errorType: string | null, errorMessage: string | null, durationMs: number, createdDate: any }> } };
+export type WorkspaceExternalInvocationLogsQuery = { workspaceExternalInvocationLogs: { number: number, size: number, totalElements: number, totalPages: number, content: Array<{ id: string, source: string, kind: string, invocationName: string | null, componentName: string | null, componentVersion: number | null, operationName: string | null, connectionId: any, environment: number | null, externalUserId: string | null, connectedUserId: any, integrationInstanceId: any, mcpServerId: any, a2aServerId: any, jobId: any, appId: any, appInstanceId: any, userId: any, userName: string | null, workflowName: string | null, status: string, errorType: string | null, errorMessage: string | null, durationMs: number, createdDate: any }> } };
 
 export type CreateIntegrationCodeWorkflowMutationVariables = Exact<{
   componentName: string;
@@ -15735,7 +15738,7 @@ export const useEmbeddedSearchQuery = <
     )};
 
 export const ExternalInvocationLogsDocument = new TypedDocumentString(`
-    query ExternalInvocationLogs($type: PlatformType!, $environmentId: ID, $source: String, $status: String, $mcpServerId: Long, $a2aServerId: Long, $connectedUserId: Long, $integrationInstanceId: Long, $fromDate: Long, $toDate: Long, $page: Int) {
+    query ExternalInvocationLogs($type: PlatformType!, $environmentId: ID, $source: String, $status: String, $mcpServerId: Long, $a2aServerId: Long, $connectedUserId: Long, $integrationInstanceId: Long, $appId: Long, $fromDate: Long, $toDate: Long, $page: Int) {
   externalInvocationLogs(
     type: $type
     environmentId: $environmentId
@@ -15745,6 +15748,7 @@ export const ExternalInvocationLogsDocument = new TypedDocumentString(`
     a2aServerId: $a2aServerId
     connectedUserId: $connectedUserId
     integrationInstanceId: $integrationInstanceId
+    appId: $appId
     fromDate: $fromDate
     toDate: $toDate
     page: $page
@@ -15765,6 +15769,7 @@ export const ExternalInvocationLogsDocument = new TypedDocumentString(`
       mcpServerId
       a2aServerId
       jobId
+      appId
       workflowName
       status
       errorType
@@ -15797,7 +15802,7 @@ export const useExternalInvocationLogsQuery = <
     )};
 
 export const WorkspaceExternalInvocationLogsDocument = new TypedDocumentString(`
-    query WorkspaceExternalInvocationLogs($type: PlatformType!, $workspaceId: ID!, $environmentId: ID!, $source: String, $status: String, $mcpServerId: Long, $a2aServerId: Long, $connectedUserId: Long, $integrationInstanceId: Long, $fromDate: Long, $toDate: Long, $page: Int) {
+    query WorkspaceExternalInvocationLogs($type: PlatformType!, $workspaceId: ID!, $environmentId: ID!, $source: String, $status: String, $mcpServerId: Long, $a2aServerId: Long, $connectedUserId: Long, $integrationInstanceId: Long, $appId: Long, $appInstanceId: Long, $fromDate: Long, $toDate: Long, $page: Int) {
   workspaceExternalInvocationLogs(
     type: $type
     workspaceId: $workspaceId
@@ -15808,6 +15813,8 @@ export const WorkspaceExternalInvocationLogsDocument = new TypedDocumentString(`
     a2aServerId: $a2aServerId
     connectedUserId: $connectedUserId
     integrationInstanceId: $integrationInstanceId
+    appId: $appId
+    appInstanceId: $appInstanceId
     fromDate: $fromDate
     toDate: $toDate
     page: $page
@@ -15828,6 +15835,10 @@ export const WorkspaceExternalInvocationLogsDocument = new TypedDocumentString(`
       mcpServerId
       a2aServerId
       jobId
+      appId
+      appInstanceId
+      userId
+      userName
       workflowName
       status
       errorType
