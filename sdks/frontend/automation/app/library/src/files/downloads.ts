@@ -1,12 +1,14 @@
 import {toStoredFileName} from '../generated/pictures/fileNames';
 import {FileError, notReceivedError, readFileError, serviceFailedError, withFileErrors} from './fileErrors';
-import {type FilePlaceI, type FileRequestI, repeatRequest, requestContent} from './requests';
+import {type FileRequestI, repeatRequest, requestContent} from './requests';
 import {createTurns, untilAborted} from './turns';
 
 interface DownloadedFileI {
     blob: Blob;
     name: string;
 }
+
+type RequestFileType = (signal: AbortSignal) => Promise<Response>;
 
 const ADDRESS_LIFETIME = 60_000;
 
@@ -29,6 +31,10 @@ export async function downloadFile({
     signal = new AbortController().signal,
     tableKey,
 }: FileRequestI): Promise<void> {
+    await saveAttachment((downloadSignal) => requestContent({column, rowId, tableKey}, 'SAVE', downloadSignal), signal);
+}
+
+export async function saveAttachment(request: RequestFileType, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
 
     if (downloadTurns.getWaitingCount() >= MAX_WAITING_DOWNLOADS) {
@@ -43,7 +49,7 @@ export async function downloadFile({
         const timeoutId = setTimeout(() => abortController.abort(notReceivedError()), DOWNLOAD_TIME);
 
         try {
-            return await loadFile({column, rowId, tableKey}, abortController.signal);
+            return await loadFile(request, abortController.signal);
         } finally {
             clearTimeout(timeoutId);
         }
@@ -60,11 +66,11 @@ export async function downloadFile({
     }
 }
 
-async function loadFile(place: FilePlaceI, signal: AbortSignal): Promise<DownloadedFileI> {
+async function loadFile(request: RequestFileType, signal: AbortSignal): Promise<DownloadedFileI> {
     let response: Response;
 
     try {
-        response = await repeatRequest(() => requestContent(place, 'SAVE', signal), signal);
+        response = await repeatRequest(() => request(signal), signal);
     } catch {
         throw notReceivedError();
     }

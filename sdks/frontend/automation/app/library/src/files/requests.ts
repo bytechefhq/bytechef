@@ -69,6 +69,18 @@ export async function requestContent(
     purpose: 'SAVE' | 'SHOW',
     signal: AbortSignal
 ): Promise<Response> {
+    return await fetchFile(
+        CONTENT_ADDRESS,
+        {
+            body: JSON.stringify({column, key: tableKey, purpose, rowId}),
+            headers: {'Content-Type': 'application/json'},
+            method: 'POST',
+        },
+        signal
+    );
+}
+
+export async function fetchFile(address: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
     signal.throwIfAborted();
 
     const abortController = new AbortController();
@@ -89,11 +101,9 @@ export async function requestContent(
     signal.addEventListener('abort', cancel, {once: true});
 
     try {
-        const response = await fetch(CONTENT_ADDRESS, {
-            body: JSON.stringify({column, key: tableKey, purpose, rowId}),
+        const response = await fetch(address, {
+            ...init,
             credentials: 'same-origin',
-            headers: {'Content-Type': 'application/json'},
-            method: 'POST',
             redirect: 'manual',
             signal: abortController.signal,
         });

@@ -109,9 +109,9 @@ export function createChatClient(agentKey: string, basePath: string): ChatClient
         getChat: () => requestJson<ChatI>(agentUrl),
         getConversation,
         getConversations: () => requestJson<ChatSummaryI[]>(`${agentUrl}/conversations`),
-        sendMessage: (_agentKey, conversationId, {id, text}) =>
+        sendMessage: (_agentKey, conversationId, {fileIds, id, text}) =>
             requestJson<ChatMessageI>(`${getConversationUrl(conversationId)}/messages`, {
-                body: JSON.stringify({clientMessageId: id, text}),
+                body: JSON.stringify({clientMessageId: id, text, ...(fileIds.length > 0 && {fileIds})}),
                 headers: {'Content-Type': 'application/json'},
                 method: 'POST',
             }),

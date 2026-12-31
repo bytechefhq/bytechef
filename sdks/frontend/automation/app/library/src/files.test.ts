@@ -5,7 +5,7 @@ import {beforeAll, describe, expect, it} from 'vitest';
 
 import {buildEntry, SOURCE} from './test/builtEntry';
 
-const MAXIMUM_BYTES = 43_000;
+const MAXIMUM_BYTES = 44_000;
 
 const FORBIDDEN_LIST = /^const FORBIDDEN = \[([^\]]+)\];$/m;
 
