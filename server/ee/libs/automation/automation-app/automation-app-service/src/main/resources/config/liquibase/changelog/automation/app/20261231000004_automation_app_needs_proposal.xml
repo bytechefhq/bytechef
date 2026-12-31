@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261231000004-1" author="Ivica Cardic">
+        <createTable tableName="app_needs_proposal">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="app_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="needs_hash" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="plan" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="choices" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="workflow_project_deployment_id" type="BIGINT"/>
+            <column name="created_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="app_needs_proposal" columnNames="app_id"
+            constraintName="uk_app_needs_proposal_app"/>
+
+        <addForeignKeyConstraint
+            baseTableName="app_needs_proposal"
+            baseColumnNames="app_id"
+            constraintName="fk_app_needs_proposal_app"
+            referencedTableName="app"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+    </changeSet>
+</databaseChangeLog>
