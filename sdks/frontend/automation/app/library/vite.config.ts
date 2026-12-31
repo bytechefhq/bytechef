@@ -7,6 +7,7 @@ export default defineConfig({
         lib: {
             entry: {
                 'ai-sdk': resolve(import.meta.dirname, 'src/ai-sdk.ts'),
+                chat: resolve(import.meta.dirname, 'src/chat.ts'),
                 files: resolve(import.meta.dirname, 'src/files.ts'),
                 index: resolve(import.meta.dirname, 'src/index.ts'),
                 'server-fns': resolve(import.meta.dirname, 'src/server-fns.ts'),
@@ -16,7 +17,7 @@ export default defineConfig({
         },
         minify: false,
         rollupOptions: {
-            external: ['@tanstack/react-start', 'ai', /^node:/],
+            external: ['@tanstack/react-start', 'ai', 'react', /^node:/],
         },
         sourcemap: true,
         target: 'es2022',
@@ -29,7 +30,7 @@ export default defineConfig({
     ],
     test: {
         coverage: {
-            include: ['src/core/**', 'src/tanstack/**', 'src/ai/**', 'src/files/**'],
+            include: ['src/core/**', 'src/tanstack/**', 'src/ai/**', 'src/chat/**', 'src/files/**'],
             provider: 'v8',
         },
         environment: 'node',
