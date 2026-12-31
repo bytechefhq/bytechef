@@ -391,7 +391,7 @@ const events = await bytechef.agents.openEvents('support', conversationId, {sign
   ByteChef ends it soon after the access token was renewed or has expired: open it again with a client that has the new token.
 - `getConversation`, `listConversations` (the last 50), `deleteConversation` and `stopAnswer` do what they say.
 - An answer that waits for a person stays `RUNNING` and has an open request in `requests`. `answerRequest('support',
-  conversationId, requestId, {approved: true})` answers an approval, and `{answers: [{optionIndexes: [0]}]}` answers questions,
+conversationId, requestId, {approved: true})` answers an approval, and `{answers: [{optionIndexes: [0]}]}` answers questions,
   one entry for each question in its order, with `other` for a text of the person. See
   [approvals and questions](#approvals-and-questions).
 
@@ -999,6 +999,7 @@ export function SupportRequest({chat}: {chat: ReturnType<typeof useAgentChat>}) 
 - **Title, description and options** can come from an AI model. Show them as plain text.
 
 The chat of an app made with `create-bytechef-app` has all of this in `src/components/chat/chat-request.tsx`.
+
 - **A host that ends long requests** does no harm: the hook connects again and shows the text so far. If the host holds the
   answer back until its end, the hook reads the conversation every five seconds instead.
 - **Each running answer keeps one request open** for every tab that shows it. One process of your app takes 200 of them, and 5
