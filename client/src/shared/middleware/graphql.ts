@@ -490,6 +490,48 @@ export type UpdateAiAutoMemoryMutationVariables = Exact<{
 
 export type UpdateAiAutoMemoryMutation = { updateAiAutoMemory: { id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, content: string, environmentId: any, createdAt: any, updatedAt: any, version: any } };
 
+export type BuildingRuleGroupsQueryVariables = Exact<{
+  workspaceId: string | number;
+  projectId?: string | number | null | undefined;
+}>;
+
+
+export type BuildingRuleGroupsQuery = { buildingRuleGroups: Array<{ scope: Types.BuildingRuleScope, editable: boolean, buildingRules: Array<{ id: string, scope: Types.BuildingRuleScope, text: string }> }> };
+
+export type BuildingRuleSuggestionsEnabledQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type BuildingRuleSuggestionsEnabledQuery = { buildingRuleSuggestionsEnabled: boolean };
+
+export type CreateBuildingRuleMutationVariables = Exact<{
+  input: Types.CreateBuildingRuleInput;
+}>;
+
+
+export type CreateBuildingRuleMutation = { createBuildingRule: { id: string, scope: Types.BuildingRuleScope, text: string } };
+
+export type DeleteBuildingRuleMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteBuildingRuleMutation = { deleteBuildingRule: boolean };
+
+export type UpdateBuildingRuleMutationVariables = Exact<{
+  id: string | number;
+  text: string;
+}>;
+
+
+export type UpdateBuildingRuleMutation = { updateBuildingRule: { id: string, scope: Types.BuildingRuleScope, text: string } };
+
+export type UpdateBuildingRuleSuggestionsEnabledMutationVariables = Exact<{
+  enabled: boolean;
+}>;
+
+
+export type UpdateBuildingRuleSuggestionsEnabledMutation = { updateBuildingRuleSuggestionsEnabled: boolean };
+
 export type AiSkillQueryVariables = Exact<{
   id: string | number;
 }>;
@@ -5687,6 +5729,142 @@ export const useUpdateAiAutoMemoryMutation = <
       {
     mutationKey: ['updateAiAutoMemory'],
     mutationFn: (variables?: UpdateAiAutoMemoryMutationVariables) => fetcher<UpdateAiAutoMemoryMutation, UpdateAiAutoMemoryMutationVariables>(UpdateAiAutoMemoryDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const BuildingRuleGroupsDocument = new TypedDocumentString(`
+    query buildingRuleGroups($workspaceId: ID!, $projectId: ID) {
+  buildingRuleGroups(workspaceId: $workspaceId, projectId: $projectId) {
+    scope
+    editable
+    buildingRules {
+      id
+      scope
+      text
+    }
+  }
+}
+    `);
+
+export const useBuildingRuleGroupsQuery = <
+      TData = BuildingRuleGroupsQuery,
+      TError = unknown
+    >(
+      variables: BuildingRuleGroupsQueryVariables,
+      options?: Omit<UseQueryOptions<BuildingRuleGroupsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<BuildingRuleGroupsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<BuildingRuleGroupsQuery, TError, TData>(
+      {
+    queryKey: ['buildingRuleGroups', variables],
+    queryFn: fetcher<BuildingRuleGroupsQuery, BuildingRuleGroupsQueryVariables>(BuildingRuleGroupsDocument, variables),
+    ...options
+  }
+    )};
+
+export const BuildingRuleSuggestionsEnabledDocument = new TypedDocumentString(`
+    query buildingRuleSuggestionsEnabled {
+  buildingRuleSuggestionsEnabled
+}
+    `);
+
+export const useBuildingRuleSuggestionsEnabledQuery = <
+      TData = BuildingRuleSuggestionsEnabledQuery,
+      TError = unknown
+    >(
+      variables?: BuildingRuleSuggestionsEnabledQueryVariables,
+      options?: Omit<UseQueryOptions<BuildingRuleSuggestionsEnabledQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<BuildingRuleSuggestionsEnabledQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<BuildingRuleSuggestionsEnabledQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['buildingRuleSuggestionsEnabled'] : ['buildingRuleSuggestionsEnabled', variables],
+    queryFn: fetcher<BuildingRuleSuggestionsEnabledQuery, BuildingRuleSuggestionsEnabledQueryVariables>(BuildingRuleSuggestionsEnabledDocument, variables),
+    ...options
+  }
+    )};
+
+export const CreateBuildingRuleDocument = new TypedDocumentString(`
+    mutation createBuildingRule($input: CreateBuildingRuleInput!) {
+  createBuildingRule(input: $input) {
+    id
+    scope
+    text
+  }
+}
+    `);
+
+export const useCreateBuildingRuleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<CreateBuildingRuleMutation, TError, CreateBuildingRuleMutationVariables, TContext>) => {
+    
+    return useMutation<CreateBuildingRuleMutation, TError, CreateBuildingRuleMutationVariables, TContext>(
+      {
+    mutationKey: ['createBuildingRule'],
+    mutationFn: (variables?: CreateBuildingRuleMutationVariables) => fetcher<CreateBuildingRuleMutation, CreateBuildingRuleMutationVariables>(CreateBuildingRuleDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DeleteBuildingRuleDocument = new TypedDocumentString(`
+    mutation deleteBuildingRule($id: ID!) {
+  deleteBuildingRule(id: $id)
+}
+    `);
+
+export const useDeleteBuildingRuleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteBuildingRuleMutation, TError, DeleteBuildingRuleMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteBuildingRuleMutation, TError, DeleteBuildingRuleMutationVariables, TContext>(
+      {
+    mutationKey: ['deleteBuildingRule'],
+    mutationFn: (variables?: DeleteBuildingRuleMutationVariables) => fetcher<DeleteBuildingRuleMutation, DeleteBuildingRuleMutationVariables>(DeleteBuildingRuleDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateBuildingRuleDocument = new TypedDocumentString(`
+    mutation updateBuildingRule($id: ID!, $text: String!) {
+  updateBuildingRule(id: $id, text: $text) {
+    id
+    scope
+    text
+  }
+}
+    `);
+
+export const useUpdateBuildingRuleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateBuildingRuleMutation, TError, UpdateBuildingRuleMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateBuildingRuleMutation, TError, UpdateBuildingRuleMutationVariables, TContext>(
+      {
+    mutationKey: ['updateBuildingRule'],
+    mutationFn: (variables?: UpdateBuildingRuleMutationVariables) => fetcher<UpdateBuildingRuleMutation, UpdateBuildingRuleMutationVariables>(UpdateBuildingRuleDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateBuildingRuleSuggestionsEnabledDocument = new TypedDocumentString(`
+    mutation updateBuildingRuleSuggestionsEnabled($enabled: Boolean!) {
+  updateBuildingRuleSuggestionsEnabled(enabled: $enabled)
+}
+    `);
+
+export const useUpdateBuildingRuleSuggestionsEnabledMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateBuildingRuleSuggestionsEnabledMutation, TError, UpdateBuildingRuleSuggestionsEnabledMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateBuildingRuleSuggestionsEnabledMutation, TError, UpdateBuildingRuleSuggestionsEnabledMutationVariables, TContext>(
+      {
+    mutationKey: ['updateBuildingRuleSuggestionsEnabled'],
+    mutationFn: (variables?: UpdateBuildingRuleSuggestionsEnabledMutationVariables) => fetcher<UpdateBuildingRuleSuggestionsEnabledMutation, UpdateBuildingRuleSuggestionsEnabledMutationVariables>(UpdateBuildingRuleSuggestionsEnabledDocument, variables)(),
     ...options
   }
     )};

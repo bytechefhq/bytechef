@@ -1,0 +1,7 @@
+mutation createBuildingRule($input: CreateBuildingRuleInput!) {
+    createBuildingRule(input: $input) {
+        id
+        scope
+        text
+    }
+}

@@ -1,0 +1,3 @@
+mutation deleteBuildingRule($id: ID!) {
+    deleteBuildingRule(id: $id)
+}

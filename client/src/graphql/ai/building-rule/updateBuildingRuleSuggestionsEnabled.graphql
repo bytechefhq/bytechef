@@ -1,0 +1,3 @@
+mutation updateBuildingRuleSuggestionsEnabled($enabled: Boolean!) {
+    updateBuildingRuleSuggestionsEnabled(enabled: $enabled)
+}
