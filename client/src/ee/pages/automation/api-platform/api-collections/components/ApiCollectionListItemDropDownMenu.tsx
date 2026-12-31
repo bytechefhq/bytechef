@@ -14,20 +14,20 @@ import {DownloadIcon, EditIcon, EllipsisVerticalIcon, PlusIcon, RefreshCcwIcon, 
 
 interface ApiCollectionListItemDropdownMenuProps {
     apiCollectionId: number;
-    onChangeProjectVersionClick: () => void;
     onDeleteClick: () => void;
     onEditClick: () => void;
     onNewEndpoint: () => void;
     onPromoteClick: () => void;
+    onUpdateProjectVersionClick: () => void;
 }
 
 const ApiCollectionListItemDropDownMenu = ({
     apiCollectionId,
-    onChangeProjectVersionClick,
     onDeleteClick,
     onEditClick,
     onNewEndpoint,
     onPromoteClick,
+    onUpdateProjectVersionClick,
 }: ApiCollectionListItemDropdownMenuProps) => {
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
@@ -56,9 +56,9 @@ const ApiCollectionListItemDropDownMenu = ({
                     </DropdownMenuItem>
                 )}
 
-                {canChangeProjectVersion && (
-                    <DropdownMenuItem className="dropdown-menu-item" onClick={onChangeProjectVersionClick}>
-                        <RefreshCcwIcon /> Change Project Version
+                {canEdit && canChangeProjectVersion && (
+                    <DropdownMenuItem className="dropdown-menu-item" onClick={onUpdateProjectVersionClick}>
+                        <RefreshCcwIcon /> Update Project Version
                     </DropdownMenuItem>
                 )}
 

@@ -36,7 +36,7 @@ const McpServerToolsPanel = ({
         return isServerListEmpty ? (
             <div className="flex flex-1 items-center justify-center py-8">
                 <EmptyList
-                    button={<Button label="Add MCP Server" onClick={onAddMcpServerClick} />}
+                    button={canEdit && <Button label="Add MCP Server" onClick={onAddMcpServerClick} />}
                     icon={<ServerIcon className="size-24 text-stroke-neutral-tertiary" />}
                     message="No MCP servers added to this server."
                     title="No MCP Servers"

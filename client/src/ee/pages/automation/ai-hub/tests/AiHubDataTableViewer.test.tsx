@@ -6,6 +6,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import AiHubDataTableViewer, {formatDataTableCellValue} from '../AiHubDataTableViewer';
 
 const hoisted = vi.hoisted(() => ({
+    canEditDataTable: {value: true},
     handleOpenDeleteRowsDialog: vi.fn(),
     selectedRowsCount: {value: 0},
     useDataTableRowsInfiniteQuery: vi.fn(),
@@ -37,6 +38,10 @@ vi.mock('@/pages/automation/datatable/hooks/useDataTableHeader', () => ({
         handleOpenDeleteRowsDialog: hoisted.handleOpenDeleteRowsDialog,
         selectedRowsCount: hoisted.selectedRowsCount.value,
     }),
+}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => hoisted.canEditDataTable.value,
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
@@ -93,6 +98,7 @@ describe('AiHubDataTableViewer', () => {
         hoisted.useDataTableRowsInfiniteQuery.mockReset();
 
         hoisted.handleOpenDeleteRowsDialog.mockReset();
+        hoisted.canEditDataTable.value = true;
         hoisted.selectedRowsCount.value = 0;
 
         environmentStore.setState({currentEnvironmentId: 9});
@@ -179,6 +185,18 @@ describe('AiHubDataTableViewer', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Delete (2)'}));
 
         expect(hoisted.handleOpenDeleteRowsDialog).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not offer to delete the selected rows without the edit scope', () => {
+        environmentStore.setState({currentEnvironmentId: 1});
+
+        hoisted.canEditDataTable.value = false;
+        hoisted.selectedRowsCount.value = 2;
+
+        render(<AiHubDataTableViewer dataTableId="5" environmentId={1} />);
+
+        expect(screen.getByTestId('editable-grid')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: /delete/i})).not.toBeInTheDocument();
     });
 
     it('stays read-only for a table opened in another environment', () => {

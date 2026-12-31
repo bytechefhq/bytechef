@@ -43,6 +43,7 @@ export type WorkspaceScopeType =
     | 'A2A_VIEW'
     | 'AGENT_EDIT'
     | 'AGENT_VIEW'
+    | 'APP_VIEW'
     | 'API_KEY_CREATE'
     | 'API_KEY_DELETE'
     | 'API_KEY_VIEW'
