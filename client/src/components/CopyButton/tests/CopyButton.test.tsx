@@ -101,4 +101,19 @@ describe('CopyButton', () => {
 
         expect(screen.getByRole('button', {name: 'Copy static workflow webhook trigger url'})).toBeInTheDocument();
     });
+
+    it('show Copied! in the tooltip after a successful copy', async () => {
+        render(
+            <TooltipProvider>
+                <CopyButton tooltip="Copy URL" value="https://example.com" />
+            </TooltipProvider>
+        );
+            const copyButton = screen.getByRole('button', {name: 'Copy URL'});
+            await userEvent.click(copyButton);
+            await screen.findByRole('button', {name: 'Copied'});
+            await userEvent.unhover(copyButton);
+            await userEvent.hover(copyButton);
+            const tooltip = await screen.findByRole('tooltip');
+            expect(tooltip).toHaveTextContent('Copied!');
+    });
 });
