@@ -11,6 +11,10 @@ vi.mock('@/ee/pages/settings/automation/ai/rules/AgentRulesPanel', () => ({
     default: ({level}: {level: string}) => <div data-testid="rules">{level}</div>,
 }));
 
+vi.mock('@/pages/automation/ai/building-rules/BuildingRules', () => ({
+    default: () => <div data-testid="building-rules" />,
+}));
+
 vi.mock('@/pages/automation/ai/memories/Memories', () => ({
     default: ({tabbed}: {tabbed?: boolean}) => <div data-testid="memories">{String(!!tabbed)}</div>,
 }));
@@ -36,6 +40,8 @@ const renderPage = () =>
         <MemoryRouter initialEntries={['/automation/settings/ai/agents/memories']}>
             <Routes>
                 <Route element={<Agents tab="memories" />} path="/automation/settings/ai/agents/memories" />
+
+                <Route element={<Agents tab="building-rules" />} path="/automation/settings/ai/agents/building-rules" />
 
                 <Route element={<Agents tab="rules" />} path="/automation/settings/ai/agents/rules" />
             </Routes>
@@ -96,14 +102,17 @@ describe('Agents', () => {
     it.each([
         ['a non-admin', EditionType.EE, false],
         ['the Community edition', EditionType.CE, true],
-    ])('shows only the Memories page to %s', (_, edition, tenantAdmin) => {
+    ])('shows Memories and Building Rules, but no Agent Rules, to %s', async (_, edition, tenantAdmin) => {
         hoisted.tenantAdmin = tenantAdmin;
 
         setEdition(edition);
 
         renderPage();
 
-        expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-        expect(screen.getByTestId('memories2')).toHaveTextContent('false');
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Memories', 'Building Rules']);
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Building Rules'}));
+
+        expect(screen.getByTestId('building-rules')).toBeInTheDocument();
     });
 });

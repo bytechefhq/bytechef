@@ -67,6 +67,13 @@ interface AskUserQuestionResultI {
     }>;
 }
 
+interface BuildingRuleSuggestionResultI {
+    kind: 'building-rule-suggestion';
+    projectId?: number | null;
+    scope: string;
+    text: string;
+}
+
 interface ProblemReportResultI {
     additionalContext: string;
     description: string;
@@ -191,6 +198,29 @@ export function toToolResultDataPart(toolCallName: string, eventContent: string)
             },
             ok: true,
             type: 'data-problem-report',
+        };
+    }
+
+    if (toolCallName === 'suggestBuildingRule') {
+        const parsed = parseJson<BuildingRuleSuggestionResultI>(eventContent, 'suggestBuildingRule result');
+
+        if (!parsed || parsed.kind !== 'building-rule-suggestion' || typeof parsed.text !== 'string') {
+            const errorMessage = !parsed
+                ? 'suggestBuildingRule returned an unparseable payload'
+                : 'suggestBuildingRule returned a malformed payload (missing kind or text)';
+
+            return {errorMessage, ok: false, toolName: 'suggestBuildingRule'};
+        }
+
+        return {
+            data: {
+                kind: parsed.kind,
+                projectId: parsed.projectId ?? undefined,
+                scope: parsed.scope,
+                text: parsed.text,
+            },
+            ok: true,
+            type: 'data-building-rule-suggestion',
         };
     }
 

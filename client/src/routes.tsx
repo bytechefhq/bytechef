@@ -405,6 +405,16 @@ const currentWorkspaceSettingsRoutes = {
                 },
                 {
                     element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <LazyLoadWrapper>
+                                <Agents tab="building-rules" />
+                            </LazyLoadWrapper>
+                        </PrivateRoute>
+                    ),
+                    path: 'building-rules',
+                },
+                {
+                    element: (
                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
                             <EEVersion>
                                 <LazyLoadWrapper>

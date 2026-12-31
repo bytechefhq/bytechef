@@ -628,6 +628,34 @@ describe('useSwitchChat', () => {
         expect(content.find((part) => part.type === 'data-problem-report')?.data).toEqual(problemReport);
     });
 
+    it('restores the building rule suggestion after the user has written again', async () => {
+        const suggestion = {
+            kind: 'building-rule-suggestion',
+            projectId: 5,
+            scope: 'PROJECT',
+            text: 'Post errors to #alerts',
+        };
+
+        mockGetChatMessages.mockResolvedValue([
+            buildMessage({content: 'always post errors to #alerts', role: 'user'}),
+            buildMessage({
+                content: 'Please check the rule.',
+                role: 'assistant',
+                toolEventsJson: JSON.stringify([
+                    {arguments: '{}', id: 'call-1', kind: 'call', name: 'suggestBuildingRule'},
+                    {id: 'call-1', kind: 'result', name: 'suggestBuildingRule', response: JSON.stringify(suggestion)},
+                ]),
+            }),
+            buildMessage({content: 'thanks', id: 'event-thanks', role: 'user'}),
+        ]);
+
+        await switchTo(buildChat());
+
+        const content = aiHubStore.getState().messages[1].content as unknown as Array<{data?: unknown; type: string}>;
+
+        expect(content.find((part) => part.type === 'data-building-rule-suggestion')?.data).toEqual(suggestion);
+    });
+
     it('stitches a settled approval status onto its restored approval card', async () => {
         mockGetChatMessages.mockResolvedValue([
             buildMessage({
