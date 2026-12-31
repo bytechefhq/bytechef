@@ -237,7 +237,10 @@ it.each([
         'account_not_found',
         'No ByteChef account exists for this email. Register first, or ask your administrator for an invitation.',
     ],
-    ['account_not_linked', 'An account with this email already exists. Sign in the way you did before.'],
+    [
+        'account_not_linked',
+        'An account with this email already exists. Sign in the way you did before, or reset your password.',
+    ],
     [
         'email_not_verified',
         'Your Google or GitHub account has no verified email address. Verify it there and try again.',

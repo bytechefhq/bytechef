@@ -18,7 +18,7 @@ const SOCIAL_LOGIN_ERRORS = new Map<string, SocialLoginErrorI>([
     [
         'account_not_linked',
         {
-            error: 'An account with this email already exists. Sign in the way you did before.',
+            error: 'An account with this email already exists. Sign in the way you did before, or reset your password.',
         },
     ],
     [
