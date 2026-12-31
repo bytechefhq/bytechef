@@ -45,7 +45,8 @@ public class UpdateAiAgentToolCallback implements ToolCallback {
         because any key you omit resets to its default. Top level: streamResponse (default ON, sends the reply
         token by token). Beside it, builtInTools, on/off switches for the built-in agent tools:
         askUserQuestion (default ON), autoMemory (default ON), skills (default ON, gates the SKILL elements),
-        skillManagement (default ON, lets the agent write skills), webSearch (default OFF). Web search picks
+        skillManagement (default ON, lets the agent create, update and delete skills; a published agent uses its
+        changes after it is published again), webSearch (default OFF). Web search picks
         its source with webSearchProvider: BRAVE (the default) or FIRECRAWL, which both need
         webSearchConnectionId set to publish, or NATIVE, the model provider's own search, which takes no
         connection and works only on a provider that supports it (anthropic). Example: {"streamResponse":
