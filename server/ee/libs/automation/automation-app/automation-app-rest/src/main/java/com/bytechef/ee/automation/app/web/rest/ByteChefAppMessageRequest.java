@@ -7,10 +7,12 @@
 
 package com.bytechef.ee.automation.app.web.rest;
 
+import java.util.List;
+
 /**
  * @version ee
  *
  * @author Ivica Cardic
  */
-record ByteChefAppMessageRequest(String clientMessageId, String text) {
+record ByteChefAppMessageRequest(String clientMessageId, String text, List<String> fileIds) {
 }

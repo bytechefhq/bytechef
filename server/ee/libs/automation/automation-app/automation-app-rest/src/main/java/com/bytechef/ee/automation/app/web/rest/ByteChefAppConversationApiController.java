@@ -163,7 +163,7 @@ public class ByteChefAppConversationApiController extends AbstractByteChefAppApi
                 appPrincipal,
                 () -> appConversationFacade.sendMessage(
                     agentKey, conversationId, byteChefAppMessageRequest.clientMessageId(),
-                    byteChefAppMessageRequest.text())));
+                    byteChefAppMessageRequest.text(), byteChefAppMessageRequest.fileIds())));
     }
 
     @PostMapping("/{id}/conversations/{conversationId}/stop")

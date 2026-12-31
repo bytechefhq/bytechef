@@ -338,6 +338,12 @@ class AutomationMethodSecurityConfigurationTest {
             "ByteChefAppConversationApiController#stopAnswer",
             "ByteChefAppCallAuthorizerImpl requires APP_USE on the instance, and APP_MANAGE in Development"),
         Map.entry(
+            "ByteChefAppFileApiController#deleteChatFile",
+            "ByteChefAppCallAuthorizerImpl requires APP_USE on the instance, and APP_MANAGE in Development"),
+        Map.entry(
+            "ByteChefAppFileApiController#uploadChatFile",
+            "ByteChefAppCallAuthorizerImpl requires APP_USE on the instance, and APP_MANAGE in Development"),
+        Map.entry(
             "ByteChefAppCallApiController#call",
             "ByteChefAppCallAuthorizerImpl requires APP_USE on the instance, and APP_MANAGE in Development"),
         Map.entry(

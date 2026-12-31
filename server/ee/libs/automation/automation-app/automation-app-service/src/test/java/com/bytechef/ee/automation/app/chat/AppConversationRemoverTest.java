@@ -46,10 +46,11 @@ class AppConversationRemoverTest {
 
     private final ActionDefinitionFacade actionDefinitionFacade = mock(ActionDefinitionFacade.class);
     private final AppConversation appConversation = new AppConversation();
+    private final AppChatFileStore appChatFileStore = mock(AppChatFileStore.class);
     private final AppConversationService appConversationService = mock(AppConversationService.class);
 
     private final AppConversationRemover appConversationRemover = new AppConversationRemover(
-        actionDefinitionFacade, appConversationService, Clock.fixed(NOW, ZoneOffset.UTC));
+        actionDefinitionFacade, appChatFileStore, appConversationService, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void beforeEach() {
@@ -64,10 +65,12 @@ class AppConversationRemoverTest {
     void testConversationIsClosedThenForgottenThenDeleted() {
         assertThat(appConversationRemover.remove(appConversation)).isTrue();
 
-        InOrder inOrder = inOrder(appConversationService, actionDefinitionFacade);
+        InOrder inOrder = inOrder(appChatFileStore, appConversationService, actionDefinitionFacade);
 
         inOrder.verify(appConversationService)
             .startDeletion(appConversation, NOW);
+        inOrder.verify(appChatFileStore)
+            .deleteConversationFiles(CONVERSATION_ID);
         inOrder.verify(actionDefinitionFacade)
             .executePerform(
                 "chatMemory", 2, "deleteConversation", null, null, null, null, null,

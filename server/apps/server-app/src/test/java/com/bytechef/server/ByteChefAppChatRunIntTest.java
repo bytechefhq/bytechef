@@ -47,6 +47,7 @@ import com.bytechef.ee.automation.app.chat.AppChatAnswerSweepJob;
 import com.bytechef.ee.automation.app.chat.AppChatListener;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
+import com.bytechef.ee.automation.app.domain.AppConversationFile;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
@@ -55,9 +56,12 @@ import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
+import com.bytechef.ee.automation.app.dto.AppChatFileContentDTO;
+import com.bytechef.ee.automation.app.dto.AppChatFileDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationSummaryDTO;
+import com.bytechef.ee.automation.app.facade.AppChatFileFacade;
 import com.bytechef.ee.automation.app.facade.AppConversationFacade;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
@@ -65,15 +69,19 @@ import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppRunMetadata;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppAgentService;
+import com.bytechef.ee.automation.app.service.AppConversationFileService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.file.storage.exception.FileStorageException;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.domain.ResourceVisibility;
@@ -91,6 +99,11 @@ import com.bytechef.server.util.ScriptedModelServer.Message;
 import com.bytechef.server.util.ScriptedModelServer.ToolCall;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -98,6 +111,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.LongConsumer;
@@ -122,8 +136,11 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -142,6 +159,9 @@ class ByteChefAppChatRunIntTest {
     private static final String APP_USER_LOGIN = "ana@example.com";
     private static final String GET_TOOL_NAME = "HTTPCLIENT_GET";
     private static final Map<String, Object> NUMBERS = Map.of("firstNumber", 40, "secondNumber", 2);
+    private static final byte[] PNG = {
+        (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3
+    };
     private static final Map<String, Object> QUESTION = Map.of(
         "questions", List.of(
             Map.of(
@@ -153,6 +173,8 @@ class ByteChefAppChatRunIntTest {
     private static final String QUESTION_TOOL_NAME = "AskUserQuestionTool";
     private static final String SUBTRACTION_TOOL_NAME = "MATHHELPER_SUBTRACTION";
     private static final Duration TIMEOUT = Duration.ofSeconds(60);
+
+    private static Path fileStorageDirectory;
 
     @Autowired
     private AiAgentFacade aiAgentFacade;
@@ -170,7 +192,13 @@ class ByteChefAppChatRunIntTest {
     private AppChatAnswerRegistry appChatAnswerRegistry;
 
     @Autowired
+    private AppChatFileFacade appChatFileFacade;
+
+    @Autowired
     private AppConversationFacade appConversationFacade;
+
+    @Autowired
+    private AppConversationFileService appConversationFileService;
 
     @Autowired
     private AppInstanceService appInstanceService;
@@ -212,6 +240,9 @@ class ByteChefAppChatRunIntTest {
     private TaskFileStorage taskFileStorage;
 
     @Autowired
+    private TempFileStorage tempFileStorage;
+
+    @Autowired
     private WebhookWorkflowExecutor webhookWorkflowExecutor;
 
     @Autowired
@@ -225,6 +256,18 @@ class ByteChefAppChatRunIntTest {
     private @Nullable Long projectDeploymentId;
     private long projectId;
     private ScriptedModelServer scriptedModelServer;
+
+    @DynamicPropertySource
+    static void registerProperties(DynamicPropertyRegistry dynamicPropertyRegistry) throws IOException {
+        fileStorageDirectory = Files.createTempDirectory("app-chat-files");
+
+        dynamicPropertyRegistry.add("bytechef.file-storage.filesystem.basedir", fileStorageDirectory::toString);
+    }
+
+    @AfterAll
+    static void deleteFileStorageDirectory() throws IOException {
+        FileSystemUtils.deleteRecursively(fileStorageDirectory);
+    }
 
     @BeforeAll
     void beforeAll() {
@@ -621,6 +664,101 @@ class ByteChefAppChatRunIntTest {
     }
 
     @Test
+    void testFilesReachTheAgentAndTheirCopiesAreDeleted() throws InterruptedException {
+        createApp(createAgent("Reader"));
+
+        AppChatFileDTO textFile = upload("list.csv", "city;people\nZagreb;767131".getBytes(StandardCharsets.UTF_8));
+        AppChatFileDTO pictureFile = upload("dot.png", PNG);
+
+        Hold hold = scriptedModelServer.answerTextWithHoldAfterTheFirstPiece("One", " city");
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "How many cities?", List.of(textFile.id(), pictureFile.id()));
+
+        assertThat(hold.awaitReached()).isTrue();
+
+        List<ChatRequest> requests = scriptedModelServer.getRequests();
+
+        ChatRequest chatRequest = requests.getLast();
+
+        List<Message> modelMessages = chatRequest.messages();
+
+        Message modelMessage = modelMessages.getLast();
+
+        assertThat(modelMessage.content()).contains("How many cities?", "Zagreb;767131");
+        assertThat(modelMessage.imageCount()).isEqualTo(1);
+
+        List<FileEntry> runFiles = getRunFiles(conversationId);
+
+        assertThat(runFiles).hasSize(2)
+            .allSatisfy(runFile -> assertThat(tempFileStorage.getContentLength(runFile)).isPositive());
+
+        hold.release();
+
+        assertAnswer(conversationId, AppConversationMessageState.COMPLETED, null, "One city");
+
+        awaitDeletion(conversationId, runFiles);
+
+        AppConversationDTO conversation = asPerson(() -> appConversationFacade.getConversation(conversationId));
+
+        assertThat(conversation.messages()).extracting(AppConversationMessageDTO::files)
+            .containsExactly(List.of(textFile, pictureFile), List.of());
+
+        AppChatFileContentDTO pictureContent = asPerson(() -> appChatFileFacade.getFile(pictureFile.id()));
+
+        assertThat(pictureContent.content()).isEqualTo(PNG);
+        assertThatThrownBy(() -> sendToApp(conversationId, "Again", List.of(textFile.id())))
+            .isInstanceOf(ConfigurationException.class);
+
+        asPerson(() -> {
+            appConversationFacade.deleteConversation(conversationId);
+
+            return true;
+        });
+
+        await().atMost(TIMEOUT)
+            .untilAsserted(() -> {
+                sweepAnswers();
+
+                assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM app_conversation_file", Long.class))
+                    .isZero();
+            });
+    }
+
+    @Test
+    void testCopiesAreDeletedWhenThePersonStopsTheAnswer() throws InterruptedException {
+        createApp(createAgent("Reader"));
+
+        AppChatFileDTO file = upload("notes.txt", "Milk".getBytes(StandardCharsets.UTF_8));
+
+        Hold hold = scriptedModelServer.answerTextWithHoldAfterTheFirstPiece("One", " two");
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Count", List.of(file.id()));
+
+        assertThat(hold.awaitReached()).isTrue();
+
+        List<FileEntry> runFiles = getRunFiles(conversationId);
+
+        assertThat(runFiles).hasSize(1);
+
+        asPerson(() -> {
+            appConversationFacade.stopAnswer(conversationId);
+
+            return true;
+        });
+
+        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.PERSON, "One");
+
+        hold.release();
+
+        awaitDeletion(conversationId, runFiles);
+        assertNextAnswerWorks(conversationId);
+    }
+
+    @Test
     void testApprovalStopsTheAnswer() {
         createApp(createApprovalAgent());
 
@@ -859,7 +997,7 @@ class ByteChefAppChatRunIntTest {
 
         AppConversationMessageDTO endedAnswer = new AppConversationMessageDTO(
             answer.id(), AppConversationMessageRole.ASSISTANT, AppConversationMessageState.COMPLETED, null,
-            "One two three");
+            "One two three", List.of());
 
         for (RecordingListener currentRecordingListener : List.of(recordingListener, lateRecordingListener)) {
             await().atMost(TIMEOUT)
@@ -1130,6 +1268,15 @@ class ByteChefAppChatRunIntTest {
         return calledJobIds.getFirst();
     }
 
+    private void awaitDeletion(String conversationId, List<FileEntry> runFiles) {
+        await().atMost(TIMEOUT)
+            .untilAsserted(() -> assertThat(getRunFiles(conversationId)).isEmpty());
+
+        assertThat(runFiles).allSatisfy(
+            runFile -> assertThatThrownBy(() -> tempFileStorage.getInputStream(runFile))
+                .isInstanceOf(FileStorageException.class));
+    }
+
     private void awaitStatus(long jobId, Job.Status status) {
         await().atMost(TIMEOUT)
             .untilAsserted(() -> assertThat(getStatus(jobId)).isEqualTo(status));
@@ -1334,6 +1481,18 @@ class ByteChefAppChatRunIntTest {
         return String.valueOf(job.getMetadata(MetadataConstants.JOB_RESUME_ID));
     }
 
+    private List<FileEntry> getRunFiles(String conversationId) {
+        Long id = Objects.requireNonNull(
+            jdbcTemplate.queryForObject(
+                "SELECT id FROM app_conversation WHERE public_id = ?", Long.class, conversationId));
+
+        List<AppConversationFile> files = appConversationFileService.getRunFiles(id, Long.MAX_VALUE);
+
+        return files.stream()
+            .map(AppConversationFile::getRunFile)
+            .toList();
+    }
+
     private Job.Status getStatus(long jobId) {
         Job job = jobService.getJob(jobId);
 
@@ -1407,7 +1566,11 @@ class ByteChefAppChatRunIntTest {
     }
 
     private AppConversationMessageDTO sendToApp(String conversationId, String text) {
-        return asPerson(() -> appConversationFacade.sendMessage(AGENT_KEY, conversationId, newId(), text));
+        return sendToApp(conversationId, text, List.of());
+    }
+
+    private AppConversationMessageDTO sendToApp(String conversationId, String text, List<String> fileIds) {
+        return asPerson(() -> appConversationFacade.sendMessage(AGENT_KEY, conversationId, newId(), text, fileIds));
     }
 
     private long sendUntilApproval(
@@ -1460,6 +1623,12 @@ class ByteChefAppChatRunIntTest {
         AppChatAnswerSweepJob targetAppChatAnswerSweepJob = AopTestUtils.getTargetObject(appChatAnswerSweepJob);
 
         targetAppChatAnswerSweepJob.sweepAnswers();
+    }
+
+    private AppChatFileDTO upload(String name, byte[] content) {
+        return asPerson(
+            () -> appChatFileFacade.uploadFile(
+                AGENT_KEY, name, OptionalLong.of(content.length), new ByteArrayInputStream(content)));
     }
 
     private void updateSettings(AiAgentDTO aiAgent, Map<String, Object> settings) {

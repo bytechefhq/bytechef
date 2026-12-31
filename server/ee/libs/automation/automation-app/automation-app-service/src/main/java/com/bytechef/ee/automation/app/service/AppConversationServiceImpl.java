@@ -183,6 +183,13 @@ public class AppConversationServiceImpl implements AppConversationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public long getQuestionId(AppConversationMessage answer) {
+        return appConversationMessageRepository.findQuestionId(answer.getConversationId(), answer.getId())
+            .orElseThrow(() -> new IllegalStateException("Answer %s has no question".formatted(answer.getId())));
+    }
+
+    @Override
     public void linkJob(long answerId, long jobId) {
         if (appConversationMessageRepository.updateJobId(answerId, jobId) == 0) {
             throw new IllegalStateException("Answer %s takes no job".formatted(answerId));

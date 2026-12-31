@@ -16,13 +16,19 @@ import com.bytechef.file.storage.domain.FileEntry;
  */
 public interface AppFileStorage {
 
+    void deleteChatFile(FileEntry fileEntry);
+
     void deleteIcon(FileEntry fileEntry);
 
     void deleteSource(FileEntry fileEntry);
 
+    byte[] readChatFile(FileEntry fileEntry);
+
     byte[] readIcon(FileEntry fileEntry);
 
     byte[] readSource(FileEntry fileEntry);
+
+    FileEntry storeChatFile(String filename, byte[] content);
 
     FileEntry storeIcon(String filename, byte[] content);
 

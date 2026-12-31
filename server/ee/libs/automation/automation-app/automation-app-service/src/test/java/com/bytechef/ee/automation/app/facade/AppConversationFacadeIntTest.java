@@ -297,7 +297,7 @@ class AppConversationFacadeIntTest {
         verify(appChatListener, timeout(10_000)).onEnd(
             new AppConversationMessageDTO(
                 answer.id(), AppConversationMessageRole.ASSISTANT, AppConversationMessageState.STOPPED, null,
-                "Hello"));
+                "Hello", List.of()));
     }
 
     @Test
@@ -318,7 +318,7 @@ class AppConversationFacadeIntTest {
             .onSnapshot(
                 new AppConversationMessageDTO(
                     answer.id(), AppConversationMessageRole.ASSISTANT, AppConversationMessageState.COMPLETED, null,
-                    "Hi"));
+                    "Hi", List.of()));
         inOrder.verify(appChatListener)
             .onClose();
         inOrder.verifyNoMoreInteractions();
@@ -427,7 +427,7 @@ class AppConversationFacadeIntTest {
     }
 
     private AppConversationMessageDTO sendMessage(String conversationId, String clientMessageId) {
-        return appConversationFacade.sendMessage(AGENT_KEY, conversationId, clientMessageId, "Hello");
+        return appConversationFacade.sendMessage(AGENT_KEY, conversationId, clientMessageId, "Hello", List.of());
     }
 
     private void verifyRuns(int count) {

@@ -18,6 +18,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class AppFileStorageImpl implements AppFileStorage {
 
+    private static final String APP_CHAT_FILES_DIR = "app_chat_files";
     private static final String APP_ICONS_DIR = "app_icons";
     private static final String APP_SOURCES_DIR = "app_sources";
     private static final String SOURCE_FILENAME = "app.jsx";
@@ -27,6 +28,11 @@ public class AppFileStorageImpl implements AppFileStorage {
     @SuppressFBWarnings("EI")
     public AppFileStorageImpl(FileStorageService fileStorageService) {
         this.fileStorageService = fileStorageService;
+    }
+
+    @Override
+    public void deleteChatFile(FileEntry fileEntry) {
+        fileStorageService.deleteFile(APP_CHAT_FILES_DIR, fileEntry);
     }
 
     @Override
@@ -40,6 +46,11 @@ public class AppFileStorageImpl implements AppFileStorage {
     }
 
     @Override
+    public byte[] readChatFile(FileEntry fileEntry) {
+        return fileStorageService.readFileToBytes(APP_CHAT_FILES_DIR, fileEntry);
+    }
+
+    @Override
     public byte[] readIcon(FileEntry fileEntry) {
         return fileStorageService.readFileToBytes(APP_ICONS_DIR, fileEntry);
     }
@@ -47,6 +58,11 @@ public class AppFileStorageImpl implements AppFileStorage {
     @Override
     public byte[] readSource(FileEntry fileEntry) {
         return fileStorageService.readFileToBytes(APP_SOURCES_DIR, fileEntry);
+    }
+
+    @Override
+    public FileEntry storeChatFile(String filename, byte[] content) {
+        return fileStorageService.storeFileContent(APP_CHAT_FILES_DIR, filename, content, true);
     }
 
     @Override

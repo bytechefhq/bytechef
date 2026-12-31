@@ -40,22 +40,26 @@ public class AppConversationRemover {
     private static final Duration MEMORY_TIME_LIMIT = Duration.ofDays(7);
 
     private final ActionDefinitionFacade actionDefinitionFacade;
+    private final AppChatFileStore appChatFileStore;
     private final AppConversationService appConversationService;
     private final Clock clock;
 
     @Autowired
     @SuppressFBWarnings("EI")
     public AppConversationRemover(
-        ActionDefinitionFacade actionDefinitionFacade, AppConversationService appConversationService) {
+        ActionDefinitionFacade actionDefinitionFacade, AppChatFileStore appChatFileStore,
+        AppConversationService appConversationService) {
 
-        this(actionDefinitionFacade, appConversationService, Clock.systemUTC());
+        this(actionDefinitionFacade, appChatFileStore, appConversationService, Clock.systemUTC());
     }
 
     @SuppressFBWarnings("EI")
     AppConversationRemover(
-        ActionDefinitionFacade actionDefinitionFacade, AppConversationService appConversationService, Clock clock) {
+        ActionDefinitionFacade actionDefinitionFacade, AppChatFileStore appChatFileStore,
+        AppConversationService appConversationService, Clock clock) {
 
         this.actionDefinitionFacade = actionDefinitionFacade;
+        this.appChatFileStore = appChatFileStore;
         this.appConversationService = appConversationService;
         this.clock = clock;
     }
@@ -72,6 +76,8 @@ public class AppConversationRemover {
 
             deletionStartDate = now;
         }
+
+        appChatFileStore.deleteConversationFiles(conversationId);
 
         try {
             deleteMemory(appConversation);

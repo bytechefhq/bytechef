@@ -11,6 +11,8 @@ import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -20,11 +22,20 @@ import org.jspecify.annotations.Nullable;
  */
 public record AppConversationMessageDTO(
     String id, AppConversationMessageRole role, AppConversationMessageState state,
-    @Nullable AppConversationEndReason endReason, String text) {
+    @Nullable AppConversationEndReason endReason, String text,
+    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<AppChatFileDTO> files) {
+
+    public AppConversationMessageDTO {
+        files = files == null ? List.of() : List.copyOf(files);
+    }
 
     public AppConversationMessageDTO(AppConversationMessage appConversationMessage) {
+        this(appConversationMessage, List.of());
+    }
+
+    public AppConversationMessageDTO(AppConversationMessage appConversationMessage, List<AppChatFileDTO> files) {
         this(
             appConversationMessage.getPublicId(), appConversationMessage.getRole(), appConversationMessage.getState(),
-            appConversationMessage.getEndReason(), appConversationMessage.getText());
+            appConversationMessage.getEndReason(), appConversationMessage.getText(), files);
     }
 }

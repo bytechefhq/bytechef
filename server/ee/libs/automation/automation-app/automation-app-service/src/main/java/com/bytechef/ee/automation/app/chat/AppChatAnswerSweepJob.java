@@ -52,6 +52,7 @@ public class AppChatAnswerSweepJob {
 
     private final AppChatAnswerFinisher appChatAnswerFinisher;
     private final AppChatAnswerRegistry appChatAnswerRegistry;
+    private final AppChatFileStore appChatFileStore;
     private final AppChatJobStopper appChatJobStopper;
     private final AppChatPauseHandler appChatPauseHandler;
     private final AppConversationRemover appConversationRemover;
@@ -65,13 +66,13 @@ public class AppChatAnswerSweepJob {
     @SuppressFBWarnings("EI")
     public AppChatAnswerSweepJob(
         AppChatAnswerFinisher appChatAnswerFinisher, AppChatAnswerRegistry appChatAnswerRegistry,
-        AppChatJobStopper appChatJobStopper,
+        AppChatFileStore appChatFileStore, AppChatJobStopper appChatJobStopper,
         AppChatPauseHandler appChatPauseHandler, AppConversationRemover appConversationRemover,
         AppConversationService appConversationService, ApplicationProperties applicationProperties,
         JobService jobService, ObjectProvider<TenantService> tenantServiceObjectProvider) {
 
         this(
-            appChatAnswerFinisher, appChatAnswerRegistry, appChatJobStopper, appChatPauseHandler,
+            appChatAnswerFinisher, appChatAnswerRegistry, appChatFileStore, appChatJobStopper, appChatPauseHandler,
             appConversationRemover, appConversationService, applicationProperties, Clock.systemUTC(), jobService,
             tenantServiceObjectProvider);
     }
@@ -79,13 +80,14 @@ public class AppChatAnswerSweepJob {
     @SuppressFBWarnings("EI")
     AppChatAnswerSweepJob(
         AppChatAnswerFinisher appChatAnswerFinisher, AppChatAnswerRegistry appChatAnswerRegistry,
-        AppChatJobStopper appChatJobStopper,
+        AppChatFileStore appChatFileStore, AppChatJobStopper appChatJobStopper,
         AppChatPauseHandler appChatPauseHandler, AppConversationRemover appConversationRemover,
         AppConversationService appConversationService, ApplicationProperties applicationProperties, Clock clock,
         JobService jobService, ObjectProvider<TenantService> tenantServiceObjectProvider) {
 
         this.appChatAnswerFinisher = appChatAnswerFinisher;
         this.appChatAnswerRegistry = appChatAnswerRegistry;
+        this.appChatFileStore = appChatFileStore;
         this.appChatJobStopper = appChatJobStopper;
         this.appChatPauseHandler = appChatPauseHandler;
         this.appConversationRemover = appConversationRemover;
@@ -226,6 +228,12 @@ public class AppChatAnswerSweepJob {
             } catch (RuntimeException runtimeException) {
                 log.warn("Could not remove app conversation {}", appConversation.getId(), runtimeException);
             }
+        }
+
+        try {
+            appChatFileStore.sweep(Instant.now(clock));
+        } catch (RuntimeException runtimeException) {
+            log.warn("Could not clean up the files of app chats", runtimeException);
         }
     }
 }

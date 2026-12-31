@@ -61,6 +61,7 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.APP_WORKFLOW_UNAVAILABLE.getErrorKey() ||
             errorKey == AppErrorType.APP_AGENT_UNAVAILABLE.getErrorKey() ||
             errorKey == AppErrorType.APP_CHAT_ANSWER_RUNNING.getErrorKey() ||
+            errorKey == AppErrorType.APP_CHAT_TOO_MANY_FILES.getErrorKey() ||
             errorKey == AppErrorType.WORKFLOW_SCHEMA_NOT_CLOSED.getErrorKey() ||
             errorKey == AppErrorType.WORKFLOW_SCHEMA_DECLARES_CALLER.getErrorKey() ||
             errorKey == AppErrorType.APP_API_COLLECTION_UNAVAILABLE.getErrorKey() ||
@@ -127,6 +128,10 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.APP_CHAT_DAILY_LIMIT_REACHED.getErrorKey()) {
 
             return HttpStatus.TOO_MANY_REQUESTS;
+        }
+
+        if (errorKey == AppErrorType.APP_CHAT_FILE_TYPE_NOT_SUPPORTED.getErrorKey()) {
+            return HttpStatus.UNSUPPORTED_MEDIA_TYPE;
         }
 
         return HttpStatus.BAD_REQUEST;

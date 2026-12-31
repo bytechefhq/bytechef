@@ -341,7 +341,7 @@ final class AppChatLiveAnswer {
 
         private AppConversationMessageDTO toMessage(String text) {
             return new AppConversationMessageDTO(
-                message.id(), message.role(), message.state(), message.endReason(), text);
+                message.id(), message.role(), message.state(), message.endReason(), text, message.files());
         }
     }
 }

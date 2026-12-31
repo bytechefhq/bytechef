@@ -215,8 +215,11 @@ public final class ScriptedModelServer implements AutoCloseable {
 
         Object content = messageMap.get("content");
 
+        int imageCount = messageMap.get("images") instanceof List<?> images ? images.size() : 0;
+
         return new Message(
-            String.valueOf(messageMap.get("role")), content == null ? "" : content.toString(), toolCallNames);
+            String.valueOf(messageMap.get("role")), content == null ? "" : content.toString(), toolCallNames,
+            imageCount);
     }
 
     private static String readFunctionName(Map<?, ?> map) {
@@ -334,7 +337,7 @@ public final class ScriptedModelServer implements AutoCloseable {
         }
     }
 
-    public record Message(String role, String content, List<String> toolCallNames) {
+    public record Message(String role, String content, List<String> toolCallNames, int imageCount) {
 
         public Message {
             toolCallNames = List.copyOf(toolCallNames);

@@ -32,7 +32,7 @@ public interface AppConversationFacade {
     Runnable listen(String conversationId, AppChatListener appChatListener);
 
     AppConversationMessageDTO sendMessage(
-        String agentKey, String conversationId, String clientMessageId, String text);
+        String agentKey, String conversationId, String clientMessageId, String text, List<String> fileIds);
 
     void stopAnswer(String conversationId);
 }

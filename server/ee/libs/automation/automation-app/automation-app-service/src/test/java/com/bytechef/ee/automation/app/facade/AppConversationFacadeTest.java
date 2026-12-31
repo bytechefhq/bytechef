@@ -34,10 +34,12 @@ import com.bytechef.ee.automation.app.chat.AppChatAgentReader.BuiltInMemory;
 import com.bytechef.ee.automation.app.chat.AppChatAgentReader.ChatMemory;
 import com.bytechef.ee.automation.app.chat.AppChatAnswerFinisher;
 import com.bytechef.ee.automation.app.chat.AppChatAnswerRegistry;
+import com.bytechef.ee.automation.app.chat.AppChatFileStore;
 import com.bytechef.ee.automation.app.chat.AppChatJobStopper;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConversation;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
+import com.bytechef.ee.automation.app.domain.AppConversationFileInfo;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
@@ -46,6 +48,7 @@ import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
+import com.bytechef.ee.automation.app.dto.AppChatFileLimitsDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationSummaryDTO;
@@ -60,10 +63,12 @@ import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppRunMetadata;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppChatUsageService;
+import com.bytechef.ee.automation.app.service.AppConversationFileService;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
@@ -108,6 +113,9 @@ class AppConversationFacadeTest {
     private static final long ANSWER_ID = 71L;
     private static final long APP_ID = 11L;
     private static final long APP_INSTANCE_ID = 21L;
+    private static final String FILE_ID = "5f0c2a7e-0000-4000-8000-0000000000f1";
+    private static final String OTHER_FILE_ID = "5f0c2a7e-0000-4000-8000-0000000000f2";
+    private static final long QUESTION_ID = 4001L;
     private static final String CLIENT_MESSAGE_ID = "7a0c2a7e-0000-4000-8000-000000000001";
     private static final String CONVERSATION_ID = "6a0c2a7e-0000-4000-8000-000000000001";
     private static final long CONVERSATION_ROW_ID = 61L;
@@ -123,7 +131,9 @@ class AppConversationFacadeTest {
     private final AppChatAgentReader appChatAgentReader = mock(AppChatAgentReader.class);
     private final AppChatAnswerRegistry appChatAnswerRegistry = mock(AppChatAnswerRegistry.class);
     private final AppChatJobStopper appChatJobStopper = mock(AppChatJobStopper.class);
+    private final AppChatFileStore appChatFileStore = mock(AppChatFileStore.class);
     private final AppChatUsageService appChatUsageService = mock(AppChatUsageService.class);
+    private final AppConversationFileService appConversationFileService = mock(AppConversationFileService.class);
     private final AppConversationService appConversationService = mock(AppConversationService.class);
     private final AppInstance appInstance = mock(AppInstance.class);
     private final AppInstanceService appInstanceService = mock(AppInstanceService.class);
@@ -150,8 +160,11 @@ class AppConversationFacadeTest {
 
         chat = app.getChat();
 
+        chat.setMaxFilesPerMessage(2);
         chat.setMaxMessageLength(8000);
+        chat.setMaxPictureSizeBytes(4000);
         chat.setMaxRunningAnswers(3);
+        chat.setMaxTextSizeBytes(100);
         chat.setMessagesPerDay(200);
         chat.setMessagesPerDayOfApp(2000);
         chat.setMessagesPerMinute(10);
@@ -159,10 +172,11 @@ class AppConversationFacadeTest {
         appConversationFacade = new AppConversationFacadeImpl(
             appAgentResolver, appChatAgentReader,
             new AppChatAnswerFinisher(
-                appChatAnswerRegistry, appConversationService, applicationProperties, mock(TaskExecutionService.class),
+                appChatAnswerRegistry, appChatFileStore, appConversationService, applicationProperties,
+                mock(TaskExecutionService.class),
                 mock(TaskFileStorage.class)),
-            appChatAnswerRegistry, appChatJobStopper, new AppChatRateLimiter(applicationProperties),
-            appChatUsageService,
+            appChatAnswerRegistry, appChatFileStore, appChatJobStopper, new AppChatRateLimiter(applicationProperties),
+            appChatUsageService, appConversationFileService,
             appConversationService, appInstanceService, applicationProperties, appReachResolver,
             appService, Clock.fixed(NOW, ZoneOffset.ofHours(5)), externalInvocationRecorder,
             platformTransactionManager, webhookWorkflowExecutor);
@@ -234,7 +248,8 @@ class AppConversationFacadeTest {
 
     @Test
     void testChatWithoutAConversation() {
-        assertThat(appConversationFacade.getChat(AGENT_KEY)).isEqualTo(new AppChatDTO("Support", true, null, 8000));
+        assertThat(appConversationFacade.getChat(AGENT_KEY))
+            .isEqualTo(new AppChatDTO("Support", true, null, 8000, new AppChatFileLimitsDTO(2, 4000, 100)));
     }
 
     @Test
@@ -250,7 +265,7 @@ class AppConversationFacadeTest {
                 CONVERSATION_ID, List.of(
                     new AppConversationMessageDTO(
                         answer.getPublicId(), AppConversationMessageRole.ASSISTANT,
-                        AppConversationMessageState.RUNNING, null, ""))));
+                        AppConversationMessageState.RUNNING, null, "", List.of()))));
         assertThat(String.valueOf(chatDTO)).doesNotContain(MEMORY_ID, "agent-uuid");
     }
 
@@ -268,6 +283,80 @@ class AppConversationFacadeTest {
                 JobInputConstants.TRIGGER_NAME_INPUT, "chat_1")),
             eq(AppRunMetadata.of(appPrincipal)), eq(sseStreamBridge), any(LongConsumer.class));
         verify(appConversationService).linkJob(ANSWER_ID, JOB_ID);
+    }
+
+    @Test
+    void testFilesOfAMessageGoToTheRun() {
+        FileEntry runFile = new FileEntry("notes.txt", "file:///temp/notes.txt");
+
+        when(appConversationService.getQuestionId(answer)).thenReturn(QUESTION_ID);
+        when(appConversationFileService.send(List.of(FILE_ID), QUESTION_ID, APP_INSTANCE_ID, USER_ID)).thenReturn(1);
+        when(appConversationFileService.getFileInfos(List.of(QUESTION_ID))).thenReturn(
+            List.of(new AppConversationFileInfo(FILE_ID, QUESTION_ID, "notes.txt", 100, 2)));
+        when(appChatFileStore.copyForRun(QUESTION_ID)).thenAnswer(invocation -> {
+            assertThat(transactionOpen).isFalse();
+
+            return List.of(runFile);
+        });
+
+        sendMessage("Hello", List.of(FILE_ID));
+
+        verify(webhookWorkflowExecutor).executeStreamed(
+            eq(WORKFLOW_ID), eq(5L), eq(PlatformType.AUTOMATION),
+            eq(Map.of(
+                "region", "eu", "chat_1",
+                Map.of("attachments", List.of(runFile), "conversationId", MEMORY_ID, "message", "Hello"),
+                JobInputConstants.TRIGGER_NAME_INPUT, "chat_1")),
+            eq(AppRunMetadata.of(appPrincipal)), eq(sseStreamBridge), any(LongConsumer.class));
+    }
+
+    @Test
+    void testMessageWithAnUnknownFileIsNotStored() {
+        when(appConversationService.getQuestionId(answer)).thenReturn(QUESTION_ID);
+
+        assertError(() -> sendMessage("Hello", List.of(FILE_ID)), AppErrorType.APP_FILE_NOT_FOUND);
+
+        verify(platformTransactionManager).rollback(any());
+        verifyNoInteractions(webhookWorkflowExecutor);
+    }
+
+    @Test
+    void testTextFilesOfAMessageAreLimitedTogether() {
+        when(appConversationService.getQuestionId(answer)).thenReturn(QUESTION_ID);
+        when(appConversationFileService.send(any(), anyLong(), anyLong(), anyLong())).thenReturn(2);
+        when(appConversationFileService.getFileInfos(List.of(QUESTION_ID))).thenReturn(
+            List.of(
+                new AppConversationFileInfo(FILE_ID, QUESTION_ID, "a.txt", 60, 2),
+                new AppConversationFileInfo(OTHER_FILE_ID, QUESTION_ID, "b.csv", 60, 3)));
+
+        assertError(() -> sendMessage("Hello", List.of(FILE_ID, OTHER_FILE_ID)), AppErrorType.APP_FILE_TOO_LARGE);
+
+        verify(platformTransactionManager).rollback(any());
+        verifyNoInteractions(webhookWorkflowExecutor);
+    }
+
+    @Test
+    void testWrongFileIdsAreRefused() {
+        for (List<String> fileIds : List.of(
+            List.of("a"), List.of(FILE_ID, FILE_ID), List.of(FILE_ID, OTHER_FILE_ID, CLIENT_MESSAGE_ID))) {
+
+            assertError(() -> sendMessage("Hello", fileIds), AppErrorType.APP_CHAT_MESSAGE_INVALID);
+        }
+
+        verifyNoInteractions(appConversationFileService, webhookWorkflowExecutor);
+    }
+
+    @Test
+    void testFailedCopyEndsTheAnswer() {
+        when(appConversationService.getQuestionId(answer)).thenReturn(QUESTION_ID);
+        when(appConversationFileService.send(any(), anyLong(), anyLong(), anyLong())).thenReturn(1);
+        when(appChatFileStore.copyForRun(QUESTION_ID)).thenThrow(new IllegalStateException("no storage"));
+
+        sendMessage("Hello", List.of(FILE_ID));
+
+        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.FAILED);
+        verify(appChatFileStore).deleteRunFiles(CONVERSATION_ROW_ID, ANSWER_ID);
+        verifyNoInteractions(webhookWorkflowExecutor);
     }
 
     @Test
@@ -308,7 +397,7 @@ class AppConversationFacadeTest {
     void testUnconfirmedAgentIsNotFound() {
         assertError(() -> appConversationFacade.getChat("other"), AppErrorType.APP_AGENT_NOT_FOUND);
         assertError(
-            () -> appConversationFacade.sendMessage("other", CONVERSATION_ID, CLIENT_MESSAGE_ID, "Hello"),
+            () -> appConversationFacade.sendMessage("other", CONVERSATION_ID, CLIENT_MESSAGE_ID, "Hello", List.of()),
             AppErrorType.APP_AGENT_NOT_FOUND);
     }
 
@@ -397,10 +486,10 @@ class AppConversationFacadeTest {
     @Test
     void testIdsMustBeUuids() {
         assertError(
-            () -> appConversationFacade.sendMessage(AGENT_KEY, "1", CLIENT_MESSAGE_ID, "Hello"),
+            () -> appConversationFacade.sendMessage(AGENT_KEY, "1", CLIENT_MESSAGE_ID, "Hello", List.of()),
             AppErrorType.APP_CHAT_MESSAGE_INVALID);
         assertError(
-            () -> appConversationFacade.sendMessage(AGENT_KEY, CONVERSATION_ID, "1-1-1-1-1", "Hello"),
+            () -> appConversationFacade.sendMessage(AGENT_KEY, CONVERSATION_ID, "1-1-1-1-1", "Hello", List.of()),
             AppErrorType.APP_CHAT_MESSAGE_INVALID);
 
         verifyNoInteractions(appConversationService);
@@ -710,6 +799,7 @@ class AppConversationFacadeTest {
 
         AppConversationMessage answer = new AppConversationMessage();
 
+        answer.setConversationId(CONVERSATION_ROW_ID);
         answer.setId(ANSWER_ID);
         answer.setPublicId("9a0c2a7e-0000-4000-8000-000000000001");
         answer.setRole(AppConversationMessageRole.ASSISTANT);
@@ -736,6 +826,10 @@ class AppConversationFacadeTest {
     }
 
     private AppConversationMessageDTO sendMessage(String text) {
-        return appConversationFacade.sendMessage(AGENT_KEY, CONVERSATION_ID, CLIENT_MESSAGE_ID, text);
+        return sendMessage(text, List.of());
+    }
+
+    private AppConversationMessageDTO sendMessage(String text, List<String> fileIds) {
+        return appConversationFacade.sendMessage(AGENT_KEY, CONVERSATION_ID, CLIENT_MESSAGE_ID, text, fileIds);
     }
 }

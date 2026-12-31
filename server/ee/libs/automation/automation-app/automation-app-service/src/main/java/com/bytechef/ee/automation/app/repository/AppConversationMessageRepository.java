@@ -53,6 +53,12 @@ public interface AppConversationMessageRepository extends ListCrudRepository<App
     List<AppConversationMessage> findNewest(
         @Param("conversationId") long conversationId, @Param("limit") int limit);
 
+    @Query("""
+        SELECT MAX(id) FROM app_conversation_message
+         WHERE conversation_id = :conversationId AND id < :answerId AND role = 0
+        """)
+    Optional<Long> findQuestionId(@Param("conversationId") long conversationId, @Param("answerId") long answerId);
+
     @Modifying
     @Query("""
         UPDATE app_conversation_message SET end_reason = :endReason
