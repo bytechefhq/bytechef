@@ -175,6 +175,18 @@ describe('files in ChatPane', () => {
 
         expect(server.getDeletes()).toEqual([`${BASE}/chat-files/f1`]);
         expect(screen.queryByText('list.csv')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Attach files'})).toHaveFocus();
+    });
+
+    it('deletes the files that are left when the chat goes away', async () => {
+        const view = await open();
+
+        await choose(createTextFile());
+        await answer(0, 201, STORED_FILE);
+
+        view.unmount();
+
+        expect(server.getDeletes()).toEqual([`${BASE}/chat-files/f1`]);
     });
 
     it('asks for a file again that the server no longer has', async () => {

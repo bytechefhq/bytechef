@@ -46,9 +46,19 @@ export const ChatBox = ({
 }: ChatBoxProps) => {
     const guard = useContext(EarlyInputGuardContext);
 
+    const attachButtonRef = useRef<HTMLButtonElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const isSendDisabled = isDisabled || draft.text.trim() === '' || files.some(({storedFile}) => !storedFile);
+    const isSendDisabled =
+        isDisabled || draft.text.trim() === '' || files.some(({error, storedFile}) => error || !storedFile);
+
+    const addedFileCount = files.filter(({error, storedFile}) => !error && storedFile).length;
+
+    const removeFile = (file: AddedFileI) => {
+        onRemoveFile(file);
+
+        attachButtonRef.current?.focus();
+    };
 
     const addChosenFiles = ({target}: ChangeEvent<HTMLInputElement>) => {
         onAddFiles([...(target.files ?? [])]);
@@ -96,7 +106,11 @@ export const ChatBox = ({
                     value={draft.text}
                 />
 
-                {files.length > 0 && <AddedFiles files={files} isDisabled={isSending} onRemove={onRemoveFile} />}
+                {files.length > 0 && <AddedFiles files={files} isDisabled={isSending} onRemove={removeFile} />}
+
+                <span aria-live="polite" className="sr-only">
+                    {addedFileCount > 0 ? `Files added: ${addedFileCount}` : ''}
+                </span>
 
                 {fileError && (
                     <p className="px-1 text-xs text-content-destructive-primary" role="alert">
@@ -121,6 +135,7 @@ export const ChatBox = ({
                         disabled={isDisabled}
                         icon={<PaperclipIcon />}
                         onClick={() => fileInputRef.current?.click()}
+                        ref={attachButtonRef}
                         size="iconSm"
                         title="Attach files"
                         variant="ghost"

@@ -7,6 +7,8 @@ import {downloadChatFile} from './chatFiles';
 import type {ChatFileI} from './chatClient';
 import type {AddedFileI} from './useChatFiles';
 
+const PICTURE_NAME = /\.(?:jpe?g|png|webp)$/i;
+
 interface AddedFilesProps {
     files: AddedFileI[];
     isDisabled: boolean;
@@ -23,12 +25,14 @@ export const AddedFiles = ({files, isDisabled, onRemove}: AddedFilesProps) => (
         {files.map((file) => {
             const {error, key, name, percent, size, storedFile} = file;
 
+            const TypeIcon = PICTURE_NAME.test(name) ? ImageIcon : FileTextIcon;
+
             return (
                 <li
                     className="flex min-w-0 items-center gap-2 rounded-md bg-surface-neutral-secondary py-1 pr-1 pl-2 text-xs"
                     key={key}
                 >
-                    <FileTextIcon aria-hidden className="size-4 shrink-0" />
+                    <TypeIcon aria-hidden className="size-4 shrink-0" />
 
                     <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate">{name}</span>

@@ -29,6 +29,7 @@ export function useChatFiles({agentKey, instanceId, limits, onSessionEnded}: Use
     const [files, setFiles] = useState<AddedFileI[]>([]);
 
     const controllersRef = useRef(new Map<number, AbortController>());
+    const filesRef = useRef(files);
     const lastKeyRef = useRef(0);
     const onSessionEndedRef = useRef(onSessionEnded);
     const turnsRef = useRef(createTurns());
@@ -119,14 +120,13 @@ export function useChatFiles({agentKey, instanceId, limits, onSessionEnded}: Use
     const markFilesMissing = useCallback(
         () =>
             setFiles((currentFiles) =>
-                currentFiles.map((file) =>
-                    file.storedFile ? {...file, error: MISSING_FILE_TEXT, storedFile: undefined} : file
-                )
+                currentFiles.map((file) => (file.storedFile ? {...file, error: MISSING_FILE_TEXT} : file))
             ),
         []
     );
 
     useInsertionEffect(() => {
+        filesRef.current = files;
         onSessionEndedRef.current = onSessionEnded;
     });
 
@@ -135,6 +135,12 @@ export function useChatFiles({agentKey, instanceId, limits, onSessionEnded}: Use
 
         return () => {
             controllers.forEach((controller) => controller.abort());
+
+            filesRef.current.forEach(({storedFile}) => {
+                if (storedFile) {
+                    void deleteQuietly(instanceId, storedFile.id);
+                }
+            });
 
             setFiles([]);
         };
