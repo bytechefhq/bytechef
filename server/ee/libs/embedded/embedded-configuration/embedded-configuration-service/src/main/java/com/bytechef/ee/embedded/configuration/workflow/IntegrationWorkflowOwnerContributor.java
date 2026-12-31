@@ -11,8 +11,8 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationWorkflow;
-import com.bytechef.ee.embedded.configuration.repository.IntegrationWorkflowRepository;
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
+import com.bytechef.ee.embedded.configuration.service.IntegrationWorkflowService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.workflow.WorkflowOwner;
 import com.bytechef.platform.configuration.workflow.WorkflowOwnerContributor;
@@ -38,22 +38,22 @@ public class IntegrationWorkflowOwnerContributor implements WorkflowOwnerContrib
     private static final String OWNER_TYPE = "INTEGRATION";
 
     private final IntegrationService integrationService;
-    private final IntegrationWorkflowRepository integrationWorkflowRepository;
+    private final IntegrationWorkflowService integrationWorkflowService;
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
     public IntegrationWorkflowOwnerContributor(
-        IntegrationService integrationService, IntegrationWorkflowRepository integrationWorkflowRepository,
+        IntegrationService integrationService, IntegrationWorkflowService integrationWorkflowService,
         WorkflowService workflowService) {
 
         this.integrationService = integrationService;
-        this.integrationWorkflowRepository = integrationWorkflowRepository;
+        this.integrationWorkflowService = integrationWorkflowService;
         this.workflowService = workflowService;
     }
 
     @Override
     public List<String> getDraftWorkflowIds() {
-        return integrationWorkflowRepository.findAllDraftWorkflowIds();
+        return integrationWorkflowService.getDraftWorkflowIds();
     }
 
     @Override
@@ -62,7 +62,7 @@ public class IntegrationWorkflowOwnerContributor implements WorkflowOwnerContrib
             return List.of();
         }
 
-        List<IntegrationWorkflow> integrationWorkflows = integrationWorkflowRepository.findAllByWorkflowIdIn(
+        List<IntegrationWorkflow> integrationWorkflows = integrationWorkflowService.getWorkflowIntegrationWorkflows(
             List.copyOf(workflowIds));
 
         if (integrationWorkflows.isEmpty()) {

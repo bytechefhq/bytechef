@@ -20,9 +20,9 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
-import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.platform.configuration.workflow.WorkflowOwner;
 import com.bytechef.platform.configuration.workflow.WorkflowOwnerContributor;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -45,23 +45,23 @@ public class ProjectWorkflowOwnerContributor implements WorkflowOwnerContributor
 
     private final ObjectProvider<PermissionService> permissionServiceProvider;
     private final ProjectService projectService;
-    private final ProjectWorkflowRepository projectWorkflowRepository;
+    private final ProjectWorkflowService projectWorkflowService;
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
     public ProjectWorkflowOwnerContributor(
         ObjectProvider<PermissionService> permissionServiceProvider, ProjectService projectService,
-        ProjectWorkflowRepository projectWorkflowRepository, WorkflowService workflowService) {
+        ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
 
         this.permissionServiceProvider = permissionServiceProvider;
         this.projectService = projectService;
-        this.projectWorkflowRepository = projectWorkflowRepository;
+        this.projectWorkflowService = projectWorkflowService;
         this.workflowService = workflowService;
     }
 
     @Override
     public List<String> getDraftWorkflowIds() {
-        return projectWorkflowRepository.findAllDraftWorkflowIds();
+        return projectWorkflowService.getDraftWorkflowIds();
     }
 
     @Override
@@ -70,7 +70,7 @@ public class ProjectWorkflowOwnerContributor implements WorkflowOwnerContributor
             return List.of();
         }
 
-        List<ProjectWorkflow> projectWorkflows = projectWorkflowRepository.findAllByWorkflowIdIn(
+        List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getWorkflowProjectWorkflows(
             List.copyOf(workflowIds));
 
         if (projectWorkflows.isEmpty()) {

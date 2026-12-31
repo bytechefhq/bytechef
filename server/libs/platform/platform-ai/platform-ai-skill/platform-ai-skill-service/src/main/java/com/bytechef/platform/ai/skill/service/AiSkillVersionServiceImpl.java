@@ -138,6 +138,12 @@ class AiSkillVersionServiceImpl implements AiSkillVersionService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<WorkflowAiSkillVersion> getWorkflowVersions(long aiSkillId) {
+        return workflowAiSkillVersionRepository.findAllByAiSkillId(aiSkillId);
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public AiSkill lockAiSkill(long id) {
         return aiSkillRepository.findIdForUpdate(id)

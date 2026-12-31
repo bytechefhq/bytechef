@@ -32,6 +32,8 @@ public interface IntegrationWorkflowService {
 
     Optional<IntegrationWorkflow> fetchWorkflowIntegrationWorkflow(String workflowId);
 
+    List<String> getDraftWorkflowIds();
+
     IntegrationWorkflow getIntegrationWorkflow(long id);
 
     List<Long> getIntegrationWorkflowIds(long integrationId, int integrationVersion);
@@ -53,6 +55,8 @@ public interface IntegrationWorkflowService {
     List<String> getWorkflowIds(long integrationId, int integrationVersion);
 
     IntegrationWorkflow getWorkflowIntegrationWorkflow(String workflowId);
+
+    List<IntegrationWorkflow> getWorkflowIntegrationWorkflows(List<String> workflowIds);
 
     void publishWorkflow(
         long integrationId, int oldIntegrationVersion, String oldWorkflowId, IntegrationWorkflow integrationWorkflow);

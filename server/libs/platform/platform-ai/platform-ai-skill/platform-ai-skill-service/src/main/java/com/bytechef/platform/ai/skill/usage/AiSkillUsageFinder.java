@@ -23,7 +23,6 @@ import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
 import com.bytechef.platform.ai.skill.domain.WorkflowAiSkillVersion;
 import com.bytechef.platform.ai.skill.dto.AiSkillUsageDTO;
 import com.bytechef.platform.ai.skill.dto.AiSkillUsagesDTO;
-import com.bytechef.platform.ai.skill.repository.WorkflowAiSkillVersionRepository;
 import com.bytechef.platform.ai.skill.service.AiSkillVersionService;
 import com.bytechef.platform.ai.skill.util.AiSkillReferenceCollector;
 import com.bytechef.platform.configuration.workflow.WorkflowOwner;
@@ -58,17 +57,15 @@ public class AiSkillUsageFinder {
         .thenComparing(AiSkillUsageDTO::aiSkillVersion, Comparator.reverseOrder());
 
     private final AiSkillVersionService aiSkillVersionService;
-    private final WorkflowAiSkillVersionRepository workflowAiSkillVersionRepository;
     private final List<WorkflowOwnerContributor> workflowOwnerContributors;
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
     public AiSkillUsageFinder(
-        AiSkillVersionService aiSkillVersionService, WorkflowAiSkillVersionRepository workflowAiSkillVersionRepository,
+        AiSkillVersionService aiSkillVersionService,
         ObjectProvider<WorkflowOwnerContributor> workflowOwnerContributorProvider, WorkflowService workflowService) {
 
         this.aiSkillVersionService = aiSkillVersionService;
-        this.workflowAiSkillVersionRepository = workflowAiSkillVersionRepository;
         this.workflowOwnerContributors = workflowOwnerContributorProvider.orderedStream()
             .toList();
         this.workflowService = workflowService;
@@ -136,9 +133,7 @@ public class AiSkillUsageFinder {
 
         Set<WorkflowReference> workflowReferences = new LinkedHashSet<>();
 
-        for (WorkflowAiSkillVersion workflowAiSkillVersion : workflowAiSkillVersionRepository.findAllByAiSkillId(
-            aiSkillId)) {
-
+        for (WorkflowAiSkillVersion workflowAiSkillVersion : aiSkillVersionService.getWorkflowVersions(aiSkillId)) {
             workflowReferences.add(
                 new WorkflowReference(
                     workflowAiSkillVersion.getWorkflowId(), versions.get(workflowAiSkillVersion.getAiSkillVersionId()),

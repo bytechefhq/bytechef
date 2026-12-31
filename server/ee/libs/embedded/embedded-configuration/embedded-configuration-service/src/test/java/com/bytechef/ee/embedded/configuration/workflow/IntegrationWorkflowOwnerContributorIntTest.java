@@ -93,7 +93,7 @@ class IntegrationWorkflowOwnerContributorIntTest {
         when(workflowService.getWorkflows(anyList())).thenReturn(List.of(publishedWorkflow));
 
         integrationWorkflowOwnerContributor = new IntegrationWorkflowOwnerContributor(
-            integrationService, integrationWorkflowRepository, workflowService);
+            integrationService, integrationWorkflowService, workflowService);
     }
 
     @Test

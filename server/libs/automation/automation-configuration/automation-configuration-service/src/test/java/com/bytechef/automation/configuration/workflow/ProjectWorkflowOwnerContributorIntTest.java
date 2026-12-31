@@ -155,7 +155,7 @@ class ProjectWorkflowOwnerContributorIntTest {
             Map.of("permissionService", permissionService));
 
         return new ProjectWorkflowOwnerContributor(
-            beanFactory.getBeanProvider(PermissionService.class), projectService, projectWorkflowRepository,
+            beanFactory.getBeanProvider(PermissionService.class), projectService, projectWorkflowService,
             workflowService);
     }
 }
