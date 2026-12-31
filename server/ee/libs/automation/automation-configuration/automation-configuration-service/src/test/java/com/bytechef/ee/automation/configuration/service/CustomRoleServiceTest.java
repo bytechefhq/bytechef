@@ -22,6 +22,7 @@ import com.bytechef.ee.automation.configuration.dto.BuiltInRoleDTO;
 import com.bytechef.ee.automation.configuration.dto.PermissionScopeGroupDTO;
 import com.bytechef.ee.automation.configuration.exception.CustomRoleErrorType;
 import com.bytechef.ee.automation.configuration.repository.CustomRoleRepository;
+import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleRepository;
 import com.bytechef.exception.ConfigurationException;
 import java.util.List;
 import java.util.Optional;
@@ -41,6 +42,7 @@ class CustomRoleServiceTest {
     private EmbeddedUserService embeddedUserService;
     private PermissionScopeRegistry permissionScopeRegistry;
     private PermissionService permissionService;
+    private ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository;
     private WorkspaceUserService workspaceUserService;
     private CustomRoleServiceImpl customRoleService;
 
@@ -50,14 +52,14 @@ class CustomRoleServiceTest {
         embeddedUserService = mock(EmbeddedUserService.class);
         permissionScopeRegistry = mock(PermissionScopeRegistry.class);
         permissionService = mock(PermissionService.class);
+        scimGroupWorkspaceRoleRepository = mock(ScimGroupWorkspaceRoleRepository.class);
         workspaceUserService = mock(WorkspaceUserService.class);
 
         when(permissionScopeRegistry.getAllScopeNames())
             .thenReturn(Set.of("WORKFLOW_VIEW", "WORKFLOW_CREATE", "WORKFLOW_EDIT"));
 
         customRoleService = new CustomRoleServiceImpl(customRoleRepository, embeddedUserService,
-            permissionScopeRegistry, permissionService,
-            workspaceUserService);
+            permissionScopeRegistry, permissionService, scimGroupWorkspaceRoleRepository, workspaceUserService);
     }
 
     @Test
@@ -114,6 +116,19 @@ class CustomRoleServiceTest {
         when(customRoleRepository.existsById(1L)).thenReturn(true);
         when(workspaceUserService.countByCustomRoleId(1L)).thenReturn(0L);
         when(embeddedUserService.countByCustomRoleId(1L)).thenReturn(2L);
+
+        assertThatThrownBy(() -> customRoleService.deleteCustomRole(1L))
+            .isInstanceOf(ConfigurationException.class)
+            .extracting(thrown -> ((ConfigurationException) thrown).getErrorKey())
+            .isEqualTo(CustomRoleErrorType.CUSTOM_ROLE_IN_USE.getErrorKey());
+
+        verify(customRoleRepository, never()).deleteById(1L);
+    }
+
+    @Test
+    void testDeleteCustomRoleUsedByAScimGroupLinkThrowsException() {
+        when(customRoleRepository.existsById(1L)).thenReturn(true);
+        when(scimGroupWorkspaceRoleRepository.countByCustomRoleId(1L)).thenReturn(1L);
 
         assertThatThrownBy(() -> customRoleService.deleteCustomRole(1L))
             .isInstanceOf(ConfigurationException.class)

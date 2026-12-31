@@ -190,6 +190,10 @@ public class WorkspaceUser {
         this.scimGroupWorkspaceRoleId = scimGroupWorkspaceRole.getId();
     }
 
+    public void releaseFromScimGroup() {
+        this.scimGroupWorkspaceRoleId = null;
+    }
+
     public String getCreatedBy() {
         return createdBy;
     }

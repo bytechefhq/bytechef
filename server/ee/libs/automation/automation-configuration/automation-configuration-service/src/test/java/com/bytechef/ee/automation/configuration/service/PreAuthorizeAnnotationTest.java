@@ -105,6 +105,14 @@ class PreAuthorizeAnnotationTest {
                 long.class, long.class, environmentClass
             }, environmentMemberManage);
         assertOverloadPreAuthorize(
+            clazz, "setManagedByGroup", new Class<?>[] {
+                long.class, List.class, boolean.class
+            }, memberManage);
+        assertOverloadPreAuthorize(
+            clazz, "getWorkspaceScimGroups", new Class<?>[] {
+                long.class
+            }, "hasPermission(#workspaceId, 'Workspace', 'WORKSPACE_VIEW')");
+        assertOverloadPreAuthorize(
             clazz, "getWorkspaceWorkspaceUsers", new Class<?>[] {
                 long.class
             }, "hasPermission(#workspaceId, 'Workspace', 'WORKSPACE_VIEW')");

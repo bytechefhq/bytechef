@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
+import com.bytechef.ee.automation.configuration.service.ScimGroupMembershipReconciler;
 import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.platform.configuration.domain.Environment;
 import org.junit.jupiter.api.Test;
@@ -35,9 +36,11 @@ class WorkspaceUserFacadeTest {
     private static final long WORKSPACE_ID = 1L;
 
     private final PermissionService permissionService = mock(PermissionService.class);
+    private final ScimGroupMembershipReconciler scimGroupMembershipReconciler = mock(
+        ScimGroupMembershipReconciler.class);
     private final WorkspaceUserService workspaceUserService = mock(WorkspaceUserService.class);
     private final WorkspaceUserFacade workspaceUserFacade = new WorkspaceUserFacadeImpl(
-        permissionService, workspaceUserService);
+        permissionService, scimGroupMembershipReconciler, workspaceUserService);
 
     @Test
     void testAddWorkspaceUserEvictsTheScopeCache() {

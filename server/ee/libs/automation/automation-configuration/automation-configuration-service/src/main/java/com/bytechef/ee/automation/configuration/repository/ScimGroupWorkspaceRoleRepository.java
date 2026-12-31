@@ -27,6 +27,8 @@ public interface ScimGroupWorkspaceRoleRepository extends ListCrudRepository<Sci
 
     long countByCustomRoleId(long customRoleId);
 
+    boolean existsByWorkspaceId(long workspaceId);
+
     List<ScimGroupWorkspaceRole> findAllByIdentityProviderIdOrderByPosition(long identityProviderId);
 
     List<ScimGroupWorkspaceRole> findAllByWorkspaceIdOrderByPositionAscIdAsc(long workspaceId);
@@ -40,8 +42,23 @@ public interface ScimGroupWorkspaceRoleRepository extends ListCrudRepository<Sci
         """)
     List<ScimGroupWorkspaceRoleMember> findAllMembers(@Param("workspaceId") long workspaceId);
 
-    @Query("SELECT display_name FROM scim_group WHERE id = :scimGroupId")
-    Optional<String> findScimGroupName(@Param("scimGroupId") long scimGroupId);
+    @Query("""
+        SELECT scim_group_workspace_role.id AS scim_group_workspace_role_id, scim_group.display_name AS scim_group_name
+        FROM scim_group_workspace_role
+        JOIN scim_group ON scim_group.id = scim_group_workspace_role.scim_group_id
+        WHERE scim_group_workspace_role.workspace_id = :workspaceId
+        """)
+    List<ScimGroupWorkspaceRoleName> findAllNames(@Param("workspaceId") long workspaceId);
+
+    @Query("""
+        SELECT scim_group_workspace_role.* FROM scim_group_workspace_role
+        JOIN scim_group_member ON scim_group_member.scim_group_id = scim_group_workspace_role.scim_group_id
+        WHERE scim_group_workspace_role.workspace_id = :workspaceId AND scim_group_member.user_id = :userId
+        ORDER BY scim_group_workspace_role.position, scim_group_workspace_role.id
+        LIMIT 1
+        """)
+    Optional<ScimGroupWorkspaceRole> findWinningLink(
+        @Param("workspaceId") long workspaceId, @Param("userId") long userId);
 
     @Query("SELECT DISTINCT workspace_id FROM scim_group_workspace_role ORDER BY workspace_id")
     List<Long> findWorkspaceIds();

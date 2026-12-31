@@ -15,6 +15,7 @@ import com.bytechef.ee.automation.configuration.dto.BuiltInRoleDTO;
 import com.bytechef.ee.automation.configuration.dto.PermissionScopeGroupDTO;
 import com.bytechef.ee.automation.configuration.exception.CustomRoleErrorType;
 import com.bytechef.ee.automation.configuration.repository.CustomRoleRepository;
+import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleRepository;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -42,17 +43,19 @@ public class CustomRoleServiceImpl implements CustomRoleService {
     private final EmbeddedUserService embeddedUserService;
     private final PermissionScopeRegistry permissionScopeRegistry;
     private final PermissionService permissionService;
+    private final ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository;
     private final WorkspaceUserService workspaceUserService;
 
     @SuppressFBWarnings("EI")
     public CustomRoleServiceImpl(CustomRoleRepository customRoleRepository, EmbeddedUserService embeddedUserService,
         PermissionScopeRegistry permissionScopeRegistry, PermissionService permissionService,
-        WorkspaceUserService workspaceUserService) {
+        ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository, WorkspaceUserService workspaceUserService) {
 
         this.customRoleRepository = customRoleRepository;
         this.embeddedUserService = embeddedUserService;
         this.permissionScopeRegistry = permissionScopeRegistry;
         this.permissionService = permissionService;
+        this.scimGroupWorkspaceRoleRepository = scimGroupWorkspaceRoleRepository;
         this.workspaceUserService = workspaceUserService;
     }
 
@@ -95,6 +98,14 @@ public class CustomRoleServiceImpl implements CustomRoleService {
         if (embeddedMemberCount > 0) {
             throw new ConfigurationException(
                 "Custom role is still assigned to " + embeddedMemberCount + " embedded member(s)",
+                CustomRoleErrorType.CUSTOM_ROLE_IN_USE);
+        }
+
+        long scimGroupLinkCount = scimGroupWorkspaceRoleRepository.countByCustomRoleId(roleId);
+
+        if (scimGroupLinkCount > 0) {
+            throw new ConfigurationException(
+                "Custom role is still given by " + scimGroupLinkCount + " identity provider group link(s)",
                 CustomRoleErrorType.CUSTOM_ROLE_IN_USE);
         }
 

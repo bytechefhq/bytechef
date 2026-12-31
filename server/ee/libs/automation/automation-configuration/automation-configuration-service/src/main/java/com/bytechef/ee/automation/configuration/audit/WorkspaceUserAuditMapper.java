@@ -49,8 +49,9 @@ public class WorkspaceUserAuditMapper implements AuditMapper {
         long workspaceId = (Long) auditInvocation.requireArgument("workspaceId");
 
         return switch (auditInvocation.event()) {
-            case WorkspaceUserAuditEvents.WORKSPACE_USER_REMOVED -> AuditRoles.describeAll(
-                workspaceUserRepository.findAllByUserIdAndWorkspaceId(userId, workspaceId));
+            case WorkspaceUserAuditEvents.WORKSPACE_USER_GROUP_MANAGEMENT_UPDATED,
+                WorkspaceUserAuditEvents.WORKSPACE_USER_REMOVED -> AuditRoles.describeAll(
+                    workspaceUserRepository.findAllByUserIdAndWorkspaceId(userId, workspaceId));
             case WorkspaceUserAuditEvents.WORKSPACE_USER_ROLE_UPDATED -> workspaceUserRepository
                 .findByUserIdAndWorkspaceIdAndEnvironmentIsNull(userId, workspaceId)
                 .map(AuditRoles::describe)
@@ -96,6 +97,10 @@ public class WorkspaceUserAuditMapper implements AuditMapper {
             data.put("invited", "true");
         }
 
+        if (WorkspaceUserAuditEvents.WORKSPACE_USER_GROUP_MANAGEMENT_UPDATED.equals(auditInvocation.event())) {
+            putGroupManagement(data, auditInvocation);
+        }
+
         Object captured = auditInvocation.captured();
 
         if (captured instanceof EnvironmentRemoval environmentRemoval) {
@@ -109,6 +114,18 @@ public class WorkspaceUserAuditMapper implements AuditMapper {
         }
 
         return data;
+    }
+
+    private static void putGroupManagement(Map<String, String> data, AuditInvocation auditInvocation) {
+        data.put("managedByGroup", String.valueOf(auditInvocation.requireArgument("managed")));
+
+        if (auditInvocation.result() instanceof WorkspaceUser workspaceUser) {
+            data.put("role", AuditRoles.describe(workspaceUser));
+
+            if (workspaceUser.getScimGroupWorkspaceRoleId() != null) {
+                data.put("groupLinkId", String.valueOf(workspaceUser.getScimGroupWorkspaceRoleId()));
+            }
+        }
     }
 
     private EnvironmentRemoval captureEnvironmentRemoval(long userId, long workspaceId, Environment environment) {

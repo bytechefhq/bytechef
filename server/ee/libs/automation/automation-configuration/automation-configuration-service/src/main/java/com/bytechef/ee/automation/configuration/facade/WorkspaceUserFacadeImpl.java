@@ -11,12 +11,15 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.automation.configuration.audit.WorkspaceUserAuditEvents;
 import com.bytechef.ee.automation.configuration.audit.WorkspaceUserAuditMapper;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
+import com.bytechef.ee.automation.configuration.dto.WorkspaceScimGroupsDTO;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
+import com.bytechef.ee.automation.configuration.service.ScimGroupMembershipReconciler;
 import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.LinkedHashSet;
 import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -33,11 +36,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkspaceUserFacadeImpl implements WorkspaceUserFacade {
 
     private final PermissionService permissionService;
+    private final ScimGroupMembershipReconciler scimGroupMembershipReconciler;
     private final WorkspaceUserService workspaceUserService;
 
     @SuppressFBWarnings("EI")
-    public WorkspaceUserFacadeImpl(PermissionService permissionService, WorkspaceUserService workspaceUserService) {
+    public WorkspaceUserFacadeImpl(
+        PermissionService permissionService, ScimGroupMembershipReconciler scimGroupMembershipReconciler,
+        WorkspaceUserService workspaceUserService) {
+
         this.permissionService = permissionService;
+        this.scimGroupMembershipReconciler = scimGroupMembershipReconciler;
         this.workspaceUserService = workspaceUserService;
     }
 
@@ -64,6 +72,13 @@ public class WorkspaceUserFacadeImpl implements WorkspaceUserFacade {
         permissionService.evictWorkspaceScopeCache(userId, workspaceId);
 
         return savedWorkspaceUser;
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'WORKSPACE_VIEW')")
+    @Transactional(readOnly = true)
+    public WorkspaceScimGroupsDTO getWorkspaceScimGroups(long workspaceId) {
+        return workspaceUserService.getWorkspaceScimGroups(workspaceId);
     }
 
     @Override
@@ -112,6 +127,8 @@ public class WorkspaceUserFacadeImpl implements WorkspaceUserFacade {
     public boolean removeWorkspaceUser(long userId, long workspaceId) {
         boolean removed = workspaceUserService.removeWorkspaceUser(userId, workspaceId);
 
+        scimGroupMembershipReconciler.reconcileWorkspace(workspaceId);
+
         permissionService.evictWorkspaceScopeCache(userId, workspaceId);
 
         return removed;
@@ -131,6 +148,16 @@ public class WorkspaceUserFacadeImpl implements WorkspaceUserFacade {
         permissionService.evictWorkspaceScopeCache(userId, workspaceId);
 
         return savedWorkspaceUser;
+    }
+
+    @Override
+    @PreAuthorize("hasWorkspaceScopeInEveryEnvironment(#workspaceId, 'WORKSPACE_MEMBER_MANAGE')")
+    public void setManagedByGroup(long workspaceId, List<Long> userIds, boolean managed) {
+        for (long userId : new LinkedHashSet<>(userIds)) {
+            workspaceUserService.setManagedByGroup(userId, workspaceId, managed);
+
+            permissionService.evictWorkspaceScopeCache(userId, workspaceId);
+        }
     }
 
     @Override

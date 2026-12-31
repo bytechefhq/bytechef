@@ -10,13 +10,13 @@ package com.bytechef.ee.automation.configuration.service;
 import com.bytechef.ee.automation.configuration.domain.ScimGroupWorkspaceRole;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleMember;
+import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleName;
 import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -92,22 +92,21 @@ public class ScimGroupMembershipReconciler {
     }
 
     private void reconcile(long workspaceId) {
-        if (workspaceUserRepository.lockWorkspace(workspaceId)
-            .isEmpty()) {
-
+        if (!scimGroupWorkspaceRoleRepository.existsByWorkspaceId(workspaceId)) {
             return;
         }
+
+        workspaceUserRepository.lockWorkspace(workspaceId);
 
         Map<Long, ScimGroupWorkspaceRole> scimGroupWorkspaceRoles = scimGroupWorkspaceRoleRepository
             .findAllByWorkspaceIdOrderByPositionAscIdAsc(workspaceId)
             .stream()
             .collect(Collectors.toMap(ScimGroupWorkspaceRole::getId, Function.identity()));
-        Map<Long, String> scimGroupNames = new HashMap<>();
-
-        for (ScimGroupWorkspaceRole scimGroupWorkspaceRole : scimGroupWorkspaceRoles.values()) {
-            scimGroupWorkspaceRoleRepository.findScimGroupName(scimGroupWorkspaceRole.getScimGroupId())
-                .ifPresent(name -> scimGroupNames.put(scimGroupWorkspaceRole.getId(), name));
-        }
+        Map<Long, String> scimGroupNames = scimGroupWorkspaceRoleRepository.findAllNames(workspaceId)
+            .stream()
+            .collect(
+                Collectors.toMap(
+                    ScimGroupWorkspaceRoleName::scimGroupWorkspaceRoleId, ScimGroupWorkspaceRoleName::scimGroupName));
 
         Map<Long, ScimGroupWorkspaceRole> winningLinks = findWinningLinks(workspaceId, scimGroupWorkspaceRoles);
         List<WorkspaceUser> workspaceUsers = workspaceUserRepository.findAllByWorkspaceId(workspaceId);

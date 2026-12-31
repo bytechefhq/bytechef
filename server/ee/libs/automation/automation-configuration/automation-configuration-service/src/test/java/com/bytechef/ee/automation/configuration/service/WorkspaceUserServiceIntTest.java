@@ -32,6 +32,7 @@ import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacade;
 import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacadeImpl;
 import com.bytechef.ee.automation.configuration.repository.CustomRoleRepository;
+import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.platform.audit.aspect.AuditAspect;
@@ -423,6 +424,16 @@ class WorkspaceUserServiceIntTest {
         }
 
         @Bean
+        ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository() {
+            return mock(ScimGroupWorkspaceRoleRepository.class);
+        }
+
+        @Bean
+        ScimGroupMembershipReconciler scimGroupMembershipReconciler() {
+            return mock(ScimGroupMembershipReconciler.class);
+        }
+
+        @Bean
         WorkspaceUserRepository workspaceUserRepository() {
             return mock(WorkspaceUserRepository.class);
         }
@@ -748,6 +759,16 @@ class WorkspaceUserServiceIntTest {
                 when(workspaceService.workspaceExists(anyLong())).thenReturn(true);
 
                 return workspaceService;
+            }
+
+            @Bean
+            ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository() {
+                return mock(ScimGroupWorkspaceRoleRepository.class);
+            }
+
+            @Bean
+            ScimGroupMembershipReconciler scimGroupMembershipReconciler() {
+                return mock(ScimGroupMembershipReconciler.class);
             }
 
             @Bean

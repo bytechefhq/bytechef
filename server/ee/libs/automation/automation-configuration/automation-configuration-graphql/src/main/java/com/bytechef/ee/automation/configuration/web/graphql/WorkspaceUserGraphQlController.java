@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.configuration.web.graphql;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
+import com.bytechef.ee.automation.configuration.dto.WorkspaceScimGroupsDTO;
 import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacade;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -19,11 +20,15 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
@@ -175,6 +180,59 @@ public class WorkspaceUserGraphQlController {
         return true;
     }
 
+    @MutationMapping
+    public boolean setWorkspaceUsersManagedByGroup(
+        @Argument long workspaceId, @Argument List<Long> userIds, @Argument boolean managed) {
+
+        workspaceUserFacade.setManagedByGroup(workspaceId, userIds, managed);
+
+        return true;
+    }
+
+    @BatchMapping(typeName = "WorkspaceUser", field = "groupAvailable")
+    public Map<WorkspaceUserView, Boolean> groupAvailable(List<WorkspaceUserView> workspaceUserViews) {
+        Map<Long, WorkspaceScimGroupsDTO> workspaceScimGroups = getWorkspaceScimGroups(workspaceUserViews);
+        Map<WorkspaceUserView, Boolean> groupAvailable = new HashMap<>();
+
+        for (WorkspaceUserView workspaceUserView : workspaceUserViews) {
+            Set<Long> memberUserIds = workspaceScimGroups.get(workspaceUserView.workspaceId())
+                .memberUserIds();
+
+            groupAvailable.put(
+                workspaceUserView,
+                !workspaceUserView.inherited() && memberUserIds.contains(workspaceUserView.userId()));
+        }
+
+        return groupAvailable;
+    }
+
+    @BatchMapping(typeName = "WorkspaceUser", field = "scimGroupName")
+    public Map<WorkspaceUserView, String> scimGroupName(List<WorkspaceUserView> workspaceUserViews) {
+        Map<Long, WorkspaceScimGroupsDTO> workspaceScimGroups = getWorkspaceScimGroups(workspaceUserViews);
+        Map<WorkspaceUserView, String> scimGroupNames = new HashMap<>();
+
+        for (WorkspaceUserView workspaceUserView : workspaceUserViews) {
+            Long scimGroupWorkspaceRoleId = workspaceUserView.scimGroupWorkspaceRoleId();
+
+            if (scimGroupWorkspaceRoleId != null) {
+                scimGroupNames.put(
+                    workspaceUserView,
+                    workspaceScimGroups.get(workspaceUserView.workspaceId())
+                        .scimGroupNames()
+                        .get(scimGroupWorkspaceRoleId));
+            }
+        }
+
+        return scimGroupNames;
+    }
+
+    private Map<Long, WorkspaceScimGroupsDTO> getWorkspaceScimGroups(List<WorkspaceUserView> workspaceUserViews) {
+        return workspaceUserViews.stream()
+            .map(WorkspaceUserView::workspaceId)
+            .distinct()
+            .collect(Collectors.toMap(Function.identity(), workspaceUserFacade::getWorkspaceScimGroups));
+    }
+
     /**
      * Resolves the person behind a membership row, or {@code null} when no account answers to that id.
      *
@@ -202,7 +260,7 @@ public class WorkspaceUserGraphQlController {
      */
     public record WorkspaceUserView(
         Long id, long workspaceId, long userId, String workspaceRole, Long customRoleId, boolean inherited,
-        String createdDate, String environment) {
+        String createdDate, String environment, Long scimGroupWorkspaceRoleId) {
 
         static WorkspaceUserView stored(WorkspaceUser workspaceUser) {
             Environment environment = workspaceUser.getEnvironment();
@@ -212,7 +270,7 @@ public class WorkspaceUserGraphQlController {
                 roleName(workspaceUser.getWorkspaceRole()),
                 workspaceUser.getCustomRoleId(), false,
                 workspaceUser.getCreatedDate() == null ? null : String.valueOf(workspaceUser.getCreatedDate()),
-                environment == null ? null : environment.name());
+                environment == null ? null : environment.name(), workspaceUser.getScimGroupWorkspaceRoleId());
         }
 
         /**
@@ -244,7 +302,7 @@ public class WorkspaceUserGraphQlController {
          */
         static WorkspaceUserView inherited(long workspaceId, long userId) {
             return new WorkspaceUserView(
-                null, workspaceId, userId, WorkspaceRole.ADMIN.name(), null, true, null, null);
+                null, workspaceId, userId, WorkspaceRole.ADMIN.name(), null, true, null, null, null);
         }
     }
 }

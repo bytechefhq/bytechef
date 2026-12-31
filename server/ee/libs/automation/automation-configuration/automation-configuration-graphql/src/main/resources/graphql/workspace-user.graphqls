@@ -37,6 +37,13 @@ extend type Mutation {
     """
     assignWorkspaceUserCustomRole(workspaceId: ID!, userId: ID!, customRoleId: ID!): WorkspaceUser!
     """
+    Turn "Managed by group" on or off for members. On: the role given by the highest matching identity
+    provider group replaces the roles the member holds; fails for all of them when one matches no linked
+    group. Off: the member keeps the role, and it can be changed by hand again. Requires the
+    WORKSPACE_MEMBER_MANAGE scope in every environment of the workspace.
+    """
+    setWorkspaceUsersManagedByGroup(workspaceId: ID!, userIds: [ID!]!, managed: Boolean!): Boolean!
+    """
     Update a workspace user's role. Requires the WORKSPACE_MEMBER_MANAGE scope in every environment of
     the workspace.
     """
@@ -91,6 +98,13 @@ type WorkspaceUser {
     createdDate: String
     "The environment this role applies to, or null when it applies to every environment"
     environment: EnvironmentEnum
+    """
+    The identity provider group that gives this role, or null when the role was given by hand. A role
+    given by a group cannot be changed or removed by hand.
+    """
+    scimGroupName: String
+    "True when an identity provider group linked to the workspace would give this member a role"
+    groupAvailable: Boolean!
 }
 
 type WorkspaceUserInfo {
