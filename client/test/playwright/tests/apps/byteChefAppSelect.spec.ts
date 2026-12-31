@@ -8,7 +8,7 @@ import {connectManagementMcp, deleteAdminApiKey, readStructuredResult} from '../
 
 const test = mergeTests(loginTest(), byteChefAppTest);
 
-const SOURCE = `import {Button, Card} from '@bytechef/ui';
+const SOURCE = `import {Button, Card} from '@bytechef/app';
 import {useState} from 'react';
 
 export default function App() {
