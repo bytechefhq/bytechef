@@ -12,5 +12,5 @@ export default {
         ],
         dedupe: ['react', 'react-dom'],
     },
-    test: {include: ['test/**/*.test.{mjs,ts,tsx}']},
+    test: {include: ['test/**/*.test.{mjs,ts,tsx}'], server: {deps: {inline: true}}},
 };
