@@ -1,0 +1,61 @@
+---
+title: Building Rules
+description: Short standing rules that Copilot, the AI Hub assistant and MCP clients follow when they build workflows and agents.
+---
+
+**Building Rules** are short standing rules for the assistants that build in ByteChef. Write a rule once, such as "Add an error handler to every workflow that sends messages", and you do not have to repeat it in every chat.
+
+The rules guide building only. A running workflow or a deployed AI agent never sees them. To guide a deployed agent, use its own instructions.
+
+---
+
+## Where the rules are
+
+Open **Settings → Current Workspace → AI → Agents** and choose the **Building Rules** tab. The page opens at `/automation/settings/ai/agents/building-rules` and has four sections:
+
+| Section | Applies to | Who can change the rules |
+|---|---|---|
+| **Personal** | You, in every workspace | You. Nobody else sees them |
+| **Project** | Everybody who builds in the selected project | People who can change the settings of the project |
+| **Workspace** | Everybody who builds in the current workspace | Workspace admins |
+| **Organization** | Everybody, in every workspace | Organization admins |
+
+You can read the rules of a section even when you cannot change them. A section holds up to 20 rules, and a rule has up to 300 characters.
+
+---
+
+## Adding, editing and deleting a rule
+
+1. In the **Project** section, select the project first.
+2. Type the rule and click **Add rule**.
+3. Use the pencil button to edit a rule, or the bin button to delete it. ByteChef asks before it deletes a rule.
+
+A change applies from the next message in a chat.
+
+---
+
+## Which rule wins
+
+- What you ask for in the chat wins over a rule. The assistant does what you ask and says which rule it did not follow.
+- When two rules contradict each other, the wider one wins: organization, then workspace, then project, then personal.
+- A rule cannot give an assistant more rights. Permissions, tool approvals and agent rules apply as before. A building rule is guidance for a model, not a guarantee, so do not use it to block something.
+
+---
+
+## Saving a rule from a chat
+
+When you state a lasting preference in a chat, for example "always post errors to #alerts", the assistant can offer to save it. A card shows the rule. You can change its text, choose who it applies to, and click **Save rule**, or click **Dismiss**. Nothing is saved until you click **Save rule**, and the list offers only the sections you can change.
+
+Organization admins can turn these offers off for the whole organization with **Suggest rules in chats** at the top of the tab.
+
+---
+
+## Where the rules apply
+
+| Surface | Reads the rules | Offers to save rules |
+|---|---|---|
+| [Copilot](/platform/automation/build/ai-copilot) | Yes | Yes |
+| [AI Hub](/platform/automation/build/hub) assistant | Yes | Yes |
+| [MCP clients](/platform/settings/mcp-server) | With the `getBuildingRules` tool | No |
+
+Chats of embedded connected users do not use building rules.
