@@ -55,6 +55,14 @@ const openPreview = async (page: Page, instanceId: string) => {
 const getSelectionBar = (page: Page, part: string) =>
     page.getByText(`Selected: ${part}. Your connected assistant can read it now.`);
 
+const pointAt = (page: Page, {x, y}: {x: number; y: number}) =>
+    expect(async () => {
+        await page.mouse.move(x - 1, y);
+        await page.mouse.move(x, y);
+
+        await expect(page.getByTestId('select-outline')).toBeVisible({timeout: 500});
+    }).toPass({timeout: 10000});
+
 test.describe('Select a part of an app in its preview', () => {
     test('tells the connected assistant which part was selected', async ({
         authenticatedPage: page,
@@ -96,9 +104,7 @@ test.describe('Select a part of an app in its preview', () => {
 
         const buttonCenter = {x: buttonBox.x + buttonBox.width / 2, y: buttonBox.y + buttonBox.height / 2};
 
-        await page.mouse.move(buttonCenter.x, buttonCenter.y);
-
-        await expect(page.getByTestId('select-outline')).toBeVisible();
+        await pointAt(page, buttonCenter);
 
         await page.mouse.click(buttonCenter.x, buttonCenter.y);
 
@@ -179,7 +185,11 @@ test.describe('Select a part of an app in its preview', () => {
 
         const buttonBox = (await app.getByRole('button', {name: 'Press me'}).boundingBox())!;
 
-        await page.mouse.click(buttonBox.x + buttonBox.width / 2, buttonBox.y + buttonBox.height / 2);
+        const buttonCenter = {x: buttonBox.x + buttonBox.width / 2, y: buttonBox.y + buttonBox.height / 2};
+
+        await pointAt(page, buttonCenter);
+
+        await page.mouse.click(buttonCenter.x, buttonCenter.y);
 
         await expect(getSelectionBar(page, 'Button in Card')).toBeVisible();
     });
