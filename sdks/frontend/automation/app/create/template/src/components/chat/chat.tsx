@@ -13,7 +13,8 @@ import {
 
 import {Button} from '@/components/ui/button';
 
-import {onOpenChat} from './open-chat';
+import {ChatBoundary} from './chat-boundary';
+import {onOpenChat, toShortLine} from './open-chat';
 
 export interface ChatProps {
     agent: string;
@@ -31,7 +32,6 @@ export interface CountedOpening {
 
 const DEFAULT_WIDTH = 40;
 const MAX_SUGGESTIONS = 4;
-const MAX_SUGGESTION_LENGTH = 200;
 const MAX_WIDTH = 75;
 const MIN_WIDTH = 25;
 const WIDE_SCREEN = '(min-width: 48rem)';
@@ -56,9 +56,7 @@ function ChatBeside({agent, children, onAnswered, side = 'left', suggestions = [
     const openButtonRef = useRef<HTMLButtonElement>(null);
     const shouldFocusButtonRef = useRef(false);
 
-    const shownSuggestions = suggestions
-        .slice(0, MAX_SUGGESTIONS)
-        .map((suggestion) => suggestion.slice(0, MAX_SUGGESTION_LENGTH));
+    const shownSuggestions = [...new Set(suggestions.map(toShortLine))].slice(0, MAX_SUGGESTIONS);
 
     const isMounted = isWide !== undefined;
     const isCovering = side === 'full' || isWide === false;
@@ -89,7 +87,8 @@ function ChatBeside({agent, children, onAnswered, side = 'left', suggestions = [
         const limitedWidth = limitWidth(newWidth);
 
         setShownWidth(limitedWidth);
-        storeWidth(agent, limitedWidth);
+
+        return limitedWidth;
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -98,7 +97,7 @@ function ChatBeside({agent, children, onAnswered, side = 'left', suggestions = [
         if (direction) {
             event.preventDefault();
 
-            changeWidth(shownWidth + direction * WIDTH_STEP * (side === 'left' ? 1 : -1));
+            storeWidth(agent, changeWidth(shownWidth + direction * WIDTH_STEP * (side === 'left' ? 1 : -1)));
         }
     };
 
@@ -130,10 +129,15 @@ function ChatBeside({agent, children, onAnswered, side = 'left', suggestions = [
         setIsOpen(wideScreen.matches);
         setWasOpened(wideScreen.matches);
 
+        const bodySize = new ResizeObserver(measure);
+
+        bodySize.observe(document.body);
+
         window.addEventListener('resize', measure);
         wideScreen.addEventListener('change', readScreen);
 
         return () => {
+            bodySize.disconnect();
             window.removeEventListener('resize', measure);
             wideScreen.removeEventListener('change', readScreen);
         };
@@ -158,26 +162,42 @@ function ChatBeside({agent, children, onAnswered, side = 'left', suggestions = [
         }
     }, [isOpen]);
 
+    useEffect(() => {
+        if (!isPageCovered || isWide) {
+            return;
+        }
+
+        const {overflow} = document.body.style;
+
+        document.body.style.overflow = 'hidden';
+
+        return () => {
+            document.body.style.overflow = overflow;
+        };
+    }, [isPageCovered, isWide]);
+
     const pane = isMounted && wasOpened && (
         <div
             className={
                 isCovering
                     ? `${isWide ? 'absolute' : 'fixed'} inset-0 z-40 bg-background`
-                    : `relative min-w-72 shrink-0 bg-background ${side === 'left' ? 'order-first border-r' : 'border-l'}`
+                    : `relative shrink-0 bg-background ${side === 'left' ? 'order-first border-r' : 'border-l'}`
             }
             hidden={!isOpen}
             style={isCovering ? undefined : {width: `${shownWidth}%`}}
         >
-            <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">The chat is loading.</p>}>
-                <ChatPane
-                    agent={agent}
-                    isShown={isOpen}
-                    onAnswered={handleAnswered}
-                    onClose={close}
-                    opening={opening}
-                    suggestions={shownSuggestions}
-                />
-            </Suspense>
+            <ChatBoundary>
+                <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">The chat is loading.</p>}>
+                    <ChatPane
+                        agent={agent}
+                        isShown={isOpen}
+                        onAnswered={handleAnswered}
+                        onClose={close}
+                        opening={opening}
+                        suggestions={shownSuggestions}
+                    />
+                </Suspense>
+            </ChatBoundary>
 
             {!isCovering && (
                 <div
@@ -188,6 +208,7 @@ function ChatBeside({agent, children, onAnswered, side = 'left', suggestions = [
                     aria-valuenow={Math.round(shownWidth)}
                     className={`absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none outline-none hover:bg-ring/50 focus-visible:bg-ring ${side === 'left' ? '-right-1' : '-left-1'}`}
                     onKeyDown={handleKeyDown}
+                    onLostPointerCapture={() => storeWidth(agent, shownWidth)}
                     onPointerDown={({currentTarget, pointerId}) => currentTarget.setPointerCapture(pointerId)}
                     onPointerMove={handlePointerMove}
                     role="separator"

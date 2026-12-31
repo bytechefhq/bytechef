@@ -1,6 +1,6 @@
 import {getEndText, useAgentChat} from '@bytechef/app/chat';
 import {HistoryIcon, XIcon} from 'lucide-react';
-import {type MouseEvent, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 
 import {Button} from '@/components/ui/button';
 
@@ -22,7 +22,7 @@ export default function ChatPane({agent: agentKey, isShown, onAnswered, onClose,
     const [isAnswered, setIsAnswered] = useState(false);
     const [isListShown, setIsListShown] = useState(false);
     const [openingCount, setOpeningCount] = useState(0);
-    const [text, setText] = useState('');
+    const [text, setText] = useState(() => readKeptText(agentKey));
 
     const chat = useAgentChat(agentKey, {
         onAnswered: () => {
@@ -43,10 +43,10 @@ export default function ChatPane({agent: agentKey, isShown, onAnswered, onClose,
     const isEmpty = agent !== undefined && messages.length === 0;
 
     if (opening && opening.count !== openingCount) {
+        setIsListShown(false);
         setOpeningCount(opening.count);
 
         if (opening.draft !== undefined && text === '') {
-            setIsListShown(false);
             setText(opening.draft);
         }
     }
@@ -57,7 +57,15 @@ export default function ChatPane({agent: agentKey, isShown, onAnswered, onClose,
         setIsListShown(false);
     };
 
+    const startNewChat = () => {
+        setIsAnswered(false);
+
+        chat.newChat();
+    };
+
     const openEarlierChat = async (id: string) => {
+        setIsAnswered(false);
+
         if (await chat.openConversation(id)) {
             showChat('box');
         }
@@ -76,6 +84,14 @@ export default function ChatPane({agent: agentKey, isShown, onAnswered, onClose,
             paneRef.current?.querySelector('textarea')?.focus();
         }
     }, [isShown, openingCount]);
+
+    useEffect(() => {
+        try {
+            window.sessionStorage.removeItem(getTextKey(agentKey));
+        } catch {
+            return;
+        }
+    }, [agentKey]);
 
     useLayoutEffect(() => {
         if (focusAfterViewRef.current === 'box') {
@@ -112,7 +128,7 @@ export default function ChatPane({agent: agentKey, isShown, onAnswered, onClose,
 
                 <Button
                     disabled={isListShown || isSending || isWorking || messages.length === 0}
-                    onClick={chat.newChat}
+                    onClick={startNewChat}
                     size="sm"
                     type="button"
                     variant="ghost"
@@ -192,7 +208,7 @@ export default function ChatPane({agent: agentKey, isShown, onAnswered, onClose,
 
                                 {needsSignIn && (
                                     <Button asChild size="sm" variant="outline">
-                                        <a href="/auth/login" onClick={addReturnAddress}>
+                                        <a href={getSignInAddress()} onClick={() => keepText(agentKey, text)}>
                                             Sign in
                                         </a>
                                     </Button>
@@ -231,8 +247,28 @@ export default function ChatPane({agent: agentKey, isShown, onAnswered, onClose,
     );
 }
 
-function addReturnAddress({currentTarget}: MouseEvent<HTMLAnchorElement>) {
+function getSignInAddress() {
     const {hash, pathname, search} = window.location;
 
-    currentTarget.href = `/auth/login?returnTo=${encodeURIComponent(pathname + search + hash)}`;
+    return `/auth/login?returnTo=${encodeURIComponent(pathname + search + hash)}`;
+}
+
+function getTextKey(agentKey: string) {
+    return `bytechef-chat-text:${agentKey}`;
+}
+
+function keepText(agentKey: string, text: string) {
+    try {
+        window.sessionStorage.setItem(getTextKey(agentKey), text);
+    } catch {
+        return;
+    }
+}
+
+function readKeptText(agentKey: string) {
+    try {
+        return window.sessionStorage.getItem(getTextKey(agentKey)) ?? '';
+    } catch {
+        return '';
+    }
 }

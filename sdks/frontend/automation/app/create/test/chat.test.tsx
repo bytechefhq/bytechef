@@ -29,6 +29,7 @@ const storedValues = new Map<string, string>();
 
 const storage = {
     getItem: (name: string) => storedValues.get(name) ?? null,
+    removeItem: (name: string) => void storedValues.delete(name),
     setItem: (name: string, value: string) => void storedValues.set(name, value),
 };
 
@@ -75,6 +76,7 @@ beforeEach(() => {
     storedValues.clear();
 
     vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('sessionStorage', storage);
     vi.stubGlobal('matchMedia', () => ({addEventListener: vi.fn(), matches: isWide, removeEventListener: vi.fn()}));
     vi.stubGlobal(
         'ResizeObserver',
@@ -327,12 +329,19 @@ describe('the conversation', () => {
         await act(async () => endAnswer());
 
         expect(status.textContent).toBe('The answer is finished.');
+
+        const failed = {...ANSWER, state: 'FAILED'} as const;
         expect(getPane()!.textContent).toContain('You: Where is it?');
         expect(getPane()!.textContent).toContain('Answer: It is late.');
 
         await click(getNamed('Files').querySelector('button')!);
 
         expect(shownChat.downloadFile).toHaveBeenCalledExactlyOnceWith(file);
+
+        await click(getButton('New chat')!);
+        await change({messages: [QUESTION, failed]});
+
+        expect(status.textContent).toBe('');
     });
 
     it('asks before it deletes an earlier chat', async () => {
@@ -364,12 +373,27 @@ describe('the conversation', () => {
         expect(document.activeElement).toBe(getBox());
     });
 
-    it('leads to the sign-in and back to this page', async () => {
+    it('stays alone with a mistake of its own', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+        showChat({files: undefined});
+
+        await show();
+
+        expect(document.querySelector('#page')!.textContent).toBe('Orders');
+        expect(document.querySelector('[role="alert"]')!.textContent).toBe(
+            'The chat could not be shown. Reload the page.'
+        );
+    });
+
+    it('leads to the sign-in and back to this page with the text', async () => {
         history.replaceState(null, '', '/orders?late=1#top');
 
         showChat({agent: undefined, error: 'You are not signed in.', needsSignIn: true});
 
-        await show();
+        const {show: showAgain} = await show();
+
+        await write('My question');
 
         const link = document.querySelector('a')!;
 
@@ -379,6 +403,12 @@ describe('the conversation', () => {
 
         expect(link.getAttribute('href')).toBe('/auth/login?returnTo=%2Forders%3Flate%3D1%23top');
         expect(getNamed('Attach files')).toBeNull();
+
+        await showAgain(null);
+        await show();
+
+        expect(getBox().value).toBe('My question');
+        expect(storedValues.has('bytechef-chat-text:support')).toBe(false);
     });
 
     it('says without a link that an app without a sign-in has no chat', async () => {
