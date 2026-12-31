@@ -46,6 +46,14 @@ public interface ProjectWorkflowRepository extends ListCrudRepository<ProjectWor
     List<ProjectWorkflow> findAllByWorkflowIdIn(List<String> workflowIds);
 
     @Query("""
+        SELECT project_workflow.workflow_id FROM project_workflow
+        JOIN project_version ON project_version.project_id = project_workflow.project_id
+        AND project_version.version = project_workflow.project_version
+        WHERE project_version.status = 0
+        """)
+    List<String> findAllDraftWorkflowIds();
+
+    @Query("""
         SELECT pw.* FROM project_workflow pw
         INNER JOIN (
             SELECT uuid, MAX(project_version) AS max_version

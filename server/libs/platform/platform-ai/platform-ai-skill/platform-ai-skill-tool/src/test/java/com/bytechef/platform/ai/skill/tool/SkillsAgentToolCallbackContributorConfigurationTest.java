@@ -39,7 +39,7 @@ class SkillsAgentToolCallbackContributorConfigurationTest {
         assertThat(contribute(AgentToolScope.AI_HUB_ASK, new ReadSkillsTools(mock(SkillsTools.class))))
             .extracting(ContributedToolCallback::name)
             .containsExactlyInAnyOrder(
-                "getAiSkill", "getAiSkillFileContent", "getAiSkillFilePaths", "getAiSkills");
+                "getAiSkill", "getAiSkillFileContent", "getAiSkillFilePaths", "getAiSkillVersions", "getAiSkills");
     }
 
     @Test

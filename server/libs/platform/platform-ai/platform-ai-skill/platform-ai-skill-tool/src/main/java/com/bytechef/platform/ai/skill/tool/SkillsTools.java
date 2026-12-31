@@ -19,8 +19,11 @@ package com.bytechef.platform.ai.skill.tool;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.exception.AiSkillErrorType;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionFacade.RestoreResult;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -38,10 +41,12 @@ public class SkillsTools {
     private static final Logger log = LoggerFactory.getLogger(SkillsTools.class);
 
     private final AiSkillFacade aiSkillFacade;
+    private final AiSkillVersionFacade aiSkillVersionFacade;
 
     @SuppressFBWarnings("EI")
-    public SkillsTools(AiSkillFacade aiSkillFacade) {
+    public SkillsTools(AiSkillFacade aiSkillFacade, AiSkillVersionFacade aiSkillVersionFacade) {
         this.aiSkillFacade = aiSkillFacade;
+        this.aiSkillVersionFacade = aiSkillVersionFacade;
     }
 
     @Tool(
@@ -167,6 +172,32 @@ public class SkillsTools {
         }
     }
 
+    @Tool(description = "List the versions of an AI skill, the newest first, with their author and date.")
+    public List<AiSkillVersionInfo> getAiSkillVersions(
+        @ToolParam(description = "The ID of the skill") long id) {
+
+        try {
+            List<AiSkillVersionInfo> aiSkillVersionInfos = aiSkillVersionFacade.getAiSkillVersions(id)
+                .stream()
+                .map(
+                    aiSkillVersion -> new AiSkillVersionInfo(
+                        aiSkillVersion.getVersion(), aiSkillVersion.getName(), aiSkillVersion.getDescription(),
+                        aiSkillVersion.getRestoredFromVersion(), aiSkillVersion.getCreatedBy(),
+                        aiSkillVersion.getCreatedDate()))
+                .toList();
+
+            if (log.isDebugEnabled()) {
+                log.debug("getAiSkillVersions({}): Found {} version(s)", id, aiSkillVersionInfos.size());
+            }
+
+            return aiSkillVersionInfos;
+        } catch (Exception e) {
+            log.error("getAiSkillVersions({}): Failed to list skill versions", id, e);
+
+            throw ToolUtils.toToolExecutionException("list skill versions", e, AiSkillErrorType.GET_SKILL_VERSIONS);
+        }
+    }
+
     @Tool(description = "List all available AI skills. Returns a list of skill metadata.")
     public List<AiSkill> getAiSkills() {
         try {
@@ -203,6 +234,29 @@ public class SkillsTools {
             log.error("removeFileInSkill({}, {}): Failed to remove file from skill", id, path, e);
 
             throw ToolUtils.toToolExecutionException("remove file from skill", e, AiSkillErrorType.REMOVE_SKILL_FILE);
+        }
+    }
+
+    @Tool(
+        description = "Restore an earlier version of an AI skill. The restore becomes a new latest version, so no " +
+            "version is lost. nameKept is true when another skill uses the old name and the current name was kept.")
+    public RestoreResult restoreAiSkillVersion(
+        @ToolParam(description = "The ID of the skill") long id,
+        @ToolParam(description = "The number of the version to restore, from getAiSkillVersions") int version) {
+
+        try {
+            RestoreResult restoreResult = aiSkillVersionFacade.restoreAiSkillVersion(id, version);
+
+            if (log.isDebugEnabled()) {
+                log.debug("restoreAiSkillVersion({}): Restored version {}", id, version);
+            }
+
+            return restoreResult;
+        } catch (Exception e) {
+            log.error("restoreAiSkillVersion({}): Failed to restore version {}", id, version, e);
+
+            throw ToolUtils.toToolExecutionException(
+                "restore skill version", e, AiSkillErrorType.RESTORE_SKILL_VERSION);
         }
     }
 
@@ -253,5 +307,10 @@ public class SkillsTools {
 
             throw ToolUtils.toToolExecutionException("update skill", e, AiSkillErrorType.UPDATE_SKILL);
         }
+    }
+
+    public record AiSkillVersionInfo(
+        int version, String name, @Nullable String description, @Nullable Integer restoredFromVersion, String createdBy,
+        Instant createdDate) {
     }
 }

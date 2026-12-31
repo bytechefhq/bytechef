@@ -17,6 +17,7 @@
 package com.bytechef.platform.ai.skill.tool;
 
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import com.bytechef.platform.ai.skill.tool.SkillsTools.AiSkillVersionInfo;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.springframework.ai.tool.annotation.Tool;
@@ -55,6 +56,13 @@ public class ReadSkillsTools {
     public List<String> getAiSkillFilePaths(
         @ToolParam(description = "The ID of the skill") long id) {
         return delegate.getAiSkillFilePaths(id);
+    }
+
+    @Tool(description = "List the versions of an AI skill, the newest first, with their author and date.")
+    public List<AiSkillVersionInfo> getAiSkillVersions(
+        @ToolParam(description = "The ID of the skill") long id) {
+
+        return delegate.getAiSkillVersions(id);
     }
 
     @Tool(description = "List all available AI skills. Returns a list of skill metadata.")

@@ -17,7 +17,11 @@
 package com.bytechef.platform.ai.skill.facade;
 
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
+import com.bytechef.platform.ai.skill.dto.AiSkillUsagesDTO;
+import com.bytechef.platform.ai.skill.dto.AiSkillVersionFileDTO;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade.AiSkillDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionFacade.RestoreResult;
 import com.bytechef.platform.tag.domain.Tag;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +49,8 @@ public interface AiSkillApiFacade {
 
     void deleteAiSkill(long id);
 
+    void deleteAiSkillVersion(long id, int version);
+
     AiSkill getAiSkill(long id);
 
     AiSkillDownload getAiSkillWithDownload(long id);
@@ -52,6 +58,14 @@ public interface AiSkillApiFacade {
     String getAiSkillFileContent(long id, String path);
 
     List<String> getAiSkillFilePaths(long id);
+
+    AiSkillUsagesDTO getAiSkillUsages(long id, @Nullable Integer version);
+
+    String getAiSkillVersionFileContent(long id, int version, String path);
+
+    List<AiSkillVersionFileDTO> getAiSkillVersionFiles(long id, int version);
+
+    List<AiSkillVersion> getAiSkillVersions(long id);
 
     List<AiSkill> getAiSkills();
 
@@ -62,6 +76,8 @@ public interface AiSkillApiFacade {
     List<Tag> getTags(List<Long> tagIds);
 
     AiSkill removeFileInSkill(long id, String path);
+
+    RestoreResult restoreAiSkillVersion(long id, int version);
 
     AiSkill updateAiSkill(long id, String name, @Nullable String description);
 

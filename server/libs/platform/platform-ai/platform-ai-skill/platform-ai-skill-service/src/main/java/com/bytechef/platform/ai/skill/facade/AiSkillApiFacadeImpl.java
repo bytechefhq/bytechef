@@ -17,6 +17,10 @@
 package com.bytechef.platform.ai.skill.facade;
 
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
+import com.bytechef.platform.ai.skill.dto.AiSkillUsagesDTO;
+import com.bytechef.platform.ai.skill.dto.AiSkillVersionFileDTO;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionFacade.RestoreResult;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.tag.domain.Tag;
@@ -37,9 +41,11 @@ import org.springframework.stereotype.Service;
 class AiSkillApiFacadeImpl implements AiSkillApiFacade {
 
     private final AiSkillFacade aiSkillFacade;
+    private final AiSkillVersionFacade aiSkillVersionFacade;
 
-    AiSkillApiFacadeImpl(AiSkillFacade aiSkillFacade) {
+    AiSkillApiFacadeImpl(AiSkillFacade aiSkillFacade, AiSkillVersionFacade aiSkillVersionFacade) {
         this.aiSkillFacade = aiSkillFacade;
+        this.aiSkillVersionFacade = aiSkillVersionFacade;
     }
 
     @Override
@@ -64,6 +70,13 @@ class AiSkillApiFacadeImpl implements AiSkillApiFacade {
         checkOwnerOrAdmin(id);
 
         aiSkillFacade.deleteAiSkill(id);
+    }
+
+    @Override
+    public void deleteAiSkillVersion(long id, int version) {
+        checkOwnerOrAdmin(id);
+
+        aiSkillVersionFacade.deleteAiSkillVersion(id, version);
     }
 
     @Override
@@ -92,6 +105,34 @@ class AiSkillApiFacadeImpl implements AiSkillApiFacade {
         checkOwnerOrAdmin(id);
 
         return aiSkillFacade.getAiSkillFilePaths(id);
+    }
+
+    @Override
+    public AiSkillUsagesDTO getAiSkillUsages(long id, @Nullable Integer version) {
+        checkOwnerOrAdmin(id);
+
+        return aiSkillVersionFacade.getAiSkillUsages(id, version);
+    }
+
+    @Override
+    public String getAiSkillVersionFileContent(long id, int version, String path) {
+        checkOwnerOrAdmin(id);
+
+        return aiSkillVersionFacade.getAiSkillVersionFileContent(id, version, path);
+    }
+
+    @Override
+    public List<AiSkillVersionFileDTO> getAiSkillVersionFiles(long id, int version) {
+        checkOwnerOrAdmin(id);
+
+        return aiSkillVersionFacade.getAiSkillVersionFiles(id, version);
+    }
+
+    @Override
+    public List<AiSkillVersion> getAiSkillVersions(long id) {
+        checkOwnerOrAdmin(id);
+
+        return aiSkillVersionFacade.getAiSkillVersions(id);
     }
 
     @Override
@@ -134,6 +175,13 @@ class AiSkillApiFacadeImpl implements AiSkillApiFacade {
         checkOwnerOrAdmin(id);
 
         return aiSkillFacade.removeFileInSkill(id, path);
+    }
+
+    @Override
+    public RestoreResult restoreAiSkillVersion(long id, int version) {
+        checkOwnerOrAdmin(id);
+
+        return aiSkillVersionFacade.restoreAiSkillVersion(id, version);
     }
 
     @Override

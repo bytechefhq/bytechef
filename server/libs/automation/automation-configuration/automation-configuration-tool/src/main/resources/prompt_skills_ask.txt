@@ -37,6 +37,7 @@ If `currentSelectedSkillId` is absent and the conversation starts with no clear 
 | `getAiSkill(id)` | Get metadata for a specific skill. |
 | `getAiSkillFilePaths(id)` | List every file path inside a skill archive. |
 | `getAiSkillFileContent(id, path)` | Read the contents of a specific file (typically `SKILL.md`). |
+| `getAiSkillVersions(id)` | List the versions of a skill, the newest first, with their author and date. |
 
 You do **not** have write tools in this mode. If a user request requires creating or modifying a skill, stop and tell them to switch to BUILD mode.
 

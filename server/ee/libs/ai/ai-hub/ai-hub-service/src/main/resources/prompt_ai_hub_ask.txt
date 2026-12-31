@@ -103,6 +103,7 @@ Checking workflows:
 Skills:
 - getAiSkills (catalog) - list the skills. getAiSkill({id}), getAiSkillFilePaths({id}) and
   getAiSkillFileContent({id, path}) (catalog) read one skill and its files.
+  getAiSkillVersions({id}) (catalog) lists its versions with their author and date.
 
 Custom components and code workflows:
 - explainCustomComponent - single-file, user-authored components (JavaScript or Python) that add

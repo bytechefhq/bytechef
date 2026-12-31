@@ -22,6 +22,7 @@ import static org.mockito.Mockito.doReturn;
 
 import com.bytechef.platform.ai.skill.config.AiSkillIntTestConfiguration;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionFacade.RestoreResult;
 import com.bytechef.platform.ai.skill.repository.AiSkillRepository;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -110,6 +111,51 @@ class AiSkillApiFacadeIntTest {
 
         assertThat(persistedAiSkill.getName()).isEqualTo("alice-skill");
         assertThat(persistedAiSkill.getSkillFile()).isEqualTo(aiSkill.getSkillFile());
+    }
+
+    @Test
+    void testNonOwnerCannotUseVersions() {
+        AiSkill aiSkill = createSkillAs("alice", "alice-skill");
+
+        long id = aiSkill.getId();
+
+        authenticate("bob");
+
+        assertThatThrownBy(() -> aiSkillApiFacade.deleteAiSkillVersion(id, 1))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> aiSkillApiFacade.getAiSkillUsages(id, null))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> aiSkillApiFacade.getAiSkillVersionFileContent(id, 1, "SKILL.md"))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> aiSkillApiFacade.getAiSkillVersionFiles(id, 1))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> aiSkillApiFacade.getAiSkillVersions(id))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> aiSkillApiFacade.restoreAiSkillVersion(id, 1))
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void testOwnerCanUseVersions() {
+        AiSkill aiSkill = createSkillAs("alice", "alice-skill");
+
+        long id = aiSkill.getId();
+
+        authenticate("alice");
+
+        aiSkillApiFacade.updateAiSkillContent(id, "notes.md", "Notes");
+
+        assertThat(aiSkillApiFacade.getAiSkillVersions(id)).hasSize(2);
+        assertThat(aiSkillApiFacade.getAiSkillVersionFiles(id, 1)).hasSize(1);
+        assertThat(aiSkillApiFacade.getAiSkillVersionFileContent(id, 2, "notes.md")).isEqualTo("Notes");
+
+        RestoreResult restoreResult = aiSkillApiFacade.restoreAiSkillVersion(id, 1);
+
+        assertThat(restoreResult.version()).isEqualTo(3);
+
+        aiSkillApiFacade.deleteAiSkillVersion(id, 2);
+
+        assertThat(aiSkillApiFacade.getAiSkillVersions(id)).hasSize(2);
     }
 
     @Test

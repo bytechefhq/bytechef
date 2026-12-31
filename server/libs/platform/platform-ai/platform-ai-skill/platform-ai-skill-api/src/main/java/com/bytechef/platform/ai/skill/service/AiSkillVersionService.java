@@ -45,5 +45,7 @@ public interface AiSkillVersionService {
 
     Set<Long> lockExistingAiSkills(Collection<Long> ids);
 
+    void markVersionDeleted(long id);
+
     void recordVersion(String workflowId, long aiSkillId, @Nullable Integer pinnedVersion);
 }

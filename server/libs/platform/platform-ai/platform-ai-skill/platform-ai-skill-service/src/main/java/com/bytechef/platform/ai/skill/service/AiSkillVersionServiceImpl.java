@@ -162,6 +162,17 @@ class AiSkillVersionServiceImpl implements AiSkillVersionService {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public void markVersionDeleted(long id) {
+        AiSkillVersion aiSkillVersion = aiSkillVersionRepository.findById(id)
+            .orElseThrow(() -> new IllegalArgumentException("AiSkillVersion not found with id: " + id));
+
+        aiSkillVersion.setDeleted(true);
+
+        aiSkillVersionRepository.save(aiSkillVersion);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void recordVersion(String workflowId, long aiSkillId, @Nullable Integer pinnedVersion) {
         int recordedPinnedVersion = pinnedVersion == null ? UNPINNED_VERSION : pinnedVersion;
 
