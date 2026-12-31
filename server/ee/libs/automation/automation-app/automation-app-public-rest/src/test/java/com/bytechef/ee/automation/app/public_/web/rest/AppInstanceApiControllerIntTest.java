@@ -158,6 +158,23 @@ class AppInstanceApiControllerIntTest {
     }
 
     @Test
+    void testGetAppInstanceReturnsAnInstanceRunByByteChef() throws Exception {
+        when(appInstanceFacade.getAppInstance(APP_INSTANCE_ID + 10))
+            .thenReturn(new AppInstanceDTO(
+                APP_INSTANCE_ID + 10, "instance-uuid-bytechef",
+                new AppInstanceDTO.AppSummary(1L, "Sales", "desc", null, false, AppStatus.ACTIVE), 7L,
+                Environment.DEVELOPMENT, Environment.DEVELOPMENT.name(), 3L, AppInstanceStatus.ACTIVE,
+                ResourceVisibility.WORKSPACE, AppHostingTarget.BYTECHEF, null, null, null, AppUserAuthMode.REQUIRED,
+                Map.of(), null, null, Map.of(), "admin", CREATED_DATE, "admin", CREATED_DATE, 0));
+
+        mockMvc.perform(get("/v1/app-instances/40").header("X-Environment", "DEVELOPMENT"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.hostingTarget").value("BYTECHEF"))
+            .andExpect(jsonPath("$.userAuthMode").value("REQUIRED"))
+            .andExpect(jsonPath("$.secretKeyHint").doesNotExist());
+    }
+
+    @Test
     void testUpdateAppInstanceDeploymentSettingsPassesTheConnectionAndTheSettings() throws Exception {
         mockMvc
             .perform(

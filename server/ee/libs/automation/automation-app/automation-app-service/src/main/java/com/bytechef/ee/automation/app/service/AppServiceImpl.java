@@ -50,6 +50,16 @@ public class AppServiceImpl implements AppService {
     }
 
     @Override
+    public void clearSourceAssetFile(long assetFileId) {
+        appRepository.clearSourceAssetFile(assetFileId);
+    }
+
+    @Override
+    public void clearSourceAssetFiles(long workspaceId) {
+        appRepository.clearSourceAssetFiles(workspaceId);
+    }
+
+    @Override
     public App create(App app) {
         checkLength("name", app.getName(), MAX_NAME_LENGTH);
         checkNameAvailable(app);
@@ -96,6 +106,27 @@ public class AppServiceImpl implements AppService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean isSourceAssetFile(long assetFileId) {
+        return appRepository.existsBySourceAssetFileId(assetFileId);
+    }
+
+    @Override
+    public void lockApp(long id) {
+        appRepository.lockApp(id);
+    }
+
+    @Override
+    public void lockAppReference(long id) {
+        appRepository.lockAppReference(id);
+    }
+
+    @Override
+    public void lockSourceAssetFile(long assetFileId) {
+        appRepository.lockSourceAssetFile(assetFileId);
+    }
+
+    @Override
     public App update(long id, @Nullable String name, @Nullable String description) {
         checkLength("name", name, MAX_NAME_LENGTH);
 
@@ -116,6 +147,15 @@ public class AppServiceImpl implements AppService {
         }
 
         return saveTranslatingNameConflict(current);
+    }
+
+    @Override
+    public App updateAcceptedSourceHash(long id, String acceptedSourceHash) {
+        App app = getApp(id);
+
+        app.setAcceptedSourceHash(acceptedSourceHash);
+
+        return appRepository.save(app);
     }
 
     @Override
@@ -150,6 +190,19 @@ public class AppServiceImpl implements AppService {
         App app = getApp(id);
 
         app.setPortalDiscoverable(portalDiscoverable);
+
+        return appRepository.save(app);
+    }
+
+    @Override
+    public App updateSourceAssetFileId(long id, long sourceAssetFileId) {
+        App app = getApp(id);
+
+        if (!Objects.equals(app.getSourceAssetFileId(), sourceAssetFileId)) {
+            app.setAcceptedSourceHash(null);
+        }
+
+        app.setSourceAssetFileId(sourceAssetFileId);
 
         return appRepository.save(app);
     }

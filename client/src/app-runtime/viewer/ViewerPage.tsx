@@ -1,0 +1,297 @@
+import Button from '@/components/Button/Button';
+import {useCallback, useEffect, useRef, useState} from 'react';
+
+import {createWorkerSource} from '../worker/workerSource';
+import {ViewerBar} from './ViewerBar';
+import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from './appSession';
+import {SessionEndedError, createCallSender} from './callSender';
+import {compileInWorker} from './compile';
+import {type EndMemoryI, createEndMemory} from './endMemory';
+import {type LoadedAppI, type ViewerModeType, loadApp} from './loadApp';
+
+export interface ViewerPageProps {
+    frameDocument: string;
+    instanceId: string;
+    mode: ViewerModeType;
+    runtimeScript: string;
+}
+
+interface ReportsI {
+    count: number;
+    latest: AppReportI[];
+}
+
+type EndType = AppEndI | {type: 'person'};
+
+type ViewerStateType =
+    | {app: LoadedAppI; endMemory: EndMemoryI; type: 'asking'}
+    | {app?: LoadedAppI; message: string; type: 'failed'}
+    | {app: LoadedAppI; end: EndType; type: 'ended'}
+    | {app?: LoadedAppI; type: 'loading'}
+    | {app: LoadedAppI; type: 'starting'}
+    | {app: LoadedAppI; type: 'running'; workerCode: string};
+
+const MAXIMUM_REPORTS = 20;
+
+const NO_REPORTS: ReportsI = {count: 0, latest: []};
+
+export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: ViewerPageProps) => {
+    const [isSessionEnded, setIsSessionEnded] = useState(false);
+    const [reports, setReports] = useState(NO_REPORTS);
+    const [state, setState] = useState<ViewerStateType>({type: 'loading'});
+
+    const containerRef = useRef<HTMLDivElement>(null);
+    const requestRef = useRef(0);
+    const sessionRef = useRef<AppSessionI | null>(null);
+
+    const abandonRequest = useCallback(() => {
+        requestRef.current++;
+    }, []);
+
+    const start = useCallback(
+        async (app: LoadedAppI, request: number) => {
+            const result = await compileInWorker(app.source);
+
+            if (request !== requestRef.current) {
+                return;
+            }
+
+            if ('error' in result) {
+                const place = result.line ? `Line ${result.line}, column ${result.column}: ` : '';
+
+                setState({
+                    app,
+                    message: `The app has an error and was not started. ${place}${result.error}`,
+                    type: 'failed',
+                });
+
+                return;
+            }
+
+            setReports(NO_REPORTS);
+            setState({app, type: 'running', workerCode: createWorkerSource(runtimeScript, app.user, result.code)});
+        },
+        [runtimeScript]
+    );
+
+    const attempt = useCallback(async (action: (request: number) => Promise<void>) => {
+        const request = ++requestRef.current;
+
+        try {
+            await action(request);
+        } catch (error) {
+            if (request === requestRef.current) {
+                setState(({app}) => ({
+                    app,
+                    message: error instanceof Error ? error.message : 'The app could not be loaded.',
+                    type: 'failed',
+                }));
+            }
+        }
+    }, []);
+
+    const open = useCallback(async () => {
+        setIsSessionEnded(false);
+        setState(({app}) => ({app, type: 'loading'}));
+
+        await attempt(async (request) => {
+            const app = await loadApp(instanceId, mode);
+
+            const endMemory = createEndMemory(instanceId, app.user.id);
+
+            const hasUncleanEnd = await endMemory.hasUncleanEnd();
+
+            if (request !== requestRef.current) {
+                return;
+            }
+
+            if (hasUncleanEnd) {
+                setState({app, endMemory, type: 'asking'});
+            } else {
+                await start(app, request);
+            }
+        });
+    }, [attempt, instanceId, mode, start]);
+
+    const confirm = useCallback(() => {
+        if (state.type !== 'asking') {
+            return;
+        }
+
+        const {app, endMemory} = state;
+
+        endMemory.accept();
+
+        setState({app, type: 'starting'});
+
+        void attempt((request) => start(app, request));
+    }, [attempt, start, state]);
+
+    const stop = useCallback(() => {
+        sessionRef.current?.stop();
+
+        if (state.type === 'running') {
+            setState({app: state.app, end: {type: 'person'}, type: 'ended'});
+        }
+    }, [state]);
+
+    useEffect(() => {
+        void open();
+
+        return abandonRequest;
+    }, [abandonRequest, open]);
+
+    useEffect(() => {
+        document.title = state.app
+            ? `${state.app.appName}${mode === 'preview' ? ' (Preview)' : ''} - ByteChef`
+            : 'ByteChef';
+    }, [mode, state.app]);
+
+    useEffect(() => {
+        if (state.type !== 'running' || !containerRef.current) {
+            return;
+        }
+
+        const {app, workerCode} = state;
+
+        const run = createEndMemory(instanceId, app.user.id).startRun();
+
+        const sendCall = createCallSender(instanceId);
+
+        const session = startAppSession({
+            container: containerRef.current,
+            frameDocument,
+            onEnd: (end) => {
+                run.finish(end.type === 'unresponsive' ? 'unresponsive' : 'clean');
+
+                setState({app, end, type: 'ended'});
+            },
+            onReport: (report) =>
+                setReports(({count, latest}) => ({
+                    count: count + 1,
+                    latest: [report, ...latest].slice(0, MAXIMUM_REPORTS),
+                })),
+            sendCall: async (call, signal) => {
+                try {
+                    return await sendCall(call, signal);
+                } catch (error) {
+                    if (error instanceof SessionEndedError) {
+                        setIsSessionEnded(true);
+                    }
+
+                    throw error;
+                }
+            },
+            title: app.appName,
+            workerCode,
+        });
+
+        sessionRef.current = session;
+
+        return () => {
+            session.stop();
+
+            sessionRef.current = null;
+
+            run.finish('clean');
+        };
+    }, [frameDocument, instanceId, state]);
+
+    const isStopped = state.type === 'ended' || state.type === 'failed';
+
+    return (
+        <div className="flex h-screen flex-col overflow-hidden bg-surface-neutral-primary text-content-neutral-primary">
+            <ViewerBar
+                appName={state.app?.appName}
+                environment={state.app?.environment}
+                isPreview={mode === 'preview'}
+                isRunning={state.type === 'running'}
+                onStart={isStopped ? () => void open() : undefined}
+                onStop={stop}
+                ownerName={state.app?.ownerName}
+            />
+
+            {isSessionEnded && (
+                <p
+                    className="shrink-0 border-b border-stroke-neutral-secondary px-3 py-2 text-sm font-semibold"
+                    role="alert"
+                >
+                    Your session has ended. Sign in to ByteChef again, then reload this page.
+                </p>
+            )}
+
+            {reports.count > 0 && <Reports reports={reports} />}
+
+            {state.type === 'running' ? (
+                <div className="min-h-0 flex-1 [&>iframe]:size-full [&>iframe]:border-0" ref={containerRef} />
+            ) : (
+                <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+                    {state.type === 'loading' && <p>The app is loading.</p>}
+
+                    {state.type === 'starting' && <p>The app is starting.</p>}
+
+                    {state.type === 'failed' && <p className="max-w-2xl whitespace-pre-wrap">{state.message}</p>}
+
+                    {state.type === 'asking' && (
+                        <>
+                            <p className="max-w-2xl">
+                                This app did not end normally the last time it ran in this browser. It may have frozen
+                                the page.
+                            </p>
+
+                            <Button label="Start anyway" onClick={confirm} />
+                        </>
+                    )}
+
+                    {state.type === 'ended' && <EndMessage end={state.end} />}
+                </main>
+            )}
+        </div>
+    );
+};
+
+const EndMessage = ({end}: {end: EndType}) => (
+    <>
+        <p className="max-w-2xl">{getEndMessage(end)}</p>
+
+        {end.type === 'budget' && end.budget && (
+            <p className="text-sm text-content-neutral-secondary">Limit: {end.budget}</p>
+        )}
+    </>
+);
+
+const Reports = ({reports: {count, latest}}: {reports: ReportsI}) => (
+    <details className="max-h-48 shrink-0 overflow-auto border-b border-stroke-neutral-secondary px-3 py-1 text-sm">
+        <summary>{count === 1 ? 'The app reported a problem' : `The app reported ${count} problems`}</summary>
+
+        <ul className="py-1">
+            {latest.map((report, index) => (
+                <li className="break-words" key={count - index}>
+                    {report.kind === 'error' ? 'Error in the app' : 'A part of the app could not be shown'}
+
+                    {report.line ? ` (line ${report.line})` : ''}
+
+                    {`: ${report.message}`}
+                </li>
+            ))}
+        </ul>
+    </details>
+);
+
+function getEndMessage(end: EndType) {
+    switch (end.type) {
+        case 'budget':
+            return (
+                'The app was stopped because it asked the browser to do too much, which would have made this page slow. ' +
+                'If it happens again, ask the owner of the app to simplify it.'
+            );
+        case 'overflow':
+            return 'The app was stopped because it sent more requests than can be handled.';
+        case 'person':
+            return 'You stopped the app.';
+        case 'start':
+            return 'The app did not start.';
+        case 'unresponsive':
+            return 'The app was stopped because it stopped responding.';
+    }
+}

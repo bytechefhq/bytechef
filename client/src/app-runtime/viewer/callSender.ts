@@ -1,0 +1,104 @@
+import {getCookie} from '@/shared/util/cookie-utils';
+
+import {STOPPED_MESSAGE} from './callQueue';
+
+import type {CallRequestI} from '../worker/protocol';
+
+export const INSTANCES_URL = '/api/automation/internal/bytechef-app-instances';
+
+const FORBIDDEN_MESSAGE = 'You are not allowed to use this app or this function.';
+
+const INSTANCE_ID_PATTERN = /^\d{1,19}$/;
+
+const MAXIMUM_BODY_BYTES = 1_048_576;
+const MAXIMUM_RETRIES = 3;
+const MAXIMUM_RETRY_SECONDS = 60;
+
+const UNANSWERED_MESSAGE = 'The server could not answer the call.';
+
+export class SessionEndedError extends Error {}
+
+export function createCallSender(
+    instanceId: string,
+    wait: (milliseconds: number) => Promise<void> = (milliseconds) =>
+        new Promise((resolve) => setTimeout(resolve, milliseconds))
+): (call: CallRequestI, signal?: AbortSignal) => Promise<unknown> {
+    if (!isInstanceId(instanceId)) {
+        throw new Error('The address of the app is not valid.');
+    }
+
+    const url = `${INSTANCES_URL}/${instanceId}/calls`;
+
+    return async (call, signal) => {
+        const body = JSON.stringify(call);
+
+        if (new TextEncoder().encode(body).length > MAXIMUM_BODY_BYTES) {
+            throw new Error('A call can send at most 1 MB.');
+        }
+
+        for (let retryCount = 0; ; retryCount++) {
+            const response = await postCall(url, body);
+
+            if (response.status !== 429 || retryCount === MAXIMUM_RETRIES) {
+                return await readAnswer(response);
+            }
+
+            await wait(getRetrySeconds(response) * 1000);
+
+            if (signal?.aborted) {
+                throw new Error(STOPPED_MESSAGE);
+            }
+        }
+    };
+}
+
+export function isInstanceId(instanceId: string) {
+    return INSTANCE_ID_PATTERN.test(instanceId);
+}
+
+export async function readProblemDetail(response: Response) {
+    try {
+        const {detail} = (await response.json()) as {detail?: unknown};
+
+        return typeof detail === 'string' && detail ? detail : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+function getRetrySeconds(response: Response) {
+    const seconds = Number(response.headers.get('Retry-After') ?? '');
+
+    return Number.isSafeInteger(seconds) && seconds >= 1 ? Math.min(seconds, MAXIMUM_RETRY_SECONDS) : 1;
+}
+
+async function postCall(url: string, body: string) {
+    try {
+        return await fetch(url, {
+            body,
+            credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json', 'X-XSRF-TOKEN': getCookie('XSRF-TOKEN') || ''},
+            method: 'POST',
+        });
+    } catch {
+        throw new Error('The server could not be reached.');
+    }
+}
+
+async function readAnswer(response: Response) {
+    if (response.status === 401) {
+        throw new SessionEndedError('Your session has ended. Sign in again.');
+    }
+
+    if (!response.ok) {
+        throw new Error(
+            (await readProblemDetail(response)) || (response.status === 403 ? FORBIDDEN_MESSAGE : UNANSWERED_MESSAGE)
+        );
+    }
+
+    try {
+        return (await response.json()) as unknown;
+    } catch {
+        throw new Error(UNANSWERED_MESSAGE);
+    }
+}

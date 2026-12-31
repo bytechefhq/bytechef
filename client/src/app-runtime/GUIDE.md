@@ -1,0 +1,102 @@
+# Writing a ByteChef app
+
+Write one file, `App.tsx`: a React component exported as default. It runs in a web worker, so there is no `window`,
+`document`, `localStorage`, `alert`, `confirm`, `fetch` or CSS import. Only these imports exist:
+
+    import {useState} from 'react';                  // any React hook
+    import {Page, Button, useTable} from '@bytechef/app';
+
+You may also use plain elements (`div`, `h2`, `ul`, `table`, `form`, `input`, `select` and so on; no `img`, `iframe`,
+`script` or `svg`) with a `style` object. `className`, Tailwind and `dangerouslySetInnerHTML` have no effect. Inputs
+take no `type="password"`, `pattern` or `autoComplete`. Styles take no shadows, filters, transforms, gradients,
+transitions, animations, `aspectRatio`, `font` shorthand or CSS variables. Margins and paddings take no percentages.
+`inherit`, `initial` and `unset` work for colors and text, not for sizes, borders, `display`, `position` or `overflow`.
+
+An app is stopped when it draws too much: more than 5,000 elements, more than 500,000 characters in its texts, attributes
+and fields, more than 10,000 in one `option`, or drawing that keeps the computer busy for seconds. Show long lists in
+pages. Layouts inside layouts count too: each grid or `Columns` makes everything in it about six times as expensive, each
+flex box, table, `Stack`, `Row` or `Card` about two and a half times, and sizes in percent add to it. Put at most two
+`Columns` inside each other. A `select` can't hold another one.
+
+Text is shown exactly as you send it. Only a text with more than 30,000 characters without a space or line break is
+replaced by "This text is too long to show." Texts and inline elements next to each other count as one text. A block, a
+badge and each element directly inside a grid or flex box, such as `Columns`, `Row` or `Stack`, start a new one. Texts in
+a `textarea` or `select` are never replaced. An app that uses more than 5,000 different characters above U+FFFF, such as
+emoji and rare Chinese characters, is stopped.
+
+A field takes at most 100,000 characters from a person: typing, pasting or dropping more inserts nothing, and the field
+stays editable. A field that gets a longer text from the app can only be read.
+
+A grid can have 60 columns and 60 rows in its template, and a cell can span 60 columns. `gridAutoFlow` takes no `dense`.
+
+Events work as in React: `onClick`, `onChange`, `onInput`, `onSubmit`, `onKeyDown`, `onFocus`, `onBlur`, `onDoubleClick`.
+An event has `type`, `target` (`value`, `checked`, `name`, `id`, `type`), `stopPropagation()` and, for `onKeyDown`, `key`,
+`shiftKey`, `ctrlKey` and `metaKey`. A form never leaves the page, and `preventDefault()` does nothing. There are no
+hover, pointer or drag events. Use `onSubmit`; a function as a form's `action` has no effect.
+
+Use controlled inputs. A `ref` to an element or to `Input`, `Textarea`, `Select`, `Checkbox` or `Button` has only
+`focus()` and `scrollIntoView()`; it can't read a value.
+
+## Data
+
+`useTable(key, {filter, sort, limit, offset})` returns `{rows, total, isLoading, error, reload, insert(values),
+update(id, values), remove(id)}`.
+
+- `rows` is the current page, `total` the number of rows that match the filter. `isLoading` is true until the first
+  answer; a later reload keeps the old rows on screen until the new ones arrive. Another `key` starts again without rows.
+- `error` is `null` or an `Error` from loading the rows. Show `error.message`, not `error` itself.
+- `filter`: `{column: value}` or `{column: {contains | ne | gt | gte | lt | lte: value}}`; all must match. `contains` works
+  on text columns and ignores upper and lower case. `{column: null}` and `{column: ''}` find rows without a value;
+  `{column: {ne: null}}` and `{column: {ne: ''}}` find rows with one. A column that is `undefined` is left out, and so is
+  `contains`, `gt`, `gte`, `lt` or `lte` with nothing to compare, such as an empty search field. For an "All" option whose
+  value is `''`, write `{status: status || undefined}`; `{status}` would find only the rows without a status.
+- Options must stay the same from one render to the next until something really changes. `new Date()` or `Date.now()` in
+  the component body makes new options on every render, so the rows load again and again. Keep such a value in state or
+  `useMemo`: `const [now] = useState(() => new Date().toISOString())`. After ten such reloads in a row the app gets an
+  error and loads the rows only every two seconds.
+- `sort`: `{column, direction: 'asc' | 'desc'}`. `limit` is 50 by default; the server refuses a `limit` below 1 or above 200.
+- `insert`, `update` and `remove` return promises. They reload the rows of every `useTable` with the same key that is on
+  screen, whatever its options, and then resolve, so don't call `reload` after them. Writes share one reload only when
+  they end within about a second of each other. Don't write in an effect that depends on `rows`: each write loads the rows
+  again, which runs the effect again. `insert` and `update` resolve with the stored row, or only its `id` if the app may
+  not read the table. All three reject with an `Error` when the server refuses the write, so catch it and show its
+  message.
+- A table lists its writable columns. Send only those in `insert` and `update`; the server sets the others, and a write
+  naming any other column is refused with an error.
+- Column names are lower case, and rows carry them that way: a column made as `createdAt` is `row.createdat`. A filter, a
+  sort or a write that names it in another case is refused with an error that gives the right name.
+- Every row has an `id`. Pass it back as you received it. Use only operations listed for the table. If the app may not
+  read a table, `rows` stays empty and `error` says so.
+- If a table has an owner column, the server fills it and returns only the person's own rows. Never set it.
+- Dates are text: `2026-12-16` for a date, `2026-12-16T23:30:00Z` in UTC for a date and time.
+- A number, in a row or in a workflow's output, is a number, or text when JavaScript can't hold it exactly, such as
+  `'1234567890.123456789'`. One column can hold both, and an `id` can be either. Use `Number(row.amount)` to calculate.
+
+`useWorkflow(key)` returns `{run(input), data, error, isRunning}`. `input` is an object. `run` resolves with the workflow's
+output, however long it takes, or with `{status: 'WAITING', runId}` when a person has to decide first; the app can't
+follow the run after that. It rejects with an `Error` when the run fails or is cancelled. `data` and `error` (`null` or
+an `Error`) are those of the last run. `onClick={workflow.run}` runs it without input; to send input, write
+`onClick={() => workflow.run({id: row.id})}`. Call `useWorkflow` in a component that stays on screen: when the component is
+removed, a run that still goes on is no longer followed and its promise never settles.
+
+`useUser()` returns `{id, login, name}`.
+
+Calls are paced: at most 20 start in one second and 4 run at the same time, the others wait their turn. An app with more
+than 100 waiting calls is stopped, so write many rows in groups of at most 50 and wait for each group. The server takes
+600 calls a minute from one person in one app. Above that a call waits as long as the server asks, up to a minute, and
+is tried again three times before it fails. One call can send at most 1 MB and 100,000 values, and the same object or
+list only once; copy it to send it twice.
+
+## Components
+
+- `Page {title, description?, actions?}`, `Card {title?, actions?}`, `Stack {gap?}`, `Row {gap?}`, `Columns {count?}`
+- `Button {variant?: 'primary' | 'secondary' | 'danger' | 'ghost', type?, disabled?, onClick?}`
+- `Form {onSubmit}`: calls `onSubmit` when the person submits and the required fields are filled
+- `Input`, `Textarea`: `{label, value, onChange, type?, required?, error?, hint?, placeholder?, ...}`
+- `Select {label, options: (string | {label, value})[], value, onChange, placeholder?}`. `event.target.value` is always text.
+- `Checkbox {label, checked, onChange}`. `onChange` always receives an event, as in React.
+- `Table {columns: {key, title, align?, render?(row)}[], rows, rowKey?, empty?, onRowClick?(row)}`
+- `Badge {tone?: 'neutral' | 'info' | 'success' | 'warning' | 'error'}`,
+  `Alert {tone?: 'info' | 'success' | 'warning' | 'error', title?}`
+- `Dialog {open, title, onClose, actions?}`, `Tabs {tabs: {label, value}[], value, onChange(value)}`, `Stat {label, value}`,
+  `Spinner {label?}`

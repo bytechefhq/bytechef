@@ -1,0 +1,3 @@
+mutation setByteChefAppSourceDraft($appId: ID!, $assetFileId: ID!) {
+    setByteChefAppSourceDraft(appId: $appId, assetFileId: $assetFileId)
+}

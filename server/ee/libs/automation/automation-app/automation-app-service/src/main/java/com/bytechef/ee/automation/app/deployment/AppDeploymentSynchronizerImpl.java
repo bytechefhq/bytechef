@@ -107,6 +107,7 @@ public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer 
         return switch (hostingTarget) {
             case VERCEL -> Optional.of(AppDeploymentProviderType.VERCEL);
             case SELF_HOSTED -> Optional.of(AppDeploymentProviderType.DEPLOY_HOOK);
+            case BYTECHEF -> Optional.empty();
         };
     }
 
@@ -241,12 +242,16 @@ public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer 
         return switch (providerType) {
             case VERCEL -> fetchProvider(AppHostingTarget.VERCEL);
             case DEPLOY_HOOK -> fetchProvider(AppHostingTarget.SELF_HOSTED);
-            case EXTERNAL -> Optional.empty();
+            case BYTECHEF, EXTERNAL -> Optional.empty();
         };
     }
 
     @Override
     public Optional<AppDeploymentProvider> fetchProvider(AppHostingTarget hostingTarget) {
+        if (hostingTarget == AppHostingTarget.BYTECHEF) {
+            return Optional.empty();
+        }
+
         return appDeploymentProviders.orderedStream()
             .filter(appDeploymentProvider -> appDeploymentProvider.getHostingTarget() == hostingTarget)
             .findFirst();
@@ -258,12 +263,25 @@ public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer 
 
         AppDeploymentProviderType provider = appDeployment.getProvider();
 
-        appAuditPublisher.publish(
-            AppAuditEvent.APP_DEPLOYMENT_COMPLETED, appId,
-            Map.of(
-                "appInstanceId", appDeployment.getAppInstanceId(), "appDeploymentId", appDeployment.getId(),
-                "appVersionId", appVersion.getId(), "versionName", appVersion.getName(), "provider",
-                provider.name()));
+        Map<String, Object> data = new HashMap<>();
+
+        data.put("appInstanceId", appDeployment.getAppInstanceId());
+        data.put("appDeploymentId", appDeployment.getId());
+        data.put("appVersionId", appVersion.getId());
+        data.put("versionName", appVersion.getName());
+        data.put("provider", provider.name());
+
+        String sourceHash = appVersion.getSourceHash();
+
+        if (sourceHash != null) {
+            data.put("sha256", sourceHash);
+        }
+
+        if (provider == AppDeploymentProviderType.BYTECHEF && isRollback(appDeployment)) {
+            data.put(ROLLBACK, true);
+        }
+
+        appAuditPublisher.publish(AppAuditEvent.APP_DEPLOYMENT_COMPLETED, appId, data);
 
         countTerminal(appDeployment, AppDeploymentStatus.READY);
     }
@@ -308,6 +326,12 @@ public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer 
         AppInstance appInstance = appInstanceService.getAppInstance(appDeployment.getAppInstanceId());
 
         return appInstance.getAppId();
+    }
+
+    private static boolean isRollback(AppDeployment appDeployment) {
+        Map<String, ?> metadata = appDeployment.getMetadata();
+
+        return Boolean.TRUE.equals(metadata.get(ROLLBACK));
     }
 
     private void publish(AppAuditEvent appAuditEvent, AppDeployment appDeployment) {

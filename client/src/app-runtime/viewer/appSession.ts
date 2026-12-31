@@ -1,0 +1,198 @@
+import {PROTOCOL_VERSION} from '../worker/protocol';
+import {createCallQueue} from './callQueue';
+import {isRecord, toCallRequest} from './frameCalls';
+import {createHeartbeat} from './heartbeat';
+
+import type {BudgetType, ViewerMessageType} from '../frame/frameProtocol';
+import type {CallRequestI} from '../worker/protocol';
+
+export type AppEndType = 'budget' | 'overflow' | 'start' | 'unresponsive';
+
+export interface AppEndI {
+    budget?: BudgetType;
+    type: AppEndType;
+}
+
+export interface AppReportI {
+    kind: 'error' | 'renderError';
+    line?: number;
+    message: string;
+}
+
+export interface AppSessionOptionsI {
+    container: HTMLElement;
+    frameDocument: string;
+    onEnd: (end: AppEndI) => void;
+    onReport: (report: AppReportI) => void;
+    sendCall: (call: CallRequestI, signal: AbortSignal) => Promise<unknown>;
+    title: string;
+    workerCode: string;
+}
+
+export interface AppSessionI {
+    stop: () => void;
+}
+
+const BUDGETS: BudgetType[] = [
+    'callData',
+    'calls',
+    'elements',
+    'layout',
+    'messages',
+    'operations',
+    'text',
+    'textNodes',
+    'time',
+    'work',
+];
+
+const MAXIMUM_REPORT_LENGTH = 500;
+const START_TIME = 15_000;
+
+export function startAppSession({
+    container,
+    frameDocument,
+    onEnd,
+    onReport,
+    sendCall,
+    title,
+    workerCode,
+}: AppSessionOptionsI): AppSessionI {
+    const frame = document.createElement('iframe');
+
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.setAttribute('srcdoc', frameDocument);
+    frame.setAttribute('title', title);
+
+    let isEnded = false;
+    let isStarted = false;
+
+    const stop = () => {
+        if (isEnded) {
+            return;
+        }
+
+        isEnded = true;
+
+        frame.remove();
+
+        window.removeEventListener('message', receive);
+
+        clearTimeout(startTimeoutId);
+
+        heartbeat.stop();
+        queue.stop();
+    };
+
+    const end = (appEnd: AppEndI) => {
+        if (!isEnded) {
+            stop();
+
+            onEnd(appEnd);
+        }
+    };
+
+    const send = (message: ViewerMessageType) => {
+        if (!isEnded) {
+            frameWindow?.postMessage(message, '*');
+        }
+    };
+
+    const queue = createCallQueue({onOverflow: () => end({type: 'overflow'}), send: sendCall});
+
+    const heartbeat = createHeartbeat({
+        onSilence: () => end({type: 'unresponsive'}),
+        sendPing: (sequence) => send({kind: 'ping', sequence, version: PROTOCOL_VERSION}),
+    });
+
+    const receiveCall = async (message: Record<string, unknown>) => {
+        const {id} = message;
+
+        if (!Number.isSafeInteger(id)) {
+            return;
+        }
+
+        const result = {id: id as number, kind: 'result' as const, version: PROTOCOL_VERSION};
+
+        const call = toCallRequest(message);
+
+        if (!call) {
+            send({...result, error: 'The viewer does not accept this call.'});
+
+            return;
+        }
+
+        try {
+            send({...result, value: await queue.enqueue(call)});
+        } catch (error) {
+            send({...result, error: error instanceof Error ? error.message : 'The call failed.'});
+        }
+    };
+
+    const receiveReport = (kind: AppReportI['kind'], {line, message}: Record<string, unknown>) => {
+        if (typeof message !== 'string') {
+            return;
+        }
+
+        const report: AppReportI = {
+            kind,
+            message: message.length > MAXIMUM_REPORT_LENGTH ? `${message.slice(0, MAXIMUM_REPORT_LENGTH)}...` : message,
+        };
+
+        if (Number.isSafeInteger(line) && (line as number) > 0) {
+            report.line = line as number;
+        }
+
+        onReport(report);
+    };
+
+    const receiveReady = () => {
+        if (isStarted) {
+            return;
+        }
+
+        isStarted = true;
+
+        clearTimeout(startTimeoutId);
+
+        send({code: workerCode, kind: 'start', version: PROTOCOL_VERSION});
+
+        heartbeat.start();
+    };
+
+    const receive = ({data, source}: MessageEvent<unknown>) => {
+        if (isEnded || !frameWindow || source !== frameWindow) {
+            return;
+        }
+
+        if (!isRecord(data) || data.version !== PROTOCOL_VERSION) {
+            return;
+        }
+
+        if (data.kind === 'ready') {
+            receiveReady();
+        } else if (!isStarted) {
+            return;
+        } else if (data.kind === 'call') {
+            void receiveCall(data);
+        } else if (data.kind === 'error' || data.kind === 'renderError') {
+            receiveReport(data.kind, data);
+        } else if (data.kind === 'pong') {
+            heartbeat.receive(data.sequence);
+        } else if (data.kind === 'budgetExceeded') {
+            const budget = BUDGETS.find((name) => name === data.budget);
+
+            end({...(budget && {budget}), type: 'budget'});
+        }
+    };
+
+    window.addEventListener('message', receive);
+
+    container.append(frame);
+
+    const frameWindow = frame.contentWindow;
+
+    const startTimeoutId = setTimeout(() => end({type: 'start'}), START_TIME);
+
+    return {stop};
+}

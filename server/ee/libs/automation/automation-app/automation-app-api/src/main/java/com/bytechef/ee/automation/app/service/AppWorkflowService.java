@@ -13,6 +13,7 @@ import com.bytechef.ee.automation.app.domain.AppWorkflowRun;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @version ee
@@ -30,7 +31,7 @@ public interface AppWorkflowService {
     /**
      * Records a workflow run started for the instance under a fresh public run id.
      */
-    AppWorkflowRun createRun(long appInstanceId, String workflowKey, long jobId);
+    AppWorkflowRun createRun(long appInstanceId, String workflowKey, long jobId, @Nullable Long userId);
 
     /**
      * Deletes the run records created before {@code instant}.
@@ -53,6 +54,8 @@ public interface AppWorkflowService {
      * Returns the run of the instance with the public run id {@code runId}, if any.
      */
     Optional<AppWorkflowRun> fetchRun(long appInstanceId, String runId);
+
+    Optional<AppWorkflowRun> fetchRun(long appInstanceId, String runId, long userId);
 
     /**
      * Returns the instance's bindings ordered by workflow key.

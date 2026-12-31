@@ -83,6 +83,26 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_PROMOTION_VERSION_REQUIRED = new AppErrorType(155);
     public static final AppErrorType APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED = new AppErrorType(156);
     public static final AppErrorType APP_PROMOTION_TARGET_INVALID = new AppErrorType(157);
+    public static final AppErrorType BYTECHEF_HOSTING_NOT_ALLOWED = new AppErrorType(158);
+    public static final AppErrorType WORKFLOW_SCHEMA_NOT_CLOSED = new AppErrorType(159);
+    public static final AppErrorType WORKFLOW_SCHEMA_DECLARES_CALLER = new AppErrorType(160);
+    public static final AppErrorType APP_DATA_TABLE_NOT_FOUND = new AppErrorType(161);
+    public static final AppErrorType APP_DATA_TABLE_BINDING_INVALID = new AppErrorType(162);
+    public static final AppErrorType APP_DATA_TABLE_UNAVAILABLE = new AppErrorType(163);
+    public static final AppErrorType APP_DATA_TABLE_REQUEST_INVALID = new AppErrorType(164);
+    public static final AppErrorType APP_DATA_TABLE_ROW_NOT_FOUND = new AppErrorType(165);
+    public static final AppErrorType APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED = new AppErrorType(166);
+    public static final AppErrorType APP_CALL_INVALID = new AppErrorType(167);
+    public static final AppErrorType APP_CALL_LIMIT_EXCEEDED = new AppErrorType(168);
+    public static final AppErrorType APP_CALL_TOO_LARGE = new AppErrorType(169);
+    public static final AppErrorType SOURCE_NOT_ACCEPTED = new AppErrorType(170);
+    public static final AppErrorType SOURCE_FILE_NOT_FOUND = new AppErrorType(171);
+    public static final AppErrorType SOURCE_INVALID = new AppErrorType(172);
+    public static final AppErrorType SOURCE_TOO_LARGE = new AppErrorType(173);
+    public static final AppErrorType SOURCE_CHANGED = new AppErrorType(174);
+    public static final AppErrorType SOURCE_PUBLIC_LINK_NOT_ALLOWED = new AppErrorType(175);
+    public static final AppErrorType SOURCE_NOT_PUBLISHED = new AppErrorType(176);
+    public static final AppErrorType APP_BINDINGS_CHANGED = new AppErrorType(177);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -142,7 +162,27 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_PROMOTION_IN_PROGRESS.getErrorKey(), "APP_PROMOTION_IN_PROGRESS"),
         Map.entry(APP_PROMOTION_VERSION_REQUIRED.getErrorKey(), "APP_PROMOTION_VERSION_REQUIRED"),
         Map.entry(APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED.getErrorKey(), "APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED"),
-        Map.entry(APP_PROMOTION_TARGET_INVALID.getErrorKey(), "APP_PROMOTION_TARGET_INVALID"));
+        Map.entry(APP_PROMOTION_TARGET_INVALID.getErrorKey(), "APP_PROMOTION_TARGET_INVALID"),
+        Map.entry(BYTECHEF_HOSTING_NOT_ALLOWED.getErrorKey(), "BYTECHEF_HOSTING_NOT_ALLOWED"),
+        Map.entry(WORKFLOW_SCHEMA_NOT_CLOSED.getErrorKey(), "WORKFLOW_SCHEMA_NOT_CLOSED"),
+        Map.entry(WORKFLOW_SCHEMA_DECLARES_CALLER.getErrorKey(), "WORKFLOW_SCHEMA_DECLARES_CALLER"),
+        Map.entry(APP_DATA_TABLE_NOT_FOUND.getErrorKey(), "APP_DATA_TABLE_NOT_FOUND"),
+        Map.entry(APP_DATA_TABLE_BINDING_INVALID.getErrorKey(), "APP_DATA_TABLE_BINDING_INVALID"),
+        Map.entry(APP_DATA_TABLE_UNAVAILABLE.getErrorKey(), "APP_DATA_TABLE_UNAVAILABLE"),
+        Map.entry(APP_DATA_TABLE_REQUEST_INVALID.getErrorKey(), "APP_DATA_TABLE_REQUEST_INVALID"),
+        Map.entry(APP_DATA_TABLE_ROW_NOT_FOUND.getErrorKey(), "APP_DATA_TABLE_ROW_NOT_FOUND"),
+        Map.entry(APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED.getErrorKey(), "APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED"),
+        Map.entry(APP_CALL_INVALID.getErrorKey(), "APP_CALL_INVALID"),
+        Map.entry(APP_CALL_LIMIT_EXCEEDED.getErrorKey(), "APP_CALL_LIMIT_EXCEEDED"),
+        Map.entry(APP_CALL_TOO_LARGE.getErrorKey(), "APP_CALL_TOO_LARGE"),
+        Map.entry(SOURCE_NOT_ACCEPTED.getErrorKey(), "SOURCE_NOT_ACCEPTED"),
+        Map.entry(SOURCE_FILE_NOT_FOUND.getErrorKey(), "SOURCE_FILE_NOT_FOUND"),
+        Map.entry(SOURCE_INVALID.getErrorKey(), "SOURCE_INVALID"),
+        Map.entry(SOURCE_TOO_LARGE.getErrorKey(), "SOURCE_TOO_LARGE"),
+        Map.entry(SOURCE_CHANGED.getErrorKey(), "SOURCE_CHANGED"),
+        Map.entry(SOURCE_PUBLIC_LINK_NOT_ALLOWED.getErrorKey(), "SOURCE_PUBLIC_LINK_NOT_ALLOWED"),
+        Map.entry(SOURCE_NOT_PUBLISHED.getErrorKey(), "SOURCE_NOT_PUBLISHED"),
+        Map.entry(APP_BINDINGS_CHANGED.getErrorKey(), "APP_BINDINGS_CHANGED"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);

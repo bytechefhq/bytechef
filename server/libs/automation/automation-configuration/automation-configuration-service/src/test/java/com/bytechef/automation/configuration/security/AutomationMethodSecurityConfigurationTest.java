@@ -328,6 +328,9 @@ class AutomationMethodSecurityConfigurationTest {
         Map.entry(
             "AppWorkflowApiController#executeWorkflow",
             "app runtime, authenticated by the app secret key and confined to the calling app's own bindings"),
+        Map.entry(
+            "ByteChefAppCallApiController#call",
+            "ByteChefAppCallAuthorizerImpl requires APP_USE on the instance, and APP_MANAGE in Development"),
         Map.entry("ApprovalController#approve", "permit-all inbound callback addressed by an approval id"),
         Map.entry(
             "ApprovalController#approveFromConfirmationPage",

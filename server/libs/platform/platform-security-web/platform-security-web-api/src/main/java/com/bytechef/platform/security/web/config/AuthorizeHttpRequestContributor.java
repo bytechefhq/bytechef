@@ -17,6 +17,7 @@
 package com.bytechef.platform.security.web.config;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Defines an interface for contributing HTTP request paths to be designated as permit-all in the API security
@@ -37,6 +38,10 @@ public interface AuthorizeHttpRequestContributor {
      */
     default List<String> getApiPermitAllRequestMatcherPaths() {
         return List.of();
+    }
+
+    default Map<String, String> getContentSecurityPolicies() {
+        return Map.of();
     }
 
     default List<String> getFrameablePermitAllRequestMatcherPaths() {

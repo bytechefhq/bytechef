@@ -28,7 +28,7 @@ import {
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
-import {ReactNode, useEffect, useState} from 'react';
+import {ReactNode, useEffect, useMemo, useState} from 'react';
 import {useForm, useWatch} from 'react-hook-form';
 import {z} from 'zod';
 
@@ -91,6 +91,7 @@ const AppInstanceDialog = ({appId, appInstance, onOpenChange, open, triggerNode}
 
     const {control, getFieldState, getValues, handleSubmit, reset, setValue} = form;
 
+    const selectedHostingTarget = useWatch({control, name: 'hostingTarget'});
     const selectedWorkspaceId = useWatch({control, name: 'workspaceId'});
 
     const {defaultUserAuthMode, userAuthAvailabilityLoading, userAuthAvailable} = useAppUserAuthAvailability(
@@ -103,7 +104,11 @@ const AppInstanceDialog = ({appId, appInstance, onOpenChange, open, triggerNode}
             void queryClient.invalidateQueries({queryKey: ['app']});
             void queryClient.invalidateQueries({queryKey: ['apps']});
 
-            setSecretKey(data.createAppInstance.secretKey);
+            if (data.createAppInstance.secretKey) {
+                setSecretKey(data.createAppInstance.secretKey);
+            } else {
+                closeDialog();
+            }
         },
     });
 
@@ -135,6 +140,19 @@ const AppInstanceDialog = ({appId, appInstance, onOpenChange, open, triggerNode}
         },
     });
 
+    const byteChefSelected = selectedHostingTarget === AppHostingTarget.Bytechef;
+
+    const editingByteChefInstance = !!appInstance?.id && appInstance.hostingTarget === AppHostingTarget.Bytechef;
+
+    const hostingTargetOptions = useMemo(
+        () =>
+            Object.values(AppHostingTarget).filter(
+                (hostingTarget) =>
+                    !appInstance?.id || editingByteChefInstance || hostingTarget !== AppHostingTarget.Bytechef
+            ),
+        [appInstance?.id, editingByteChefInstance]
+    );
+
     function closeDialog() {
         reset(getFormValues(defaultUserAuthMode));
 
@@ -164,7 +182,7 @@ const AppInstanceDialog = ({appId, appInstance, onOpenChange, open, triggerNode}
             input: {
                 hostingTarget: values.hostingTarget,
                 name: values.name,
-                userAuthMode: values.userAuthMode,
+                userAuthMode: byteChefSelected ? AppUserAuthMode.Required : values.userAuthMode,
             },
             workspaceId: values.workspaceId,
         });
@@ -233,7 +251,11 @@ const AppInstanceDialog = ({appId, appInstance, onOpenChange, open, triggerNode}
                                                 <FormItem>
                                                     <FormLabel>Hosting target</FormLabel>
 
-                                                    <Select onValueChange={field.onChange} value={field.value}>
+                                                    <Select
+                                                        disabled={editingByteChefInstance}
+                                                        onValueChange={field.onChange}
+                                                        value={field.value}
+                                                    >
                                                         <FormControl>
                                                             <SelectTrigger>
                                                                 <SelectValue />
@@ -241,7 +263,7 @@ const AppInstanceDialog = ({appId, appInstance, onOpenChange, open, triggerNode}
                                                         </FormControl>
 
                                                         <SelectContent>
-                                                            {Object.values(AppHostingTarget).map((hostingTarget) => (
+                                                            {hostingTargetOptions.map((hostingTarget) => (
                                                                 <SelectItem key={hostingTarget} value={hostingTarget}>
                                                                     {HOSTING_TARGET_LABELS[hostingTarget]}
                                                                 </SelectItem>
@@ -254,27 +276,29 @@ const AppInstanceDialog = ({appId, appInstance, onOpenChange, open, triggerNode}
                                             )}
                                         />
 
-                                        <FormField
-                                            control={control}
-                                            name="userAuthMode"
-                                            render={({field}) => (
-                                                <FormItem>
-                                                    <FormLabel>Sign-in</FormLabel>
+                                        {!byteChefSelected && (
+                                            <FormField
+                                                control={control}
+                                                name="userAuthMode"
+                                                render={({field}) => (
+                                                    <FormItem>
+                                                        <FormLabel>Sign-in</FormLabel>
 
-                                                    <AppUserAuthModeSelect
-                                                        onValueChange={field.onChange}
-                                                        userAuthAvailable={
-                                                            appInstance?.id ? undefined : userAuthAvailable
-                                                        }
-                                                        value={field.value}
-                                                    />
+                                                        <AppUserAuthModeSelect
+                                                            onValueChange={field.onChange}
+                                                            userAuthAvailable={
+                                                                appInstance?.id ? undefined : userAuthAvailable
+                                                            }
+                                                            value={field.value}
+                                                        />
 
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
+                                                        <FormMessage />
+                                                    </FormItem>
+                                                )}
+                                            />
+                                        )}
 
-                                        {appInstance?.id && (
+                                        {appInstance?.id && !byteChefSelected && (
                                             <FormField
                                                 control={control}
                                                 name="url"

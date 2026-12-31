@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.public_.web.rest;
 
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.exception.AppErrorStatuses;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.AbstractException;
 import com.bytechef.exception.ConfigurationException;
@@ -103,7 +104,7 @@ public abstract class AbstractAppApiController {
 
         if (App.class.equals(entityClass)) {
             String code = AppErrorType.nameOf(errorKey);
-            HttpStatus status = toAppStatus(errorKey);
+            HttpStatus status = AppErrorStatuses.toHttpStatus(errorKey);
 
             if (code == null) {
                 code = "APP_ERROR";
@@ -137,78 +138,6 @@ public abstract class AbstractAppApiController {
         }
 
         return null;
-    }
-
-    private static HttpStatus toAppStatus(int errorKey) {
-        if (errorKey == AppErrorType.APP_NOT_FOUND.getErrorKey() ||
-            errorKey == AppErrorType.APP_CONNECTION_NOT_FOUND.getErrorKey() ||
-            errorKey == AppErrorType.APP_WORKFLOW_NOT_FOUND.getErrorKey() ||
-            errorKey == AppErrorType.APP_WORKFLOW_RUN_NOT_FOUND.getErrorKey() ||
-            errorKey == AppErrorType.APP_API_COLLECTION_NOT_FOUND.getErrorKey() ||
-            errorKey == AppErrorType.APP_API_ENDPOINT_NOT_FOUND.getErrorKey() ||
-            errorKey == AppErrorType.APP_INSTANCE_NOT_FOUND.getErrorKey() ||
-            errorKey == AppErrorType.APP_VERSION_NOT_FOUND.getErrorKey() ||
-            errorKey == AppErrorType.APP_DEPLOYMENT_NOT_FOUND.getErrorKey()) {
-
-            return HttpStatus.NOT_FOUND;
-        }
-
-        if (errorKey == AppErrorType.APP_USER_REQUIRED.getErrorKey() ||
-            errorKey == AppErrorType.APP_USER_TOKEN_INVALID.getErrorKey()) {
-
-            return HttpStatus.UNAUTHORIZED;
-        }
-
-        if (errorKey == AppErrorType.APP_DISABLED.getErrorKey() ||
-            errorKey == AppErrorType.APP_OPERATION_NOT_ALLOWED.getErrorKey() ||
-            errorKey == AppErrorType.APP_OPERATION_DEVELOPMENT_ONLY.getErrorKey() ||
-            errorKey == AppErrorType.APP_USER_FORBIDDEN.getErrorKey()) {
-
-            return HttpStatus.FORBIDDEN;
-        }
-
-        if (errorKey == AppErrorType.APP_CONNECTION_UNAVAILABLE.getErrorKey() ||
-            errorKey == AppErrorType.APP_PROXY_UNSUPPORTED.getErrorKey() ||
-            errorKey == AppErrorType.APP_BINDING_KEY_ALREADY_EXISTS.getErrorKey() ||
-            errorKey == AppErrorType.APP_WORKFLOW_UNAVAILABLE.getErrorKey() ||
-            errorKey == AppErrorType.APP_API_COLLECTION_UNAVAILABLE.getErrorKey() ||
-            errorKey == AppErrorType.APP_INSTANCE_NAME_ALREADY_EXISTS.getErrorKey() ||
-            errorKey == AppErrorType.APP_NAME_ALREADY_EXISTS.getErrorKey() ||
-            errorKey == AppErrorType.APP_INSTANCE_TERMINATED.getErrorKey() ||
-            errorKey == AppErrorType.APP_USER_AUTH_UNAVAILABLE.getErrorKey() ||
-            errorKey == AppErrorType.APP_VERSION_NAME_ALREADY_EXISTS.getErrorKey() ||
-            errorKey == AppErrorType.APP_VERSION_COMMIT_MISMATCH.getErrorKey() ||
-            errorKey == AppErrorType.APP_DEPLOYMENT_TERMINAL.getErrorKey() ||
-            errorKey == AppErrorType.APP_DEPLOYMENT_PROVIDER_UNAVAILABLE.getErrorKey() ||
-            errorKey == AppErrorType.APP_DEPLOYMENT_IN_PROGRESS.getErrorKey()) {
-
-            return HttpStatus.CONFLICT;
-        }
-
-        if (errorKey == AppErrorType.APP_EXECUTION_TIMEOUT.getErrorKey()) {
-            return HttpStatus.GATEWAY_TIMEOUT;
-        }
-
-        if (errorKey == AppErrorType.APP_PROXY_REQUEST_TOO_LARGE.getErrorKey() ||
-            errorKey == AppErrorType.APP_INSTANCE_CONFIGURATION_TOO_LARGE.getErrorKey()) {
-
-            return HttpStatus.CONTENT_TOO_LARGE;
-        }
-
-        if (errorKey == AppErrorType.APP_PROXY_RESPONSE_TOO_LARGE.getErrorKey() ||
-            errorKey == AppErrorType.APP_PROXY_UPSTREAM_UNAVAILABLE.getErrorKey() ||
-            errorKey == AppErrorType.APP_DEPLOYMENT_PROVIDER_FAILED.getErrorKey()) {
-
-            return HttpStatus.BAD_GATEWAY;
-        }
-
-        if (errorKey == AppErrorType.APP_PROXY_STORAGE_FAILED.getErrorKey() ||
-            errorKey == AppErrorType.APP_EXECUTION_FAILED.getErrorKey()) {
-
-            return HttpStatus.INTERNAL_SERVER_ERROR;
-        }
-
-        return HttpStatus.BAD_REQUEST;
     }
 
     static ResponseEntity<ErrorBody> toResponse(HttpStatus status, String code, String message) {

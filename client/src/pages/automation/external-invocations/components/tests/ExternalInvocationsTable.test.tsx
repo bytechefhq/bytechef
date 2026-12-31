@@ -58,6 +58,14 @@ describe('ExternalInvocationsTable', () => {
                     {...baseLog, appId: 5, id: '5', kind: 'HTTP_PROXY', source: 'APP_PROXY'},
                     {...baseLog, appId: 5, id: '6', kind: 'WORKFLOW', source: 'APP_WORKFLOW'},
                     {...baseLog, appId: 5, id: '7', kind: 'WORKFLOW', source: 'APP_API'},
+                    {
+                        ...baseLog,
+                        appId: 5,
+                        componentName: null,
+                        id: '8',
+                        operationName: 'CREATE',
+                        source: 'APP_DATA_TABLE',
+                    },
                 ]}
             />
         );
@@ -67,6 +75,8 @@ describe('ExternalInvocationsTable', () => {
         expect(screen.getByText('App (Proxy)')).toBeInTheDocument();
         expect(screen.getByText('App (Workflow)')).toBeInTheDocument();
         expect(screen.getByText('App (API)')).toBeInTheDocument();
+        expect(screen.getByText('App (Data table)')).toBeInTheDocument();
+        expect(screen.getByText('CREATE')).toBeInTheDocument();
         expect(screen.getByRole('img', {name: 'Action'})).toBeInTheDocument();
         expect(screen.getByRole('img', {name: 'HTTP proxy'})).toBeInTheDocument();
     });
@@ -84,6 +94,7 @@ describe('ExternalInvocationsTable', () => {
         ['API_TOOL', 'COMPONENT', 'Component tool'],
         ['API_ACTION', 'COMPONENT', 'Action'],
         ['A2A_SERVER', 'WORKFLOW', 'Skill'],
+        ['APP_DATA_TABLE', 'COMPONENT', 'Data table'],
         ['API_TRIGGER', 'COMPONENT', 'Trigger'],
         ['MCP_SERVER', 'UNKNOWN_KIND', 'UNKNOWN_KIND'],
     ])('renders a %s %s call as %s in the Type column', (source, kind, expectedLabel) => {

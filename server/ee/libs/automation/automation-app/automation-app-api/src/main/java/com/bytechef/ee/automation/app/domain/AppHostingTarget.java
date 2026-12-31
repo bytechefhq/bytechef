@@ -16,5 +16,5 @@ package com.bytechef.ee.automation.app.domain;
  */
 public enum AppHostingTarget {
 
-    VERCEL, SELF_HOSTED
+    VERCEL, SELF_HOSTED, BYTECHEF
 }

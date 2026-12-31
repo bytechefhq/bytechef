@@ -30,6 +30,7 @@ import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectio
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.AppApiCollection;
+import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.dto.AppApiCollectionBindingDTO;
@@ -133,6 +134,26 @@ class AppApiCollectionFacadeTest {
             .isInstanceOf(ConfigurationException.class)
             .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
             .isEqualTo(AppErrorType.APP_INSTANCE_TERMINATED.getErrorKey());
+
+        verify(appApiCollectionService, never()).bind(anyLong(), anyLong());
+    }
+
+    @Test
+    void testApiCollectionBindingRefusedForByteChef() {
+        AppInstance byteChefAppInstance = new AppInstance();
+
+        byteChefAppInstance.setId(APP_INSTANCE_ID);
+        byteChefAppInstance.setAppId(APP_ID);
+        byteChefAppInstance.setWorkspaceId(WORKSPACE_ID);
+        byteChefAppInstance.setEnvironment(Environment.PRODUCTION);
+        byteChefAppInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
+
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(byteChefAppInstance);
+
+        assertThatThrownBy(() -> appApiCollectionFacade.bindApiCollection(APP_INSTANCE_ID, 21L))
+            .isInstanceOf(ConfigurationException.class)
+            .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+            .isEqualTo(AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED.getErrorKey());
 
         verify(appApiCollectionService, never()).bind(anyLong(), anyLong());
     }

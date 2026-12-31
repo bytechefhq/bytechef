@@ -298,4 +298,78 @@ describe('AppInstanceDialog', () => {
 
         expect(updateUserAuthMutation.mutate).not.toHaveBeenCalled();
     });
+
+    it('creates an instance run by ByteChef without a sign-in choice and closes without a key', async () => {
+        const onOpenChange = vi.fn();
+
+        render(<AppInstanceDialog appId="1" onOpenChange={onOpenChange} open={true} />);
+
+        await userEvent.type(screen.getByLabelText('Name'), 'requests-dev');
+        await userEvent.click(screen.getByRole('combobox', {name: 'Hosting target'}));
+        await userEvent.click(await screen.findByRole('option', {name: 'ByteChef'}));
+
+        expect(screen.queryByRole('combobox', {name: 'Sign-in'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Create Instance'}));
+
+        await waitFor(() => {
+            expect(createMutation.mutate).toHaveBeenCalledWith({
+                appId: '1',
+                environmentId: '2',
+                input: {hostingTarget: 'BYTECHEF', name: 'requests-dev', userAuthMode: 'REQUIRED'},
+                workspaceId: '7',
+            });
+        });
+
+        createMutation.triggerOnSuccess({createAppInstance: {appInstance: {id: '13'}, secretKey: null}}, undefined);
+
+        await waitFor(() => {
+            expect(onOpenChange).toHaveBeenCalledWith(false);
+        });
+
+        expect(screen.queryByText(/ByteChef cannot show it again/)).not.toBeInTheDocument();
+    });
+
+    it('edits an instance run by ByteChef without URL, sign-in or another hosting target', async () => {
+        render(
+            <AppInstanceDialog
+                appId="1"
+                appInstance={
+                    {
+                        environmentId: '0',
+                        hostingTarget: 'BYTECHEF',
+                        id: '11',
+                        name: 'requests-dev',
+                        url: null,
+                        userAuthMode: 'REQUIRED',
+                        workspaceId: '7',
+                    } as never
+                }
+                onOpenChange={vi.fn()}
+                open={true}
+            />
+        );
+
+        expect(screen.queryByLabelText('URL')).not.toBeInTheDocument();
+        expect(screen.queryByRole('combobox', {name: 'Sign-in'})).not.toBeInTheDocument();
+        expect(screen.getByRole('combobox', {name: 'Hosting target'})).toBeDisabled();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => {
+            expect(updateMutation.mutate).toHaveBeenCalledWith({
+                id: '11',
+                input: {hostingTarget: 'BYTECHEF', name: 'requests-dev', url: ''},
+            });
+        });
+    });
+
+    it('does not offer ByteChef as the new hosting target of an existing instance', async () => {
+        render(<AppInstanceDialog appId="1" appInstance={existingInstance} onOpenChange={vi.fn()} open={true} />);
+
+        await userEvent.click(screen.getByRole('combobox', {name: 'Hosting target'}));
+
+        expect(await screen.findByRole('option', {name: 'Vercel'})).toBeInTheDocument();
+        expect(screen.queryByRole('option', {name: 'ByteChef'})).not.toBeInTheDocument();
+    });
 });

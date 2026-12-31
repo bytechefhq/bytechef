@@ -43,6 +43,8 @@ public interface AssetFileFacade {
 
     InputStream downloadContent(Long id);
 
+    InputStream downloadVersionContent(Long id, Long versionId);
+
     List<AssetFile> findAllByWorkspaceIdAndEnvironment(Long workspaceId, int environment, List<Long> tagIds);
 
     AssetFile findById(Long id);

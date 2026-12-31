@@ -204,8 +204,8 @@ class AppWorkflowServiceTest {
         when(appWorkflowRunRepository.save(any(AppWorkflowRun.class)))
             .thenAnswer(invocation -> invocation.getArgument(0));
 
-        AppWorkflowRun first = appWorkflowService.createRun(1L, "approve_refund", 99L);
-        AppWorkflowRun second = appWorkflowService.createRun(1L, "approve_refund", 99L);
+        AppWorkflowRun first = appWorkflowService.createRun(1L, "approve_refund", 99L, null);
+        AppWorkflowRun second = appWorkflowService.createRun(1L, "approve_refund", 99L, null);
 
         assertThat(first.getRunId()).hasSize(36);
         assertThat(java.util.UUID.fromString(first.getRunId())).isNotNull();
@@ -224,6 +224,27 @@ class AppWorkflowServiceTest {
 
         assertThat(appWorkflowService.fetchRun(1L, "r")).containsSame(appWorkflowRun);
         assertThat(appWorkflowService.fetchRun(2L, "r")).isEmpty();
+    }
+
+    @Test
+    void testCreateRunStoresTheUser() {
+        when(appWorkflowRunRepository.save(any(AppWorkflowRun.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AppWorkflowRun appWorkflowRun = appWorkflowService.createRun(1L, "approve_refund", 99L, 7L);
+
+        assertThat(appWorkflowRun.getUserId()).isEqualTo(7L);
+    }
+
+    @Test
+    void testFetchRunOfAUserIsScopedToTheUser() {
+        AppWorkflowRun appWorkflowRun = new AppWorkflowRun();
+
+        when(appWorkflowRunRepository.findByAppInstanceIdAndRunIdAndUserId(1L, "r", 7L))
+            .thenReturn(Optional.of(appWorkflowRun));
+
+        assertThat(appWorkflowService.fetchRun(1L, "r", 7L)).containsSame(appWorkflowRun);
+        assertThat(appWorkflowService.fetchRun(1L, "r", 8L)).isEmpty();
     }
 
     @Test

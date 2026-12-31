@@ -8,6 +8,7 @@ extend type Query {
     appBindableWorkflows(appInstanceId: ID!): [AppBindableWorkflow!]!
     appBindings(appInstanceId: ID!): [AppBinding!]!
     appComponentOperations(componentName: String!, componentVersion: Int!): AppComponentOperations!
+    appDataTables(appInstanceId: ID!): [AppDataTableBinding!]!
     appDeployment(appInstanceId: ID!, appDeploymentId: ID!): AppDeployment!
     appDeployments(appInstanceId: ID!, limit: Int = 50): [AppDeployment!]!
     appInstance(id: ID!): AppInstance!
@@ -20,13 +21,16 @@ extend type Query {
     appVersions(appId: ID!, limit: Int = 50): [AppVersion!]!
     appWorkflows(appInstanceId: ID!): [AppWorkflowBinding!]!
     apps(workspaceId: ID!): [App!]!
+    byteChefAppSourceDiff(appId: ID!): ByteChefAppSourceDiff
     hostedAppInstances(workspaceId: ID!, environmentId: ID!): [AppInstance!]!
     portalApps(environmentId: ID!): [PortalApp!]!
 }
 
 extend type Mutation {
+    acceptByteChefAppSource(appId: ID!, sha256: String!): Boolean!
     bindAppApiCollection(appInstanceId: ID!, apiCollectionId: ID!): AppApiCollectionBinding!
     bindAppConnection(appInstanceId: ID!, input: AppBindingInput!): AppBinding!
+    bindAppDataTable(appInstanceId: ID!, input: AppDataTableBindingInput!): AppDataTableBinding!
     bindAppWorkflow(appInstanceId: ID!, input: AppWorkflowBindingInput!): AppWorkflowBinding!
     cancelAppDeployment(appInstanceId: ID!, appDeploymentId: ID!): AppDeployment!
     createApp(workspaceId: ID!, environmentId: ID!, input: AppInput!): AppInstanceSecretKey!
@@ -42,6 +46,7 @@ extend type Mutation {
     deployAppInstance(appInstanceId: ID!, appVersionId: ID!): AppDeployment!
     grantAppAccess(workspaceId: ID!, appId: ID!, userId: ID!): Boolean!
     grantAppInstanceAccess(workspaceId: ID!, appInstanceId: ID!, userId: ID!): Boolean!
+    publishByteChefApp(appInstanceId: ID!, versionName: String!, acceptedSha256: String!): AppDeployment!
     recordAppDeployment(appInstanceId: ID!, input: AppDeploymentRecordInput!): AppDeployment!
     revokeAppAccess(workspaceId: ID!, appId: ID!, userId: ID!): Boolean!
     revokeAppInstanceAccess(workspaceId: ID!, appInstanceId: ID!, userId: ID!): Boolean!
@@ -51,8 +56,10 @@ extend type Mutation {
     setAppFavorite(appId: ID!, favorite: Boolean!): Boolean!
     setAppInstanceVisibility(workspaceId: ID!, appInstanceId: ID!, visibility: ResourceVisibility!): Boolean!
     setAppVisibility(workspaceId: ID!, appId: ID!, visibility: ResourceVisibility!): Boolean!
+    setByteChefAppSourceDraft(appId: ID!, assetFileId: ID!): Boolean!
     unbindAppApiCollection(appInstanceId: ID!, apiCollectionId: ID!): Boolean!
     unbindAppConnection(appInstanceId: ID!, bindingKey: String!): Boolean!
+    unbindAppDataTable(appInstanceId: ID!, key: String!): Boolean!
     unbindAppWorkflow(appInstanceId: ID!, workflowKey: String!): Boolean!
     updateApp(id: ID!, input: AppUpdateInput!): App!
     unlinkAppInstancePromotionTarget(targetInstanceId: ID!): AppInstance!
@@ -81,6 +88,20 @@ enum AppInstanceStatus {
 enum AppHostingTarget {
     VERCEL
     SELF_HOSTED
+    BYTECHEF
+}
+
+enum AppDataTableOperation {
+    READ
+    CREATE
+    UPDATE
+    DELETE
+}
+
+enum AppServerSetValueType {
+    CONSTANT
+    NOW
+    CALLER_ID
 }
 
 enum AppUserAuthMode {
@@ -93,6 +114,7 @@ enum AppDeploymentProviderType {
     VERCEL
     EXTERNAL
     DEPLOY_HOOK
+    BYTECHEF
 }
 
 enum AppInstancePromotionStatus {
@@ -227,7 +249,7 @@ type ForeignAppInstance {
 
 type AppInstanceSecretKey {
     appInstance: AppInstance!
-    secretKey: String!
+    secretKey: String
 }
 
 type AppBinding {
@@ -291,6 +313,31 @@ type AppWorkflowBinding {
     workflowUuid: String!
     workflowName: String
     available: Boolean!
+}
+
+type AppDataTableBinding {
+    key: String!
+    dataTableId: ID!
+    operations: [AppDataTableOperation!]!
+    ownerColumn: String
+    writableColumns: [String!]!
+    serverSetValues: [AppServerSetValue!]!
+}
+
+type AppServerSetValue {
+    column: String!
+    type: AppServerSetValueType!
+    value: Any
+}
+
+type ByteChefAppSourceDiff {
+    assetFileId: ID!
+    currentSource: String!
+    currentSha256: String!
+    accepted: Boolean!
+    acceptedSha256: String
+    acceptedSource: String
+    acceptedSourceAvailable: Boolean!
 }
 
 type AppBindableWorkflow {
@@ -384,6 +431,21 @@ input AppBindingInput {
     toolNames: [String!]!
     proxyEnabled: Boolean!
     proxyAllowedMethods: [String!]!
+}
+
+input AppDataTableBindingInput {
+    key: String!
+    dataTableId: ID!
+    operations: [AppDataTableOperation!]!
+    ownerColumn: String
+    writableColumns: [String!]!
+    serverSetValues: [AppServerSetValueInput!]!
+}
+
+input AppServerSetValueInput {
+    column: String!
+    type: AppServerSetValueType!
+    value: Any
 }
 
 input AppWorkflowBindingInput {

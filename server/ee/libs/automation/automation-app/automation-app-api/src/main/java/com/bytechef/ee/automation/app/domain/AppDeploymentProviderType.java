@@ -16,5 +16,5 @@ package com.bytechef.ee.automation.app.domain;
  */
 public enum AppDeploymentProviderType {
 
-    VERCEL, EXTERNAL, DEPLOY_HOOK
+    VERCEL, EXTERNAL, DEPLOY_HOOK, BYTECHEF
 }

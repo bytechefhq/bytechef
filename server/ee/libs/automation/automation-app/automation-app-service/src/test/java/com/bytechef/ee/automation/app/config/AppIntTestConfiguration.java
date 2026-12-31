@@ -45,6 +45,16 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.data.table.configuration.repository.DataTableLinkColumnRepository;
+import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
+import com.bytechef.platform.data.table.configuration.service.DataTableService;
+import com.bytechef.platform.data.table.configuration.service.DataTableServiceImpl;
+import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
+import com.bytechef.platform.data.table.execution.facade.DataTableRowFacadeImpl;
+import com.bytechef.platform.data.table.execution.service.DataTableRowService;
+import com.bytechef.platform.data.table.execution.service.DataTableRowServiceImpl;
+import com.bytechef.platform.data.table.execution.service.DataTableStorageService;
+import com.bytechef.platform.data.table.execution.service.DataTableStorageServiceImpl;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicy;
@@ -61,6 +71,7 @@ import java.time.Duration;
 import java.util.List;
 import org.mockito.Mockito;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
@@ -68,6 +79,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import tools.jackson.databind.ObjectMapper;
 
@@ -172,6 +184,38 @@ public class AppIntTestConfiguration {
             runnable -> tenantTaskDecorator.decorate(contextPropagatingTaskDecorator.decorate(runnable)));
 
         return executor;
+    }
+
+    @Bean
+    DataTableRowFacade dataTableRowFacade(
+        DataTableRowService dataTableRowService, DataTableStorageService dataTableStorageService) {
+
+        return new DataTableRowFacadeImpl(dataTableRowService, dataTableStorageService);
+    }
+
+    @Bean
+    DataTableRowService dataTableRowService(
+        ApplicationEventPublisher applicationEventPublisher,
+        DataTableLinkColumnRepository dataTableLinkColumnRepository, DataTableRepository dataTableRepository,
+        JdbcTemplate jdbcTemplate) {
+
+        return new DataTableRowServiceImpl(
+            applicationEventPublisher, dataTableLinkColumnRepository, dataTableRepository, jdbcTemplate);
+    }
+
+    @Bean
+    DataTableService dataTableService(
+        DataTableLinkColumnRepository dataTableLinkColumnRepository, DataTableRepository dataTableRepository,
+        JdbcTemplate jdbcTemplate) {
+
+        return new DataTableServiceImpl(dataTableLinkColumnRepository, dataTableRepository, jdbcTemplate);
+    }
+
+    @Bean
+    DataTableStorageService dataTableStorageService(
+        ApplicationProperties applicationProperties, JdbcTemplate jdbcTemplate) {
+
+        return new DataTableStorageServiceImpl(applicationProperties, jdbcTemplate);
     }
 
     @Bean

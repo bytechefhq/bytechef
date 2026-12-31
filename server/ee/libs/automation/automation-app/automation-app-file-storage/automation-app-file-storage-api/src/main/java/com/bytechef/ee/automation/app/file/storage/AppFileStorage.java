@@ -18,7 +18,13 @@ public interface AppFileStorage {
 
     void deleteIcon(FileEntry fileEntry);
 
+    void deleteSource(FileEntry fileEntry);
+
     byte[] readIcon(FileEntry fileEntry);
 
+    byte[] readSource(FileEntry fileEntry);
+
     FileEntry storeIcon(String filename, byte[] content);
+
+    FileEntry storeSource(byte[] content);
 }

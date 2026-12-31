@@ -10,14 +10,24 @@ import AppInstanceDeploymentSettingsDialog from '@/pages/automation/apps/compone
 import AppInstancePendingPromotionBanner from '@/pages/automation/apps/components/AppInstancePendingPromotionBanner';
 import AppInstanceShareDialog from '@/pages/automation/apps/components/AppInstanceShareDialog';
 import AppWorkflowsTab from '@/pages/automation/apps/components/AppWorkflowsTab';
+import ByteChefAppSourceCard from '@/pages/automation/apps/components/ByteChefAppSourceCard';
 import {APP_INSTANCE_STATUS_LABELS, APP_STATUS_LABELS, HOSTING_TARGET_LABELS} from '@/pages/automation/apps/constants';
 import useAppDeployScopes from '@/pages/automation/apps/hooks/useAppDeployScopes';
 import useAppManageScopes from '@/pages/automation/apps/hooks/useAppManageScopes';
-import {toEnvironmentName} from '@/shared/constants';
+import {DEVELOPMENT_ENVIRONMENT, toEnvironmentName} from '@/shared/constants';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
-import {AppInstance, AppInstanceStatus, useAppInstanceQuery} from '@/shared/middleware/graphql';
-import {CloudUploadIcon, LinkIcon, NetworkIcon, RocketIcon, Settings2Icon, UsersIcon, WorkflowIcon} from 'lucide-react';
+import {AppHostingTarget, AppInstance, AppInstanceStatus, useAppInstanceQuery} from '@/shared/middleware/graphql';
+import {
+    CloudUploadIcon,
+    DatabaseIcon,
+    LinkIcon,
+    NetworkIcon,
+    RocketIcon,
+    Settings2Icon,
+    UsersIcon,
+    WorkflowIcon,
+} from 'lucide-react';
 import {Suspense, lazy, useMemo, useState} from 'react';
 import {useParams} from 'react-router-dom';
 
@@ -52,13 +62,24 @@ const AppInstanceDetail = () => {
         appInstance.status !== AppInstanceStatus.Terminated &&
         canDeployWorkspace(appInstance.workspaceId, appInstance.environmentId);
 
+    const runByByteChef = appInstance?.hostingTarget === AppHostingTarget.Bytechef;
+
+    const inDevelopment = Number(appInstance?.environmentId) === DEVELOPMENT_ENVIRONMENT;
+
     const instanceRows = appInstance
         ? [
               {label: 'Status', value: APP_INSTANCE_STATUS_LABELS[appInstance.status]},
               {label: 'Environment', value: toEnvironmentName(Number(appInstance.environmentId))},
               {label: 'Hosting target', value: HOSTING_TARGET_LABELS[appInstance.hostingTarget]},
-              {label: 'URL', value: appInstance.url || '-'},
-              {label: 'Key hint', value: appInstance.secretKeyHint ? `…${appInstance.secretKeyHint}` : '-'},
+              ...(runByByteChef
+                  ? []
+                  : [
+                        {label: 'URL', value: appInstance.url || '-'},
+                        {
+                            label: 'Key hint',
+                            value: appInstance.secretKeyHint ? `…${appInstance.secretKeyHint}` : '-',
+                        },
+                    ]),
           ]
         : [];
 
@@ -90,16 +111,18 @@ const AppInstanceDetail = () => {
                                             }
                                         />
 
-                                        <AppInstanceDeploymentSettingsDialog
-                                            appInstance={appInstance}
-                                            triggerNode={
-                                                <Button
-                                                    icon={<CloudUploadIcon />}
-                                                    label="Deployment"
-                                                    variant="outline"
-                                                />
-                                            }
-                                        />
+                                        {!runByByteChef && (
+                                            <AppInstanceDeploymentSettingsDialog
+                                                appInstance={appInstance}
+                                                triggerNode={
+                                                    <Button
+                                                        icon={<CloudUploadIcon />}
+                                                        label="Deployment"
+                                                        variant="outline"
+                                                    />
+                                                }
+                                            />
+                                        )}
 
                                         <AppInstanceShareDialog
                                             appInstance={appInstance}
@@ -170,17 +193,34 @@ const AppInstanceDetail = () => {
 
                         <AppDeploymentSummary appInstanceId={appInstance.id} />
 
+                        {runByByteChef && inDevelopment && (
+                            <ByteChefAppSourceCard
+                                appId={appInstance.app.id}
+                                appInstance={appInstance}
+                                canManage={canManage}
+                            />
+                        )}
+
                         <Tabs className="flex-1" defaultValue="connections">
                             <TabsList className="mb-4">
-                                <TabsTrigger value="connections">
-                                    <LinkIcon className="mr-2 size-4" />
-                                    Connections
-                                </TabsTrigger>
+                                {runByByteChef ? (
+                                    <TabsTrigger value="connections">
+                                        <DatabaseIcon className="mr-2 size-4" />
+                                        Data Tables
+                                    </TabsTrigger>
+                                ) : (
+                                    <>
+                                        <TabsTrigger value="connections">
+                                            <LinkIcon className="mr-2 size-4" />
+                                            Connections
+                                        </TabsTrigger>
 
-                                <TabsTrigger value="api-collections">
-                                    <NetworkIcon className="mr-2 size-4" />
-                                    API Collections
-                                </TabsTrigger>
+                                        <TabsTrigger value="api-collections">
+                                            <NetworkIcon className="mr-2 size-4" />
+                                            API Collections
+                                        </TabsTrigger>
+                                    </>
+                                )}
 
                                 <TabsTrigger value="workflows">
                                     <WorkflowIcon className="mr-2 size-4" />
@@ -194,15 +234,31 @@ const AppInstanceDetail = () => {
                             </TabsList>
 
                             <TabsContent className="flex-1" value="connections">
-                                <AppBindingsTab appInstanceId={appInstance.id} canManage={canManage} />
+                                <AppBindingsTab
+                                    appInstanceId={appInstance.id}
+                                    canManage={canManage}
+                                    dataTables={
+                                        runByByteChef
+                                            ? {
+                                                  environmentId: appInstance.environmentId,
+                                                  workspaceId: appInstance.workspaceId,
+                                              }
+                                            : undefined
+                                    }
+                                />
                             </TabsContent>
 
-                            <TabsContent className="flex-1" value="api-collections">
-                                <AppApiCollectionsTab appInstanceId={appInstance.id} canManage={canManage} />
-                            </TabsContent>
+                            {!runByByteChef && (
+                                <TabsContent className="flex-1" value="api-collections">
+                                    <AppApiCollectionsTab appInstanceId={appInstance.id} canManage={canManage} />
+                                </TabsContent>
+                            )}
 
                             <TabsContent className="flex-1" value="workflows">
-                                <AppWorkflowsTab appInstanceId={appInstance.id} canManage={canManage} />
+                                <AppWorkflowsTab
+                                    appInstanceId={appInstance.id}
+                                    canManage={canManage && (!runByByteChef || inDevelopment)}
+                                />
                             </TabsContent>
 
                             <TabsContent className="flex-1" value="deployments">
@@ -211,6 +267,7 @@ const AppInstanceDetail = () => {
                                     canDeploy={canDeploy}
                                     deploymentConnectionId={appInstance.deploymentConnectionId}
                                     deploymentProviderAvailable={appInstance.deploymentProviderAvailable}
+                                    runByByteChef={runByByteChef}
                                 />
                             </TabsContent>
                         </Tabs>

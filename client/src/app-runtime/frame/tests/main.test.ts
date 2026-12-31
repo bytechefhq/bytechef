@@ -1,0 +1,435 @@
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {type FrameMessageType} from '../frameProtocol';
+
+class TestWorker {
+    isTerminated = false;
+    onerror: ((event: ErrorEvent) => void) | null = null;
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    readonly received: unknown[] = [];
+
+    constructor(readonly url: string) {
+        workers.push(this);
+    }
+
+    postMessage(message: unknown) {
+        this.received.push(message);
+    }
+
+    send(data: unknown) {
+        this.onmessage?.(new MessageEvent('message', {data}));
+    }
+
+    terminate() {
+        this.isTerminated = true;
+    }
+}
+
+const workers: TestWorker[] = [];
+
+describe('main', () => {
+    let blobs: Blob[];
+    let listeners: AbortController;
+    let messages: FrameMessageType[];
+
+    const sendFromParent = (data: unknown, source: unknown = window.parent) =>
+        window.dispatchEvent(new MessageEvent('message', {data, source: source as Window}));
+
+    const startApp = () => {
+        sendFromParent({code: 'app code', kind: 'start', version: 1});
+
+        return workers[0];
+    };
+
+    beforeEach(async () => {
+        vi.resetModules();
+        vi.useFakeTimers({toFake: ['performance']});
+
+        workers.length = 0;
+
+        blobs = [];
+        listeners = new AbortController();
+        messages = [];
+
+        const {addEventListener} = window;
+
+        vi.spyOn(window, 'addEventListener').mockImplementation((type, listener, options) =>
+            addEventListener.call(window, type, listener as EventListener, {
+                ...(typeof options === 'object' ? options : {}),
+                signal: listeners.signal,
+            })
+        );
+
+        vi.stubGlobal('Worker', TestWorker);
+
+        URL.createObjectURL = vi.fn((blob: Blob) => {
+            blobs.push(blob);
+
+            return 'blob:null/app';
+        }) as typeof URL.createObjectURL;
+
+        vi.spyOn(window.parent, 'postMessage').mockImplementation((message: unknown) => {
+            messages.push(message as FrameMessageType);
+        });
+
+        await import('../main');
+    });
+
+    afterEach(() => {
+        listeners.abort();
+
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+
+        document.body.replaceChildren();
+    });
+
+    it('says that it is ready and starts the worker once', async () => {
+        expect(messages).toEqual([{kind: 'ready', version: 1}]);
+
+        startApp();
+        startApp();
+
+        expect(workers).toHaveLength(1);
+        expect(workers[0].url).toBe('blob:null/app');
+        expect(blobs[0].size).toBe('app code'.length);
+    });
+
+    it('listens only to its parent', () => {
+        sendFromParent({code: 'app code', kind: 'start', version: 1}, null);
+        sendFromParent({code: 'app code', kind: 'start', version: 1}, document.createElement('iframe').contentWindow);
+        sendFromParent({code: 5, kind: 'start', version: 1});
+        sendFromParent({code: 'app code', kind: 'start', version: 2});
+        sendFromParent(null);
+
+        expect(workers).toEqual([]);
+    });
+
+    it('answers a ping of its parent only, also before the app starts', () => {
+        sendFromParent({kind: 'ping', sequence: 3, version: 1});
+        sendFromParent({kind: 'ping', sequence: 4, version: 1}, null);
+        sendFromParent({kind: 'ping', sequence: 'x', version: 1});
+        sendFromParent({kind: 'ping', sequence: 5, version: 2});
+
+        startApp();
+
+        sendFromParent({kind: 'ping', sequence: 6, version: 1});
+
+        expect(messages.slice(1)).toEqual([
+            {kind: 'pong', sequence: 3, version: 1},
+            {kind: 'pong', sequence: 6, version: 1},
+        ]);
+        expect(workers[0].received).toEqual([]);
+    });
+
+    it('passes calls up and results down without changing them', () => {
+        const worker = startApp();
+
+        const call = {
+            id: 1,
+            key: 'requests',
+            kind: 'call',
+            method: 'insert',
+            values: {at: new Date(0), item: 'x', tags: ['a', null, 5, true]},
+            version: 1,
+        };
+
+        worker.send(call);
+
+        expect(messages.slice(1)).toEqual([call]);
+
+        const result = {id: 1, kind: 'result', value: {id: 5}, version: 1};
+
+        sendFromParent(result);
+        sendFromParent(result, null);
+        sendFromParent({...result, version: 2});
+
+        expect(worker.received).toEqual([result]);
+    });
+
+    it('draws what the worker sends', () => {
+        startApp().send({
+            acknowledgedSequence: 0,
+            kind: 'ui',
+            operations: [
+                ['create', 1, 'button'],
+                ['append', 0, 1],
+            ],
+            version: 1,
+        });
+
+        const button = document.body.querySelector('button')!;
+
+        button.click();
+
+        expect(workers[0].received).toEqual([expect.objectContaining({kind: 'event', nodeId: 1, type: 'click'})]);
+    });
+
+    it.each([
+        null,
+        'x',
+        {kind: 'ready', version: 1},
+        {budget: 'work', kind: 'budgetExceeded', version: 1},
+        {kind: 'renderError', message: 'x', op: 'x', version: 1},
+        {code: 'x', kind: 'start', version: 1},
+        {id: 1, kind: 'result', version: 1},
+        {id: 1, kind: 'call', version: 2},
+        {id: 'x', kind: 'call', version: 1},
+        {kind: 'error', message: {}, version: 1, where: 'script'},
+    ])('does not pass up %j', (message) => {
+        startApp().send(message);
+
+        expect(messages).toHaveLength(1);
+    });
+
+    it.each([
+        ['too much text', 'a'.repeat(5_000_001)],
+        ['too many values', Array(100_001).fill(0)],
+        ['a list with other names', Object.assign(['a'], {hidden: 'x'})],
+        ['a list with far more places than values', Object.assign([], {length: 4_000_000_000})],
+        ['binary data', new ArrayBuffer(8)],
+        ['a map', new Map()],
+        ['a big number', 5n],
+    ])('answers a call with %s itself', (name, item) => {
+        const worker = startApp();
+
+        worker.send({id: 4, key: 'requests', kind: 'call', method: 'insert', values: {item}, version: 1});
+
+        expect(messages).toHaveLength(1);
+        expect(worker.received).toEqual([{error: expect.any(String), id: 4, kind: 'result', version: 1}]);
+    });
+
+    it('answers a call that is nested too deeply itself', () => {
+        const worker = startApp();
+
+        let values: unknown = 'x';
+
+        for (let depth = 0; depth < 100_000; depth++) {
+            values = [values];
+        }
+
+        worker.send({id: 4, kind: 'call', method: 'insert', values, version: 1});
+
+        expect(messages).toHaveLength(1);
+        expect(worker.received).toHaveLength(1);
+    });
+
+    it('refuses an object that appears twice in a call and passes up dates that do', () => {
+        const worker = startApp();
+
+        const date = new Date(0);
+        const item = {name: 'x'};
+
+        worker.send({id: 1, kind: 'call', method: 'insert', values: {created: date, updated: date}, version: 1});
+
+        expect(messages).toHaveLength(2);
+
+        worker.send({id: 2, kind: 'call', method: 'insert', values: {first: item, second: [item]}, version: 1});
+
+        expect(messages).toHaveLength(2);
+        expect(worker.received).toEqual([{error: expect.any(String), id: 2, kind: 'result', version: 1}]);
+    });
+
+    it('stops reading a call whose lists are shared', () => {
+        const worker = startApp();
+
+        let readCount = 0;
+
+        const countReads = <ItemType extends object>(list: ItemType) =>
+            new Proxy(list, {
+                get: (target, name) => {
+                    readCount++;
+
+                    return Reflect.get(target, name);
+                },
+            });
+
+        const row = countReads(Array(990).fill(0));
+
+        worker.send({id: 1, kind: 'call', method: 'list', query: Array(990).fill(row), version: 1});
+
+        expect(messages).toHaveLength(1);
+        expect(worker.received).toHaveLength(1);
+        expect(readCount).toBeLessThan(10_000);
+    });
+
+    it.each([
+        ['values', () => Array(60_000).fill(0)],
+        ['characters', () => 'a'.repeat(3_000_000)],
+        ['refused values', () => [new Map(), ...Array(60_000).fill(0)]],
+    ])('ends an app whose calls together have too many %s', (name, createItem) => {
+        const worker = startApp();
+
+        let count = 0;
+
+        while (count < 50 && !worker.isTerminated) {
+            worker.send({id: ++count, kind: 'call', method: 'insert', values: {item: createItem()}, version: 1});
+        }
+
+        expect(messages.at(-1)).toEqual({budget: 'callData', kind: 'budgetExceeded', version: 1});
+        expect(count).toBeLessThan(10);
+    });
+
+    it.each([
+        ['with too many names', () => Object.fromEntries(Array.from({length: 100_001}, (_, index) => [index, 0]))],
+        ['with a list that is too long', () => Array(100_001).fill(0)],
+        [
+            'with an object that is there twice',
+            () => {
+                const item = Object.fromEntries(Array.from({length: 60_000}, (_, index) => [index, 0]));
+
+                return [item, item];
+            },
+        ],
+    ])('charges a call %s before it refuses it', (name, createItem) => {
+        const worker = startApp();
+
+        let count = 0;
+
+        while (count < 50 && !worker.isTerminated) {
+            worker.send({id: ++count, kind: 'call', method: 'insert', values: createItem(), version: 1});
+        }
+
+        expect(messages.at(-1)).toEqual({budget: 'callData', kind: 'budgetExceeded', version: 1});
+        expect(count).toBeLessThan(10);
+    });
+
+    it('passes up a call with the largest number of values', () => {
+        const worker = startApp();
+
+        worker.send({id: 1, kind: 'call', method: 'insert', values: Array(99_000).fill(0), version: 1});
+
+        expect(messages).toHaveLength(2);
+        expect(worker.received).toEqual([]);
+    });
+
+    it('allows the data of calls that come in later', () => {
+        const worker = startApp();
+
+        for (let count = 0; count < 10; count++) {
+            worker.send({id: count, kind: 'call', method: 'insert', values: Array(60_000).fill(0), version: 1});
+
+            vi.advanceTimersByTime(1001);
+        }
+
+        expect(messages).toHaveLength(11);
+        expect(worker.isTerminated).toBe(false);
+    });
+
+    it('passes up the known fields of errors, in limited length and number', () => {
+        const worker = startApp();
+
+        worker.send({extra: 'x', kind: 'error', line: 17, message: 'Broken', version: 1, where: 'render'});
+        worker.send({kind: 'error', line: NaN, message: 'b'.repeat(50_000), version: 1, where: 'anywhere'});
+
+        expect(messages.slice(1)).toEqual([
+            {kind: 'error', line: 17, message: 'Broken', version: 1, where: 'render'},
+            {kind: 'error', message: `${'b'.repeat(1997)}...`, version: 1, where: 'script'},
+        ]);
+
+        for (let count = 0; count < 50; count++) {
+            worker.send({kind: 'error', message: `Broken ${count}`, version: 1, where: 'event'});
+        }
+
+        expect(messages).toHaveLength(21);
+    });
+
+    it('reports a worker that cannot run', () => {
+        const worker = startApp();
+
+        const event = new ErrorEvent('error', {cancelable: true, message: 'SyntaxError: x'});
+
+        worker.onerror!(event);
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(messages[1]).toEqual({kind: 'error', message: 'SyntaxError: x', version: 1, where: 'script'});
+    });
+
+    it('reports a worker that cannot be created', () => {
+        vi.stubGlobal(
+            'Worker',
+            class {
+                constructor() {
+                    throw new Error('Refused to create a worker');
+                }
+            }
+        );
+
+        startApp();
+
+        expect(messages.slice(1)).toEqual([
+            {kind: 'error', message: 'Refused to create a worker', version: 1, where: 'script'},
+        ]);
+    });
+
+    it('says nothing about an error of the worker after the app has ended', () => {
+        const worker = startApp();
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: Array(5001).fill([]), version: 1});
+
+        const event = new ErrorEvent('error', {cancelable: true, message: 'Late'});
+
+        worker.onerror!(event);
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(messages.slice(1)).toEqual([{budget: 'operations', kind: 'budgetExceeded', version: 1}]);
+    });
+
+    it('takes the messages of an app that was held up for a while', () => {
+        const worker = startApp();
+
+        for (let count = 0; count < 300; count++) {
+            worker.send({acknowledgedSequence: 0, kind: 'ui', operations: [], version: 1});
+        }
+
+        expect(messages).toHaveLength(1);
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: [], version: 1});
+
+        expect(messages.slice(1)).toEqual([{budget: 'messages', kind: 'budgetExceeded', version: 1}]);
+    });
+
+    it('ends the worker when a budget is exceeded and then stays silent', () => {
+        const worker = startApp();
+
+        for (let count = 0; count < 200; count++) {
+            worker.send({id: count, kind: 'call', method: 'list', version: 1});
+        }
+
+        expect(messages).toHaveLength(201);
+
+        worker.send({id: 200, kind: 'call', method: 'list', version: 1});
+        worker.send({id: 201, kind: 'call', method: 'list', version: 1});
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: Array(6000).fill([]), version: 1});
+
+        sendFromParent({id: 1, kind: 'result', version: 1});
+
+        expect(messages.slice(201)).toEqual([{budget: 'calls', kind: 'budgetExceeded', version: 1}]);
+        expect(worker.isTerminated).toBe(true);
+        expect(worker.received).toEqual([]);
+    });
+
+    it('counts messages of any kind before it reads them', () => {
+        const worker = startApp();
+
+        const read = vi.fn(() => null);
+
+        for (let count = 0; count < 1000; count++) {
+            worker.onmessage?.(Object.defineProperty({}, 'data', {get: read}) as MessageEvent);
+        }
+
+        expect(read.mock.calls.length).toBeLessThanOrEqual(400);
+        expect(messages.slice(1)).toEqual([{budget: 'messages', kind: 'budgetExceeded', version: 1}]);
+        expect(worker.isTerminated).toBe(true);
+    });
+
+    it('stops the worker when the app draws too much', () => {
+        const worker = startApp();
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: Array(5001).fill([]), version: 1});
+
+        expect(messages.slice(1)).toEqual([{budget: 'operations', kind: 'budgetExceeded', version: 1}]);
+        expect(worker.isTerminated).toBe(true);
+    });
+});

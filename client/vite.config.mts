@@ -8,6 +8,26 @@ import {defineConfig, loadEnv} from 'vite';
 import svgr from 'vite-plugin-svgr';
 import {lingui} from '@lingui/vite-plugin';
 
+import {appRuntime} from './vite.app-runtime-plugin.mjs';
+
+const getVendorChunkName = (id: string) => {
+    if (id.includes('posthog-js')) {
+        return 'vendor-analytics';
+    }
+
+    if (id.includes('@tanstack/react-query')) {
+        return 'vendor-query';
+    }
+
+    if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router-dom/')) {
+        return 'vendor-react';
+    }
+
+    if (id.includes('@radix-ui/react-icons') || id.includes('lucide-react')) {
+        return 'vendor-ui';
+    }
+};
+
 // https://vitejs.dev/config/
 export default ({mode}) => {
     // Make Vite env vars available.
@@ -20,6 +40,7 @@ export default ({mode}) => {
         build: {
             rollupOptions: {
                 input: {
+                    appViewer: resolve(__dirname, 'app-viewer.html'),
                     automationHub: resolve(__dirname, 'automation-hub.html'),
                     connect: resolve(__dirname, 'connect.html'),
                     integrationMarketplace: resolve(__dirname, 'integration-marketplace.html'),
@@ -27,22 +48,17 @@ export default ({mode}) => {
                     workflowBuilder: resolve(__dirname, 'workflow-builder.html'),
                 },
                 output: {
-                    manualChunks(id) {
-                        if (id.includes('posthog-js')) {
-                            return 'vendor-analytics';
-                        }
-
-                        if (id.includes('@tanstack/react-query')) {
-                            return 'vendor-query';
-                        }
-
-                        if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router-dom/')) {
-                            return 'vendor-react';
-                        }
-
-                        if (id.includes('@radix-ui/react-icons') || id.includes('lucide-react')) {
-                            return 'vendor-ui';
-                        }
+                    codeSplitting: {
+                        groups: [
+                            {
+                                name: 'vendor-react-core',
+                                priority: 1,
+                                test: /node_modules\/(@radix-ui\/react-(compose-refs|slot)|react|react-dom|scheduler)\//,
+                            },
+                            {
+                                name: getVendorChunkName,
+                            },
+                        ],
                     },
                 },
             },
@@ -56,6 +72,7 @@ export default ({mode}) => {
             lingui(),
             svgr(),
             isHttps() && basicSsl(),
+            appRuntime(),
         ],
         resolve: {
             dedupe: ['react', 'react-dom'],

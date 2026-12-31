@@ -12,6 +12,7 @@ import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentProvider;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizer;
+import com.bytechef.ee.automation.app.deployment.ByteChefAppBindingSets;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
@@ -24,18 +25,22 @@ import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.ByteChefAppDeployer;
 import com.bytechef.ee.automation.app.promotion.plan.AppInstancePromotionPlan;
 import com.bytechef.ee.automation.app.promotion.plan.AppInstancePromotionPlanner;
 import com.bytechef.ee.automation.app.promotion.plan.AppInstancePromotionPreconditions;
+import com.bytechef.ee.automation.app.promotion.plan.ByteChefAppPromotionPreconditions;
 import com.bytechef.ee.automation.app.promotion.plan.ChangeClass;
 import com.bytechef.ee.automation.app.promotion.plan.PlannedChange;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceService.CreatedAppInstance;
+import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
+import com.bytechef.ee.automation.promotion.util.PromotionEnvironmentUtils;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -98,7 +103,9 @@ public class AppInstancePromotionApplier {
     private final AppInstancePromotionPreconditions appInstancePromotionPreconditions;
     private final AppInstancePromotionService appInstancePromotionService;
     private final AppInstanceService appInstanceService;
+    private final AppService appService;
     private final TransactionTemplate auditTransactionTemplate;
+    private final ByteChefAppDeployer byteChefAppDeployer;
     private final PermissionService permissionService;
     private final UserService userService;
 
@@ -110,7 +117,8 @@ public class AppInstancePromotionApplier {
         AppInstancePromotionPlanner appInstancePromotionPlanner,
         AppInstancePromotionPreconditions appInstancePromotionPreconditions,
         AppInstancePromotionService appInstancePromotionService, AppInstanceService appInstanceService,
-        PermissionService permissionService, PlatformTransactionManager transactionManager, UserService userService) {
+        AppService appService, ByteChefAppDeployer byteChefAppDeployer, PermissionService permissionService,
+        PlatformTransactionManager transactionManager, UserService userService) {
 
         this.appAuditPublisher = appAuditPublisher;
         this.appDeploymentService = appDeploymentService;
@@ -120,6 +128,8 @@ public class AppInstancePromotionApplier {
         this.appInstancePromotionPreconditions = appInstancePromotionPreconditions;
         this.appInstancePromotionService = appInstancePromotionService;
         this.appInstanceService = appInstanceService;
+        this.appService = appService;
+        this.byteChefAppDeployer = byteChefAppDeployer;
         this.permissionService = permissionService;
         this.userService = userService;
 
@@ -157,12 +167,15 @@ public class AppInstancePromotionApplier {
 
         appInstancePromotionPreconditions.checkConnectionEdit(appInstancePromotionPlan, existingTarget);
 
-        DeployMode deployMode = existingTarget == null
-            ? DeployMode.NO_PROVIDER : resolveDeployMode(existingTarget, appVersion);
+        DeployMode deployMode = resolveDeployMode(source, existingTarget, appVersion);
 
         boolean created = existingTarget == null;
 
         AppInstance target = created ? createTarget(source, targetEnvironment) : existingTarget;
+
+        if (deployMode == DeployMode.BYTECHEF) {
+            return applyByteChefPromotion(source, target, created, appVersion, appInstancePromotionPlan);
+        }
 
         List<RecordedChange> appliedWidenings = appInstancePromotionBindingWriter.applyWidenings(
             target, toRecordedChanges(appInstancePromotionPlan.widenings()));
@@ -171,8 +184,9 @@ public class AppInstancePromotionApplier {
             toRecordedChanges(appInstancePromotionPlan.deferred()), appliedWidenings);
 
         AppInstancePromotion appInstancePromotion = createPromotion(
-            source, target, appVersion, deployMode, appliedWidenings, pendingChanges,
-            appInstancePromotionPlan.warnings());
+            source, target, appVersion, deployMode,
+            deployMode == DeployMode.ALREADY_LIVE ? target.getCurrentAppDeploymentId() : null, appliedWidenings,
+            pendingChanges, appInstancePromotionPlan.warnings());
 
         if (created) {
             publishTargetCreatedAuditEvent(appInstancePromotion, target);
@@ -265,6 +279,41 @@ public class AppInstancePromotionApplier {
         }
 
         return status == AppDeploymentStatus.CANCELED ? DEPLOYMENT_CANCELED : DEPLOYMENT_FAILED;
+    }
+
+    private StepAResult applyByteChefPromotion(
+        AppInstance source, AppInstance target, boolean created, AppVersion appVersion,
+        AppInstancePromotionPlan appInstancePromotionPlan) {
+
+        List<PlannedChange> plannedChanges = new ArrayList<>(appInstancePromotionPlan.widenings());
+
+        plannedChanges.addAll(appInstancePromotionPlan.deferred());
+
+        List<RecordedChange> appliedChanges = appInstancePromotionBindingWriter.applyByteChefChanges(
+            target, toRecordedChanges(plannedChanges),
+            ByteChefAppBindingSets.getDataTableBindings(ByteChefAppBindingSets.getBindingSet(appVersion)));
+
+        String targetLabel = created
+            ? "the new app instance in " + PromotionEnvironmentUtils.displayName(target.getEnvironment())
+            : "app instance " + target.getId();
+
+        byteChefAppDeployer.checkBindingsUnchanged(
+            target, appVersion, targetLabel, ByteChefAppPromotionPreconditions.BINDINGS_RECOVERY);
+
+        AppInstancePromotion appInstancePromotion = createPromotion(
+            source, target, appVersion, DeployMode.BYTECHEF, deployByteChefVersion(target, appVersion),
+            appliedChanges, List.of(), appInstancePromotionPlan.warnings());
+
+        if (created) {
+            publishTargetCreatedAuditEvent(appInstancePromotion, target);
+        }
+
+        publishAuditEvent(AppAuditEvent.APP_PROMOTION_COMPLETED, appInstancePromotion, target);
+
+        return new StepAResult(
+            target.getId(), created, appInstancePromotion.getId(), appInstancePromotion.getStatus(), false,
+            appVersion.getId(), appInstancePromotionPlan.unresolvedConnectionIds(),
+            appInstancePromotionPlan.warnings());
     }
 
     private void checkAcknowledged(@Nullable String expectedHash, AppInstancePromotionPlan appInstancePromotionPlan) {
@@ -364,17 +413,19 @@ public class AppInstancePromotionApplier {
 
     private AppInstancePromotion createPromotion(
         AppInstance source, AppInstance target, AppVersion appVersion, DeployMode deployMode,
-        List<RecordedChange> appliedWidenings, List<RecordedChange> pendingChanges, List<String> warnings) {
+        @Nullable Long appDeploymentId, List<RecordedChange> appliedChanges, List<RecordedChange> pendingChanges,
+        List<String> warnings) {
 
         AppInstancePromotion appInstancePromotion = new AppInstancePromotion();
 
+        appInstancePromotion.setAppDeploymentId(appDeploymentId);
         appInstancePromotion.setAppVersionId(appVersion.getId());
         appInstancePromotion.setSourceAppInstanceId(source.getId());
         appInstancePromotion.setTargetAppInstanceId(target.getId());
 
         Map<String, Object> changes = new LinkedHashMap<>();
 
-        changes.put(APPLIED_CHANGES, RecordedChange.toMaps(appliedWidenings));
+        changes.put(APPLIED_CHANGES, RecordedChange.toMaps(appliedChanges));
         changes.put(DROPPED_CHANGES, List.of());
         changes.put(PENDING_CHANGES, RecordedChange.toMaps(pendingChanges));
         changes.put(REVERTED_CHANGES, List.of());
@@ -391,10 +442,6 @@ public class AppInstancePromotionApplier {
             appInstancePromotion.setStatus(AppInstancePromotionStatus.BINDINGS_ONLY);
         }
 
-        if (deployMode == DeployMode.ALREADY_LIVE) {
-            appInstancePromotion.setAppDeploymentId(target.getCurrentAppDeploymentId());
-        }
-
         return appInstancePromotionService.create(appInstancePromotion);
     }
 
@@ -409,7 +456,8 @@ public class AppInstancePromotionApplier {
         appInstance.setLineageUuid(source.getLineageUuid());
         appInstance.setName(source.getName());
         appInstance.setOwnerUserId(currentUser.getId());
-        appInstance.setUserAuthMode(AppUserAuthMode.NONE);
+        appInstance.setUserAuthMode(
+            source.getHostingTarget() == AppHostingTarget.BYTECHEF ? AppUserAuthMode.REQUIRED : AppUserAuthMode.NONE);
         appInstance.setVisibility(source.getVisibility());
         appInstance.setWorkspaceId(source.getWorkspaceId());
 
@@ -432,6 +480,16 @@ public class AppInstancePromotionApplier {
         appInstanceService.lockAppInstance(createdTarget.getId());
 
         return appInstanceService.updateStatus(createdTarget.getId(), AppInstanceStatus.SUSPENDED);
+    }
+
+    private long deployByteChefVersion(AppInstance target, AppVersion appVersion) {
+        if (isCurrentVersion(target, appVersion)) {
+            return Objects.requireNonNull(target.getCurrentAppDeploymentId());
+        }
+
+        AppDeploymentDTO appDeployment = byteChefAppDeployer.deploy(target, appVersion);
+
+        return appDeployment.id();
     }
 
     private void fail(
@@ -508,6 +566,7 @@ public class AppInstancePromotionApplier {
         return switch (hostingTarget) {
             case VERCEL -> hasGitRef;
             case SELF_HOSTED -> hasGitRef || StringUtils.isNotBlank(appVersion.getGitCommitSha());
+            case BYTECHEF -> false;
         };
     }
 
@@ -582,6 +641,7 @@ public class AppInstancePromotionApplier {
     private AppInstance lockSource(long sourceId) {
         AppInstance source = appInstanceService.getAppInstance(sourceId);
 
+        appService.lockAppReference(source.getAppId());
         appInstanceService.lockLineage(source.getLineageUuid());
 
         AppInstance lockedSource = appInstanceService.getAppInstance(sourceId);
@@ -667,7 +727,15 @@ public class AppInstancePromotionApplier {
         }
     }
 
-    private DeployMode resolveDeployMode(AppInstance target, AppVersion appVersion) {
+    private DeployMode resolveDeployMode(AppInstance source, @Nullable AppInstance target, AppVersion appVersion) {
+        if (source.getHostingTarget() == AppHostingTarget.BYTECHEF) {
+            return DeployMode.BYTECHEF;
+        }
+
+        if (target == null) {
+            return DeployMode.NO_PROVIDER;
+        }
+
         appDeploymentService.checkNoDeploymentInProgress(target.getId());
 
         if (isCurrentVersion(target, appVersion)) {
@@ -739,7 +807,7 @@ public class AppInstancePromotionApplier {
 
     private enum DeployMode {
 
-        ALREADY_LIVE, NO_PROVIDER, PROVIDER
+        ALREADY_LIVE, BYTECHEF, NO_PROVIDER, PROVIDER
     }
 
     private record LockedPromotion(AppInstancePromotion appInstancePromotion, AppInstance target) {

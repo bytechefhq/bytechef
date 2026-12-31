@@ -32,7 +32,7 @@ public interface AppInstanceService {
      * The created instance together with its plaintext secret key, which is shown once and never stored.
      */
     @SuppressFBWarnings("EI")
-    record CreatedAppInstance(AppInstance appInstance, String secretKey) {
+    record CreatedAppInstance(AppInstance appInstance, @Nullable String secretKey) {
 
         @Override
         public String toString() {

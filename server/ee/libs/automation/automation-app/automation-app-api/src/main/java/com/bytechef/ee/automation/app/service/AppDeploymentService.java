@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.service;
 
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -40,6 +41,8 @@ public interface AppDeploymentService {
     AppDeployment create(AppDeployment appDeployment);
 
     AppDeployment getAppDeployment(long id);
+
+    List<AppDeployment> getAppDeployments(Collection<Long> ids);
 
     List<AppDeployment> getAppDeployments(long appInstanceId, int limit);
 

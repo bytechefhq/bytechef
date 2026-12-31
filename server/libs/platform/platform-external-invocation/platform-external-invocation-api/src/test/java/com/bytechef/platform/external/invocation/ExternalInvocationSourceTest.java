@@ -33,6 +33,6 @@ class ExternalInvocationSourceTest {
             .toList())
                 .containsExactly(
                     "MCP_SERVER", "API_ACTION", "API_TOOL", "A2A_SERVER", "API_TRIGGER", "APP_ACTION", "APP_TOOL",
-                    "APP_PROXY", "APP_WORKFLOW", "APP_API");
+                    "APP_PROXY", "APP_WORKFLOW", "APP_API", "APP_DATA_TABLE");
     }
 }

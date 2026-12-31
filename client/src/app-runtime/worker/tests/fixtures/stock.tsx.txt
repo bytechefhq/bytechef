@@ -1,0 +1,169 @@
+import {useState} from 'react';
+import {Alert, Badge, Button, Card, Dialog, Form, Input, Page, Spinner, Stack, Table, useTable} from '@bytechef/app';
+
+function readValue(event: any): string {
+    if (typeof event === 'string') {
+        return event;
+    }
+
+    return event && event.target ? String(event.target.value ?? '') : '';
+}
+
+export default function App() {
+    const [adjusting, setAdjusting] = useState<any>(null);
+    const [quantityText, setQuantityText] = useState('');
+    const [saving, setSaving] = useState(false);
+    const [dialogError, setDialogError] = useState('');
+
+    const stock = useTable('stock', {limit: 200, sort: {column: 'name', direction: 'asc'}});
+
+    const parsed = quantityText.trim() === '' ? NaN : Number(quantityText);
+
+    let validationError: string | undefined;
+
+    if (quantityText.trim() !== '') {
+        if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
+            validationError = 'Enter a whole number.';
+        } else if (parsed < 0) {
+            validationError = 'The quantity cannot be negative.';
+        }
+    }
+
+    const canSave = quantityText.trim() !== '' && !validationError && !saving;
+
+    function openDialog(row: any) {
+        setAdjusting(row);
+        setQuantityText(String(row.quantity ?? 0));
+        setDialogError('');
+    }
+
+    function closeDialog() {
+        if (!saving) {
+            setAdjusting(null);
+        }
+    }
+
+    async function handleSave() {
+        if (!adjusting || !canSave) {
+            return;
+        }
+
+        setSaving(true);
+        setDialogError('');
+
+        try {
+            await stock.update(adjusting.id, {quantity: parsed});
+
+            setAdjusting(null);
+        } catch (error: any) {
+            setDialogError(error && error.message ? error.message : 'The quantity could not be saved.');
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    if (stock.error) {
+        return (
+            <Page title="Inventory">
+                <Alert tone="error" title="Could not load the stock list">
+                    {stock.error.message || 'Unknown error'}
+                    <div>
+                        <Button variant="secondary" onClick={() => stock.reload()}>
+                            Try again
+                        </Button>
+                    </div>
+                </Alert>
+            </Page>
+        );
+    }
+
+    if (stock.isLoading && stock.rows.length === 0) {
+        return (
+            <Page title="Inventory">
+                <Spinner label="Loading the stock list..." />
+            </Page>
+        );
+    }
+
+    const lowCount = stock.rows.filter((row: any) => Number(row.quantity) < Number(row.minimum)).length;
+
+    return (
+        <Page title="Inventory" description="Items below their minimum are marked.">
+            <Stack gap={16}>
+                {lowCount > 0 && (
+                    <Alert tone="warning">
+                        {lowCount} {lowCount === 1 ? 'item is' : 'items are'} below the minimum.
+                    </Alert>
+                )}
+
+                <Card>
+                    <Table
+                        columns={[
+                            {key: 'name', title: 'Name'},
+                            {key: 'quantity', title: 'Quantity', align: 'right'},
+                            {key: 'minimum', title: 'Minimum', align: 'right'},
+                            {
+                                key: 'state',
+                                title: 'Level',
+                                render: (row: any) =>
+                                    Number(row.quantity) < Number(row.minimum) ? (
+                                        <Badge tone="error">Below minimum</Badge>
+                                    ) : (
+                                        <Badge tone="success">OK</Badge>
+                                    ),
+                            },
+                            {
+                                key: 'adjust',
+                                title: '',
+                                render: (row: any) => (
+                                    <Button variant="secondary" onClick={() => openDialog(row)}>
+                                        Adjust
+                                    </Button>
+                                ),
+                            },
+                        ]}
+                        rows={stock.rows}
+                        empty="There are no items in stock."
+                    />
+                </Card>
+            </Stack>
+
+            <Dialog
+                open={adjusting !== null}
+                title={adjusting ? `Adjust ${adjusting.name}` : 'Adjust'}
+                onClose={closeDialog}
+                actions={
+                    <Stack gap={8}>
+                        <Button variant="secondary" onClick={closeDialog} disabled={saving}>
+                            Cancel
+                        </Button>
+
+                        <Button variant="primary" onClick={handleSave} disabled={!canSave}>
+                            {saving ? 'Saving...' : 'Save'}
+                        </Button>
+                    </Stack>
+                }
+            >
+                <Form onSubmit={handleSave}>
+                    <Stack gap={12}>
+                        <Input
+                            label="New quantity"
+                            type="number"
+                            value={quantityText}
+                            onChange={(event: any) => setQuantityText(readValue(event))}
+                            required
+                            error={validationError}
+                            hint={adjusting ? `Current quantity: ${adjusting.quantity}. Minimum: ${adjusting.minimum}.` : undefined}
+                        />
+
+                        {dialogError && (
+                            <Alert tone="error" title="Not saved">
+                                {dialogError}
+                            </Alert>
+                        )}
+                    </Stack>
+                </Form>
+            </Dialog>
+        </Page>
+    );
+}

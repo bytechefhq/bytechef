@@ -13,6 +13,7 @@ import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppVersionDTO;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlController.AppResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -41,10 +42,14 @@ import org.springframework.stereotype.Controller;
 class AppDeploymentGraphQlController {
 
     private final AppDeploymentFacade appDeploymentFacade;
+    private final ByteChefAppPublishFacade byteChefAppPublishFacade;
 
     @SuppressFBWarnings("EI")
-    AppDeploymentGraphQlController(AppDeploymentFacade appDeploymentFacade) {
+    AppDeploymentGraphQlController(
+        AppDeploymentFacade appDeploymentFacade, ByteChefAppPublishFacade byteChefAppPublishFacade) {
+
         this.appDeploymentFacade = appDeploymentFacade;
+        this.byteChefAppPublishFacade = byteChefAppPublishFacade;
     }
 
     @QueryMapping
@@ -114,6 +119,13 @@ class AppDeploymentGraphQlController {
     @MutationMapping
     public AppDeploymentResponse deployAppInstance(@Argument long appInstanceId, @Argument long appVersionId) {
         return toResponse(appDeploymentFacade.deploy(appInstanceId, appVersionId));
+    }
+
+    @MutationMapping
+    public AppDeploymentResponse publishByteChefApp(
+        @Argument long appInstanceId, @Argument String versionName, @Argument String acceptedSha256) {
+
+        return toResponse(byteChefAppPublishFacade.publish(appInstanceId, versionName, acceptedSha256));
     }
 
     @MutationMapping

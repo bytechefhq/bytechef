@@ -89,10 +89,10 @@ public class AppInstance {
     private @Nullable String registeredClientId;
 
     @Column("secret_key_hash")
-    private String secretKeyHash;
+    private @Nullable String secretKeyHash;
 
     @Column("secret_key_hint")
-    private String secretKeyHint;
+    private @Nullable String secretKeyHint;
 
     @Column("secret_key_last_used_date")
     private @Nullable Instant secretKeyLastUsedDate;
@@ -277,19 +277,19 @@ public class AppInstance {
         this.registeredClientId = registeredClientId;
     }
 
-    public String getSecretKeyHash() {
+    public @Nullable String getSecretKeyHash() {
         return secretKeyHash;
     }
 
-    public void setSecretKeyHash(String secretKeyHash) {
+    public void setSecretKeyHash(@Nullable String secretKeyHash) {
         this.secretKeyHash = secretKeyHash;
     }
 
-    public String getSecretKeyHint() {
+    public @Nullable String getSecretKeyHint() {
         return secretKeyHint;
     }
 
-    public void setSecretKeyHint(String secretKeyHint) {
+    public void setSecretKeyHint(@Nullable String secretKeyHint) {
         this.secretKeyHint = secretKeyHint;
     }
 

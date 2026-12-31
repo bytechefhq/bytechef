@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 /**
  * @version ee
@@ -32,7 +33,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(58);
+        assertThat(constantCount).isEqualTo(78);
     }
 
     @Test
@@ -115,6 +116,68 @@ class AppErrorTypeTest {
     void testInstanceUrlInvalidContinuesTheNumbering() {
         assertThat(AppErrorType.APP_INSTANCE_URL_INVALID.getErrorKey()).isEqualTo(152);
         assertThat(AppErrorType.nameOf(152)).isEqualTo("APP_INSTANCE_URL_INVALID");
+    }
+
+    @Test
+    void testDataTableErrorsContinueTheNumbering() {
+        assertThat(AppErrorType.APP_DATA_TABLE_NOT_FOUND.getErrorKey()).isEqualTo(161);
+        assertThat(AppErrorType.nameOf(161)).isEqualTo("APP_DATA_TABLE_NOT_FOUND");
+        assertThat(AppErrorType.APP_DATA_TABLE_BINDING_INVALID.getErrorKey()).isEqualTo(162);
+        assertThat(AppErrorType.nameOf(162)).isEqualTo("APP_DATA_TABLE_BINDING_INVALID");
+        assertThat(AppErrorType.APP_DATA_TABLE_UNAVAILABLE.getErrorKey()).isEqualTo(163);
+        assertThat(AppErrorType.nameOf(163)).isEqualTo("APP_DATA_TABLE_UNAVAILABLE");
+        assertThat(AppErrorType.APP_DATA_TABLE_REQUEST_INVALID.getErrorKey()).isEqualTo(164);
+        assertThat(AppErrorType.nameOf(164)).isEqualTo("APP_DATA_TABLE_REQUEST_INVALID");
+        assertThat(AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND.getErrorKey()).isEqualTo(165);
+        assertThat(AppErrorType.nameOf(165)).isEqualTo("APP_DATA_TABLE_ROW_NOT_FOUND");
+        assertThat(AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED.getErrorKey()).isEqualTo(166);
+        assertThat(AppErrorType.nameOf(166)).isEqualTo("APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED");
+    }
+
+    @Test
+    void testCallErrorsContinueTheNumbering() {
+        assertThat(AppErrorType.APP_CALL_INVALID.getErrorKey()).isEqualTo(167);
+        assertThat(AppErrorType.nameOf(167)).isEqualTo("APP_CALL_INVALID");
+        assertThat(AppErrorType.APP_CALL_LIMIT_EXCEEDED.getErrorKey()).isEqualTo(168);
+        assertThat(AppErrorType.nameOf(168)).isEqualTo("APP_CALL_LIMIT_EXCEEDED");
+        assertThat(AppErrorType.APP_CALL_TOO_LARGE.getErrorKey()).isEqualTo(169);
+        assertThat(AppErrorType.nameOf(169)).isEqualTo("APP_CALL_TOO_LARGE");
+    }
+
+    @Test
+    void testSourceErrorsContinueTheNumbering() {
+        assertThat(AppErrorType.SOURCE_NOT_ACCEPTED.getErrorKey()).isEqualTo(170);
+        assertThat(AppErrorType.nameOf(170)).isEqualTo("SOURCE_NOT_ACCEPTED");
+        assertThat(AppErrorType.SOURCE_FILE_NOT_FOUND.getErrorKey()).isEqualTo(171);
+        assertThat(AppErrorType.nameOf(171)).isEqualTo("SOURCE_FILE_NOT_FOUND");
+        assertThat(AppErrorType.SOURCE_INVALID.getErrorKey()).isEqualTo(172);
+        assertThat(AppErrorType.nameOf(172)).isEqualTo("SOURCE_INVALID");
+        assertThat(AppErrorType.SOURCE_TOO_LARGE.getErrorKey()).isEqualTo(173);
+        assertThat(AppErrorType.nameOf(173)).isEqualTo("SOURCE_TOO_LARGE");
+        assertThat(AppErrorType.SOURCE_CHANGED.getErrorKey()).isEqualTo(174);
+        assertThat(AppErrorType.nameOf(174)).isEqualTo("SOURCE_CHANGED");
+        assertThat(AppErrorType.SOURCE_PUBLIC_LINK_NOT_ALLOWED.getErrorKey()).isEqualTo(175);
+        assertThat(AppErrorType.nameOf(175)).isEqualTo("SOURCE_PUBLIC_LINK_NOT_ALLOWED");
+    }
+
+    @Test
+    void testPublishErrorsContinueTheNumbering() {
+        assertThat(AppErrorType.SOURCE_NOT_PUBLISHED.getErrorKey()).isEqualTo(176);
+        assertThat(AppErrorType.nameOf(176)).isEqualTo("SOURCE_NOT_PUBLISHED");
+        assertThat(AppErrorType.APP_BINDINGS_CHANGED.getErrorKey()).isEqualTo(177);
+        assertThat(AppErrorType.nameOf(177)).isEqualTo("APP_BINDINGS_CHANGED");
+        assertThat(AppErrorStatuses.toHttpStatus(176)).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(AppErrorStatuses.toHttpStatus(177)).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void testSourceErrorStatuses() {
+        assertThat(AppErrorStatuses.toHttpStatus(170)).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(AppErrorStatuses.toHttpStatus(171)).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(AppErrorStatuses.toHttpStatus(172)).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(AppErrorStatuses.toHttpStatus(173)).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+        assertThat(AppErrorStatuses.toHttpStatus(174)).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(AppErrorStatuses.toHttpStatus(175)).isEqualTo(HttpStatus.CONFLICT);
     }
 
     @Test
