@@ -390,9 +390,9 @@ const events = await bytechef.agents.openEvents('support', conversationId, {sign
   `failed` with the finished answer. `timeoutMs` covers only the time until the stream opens; after that your `signal` ends it.
   ByteChef ends it soon after the access token was renewed or has expired: open it again with a client that has the new token.
 - `getConversation`, `listConversations` (the last 50), `deleteConversation` and `stopAnswer` do what they say.
-- An answer that waits for a person stays `RUNNING` and has an open request in `requests`. `answerRequest('support',
-conversationId, requestId, {approved: true})` answers an approval, and `{answers: [{optionIndexes: [0]}]}` answers questions,
-  one entry for each question in its order, with `other` for a text of the person. See
+- An answer that waits for a person stays `RUNNING` and has an open request in `requests`.
+  `answerRequest('support', conversationId, requestId, {approved: true})` answers an approval, and
+  `{answers: [{optionIndexes: [0]}]}` answers questions, one entry for each question in its order, with `other` for a text of the person. See
   [approvals and questions](#approvals-and-questions).
 
 ### Sign-in: `context` and `auth`
@@ -938,6 +938,30 @@ second of the two middleware it returns.
   sent, and the files of a conversation with it.
 - **The largest file** is ByteChef's limit, never above 10 MB, and 4 MB when the variable `VERCEL` is set. `maxFileSizeBytes` in the options of
   `chatHandler` replaces the 4 MB. The files share the memory and the places of the [file routes](#file-routes).
+- **A host that ends long requests** does no harm: the hook connects again and shows the text so far. If the host holds the
+  answer back until its end, the hook reads the conversation every five seconds instead.
+- **Each running answer keeps one request open** for every tab that shows it. One process of your app takes 200 of them, and 5
+  for one person; more answer 429, and the hook tries again.
+- **Another path** than `/api/chat` goes into `basePath` of both: `chatHandler({agents, basePath: '/api/help'})` and
+  `useAgentChat('support', {basePath: '/api/help'})`.
+- **Behind a proxy that changes the host, set `appUrl`,** as for the file routes. Without it every message is 403.
+- Errors are `{code, message}`. Those a person can act on keep ByteChef's code, which begins with `APP_`. The handler adds these
+  of its own:
+
+| Code                           | Status | Meaning                                                                                                                       |
+| ------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `NO_SIGN_IN`                   | 401    | The app has no sign-in, and a chat needs one                                                                                  |
+| `ORIGIN_NOT_ALLOWED`           | 403    | The request does not come from the app itself                                                                                 |
+| `NOT_FOUND`                    | 404    | The chat has no such address                                                                                                  |
+| `METHOD_NOT_ALLOWED`           | 405    | The address takes another method, which the header `Allow` names                                                              |
+| `REQUEST_INVALID`              | 400    | The JSON of a message is not valid                                                                                            |
+| `REQUEST_NOT_RECEIVED`         | 408    | The JSON of a message did not arrive completely                                                                               |
+| `REQUEST_TOO_LARGE`            | 413    | The JSON of a message has more than 64 KB                                                                                     |
+| `UNSUPPORTED_MEDIA_TYPE`       | 415    | The `Content-Type` of a message is another than `application/json`, or that of a file another than `application/octet-stream` |
+| `APP_CHAT_FILES_NOT_SUPPORTED` | 404    | This version of ByteChef takes no files from an app on its own host                                                           |
+| `CHAT_SERVICE_FAILED`          | 502    | Everything else that goes wrong at ByteChef; the code is in the log of the app                                                |
+
+The log of the app never holds a message, an answer, the name of a file or the name of a person.
 
 #### Approvals and questions
 
@@ -999,31 +1023,6 @@ export function SupportRequest({chat}: {chat: ReturnType<typeof useAgentChat>}) 
 - **Title, description and options** can come from an AI model. Show them as plain text.
 
 The chat of an app made with `create-bytechef-app` has all of this in `src/components/chat/chat-request.tsx`.
-
-- **A host that ends long requests** does no harm: the hook connects again and shows the text so far. If the host holds the
-  answer back until its end, the hook reads the conversation every five seconds instead.
-- **Each running answer keeps one request open** for every tab that shows it. One process of your app takes 200 of them, and 5
-  for one person; more answer 429, and the hook tries again.
-- **Another path** than `/api/chat` goes into `basePath` of both: `chatHandler({agents, basePath: '/api/help'})` and
-  `useAgentChat('support', {basePath: '/api/help'})`.
-- **Behind a proxy that changes the host, set `appUrl`,** as for the file routes. Without it every message is 403.
-- Errors are `{code, message}`. Those a person can act on keep ByteChef's code, which begins with `APP_`. The handler adds these
-  of its own:
-
-| Code                           | Status | Meaning                                                                                                                       |
-| ------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `NO_SIGN_IN`                   | 401    | The app has no sign-in, and a chat needs one                                                                                  |
-| `ORIGIN_NOT_ALLOWED`           | 403    | The request does not come from the app itself                                                                                 |
-| `NOT_FOUND`                    | 404    | The chat has no such address                                                                                                  |
-| `METHOD_NOT_ALLOWED`           | 405    | The address takes another method, which the header `Allow` names                                                              |
-| `REQUEST_INVALID`              | 400    | The JSON of a message is not valid                                                                                            |
-| `REQUEST_NOT_RECEIVED`         | 408    | The JSON of a message did not arrive completely                                                                               |
-| `REQUEST_TOO_LARGE`            | 413    | The JSON of a message has more than 64 KB                                                                                     |
-| `UNSUPPORTED_MEDIA_TYPE`       | 415    | The `Content-Type` of a message is another than `application/json`, or that of a file another than `application/octet-stream` |
-| `APP_CHAT_FILES_NOT_SUPPORTED` | 404    | This version of ByteChef takes no files from an app on its own host                                                           |
-| `CHAT_SERVICE_FAILED`          | 502    | Everything else that goes wrong at ByteChef; the code is in the log of the app                                                |
-
-The log of the app never holds a message, an answer, the name of a file or the name of a person.
 
 ## Vercel AI SDK
 
