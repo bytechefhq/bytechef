@@ -1,0 +1,3 @@
+mutation deactivateUser($login: String!) {
+    deactivateUser(login: $login)
+}
