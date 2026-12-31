@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="20261231120000-1" author="Ivica Cardic">
+        <createTable tableName="scim_group_workspace_role">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="identity_provider_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="scim_group_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="workspace_role" type="INT"/>
+            <column name="custom_role_id" type="BIGINT"/>
+            <column name="position" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="scim_group_workspace_role"
+                             columnNames="scim_group_id, workspace_id"
+                             constraintName="uk_scim_group_workspace_role_group_workspace"/>
+
+        <addForeignKeyConstraint
+            baseTableName="scim_group_workspace_role"
+            baseColumnNames="workspace_id"
+            constraintName="fk_scim_group_workspace_role_workspace"
+            referencedTableName="workspace"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+
+        <addForeignKeyConstraint
+            baseTableName="scim_group_workspace_role"
+            baseColumnNames="custom_role_id"
+            constraintName="fk_scim_group_workspace_role_custom_role"
+            referencedTableName="custom_role"
+            referencedColumnNames="id"
+            onDelete="RESTRICT"/>
+
+        <sql>
+            ALTER TABLE scim_group_workspace_role ADD CONSTRAINT chk_scim_group_workspace_role_xor
+            CHECK ((workspace_role IS NOT NULL AND custom_role_id IS NULL) OR
+                   (workspace_role IS NULL AND custom_role_id IS NOT NULL));
+        </sql>
+
+        <createIndex tableName="scim_group_workspace_role" indexName="idx_scim_group_workspace_role_workspace_id">
+            <column name="workspace_id"/>
+        </createIndex>
+
+        <createIndex tableName="scim_group_workspace_role" indexName="idx_scim_group_workspace_role_provider_id">
+            <column name="identity_provider_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20261231120000-2" author="Ivica Cardic" contextFilter="mono or multitenant">
+        <addForeignKeyConstraint
+            baseTableName="scim_group_workspace_role"
+            baseColumnNames="scim_group_id"
+            constraintName="fk_scim_group_workspace_role_scim_group"
+            referencedTableName="scim_group"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+    </changeSet>
+
+    <changeSet id="20261231120000-3" author="Ivica Cardic">
+        <addColumn tableName="workspace_user">
+            <column name="scim_group_workspace_role_id" type="BIGINT"/>
+        </addColumn>
+
+        <addForeignKeyConstraint
+            baseTableName="workspace_user"
+            baseColumnNames="scim_group_workspace_role_id"
+            constraintName="fk_workspace_user_scim_group_workspace_role"
+            referencedTableName="scim_group_workspace_role"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+
+        <sql>
+            ALTER TABLE workspace_user ADD CONSTRAINT chk_workspace_user_scim_group_environment
+            CHECK (scim_group_workspace_role_id IS NULL OR environment IS NULL);
+        </sql>
+
+        <createIndex tableName="workspace_user" indexName="idx_workspace_user_scim_group_workspace_role">
+            <column name="scim_group_workspace_role_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

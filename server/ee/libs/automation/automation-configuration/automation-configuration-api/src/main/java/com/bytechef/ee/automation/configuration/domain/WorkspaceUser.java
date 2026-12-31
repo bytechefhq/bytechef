@@ -59,6 +59,9 @@ public class WorkspaceUser {
     @LastModifiedDate
     private Instant lastModifiedDate;
 
+    @Column("scim_group_workspace_role_id")
+    private Long scimGroupWorkspaceRoleId;
+
     @Column("user_id")
     private Long userId;
 
@@ -166,6 +169,18 @@ public class WorkspaceUser {
         return workspaceUser;
     }
 
+    public static WorkspaceUser forScimGroup(long userId, ScimGroupWorkspaceRole scimGroupWorkspaceRole) {
+        WorkspaceRole workspaceRole = scimGroupWorkspaceRole.getWorkspaceRole();
+
+        WorkspaceUser workspaceUser = new WorkspaceUser(
+            userId, scimGroupWorkspaceRole.getWorkspaceId(), workspaceRole == null ? null : workspaceRole.ordinal(),
+            scimGroupWorkspaceRole.getCustomRoleId());
+
+        workspaceUser.scimGroupWorkspaceRoleId = scimGroupWorkspaceRole.getId();
+
+        return workspaceUser;
+    }
+
     public String getCreatedBy() {
         return createdBy;
     }
@@ -210,6 +225,10 @@ public class WorkspaceUser {
         return lastModifiedDate;
     }
 
+    public Long getScimGroupWorkspaceRoleId() {
+        return scimGroupWorkspaceRoleId;
+    }
+
     public Long getUserId() {
         return userId;
     }
@@ -228,6 +247,10 @@ public class WorkspaceUser {
 
     public Long getCustomRoleId() {
         return customRoleId;
+    }
+
+    public boolean isGroupManaged() {
+        return scimGroupWorkspaceRoleId != null;
     }
 
     /**
@@ -299,6 +322,7 @@ public class WorkspaceUser {
             ", workspaceRole=" + workspaceRole +
             ", customRoleId=" + customRoleId +
             ", environment=" + environment +
+            ", scimGroupWorkspaceRoleId=" + scimGroupWorkspaceRoleId +
             ", createdBy='" + createdBy + '\'' +
             ", createdDate=" + createdDate +
             ", lastModifiedBy='" + lastModifiedBy + '\'' +
