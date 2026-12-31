@@ -3661,6 +3661,7 @@ export enum ManagementMcpToolAreaId {
   AiAgents = 'AI_AGENTS',
   ApiPlatform = 'API_PLATFORM',
   AssetFiles = 'ASSET_FILES',
+  BytechefApps = 'BYTECHEF_APPS',
   Core = 'CORE',
   CustomComponents = 'CUSTOM_COMPONENTS',
   DataSyncs = 'DATA_SYNCS',
