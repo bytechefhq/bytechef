@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Objects;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -313,6 +314,12 @@ class SocialLoginIntTest {
             .andExpect(redirectedUrl("/login?error=oauth2&reason=email_not_verified"));
 
         assertThat(userRepository.count()).isZero();
+    }
+
+    @Test
+    void testProviderThatIsNotConfiguredReturnsToTheLoginPage() throws Exception {
+        mockMvc.perform(get("/oauth2/authorization/unknown"))
+            .andExpect(redirectedUrl("/login?error=oauth2"));
     }
 
     private void assertSignedIn(MockHttpSession session) throws Exception {

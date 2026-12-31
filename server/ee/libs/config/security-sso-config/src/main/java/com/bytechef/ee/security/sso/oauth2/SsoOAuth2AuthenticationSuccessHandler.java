@@ -15,6 +15,7 @@ import com.bytechef.platform.security.web.authentication.TenantPrincipal;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TenantUser;
+import com.bytechef.security.web.oauth2.SignedInSession;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -82,6 +83,8 @@ public class SsoOAuth2AuthenticationSuccessHandler implements AuthenticationSucc
     }
 
     private void rejectSignIn(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        SignedInSession.end(request);
+
         rememberMeServices.loginFail(request, response);
 
         SecurityContextHolder.clearContext();

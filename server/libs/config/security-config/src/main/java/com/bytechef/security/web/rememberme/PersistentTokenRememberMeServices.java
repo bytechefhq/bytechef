@@ -28,6 +28,7 @@ import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.config.RememberMeKey;
 import com.bytechef.security.web.authentication.LoginUserDetailsLoader;
 import com.bytechef.security.web.authentication.TwoFactorSuccessHandler;
+import com.bytechef.security.web.oauth2.SignedInSession;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
@@ -237,6 +238,13 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
         }
 
         return authentication;
+    }
+
+    @Override
+    public void loginFail(HttpServletRequest request, HttpServletResponse response) {
+        if (!SignedInSession.isKeptAfterFailure(request)) {
+            super.loginFail(request, response);
+        }
     }
 
     @Override

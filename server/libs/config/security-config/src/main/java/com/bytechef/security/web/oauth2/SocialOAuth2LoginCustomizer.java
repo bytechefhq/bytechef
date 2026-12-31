@@ -22,8 +22,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.NoneNestedConditions;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.web.authentication.RememberMeServices;
 import org.springframework.stereotype.Component;
 
@@ -66,7 +68,19 @@ public class SocialOAuth2LoginCustomizer implements OAuth2LoginCustomizer {
                 .userService(customOAuth2UserService)
                 .oidcUserService(socialOidcUserService))
             .successHandler(new OAuth2AuthenticationSuccessHandler(rememberMeServices, tenantService))
-            .failureHandler(new OAuth2AuthenticationFailureHandler()));
+            .failureHandler(new OAuth2AuthenticationFailureHandler())
+            .withObjectPostProcessor(new AuthorizationRequestFailureObjectPostProcessor()));
+    }
+
+    private static final class AuthorizationRequestFailureObjectPostProcessor
+        implements ObjectPostProcessor<OAuth2AuthorizationRequestRedirectFilter> {
+
+        @Override
+        public <O extends OAuth2AuthorizationRequestRedirectFilter> O postProcess(O authorizationRequestFilter) {
+            authorizationRequestFilter.setAuthenticationFailureHandler(new OAuth2AuthenticationFailureHandler());
+
+            return authorizationRequestFilter;
+        }
     }
 
     static class CompanySsoDisabledCondition extends NoneNestedConditions {

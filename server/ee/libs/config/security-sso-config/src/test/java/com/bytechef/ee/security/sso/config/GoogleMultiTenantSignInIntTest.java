@@ -82,6 +82,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -240,6 +241,58 @@ class GoogleMultiTenantSignInIntTest {
                 .extracting(User::getAuthProvider, User::getPassword)
                 .containsExactly(tuple("LOCAL", PASSWORD_HASH));
             assertThat(getOnlyTenantId()).isEqualTo(tenantId);
+        }
+
+        @Test
+        void testRefusalKeepsTheSessionOfASignedInPerson() throws Exception {
+            MockHttpSession session = new MockHttpSession();
+
+            signInWithGoogle(session, EMAIL, true).andExpect(redirectedUrl("/oauth2/redirect"));
+
+            String tenantId = getOnlyTenantId();
+
+            saveMember(tenantId, "member@example.com");
+
+            signIn(session, "google", "subject-2", "member@example.com", false)
+                .andExpect(redirectedUrl("/login?error=oauth2&reason=account_not_linked"));
+
+            assertThat(session.getAttribute(TenantConstants.CURRENT_TENANT_ID)).isEqualTo(tenantId);
+
+            mockMvc.perform(get(WHO_AM_I_PATH).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string(EMAIL + " admin=true"));
+        }
+
+        @Test
+        void testFailedSignInKeepsTheSessionOfASignedInPerson() throws Exception {
+            MockHttpSession session = new MockHttpSession();
+
+            signInWithGoogle(session, EMAIL, true).andExpect(redirectedUrl("/oauth2/redirect"));
+
+            String tenantId = getOnlyTenantId();
+
+            MvcResult mvcResult = mockMvc.perform(get("/oauth2/authorization/google").session(session))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+
+            List<MockHttpServletRequestBuilder> requestBuilders = List.of(
+                get("/login/oauth2/code/google").param("error", "access_denied")
+                    .param("state", getQueryParam(mvcResult, "state")),
+                get("/login/oauth2/code/google").param("code", "code")
+                    .param("state", "unknown"),
+                get("/login/oauth2/code/google"),
+                get("/oauth2/authorization/github"));
+
+            for (MockHttpServletRequestBuilder requestBuilder : requestBuilders) {
+                mockMvc.perform(requestBuilder.session(session))
+                    .andExpect(redirectedUrl("/login?error=oauth2"));
+
+                assertThat(session.getAttribute(TenantConstants.CURRENT_TENANT_ID)).isEqualTo(tenantId);
+
+                mockMvc.perform(get(WHO_AM_I_PATH).session(session))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(EMAIL + " admin=true"));
+            }
         }
 
         @Test

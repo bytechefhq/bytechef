@@ -51,6 +51,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,10 +66,12 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.rememberme.AbstractRememberMeServices;
 import org.springframework.security.web.authentication.rememberme.RememberMeAuthenticationException;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 
 /**
  * @author Ivica Cardic
@@ -372,6 +375,44 @@ class PersistentTokenRememberMeServicesTest {
         persistentTokenRememberMeServices.loginFail(request, response);
 
         verify(persistentTokenService).delete(persistentToken.getSeries());
+
+        assertThat(getRememberMeCookies(response).getLast()
+            .getMaxAge()).isZero();
+    }
+
+    @Test
+    void testLoginFailKeepsTheCookieOfASignedInPersonAfterAFailedSocialSignIn() {
+        MockHttpServletRequest request = createRememberMeRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        HttpSession session = Objects.requireNonNull(request.getSession());
+
+        session.setAttribute(
+            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+            new SecurityContextImpl(createAuthentication(new TenantUser(LOGIN, "", List.of(), FIRST_TENANT_ID))));
+
+        request.setRequestURI("/login/oauth2/code/google");
+
+        persistentTokenRememberMeServices.loginFail(request, response);
+
+        assertThat(getRememberMeCookies(response)).isEmpty();
+
+        request.setRequestURI("/login/oauth2/code/sso-000001-1");
+
+        persistentTokenRememberMeServices.loginFail(request, response);
+
+        assertThat(getRememberMeCookies(response).getLast()
+            .getMaxAge()).isZero();
+    }
+
+    @Test
+    void testLoginFailCancelsTheCookieWhenNobodyIsSignedIn() {
+        MockHttpServletRequest request = createRememberMeRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        request.setRequestURI("/login/oauth2/code/google");
+
+        persistentTokenRememberMeServices.loginFail(request, response);
 
         assertThat(getRememberMeCookies(response).getLast()
             .getMaxAge()).isZero();

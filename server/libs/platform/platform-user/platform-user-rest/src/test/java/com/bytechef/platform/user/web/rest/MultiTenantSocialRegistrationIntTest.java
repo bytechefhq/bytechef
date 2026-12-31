@@ -199,13 +199,13 @@ class MultiTenantSocialRegistrationIntTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {
-        false, true
+    @CsvSource({
+        "false,false", "false,true", "true,false", "true,true"
     })
-    void testInvitedPersonIsActivatedInTheTenantOfTheInvitation(boolean registration) {
+    void testWaitingPersonIsActivatedInTheirTenant(boolean invited, boolean registration) {
         String tenantId = register("GOOGLE", EMAIL).tenantId();
 
-        saveUser(tenantId, OTHER_EMAIL, "activation-key");
+        saveUser(tenantId, OTHER_EMAIL, "activation-key", invited);
 
         TenantUserDTO tenantUserDTO = userRegistrationFacade.signInSocialUser(
             createSocialUserDTO("GITHUB", OTHER_EMAIL), registration);
@@ -220,7 +220,7 @@ class MultiTenantSocialRegistrationIntTest {
     void testDeactivatedPersonIsRefused() {
         String tenantId = register("GOOGLE", EMAIL).tenantId();
 
-        saveUser(tenantId, OTHER_EMAIL, null);
+        saveUser(tenantId, OTHER_EMAIL, null, true);
 
         assertThatThrownBy(() -> register("GITHUB", OTHER_EMAIL)).isInstanceOf(RuntimeException.class)
             .isNotInstanceOf(AccountResourceException.class);
@@ -233,8 +233,8 @@ class MultiTenantSocialRegistrationIntTest {
         String firstTenantId = register("GOOGLE", EMAIL).tenantId();
         String secondTenantId = register("GITHUB", OTHER_EMAIL).tenantId();
 
-        saveUser(firstTenantId, "shared@example.com", "first-key");
-        saveUser(secondTenantId, "shared@example.com", "second-key");
+        saveUser(firstTenantId, "shared@example.com", "first-key", true);
+        saveUser(secondTenantId, "shared@example.com", "second-key", true);
 
         assertThatThrownBy(
             () -> userRegistrationFacade.signInSocialUser(
@@ -309,14 +309,21 @@ class MultiTenantSocialRegistrationIntTest {
     @Test
     void testEmailActivationAndGoogleRegistrationAtOnceCreateOneTenant() throws Exception {
         String activationKey = registerWithEmail();
+        AtomicInteger refusalCount = new AtomicInteger();
 
-        runAtOnce(() -> register("GOOGLE", EMAIL), () -> {
+        runAtOnce(() -> registerUnlessLinked("GOOGLE", refusalCount), () -> {
             userRegistrationFacade.activateRegistration(activationKey);
 
             return null;
         });
 
         assertOneTenantWithOneAdministrator();
+
+        String tenantId = tenantService.getTenantIds()
+            .getFirst();
+
+        assertThat(getUsers(tenantId)).extracting(User::getAuthProvider)
+            .containsExactly(refusalCount.get() == 0 ? "GOOGLE" : "LOCAL");
     }
 
     private static void assertAccountError(ThrowingCallable throwingCallable, AccountErrorType accountErrorType) {
@@ -407,13 +414,13 @@ class MultiTenantSocialRegistrationIntTest {
         }
     }
 
-    private void saveUser(String tenantId, String email, @Nullable String activationKey) {
+    private void saveUser(String tenantId, String email, @Nullable String activationKey, boolean invited) {
         User user = new User();
 
         user.setActivated(false);
         user.setActivationKey(activationKey);
         user.setEmail(email);
-        user.setInvited(true);
+        user.setInvited(invited);
         user.setLogin(email);
         user.setPassword("x".repeat(60));
 

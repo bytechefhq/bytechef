@@ -55,6 +55,10 @@ public class SocialRegistrationAuthorizationRequestResolver implements OAuth2Aut
         return markRegistration(request, authorizationRequestResolver.resolve(request, clientRegistrationId));
     }
 
+    static boolean isSocialRegistrationId(@Nullable String registrationId) {
+        return registrationId != null && SOCIAL_REGISTRATION_IDS.contains(registrationId);
+    }
+
     private static @Nullable OAuth2AuthorizationRequest markRegistration(
         HttpServletRequest request, @Nullable OAuth2AuthorizationRequest authorizationRequest) {
 
@@ -64,7 +68,7 @@ public class SocialRegistrationAuthorizationRequestResolver implements OAuth2Aut
 
         String registrationId = authorizationRequest.getAttribute(OAuth2ParameterNames.REGISTRATION_ID);
 
-        if (registrationId == null || !SOCIAL_REGISTRATION_IDS.contains(registrationId)) {
+        if (!isSocialRegistrationId(registrationId)) {
             return authorizationRequest;
         }
 
