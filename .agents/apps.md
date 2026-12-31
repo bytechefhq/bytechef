@@ -737,7 +737,7 @@ on the row of the answer. `app_chat_usage` counts messages per day.
 `AppChatFileTypes` decides the type from the bytes, never from the name alone: JPEG, PNG, and UTF-8 text with the ending
 `.txt`, `.md` or `.csv`. The viewer redraws pictures (`prepareFile`), so WebP never reaches the server.
 
-- `app_conversation_file` holds a file: without `message_id` it is unsent, at most 10 per person and app. `sendFiles` claims
+- `app_conversation_file` holds a file: without `message_id` it is unsent, at most 10 per person and app; the next upload deletes the oldest. `sendFiles` claims
   the files in the transaction of the message, so a file belongs to one message only. An unsent file is deleted
   after a day by `AppChatAnswerSweepJob`: the row first, then the bytes, in one transaction that rolls back when the storage
   fails.

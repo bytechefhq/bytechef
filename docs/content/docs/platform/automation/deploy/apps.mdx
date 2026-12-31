@@ -566,6 +566,7 @@ the app.
 | Files in a message | 5 |
 | Size of a picture | 4 MB, after the browser made it smaller |
 | Size of the text and CSV files of a message | 128 KB together |
+| Files of all chats in a workspace, for each environment | 1 GB |
 | Length of an answer | 200,000 characters |
 | Time for an answer | 10 minutes |
 
@@ -578,7 +579,8 @@ project's executions can read these messages and files**. The chat says this bel
 
 **How long messages and files are kept.** Conversations are deleted with their files 90 days after the last message, or when the person deletes
 them, together with what the agent remembers of them. A conversation that a person deletes disappears for them at once,
-and a running answer is stopped within about a minute. The rest is removed shortly after. A file that was added but not sent is deleted after a day. The workflow executions of
+and a running answer is stopped within about a minute. The rest is removed shortly after. A file that was added but not sent is deleted after a day, or
+earlier when the person adds more than 10 of them in an app. The workflow executions of
 these messages are not deleted with them, and the text of a file can stand in an execution. They follow the retention of your executions. Two things are not reached: what
 an agent that the agent calls keeps in its own memory, and a memory other than the Chat Memory component.
 
