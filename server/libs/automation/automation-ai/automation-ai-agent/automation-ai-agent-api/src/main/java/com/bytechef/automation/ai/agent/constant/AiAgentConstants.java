@@ -106,6 +106,9 @@ public final class AiAgentConstants {
     public static final String SCHEDULE_PROMPT_PARAMETER = "prompt";
     public static final String SCHEDULE_QUESTION_CHANNEL_PARAM = "questionChannel";
     public static final String SKILLS_PARAM = "skills";
+    public static final String SKILL_ID_PARAM = "skillId";
+    public static final String SKILL_VERSIONS_PARAM = "skillVersions";
+    public static final String SKILL_VERSION_PARAMETER = "version";
     public static final String SKILLS_TOOL_ELEMENT_NAME = "skillsTool";
     public static final String SKILL_MANAGEMENT = "skillManagement";
     public static final List<String> SKILL_MANAGEMENT_ACTION_NAMES = List.of(

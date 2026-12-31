@@ -386,6 +386,16 @@ class AiAgentUtilsSkillsToolTest {
     }
 
     @Test
+    void testApplyAsksForThePinnedVersion() throws Exception {
+        when(context.getWorkflowId()).thenReturn("workflow");
+        when(context.getJobId()).thenReturn(5L);
+        when(inputParameters.get("skillVersions"))
+            .thenReturn(List.of(Map.of("skillId", 42, "version", 3), Map.of("skillId", 43, "version", 1)));
+
+        assertThat(applyAndGetSelector(context)).isEqualTo(new AiSkillVersionSelector("workflow", 5L, 3));
+    }
+
+    @Test
     void testApplyWithoutAWorkflowIdAsksForTheVersionOfTheJob() throws Exception {
         when(context.getJobId()).thenReturn(5L);
 

@@ -18,10 +18,14 @@ package com.bytechef.component.ai.agent.utils.cluster;
 
 import static com.bytechef.component.definition.ComponentDsl.array;
 import static com.bytechef.component.definition.ComponentDsl.integer;
+import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 import static com.bytechef.platform.ai.skill.SkillArchiveConstants.MAX_ZIP_ENTRIES;
 import static com.bytechef.platform.ai.skill.SkillArchiveConstants.MAX_ZIP_ENTRY_SIZE;
+import static com.bytechef.platform.ai.skill.util.AiSkillPinUtils.SKILL_ID;
+import static com.bytechef.platform.ai.skill.util.AiSkillPinUtils.SKILL_VERSIONS;
+import static com.bytechef.platform.ai.skill.util.AiSkillPinUtils.VERSION;
 
 import com.bytechef.component.ai.agent.utils.AiAgentUtilsClusterElementContributor;
 import com.bytechef.component.ai.agent.utils.util.AiAgentUtilsUtils;
@@ -37,6 +41,7 @@ import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
 import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
 import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
+import com.bytechef.platform.ai.skill.util.AiSkillPinUtils;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
@@ -107,7 +112,6 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
           "required": ["input"]
         }
         """;
-    private static final String SKILL_ID = "skillId";
     private static final String SKILL_MD_FILENAME = "SKILL.md";
 
     private final AiSkillFacade aiSkillFacade;
@@ -139,7 +143,31 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
                                 .options(
                                     (ClusterElementDefinition.OptionsFunction<Long>) this::getSkillOptions)
                                 .expressionEnabled(false)
-                                .required(true)))
+                                .required(true)),
+                    array(SKILL_VERSIONS)
+                        .label("Skill Versions")
+                        .description(
+                            "Fixed versions for the selected skills. A skill that is not listed here uses its latest version.")
+                        .expressionEnabled(false)
+                        .advancedOption(true)
+                        .items(
+                            object()
+                                .expressionEnabled(false)
+                                .properties(
+                                    integer(SKILL_ID)
+                                        .label("Skill")
+                                        .options((ClusterElementDefinition.OptionsFunction<Long>) this::getSkillOptions)
+                                        .expressionEnabled(false)
+                                        .required(true),
+                                    integer(VERSION)
+                                        .label("Version")
+                                        .description(
+                                            "Version number from the skill's version history. Leave the skill out to use the latest "
+                                                +
+                                                "version.")
+                                        .minValue(1)
+                                        .expressionEnabled(false)
+                                        .required(true))))
                 .object(() -> this::apply);
     }
 
@@ -164,6 +192,7 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
             throw new IllegalArgumentException("At least one skill must be configured");
         }
 
+        Map<Long, Integer> pinnedVersions = AiSkillPinUtils.getPinnedVersions(inputParameters);
         AiSkillVersionSelector selector = toSelector(context);
 
         for (Long skillId : skillIds) {
@@ -179,7 +208,7 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
 
             try {
                 AiSkillVersionDownload aiSkillVersionDownload = aiSkillFacade.getAiSkillVersionDownload(
-                    skillId, selector);
+                    skillId, selector.withPinnedVersion(pinnedVersions.get(skillId)));
 
                 byte[] zipBytes = aiSkillVersionDownload.bytes();
 

@@ -1655,6 +1655,17 @@ class AiAgentWorkflowUtilsTest {
     }
 
     @Test
+    void testASkillElementWithAVersionPinsTheSkill() {
+        assertThat(skillsToolParameters(Map.of("version", 3))).isEqualTo(
+            Map.of("skills", List.of(10), "skillVersions", List.of(Map.of("skillId", 10, "version", 3))));
+    }
+
+    @Test
+    void testASkillElementWithoutAVersionFollowsTheLatest() {
+        assertThat(skillsToolParameters(Map.of())).isEqualTo(Map.of("skills", List.of(10)));
+    }
+
+    @Test
     void testDefaultSettingsEmitAskUserQuestionAutoMemoryAndSkillManagementButNotWebSearch() {
         List<Map<String, Object>> tools = tools(generateFullElementsClusterElements());
 
@@ -2832,6 +2843,20 @@ class AiAgentWorkflowUtilsTest {
         Map<String, Object> clusterElements = (Map<String, Object>) aiAgentNode.get("clusterElements");
 
         return clusterElements;
+    }
+
+    private static Map<String, Object> skillsToolParameters(Map<String, ?> elementParameters) {
+        AiAgentElement skill = new AiAgentElement(1L, AiAgentElement.KIND_SKILL);
+
+        skill.setId(1L);
+        skill.setParameters(elementParameters);
+        skill.setReferenceId(10L);
+
+        return tools(generateClusterElements(createAgent(), List.of(skill))).stream()
+            .filter(tool -> "aiAgentUtils/v1/skillsTool".equals(tool.get("type")))
+            .findFirst()
+            .map(tool -> parameters(tool))
+            .orElseThrow();
     }
 
     private static Map<String, Object> generateFullElementsClusterElements() {

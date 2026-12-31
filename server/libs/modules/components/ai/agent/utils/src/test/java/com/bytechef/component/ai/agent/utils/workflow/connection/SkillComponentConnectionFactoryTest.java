@@ -16,6 +16,7 @@
 
 package com.bytechef.component.ai.agent.utils.workflow.connection;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -83,6 +84,22 @@ public class SkillComponentConnectionFactoryTest {
     @Test
     void testUsesTheLatestVersionWithoutAWorkflow() {
         assertEquals(List.of("slack", "gmail"), getComponentNames(null, SKILL_ID));
+    }
+
+    @Test
+    void testUsesThePinnedVersion() {
+        doReturn(new AiSkillVersionDownload("my-skill", "desc", 1, createSkillArchive("context.component.slack.a()")))
+            .when(aiSkillFacade)
+            .getAiSkillVersionDownload(SKILL_ID, new AiSkillVersionSelector(DRAFT_WORKFLOW_ID, null, 1));
+
+        List<ComponentConnection> componentConnections = skillComponentConnectionFactory.create(
+            DRAFT_WORKFLOW_ID, "aiAgent_1",
+            Map.of(
+                "skills", List.of(SKILL_ID),
+                "skillVersions", List.of(Map.of("skillId", SKILL_ID, "version", 1))));
+
+        assertThat(componentConnections).extracting(ComponentConnection::componentName)
+            .containsExactly("slack");
     }
 
     @Test

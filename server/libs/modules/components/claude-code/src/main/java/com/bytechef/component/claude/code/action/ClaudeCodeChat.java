@@ -23,9 +23,12 @@ import static com.bytechef.component.claude.code.constant.ClaudeCodeConstants.WO
 import static com.bytechef.component.definition.ComponentDsl.action;
 import static com.bytechef.component.definition.ComponentDsl.array;
 import static com.bytechef.component.definition.ComponentDsl.integer;
+import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.sampleOutput;
 import static com.bytechef.component.definition.ComponentDsl.string;
+import static com.bytechef.platform.ai.skill.util.AiSkillPinUtils.SKILL_VERSIONS;
+import static com.bytechef.platform.ai.skill.util.AiSkillPinUtils.VERSION;
 import static com.bytechef.platform.ai.workspace.AgentWorkspaceLayout.DEFAULT_WORKSPACE_NAME;
 import static com.bytechef.platform.component.definition.ai.claudecode.ClaudeCodeMcpServerFunction.MCP_SERVERS;
 
@@ -40,6 +43,7 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableStringProperty;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property.ControlType;
 import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
+import com.bytechef.platform.ai.skill.util.AiSkillPinUtils;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
@@ -87,6 +91,7 @@ public class ClaudeCodeChat {
             .properties(
                 messageProperty(),
                 skillsProperty(claudeCodeSkillWriter),
+                skillVersionsProperty(claudeCodeSkillWriter),
                 workspaceNameProperty())
             .output(
                 outputSchema(
@@ -105,6 +110,7 @@ public class ClaudeCodeChat {
 
         List<ClusterElement> mcpServers = clusterElementMap.getClusterElements(MCP_SERVERS);
         List<Long> skillIds = inputParameters.getList(SKILLS, Long.class, List.of());
+        Map<Long, Integer> pinnedVersions = AiSkillPinUtils.getPinnedVersions(inputParameters);
 
         Path workspace = claudeCodeWorkspaceResolver.resolve(context, inputParameters.getString(WORKSPACE_NAME));
 
@@ -112,7 +118,8 @@ public class ClaudeCodeChat {
             inputParameters.getRequiredString(SCRIPT), claudeCodeWorkspaceResolver.getQuota(workspace),
             () -> ClaudeCodeUtil.getMcpServerConfigs(
                 mcpServers, componentConnections, clusterElementDefinitionService, context),
-            skillsDirectory -> claudeCodeSkillWriter.write(skillIds, toSelector(context), skillsDirectory),
+            skillsDirectory -> claudeCodeSkillWriter.write(
+                skillIds, pinnedVersions, toSelector(context), skillsDirectory),
             claudeCodeExecutor);
     }
 
@@ -138,6 +145,33 @@ public class ClaudeCodeChat {
                     .options((ActionDefinition.OptionsFunction<Long>) claudeCodeSkillWriter::getSkillOptions)
                     .expressionEnabled(false)
                     .required(true));
+    }
+
+    private static ModifiableArrayProperty skillVersionsProperty(ClaudeCodeSkillWriter claudeCodeSkillWriter) {
+        return array(SKILL_VERSIONS)
+            .label("Skill Versions")
+            .description(
+                "Fixed versions for the selected skills. A skill that is not listed here uses its latest version.")
+            .expressionEnabled(false)
+            .advancedOption(true)
+            .items(
+                object()
+                    .expressionEnabled(false)
+                    .properties(
+                        integer(SKILL_ID)
+                            .label("Skill")
+                            .options((ActionDefinition.OptionsFunction<Long>) claudeCodeSkillWriter::getSkillOptions)
+                            .expressionEnabled(false)
+                            .required(true),
+                        integer(VERSION)
+                            .label("Version")
+                            .description(
+                                "Version number from the skill's version history. Leave the skill out to use the latest "
+                                    +
+                                    "version.")
+                            .minValue(1)
+                            .expressionEnabled(false)
+                            .required(true)));
     }
 
     private static ModifiableStringProperty workspaceNameProperty() {

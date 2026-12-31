@@ -24,10 +24,8 @@ import com.bytechef.atlas.configuration.workflow.mapper.WorkflowResource;
 import com.bytechef.platform.ai.skill.domain.AiSkillReference;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ByteArrayResource;
 
 /**
@@ -122,50 +120,15 @@ public final class AiSkillReferenceCollector {
             return;
         }
 
-        Map<Long, Integer> pinnedVersions = getPinnedVersions(parameters);
+        Map<Long, Integer> pinnedVersions = AiSkillPinUtils.getPinnedVersions(parameters);
 
         for (Object skill : skills) {
-            Long aiSkillId = toLong(skill);
+            Long aiSkillId = AiSkillPinUtils.toLong(skill);
 
             if (aiSkillId != null) {
                 aiSkillReferences.add(
                     new AiSkillReference(aiSkillId, pinnedVersions.get(aiSkillId), workflowNodeName, disabled));
             }
         }
-    }
-
-    private static Map<Long, Integer> getPinnedVersions(Map<?, ?> parameters) {
-        Map<Long, Integer> pinnedVersions = new HashMap<>();
-
-        if (parameters.get("skillVersions") instanceof List<?> skillVersions) {
-            for (Object skillVersion : skillVersions) {
-                if (skillVersion instanceof Map<?, ?> skillVersionMap) {
-                    Long aiSkillId = toLong(skillVersionMap.get("skillId"));
-                    Long version = toLong(skillVersionMap.get("version"));
-
-                    if (aiSkillId != null && version != null) {
-                        pinnedVersions.put(aiSkillId, Math.toIntExact(version));
-                    }
-                }
-            }
-        }
-
-        return pinnedVersions;
-    }
-
-    private static @Nullable Long toLong(@Nullable Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-
-        if (value instanceof String string) {
-            try {
-                return Long.valueOf(string.strip());
-            } catch (NumberFormatException numberFormatException) {
-                return null;
-            }
-        }
-
-        return null;
     }
 }

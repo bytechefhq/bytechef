@@ -93,7 +93,10 @@ import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.SCHEDUL
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.SCHEDULE_QUESTION_CHANNEL_PARAM;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.SKILLS_PARAM;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.SKILLS_TOOL_ELEMENT_NAME;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.SKILL_ID_PARAM;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.SKILL_MANAGEMENT_ACTION_NAMES;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.SKILL_VERSIONS_PARAM;
+import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.SKILL_VERSION_PARAMETER;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.SYSTEM_PROMPT_PARAMETER;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TOOL_DESCRIPTION_PARAM;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TOOL_NAME_PARAM;
@@ -1328,9 +1331,26 @@ public final class AiAgentWorkflowUtils {
         List<AiAgentElement> skillElements, NodeNames nodeNames) {
 
         List<Long> skills = new ArrayList<>();
+        List<Map<String, Object>> skillVersions = new ArrayList<>();
 
         for (AiAgentElement element : skillElements) {
-            skills.add(Objects.requireNonNull(element.getReferenceId(), "SKILL element referenceId"));
+            Long skillId = Objects.requireNonNull(element.getReferenceId(), "SKILL element referenceId");
+
+            skills.add(skillId);
+
+            Integer version = MapUtils.getInteger(element.getParameters(), SKILL_VERSION_PARAMETER);
+
+            if (version != null) {
+                skillVersions.add(Map.of(SKILL_ID_PARAM, skillId, SKILL_VERSION_PARAMETER, version));
+            }
+        }
+
+        Map<String, Object> parameters = new LinkedHashMap<>();
+
+        parameters.put(SKILLS_PARAM, skills);
+
+        if (!skillVersions.isEmpty()) {
+            parameters.put(SKILL_VERSIONS_PARAM, skillVersions);
         }
 
         String type = "%s/v1/%s".formatted(AI_AGENT_UTILS_COMPONENT, SKILLS_TOOL_ELEMENT_NAME);
@@ -1339,7 +1359,7 @@ public final class AiAgentWorkflowUtils {
 
         skillsElement.put("name", nodeNames.next(AI_AGENT_UTILS_COMPONENT));
         skillsElement.put("type", type);
-        skillsElement.put("parameters", Map.of(SKILLS_PARAM, skills));
+        skillsElement.put("parameters", parameters);
 
         return skillsElement;
     }
