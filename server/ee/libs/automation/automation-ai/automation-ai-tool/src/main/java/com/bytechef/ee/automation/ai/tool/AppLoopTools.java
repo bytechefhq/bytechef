@@ -313,7 +313,9 @@ public class AppLoopTools {
             "projectDeploymentId is not switched on in DEVELOPMENT and can only be used by an app of its own " +
             "project. The app can use the agent once " + ACCEPT_AND_FILL_NEEDS + ". What an agent can do is shown " +
             "in the app's settings in ByteChef, not here. An app that ByteChef runs shows a chat with an agent when " +
-            "its source has a Chat component. A standalone app cannot show a chat yet.")
+            "its source has a Chat component. A standalone app made with create-bytechef-app has a finished Chat, and "
+            +
+            "its AGENTS.md says how to use it; any other one uses chatHandler and useAgentChat of @bytechef/app.")
     public AgentListResult listAppAgents(
         @ToolParam(required = false, description = "Only agents of this project") @Nullable Long projectId,
         ToolContext toolContext) {
