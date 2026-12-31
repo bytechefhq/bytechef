@@ -33,11 +33,15 @@
         "typecheck": "tsc -p test/tsconfig.json"
     },
     "devDependencies": {
+        "@assistant-ui/react": "0.15.38",
+        "@assistant-ui/react-markdown": "0.14.26",
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0",
         "jsdom": "29.1.1",
+        "lucide-react": "0.577.0",
         "react": "19.3.0",
         "react-dom": "19.3.0",
+        "remark-gfm": "4.0.1",
         "vitest": "4.1.7"
     },
     "repository": {
