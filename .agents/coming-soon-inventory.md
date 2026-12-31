@@ -104,6 +104,7 @@ arriving soon was not helping a reader.
 | [`/platform/use-bytechef/self-hosted/architecture`](/platform/use-bytechef/self-hosted/architecture) | AI & Agents | **3 of 6 commented out** |
 | [`/platform/use-bytechef/self-hosted/configuration`](/platform/use-bytechef/self-hosted/configuration) | Rotation; Data retention | rendered |
 | [`/platform/use-bytechef/self-hosted/configuration/environment-variables`](/platform/use-bytechef/self-hosted/configuration/environment-variables) | AI Copilot Configuration; AI Brave Configuration; **AI Gateway Configuration**; AI Hub Configuration; AI Knowledge Base Configuration; AI MCP Server Configuration; Approval Configuration; **Context Store Configuration**; Component Configuration; Data Table Configuration; OAuth2 Configuration; Plan Limits Configuration; Code Workflow | **2 of 15 commented out** |
+| [`/platform/use-bytechef/self-hosted/configuration/plan-limits`](/platform/use-bytechef/self-hosted/configuration/plan-limits) | Coming soon | rendered |
 | [`/platform/use-bytechef/self-hosted/management/observability`](/platform/use-bytechef/self-hosted/management/observability) | **Datadog and Splunk (direct OTLP)** | **all commented out** |
 | [`/platform/your-account/appearance`](/platform/your-account/appearance) | Open the AI Hub first; Use the new layout | rendered |
 | [`/platform/your-account/profile`](/platform/your-account/profile) | Two-Factor Authentication; Linked Accounts | rendered |

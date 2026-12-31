@@ -3,7 +3,7 @@ title: Limits and Concurrency
 description: Reference for the execution limits that apply to an embedded deployment, and the per-customer limits you enforce outside ByteChef.
 ---
 
-All connected users of an embedded deployment run their workflows on the same ByteChef engine. The engine applies deployment-wide concurrency limits and timeouts. It does not apply limits per connected user or per tenant.
+All connected users of an embedded deployment run their workflows on the same ByteChef engine. The engine applies deployment-wide concurrency limits and timeouts. It does not apply limits per connected user. You can limit the number of requests per tenant, see [Plan limits](#plan-limits).
 
 ## Deployment-wide limits
 
@@ -23,11 +23,13 @@ For the full list of server settings, see [Environment Variables](/platform/use-
 
 ## Limits that are not enforced
 
-ByteChef does not limit, per connected user or per tenant:
+ByteChef does not limit, per connected user:
 
 - the number of API requests, App Events or Request trigger calls;
 - the number of workflow runs, or how many run at the same time;
 - the execution time a connected user's workflows consume.
+
+The number of workflow runs and their execution time are not limited per tenant either.
 
 Connected users therefore share worker capacity. A connected user who starts many runs increases the queue time of other connected users' runs. Data stays isolated: a run cannot read another tenant's data, connections or execution history. See [Tenant-isolated security](/platform/embedded/get-started/white-label-execution#tenant-isolated-security).
 
@@ -46,9 +48,9 @@ Use asynchronous triggers (App Events, webhooks, polling or scheduled triggers) 
 
 ## Plan limits
 
-<Callout type="warn" title="Coming soon">Per-tenant plan limits are not available. A deployment has no per-tenant rate, concurrency, cost or quota limits.</Callout>
+You can limit how many requests a tenant sends per minute. Requests to the embedded API, including App Events and Request trigger calls, count together against `BYTECHEF_PLAN_LIMITS_API_REQUESTS_PER_MINUTE`. All connected users of a tenant share this limit, so one busy connected user can use it up for the others. Requests above the limit return HTTP `429` with a `Retry-After` header. No limit is set by default. See [Plan Limits](/platform/use-bytechef/self-hosted/configuration/plan-limits).
 
-Plan limits add per-tenant enforcement: rate limits, a maximum number of concurrently running jobs, a monthly cost cap, and quotas for workspaces, members and storage. Rate and concurrency rejections return HTTP `429` with a `Retry-After` header. Quota rejections return HTTP `403`. Self-hosted deployments default to no limits. See [Plan Limits](/platform/use-bytechef/self-hosted/configuration/plan-limits).
+<Callout type="warn" title="Coming soon">Limits on workflow runs, a monthly cost cap, and quotas for members and storage are planned and are not available yet.</Callout>
 
 ## Related
 
