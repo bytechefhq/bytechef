@@ -1,0 +1,3 @@
+mutation deleteAiSkillVersion($id: ID!, $version: Int!) {
+    deleteAiSkillVersion(id: $id, version: $version)
+}

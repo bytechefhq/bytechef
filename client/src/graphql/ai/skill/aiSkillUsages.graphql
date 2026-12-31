@@ -1,0 +1,26 @@
+query aiSkillUsages($id: ID!, $version: Int) {
+    aiSkillUsages(id: $id, version: $version) {
+        published {
+            workflowId
+            workflowLabel
+            ownerType
+            ownerName
+            ownerVersion
+            aiSkillVersion
+            pinned
+            behind
+        }
+        hiddenPublishedCount
+        drafts {
+            workflowId
+            workflowLabel
+            ownerType
+            ownerName
+            ownerVersion
+            aiSkillVersion
+            pinned
+            behind
+        }
+        hiddenDraftCount
+    }
+}

@@ -1,0 +1,3 @@
+query aiSkillVersionFileContent($id: ID!, $version: Int!, $path: String!) {
+    aiSkillVersionFileContent(id: $id, version: $version, path: $path)
+}

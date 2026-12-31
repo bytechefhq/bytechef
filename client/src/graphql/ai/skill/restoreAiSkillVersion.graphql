@@ -1,0 +1,10 @@
+mutation restoreAiSkillVersion($id: ID!, $version: Int!) {
+    restoreAiSkillVersion(id: $id, version: $version) {
+        aiSkill {
+            id
+            name
+        }
+        version
+        nameKept
+    }
+}
