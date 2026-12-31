@@ -15,14 +15,17 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.AbstractException;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ExecutionException;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -121,6 +124,16 @@ public abstract class AbstractAppApiController {
         return toResponse(HttpStatus.UNPROCESSABLE_ENTITY, "PROVIDER_ERROR", providerException.getMessage());
     }
 
+    static void checkContentType(HttpServletRequest httpServletRequest)
+        throws HttpMediaTypeNotSupportedException {
+
+        MediaType contentType = fetchContentType(httpServletRequest);
+
+        if (contentType == null || !contentType.equalsTypeAndSubtype(MediaType.APPLICATION_JSON)) {
+            throw new HttpMediaTypeNotSupportedException(contentType, List.of(MediaType.APPLICATION_JSON));
+        }
+    }
+
     static ResponseEntity<ErrorBody> translate(AbstractException abstractException) {
         Class<?> entityClass = abstractException.getEntityClass();
         int errorKey = abstractException.getErrorKey();
@@ -150,6 +163,20 @@ public abstract class AbstractAppApiController {
         return toResponse(HttpStatus.UNPROCESSABLE_ENTITY, "COMPONENT_ERROR", message);
     }
 
+    private static @Nullable MediaType fetchContentType(HttpServletRequest httpServletRequest) {
+        String contentType = httpServletRequest.getContentType();
+
+        if (contentType == null || contentType.isBlank()) {
+            return null;
+        }
+
+        try {
+            return MediaType.parseMediaType(contentType);
+        } catch (InvalidMediaTypeException invalidMediaTypeException) {
+            return null;
+        }
+    }
+
     private static @Nullable ProviderException findProviderException(Throwable throwable) {
         Set<Throwable> visitedThrowables = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -162,6 +189,16 @@ public abstract class AbstractAppApiController {
         }
 
         return null;
+    }
+
+    static ResponseEntity<ErrorBody> toMethodNotAllowedResponse(String allowedMethods) {
+        ResponseEntity<ErrorBody> response = toResponse(
+            HttpStatus.METHOD_NOT_ALLOWED, "INVALID_REQUEST", "The method is not supported");
+
+        return ResponseEntity.status(response.getStatusCode())
+            .headers(response.getHeaders())
+            .header(HttpHeaders.ALLOW, allowedMethods)
+            .body(response.getBody());
     }
 
     static ResponseEntity<ErrorBody> toResponse(HttpStatus status, String code, String message) {

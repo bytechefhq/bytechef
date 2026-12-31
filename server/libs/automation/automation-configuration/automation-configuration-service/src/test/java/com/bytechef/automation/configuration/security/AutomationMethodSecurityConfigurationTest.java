@@ -329,6 +329,33 @@ class AutomationMethodSecurityConfigurationTest {
             "AppWorkflowApiController#executeWorkflow",
             "app runtime, authenticated by the app secret key and confined to the calling app's own bindings"),
         Map.entry(
+            "AppConversationApiController#deleteConversation",
+            "app runtime, authenticated by the app secret key and confined to the agents the app's accepted needs name"),
+        Map.entry(
+            "AppConversationApiController#handleConfigurationException",
+            "error answer of the app runtime, not an endpoint"),
+        Map.entry(
+            "AppConversationApiController#handleExecutionException",
+            "error answer of the app runtime, not an endpoint"),
+        Map.entry(
+            "AppConversationApiController#handleIllegalArgumentException",
+            "error answer of the app runtime, not an endpoint"),
+        Map.entry(
+            "AppConversationApiController#handleOtherMethodOfGetPaths",
+            "app runtime, only answers that the path or method does not exist"),
+        Map.entry(
+            "AppConversationApiController#handleOtherMethodOfPostPaths",
+            "app runtime, only answers that the path or method does not exist"),
+        Map.entry(
+            "AppConversationApiController#handleUnknownPath",
+            "app runtime, only answers that the path or method does not exist"),
+        Map.entry(
+            "AppConversationApiController#sendMessage",
+            "app runtime, authenticated by the app secret key and confined to the agents the app's accepted needs name"),
+        Map.entry(
+            "AppConversationApiController#stopAnswer",
+            "app runtime, authenticated by the app secret key and confined to the agents the app's accepted needs name"),
+        Map.entry(
             "ByteChefAppConversationApiController#deleteConversation",
             "ByteChefAppCallAuthorizerImpl requires APP_USE on the instance, and APP_MANAGE in Development"),
         Map.entry(

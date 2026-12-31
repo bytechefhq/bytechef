@@ -16,16 +16,19 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionEndpointService;
 import com.bytechef.ee.automation.app.facade.AppApiExecutionFacade;
+import com.bytechef.ee.automation.app.facade.AppConversationFacade;
 import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.public_.web.rest.AppApiCollectionApiController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppApiEndpointController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppConnectionApiController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppContextApiController;
+import com.bytechef.ee.automation.app.public_.web.rest.AppConversationApiController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppProxyApiController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppTableApiController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppToolApiController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppWorkflowApiController;
 import com.bytechef.ee.automation.app.security.AppCallRateLimiter;
+import com.bytechef.ee.automation.app.security.AppStreamAccess;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.platform.data.table.file.limit.DataTableFileReadLimiterImpl;
 import com.bytechef.platform.data.table.file.util.DataTableFileContentWriter;
@@ -49,7 +52,8 @@ import org.springframework.context.annotation.Import;
 @Configuration
 @Import({
     AppApiCollectionApiController.class, AppApiEndpointController.class, AppConnectionApiController.class,
-    AppContextApiController.class, AppProxyApiController.class, AppTableApiController.class,
+    AppContextApiController.class, AppConversationApiController.class, AppProxyApiController.class,
+    AppTableApiController.class,
     AppToolApiController.class, AppWorkflowApiController.class, DataTableFileReadLimiterImpl.class,
     GlobalResponseEntityExceptionHandler.class, JacksonConfiguration.class
 })
@@ -71,8 +75,18 @@ public class AppExecutionRestTestConfiguration {
     }
 
     @Bean
+    AppConversationFacade appConversationFacade() {
+        return mock(AppConversationFacade.class);
+    }
+
+    @Bean
     ApplicationProperties applicationProperties() {
         return mock(ApplicationProperties.class);
+    }
+
+    @Bean
+    AppStreamAccess appStreamAccess() {
+        return mock(AppStreamAccess.class);
     }
 
     @Bean
