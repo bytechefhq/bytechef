@@ -186,7 +186,7 @@ In addition to local email and password, people can sign in and register with **
 The buttons on the **login page** sign in people who already have an account. Without an account, the sign-in is refused and nothing is created.
 
 - Google has to report the email address as verified. For GitHub, ByteChef uses the primary, verified address of the GitHub account, not the public address on the profile.
-- In a deployment with several tenants, an active account that was not created with Google or GitHub, or that is linked to the other one of the two, is refused: its owner signs in the way they did before. Accounts that are still waiting for their invitation or activation can use the buttons. In a deployment with one tenant, the first sign-in links the existing account with the same email address, and its password keeps working.
+- In a deployment with several tenants, an active account that was not created with Google or GitHub, or that is linked to the other one of the two, is refused: its owner signs in the way they did before, or resets the password. A password reset also signs out every browser that was remembered for the account. Someone with an open invitation can use the buttons. In a deployment with one tenant, the first sign-in links the existing account with the same email address, and its password keeps working.
 - After the first sign-in the accounts stay linked, so changing the address at Google or GitHub later does not matter.
 - The first sign-in also activates an account that was invited but not activated yet, and a password set for that account before then stops working.
 - In a deployment with one tenant, it also activates an account that was registered with an email address but not activated yet, as long as nobody else is active. In a deployment with several tenants, use the button on the register page instead of the activation link.
@@ -210,6 +210,8 @@ When a sign-in or registration is refused, the login page says why: no account w
 
 <Callout title="Upgrading">
     In a deployment with several tenants, new people can register with Google or GitHub as soon as you upgrade, if social login is enabled and registration is on. Set `BYTECHEF_SIGN_UP_ENABLED` to `false` before upgrading if you do not want that. In a deployment with one tenant that already has an active user, nobody new can register.
+
+    In a deployment with several tenants, people who registered with a password and used Google or GitHub before the upgrade sign in with their password afterwards.
 </Callout>
 
 ## Two-factor authentication

@@ -53,6 +53,6 @@ The section is described as "Manage external identity providers linked to your a
 
 With no provider linked, the section offers **Link Google** and **Link GitHub**. Each starts that provider's authorization flow. In a deployment with several tenants, an active account cannot be linked this way, and the attempt ends on the login page with the reason. With a provider linked, the section shows the provider name, the account identifier the provider returned and an **Unlink** button. **Unlink** opens the **Unlink Provider** confirmation, and a "Provider has been unlinked." toast confirms the change.
 
-**Unlink** is disabled while your account has no password, and the section shows "Set a password before unlinking your provider to maintain account access." Set a password in **Change password** first, otherwise unlinking would remove your only way to sign in.
+**Unlink** is disabled while your account has no password, and the section shows "Set a password before unlinking your provider to maintain account access." Set a password in **Change password** first, otherwise unlinking would remove your only way to sign in. An account that was created with Google or GitHub counts as having a password that you have never seen, so reset the password before you unlink. In a deployment with several tenants, an unlinked account cannot be linked again.
 
 Linked accounts apply to your own account only. Federating the identities of a whole organization is an administrator feature; see [Identity Providers](/platform/settings/identity-providers).
