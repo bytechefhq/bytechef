@@ -921,6 +921,8 @@ second of the two middleware it returns.
   second tab. `newChat` starts another conversation, `loadConversations` fills `conversations`, and `openConversation` and
   `deleteConversation` take an id from there. `send` resolves with `false` when the message was not sent; keep the text then.
   `getEndText(message)` says why an answer ended early.
+- **After an answer** the agent may have changed data that your page shows. `useAgentChat('support', {onAnswered})` calls
+  `onAnswered` when an answer ended, also when it failed or was stopped, so the page can load its data again.
 - **Files** go with a message. Give `addFiles` the files of an `<input accept={ACCEPTED_FILES} multiple type="file">`: JPEG, PNG and
   WebP pictures, which are made smaller when they are too large, and `.txt`, `.md` and `.csv` files. They are sent at once, one after
   the other. `files` lists them with `percent`, an `error` of their own, and `storedFile` once they are ready; `removeFile(key)`
