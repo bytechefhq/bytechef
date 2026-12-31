@@ -78,7 +78,15 @@ public final class AppChatFileTypes {
             safeName = "file";
         }
 
-        return StringUtils.truncate(safeName, MAX_NAME_LENGTH - extension.length() - 1) + "." + extension;
+        int maxLength = MAX_NAME_LENGTH - extension.length() - 1;
+
+        if (safeName.length() > maxLength) {
+            boolean cutsPair = Character.isHighSurrogate(safeName.charAt(maxLength - 1));
+
+            safeName = safeName.substring(0, cutsPair ? maxLength - 1 : maxLength);
+        }
+
+        return safeName + "." + extension;
     }
 
     private static void checkText(byte[] content) {

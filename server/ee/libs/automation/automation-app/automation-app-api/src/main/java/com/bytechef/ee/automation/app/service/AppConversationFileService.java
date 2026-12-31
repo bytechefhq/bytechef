@@ -23,8 +23,6 @@ import org.jspecify.annotations.Nullable;
  */
 public interface AppConversationFileService {
 
-    int countUnsentFiles(long appInstanceId, long userId);
-
     AppConversationFile create(AppConversationFile appConversationFile);
 
     void delete(long id);
@@ -37,7 +35,7 @@ public interface AppConversationFileService {
 
     List<AppConversationFileInfo> getFileInfos(Collection<Long> messageIds);
 
-    List<AppConversationFile> getFinishedRunFiles(int limit);
+    List<AppConversationFile> getFinishedRunFiles(long afterId, int limit);
 
     List<AppConversationFile> getMessageFiles(long messageId);
 
@@ -45,7 +43,9 @@ public interface AppConversationFileService {
 
     long getTotalSize(long workspaceId, int environment);
 
-    List<AppConversationFile> getUnsentFiles(Instant createdBefore, int limit);
+    List<AppConversationFile> getUnsentFiles(Instant createdBefore, long afterId, int limit);
+
+    List<AppConversationFile> getUnsentFilesOfPerson(long appInstanceId, long userId);
 
     int send(Collection<String> publicIds, long messageId, long appInstanceId, long userId);
 

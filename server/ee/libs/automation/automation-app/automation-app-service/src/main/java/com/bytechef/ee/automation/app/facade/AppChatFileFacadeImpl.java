@@ -144,6 +144,25 @@ public class AppChatFileFacadeImpl implements AppChatFileFacade {
         }
     }
 
+    private void deleteOldestUnsentFiles(Caller caller) {
+        AppInstance appInstance = caller.appInstance();
+
+        List<AppConversationFile> unsentFiles = appConversationFileService.getUnsentFilesOfPerson(
+            appInstance.getId(), caller.userId());
+
+        int surplusCount = Math.max(0, unsentFiles.size() - MAX_UNSENT_FILES + 1);
+
+        try {
+            for (AppConversationFile file : unsentFiles.subList(0, surplusCount)) {
+                appChatFileStore.deleteUnsentFile(file);
+            }
+        } catch (RuntimeException runtimeException) {
+            log.error("Could not delete the oldest unsent files of a person", runtimeException);
+
+            throw newNotStoredException();
+        }
+    }
+
     private Caller getCaller() {
         AppPrincipal appPrincipal = AppPrincipal.getCurrent();
 
@@ -185,13 +204,6 @@ public class AppChatFileFacadeImpl implements AppChatFileFacade {
         AppInstance appInstance = caller.appInstance();
         ApplicationProperties.App.Chat chat = getChatProperties();
 
-        if (appConversationFileService.countUnsentFiles(
-            appInstance.getId(), caller.userId()) >= MAX_UNSENT_FILES) {
-
-            throw new ConfigurationException(
-                "Send or remove the files that you have added before", AppErrorType.APP_CHAT_TOO_MANY_FILES);
-        }
-
         byte[] content = appFileBodyReader.read(
             inputStream, announcedLength, Math.max(chat.getMaxPictureSizeBytes(), chat.getMaxTextSizeBytes()));
 
@@ -203,6 +215,7 @@ public class AppChatFileFacadeImpl implements AppChatFileFacade {
             throw AppFileBodyReader.newTooLargeException(maxSize);
         }
 
+        deleteOldestUnsentFiles(caller);
         checkSpace(caller, content.length);
 
         AppConversationFile file = new AppConversationFile();

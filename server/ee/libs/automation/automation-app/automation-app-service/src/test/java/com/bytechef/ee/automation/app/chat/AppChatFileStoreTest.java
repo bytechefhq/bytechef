@@ -126,8 +126,9 @@ class AppChatFileStoreTest {
 
     @Test
     void testSweepDeletesMissedCopiesAndFilesThatWereNotSent() {
-        when(appConversationFileService.getFinishedRunFiles(anyInt())).thenReturn(List.of(newFile(1, RUN_FILE)));
-        when(appConversationFileService.getUnsentFiles(eq(NOW.minusSeconds(86400)), anyInt()))
+        when(appConversationFileService.getFinishedRunFiles(eq(0L), anyInt()))
+            .thenReturn(List.of(newFile(1, RUN_FILE)));
+        when(appConversationFileService.getUnsentFiles(eq(NOW.minusSeconds(86400)), eq(0L), anyInt()))
             .thenReturn(List.of(newFile(2, null)));
         when(appConversationFileService.deleteUnsent(2)).thenReturn(true);
 
@@ -136,6 +137,33 @@ class AppChatFileStoreTest {
         verify(tempFileStorage).deleteFile(RUN_FILE);
         verify(appConversationFileService).updateRunFile(1, null);
         verify(appFileStorage).deleteChatFile(STORED_FILE);
+    }
+
+    @Test
+    void testSweepGoesOnAfterFilesThatStay() {
+        when(appConversationFileService.getUnsentFiles(eq(NOW.minusSeconds(86400)), eq(0L), anyInt()))
+            .thenReturn(List.of(newFile(1, null)));
+        when(appConversationFileService.getUnsentFiles(eq(NOW.minusSeconds(86400)), eq(1L), anyInt()))
+            .thenReturn(List.of(newFile(2, null)));
+        when(appConversationFileService.deleteUnsent(1)).thenThrow(new IllegalStateException("no database"));
+        when(appConversationFileService.deleteUnsent(2)).thenReturn(true);
+
+        appChatFileStore.sweep(NOW);
+
+        verify(appFileStorage).deleteChatFile(STORED_FILE);
+    }
+
+    @Test
+    void testFileStaysWhileItsCopyCannotBeDeleted() {
+        when(appConversationFileService.getConversationFiles(eq(5L), eq(0L), anyInt()))
+            .thenReturn(List.of(newFile(1, RUN_FILE)));
+        doThrow(new IllegalStateException("no storage")).when(tempFileStorage)
+            .deleteFile(RUN_FILE);
+
+        appChatFileStore.deleteConversationFiles(5);
+
+        verify(appConversationFileService, never()).delete(1);
+        verifyNoInteractions(appFileStorage);
     }
 
     @Test

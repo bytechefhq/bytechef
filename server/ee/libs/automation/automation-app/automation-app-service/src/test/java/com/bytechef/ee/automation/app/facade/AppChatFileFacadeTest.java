@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.config.ApplicationProperties;
@@ -40,6 +41,7 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -162,12 +164,27 @@ class AppChatFileFacadeTest {
     }
 
     @Test
-    void testTooManyUnsentFilesAreRefused() {
-        when(appConversationFileService.countUnsentFiles(APP_INSTANCE_ID, USER_ID)).thenReturn(10);
+    void testOldestUnsentFilesMakePlace() {
+        AppConversationFile oldestFile = new AppConversationFile();
 
-        assertError(() -> upload("dot.png", PNG), AppErrorType.APP_CHAT_TOO_MANY_FILES);
+        oldestFile.setId(1L);
 
-        verifyNoInteractions(appFileStorage);
+        List<AppConversationFile> unsentFiles = new ArrayList<>(List.of(oldestFile));
+
+        for (long id = 2; id <= 10; id++) {
+            AppConversationFile unsentFile = new AppConversationFile();
+
+            unsentFile.setId(id);
+
+            unsentFiles.add(unsentFile);
+        }
+
+        when(appConversationFileService.getUnsentFilesOfPerson(APP_INSTANCE_ID, USER_ID)).thenReturn(unsentFiles);
+
+        upload("dot.png", PNG);
+
+        verify(appChatFileStore).deleteUnsentFile(oldestFile);
+        verifyNoMoreInteractions(appChatFileStore);
     }
 
     @Test

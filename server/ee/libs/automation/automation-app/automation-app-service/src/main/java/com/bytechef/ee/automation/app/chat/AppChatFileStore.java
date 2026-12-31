@@ -20,6 +20,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.LongFunction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -40,7 +42,7 @@ public class AppChatFileStore {
 
     private static final int BATCH_SIZE = 10;
     private static final String INLINE_URL_PREFIX = "base64:";
-    private static final int MAX_SWEPT_FILES = 100;
+    private static final int SWEEP_BATCH_SIZE = 100;
     private static final Duration UNSENT_TIME_LIMIT = Duration.ofDays(1);
 
     private final AppConversationFileService appConversationFileService;
@@ -82,8 +84,9 @@ public class AppChatFileStore {
             }
 
             for (AppConversationFile file : files) {
-                deleteRunFile(file);
-                deleteSentFile(file);
+                if (deleteRunFile(file)) {
+                    deleteSentFile(file);
+                }
 
                 afterId = file.getId();
             }
@@ -114,23 +117,14 @@ public class AppChatFileStore {
     }
 
     public void sweep(Instant now) {
-        for (AppConversationFile file : appConversationFileService.getFinishedRunFiles(MAX_SWEPT_FILES)) {
-            deleteRunFile(file);
-        }
+        sweepFiles(
+            afterId -> appConversationFileService.getFinishedRunFiles(afterId, SWEEP_BATCH_SIZE), this::deleteRunFile);
 
-        for (AppConversationFile file : appConversationFileService.getUnsentFiles(
-            now.minus(UNSENT_TIME_LIMIT), MAX_SWEPT_FILES)) {
+        Instant createdBefore = now.minus(UNSENT_TIME_LIMIT);
 
-            if (!deleteRunFile(file)) {
-                continue;
-            }
-
-            try {
-                deleteUnsentFile(file);
-            } catch (RuntimeException runtimeException) {
-                log.warn("Could not delete the unsent file {}, it is tried again", file.getId(), runtimeException);
-            }
-        }
+        sweepFiles(
+            afterId -> appConversationFileService.getUnsentFiles(createdBefore, afterId, SWEEP_BATCH_SIZE),
+            this::sweepUnsentFile);
     }
 
     private FileEntry copyForRun(AppConversationFile file) {
@@ -188,6 +182,32 @@ public class AppChatFileStore {
             });
         } catch (RuntimeException runtimeException) {
             log.warn("Could not delete file {}, the sweep tries it again", file.getId(), runtimeException);
+        }
+    }
+
+    private static void sweepFiles(
+        LongFunction<List<AppConversationFile>> filesFunction, Consumer<AppConversationFile> fileConsumer) {
+
+        List<AppConversationFile> files = filesFunction.apply(0);
+
+        while (!files.isEmpty()) {
+            files.forEach(fileConsumer);
+
+            AppConversationFile lastFile = files.getLast();
+
+            files = filesFunction.apply(lastFile.getId());
+        }
+    }
+
+    private void sweepUnsentFile(AppConversationFile file) {
+        if (!deleteRunFile(file)) {
+            return;
+        }
+
+        try {
+            deleteUnsentFile(file);
+        } catch (RuntimeException runtimeException) {
+            log.warn("Could not delete the unsent file {}, it is tried again", file.getId(), runtimeException);
         }
     }
 }

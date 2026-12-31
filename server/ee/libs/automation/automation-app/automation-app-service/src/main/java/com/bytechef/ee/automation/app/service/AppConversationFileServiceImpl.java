@@ -39,12 +39,6 @@ public class AppConversationFileServiceImpl implements AppConversationFileServic
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public int countUnsentFiles(long appInstanceId, long userId) {
-        return appConversationFileRepository.countUnsent(appInstanceId, userId);
-    }
-
-    @Override
     public AppConversationFile create(AppConversationFile appConversationFile) {
         return appConversationFileRepository.save(appConversationFile);
     }
@@ -79,8 +73,8 @@ public class AppConversationFileServiceImpl implements AppConversationFileServic
 
     @Override
     @Transactional(readOnly = true)
-    public List<AppConversationFile> getFinishedRunFiles(int limit) {
-        return appConversationFileRepository.findAllFinishedRunFiles(limit);
+    public List<AppConversationFile> getFinishedRunFiles(long afterId, int limit) {
+        return appConversationFileRepository.findAllFinishedRunFiles(afterId, limit);
     }
 
     @Override
@@ -103,8 +97,14 @@ public class AppConversationFileServiceImpl implements AppConversationFileServic
 
     @Override
     @Transactional(readOnly = true)
-    public List<AppConversationFile> getUnsentFiles(Instant createdBefore, int limit) {
-        return appConversationFileRepository.findAllUnsent(createdBefore, limit);
+    public List<AppConversationFile> getUnsentFiles(Instant createdBefore, long afterId, int limit) {
+        return appConversationFileRepository.findAllUnsent(createdBefore, afterId, limit);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AppConversationFile> getUnsentFilesOfPerson(long appInstanceId, long userId) {
+        return appConversationFileRepository.findAllUnsentOfPerson(appInstanceId, userId);
     }
 
     @Override

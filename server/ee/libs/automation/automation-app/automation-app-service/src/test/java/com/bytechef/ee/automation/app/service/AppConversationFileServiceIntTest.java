@@ -117,11 +117,11 @@ class AppConversationFileServiceIntTest {
         List<String> publicIds = List.of(
             firstFile.getPublicId(), secondFile.getPublicId(), otherFile.getPublicId());
 
-        assertThat(appConversationFileService.countUnsentFiles(appInstanceId, userId)).isEqualTo(2);
+        assertThat(appConversationFileService.getUnsentFilesOfPerson(appInstanceId, userId)).hasSize(2);
         assertThat(appConversationFileService.send(publicIds, messageId, appInstanceId, userId)).isEqualTo(2);
         assertThat(appConversationFileService.send(publicIds, messageId, appInstanceId, userId)).isZero();
-        assertThat(appConversationFileService.countUnsentFiles(appInstanceId, userId)).isZero();
-        assertThat(appConversationFileService.countUnsentFiles(appInstanceId, otherUserId)).isEqualTo(1);
+        assertThat(appConversationFileService.getUnsentFilesOfPerson(appInstanceId, userId)).isEmpty();
+        assertThat(appConversationFileService.getUnsentFilesOfPerson(appInstanceId, otherUserId)).hasSize(1);
         assertThat(appConversationFileService.getMessageFiles(messageId)).containsExactly(firstFile, secondFile);
         assertThat(appConversationFileService.getConversationFiles(appConversation.getId(), 0, 10))
             .containsExactly(firstFile, secondFile);
@@ -168,18 +168,18 @@ class AppConversationFileServiceIntTest {
             .extracting(AppConversationFile::getRunFile)
             .containsExactly(runFile);
         assertThat(appConversationFileService.getRunFiles(appConversation.getId(), 1)).isEmpty();
-        assertThat(appConversationFileService.getFinishedRunFiles(10)).isEmpty();
+        assertThat(appConversationFileService.getFinishedRunFiles(0, 10)).isEmpty();
 
         for (AppConversationMessage answer : appConversationService.getRunningAnswers()) {
             appConversationService.finishAnswer(answer.getId(), AppConversationMessageState.FAILED);
         }
 
-        assertThat(appConversationFileService.getFinishedRunFiles(10)).containsExactly(file);
+        assertThat(appConversationFileService.getFinishedRunFiles(0, 10)).containsExactly(file);
 
         appConversationFileService.updateRunFile(file.getId(), null);
 
         assertThat(appConversationFileService.getRunFiles(appConversation.getId(), Long.MAX_VALUE)).isEmpty();
-        assertThat(appConversationFileService.getFinishedRunFiles(10)).isEmpty();
+        assertThat(appConversationFileService.getFinishedRunFiles(0, 10)).isEmpty();
     }
 
     @Test
@@ -191,13 +191,14 @@ class AppConversationFileServiceIntTest {
 
         appConversationFileService.send(List.of(sentFile.getPublicId()), startAnswer(), appInstanceId, userId);
 
-        assertThat(appConversationFileService.getUnsentFiles(later, 10)).containsExactly(unsentFile);
-        assertThat(appConversationFileService.getUnsentFiles(later.minusSeconds(3600), 10)).isEmpty();
+        assertThat(appConversationFileService.getUnsentFiles(later, 0, 10)).containsExactly(unsentFile);
+        assertThat(appConversationFileService.getUnsentFiles(later.minusSeconds(3600), 0, 10)).isEmpty();
 
         appConversationService.deleteMessages(appConversation.getId());
 
-        assertThat(appConversationFileService.getUnsentFiles(later, 10)).containsExactly(sentFile, unsentFile);
-        assertThat(appConversationFileService.getUnsentFiles(later, 1)).containsExactly(sentFile);
+        assertThat(appConversationFileService.getUnsentFiles(later, 0, 10)).containsExactly(sentFile, unsentFile);
+        assertThat(appConversationFileService.getUnsentFiles(later, 0, 1)).containsExactly(sentFile);
+        assertThat(appConversationFileService.getUnsentFiles(later, sentFile.getId(), 10)).containsExactly(unsentFile);
     }
 
     @Test

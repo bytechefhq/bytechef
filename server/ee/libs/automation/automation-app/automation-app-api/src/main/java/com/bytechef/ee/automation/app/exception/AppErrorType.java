@@ -129,7 +129,6 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_CHAT_MESSAGE_INVALID = new AppErrorType(212);
     public static final AppErrorType APP_CHAT_DAILY_LIMIT_REACHED = new AppErrorType(213);
     public static final AppErrorType APP_CHAT_FILE_TYPE_NOT_SUPPORTED = new AppErrorType(214);
-    public static final AppErrorType APP_CHAT_TOO_MANY_FILES = new AppErrorType(215);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -235,8 +234,7 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_CHAT_ANSWER_RUNNING.getErrorKey(), "APP_CHAT_ANSWER_RUNNING"),
         Map.entry(APP_CHAT_MESSAGE_INVALID.getErrorKey(), "APP_CHAT_MESSAGE_INVALID"),
         Map.entry(APP_CHAT_DAILY_LIMIT_REACHED.getErrorKey(), "APP_CHAT_DAILY_LIMIT_REACHED"),
-        Map.entry(APP_CHAT_FILE_TYPE_NOT_SUPPORTED.getErrorKey(), "APP_CHAT_FILE_TYPE_NOT_SUPPORTED"),
-        Map.entry(APP_CHAT_TOO_MANY_FILES.getErrorKey(), "APP_CHAT_TOO_MANY_FILES"));
+        Map.entry(APP_CHAT_FILE_TYPE_NOT_SUPPORTED.getErrorKey(), "APP_CHAT_FILE_TYPE_NOT_SUPPORTED"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);

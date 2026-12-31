@@ -29,12 +29,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface AppConversationFileRepository extends ListCrudRepository<AppConversationFile, Long> {
 
-    @Query("""
-        SELECT COUNT(*) FROM app_conversation_file
-         WHERE app_instance_id = :appInstanceId AND user_id = :userId AND message_id IS NULL
-        """)
-    int countUnsent(@Param("appInstanceId") long appInstanceId, @Param("userId") long userId);
-
     @Modifying
     @Query("DELETE FROM app_conversation_file WHERE id = :id AND message_id IS NULL")
     int deleteUnsent(@Param("id") long id);
@@ -56,10 +50,11 @@ public interface AppConversationFileRepository extends ListCrudRepository<AppCon
           JOIN app_conversation_message ON app_conversation_message.id = app_conversation_file.message_id
           JOIN app_conversation ON app_conversation.id = app_conversation_message.conversation_id
          WHERE app_conversation_file.run_file IS NOT NULL AND app_conversation.running_message_id IS NULL
+           AND app_conversation_file.id > :afterId
          ORDER BY app_conversation_file.id
          LIMIT :limit
         """)
-    List<AppConversationFile> findAllFinishedRunFiles(@Param("limit") int limit);
+    List<AppConversationFile> findAllFinishedRunFiles(@Param("afterId") long afterId, @Param("limit") int limit);
 
     @Query("""
         SELECT public_id, message_id, name, size, type FROM app_conversation_file
@@ -80,12 +75,20 @@ public interface AppConversationFileRepository extends ListCrudRepository<AppCon
 
     @Query("""
         SELECT * FROM app_conversation_file
-         WHERE message_id IS NULL AND created_date < :createdBefore
+         WHERE message_id IS NULL AND created_date < :createdBefore AND id > :afterId
          ORDER BY id
          LIMIT :limit
         """)
     List<AppConversationFile> findAllUnsent(
-        @Param("createdBefore") Instant createdBefore, @Param("limit") int limit);
+        @Param("createdBefore") Instant createdBefore, @Param("afterId") long afterId, @Param("limit") int limit);
+
+    @Query("""
+        SELECT * FROM app_conversation_file
+         WHERE app_instance_id = :appInstanceId AND user_id = :userId AND message_id IS NULL
+         ORDER BY id
+        """)
+    List<AppConversationFile> findAllUnsentOfPerson(
+        @Param("appInstanceId") long appInstanceId, @Param("userId") long userId);
 
     Optional<AppConversationFile> findByPublicIdAndAppInstanceIdAndUserId(
         String publicId, long appInstanceId, long userId);

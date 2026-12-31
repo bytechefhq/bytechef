@@ -61,7 +61,6 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.APP_WORKFLOW_UNAVAILABLE.getErrorKey() ||
             errorKey == AppErrorType.APP_AGENT_UNAVAILABLE.getErrorKey() ||
             errorKey == AppErrorType.APP_CHAT_ANSWER_RUNNING.getErrorKey() ||
-            errorKey == AppErrorType.APP_CHAT_TOO_MANY_FILES.getErrorKey() ||
             errorKey == AppErrorType.WORKFLOW_SCHEMA_NOT_CLOSED.getErrorKey() ||
             errorKey == AppErrorType.WORKFLOW_SCHEMA_DECLARES_CALLER.getErrorKey() ||
             errorKey == AppErrorType.APP_API_COLLECTION_UNAVAILABLE.getErrorKey() ||
