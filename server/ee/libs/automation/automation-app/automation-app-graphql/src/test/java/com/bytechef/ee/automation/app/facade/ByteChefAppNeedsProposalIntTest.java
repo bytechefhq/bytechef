@@ -22,6 +22,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.dto.WantedAppNeedsDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
@@ -310,6 +311,21 @@ class ByteChefAppNeedsProposalIntTest extends AbstractByteChefAppIntTest {
             draft.needsWithSchemasSha256());
 
         assertThat(getFilledTableIds(appId)).containsExactly(stockId);
+        assertThat(getProposalCount()).isZero();
+    }
+
+    @Test
+    void testAcceptingWithoutTheReviewedHashLeavesThePreviewEmpty() {
+        long appId = createAcceptedApp();
+
+        AppDraftDTO draft = propose(appId, newStockTable(createDataTable("stock")));
+
+        appDraftFacade.updateNeeds(appId, draft.needs(), NeedsAcceptance.ACCEPT, false);
+
+        App app = appService.getApp(appId);
+
+        assertThat(app.areNeedsAccepted()).isTrue();
+        assertThat(getFilledTableIds(appId)).isEmpty();
         assertThat(getProposalCount()).isZero();
     }
 

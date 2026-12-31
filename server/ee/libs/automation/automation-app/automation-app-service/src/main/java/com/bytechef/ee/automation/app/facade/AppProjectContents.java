@@ -31,6 +31,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
+import com.bytechef.ee.automation.app.service.AppNeedsProposalService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.app.util.AppHashes;
@@ -80,6 +81,7 @@ public class AppProjectContents {
 
     private final AppAuditPublisher appAuditPublisher;
     private final AppNeedNormalizer appNeedNormalizer;
+    private final AppNeedsProposalService appNeedsProposalService;
     private final AppPreviews appPreviews;
     private final AppPublishReviews appPublishReviews;
     private final AppProjectAccess appProjectAccess;
@@ -97,7 +99,8 @@ public class AppProjectContents {
 
     @SuppressFBWarnings("EI")
     public AppProjectContents(
-        AppAuditPublisher appAuditPublisher, AppFileStorage appFileStorage, AppPreviews appPreviews,
+        AppAuditPublisher appAuditPublisher, AppFileStorage appFileStorage,
+        AppNeedsProposalService appNeedsProposalService, AppPreviews appPreviews,
         AppProjectAccess appProjectAccess, AppRemover appRemover, AppService appService,
         AppVersionService appVersionService, ObjectProvider<AssetFileService> assetFileServiceProvider,
         ObjectProvider<AssetFileSystemFacade> assetFileSystemFacadeProvider,
@@ -110,6 +113,7 @@ public class AppProjectContents {
         this.appPreviews = appPreviews;
         this.appNeedNormalizer = new AppNeedNormalizer(
             appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService, workflowService);
+        this.appNeedsProposalService = appNeedsProposalService;
         this.appProjectAccess = appProjectAccess;
         this.appRemover = appRemover;
         this.appService = appService;
@@ -539,6 +543,8 @@ public class AppProjectContents {
             byteChefAppSourceFiles.deleteAfterCommit(appId, List.of(replacedSourceFile));
         }
 
+        appNeedsProposalService.deleteAppNeedsProposal(appId);
+
         appPreviews.synchronize(appService.getApp(appId));
 
         appAuditPublisher.publish(
@@ -621,6 +627,8 @@ public class AppProjectContents {
             app, draftWorkflows.replaceWorkflows(appContent.needs(), appContent.workflowLabels()));
 
         appService.updateNeeds(appId, needs);
+
+        appNeedsProposalService.deleteAppNeedsProposal(appId);
 
         appPreviews.synchronize(appService.getApp(appId));
 

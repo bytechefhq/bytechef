@@ -214,7 +214,10 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
     public AppNeedsUpdateDTO updateNeeds(
         long appId, AppNeeds needs, NeedsAcceptance needsAcceptance, boolean keepAgents) {
 
-        App updatedApp = updateNeedsAndFillPreview(appId, needs, needsAcceptance, keepAgents, null);
+        AcceptedDraft savedDraft = saveTransactionTemplate.execute(
+            transactionStatus -> saveNeeds(appId, needs, needsAcceptance, keepAgents, null));
+
+        App updatedApp = savedDraft.app();
 
         AppNeeds updatedNeeds = updatedApp.getNeeds();
 
@@ -305,7 +308,7 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
 
         appNeedsProposals.delete(appId);
 
-        appAuditPublisher.publish(
+        appAuditPublisher.publishAfterCommit(
             AppAuditEvent.APP_NEEDS_PROPOSAL_DISCARDED, appId, Map.of("needsSha256", needsSha256));
 
         return updatedApp;
@@ -478,7 +481,7 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
                 appId, needsSha256, JsonUtils.write(proposedNeeds.plan()), proposedNeeds.choices(),
                 proposedNeeds.workflowProjectDeploymentId()));
 
-        appAuditPublisher.publish(
+        appAuditPublisher.publishAfterCommit(
             AppAuditEvent.APP_NEEDS_PROPOSED, appId,
             Map.of("needsSha256", needsSha256, "replaced", waitingProposal.isPresent()));
 
@@ -495,26 +498,17 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
             draftSource.sha256(), draftSource.accepted());
     }
 
-    private App updateNeedsAndFillPreview(
-        long appId, AppNeeds needs, NeedsAcceptance needsAcceptance, boolean keepAgents,
-        @Nullable String expectedNeedsSha256) {
+    private AppDraftDTO updateNeedsAndReadDraft(
+        long appId, AppNeeds needs, NeedsAcceptance needsAcceptance, @Nullable String expectedNeedsSha256) {
 
         AcceptedDraft savedDraft = saveTransactionTemplate.execute(
-            transactionStatus -> saveNeeds(appId, needs, needsAcceptance, keepAgents, expectedNeedsSha256));
+            transactionStatus -> saveNeeds(appId, needs, needsAcceptance, false, expectedNeedsSha256));
 
         App savedApp = savedDraft.app();
 
         appNeedsProposals.fillPreview(savedApp, savedDraft.proposedChoices());
 
-        return savedApp;
-    }
-
-    private AppDraftDTO updateNeedsAndReadDraft(
-        long appId, AppNeeds needs, NeedsAcceptance needsAcceptance, @Nullable String expectedNeedsSha256) {
-
-        App updatedApp = updateNeedsAndFillPreview(appId, needs, needsAcceptance, false, expectedNeedsSha256);
-
-        return toAppDraftDTO(updatedApp);
+        return toAppDraftDTO(savedApp);
     }
 
     private static AppNeeds withAgents(AppNeeds needs, Map<String, AgentNeed> agents) {

@@ -65,6 +65,7 @@ public class ByteChefAppMcpTools {
     private static final Map<AppErrorType, String> HINTS = Map.of(
         AppErrorType.APP_NEEDS_CHANGED,
         "Call getApp and propose again from its wantedNeeds, needsSha256 and planSha256.",
+        AppErrorType.APP_PLAN_CHANGED, "Call getApp and propose again with the tables and links as they are now.",
         AppErrorType.APP_DRAFT_NOT_ACCEPTED, "Ask the person to decide about the proposed needs first.",
         AppErrorType.SOURCE_CHANGED, "Read it again with getAppSource.",
         AppErrorType.SOURCE_FILE_NOT_FOUND, "Ask the person to choose a source file in ByteChef.",
