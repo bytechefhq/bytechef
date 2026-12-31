@@ -4,6 +4,7 @@ import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading'
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
 import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewerProps';
 import getAiHubResourceLoadState from '@/ee/pages/automation/ai-hub/resources/getAiHubResourceLoadState';
+import useAppSelection from '@/ee/pages/automation/ai-hub/resources/useAppSelection';
 import {useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import AppDraftPanel from '@/pages/automation/apps/components/AppDraftPanel';
 import AppNeedsEditor from '@/pages/automation/apps/components/AppNeedsEditor';
@@ -26,7 +27,7 @@ import {
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {Undo2Icon} from 'lucide-react';
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 
 type BuilderStateType = ByteChefAppBuilderStateQuery['byteChefAppBuilderState'];
 
@@ -110,9 +111,15 @@ interface AppPreviewFrameProps {
 const AppPreviewFrame = ({builderState}: AppPreviewFrameProps) => {
     const [knownSchemas, setKnownSchemas] = useState<Record<string, string>>({});
 
-    const {name, previewInstanceId, workflows} = builderState;
+    const frameRef = useRef<HTMLIFrameElement>(null);
+
+    const {appId, name, previewInstanceId, workflows} = builderState;
 
     const workflowSchemas = getWorkflowSchemas(workflows, knownSchemas);
+
+    const frameKey = getFrameKey(builderState, workflowSchemas);
+
+    useAppSelection({appId, frameKey, frameRef, instanceId: previewInstanceId});
 
     if (JSON.stringify(workflowSchemas) !== JSON.stringify(knownSchemas)) {
         setKnownSchemas(workflowSchemas);
@@ -121,7 +128,8 @@ const AppPreviewFrame = ({builderState}: AppPreviewFrameProps) => {
     return (
         <iframe
             className="size-full border-0"
-            key={getFrameKey(builderState, workflowSchemas)}
+            key={frameKey}
+            ref={frameRef}
             src={`/app-viewer.html?instance=${previewInstanceId}&mode=preview`}
             title={`Preview of ${name}`}
         />

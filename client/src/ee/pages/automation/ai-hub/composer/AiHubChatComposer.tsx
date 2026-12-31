@@ -24,14 +24,17 @@ import {
     AI_HUB_RESOURCE_LABELS,
     isResourceTab,
 } from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
+import removeAppSelection from '@/ee/pages/automation/ai-hub/resources/removeAppSelection';
 import {
     isChatRunning,
     useAiHubRunStateStore,
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
+import {useAiHubAppSelectionStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubAppSelectionStore';
 import {MODE, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {
     AiHubResourceTabKindType,
     AiHubTabKindType,
+    getActiveAppId,
     isTabInContext,
     useAiHubTabsStore,
 } from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
@@ -138,10 +141,14 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     const isRunning = useAiHubRunStateStore((state) => isChatRunning(state, chatId));
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+    const activeAppId = useAiHubTabsStore(getActiveAppId);
     const openTabs = useAiHubTabsStore((state) => state.openTabs);
     const assetFileEnabled = useApplicationInfoStore((state) => state.assetFile.enabled);
 
     const canCreateAssetFile = useHasWorkspaceScope(currentWorkspaceId, 'ASSET_FILE_CREATE');
+    const appSelection = useAiHubAppSelectionStore((state) =>
+        activeAppId ? state.selections[activeAppId] : undefined
+    );
 
     const currentChat = useCurrentAiHubChat();
     const removeContextTab = useRemoveContextTab();
@@ -532,7 +539,7 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
                     onSubmit={handleSubmit}
                     ref={composerRootRef}
                 >
-                    {(contextTabs.length > 0 || uploads.length > 0) && (
+                    {(contextTabs.length > 0 || uploads.length > 0 || appSelection) && (
                         <div className="flex flex-wrap gap-1.5 px-3 pt-2" data-testid="reference-chips">
                             {contextTabs.map((tab) => (
                                 <Badge
@@ -561,6 +568,31 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
                                     </button>
                                 </Badge>
                             ))}
+
+                            {activeAppId && appSelection && (
+                                <Badge
+                                    className={twMerge(
+                                        'flex max-w-80 min-w-0 items-center gap-1 border-transparent px-2 py-0.5 text-xs font-normal',
+                                        AI_HUB_RESOURCES.byteChefApp.badgeClassName
+                                    )}
+                                    styleType="outline-outline"
+                                >
+                                    <span className="shrink-0 font-medium">Selected:</span>
+
+                                    <span className="min-w-0 truncate" title={appSelection.label}>
+                                        {appSelection.label}
+                                    </span>
+
+                                    <button
+                                        aria-label="Remove the selected part"
+                                        className="ml-0.5 shrink-0 cursor-pointer rounded hover:opacity-75"
+                                        onClick={() => void removeAppSelection(activeAppId)}
+                                        type="button"
+                                    >
+                                        <XIcon className="size-3" />
+                                    </button>
+                                </Badge>
+                            )}
 
                             {uploads.map((attachmentUpload) => (
                                 <Badge

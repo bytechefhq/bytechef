@@ -136,6 +136,18 @@ export function isTabVisibleToAgent(tab: AiHubTabType, rightPanelOpen: boolean):
     return isTabInContext(tab) || (rightPanelOpen && tab.removedFromContext !== true);
 }
 
+export function getActiveAppId({
+    activeTabId,
+    openTabs,
+    rightPanelOpen,
+}: Pick<AiHubTabsStateI, 'activeTabId' | 'openTabs' | 'rightPanelOpen'>): string | undefined {
+    const activeTab = openTabs.find((tab) => tab.id === activeTabId);
+
+    return activeTab?.kind === 'byteChefApp' && isTabVisibleToAgent(activeTab, rightPanelOpen)
+        ? activeTab.resourceId
+        : undefined;
+}
+
 export function getTabDraftKey(tab: AiHubTabType): string | undefined {
     if (tab.kind === 'codeWorkflow') {
         return getCodeWorkflowDraftKey(tab.projectId);

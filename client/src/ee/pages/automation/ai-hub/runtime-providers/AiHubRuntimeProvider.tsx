@@ -45,11 +45,13 @@ import {
 import {sanitizeAssistantMessages} from '@/ee/pages/automation/ai-hub/runtime-providers/stripLeakedToolMarkup';
 import {isParsedToolResultValue} from '@/ee/pages/automation/ai-hub/runtime-providers/toolResultValue';
 import {generateMessageId} from '@/ee/pages/automation/ai-hub/stores/messageId';
+import {aiHubAppSelectionStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubAppSelectionStore';
 import {MODE, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {
     type AiHubResourceTabKindType,
     type AiHubTabKindType,
     aiHubTabsStore,
+    getActiveAppId,
     getTabResourceId,
     isTabInContext,
     isTabVisibleToAgent,
@@ -1238,6 +1240,7 @@ interface AiHubStateToSendI {
     environmentId: string;
     mode: string;
     parameters: Record<string, unknown>;
+    selectedAppId?: string;
     selectedSkillIds: string[];
     source: string;
     userSelectedLlmModel?: string;
@@ -1289,6 +1292,12 @@ export const buildStateToSend = ({
         source: AI_HUB_AGENT_ID,
         workspaceId: String(workspaceId ?? ''),
     };
+
+    const activeAppId = getActiveAppId(tabsState);
+
+    if (activeAppId && aiHubAppSelectionStore.getState().selections[activeAppId]) {
+        state.selectedAppId = activeAppId;
+    }
 
     if (llmSelection?.provider != null && llmSelection.model != null) {
         state.userSelectedLlmModel = llmSelection.model;
