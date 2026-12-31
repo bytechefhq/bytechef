@@ -90,4 +90,9 @@ public class AppConversationRequestServiceImpl implements AppConversationRequest
     public boolean reopen(long id, AppConversationRequestState fromState, AppConversationRequestDecider decider) {
         return appConversationRequestRepository.updateReopened(id, fromState.ordinal(), decider.ordinal()) == 1;
     }
+
+    @Override
+    public boolean reopenRequest(long messageId, String fingerprint, Instant decidedBefore) {
+        return appConversationRequestRepository.updateDecidedReopened(messageId, fingerprint, decidedBefore) == 1;
+    }
 }

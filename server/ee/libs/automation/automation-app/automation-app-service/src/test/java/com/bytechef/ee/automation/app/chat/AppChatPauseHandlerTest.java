@@ -30,6 +30,7 @@ import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.dao.DuplicateKeyException;
 
@@ -118,6 +120,36 @@ class AppChatPauseHandlerTest {
         verify(appConversationService).updateLastWaitedDate(eq(ANSWER_ID), any());
         verify(appConversationRequestService, never()).open(any());
         verifyNoInteractions(appChatAnswerRegistry);
+    }
+
+    @Test
+    void testDecisionThatNeverReachedTheRunCanBeMadeAgain() {
+        Job job = waitingJob(ANSWER_JOB_ID, APPROVAL);
+        ArgumentCaptor<Instant> decidedBeforeArgumentCaptor = ArgumentCaptor.forClass(Instant.class);
+
+        when(appConversationRequestService.hasRequest(ANSWER_ID, getFingerprint(job))).thenReturn(true);
+        when(
+            appConversationRequestService.reopenRequest(
+                eq(ANSWER_ID), eq(getFingerprint(job)), decidedBeforeArgumentCaptor.capture())).thenReturn(true);
+
+        assertThat(appChatPauseHandler.handleWaitOfAnswer(answer, job)).isTrue();
+
+        verify(appChatAnswerRegistry).showRequests(ANSWER_ID);
+        assertThat(decidedBeforeArgumentCaptor.getValue()).isBefore(Instant.now()
+            .minusSeconds(59));
+    }
+
+    @ParameterizedTest
+    @MethodSource("waitsForAPerson")
+    void testWaitThatCannotBeShownStopsTheAnswer(Map<String, Object> metadata) {
+        when(appChatRequestReader.read(any(), any())).thenReturn(Optional.empty());
+
+        assertThat(appChatPauseHandler.handleWaitOfAnswer(answer, waitingJob(ANSWER_JOB_ID, metadata))).isTrue();
+
+        verify(appConversationService).updateEndReason(
+            ANSWER_ID,
+            metadata.equals(APPROVAL) ? AppConversationEndReason.APPROVAL : AppConversationEndReason.QUESTION);
+        verify(appChatJobStopper).stop(ANSWER_JOB_ID);
     }
 
     @Test

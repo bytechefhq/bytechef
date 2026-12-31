@@ -38,6 +38,7 @@ import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -241,6 +242,19 @@ class AppChatRequestReaderTest {
             Respondents.toContinueParameters(
                 List.of(new Respondent(Place.BYTECHEF, "ana@example.com", null)), List.of()),
             Map.of());
+
+        assertThat(read().getDecider()).isEqualTo(AppConversationRequestDecider.SOMEONE_ELSE);
+    }
+
+    @Test
+    void testUnreadableListIsForSomeoneElse() {
+        Map<String, Object> continueParameters = new HashMap<>(
+            Respondents.toContinueParameters(List.of(new Respondent(Place.BYTECHEF, "ben@example.com", null)),
+                List.of()));
+
+        continueParameters.replaceAll((key, value) -> "unreadable");
+
+        stubWait(MetadataConstants.APPROVAL_RESUME, continueParameters, Map.of());
 
         assertThat(read().getDecider()).isEqualTo(AppConversationRequestDecider.SOMEONE_ELSE);
     }

@@ -230,11 +230,18 @@ public class AppChatAnswerRegistry {
     public void showRequests(long answerId) {
         AppChatLiveAnswer liveAnswer = liveAnswers.get(AnswerKey.of(answerId));
 
-        if (liveAnswer != null && !liveAnswer.isHeld()) {
-            updateReadAnswer(liveAnswer);
-
-            wake(liveAnswer);
+        if (liveAnswer == null) {
+            return;
         }
+
+        if (liveAnswer.isHeld()) {
+            appConversationService.fetchAnswer(answerId)
+                .ifPresent(answer -> updateRequests(liveAnswer, answer));
+        } else {
+            updateReadAnswer(liveAnswer);
+        }
+
+        wake(liveAnswer);
     }
 
     @EventListener(ContextClosedEvent.class)

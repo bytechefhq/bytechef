@@ -206,7 +206,15 @@ public class AppChatRequestReader {
             return AppConversationRequestDecider.ADMINISTRATOR;
         }
 
-        Optional<List<Respondent>> respondentsOptional = SuspendUtils.extractRespondents(taskMetadata);
+        Optional<List<Respondent>> respondentsOptional;
+
+        try {
+            respondentsOptional = SuspendUtils.extractRespondents(taskMetadata);
+        } catch (IllegalArgumentException illegalArgumentException) {
+            log.warn("Could not read who can answer in job {}", job.getId(), illegalArgumentException);
+
+            return AppConversationRequestDecider.SOMEONE_ELSE;
+        }
 
         if (respondentsOptional.isEmpty()) {
             return AppConversationRequestDecider.PERSON;

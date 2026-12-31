@@ -147,6 +147,27 @@ class AppConversationRequestServiceIntTest {
     }
 
     @Test
+    void testDecidedRequestIsOpenedAgainAfterATime() {
+        Long id = open("f1", null).getId();
+
+        open("f2", null);
+
+        Instant later = Instant.now()
+            .plusSeconds(60);
+
+        assertThat(appConversationRequestService.reopenRequest(messageId, "f1", later)).isFalse();
+
+        changeState(id, AppConversationRequestState.APPROVED);
+
+        assertThat(appConversationRequestService.reopenRequest(messageId, "f1", PAST)).isFalse();
+        assertThat(appConversationRequestService.reopenRequest(messageId, "f1", later)).isTrue();
+        assertStates(AppConversationRequestState.OPEN, AppConversationRequestState.OPEN);
+
+        assertThat(appConversationRequestService.closeRequest(messageId, "f1")).isTrue();
+        assertThat(appConversationRequestService.reopenRequest(messageId, "f1", later)).isFalse();
+    }
+
+    @Test
     void testClosedRequestTellsWhetherItExpired() {
         open("f1", PAST);
         open("f2", null);

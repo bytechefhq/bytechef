@@ -680,6 +680,28 @@ class AppChatAnswerRegistryTest {
     }
 
     @Test
+    void testStoredRequestIsShownWhileTheAnswerIsHeld() {
+        appChatAnswerRegistry.open(ANSWER_ID);
+
+        listen(appChatAnswerRegistry, listener);
+        runTasks();
+
+        when(appConversationRequestService.getRequests(any())).thenReturn(List.of(newRequest()));
+
+        int eventCount = listener.getEvents()
+            .size();
+
+        appChatAnswerRegistry.showRequests(ANSWER_ID);
+
+        runTasks();
+
+        assertThat(listener.getEvents()).hasSize(eventCount + 1)
+            .last()
+            .asString()
+            .startsWith("snapshot RUNNING");
+    }
+
+    @Test
     void testResumedAnswerGoesOnAfterThePause() {
         appChatAnswerTable.updateText("May I?\n\n", NOW);
 

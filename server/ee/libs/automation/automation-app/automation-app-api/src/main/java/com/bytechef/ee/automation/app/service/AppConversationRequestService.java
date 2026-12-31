@@ -41,4 +41,6 @@ public interface AppConversationRequestService {
     AppConversationRequest open(AppConversationRequest appConversationRequest);
 
     boolean reopen(long id, AppConversationRequestState fromState, AppConversationRequestDecider decider);
+
+    boolean reopenRequest(long messageId, String fingerprint, Instant decidedBefore);
 }

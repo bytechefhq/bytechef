@@ -126,6 +126,13 @@ public class AppChatRequestAnswerer {
                 .isPresent());
     }
 
+    private static AppConversationRequestState getClosedState(AppConversationRequest appConversationRequest) {
+        Instant expiresDate = appConversationRequest.getExpiresDate();
+
+        return expiresDate != null && !expiresDate.isAfter(Instant.now())
+            ? AppConversationRequestState.EXPIRED : AppConversationRequestState.CLOSED;
+    }
+
     private static AppConversationRequestState getState(
         AppConversationRequestKind kind, AppChatRequestDecision appChatRequestDecision) {
 
@@ -186,7 +193,7 @@ public class AppChatRequestAnswerer {
             case OK -> appConversationService.updateLastWaitedDate(answerId, Instant.now());
             case GONE, JOB_FAILED -> {
                 appConversationRequestService.changeState(
-                    appConversationRequest.getId(), state, AppConversationRequestState.CLOSED);
+                    appConversationRequest.getId(), state, getClosedState(appConversationRequest));
 
                 appChatAnswerRegistry.letGo(answerId);
 

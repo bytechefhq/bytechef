@@ -41,9 +41,11 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResume
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -273,10 +275,28 @@ class AppChatRequestAnswererTest {
         when(webhookWorkflowExecutor.resumeStreaming(anyString(), any(), any(), any())).thenReturn(jobResumeOutcome);
     }
 
+    @Test
+    void testAnswerAfterTheExpiryMarksTheRequestAsExpired() {
+        stubRequest(
+            AppConversationRequestDecider.PERSON, false, getFingerprint(), Instant.parse("2026-01-01T10:00:00Z"));
+        stubOutcome(JobResumeOutcome.GONE);
+
+        assertRefused(AppErrorType.APP_CHAT_REQUEST_CLOSED);
+
+        verify(appConversationRequestService).changeState(
+            REQUEST_ID, AppConversationRequestState.APPROVED, AppConversationRequestState.EXPIRED);
+    }
+
     private void stubRequest(AppConversationRequestDecider decider, boolean needsForm, String fingerprint) {
+        stubRequest(decider, needsForm, fingerprint, null);
+    }
+
+    private void stubRequest(
+        AppConversationRequestDecider decider, boolean needsForm, String fingerprint, @Nullable Instant expiresDate) {
+
         AppConversationRequest appConversationRequest = new AppConversationRequest(
             ANSWER_ID, AppConversationRequestKind.APPROVAL, decider,
-            new AppConversationRequestContent("Send it?", null, needsForm, List.of(), null), fingerprint, null);
+            new AppConversationRequestContent("Send it?", null, needsForm, List.of(), null), fingerprint, expiresDate);
 
         ReflectionTestUtils.setField(appConversationRequest, "id", REQUEST_ID);
 

@@ -332,6 +332,9 @@ class AutomationMethodSecurityConfigurationTest {
             "AppWorkflowApiController#executeWorkflow",
             "app runtime, authenticated by the app secret key and confined to the calling app's own bindings"),
         Map.entry(
+            "AppConversationApiController#answerRequest",
+            "app runtime, authenticated by the app secret key and confined to the agents the app's accepted needs name"),
+        Map.entry(
             "AppConversationApiController#deleteConversation",
             "app runtime, authenticated by the app secret key and confined to the agents the app's accepted needs name"),
         Map.entry(
@@ -367,6 +370,9 @@ class AutomationMethodSecurityConfigurationTest {
         Map.entry(
             "AppConversationApiController#uploadFile",
             "app runtime, authenticated by the app secret key and confined to the agents the app's accepted needs name"),
+        Map.entry(
+            "ByteChefAppConversationApiController#answerRequest",
+            "ByteChefAppCallAuthorizerImpl requires APP_USE on the instance, and APP_MANAGE in Development"),
         Map.entry(
             "ByteChefAppConversationApiController#deleteConversation",
             "ByteChefAppCallAuthorizerImpl requires APP_USE on the instance, and APP_MANAGE in Development"),

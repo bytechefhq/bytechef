@@ -20,6 +20,7 @@ import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.util.WorkflowCallResults;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -44,6 +45,7 @@ public class AppChatPauseHandler {
     private static final Logger log = LoggerFactory.getLogger(AppChatPauseHandler.class);
 
     private static final int MAX_DEPTH = 20;
+    private static final Duration RESUME_TIME_LIMIT = Duration.ofMinutes(1);
 
     private final AppChatAnswerRegistry appChatAnswerRegistry;
     private final AppChatJobStopper appChatJobStopper;
@@ -92,6 +94,13 @@ public class AppChatPauseHandler {
             stopAnswer(answer, AppConversationEndReason.APPROVAL);
         } else if (Objects.equals(waitingJob.getId(), job.getId())) {
             openRequest(answer, job);
+
+            if (!appConversationRequestService.hasRequest(answer.getId(), getFingerprint(job))) {
+                stopAnswer(
+                    answer,
+                    JobSuspends.isAwaitingApproval(job)
+                        ? AppConversationEndReason.APPROVAL : AppConversationEndReason.QUESTION);
+            }
         } else {
             appConversationService.updateLastWaitedDate(answer.getId(), Instant.now());
         }
@@ -170,21 +179,27 @@ public class AppChatPauseHandler {
         return subflowJobIds.isEmpty() ? jobService.getChildJobIds(Objects.requireNonNull(job.getId())) : subflowJobIds;
     }
 
+    private static String getFingerprint(Job job) {
+        return AppChatRequestReader.fetchFingerprint(job)
+            .orElseThrow();
+    }
+
     private static boolean isWaitingWithoutResumeId(Job job) {
         return WorkflowCallResults.isPendingApproval(job) && !JobSuspends.isAwaitingApproval(job);
     }
 
     private void openRequest(AppConversationMessage answer, Job job) {
         long answerId = answer.getId();
-        String fingerprint = AppChatRequestReader.fetchFingerprint(job)
-            .orElseThrow();
+        Instant now = Instant.now();
+        String fingerprint = getFingerprint(job);
 
-        appConversationService.updateLastWaitedDate(answerId, Instant.now());
+        appConversationService.updateLastWaitedDate(answerId, now);
 
         int closedRequestCount = appConversationRequestService.closeOtherRequests(answerId, fingerprint);
 
-        boolean opened = !appConversationRequestService.hasRequest(answerId, fingerprint) &&
-            storeRequest(answer, job);
+        boolean opened = appConversationRequestService.hasRequest(answerId, fingerprint)
+            ? appConversationRequestService.reopenRequest(answerId, fingerprint, now.minus(RESUME_TIME_LIMIT))
+            : storeRequest(answer, job);
 
         if (opened || closedRequestCount > 0) {
             appChatAnswerRegistry.showRequests(answerId);

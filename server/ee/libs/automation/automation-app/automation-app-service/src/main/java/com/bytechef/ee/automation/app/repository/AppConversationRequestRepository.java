@@ -73,6 +73,16 @@ public interface AppConversationRequestRepository extends ListCrudRepository<App
 
     @Modifying
     @Query("""
+        UPDATE app_conversation_request SET state = 0, closed_date = NULL
+         WHERE message_id = :messageId AND fingerprint = :fingerprint AND state IN (1, 2, 3)
+           AND closed_date < :decidedBefore
+        """)
+    int updateDecidedReopened(
+        @Param("messageId") long messageId, @Param("fingerprint") String fingerprint,
+        @Param("decidedBefore") Instant decidedBefore);
+
+    @Modifying
+    @Query("""
         UPDATE app_conversation_request SET state = 0, decider = :decider, closed_date = NULL
          WHERE id = :id AND state = :fromState
         """)
