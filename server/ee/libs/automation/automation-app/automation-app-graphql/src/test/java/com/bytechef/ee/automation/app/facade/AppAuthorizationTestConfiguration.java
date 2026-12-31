@@ -250,6 +250,11 @@ public class AppAuthorizationTestConfiguration {
     }
 
     @Bean
+    AppNeedsProposals appNeedsProposals() {
+        return resettingMock(AppNeedsProposals.class);
+    }
+
+    @Bean
     AppPreviews appPreviews() {
         return resettingMock(AppPreviews.class);
     }

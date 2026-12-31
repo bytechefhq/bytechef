@@ -18,10 +18,14 @@ import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.domain.AppNeedsProposal;
 import com.bytechef.ee.automation.app.dto.AppCommitDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.dto.AppNeedsProposalDTO;
 import com.bytechef.ee.automation.app.dto.AppNeedsUpdateDTO;
+import com.bytechef.ee.automation.app.dto.ProposedAppNeeds;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppNeedsProposals.ProposedChoices;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
@@ -39,6 +43,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -68,6 +73,7 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
 
     private final AppAuditPublisher appAuditPublisher;
     private final AppNeedNormalizer appNeedNormalizer;
+    private final AppNeedsProposals appNeedsProposals;
     private final AppPreviews appPreviews;
     private final AppService appService;
     private final ByteChefAppSourceAcceptor byteChefAppSourceAcceptor;
@@ -77,8 +83,8 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
 
     @SuppressFBWarnings("EI")
     public AppDraftFacadeImpl(
-        AppAuditPublisher appAuditPublisher, AppFileStorage appFileStorage, AppPreviews appPreviews,
-        AppProjectAccess appProjectAccess, AppService appService,
+        AppAuditPublisher appAuditPublisher, AppFileStorage appFileStorage, AppNeedsProposals appNeedsProposals,
+        AppPreviews appPreviews, AppProjectAccess appProjectAccess, AppService appService,
         ObjectProvider<AssetFileFacade> assetFileFacadeProvider,
         CallableWorkflowChecker callableWorkflowChecker, PlatformTransactionManager platformTransactionManager,
         ProjectService projectService, ProjectWorkflowService projectWorkflowService,
@@ -87,6 +93,7 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
         this.appAuditPublisher = appAuditPublisher;
         this.appNeedNormalizer = new AppNeedNormalizer(
             appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService, workflowService);
+        this.appNeedsProposals = appNeedsProposals;
         this.appPreviews = appPreviews;
         this.appService = appService;
         this.byteChefAppSourceAcceptor = new ByteChefAppSourceAcceptor(
@@ -101,43 +108,29 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
     @Override
     @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
         "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    @Transactional(propagation = Propagation.SUPPORTS)
     public AppDraftDTO accept(
         long appId, @Nullable String sourceSha256, @Nullable String acceptedSourceSha256, String needsSha256) {
 
-        App app = lockAppInDraft(appId);
+        AcceptedDraft acceptedDraft = saveTransactionTemplate.execute(
+            transactionStatus -> acceptDraft(appId, sourceSha256, acceptedSourceSha256, needsSha256));
 
-        Map<String, Object> data = new HashMap<>();
+        App acceptedApp = acceptedDraft.app();
 
-        data.put("needsSha256", needsSha256);
+        appNeedsProposals.fillPreview(acceptedApp, acceptedDraft.proposedChoices());
 
-        if (app.getKind() == AppKind.STANDALONE) {
-            if (sourceSha256 != null || acceptedSourceSha256 != null) {
-                AppInstanceByteChefRules.checkSource(app);
-            }
+        return AppDraftDTO.of(acceptedApp, null, sourceSha256, sourceSha256 != null);
+    }
 
-            checkNeedsUnchanged(app, needsSha256);
-        } else {
-            long assetFileId = getSourceAssetFileId(app);
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public AppDraftDTO discardProposal(long appId, String expectedNeedsSha256) {
+        App updatedApp = saveTransactionTemplate.execute(
+            transactionStatus -> discardWaitingProposal(appId, expectedNeedsSha256));
 
-            checkAcceptedSourceUnchanged(app, acceptedSourceSha256);
-
-            AssetFile assetFile = byteChefAppSourceDraftReader.getAssetFile(app, assetFileId);
-            ByteChefAppSourceContent content = readUnchangedContent(app, assetFile, assetFileId, sourceSha256);
-
-            checkNeedsUnchanged(app, needsSha256);
-            byteChefAppSourceAcceptor.accept(app, assetFile, content, SourceAcceptance.REVIEWED);
-
-            data.put("assetFileId", assetFileId);
-            data.put("sha256", content.getSha256());
-        }
-
-        App acceptedApp = appService.acceptNeeds(appId);
-
-        appPreviews.synchronize(acceptedApp);
-
-        appAuditPublisher.publish(AppAuditEvent.APP_DRAFT_ACCEPTED, appId, data);
-
-        return AppDraftDTO.of(acceptedApp, sourceSha256, sourceSha256 != null);
+        return toAppDraftDTO(updatedApp);
     }
 
     @Override
@@ -150,6 +143,17 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
         AppDraftChecks.checkInDraft(app);
 
         return toAppDraftDTO(app);
+    }
+
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public AppDraftDTO proposeNeeds(long appId, ProposedAppNeeds proposedNeeds, String expectedNeedsSha256) {
+        App updatedApp = saveTransactionTemplate.execute(
+            transactionStatus -> saveProposal(appId, proposedNeeds, expectedNeedsSha256));
+
+        return toAppDraftDTO(updatedApp);
     }
 
     @Override
@@ -184,7 +188,7 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
         "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     @Transactional(propagation = Propagation.SUPPORTS)
     public AppDraftDTO updateNeeds(long appId, AppNeeds needs) {
-        return updateNeedsAndReadDraft(appId, needs, NeedsAcceptance.ACCEPT);
+        return updateNeedsAndReadDraft(appId, needs, NeedsAcceptance.ACCEPT, null);
     }
 
     @Override
@@ -192,7 +196,15 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
         "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     @Transactional(propagation = Propagation.SUPPORTS)
     public AppDraftDTO updateNeeds(long appId, AppNeeds needs, NeedsAcceptance needsAcceptance) {
-        return updateNeedsAndReadDraft(appId, needs, needsAcceptance);
+        return updateNeedsAndReadDraft(appId, needs, needsAcceptance, null);
+    }
+
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public AppDraftDTO updateNeeds(long appId, AppNeeds needs, String expectedNeedsSha256) {
+        return updateNeedsAndReadDraft(appId, needs, NeedsAcceptance.ACCEPT, expectedNeedsSha256);
     }
 
     @Override
@@ -202,14 +214,56 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
     public AppNeedsUpdateDTO updateNeeds(
         long appId, AppNeeds needs, NeedsAcceptance needsAcceptance, boolean keepAgents) {
 
-        App updatedApp = saveTransactionTemplate.execute(
-            transactionStatus -> saveNeeds(appId, needs, needsAcceptance, keepAgents));
+        App updatedApp = updateNeedsAndFillPreview(appId, needs, needsAcceptance, keepAgents, null);
 
         AppNeeds updatedNeeds = updatedApp.getNeeds();
 
         Map<String, AgentNeed> keptAgents = keepAgents ? new TreeMap<>(updatedNeeds.agents()) : Map.of();
 
         return new AppNeedsUpdateDTO(toAppDraftDTO(updatedApp), List.copyOf(keptAgents.keySet()));
+    }
+
+    private AcceptedDraft acceptDraft(
+        long appId, @Nullable String sourceSha256, @Nullable String acceptedSourceSha256, String needsSha256) {
+
+        App app = lockAppInDraft(appId);
+
+        Map<String, Object> data = new HashMap<>();
+
+        data.put("needsSha256", AppNeedRules.hash(app.getNeeds()));
+
+        if (app.getKind() == AppKind.STANDALONE) {
+            if (sourceSha256 != null || acceptedSourceSha256 != null) {
+                AppInstanceByteChefRules.checkSource(app);
+            }
+
+            checkNeedsUnchanged(app, needsSha256, AppErrorType.SOURCE_CHANGED);
+        } else {
+            long assetFileId = getSourceAssetFileId(app);
+
+            checkAcceptedSourceUnchanged(app, acceptedSourceSha256);
+
+            AssetFile assetFile = byteChefAppSourceDraftReader.getAssetFile(app, assetFileId);
+            ByteChefAppSourceContent content = readUnchangedContent(app, assetFile, assetFileId, sourceSha256);
+
+            checkNeedsUnchanged(app, needsSha256, AppErrorType.SOURCE_CHANGED);
+            byteChefAppSourceAcceptor.accept(app, assetFile, content, SourceAcceptance.REVIEWED);
+
+            data.put("assetFileId", assetFileId);
+            data.put("sha256", content.getSha256());
+        }
+
+        ProposedChoices proposedChoices = fetchProposedChoices(app);
+
+        appNeedsProposals.delete(appId);
+
+        App acceptedApp = appService.acceptNeeds(appId);
+
+        appPreviews.synchronize(acceptedApp);
+
+        appAuditPublisher.publish(AppAuditEvent.APP_DRAFT_ACCEPTED, appId, data);
+
+        return new AcceptedDraft(acceptedApp, proposedChoices);
     }
 
     private static void checkAcceptedSourceUnchanged(App app, @Nullable String acceptedSourceSha256) {
@@ -220,12 +274,41 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
         }
     }
 
-    private static void checkNeedsUnchanged(App app, String needsSha256) {
-        if (!AppHashes.isEqual(AppNeedRules.hash(app.getNeeds()), needsSha256)) {
+    private static void checkNeedsUnchanged(App app, String needsSha256, AppErrorType appErrorType) {
+        if (!AppHashes.isEqual(AppNeedRules.hashWithSchemas(app.getNeeds()), needsSha256)) {
             throw new ConfigurationException(
-                "The needs of app %s changed since they were reviewed".formatted(app.getId()),
-                AppErrorType.SOURCE_CHANGED);
+                "The needs of app %s changed since they were reviewed".formatted(app.getId()), appErrorType);
         }
+    }
+
+    private App discardWaitingProposal(long appId, String expectedNeedsSha256) {
+        App app = lockAppInDraft(appId);
+
+        checkNeedsUnchanged(app, expectedNeedsSha256, AppErrorType.APP_NEEDS_CHANGED);
+
+        Optional<AppNeedsProposal> waitingProposal = appNeedsProposals.fetchWaiting(app);
+
+        if (waitingProposal.isEmpty()) {
+            throw new ConfigurationException(
+                "No proposal of needs waits in app %s".formatted(appId), AppErrorType.APP_NEEDS_CHANGED);
+        }
+
+        return discardWaitingProposal(app);
+    }
+
+    private App discardWaitingProposal(App app) {
+        long appId = app.getId();
+        AppNeeds acceptedNeeds = app.getAcceptedNeeds();
+        String needsSha256 = AppNeedRules.hashWithSchemas(app.getNeeds());
+
+        App updatedApp = appService.updateNeeds(appId, acceptedNeeds == null ? AppNeeds.empty() : acceptedNeeds);
+
+        appNeedsProposals.delete(appId);
+
+        appAuditPublisher.publish(
+            AppAuditEvent.APP_NEEDS_PROPOSAL_DISCARDED, appId, Map.of("needsSha256", needsSha256));
+
+        return updatedApp;
     }
 
     private DraftSource fetchDraftSource(App app) {
@@ -246,6 +329,12 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
 
             return DraftSource.UNKNOWN;
         }
+    }
+
+    private @Nullable ProposedChoices fetchProposedChoices(App app) {
+        return appNeedsProposals.fetchWaiting(app)
+            .map(appNeedsProposal -> ProposedChoices.of(app, appNeedsProposal))
+            .orElse(null);
     }
 
     private DraftSource readDraftSource(App app, long assetFileId) {
@@ -302,8 +391,19 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
         return content;
     }
 
-    private App saveNeeds(long appId, AppNeeds needs, NeedsAcceptance needsAcceptance, boolean keepAgents) {
+    private AcceptedDraft saveNeeds(
+        long appId, AppNeeds needs, NeedsAcceptance needsAcceptance, boolean keepAgents,
+        @Nullable String expectedNeedsSha256) {
+
         App app = lockAppInDraft(appId);
+
+        if (expectedNeedsSha256 != null) {
+            checkNeedsUnchanged(app, expectedNeedsSha256, AppErrorType.APP_NEEDS_CHANGED);
+        }
+
+        ProposedChoices proposedChoices = fetchProposedChoices(app);
+
+        appNeedsProposals.delete(appId);
 
         AppNeeds newNeeds = keepAgents ? withAgents(needs, Map.of()) : needs;
 
@@ -330,18 +430,89 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
             AppAuditEvent.APP_DRAFT_NEEDS_UPDATED, appId,
             Map.of("accepted", accepted, "needsSha256", AppNeedRules.hash(updatedApp.getNeeds())));
 
+        return new AcceptedDraft(updatedApp, accepted ? proposedChoices : null);
+    }
+
+    private App saveProposal(long appId, ProposedAppNeeds proposedNeeds, String expectedNeedsSha256) {
+        App app = lockAppInDraft(appId);
+
+        AppNeeds currentNeeds = app.getNeeds();
+        boolean needsAccepted = app.areNeedsAccepted();
+        Optional<AppNeedsProposal> waitingProposal = appNeedsProposals.fetchWaiting(app);
+
+        if (!needsAccepted && waitingProposal.isEmpty() &&
+            (app.getAcceptedNeeds() != null || !currentNeeds.equals(AppNeeds.empty()))) {
+
+            throw new ConfigurationException(
+                "A person or a tool changed the needs of app %s and nobody accepted them".formatted(appId),
+                AppErrorType.APP_DRAFT_NOT_ACCEPTED);
+        }
+
+        checkNeedsUnchanged(app, expectedNeedsSha256, AppErrorType.APP_NEEDS_CHANGED);
+
+        AppNeeds normalizedNeeds = appNeedNormalizer.normalize(app, proposedNeeds.needs());
+
+        String needsSha256 = AppNeedRules.hashWithSchemas(normalizedNeeds);
+        AppNeeds acceptedNeeds = app.getAcceptedNeeds();
+
+        if (waitingProposal.isPresent() && acceptedNeeds != null &&
+            AppHashes.isEqual(AppNeedRules.hashWithSchemas(acceptedNeeds), needsSha256)) {
+
+            return discardWaitingProposal(app);
+        }
+
+        if ((needsAccepted || waitingProposal.isPresent()) &&
+            AppHashes.isEqual(AppNeedRules.hashWithSchemas(currentNeeds), needsSha256)) {
+
+            throw new ConfigurationException(
+                ("App %s has these needs already. Which table or deployment fills a need is chosen in ByteChef, on the "
+                    +
+                    "Preview tab of the app").formatted(appId),
+                AppErrorType.APP_NEEDS_INVALID);
+        }
+
+        App updatedApp = appService.proposeNeeds(appId, normalizedNeeds);
+
+        appNeedsProposals.replace(
+            new AppNeedsProposal(
+                appId, needsSha256, JsonUtils.write(proposedNeeds.plan()), proposedNeeds.choices(),
+                proposedNeeds.workflowProjectDeploymentId()));
+
+        appAuditPublisher.publish(
+            AppAuditEvent.APP_NEEDS_PROPOSED, appId,
+            Map.of("needsSha256", needsSha256, "replaced", waitingProposal.isPresent()));
+
         return updatedApp;
     }
 
     private AppDraftDTO toAppDraftDTO(App app) {
         DraftSource draftSource = fetchDraftSource(app);
 
-        return AppDraftDTO.of(app, draftSource.sha256(), draftSource.accepted());
+        return AppDraftDTO.of(
+            app, appNeedsProposals.fetchWaiting(app)
+                .map(AppNeedsProposalDTO::of)
+                .orElse(null),
+            draftSource.sha256(), draftSource.accepted());
     }
 
-    private AppDraftDTO updateNeedsAndReadDraft(long appId, AppNeeds needs, NeedsAcceptance needsAcceptance) {
-        App updatedApp = saveTransactionTemplate.execute(
-            transactionStatus -> saveNeeds(appId, needs, needsAcceptance, false));
+    private App updateNeedsAndFillPreview(
+        long appId, AppNeeds needs, NeedsAcceptance needsAcceptance, boolean keepAgents,
+        @Nullable String expectedNeedsSha256) {
+
+        AcceptedDraft savedDraft = saveTransactionTemplate.execute(
+            transactionStatus -> saveNeeds(appId, needs, needsAcceptance, keepAgents, expectedNeedsSha256));
+
+        App savedApp = savedDraft.app();
+
+        appNeedsProposals.fillPreview(savedApp, savedDraft.proposedChoices());
+
+        return savedApp;
+    }
+
+    private AppDraftDTO updateNeedsAndReadDraft(
+        long appId, AppNeeds needs, NeedsAcceptance needsAcceptance, @Nullable String expectedNeedsSha256) {
+
+        App updatedApp = updateNeedsAndFillPreview(appId, needs, needsAcceptance, false, expectedNeedsSha256);
 
         return toAppDraftDTO(updatedApp);
     }
@@ -349,6 +520,9 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
     private static AppNeeds withAgents(AppNeeds needs, Map<String, AgentNeed> agents) {
         return new AppNeeds(
             needs.workflows(), needs.tables(), needs.connections(), needs.apiCollections(), agents);
+    }
+
+    private record AcceptedDraft(App app, @Nullable ProposedChoices proposedChoices) {
     }
 
     private record DraftSource(@Nullable String sha256, boolean accepted) {

@@ -570,7 +570,7 @@ class ByteChefAppPublishFacadeIntTest {
         App app = appService.getApp(appId);
 
         appDraftFacade.accept(
-            appId, sourceSha256, app.getAcceptedSourceHash(), AppNeedRules.hash(AppNeeds.empty()));
+            appId, sourceSha256, app.getAcceptedSourceHash(), AppNeedRules.hashWithSchemas(AppNeeds.empty()));
     }
 
     private static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {

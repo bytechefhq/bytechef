@@ -455,7 +455,8 @@ class AppDraftApiControllerIntTest {
 
     private static AppDraftDTO draftDto(AppNeeds needs) {
         return new AppDraftDTO(
-            1L, AppKind.STANDALONE, false, null, needs, "needs-hash", false, null, "accepted-needs-hash", null, false,
+            1L, AppKind.STANDALONE, false, null, needs, "needs-hash", "full-needs-hash", false, null, null,
+            "accepted-needs-hash", null, false,
             null, false, null, null, null, null);
     }
 
@@ -471,7 +472,8 @@ class AppDraftApiControllerIntTest {
             Map.of());
 
         return new AppDraftDTO(
-            1L, AppKind.STANDALONE, true, null, needs, "needs-hash", true, needs, "accepted-needs-hash", "source-hash",
+            1L, AppKind.STANDALONE, true, null, needs, "needs-hash", "full-needs-hash", true, null, needs,
+            "accepted-needs-hash", "source-hash",
             false,
             "accepted-source-hash", false, "main",
             "abc123", "main", "abc123");

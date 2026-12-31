@@ -28,8 +28,11 @@ import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepos
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ProposedAppNeeds;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
+import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -63,6 +66,8 @@ import org.springframework.test.context.ActiveProfiles;
 class AppDraftFacadeAuthorizationIntTest {
 
     private static final String COMMIT = "a".repeat(40);
+    private static final ProposedAppNeeds PROPOSED_NEEDS = new ProposedAppNeeds(
+        AppNeeds.empty(), new ByteChefAppPlanDTO(null, null, null, null, null, null), AppNeedChoices.empty(), null);
     private static final String SHA256 = "0".repeat(64);
 
     @Autowired
@@ -119,7 +124,14 @@ class AppDraftFacadeAuthorizationIntTest {
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> appDraftFacade.accept(APP, SHA256, SHA256, SHA256))
             .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> appDraftFacade.updateNeeds(APP, AppNeeds.empty(), SHA256))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> appDraftFacade.proposeNeeds(APP, PROPOSED_NEEDS, SHA256))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> appDraftFacade.discardProposal(APP, SHA256))
+            .isInstanceOf(AccessDeniedException.class);
 
+        verify(appService, never()).proposeNeeds(anyLong(), any());
         verify(appService, never()).updateNeeds(anyLong(), any());
         verify(appService, never()).acceptNeeds(anyLong());
     }
@@ -137,7 +149,7 @@ class AppDraftFacadeAuthorizationIntTest {
 
         assertThatCode(() -> appDraftFacade.getDraft(APP)).doesNotThrowAnyException();
         assertThatCode(() -> appDraftFacade.updateNeeds(APP, AppNeeds.empty())).doesNotThrowAnyException();
-        assertThatCode(() -> appDraftFacade.accept(APP, null, null, AppNeedRules.hash(AppNeeds.empty())))
+        assertThatCode(() -> appDraftFacade.accept(APP, null, null, AppNeedRules.hashWithSchemas(AppNeeds.empty())))
             .doesNotThrowAnyException();
     }
 
@@ -177,6 +189,11 @@ class AppDraftFacadeAuthorizationIntTest {
             AppErrorType.APP_NOT_FOUND);
         assertErrorType(() -> appDraftFacade.accept(APP, SHA256, SHA256, SHA256), AppErrorType.APP_NOT_FOUND);
         assertErrorType(() -> appDraftFacade.setCommit(APP, "main", COMMIT), AppErrorType.APP_NOT_FOUND);
+        assertErrorType(
+            () -> appDraftFacade.updateNeeds(APP, AppNeeds.empty(), SHA256), AppErrorType.APP_NOT_FOUND);
+        assertErrorType(
+            () -> appDraftFacade.proposeNeeds(APP, PROPOSED_NEEDS, SHA256), AppErrorType.APP_NOT_FOUND);
+        assertErrorType(() -> appDraftFacade.discardProposal(APP, SHA256), AppErrorType.APP_NOT_FOUND);
     }
 
     private static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {

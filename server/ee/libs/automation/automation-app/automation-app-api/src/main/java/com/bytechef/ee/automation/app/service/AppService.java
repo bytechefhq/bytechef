@@ -82,6 +82,8 @@ public interface AppService {
 
     void lockSourceAssetFile(long assetFileId);
 
+    App proposeNeeds(long id, AppNeeds needs);
+
     App removeFromDraft(long id);
 
     App restore(

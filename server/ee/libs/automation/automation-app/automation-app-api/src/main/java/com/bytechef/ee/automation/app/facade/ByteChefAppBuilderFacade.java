@@ -7,12 +7,14 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.ee.automation.app.dto.AppDraftDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanNamesDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO;
+import com.bytechef.ee.automation.app.dto.WantedAppNeedsDTO;
 import java.util.List;
 import java.util.Map;
 
@@ -25,6 +27,8 @@ public interface ByteChefAppBuilderFacade {
 
     ByteChefAppBuilderStateDTO createApp(long workspaceId, ByteChefAppPlanDTO plan);
 
+    AppDraftDTO createProposedApp(long workspaceId, WantedAppNeedsDTO wantedNeeds);
+
     ByteChefAppWorkflowDeploymentDTO deployWorkflows(long appId, Map<String, String> workflowUuids);
 
     List<ByteChefAppSummaryDTO> getApps(long workspaceId);
@@ -34,6 +38,9 @@ public interface ByteChefAppBuilderFacade {
     ByteChefAppPlanNamesDTO getChangedPlanNames(long workspaceId, long appId, ByteChefAppPlanDTO plan);
 
     ByteChefAppPlanNamesDTO getNewPlanNames(long workspaceId, ByteChefAppPlanDTO plan);
+
+    AppDraftDTO proposeNeeds(
+        long appId, WantedAppNeedsDTO wantedNeeds, String expectedNeedsSha256, String expectedPlanSha256);
 
     ByteChefAppPlanReviewDTO reviewChangedPlan(
         long workspaceId, long appId, ByteChefAppPlanDTO plan, String expectedPlanSha256);

@@ -260,7 +260,7 @@ abstract class AbstractAppProjectIntTest {
         AppDraftDTO appDraft = appDraftFacade.getDraft(appId);
 
         appDraftFacade.accept(
-            appId, appDraft.sourceSha256(), appDraft.acceptedSourceSha256(), appDraft.needsSha256());
+            appId, appDraft.sourceSha256(), appDraft.acceptedSourceSha256(), appDraft.needsWithSchemasSha256());
     }
 
     int getLastProjectVersion(long versionedProjectId) {
