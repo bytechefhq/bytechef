@@ -24,6 +24,130 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/agents/{agentKey}/chat": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Opens the chat with an agent
+         * @description Returns the agent bound to the app under this key, and the last conversation the signed-in person had with it.
+         */
+        readonly get: operations["getAgentChat"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/agents/{agentKey}/conversations": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Lists the conversations of the signed-in person
+         * @description Lists the last 50 conversations the signed-in person had with the agent in this app, the newest first. A conversation starts with its first message.
+         */
+        readonly get: operations["getConversations"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/agents/{agentKey}/conversations/{conversationId}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Returns a conversation
+         * @description Returns a conversation with its last 200 messages. A conversation of another person, another app or another agent does not exist here.
+         */
+        readonly get: operations["getConversation"];
+        readonly put?: never;
+        readonly post?: never;
+        /**
+         * Deletes a conversation
+         * @description Deletes a conversation for the signed-in person and stops its running answer.
+         */
+        readonly delete: operations["deleteConversation"];
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/agents/{agentKey}/conversations/{conversationId}/events": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Follows the answer in progress
+         * @description Follows the last answer as an event stream. Every event has a name and JSON data. snapshot: message, the answer with all text so far. text: offset and text, where offset is the number of characters before this text. working: an empty object about every 15 seconds, so silence means a lost connection. done and failed: message, the finished answer, after which the stream ends. After a gap or a lost connection, open the stream again; it begins with a new snapshot. The stream also ends when the access token of the person expires.
+         */
+        readonly get: operations["getAnswerEvents"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/agents/{agentKey}/conversations/{conversationId}/messages": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Sends a message
+         * @description Saves a message and starts the answer of the agent. The answer is empty at first; its text comes over the events. The first message creates the conversation under the id in the path, a UUID the app makes. Sending the same clientMessageId again returns the answer that exists and does not run the agent again.
+         */
+        readonly post: operations["sendMessage"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/agents/{agentKey}/conversations/{conversationId}/stop": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Stops the running answer
+         * @description Stops the running answer. The text so far stays. Without a running answer nothing happens.
+         */
+        readonly post: operations["stopAnswer"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api-collections": {
         readonly parameters: {
             readonly query?: never;
@@ -502,6 +626,37 @@ export type components = {
             readonly proxyEnabled: boolean;
             readonly toolNames: readonly string[];
         };
+        /** @description An agent and the last conversation with it. */
+        readonly AppChat: {
+            /** @description The name of the agent. */
+            readonly agentLabel: string;
+            readonly conversation: components["schemas"]["AppConversation"] | null;
+            readonly files: components["schemas"]["AppChatFileLimits"];
+            /** @description The most characters of a message. */
+            readonly maxMessageLength: number;
+            /** @description Whether the agent remembers earlier messages of a conversation. */
+            readonly remembers: boolean;
+        };
+        readonly AppChatFile: {
+            readonly id: string;
+            readonly name: string;
+            /**
+             * Format: int64
+             * @description The size in bytes.
+             */
+            readonly size: number;
+            readonly type: components["schemas"]["AppChatFileType"];
+        };
+        /** @description The limits for the files of a message. */
+        readonly AppChatFileLimits: {
+            readonly maxCount: number;
+            /** Format: int64 */
+            readonly maxPictureSizeBytes: number;
+            /** Format: int64 */
+            readonly maxTextSizeBytes: number;
+        };
+        /** @enum {string} */
+        readonly AppChatFileType: "JPEG" | "PNG" | "TEXT" | "CSV";
         /** @description The calling app instance and the settings an app needs to sign its users in. */
         readonly AppContext: {
             /** Format: int64 */
@@ -534,6 +689,37 @@ export type components = {
              * @enum {string}
              */
             readonly userAuthMode: "NONE" | "OPTIONAL" | "REQUIRED";
+        };
+        readonly AppConversation: {
+            readonly id: string;
+            readonly messages: readonly components["schemas"]["AppConversationMessage"][];
+        };
+        /** @enum {string} */
+        readonly AppConversationEndReason: "PERSON" | "TIME_LIMIT" | "APPROVAL" | "QUESTION" | "TOO_LONG" | "PAYMENT_REQUIRED";
+        /** @description A message of the person or an answer of the agent. */
+        readonly AppConversationMessage: {
+            /** @description Why an answer ended early, or null. */
+            readonly endReason: components["schemas"]["AppConversationEndReason"] | null;
+            /** @description The files the person sent; absent without files. */
+            readonly files?: readonly components["schemas"]["AppChatFile"][];
+            readonly id: string;
+            readonly role: components["schemas"]["AppConversationMessageRole"];
+            readonly state: components["schemas"]["AppConversationMessageState"];
+            /** @description Markdown in an answer. The text comes from an AI model, so show it as text and never as HTML. */
+            readonly text: string;
+        };
+        /** @enum {string} */
+        readonly AppConversationMessageRole: "USER" | "ASSISTANT";
+        /** @enum {string} */
+        readonly AppConversationMessageState: "RUNNING" | "COMPLETED" | "STOPPED" | "FAILED";
+        readonly AppConversationSummary: {
+            readonly id: string;
+            /** @description Whether an answer is running. */
+            readonly isRunning: boolean;
+            /** Format: date-time */
+            readonly lastMessageDate: string;
+            /** @description The start of the first message. */
+            readonly title: string;
         };
         /** @description The signed-in user of the request. */
         readonly AppCurrentUser: {
@@ -573,6 +759,15 @@ export type components = {
             readonly type: string;
             /** @description The id that a row takes the file with. */
             readonly uploadId: string;
+        };
+        readonly AppMessageInput: {
+            /**
+             * Format: uuid
+             * @description A UUID the app makes for this message. Send the same one when the same message is sent again.
+             */
+            readonly clientMessageId: string;
+            /** @description The message of the person. */
+            readonly text: string;
         };
         /** @description A data table the calling app may reach, for one kind of rows. */
         readonly AppTable: {
@@ -935,6 +1130,10 @@ export type components = {
         };
     };
     parameters: {
+        /** @description The key under which an agent is bound to the app. */
+        readonly agentKey: string;
+        /** @description The id of a conversation, a UUID. */
+        readonly conversationId: string;
         /** @description The key of a data table, as GET /tables lists it. */
         readonly tableKey: string;
         /** @description The id of a row, a whole number of 64 bits. */
@@ -973,6 +1172,220 @@ export interface operations {
             };
             readonly 401: components["responses"]["unauthorized"];
             readonly 403: components["responses"]["forbidden"];
+            readonly 500: components["responses"]["internalServerError"];
+        };
+    };
+    readonly getAgentChat: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description The key under which an agent is bound to the app. */
+                readonly agentKey: components["parameters"]["agentKey"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The agent and the last conversation. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AppChat"];
+                };
+            };
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+        };
+    };
+    readonly getConversations: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description The key under which an agent is bound to the app. */
+                readonly agentKey: components["parameters"]["agentKey"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The conversations. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": readonly components["schemas"]["AppConversationSummary"][];
+                };
+            };
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+        };
+    };
+    readonly getConversation: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description The key under which an agent is bound to the app. */
+                readonly agentKey: components["parameters"]["agentKey"];
+                /** @description The id of a conversation, a UUID. */
+                readonly conversationId: components["parameters"]["conversationId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The conversation. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AppConversation"];
+                };
+            };
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+        };
+    };
+    readonly deleteConversation: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description The key under which an agent is bound to the app. */
+                readonly agentKey: components["parameters"]["agentKey"];
+                /** @description The id of a conversation, a UUID. */
+                readonly conversationId: components["parameters"]["conversationId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The conversation is deleted. */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 500: components["responses"]["internalServerError"];
+        };
+    };
+    readonly getAnswerEvents: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description The key under which an agent is bound to the app. */
+                readonly agentKey: components["parameters"]["agentKey"];
+                /** @description The id of a conversation, a UUID. */
+                readonly conversationId: components["parameters"]["conversationId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The events. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "text/event-stream": string;
+                };
+            };
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+        };
+    };
+    readonly sendMessage: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description The key under which an agent is bound to the app. */
+                readonly agentKey: components["parameters"]["agentKey"];
+                /** @description The id of a conversation, a UUID. */
+                readonly conversationId: components["parameters"]["conversationId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["AppMessageInput"];
+            };
+        };
+        readonly responses: {
+            /** @description The answer that has started. */
+            readonly 202: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AppConversationMessage"];
+                };
+            };
+            readonly 400: components["responses"]["badRequest"];
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 413: components["responses"]["contentTooLarge"];
+            readonly 415: components["responses"]["unsupportedMediaType"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+        };
+    };
+    readonly stopAnswer: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description The key under which an agent is bound to the app. */
+                readonly agentKey: components["parameters"]["agentKey"];
+                /** @description The id of a conversation, a UUID. */
+                readonly conversationId: components["parameters"]["conversationId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The answer is stopped. */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
             readonly 500: components["responses"]["internalServerError"];
         };
     };
