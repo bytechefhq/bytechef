@@ -52,6 +52,9 @@ const openPreview = async (page: Page, instanceId: string) => {
     return app;
 };
 
+const getSelectionBar = (page: Page, part: string) =>
+    page.getByText(`Selected: ${part}. Your connected assistant can read it now.`);
+
 test.describe('Select a part of an app in its preview', () => {
     test('tells the connected assistant which part was selected', async ({
         authenticatedPage: page,
@@ -99,7 +102,7 @@ test.describe('Select a part of an app in its preview', () => {
 
         await page.mouse.click(buttonCenter.x, buttonCenter.y);
 
-        await expect(page.getByText('Selected: Button in Card')).toBeVisible();
+        await expect(getSelectionBar(page, 'Button in Card')).toBeVisible();
         await expect(layer).toBeHidden();
         await expect(app.getByRole('heading', {name: 'Pressed 0 times'})).toBeVisible();
 
@@ -109,9 +112,14 @@ test.describe('Select a part of an app in its preview', () => {
         expect(selection).toMatchObject({line: getLine(SOURCE, '<Button'), part: 'Button in Card'});
         expect(selection!.sourceLines[0]).toContain('Press me');
 
+        await page.reload();
+
+        await expect(getSelectionBar(page, 'Button in Card')).toBeVisible();
+        await expect(app.getByRole('button', {name: 'Press me'})).toBeVisible();
+
         await page.getByRole('button', {name: 'Clear'}).click();
 
-        await expect(page.getByText('Selected: Button in Card')).toBeHidden();
+        await expect(getSelectionBar(page, 'Button in Card')).toBeHidden();
         await expect.poll(async () => (await readSelection()).selected).toBe(false);
 
         await app.getByRole('button', {name: 'Press me'}).click();
@@ -157,7 +165,7 @@ test.describe('Select a part of an app in its preview', () => {
 
         await page.keyboard.press('Enter');
 
-        await expect(page.getByText('Selected: p in Card')).toBeVisible();
+        await expect(getSelectionBar(page, 'p in Card')).toBeVisible();
     });
 
     test('does not believe answers that nobody asked for', async ({authenticatedPage: page, createByteChefApp}) => {
@@ -173,6 +181,6 @@ test.describe('Select a part of an app in its preview', () => {
 
         await page.mouse.click(buttonBox.x + buttonBox.width / 2, buttonBox.y + buttonBox.height / 2);
 
-        await expect(page.getByText('Selected: Button in Card')).toBeVisible();
+        await expect(getSelectionBar(page, 'Button in Card')).toBeVisible();
     });
 });
