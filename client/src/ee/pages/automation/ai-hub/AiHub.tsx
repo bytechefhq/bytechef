@@ -4,7 +4,7 @@ import AiHubChatsSidebarPinButton from '@/ee/pages/automation/ai-hub/AiHubChatsS
 import AiHubChatsSidebarToggle from '@/ee/pages/automation/ai-hub/AiHubChatsSidebarToggle';
 import AiHubHomePanel from '@/ee/pages/automation/ai-hub/AiHubHomePanel';
 import AiHubPanel from '@/ee/pages/automation/ai-hub/AiHubPanel';
-import AiHubResourcePanel from '@/ee/pages/automation/ai-hub/AiHubResourcePanel';
+import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubChatsSidebar from '@/ee/pages/automation/ai-hub/chats/AiHubChatsSidebar';
 import {AI_HUB_CHATS_STALE_TIME, toChats} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {useSwitchChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
@@ -17,6 +17,7 @@ import {useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTab
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import BetaBadge from '@/shared/components/BetaBadge';
 import ErrorBoundary from '@/shared/error/ErrorBoundary';
+import LazyLoadWrapper from '@/shared/error/LazyLoadWrapper';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {AiHubChatStatus, useAiHubChatsQuery} from '@/shared/middleware/graphql';
@@ -24,10 +25,12 @@ import {useGetUserWorkspacesQuery} from '@/shared/queries/automation/workspaces.
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {BuildingIcon, MessageSquareOffIcon} from 'lucide-react';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {lazy, useEffect, useMemo, useRef, useState} from 'react';
 import {type PanelImperativeHandle} from 'react-resizable-panels';
 import {Link, useNavigate, useParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
+
+const AiHubResourcePanel = lazy(() => import('@/ee/pages/automation/ai-hub/AiHubResourcePanel'));
 
 const RESOURCE_PANEL_ANIMATION_MS = 320;
 
@@ -288,7 +291,11 @@ const AiHub = () => {
                         panelRef={resourcePanelHandleRef}
                     >
                         <div className="size-full overflow-hidden">
-                            {resourcePanelMounted && <AiHubResourcePanel />}
+                            {resourcePanelMounted && (
+                                <LazyLoadWrapper fallback={<AiHubViewerLoading label="Loading panel" />}>
+                                    <AiHubResourcePanel />
+                                </LazyLoadWrapper>
+                            )}
                         </div>
                     </ResizablePanel>
                 </ResizablePanelGroup>

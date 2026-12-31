@@ -302,7 +302,7 @@ describe('AssetFileViewer text previews', () => {
 });
 
 describe('AssetFileViewer editor', () => {
-    it('renders an editable editor that reports content changes', () => {
+    it('renders an editable editor that reports content changes', async () => {
         const handleEditorContentChange = vi.fn();
 
         mockContent('{"a":1}', 'application/json');
@@ -316,7 +316,7 @@ describe('AssetFileViewer editor', () => {
             />
         );
 
-        const editor = screen.getByTestId('monaco-editor-mock');
+        const editor = await screen.findByTestId('monaco-editor-mock');
 
         expect(editor).toHaveAttribute('data-language', 'json');
         expect(editor).toHaveAttribute('data-readonly', 'false');
@@ -329,12 +329,12 @@ describe('AssetFileViewer editor', () => {
         expect(handleEditorContentChange).toHaveBeenNthCalledWith(2, '');
     });
 
-    it('renders a read-only editor without a change handler', () => {
+    it('renders a read-only editor without a change handler', async () => {
         mockContent('text', 'text/plain');
 
         render(<AssetFileViewer fileId="12" name="notes.txt" viewMode="editor" />);
 
-        expect(screen.getByTestId('monaco-editor-mock')).toHaveAttribute('data-readonly', 'true');
+        expect(await screen.findByTestId('monaco-editor-mock')).toHaveAttribute('data-readonly', 'true');
 
         fireEvent.click(screen.getByText('change'));
     });
