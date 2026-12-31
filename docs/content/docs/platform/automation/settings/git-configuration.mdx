@@ -60,11 +60,16 @@ separate push action.
 
 - The commit message is the version description you type at publish time. If you leave it empty, the
   commit message is `Update workflows`.
+- The commit's author is the user who publishes the project, with the name and email address of their
+  ByteChef account. A publish without a ByteChef user behind it uses the Git identity of the server.
 - After the push, the version's description is annotated with the repository URL, the branch, and the
   commit hash, so a ByteChef version and a Git commit reference each other.
 - The push writes the complete workflow set of the project's latest version and clears everything
   else from the branch first, so a workflow deleted from the project disappears from the branch on
   the next publish.
+- If the repository rejects the push, for example because the branch is protected, the publish fails
+  with the message of the repository, and no version is published. Pick a branch that the configured
+  credentials can push to directly.
 
 Each workflow is one file, named after its label with the workflow's format as the extension:
 a workflow labeled `Invoice Import` becomes `Invoice Import.json`. Renaming a workflow therefore
