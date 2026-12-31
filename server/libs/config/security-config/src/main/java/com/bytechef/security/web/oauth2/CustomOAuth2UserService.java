@@ -29,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -64,7 +65,6 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
 
     private static final Logger log = LoggerFactory.getLogger(CustomOAuth2UserService.class);
 
-    private static final String EMAIL_UNAVAILABLE_ERROR_CODE = "email_unavailable";
     private static final String GITHUB_EMAILS_PATH = "/emails";
     private static final Set<String> SOCIAL_REGISTRATION_IDS = Set.of("GITHUB", "GOOGLE");
 
@@ -134,9 +134,10 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
 
                 return new SocialOAuth2User(tenantUser, attributes);
             } catch (OAuth2AuthenticationException oAuth2AuthenticationException) {
-                if (emailUnavailable) {
+                if (emailUnavailable && isEmailMissing(oAuth2AuthenticationException)) {
                     throw new OAuth2AuthenticationException(
-                        new OAuth2Error(EMAIL_UNAVAILABLE_ERROR_CODE), "The email address could not be retrieved",
+                        new OAuth2Error(SocialLoginErrorCode.EMAIL_UNAVAILABLE.getCode()),
+                        "The email address could not be retrieved",
                         oAuth2AuthenticationException);
                 }
 
@@ -278,5 +279,11 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         }
 
         return null;
+    }
+
+    private static boolean isEmailMissing(OAuth2AuthenticationException oAuth2AuthenticationException) {
+        OAuth2Error oAuth2Error = oAuth2AuthenticationException.getError();
+
+        return Objects.equals(oAuth2Error.getErrorCode(), SocialLoginErrorCode.EMAIL_NOT_VERIFIED.getCode());
     }
 }

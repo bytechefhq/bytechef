@@ -102,7 +102,6 @@ public class UserServiceImpl implements UserService {
     private final PersistentTokenRepository persistentTokenRepository;
     private final TransactionTemplate suspendingTransactionTemplate;
     private final TenantService tenantService;
-    private final ApplicationProperties.SignUp signUp;
     private final SecretGenerator totpSecretGenerator = new DefaultSecretGenerator();
     private final DefaultCodeVerifier totpCodeVerifier;
     private final UserRepository userRepository;
@@ -122,7 +121,6 @@ public class UserServiceImpl implements UserService {
         this.twoFactorAuthentication = getTwoFactorAuthentication(applicationProperties);
         this.passwordEncoder = passwordEncoder;
         this.persistentTokenRepository = persistentTokenRepository;
-        this.signUp = applicationProperties.getSignUp();
         this.tenantService = tenantService;
         this.userRepository = userRepository;
 
@@ -167,25 +165,6 @@ public class UserServiceImpl implements UserService {
                 this.clearUserCaches(savedUser);
 
                 return Optional.of(savedUser);
-            });
-    }
-
-    @Override
-    public Optional<User> activatePendingUser(long id) {
-        return userRepository.findLockedById(id)
-            .filter(user -> user.isActivated() || isActivationPending(user))
-            .map(user -> {
-                if (user.isActivated()) {
-                    return user;
-                }
-
-                activatePendingUser(user);
-
-                User savedUser = userRepository.save(user);
-
-                clearUserCaches(savedUser);
-
-                return savedUser;
             });
     }
 
@@ -269,6 +248,8 @@ public class UserServiceImpl implements UserService {
                 user.setResetDate(null);
 
                 user = userRepository.save(user);
+
+                persistentTokenRepository.deleteAllByUserId(Objects.requireNonNull(user.getId()));
 
                 this.clearUserCaches(user);
 
@@ -529,8 +510,6 @@ public class UserServiceImpl implements UserService {
                 }
 
                 activatePendingUser(user);
-            } else if (identityProviderId == null && isEmailUnconfirmed(user)) {
-                revokeAccess(user);
             }
 
             user.setAuthProvider(authProvider);
@@ -606,7 +585,7 @@ public class UserServiceImpl implements UserService {
         }
 
         return fetchSameEmailUser(similarEmailUsers, email)
-            .map(UserServiceImpl::getSocialUserStatus)
+            .map(user -> user.isActivated() ? SocialUserStatus.UNLINKED : getSocialUserStatus(user))
             .orElse(SocialUserStatus.EXISTING);
     }
 
@@ -648,6 +627,14 @@ public class UserServiceImpl implements UserService {
     public User getCurrentUser() {
         return fetchCurrentUser()
             .orElseThrow(UserNotFoundException::new);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isRegistrationPending(String activationKey) {
+        return userRepository.findByActivationKey(activationKey)
+            .filter(user -> !user.isInvited())
+            .isPresent();
     }
 
     @Override
@@ -1175,11 +1162,6 @@ public class UserServiceImpl implements UserService {
 
     private static boolean isActivationPending(User user) {
         return !user.isActivated() && user.getActivationKey() != null;
-    }
-
-    private boolean isEmailUnconfirmed(User user) {
-        return !signUp.isActivationRequired() && user.getIdentityProviderId() == null &&
-            UserConstants.AUTH_PROVIDER_LOCAL.equals(user.getAuthProvider());
     }
 
     private void revokeAccess(User user) {

@@ -18,6 +18,7 @@ package com.bytechef.platform.user.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.mail.MailService;
@@ -42,6 +43,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -122,7 +124,59 @@ class MultiTenantSocialRegistrationIntTest {
 
         assertThat(register("GOOGLE", EMAIL).tenantId()).isEqualTo(tenantId);
         assertThat(signIn("GOOGLE", null).tenantId()).isEqualTo(tenantId);
-        assertThat(signIn("GITHUB", EMAIL).tenantId()).isEqualTo(tenantId);
+        assertThat(tenantService.getTenantIds()).containsExactly(tenantId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testActivePersonWithAPasswordIsRefused(boolean registration) {
+        userRegistrationFacade.activateRegistration(registerWithEmail());
+
+        String tenantId = tenantService.getTenantIds()
+            .getFirst();
+        User user = getUsers(tenantId).getFirst();
+
+        assertAccountError(
+            () -> userRegistrationFacade.signInSocialUser(createSocialUserDTO("GOOGLE", EMAIL), registration),
+            AccountErrorType.ACCOUNT_NOT_LINKED);
+
+        assertThat(tenantService.getTenantIds()).containsExactly(tenantId);
+        assertThat(getUsers(tenantId)).extracting(User::getAuthProvider, User::getPassword, User::getProviderId)
+            .containsExactly(tuple("LOCAL", user.getPassword(), null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testActivePersonLinkedToAnotherProviderIsRefused(boolean registration) {
+        String tenantId = register("GOOGLE", EMAIL).tenantId();
+
+        assertAccountError(
+            () -> userRegistrationFacade.signInSocialUser(createSocialUserDTO("GITHUB", EMAIL), registration),
+            AccountErrorType.ACCOUNT_NOT_LINKED);
+
+        assertThat(getUsers(tenantId)).extracting(User::getAuthProvider)
+            .containsExactly("GOOGLE");
+    }
+
+    @Test
+    void testEmailChangedToTheEmailOfAnotherPersonIsRefused() {
+        String tenantId = register("GOOGLE", EMAIL).tenantId();
+
+        TenantContext.runWithTenantId(tenantId, () -> {
+            User user = userRepository.findAll()
+                .getFirst();
+
+            user.setEmail(OTHER_EMAIL);
+
+            userRepository.save(user);
+        });
+
+        assertAccountError(() -> register("GITHUB", OTHER_EMAIL), AccountErrorType.ACCOUNT_NOT_LINKED);
+
         assertThat(tenantService.getTenantIds()).containsExactly(tenantId);
     }
 
@@ -242,7 +296,12 @@ class MultiTenantSocialRegistrationIntTest {
 
     @Test
     void testRegistrationsOfOneEmailAtOnceCreateOneTenant() throws Exception {
-        runAtOnce(() -> register("GOOGLE", EMAIL), () -> register("GITHUB", EMAIL));
+        AtomicInteger refusalCount = new AtomicInteger();
+
+        runAtOnce(
+            () -> registerUnlessLinked("GOOGLE", refusalCount), () -> registerUnlessLinked("GITHUB", refusalCount));
+
+        assertThat(refusalCount).hasValue(1);
 
         assertOneTenantWithOneAdministrator();
     }
@@ -301,6 +360,19 @@ class MultiTenantSocialRegistrationIntTest {
 
     private TenantUserDTO register(String authProvider, @Nullable String email) {
         return userRegistrationFacade.signInSocialUser(createSocialUserDTO(authProvider, email), true);
+    }
+
+    private @Nullable TenantUserDTO registerUnlessLinked(String authProvider, AtomicInteger refusalCount) {
+        try {
+            return register(authProvider, EMAIL);
+        } catch (AccountResourceException accountResourceException) {
+            assertThat(accountResourceException.getErrorKey())
+                .isEqualTo(AccountErrorType.ACCOUNT_NOT_LINKED.getErrorKey());
+
+            refusalCount.incrementAndGet();
+
+            return null;
+        }
     }
 
     private String registerWithEmail() {

@@ -21,5 +21,5 @@ package com.bytechef.platform.user.dto;
  */
 public enum SocialUserStatus {
 
-    EXISTING, NOT_FOUND, PENDING_REGISTRATION
+    EXISTING, NOT_FOUND, PENDING_REGISTRATION, UNLINKED
 }

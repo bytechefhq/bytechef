@@ -54,11 +54,6 @@ public class RemoteUserServiceClient implements UserService {
     }
 
     @Override
-    public Optional<User> activatePendingUser(long id) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
     public Optional<User> activateRegistration(String key) {
         throw new UnsupportedOperationException();
     }
@@ -213,6 +208,11 @@ public class RemoteUserServiceClient implements UserService {
 
     @Override
     public String generateTotpSecret(String login) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public boolean isRegistrationPending(String activationKey) {
         throw new UnsupportedOperationException();
     }
 

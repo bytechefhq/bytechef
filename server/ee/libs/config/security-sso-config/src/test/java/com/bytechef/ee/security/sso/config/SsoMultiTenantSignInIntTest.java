@@ -225,6 +225,20 @@ class SsoMultiTenantSignInIntTest {
             .containsExactly(tuple("jane", protocol.authProviderPrefix + identityProviderId));
     }
 
+    @Test
+    void testExistingUserIsLinkedByAProviderWithoutTheOpenidScope() {
+        saveUser(FIRST_TENANT_ID, "jane", "jane@example.com");
+
+        callInTenant(
+            FIRST_TENANT_ID, () -> userService.findOrCreateSocialUser(
+                "jane@example.com", "Jane", "Doe", null, "SSO-000001-1", "subject", false, AuthorityConstants.ADMIN,
+                null));
+
+        assertThat(getUsers(FIRST_TENANT_ID))
+            .extracting(User::getAuthProvider, User::getPassword)
+            .containsExactly(tuple("SSO-000001-1", "x".repeat(60)));
+    }
+
     @ParameterizedTest
     @EnumSource
     void testInvitedUserOfTheTenantIsActivated(Protocol protocol) throws Exception {

@@ -129,6 +129,72 @@ class UserRegistrationFacadeIntTest {
     }
 
     @Test
+    void testValuesThatAreTooLongDoNotStopARegistration() {
+        String nameStart = "x".repeat(49);
+
+        userRegistrationFacade.signInSocialUser(
+            new SocialUserDTO(
+                "GOOGLE", "google-1", EMAIL, "y".repeat(51), nameStart + "\uD83D\uDE00",
+                "https://example.com/" + "z".repeat(256)),
+            true);
+
+        User user = getOnlyUser();
+
+        assertThat(user.getFirstName()).isEqualTo("y".repeat(50));
+        assertThat(user.getImageUrl()).isNull();
+        assertThat(user.getLastName()).isEqualTo(nameStart);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testPictureUrlThatIsTooLongKeepsTheStoredPicture(boolean linked) {
+        String imageUrl = "https://example.com/picture";
+
+        userRegistrationFacade.signInSocialUser(
+            new SocialUserDTO("GOOGLE", "google-1", EMAIL, "First", "Last", imageUrl), true);
+
+        if (!linked) {
+            userService.unlinkProvider(getOnlyUser().getLogin());
+        }
+
+        userRegistrationFacade.signInSocialUser(
+            new SocialUserDTO(
+                "GOOGLE", "google-1", EMAIL, "First", "Last", "https://example.com/" + "z".repeat(256)),
+            false);
+
+        User user = getOnlyUser();
+
+        assertThat(user.getImageUrl()).isEqualTo(imageUrl);
+        assertThat(user.getProviderId()).isEqualTo("google-1");
+    }
+
+    @Test
+    void testEmailThatIsTooLongForALoginIsRefused() {
+        assertThatThrownBy(
+            () -> userRegistrationFacade.signInSocialUser(
+                createSocialUserDTO("GOOGLE", "x".repeat(39) + "@example.com"), true))
+                    .isInstanceOf(InvalidEmailException.class);
+
+        assertThat(userRepository.count()).isZero();
+    }
+
+    @Test
+    void testActivePersonSignsInAndKeepsThePassword() {
+        userRegistrationFacade.activateRegistration(registerUser(EMAIL));
+
+        String password = getOnlyUser().getPassword();
+
+        userRegistrationFacade.signInSocialUser(createSocialUserDTO("GOOGLE", EMAIL), false);
+
+        User user = getOnlyUser();
+
+        assertThat(user.getAuthProvider()).isEqualTo("GOOGLE");
+        assertThat(user.getPassword()).isEqualTo(password);
+    }
+
+    @Test
     void testRegisteredPersonSignsInAgain() {
         userRegistrationFacade.signInSocialUser(createSocialUserDTO("GOOGLE", EMAIL), true);
         userRegistrationFacade.signInSocialUser(createSocialUserDTO("GOOGLE", EMAIL), true);

@@ -33,8 +33,6 @@ public interface UserService {
 
     Optional<User> activateInvitation(String key, String newPassword);
 
-    Optional<User> activatePendingUser(long id);
-
     Optional<User> activateRegistration(String key);
 
     Optional<User> activateRegistration(String key, Consumer<User> activatedUserConsumer);
@@ -90,6 +88,8 @@ public interface UserService {
     List<User> getUsersByExternalId(String externalId);
 
     List<User> getUsersBySimilarEmail(String email);
+
+    boolean isRegistrationPending(String activationKey);
 
     boolean isUserActivated(String login);
 

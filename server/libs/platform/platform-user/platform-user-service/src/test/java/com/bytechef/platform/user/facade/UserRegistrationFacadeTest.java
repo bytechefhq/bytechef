@@ -50,6 +50,7 @@ import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockProvider;
@@ -57,6 +58,8 @@ import net.javacrumbs.shedlock.core.SimpleLock;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * @author Ivica Cardic
@@ -74,6 +77,7 @@ class UserRegistrationFacadeTest {
     private SignUpWebhook signUpWebhook;
     private TenantService tenantService;
     private User user;
+    private InMemoryLockProvider lockProvider;
     private UserRegistrationFacade userRegistrationFacade;
     private UserService userService;
 
@@ -86,6 +90,7 @@ class UserRegistrationFacadeTest {
         signUp.setActivationRequired(true);
         signUp.setEnabled(true);
 
+        lockProvider = new InMemoryLockProvider();
         mailService = mock(MailService.class);
         signUpWebhook = mock(SignUpWebhook.class);
         tenantService = mock(TenantService.class);
@@ -99,6 +104,7 @@ class UserRegistrationFacadeTest {
         when(signUpWebhook.isEmailDomainValid(EMAIL)).thenReturn(true);
         when(tenantService.createTenant()).thenReturn(TENANT_ID);
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
+        when(userService.isRegistrationPending(ACTIVATION_KEY)).thenReturn(true);
         when(userService.activateRegistration(eq(ACTIVATION_KEY), any())).thenAnswer(invocation -> {
             Consumer<User> activatedUserConsumer = invocation.getArgument(1);
 
@@ -109,7 +115,7 @@ class UserRegistrationFacadeTest {
 
         userRegistrationFacade = new UserRegistrationFacadeImpl(
             applicationProperties, mailService, signUpWebhook, tenantService,
-            new UserRegistrationLock(new InMemoryLockProvider()), userService);
+            new UserRegistrationLock(lockProvider), userService);
     }
 
     @Test
@@ -206,10 +212,21 @@ class UserRegistrationFacadeTest {
         verify(userService, times(2)).activateRegistration(eq(ACTIVATION_KEY), any());
     }
 
-    @Test
-    void testActivateRegistrationWithAnUnknownKey() {
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testActivateRegistrationWithAnUnknownKeyTakesNoLock(boolean multiTenantEnabled) {
+        when(tenantService.isMultiTenantEnabled()).thenReturn(multiTenantEnabled);
+
         assertAccountError(
             () -> userRegistrationFacade.activateRegistration("unknown-key"), AccountErrorType.USER_NOT_FOUND);
+
+        assertThat(lockProvider.lockCount).hasValue(0);
+
+        userRegistrationFacade.activateRegistration(ACTIVATION_KEY);
+
+        assertThat(lockProvider.lockCount).hasValue(1);
     }
 
     @Test
@@ -319,11 +336,18 @@ class UserRegistrationFacadeTest {
 
     private static class InMemoryLockProvider implements LockProvider {
 
+        private final AtomicInteger lockCount = new AtomicInteger();
         private final Semaphore semaphore = new Semaphore(1);
 
         @Override
         public Optional<SimpleLock> lock(LockConfiguration lockConfiguration) {
-            return semaphore.tryAcquire() ? Optional.of(semaphore::release) : Optional.empty();
+            if (!semaphore.tryAcquire()) {
+                return Optional.empty();
+            }
+
+            lockCount.incrementAndGet();
+
+            return Optional.of(semaphore::release);
         }
     }
 }

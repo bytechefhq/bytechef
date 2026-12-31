@@ -19,6 +19,7 @@ package com.bytechef.security.web.oauth2;
 import com.bytechef.platform.user.exception.AccountErrorType;
 import java.util.Arrays;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -26,14 +27,17 @@ import java.util.Optional;
 public enum SocialLoginErrorCode {
 
     ACCOUNT_NOT_FOUND("account_not_found", AccountErrorType.ACCOUNT_NOT_FOUND),
+    ACCOUNT_NOT_LINKED("account_not_linked", AccountErrorType.ACCOUNT_NOT_LINKED),
     EMAIL_NOT_VERIFIED("email_not_verified", AccountErrorType.EMAIL_NOT_VERIFIED),
+    EMAIL_UNAVAILABLE("email_unavailable", null),
     ORGANIZATION_EXISTS("organization_exists", AccountErrorType.ORGANIZATION_ALREADY_EXISTS),
+    REGISTRATION_BUSY("registration_busy", AccountErrorType.REGISTRATION_BUSY),
     SIGN_UP_DISABLED("sign_up_disabled", AccountErrorType.SIGN_UP_DISABLED);
 
-    private final AccountErrorType accountErrorType;
+    private final @Nullable AccountErrorType accountErrorType;
     private final String code;
 
-    SocialLoginErrorCode(String code, AccountErrorType accountErrorType) {
+    SocialLoginErrorCode(String code, @Nullable AccountErrorType accountErrorType) {
         this.accountErrorType = accountErrorType;
         this.code = code;
     }
@@ -50,7 +54,9 @@ public enum SocialLoginErrorCode {
 
     static Optional<SocialLoginErrorCode> fetchByErrorKey(int errorKey) {
         return Arrays.stream(values())
-            .filter(socialLoginErrorCode -> socialLoginErrorCode.accountErrorType.getErrorKey() == errorKey)
+            .filter(
+                socialLoginErrorCode -> socialLoginErrorCode.accountErrorType != null &&
+                    socialLoginErrorCode.accountErrorType.getErrorKey() == errorKey)
             .findFirst();
     }
 }

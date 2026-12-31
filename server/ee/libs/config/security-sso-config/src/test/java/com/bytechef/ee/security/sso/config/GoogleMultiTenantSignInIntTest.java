@@ -52,6 +52,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanPostProcessor;
@@ -96,6 +98,7 @@ import org.springframework.web.util.UriUtils;
 class GoogleMultiTenantSignInIntTest {
 
     private static final String EMAIL = "someone@example.com";
+    private static final String PASSWORD_HASH = "x".repeat(60);
     private static final String WHO_AM_I_PATH = "/api/platform/internal/who-am-i";
 
     @AutoConfigureMockMvc
@@ -221,6 +224,24 @@ class GoogleMultiTenantSignInIntTest {
             signInWithGoogle(new MockHttpSession(), EMAIL, true).andExpect(redirectedUrl("/login?error=oauth2"));
         }
 
+        @ParameterizedTest
+        @ValueSource(booleans = {
+            false, true
+        })
+        void testActivePersonWithAPasswordKeepsTheirAccount(boolean registration) throws Exception {
+            String tenantId = tenantService.createTenant();
+
+            saveMember(tenantId, EMAIL);
+
+            signInWithGoogle(new MockHttpSession(), EMAIL, registration)
+                .andExpect(redirectedUrl("/login?error=oauth2&reason=account_not_linked"));
+
+            assertThat(getUsers(tenantId))
+                .extracting(User::getAuthProvider, User::getPassword)
+                .containsExactly(tuple("LOCAL", PASSWORD_HASH));
+            assertThat(getOnlyTenantId()).isEqualTo(tenantId);
+        }
+
         @Test
         void testRefusalsSayWhy() throws Exception {
             signInWithGoogle(new MockHttpSession(), EMAIL, false)
@@ -251,6 +272,17 @@ class GoogleMultiTenantSignInIntTest {
 
         protected List<User> getUsers(String tenantId) {
             return TenantContext.callWithTenantId(tenantId, () -> List.copyOf(userRepository.findAll()));
+        }
+
+        protected void saveMember(String tenantId, String email) {
+            User user = new User();
+
+            user.setActivated(true);
+            user.setEmail(email);
+            user.setLogin(email);
+            user.setPassword(PASSWORD_HASH);
+
+            TenantContext.runWithTenantId(tenantId, () -> userRepository.save(user));
         }
 
         protected ResultActions signIn(
@@ -420,14 +452,7 @@ class GoogleMultiTenantSignInIntTest {
 
             String registrationId = "sso-" + tenantId + "-" + createdIdentityProvider.getId();
 
-            User user = new User();
-
-            user.setActivated(true);
-            user.setEmail("member@example.com");
-            user.setLogin("member@example.com");
-            user.setPassword("x".repeat(60));
-
-            TenantContext.runWithTenantId(tenantId, () -> userRepository.save(user));
+            saveMember(tenantId, "member@example.com");
 
             signIn(new MockHttpSession(), registrationId, "member@example.com", true)
                 .andExpect(redirectedUrl("/oauth2/redirect"));
@@ -436,8 +461,8 @@ class GoogleMultiTenantSignInIntTest {
                 .andExpect(redirectedUrl("/login?error=oauth2"));
 
             assertThat(tenantService.getTenantIds()).containsExactly(tenantId);
-            assertThat(getUsers(tenantId)).extracting(User::getEmail)
-                .containsExactly("member@example.com");
+            assertThat(getUsers(tenantId)).extracting(User::getEmail, User::getPassword)
+                .containsExactly(tuple("member@example.com", PASSWORD_HASH));
         }
     }
 }

@@ -19,6 +19,7 @@ package com.bytechef.platform.user.facade;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.dto.SocialUserDTO;
@@ -38,6 +39,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -134,7 +136,7 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
 
         SocialUserStatus socialUserStatus = getSocialUserStatus(socialUserDTO);
 
-        if (socialUserStatus == SocialUserStatus.EXISTING) {
+        if (socialUserStatus == SocialUserStatus.EXISTING || socialUserStatus == SocialUserStatus.UNLINKED) {
             return findOrCreateSocialUser(socialUserDTO, false);
         }
 
@@ -146,19 +148,23 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
     }
 
     private Optional<User> activateUser(String key) {
-        if (!tenantService.isMultiTenantEnabled()) {
-            return userRegistrationLock.callLocked(
-                () -> userService.activateRegistration(key, user -> checkOrganizationAbsent()));
+        boolean multiTenantEnabled = tenantService.isMultiTenantEnabled();
+
+        if (multiTenantEnabled) {
+            String tenantId = tenantService.getTenantIdByUserActivationKey(key);
+
+            if (tenantId != null) {
+                return TenantContext.callWithTenantId(tenantId, () -> userService.activateRegistration(key));
+            }
         }
 
-        String tenantId = tenantService.getTenantIdByUserActivationKey(key);
-
-        if (tenantId != null) {
-            return TenantContext.callWithTenantId(tenantId, () -> userService.activateRegistration(key));
+        if (!userService.isRegistrationPending(key)) {
+            return Optional.empty();
         }
 
         return userRegistrationLock.callLocked(
-            () -> userService.activateRegistration(key, this::createTenantIfAbsent));
+            () -> userService.activateRegistration(
+                key, multiTenantEnabled ? this::createTenantIfAbsent : user -> checkOrganizationAbsent()));
     }
 
     private <T> T callInNewTenant(Callable<T> callable) {
@@ -244,11 +250,30 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
 
     private TenantUserDTO findOrCreateSocialUser(SocialUserDTO socialUserDTO, boolean autoProvision) {
         User user = userService.findOrCreateSocialUser(
-            socialUserDTO.verifiedEmail(), socialUserDTO.firstName(), socialUserDTO.lastName(),
-            socialUserDTO.imageUrl(), socialUserDTO.authProvider(), socialUserDTO.providerId(), autoProvision,
+            socialUserDTO.verifiedEmail(), truncateName(socialUserDTO.firstName()),
+            truncateName(socialUserDTO.lastName()), getStorableImageUrl(socialUserDTO, autoProvision),
+            socialUserDTO.authProvider(), socialUserDTO.providerId(), autoProvision,
             AuthorityConstants.ADMIN, null);
 
         return new TenantUserDTO(user, TenantContext.getCurrentTenantId());
+    }
+
+    private @Nullable String getStorableImageUrl(SocialUserDTO socialUserDTO, boolean autoProvision) {
+        String imageUrl = socialUserDTO.imageUrl();
+
+        if (imageUrl == null || imageUrl.length() <= UserConstants.IMAGE_URL_MAX_LENGTH) {
+            return imageUrl;
+        }
+
+        if (autoProvision) {
+            return null;
+        }
+
+        return userService
+            .fetchUserByAuthProviderAndProviderId(socialUserDTO.authProvider(), socialUserDTO.providerId())
+            .or(() -> userService.fetchUserByEmail(socialUserDTO.verifiedEmail()))
+            .map(User::getImageUrl)
+            .orElse(null);
     }
 
     private SocialUserStatus getSocialUserStatus(SocialUserDTO socialUserDTO) {
@@ -258,7 +283,7 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
 
     private TenantUserDTO registerSocialUser(SocialUserDTO socialUserDTO, boolean registration) {
         return switch (getSocialUserStatus(socialUserDTO)) {
-            case EXISTING -> findOrCreateSocialUser(socialUserDTO, false);
+            case EXISTING, UNLINKED -> findOrCreateSocialUser(socialUserDTO, false);
             case PENDING_REGISTRATION -> {
                 checkOrganizationAbsent();
 
@@ -293,7 +318,30 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
     }
 
     private TenantUserDTO signInTenantSocialUser(SocialUserDTO socialUserDTO, String tenantId) {
+        SocialUserStatus socialUserStatus = TenantContext.callWithTenantId(
+            tenantId, () -> getSocialUserStatus(socialUserDTO));
+
+        if (socialUserStatus == SocialUserStatus.UNLINKED) {
+            throw new AccountResourceException(
+                "The email address belongs to an account that is not linked to this provider",
+                AccountErrorType.ACCOUNT_NOT_LINKED);
+        }
+
         return TenantContext.callWithTenantId(tenantId, () -> findOrCreateSocialUser(socialUserDTO, false));
+    }
+
+    private static @Nullable String truncateName(@Nullable String name) {
+        if (name == null || name.length() <= UserConstants.NAME_MAX_LENGTH) {
+            return name;
+        }
+
+        int endIndex = UserConstants.NAME_MAX_LENGTH;
+
+        if (Character.isHighSurrogate(name.charAt(endIndex - 1))) {
+            endIndex--;
+        }
+
+        return name.substring(0, endIndex);
     }
 
     private void validateSocialRegistration(SocialUserDTO socialUserDTO, boolean registration) {
@@ -311,6 +359,10 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
 
         if (!multiTenantEnabled) {
             checkOrganizationAbsent();
+        }
+
+        if (email.length() > UserConstants.LOGIN_MAX_LENGTH) {
+            throw new InvalidEmailException(email);
         }
 
         validateEmailDomain(email);

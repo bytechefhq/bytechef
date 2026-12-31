@@ -154,6 +154,21 @@ class CustomOAuth2UserServiceTest {
     }
 
     @Test
+    void testRefusalOfALinkedUserIsKeptWhenTheGitHubEmailsAreUnavailable() {
+        mockUserInfo(GITHUB_USER);
+        mockGitHubEmails(withServerError());
+
+        when(userRegistrationFacade.signInSocialUser(any(), eq(false)))
+            .thenThrow(new IllegalStateException("The account is deactivated"));
+
+        assertThatThrownBy(() -> customOAuth2UserService.loadUser(createUserRequest("github", "id")))
+            .isInstanceOfSatisfying(
+                OAuth2AuthenticationException.class,
+                exception -> assertThat(exception.getError()
+                    .getErrorCode()).isEqualTo("sign_in_failed"));
+    }
+
+    @Test
     void testUnexpectedFailureIsLogged(CapturedOutput capturedOutput) {
         mockUserInfo("{\"sub\": \"subject\", \"email\": \"" + VERIFIED_EMAIL + "\", \"email_verified\": true}");
 
