@@ -29,6 +29,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.webhook.executor.StreamedRunWaitDetector.WaitState;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -217,8 +218,62 @@ class StreamedRunWaitDetectorTest {
         assertThat(isWaitingOnlyForPeople()).isFalse();
     }
 
+    @Test
+    void testAnOpenRequestIsReportedWhileAnotherBranchRuns() {
+        addTasks(
+            ROOT_JOB_ID, task(PARALLEL_TASK_ID, null, TaskExecution.Status.STARTED),
+            task(CALL_TASK_ID, PARALLEL_TASK_ID, TaskExecution.Status.STARTED),
+            task(OTHER_TASK_ID, PARALLEL_TASK_ID, TaskExecution.Status.CREATED));
+
+        assertThat(getWaitState()).isEqualTo(WaitState.ALSO_PEOPLE);
+    }
+
+    @Test
+    void testAQueuedRequestIsReportedWhileTheAnsweredOneResumes() {
+        Map<String, Object> metadata = approval("current");
+
+        metadata.put(MetadataConstants.CONSUMED_JOB_RESUME_ID, "current");
+        metadata.put(
+            MetadataConstants.QUEUED_SUSPENDS, List.of(Map.of(MetadataConstants.JOB_RESUME_ID, "queued")));
+
+        addJob(CALLED_JOB_ID, CALL_TASK_ID, Job.Status.STARTED, metadata);
+
+        assertThat(getWaitState()).isEqualTo(WaitState.ALSO_PEOPLE);
+    }
+
+    @Test
+    void testNobodyIsAwaitedWhenTheOnlyRequestWasAnswered() {
+        Map<String, Object> metadata = approval("called");
+
+        metadata.put(MetadataConstants.CONSUMED_JOB_RESUME_ID, "called");
+
+        addJob(CALLED_JOB_ID, CALL_TASK_ID, Job.Status.STARTED, metadata);
+
+        assertThat(getWaitState()).isEqualTo(WaitState.NOBODY);
+    }
+
+    @Test
+    void testNobodyIsAwaitedWhenTheResumedStepRuns() {
+        addJob(
+            CALLED_JOB_ID, CALL_TASK_ID, Job.Status.STARTED,
+            Map.of(MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.CONSUMED_JOB_RESUME_ID, "called"));
+
+        assertThat(getWaitState()).isEqualTo(WaitState.NOBODY);
+    }
+
+    @Test
+    void testNobodyIsAwaitedWhenTheRunEnded() {
+        addJob(ROOT_JOB_ID, null, Job.Status.COMPLETED, Map.of());
+
+        assertThat(getWaitState()).isEqualTo(WaitState.NOBODY);
+    }
+
     private boolean isWaitingOnlyForPeople() {
-        return streamedRunWaitDetector.isWaitingOnlyForPeople(ROOT_JOB_ID);
+        return getWaitState() == WaitState.ONLY_PEOPLE;
+    }
+
+    private WaitState getWaitState() {
+        return streamedRunWaitDetector.getWaitState(ROOT_JOB_ID);
     }
 
     private void addAgentThatWaitsFor(long calledJobId) {

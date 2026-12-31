@@ -38,6 +38,10 @@ import java.util.stream.Collectors;
  */
 final class StreamedRunWaitDetector {
 
+    enum WaitState {
+        ALSO_PEOPLE, NOBODY, ONLY_PEOPLE
+    }
+
     private static final int MAX_JOBS = 200;
 
     private final JobService jobService;
@@ -48,9 +52,19 @@ final class StreamedRunWaitDetector {
         this.taskExecutionService = taskExecutionService;
     }
 
-    boolean isWaitingOnlyForPeople(long streamJobId) {
+    WaitState getWaitState(long streamJobId) {
         List<Job> openJobs = getOpenJobs(streamJobId);
 
+        if (openJobs.stream()
+            .noneMatch(StreamedRunWaitDetector::hasOpenRequest)) {
+
+            return WaitState.NOBODY;
+        }
+
+        return isWaitingOnlyForPeople(openJobs) ? WaitState.ONLY_PEOPLE : WaitState.ALSO_PEOPLE;
+    }
+
+    private boolean isWaitingOnlyForPeople(List<Job> openJobs) {
         if (openJobs.stream()
             .noneMatch(StreamedRunWaitDetector::isWaitingForPerson)) {
 
@@ -105,6 +119,17 @@ final class StreamedRunWaitDetector {
         Job.Status status = job.getStatus();
 
         return status == Job.Status.CREATED || status == Job.Status.STARTED || status == Job.Status.WAITING;
+    }
+
+    private static boolean hasOpenRequest(Job job) {
+        if (job.getMetadata(MetadataConstants.QUEUED_SUSPENDS) instanceof List<?> queuedSuspends &&
+            !queuedSuspends.isEmpty()) {
+
+            return true;
+        }
+
+        return job.getMetadata(MetadataConstants.JOB_RESUME_ID) != null && !isAnswered(job) &&
+            (JobSuspends.isSuspendedForApproval(job) || JobSuspends.isSuspendedForQuestion(job));
     }
 
     private static boolean isWaitingForPerson(Job job) {

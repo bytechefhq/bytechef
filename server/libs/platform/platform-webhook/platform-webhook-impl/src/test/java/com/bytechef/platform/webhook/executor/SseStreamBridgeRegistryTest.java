@@ -627,6 +627,29 @@ class SseStreamBridgeRegistryTest {
     }
 
     @Test
+    void testAResumedRunIsNotCheckedAnyMoreWhenNobodyIsAwaited() {
+        Job runningJob = new Job(JOB_ID);
+
+        runningJob.setStatus(Job.Status.STARTED);
+
+        JobService jobService = mock(JobService.class);
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(runningJob));
+
+        SseStreamBridgeRegistry registry = new SseStreamBridgeRegistry(
+            null, jobService, null, mock(TaskExecutionService.class), Duration.ofMillis(50));
+
+        registry.registerForResume(JOB_ID, sseStreamBridge);
+
+        verify(jobService, after(500).times(2)).fetchJob(JOB_ID);
+
+        registry.onSseStreamEvent(new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_TASK_STARTED, 7L));
+        registry.onSseStreamEvent(new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_DATA, "answer"));
+
+        verify(sseStreamBridge).onEvent("answer");
+    }
+
+    @Test
     void testAClosedRegistrationIsNotCheckedAnyMore() {
         SseStreamBridgeRegistry registry = createRegistryOfAWaitingRun(createWaitingJob());
 
