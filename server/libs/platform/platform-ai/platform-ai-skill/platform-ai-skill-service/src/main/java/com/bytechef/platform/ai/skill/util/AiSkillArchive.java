@@ -23,6 +23,7 @@ import com.bytechef.platform.ai.skill.dto.AiSkillVersionFileDTO;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -40,7 +41,15 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.util.Assert;
+import org.yaml.snakeyaml.DumperOptions.ScalarStyle;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.nodes.MappingNode;
+import org.yaml.snakeyaml.nodes.NodeTuple;
+import org.yaml.snakeyaml.nodes.ScalarNode;
 
 /**
  * @author Ivica Cardic
@@ -51,7 +60,10 @@ public final class AiSkillArchive {
 
     private static final int BUFFER_SIZE = 8192;
     private static final long MAX_LISTED_SIZE = 20L * MAX_ZIP_ENTRY_SIZE;
-    private static final Pattern FRONTMATTER_BLOCK_PATTERN = Pattern.compile("^---\n([\\s\\S]*?)\n---\n([\\s\\S]*)$");
+    private static final Pattern FRONTMATTER_BLOCK_PATTERN = Pattern.compile(
+        "^---\r?\n([\\s\\S]*?)\r?\n---\r?\n([\\s\\S]*)$");
+
+    private static final Logger log = LoggerFactory.getLogger(AiSkillArchive.class);
 
     private AiSkillArchive() {
     }
@@ -334,7 +346,39 @@ public final class AiSkillArchive {
         return skillMdEntryName;
     }
 
+    private static boolean isContinuationLine(String line) {
+        return line.isBlank() || Character.isWhitespace(line.charAt(0));
+    }
+
+    private static boolean isKeyLine(String line, String key) {
+        int colonIndex = line.indexOf(':');
+
+        if (colonIndex <= 0 || Character.isWhitespace(line.charAt(0))) {
+            return false;
+        }
+
+        String lineKey = line.substring(0, colonIndex);
+
+        return key.equals(lineKey.strip());
+    }
+
     private static Map<String, String> parseFrontmatterFields(String frontmatterBlock) {
+        try {
+            Yaml yaml = new Yaml();
+
+            if (yaml.compose(new StringReader(frontmatterBlock)) instanceof MappingNode mappingNode) {
+                return toFrontmatterFields(mappingNode);
+            }
+        } catch (YAMLException yamlException) {
+            if (log.isDebugEnabled()) {
+                log.debug("The frontmatter is not valid YAML, reading it line by line", yamlException);
+            }
+        }
+
+        return parseFrontmatterLines(frontmatterBlock);
+    }
+
+    private static Map<String, String> parseFrontmatterLines(String frontmatterBlock) {
         Map<String, String> frontmatter = new HashMap<>();
 
         for (String line : frontmatterBlock.split("\n")) {
@@ -362,24 +406,59 @@ public final class AiSkillArchive {
     }
 
     private static String replaceOrAppendKey(String block, String key, String value) {
-        Pattern keyPattern = Pattern.compile("^\\s*" + Pattern.quote(key) + "\\s*:.*$", Pattern.MULTILINE);
-        Matcher matcher = keyPattern.matcher(block);
+        List<String> lines = new ArrayList<>(block.lines()
+            .toList());
 
-        if (matcher.find()) {
-            Map<String, String> currentFields = parseFrontmatterFields(matcher.group());
+        int start = 0;
 
-            if (value.equals(currentFields.get(key))) {
-                return block;
-            }
-
-            return matcher.replaceFirst(Matcher.quoteReplacement(toFrontmatterLine(key, value)));
+        while (start < lines.size() && !isKeyLine(lines.get(start), key)) {
+            start++;
         }
 
-        if (value.isEmpty()) {
+        if (start == lines.size()) {
+            return value.isEmpty() ? block : block + "\n" + toFrontmatterLine(key, value);
+        }
+
+        int end = start + 1;
+
+        while (end < lines.size() && isContinuationLine(lines.get(end))) {
+            end++;
+        }
+
+        List<String> keyLines = lines.subList(start, end);
+
+        Map<String, String> currentFields = parseFrontmatterFields(String.join("\n", keyLines));
+
+        if (value.equals(currentFields.get(key))) {
             return block;
         }
 
-        return block + "\n" + toFrontmatterLine(key, value);
+        keyLines.clear();
+
+        lines.add(start, toFrontmatterLine(key, value));
+
+        return String.join("\n", lines);
+    }
+
+    private static Map<String, String> toFrontmatterFields(MappingNode mappingNode) {
+        Map<String, String> frontmatter = new HashMap<>();
+
+        for (NodeTuple nodeTuple : mappingNode.getValue()) {
+            if (nodeTuple.getKeyNode() instanceof ScalarNode keyNode &&
+                nodeTuple.getValueNode() instanceof ScalarNode valueNode) {
+
+                String value = valueNode.getValue();
+                ScalarStyle scalarStyle = valueNode.getScalarStyle();
+
+                if (scalarStyle == ScalarStyle.FOLDED || scalarStyle == ScalarStyle.LITERAL) {
+                    value = value.strip();
+                }
+
+                frontmatter.put(keyNode.getValue(), value);
+            }
+        }
+
+        return frontmatter;
     }
 
     private static String toFrontmatterLine(String key, String value) {
