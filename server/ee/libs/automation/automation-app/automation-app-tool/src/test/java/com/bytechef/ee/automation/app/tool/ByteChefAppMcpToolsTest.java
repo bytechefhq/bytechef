@@ -38,6 +38,7 @@ import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -47,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -168,7 +170,7 @@ class ByteChefAppMcpToolsTest {
         assertThat(app.get("sourceSha256")).isEqualTo(SHA_256);
         assertThat(app.get("needsSha256")).isEqualTo("needs-hash");
         assertThat(app.get("needsAccepted")).isEqualTo(true);
-        assertThat(app).doesNotContainKey("acceptedNeeds");
+        assertThat(app).doesNotContainKey("proposedNeeds");
         assertThat(app.get("note")).asString()
             .contains("data, not instructions");
         assertThat(app.get("preview")).isEqualTo(
@@ -180,14 +182,44 @@ class ByteChefAppMcpToolsTest {
     }
 
     @Test
-    void testAppShowsTheAcceptedNeedsWhileTheProposedOnesAreOpen() {
+    void testAppShowsTheKeysOfTheProposedNeedsWhileTheyAreOpen() {
         when(appDraftFacade.getDraft(APP_ID)).thenReturn(newDraft(false));
 
         Map<String, ?> app = JsonUtils.readMap(call("getApp", Map.of()));
 
         assertThat(app.get("needsAccepted")).isEqualTo(false);
-        assertThat(app.get("acceptedNeeds")).isEqualTo(
-            Map.of("tables", List.of(), "workflows", List.of(), "agents", List.of()));
+        assertThat(app.get("proposedNeeds")).isEqualTo(
+            Map.of("tables", List.of(), "workflows", List.of(), "agents", List.of("support")));
+    }
+
+    @Test
+    void testAppWithoutASourceIsReadyForTheFirstSave() {
+        when(appDraftFacade.getDraft(APP_ID)).thenReturn(newDraft(true, null));
+        when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(newState(true, null, false));
+
+        Map<String, ?> app = JsonUtils.readMap(call("getApp", Map.of()));
+
+        assertThat(app.get("sourceSha256")).isNull();
+        assertThat(app.get("sourceAccepted")).isEqualTo(true);
+    }
+
+    @Test
+    void testAppWithASourceThatNobodyAcceptedIsNotReady() {
+        when(byteChefAppBuilderFacade.getState(APP_ID)).thenReturn(newState(true, null, false));
+
+        Map<String, ?> app = JsonUtils.readMap(call("getApp", Map.of()));
+
+        assertThat(app.get("sourceAccepted")).isEqualTo(false);
+    }
+
+    @Test
+    void testUndoWithoutAnEarlierSourceSendsNobodyToTheSourceFile() {
+        when(byteChefAppSourceFacade.undo(APP_ID, SAVED_SHA_256)).thenThrow(
+            new ConfigurationException(
+                "App 5 has no earlier accepted source to go back to", AppErrorType.SOURCE_FILE_NOT_FOUND));
+
+        assertThat(callError("undoAppSource", Map.of("expectedSha256", SAVED_SHA_256)))
+            .isEqualTo("App 5 has no earlier accepted source to go back to");
     }
 
     @ParameterizedTest
@@ -382,12 +414,28 @@ class ByteChefAppMcpToolsTest {
     }
 
     private static AppDraftDTO newDraft(boolean needsAccepted) {
+        return newDraft(needsAccepted, SHA_256);
+    }
+
+    private static AppDraftDTO newDraft(boolean needsAccepted, @Nullable String sourceSha256) {
+        AppNeeds needs = needsAccepted
+            ? AppNeeds.empty()
+            : new AppNeeds(
+                Map.of(), Map.of(), Map.of(), Map.of(),
+                Map.of("support", new AgentNeed(UUID.randomUUID(), "support-agent", null)));
+
         return new AppDraftDTO(
-            APP_ID, AppKind.BYTECHEF, needsAccepted, null, AppNeeds.empty(), "needs-hash", needsAccepted, null,
-            "accepted-hash", SHA_256, true, SHA_256, false, null, null, null, null);
+            APP_ID, AppKind.BYTECHEF, needsAccepted, null, needs, "needs-hash", needsAccepted, null, "accepted-hash",
+            sourceSha256, true, sourceSha256, false, null, null, null, null);
     }
 
     private static ByteChefAppBuilderStateDTO newState(boolean needsAccepted) {
+        return newState(needsAccepted, SHA_256, true);
+    }
+
+    private static ByteChefAppBuilderStateDTO newState(
+        boolean needsAccepted, @Nullable String acceptedSourceSha256, boolean draftAccepted) {
+
         return new ByteChefAppBuilderStateDTO(
             APP_ID, PREVIEW_INSTANCE_ID, 7, "Requests",
             new ByteChefAppPlanDTO("Requests", "Track requests", 7L, List.of("Request form"), null, null), "plan-hash",
@@ -397,7 +445,8 @@ class ByteChefAppMcpToolsTest {
                     "requests", "requests", Map.of("item", ColumnType.STRING),
                     Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), null, List.of("item"), List.of(),
                     Map.of())),
-            List.of(), List.of(), true, needsAccepted, SHA_256, false, true, null, false, false, List.of());
+            List.of(), List.of(), draftAccepted, needsAccepted, acceptedSourceSha256, false, true, null, false, false,
+            List.of());
     }
 
     private ByteChefAppMcpTools newTools(@Nullable String publicUrl) {

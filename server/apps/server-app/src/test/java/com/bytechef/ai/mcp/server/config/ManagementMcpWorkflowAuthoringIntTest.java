@@ -322,6 +322,7 @@ class ManagementMcpWorkflowAuthoringIntTest {
         ToolResult publishResult = callTool("publishProject", Map.of("projectId", state.projectId()));
 
         assertThat(publishResult.error()).isTrue();
+        assertThat(publishResult.text()).contains("Nobody has read the accepted source");
 
         ProjectDTO project = projectFacade.getProject(state.projectId());
 
