@@ -4,7 +4,26 @@ import {type AddressInfo} from 'node:net';
 
 export const SCRIPTED_MODEL_NAME = 'scripted';
 
+export const QUESTION_PROMPT = 'Ask me about the color';
+
 const CHAT_PATH = '/api/chat';
+
+const QUESTION_TOOL_CALL: ScriptedToolCallI = {
+    arguments: {
+        questions: [
+            {
+                header: 'Color',
+                multiSelect: false,
+                options: [
+                    {description: 'A cold color', label: 'Blue'},
+                    {description: 'A warm color', label: 'Red'},
+                ],
+                question: 'Which color do you want?',
+            },
+        ],
+    },
+    name: 'AskUserQuestionTool',
+};
 
 export const heardReply = (...userMessages: string[]) => `I heard: ${userMessages.join(' | ')}`;
 
@@ -48,8 +67,10 @@ const toResponseLine = (message: object, isDone: boolean) =>
 const toHeardText = ({content = '', images = []}: ChatMessageI) =>
     images.length > 0 ? `${content} (pictures: ${images.length})` : content;
 
-function buildReply({messages, tools}: ChatRequestI, toolCall: ScriptedToolCallI) {
+function buildReply({messages, tools}: ChatRequestI, defaultToolCall: ScriptedToolCallI) {
     const lastMessage = messages.at(-1);
+
+    const toolCall = lastMessage?.content === QUESTION_PROMPT ? QUESTION_TOOL_CALL : defaultToolCall;
 
     if (lastMessage?.role === 'tool') {
         return {content: `The tool answered: ${lastMessage.content ?? ''}`, role: 'assistant'};
