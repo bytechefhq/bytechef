@@ -48,11 +48,11 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.server.StubMcpServer;
 import com.bytechef.automation.ai.mcp.server.config.AutomationMcpServerMethodSecurityIntTestConfiguration;
 import com.bytechef.automation.ai.mcp.server.facade.AutomationMcpToolFacade.RemoteTools;
 import com.bytechef.automation.ai.mcp.server.facade.AutomationMcpToolFacade.RemoteToolsKey;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
@@ -91,10 +91,9 @@ import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.mcp.facade.McpToolNameResolver;
 import com.bytechef.platform.mcp.service.McpComponentService;
-import com.bytechef.platform.mcp.service.McpServerService;
-import com.bytechef.platform.mcp.service.McpToolService;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
@@ -178,18 +177,14 @@ class AutomationMcpToolFacadeIntTest {
     private final WorkspaceMcpServerService workspaceMcpServerService = mock(WorkspaceMcpServerService.class);
 
     @Autowired
-    private McpProjectService mcpProjectService;
+    private McpProjectAccessFacade mcpProjectAccessFacade;
 
     @Autowired
-    private McpServerService mcpServerService;
-
-    @Autowired
-    private McpToolService mcpToolService;
+    private McpServerAccessFacade mcpServerAccessFacade;
 
     private AutomationMcpToolFacade facade;
-    private McpProjectService mcpProjectServiceTarget;
-    private McpServerService mcpServerServiceTarget;
-    private McpToolService mcpToolServiceTarget;
+    private McpProjectAccessFacade mcpProjectAccessFacadeTarget;
+    private McpServerAccessFacade mcpServerAccessFacadeTarget;
     private StubMcpServer stubMcpServer;
 
     @BeforeEach
@@ -199,11 +194,10 @@ class AutomationMcpToolFacadeIntTest {
                 new UsernamePasswordAuthenticationToken(
                     "viewer", "n/a", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
 
-        mcpProjectServiceTarget = AopTestUtils.getUltimateTargetObject(mcpProjectService);
-        mcpServerServiceTarget = AopTestUtils.getUltimateTargetObject(mcpServerService);
-        mcpToolServiceTarget = AopTestUtils.getUltimateTargetObject(mcpToolService);
+        mcpProjectAccessFacadeTarget = AopTestUtils.getUltimateTargetObject(mcpProjectAccessFacade);
+        mcpServerAccessFacadeTarget = AopTestUtils.getUltimateTargetObject(mcpServerAccessFacade);
 
-        reset(mcpProjectServiceTarget, mcpServerServiceTarget, mcpToolServiceTarget);
+        reset(mcpProjectAccessFacadeTarget, mcpServerAccessFacadeTarget);
 
         facade = createFacade(List.of());
     }
@@ -278,7 +272,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
 
         McpSchema.CallToolResult callToolResult = callRemoteTool(
             mcpTool, StubMcpServer.SEARCH_PAGES,
@@ -316,7 +310,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
 
         McpSchema.CallToolResult callToolResult = callRemoteTool(mcpTool, StubMcpServer.FETCH_PAGE, Map.of());
 
@@ -337,7 +331,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(false)));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(false)));
 
         McpSchema.CallToolResult callToolResult = callRemoteTool(
             mcpTool, StubMcpServer.SEARCH_PAGES, Map.of("query", "roadmap"));
@@ -366,7 +360,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
 
         assertThat(facade.getToolSpecifications(mcpTool)).hasSize(2);
 
@@ -521,7 +515,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
         when(clusterElementDefinitionFacade.executeTool(
             eq("slack"), eq(1), eq("sendMessage"), any(), isNull(), anyLong(), eq(PlatformType.AUTOMATION)))
                 .thenThrow(componentDisabledException);
@@ -539,7 +533,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
 
         assertThat(facade.getToolSpecifications(mcpTool)).hasSize(2);
 
@@ -624,11 +618,11 @@ class AutomationMcpToolFacadeIntTest {
 
     @Test
     void testMcpServerConfigurationReadsAreDeniedOutsideTheFacade() {
-        assertThatThrownBy(() -> mcpProjectService.getMcpServerMcpProjects(30L))
+        assertThatThrownBy(() -> mcpProjectAccessFacade.getMcpServerMcpProjects(30L))
             .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> mcpServerService.getMcpServer(30L))
+        assertThatThrownBy(() -> mcpServerAccessFacade.getMcpServer(30L))
             .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> mcpToolService.fetchMcpTool(3L))
+        assertThatThrownBy(() -> mcpServerAccessFacade.fetchMcpTool(3L))
             .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -642,7 +636,7 @@ class AutomationMcpToolFacadeIntTest {
         when(job.getWorkflowId()).thenReturn("wf1");
         when(jobService.fetchJob(7L)).thenReturn(Optional.of(job));
         when(mcpProject.getId()).thenReturn(10L);
-        when(mcpProjectServiceTarget.getMcpServerMcpProjects(30L)).thenReturn(List.of(mcpProject));
+        when(mcpProjectAccessFacadeTarget.getMcpServerMcpProjects(30L)).thenReturn(List.of(mcpProject));
         when(mcpProjectWorkflow.getProjectDeploymentWorkflowId()).thenReturn(21L);
         when(mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(10L)).thenReturn(List.of(mcpProjectWorkflow));
         when(projectDeploymentWorkflow.getWorkflowId()).thenReturn("wf1");
@@ -663,7 +657,7 @@ class AutomationMcpToolFacadeIntTest {
         when(job.getWorkflowId()).thenReturn("wf1");
         when(jobService.fetchJob(11L)).thenReturn(Optional.of(job));
         when(mcpProject.getId()).thenReturn(10L);
-        when(mcpProjectServiceTarget.getMcpServerMcpProjects(30L)).thenReturn(List.of(mcpProject));
+        when(mcpProjectAccessFacadeTarget.getMcpServerMcpProjects(30L)).thenReturn(List.of(mcpProject));
         when(staleMcpProjectWorkflow.getProjectDeploymentWorkflowId()).thenReturn(20L);
         when(mcpProjectWorkflow.getProjectDeploymentWorkflowId()).thenReturn(21L);
         when(mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(10L))
@@ -838,7 +832,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
         when(clusterElementDefinitionFacade.executeTool(
             eq("slack"), eq(1), eq("sendMessage"), any(), isNull(), anyLong(), eq(PlatformType.AUTOMATION)))
                 .thenAnswer(invocation -> {
@@ -868,7 +862,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
 
         String result = functionToolCallback.call("{\"text\": \"hi\"}");
 
@@ -909,7 +903,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
 
         String result = functionToolCallback.call("{}");
 
@@ -933,7 +927,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
         when(clusterElementDefinitionFacade.executeTool(
             eq("slack"), eq(1), eq("sendMessage"), any(), isNull(), anyLong(), eq(PlatformType.AUTOMATION)))
                 .thenReturn(Map.of("ok", true));
@@ -958,7 +952,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
 
         McpSchema.CallToolResult callToolResult = callRemoteTool(
             mcpTool, StubMcpServer.SEARCH_PAGES, Map.of("query", "roadmap"));
@@ -987,7 +981,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(false)));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(false)));
 
         assertThatThrownBy(() -> functionToolCallback.call("{}"))
             .isInstanceOf(ToolExecutionException.class)
@@ -1004,7 +998,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.empty());
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> functionToolCallback.call("{}"))
             .isInstanceOf(ToolExecutionException.class)
@@ -1222,7 +1216,7 @@ class AutomationMcpToolFacadeIntTest {
 
         stubCallableWorkflow(21L, "wf2");
 
-        when(mcpServerServiceTarget.getMcpServer(30L)).thenReturn(
+        when(mcpServerAccessFacadeTarget.getMcpServer(30L)).thenReturn(
             new McpServer("test-server", PlatformType.AUTOMATION, Environment.PRODUCTION, true));
         when(mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(10L))
             .thenReturn(List.of(mappedMcpProjectWorkflow));
@@ -1265,9 +1259,9 @@ class AutomationMcpToolFacadeIntTest {
     void testCallRecordsTheWorkspaceAndEnvironmentOfTheMcpServer() {
         FunctionToolCallback<Map<String, Object>, Object> functionToolCallback = givenListedTool(Optional.of(4L));
 
-        when(mcpServerServiceTarget.getMcpServer(30L)).thenReturn(
+        when(mcpServerAccessFacadeTarget.getMcpServer(30L)).thenReturn(
             new McpServer("test-server", PlatformType.AUTOMATION, Environment.PRODUCTION, true));
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
         functionToolCallback.call("{}");
 
         ExternalInvocationEvent externalInvocationEvent = captureRecordedExternalInvocationEvent();
@@ -1337,10 +1331,10 @@ class AutomationMcpToolFacadeIntTest {
             approvalTokensObjectProvider, clusterElementDefinitionFacade, clusterElementDefinitionService,
             connectionService, mock(Evaluator.class), jobCompletionAwaiter, jobResumeFacade, jobService,
             mcpComponentService,
-            mcpProjectService, mcpProjectWorkflowService, mcpServerService, mcpToolService, principalJobFacade,
+            mcpProjectWorkflowService, principalJobFacade,
             projectDeploymentWorkflowService, "https://example.com", taskExecutionService, taskFileStorage,
             externalInvocationRecorder, workflowService, workspaceMcpServerService,
-            Runnable::run, List.of());
+            Runnable::run, List.of(), mcpServerAccessFacade, mcpProjectAccessFacade);
 
         ToolCallback toolCallback = getWorkflowToolCallbackAwaiting(job);
 
@@ -1523,7 +1517,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
 
         functionToolCallback.call("{}");
 
@@ -1538,7 +1532,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
 
         functionToolCallback.call("{\"length\": 12}");
 
@@ -1562,7 +1556,7 @@ class AutomationMcpToolFacadeIntTest {
 
         givenEnabledMcpServer();
 
-        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+        when(mcpServerAccessFacadeTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
 
         functionToolCallback.call("{}");
 
@@ -1839,11 +1833,10 @@ class AutomationMcpToolFacadeIntTest {
         return new AutomationMcpToolFacade(
             (ObjectProvider<ApprovalTokens>) mock(ObjectProvider.class), clusterElementDefinitionFacade,
             clusterElementDefinitionService, connectionService, mock(Evaluator.class), jobCompletionAwaiter,
-            jobResumeFacade,
-            jobService, mcpComponentService, mcpProjectService, mcpProjectWorkflowService, mcpServerService,
-            mcpToolService, principalJobFacade, projectDeploymentWorkflowService, "https://example.com",
-            taskExecutionService, taskFileStorage, externalInvocationRecorder, workflowService,
-            workspaceMcpServerService, Runnable::run, componentRuleEnforcers);
+            jobResumeFacade, jobService, mcpComponentService, mcpProjectWorkflowService, principalJobFacade,
+            projectDeploymentWorkflowService, "https://example.com", taskExecutionService, taskFileStorage,
+            externalInvocationRecorder, workflowService, workspaceMcpServerService, Runnable::run,
+            componentRuleEnforcers, mcpServerAccessFacade, mcpProjectAccessFacade);
     }
 
     private ExternalInvocationEvent captureRecordedExternalInvocationEvent() {
@@ -1937,7 +1930,7 @@ class AutomationMcpToolFacadeIntTest {
     }
 
     private void givenEnabledMcpServer() {
-        when(mcpServerServiceTarget.getMcpServer(30L)).thenReturn(
+        when(mcpServerAccessFacadeTarget.getMcpServer(30L)).thenReturn(
             new McpServer("test-server", PlatformType.AUTOMATION, Environment.DEVELOPMENT, true));
     }
 

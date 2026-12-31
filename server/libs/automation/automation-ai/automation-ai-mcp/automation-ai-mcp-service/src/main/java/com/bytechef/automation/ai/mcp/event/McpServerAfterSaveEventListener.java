@@ -17,11 +17,11 @@
 package com.bytechef.automation.ai.mcp.event;
 
 import com.bytechef.automation.ai.mcp.domain.McpProject;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.service.McpServerService;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.springframework.data.relational.core.mapping.event.AbstractRelationalEventListener;
@@ -44,18 +44,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class McpServerAfterSaveEventListener extends AbstractRelationalEventListener<McpServer> {
 
-    private final McpProjectService mcpProjectService;
-    private final McpServerService mcpServerService;
     private final ProjectDeploymentFacade projectDeploymentFacade;
+    private final McpServerAccessFacade mcpServerAccessFacade;
+    private final McpProjectAccessFacade mcpProjectAccessFacade;
 
     @SuppressFBWarnings("EI")
     public McpServerAfterSaveEventListener(
-        McpProjectService mcpProjectService, McpServerService mcpServerService,
-        ProjectDeploymentFacade projectDeploymentFacade) {
+        ProjectDeploymentFacade projectDeploymentFacade, McpServerAccessFacade mcpServerAccessFacade,
+        McpProjectAccessFacade mcpProjectAccessFacade) {
 
-        this.mcpProjectService = mcpProjectService;
-        this.mcpServerService = mcpServerService;
         this.projectDeploymentFacade = projectDeploymentFacade;
+        this.mcpServerAccessFacade = mcpServerAccessFacade;
+        this.mcpProjectAccessFacade = mcpProjectAccessFacade;
     }
 
     @Override
@@ -68,7 +68,7 @@ public class McpServerAfterSaveEventListener extends AbstractRelationalEventList
             return;
         }
 
-        McpServer storedMcpServer = mcpServerService.getMcpServer(mcpServerId);
+        McpServer storedMcpServer = mcpServerAccessFacade.getMcpServer(mcpServerId);
 
         mcpServer.setStoredEnabled(storedMcpServer.isEnabled());
     }
@@ -90,7 +90,7 @@ public class McpServerAfterSaveEventListener extends AbstractRelationalEventList
     }
 
     private void checkProjectDeploymentTriggers(long mcpServerId, boolean enabled) {
-        List<McpProject> mcpProjects = mcpProjectService.getMcpServerMcpProjects(mcpServerId);
+        List<McpProject> mcpProjects = mcpProjectAccessFacade.getMcpServerMcpProjects(mcpServerId);
 
         for (McpProject mcpProject : mcpProjects) {
             projectDeploymentFacade.enableProjectDeployment(mcpProject.getProjectDeploymentId(), enabled);

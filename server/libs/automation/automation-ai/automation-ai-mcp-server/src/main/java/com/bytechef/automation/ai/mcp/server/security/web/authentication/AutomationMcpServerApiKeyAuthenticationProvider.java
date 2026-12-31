@@ -17,7 +17,7 @@
 package com.bytechef.automation.ai.mcp.server.security.web.authentication;
 
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
-import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
@@ -52,20 +52,20 @@ public class AutomationMcpServerApiKeyAuthenticationProvider implements Authenti
     private final ApiKeyService apiKeyService;
     private final McpApiKeyEntityRepository mcpApiKeyEntityRepository;
     private final McpServerService mcpServerService;
-    private final PermissionService permissionService;
+    private final PermissionFacade permissionFacade;
     private final WorkspaceApiKeyService workspaceApiKeyService;
     private final WorkspaceMcpServerService workspaceMcpServerService;
 
     @SuppressFBWarnings("EI")
     public AutomationMcpServerApiKeyAuthenticationProvider(
         ApiKeyService apiKeyService, AuthorityService authorityService, McpServerService mcpServerService,
-        PermissionService permissionService, UserService userService, WorkspaceApiKeyService workspaceApiKeyService,
+        PermissionFacade permissionFacade, UserService userService, WorkspaceApiKeyService workspaceApiKeyService,
         WorkspaceMcpServerService workspaceMcpServerService) {
 
         this.apiKeyService = apiKeyService;
         this.mcpApiKeyEntityRepository = new McpApiKeyEntityRepository(apiKeyService, authorityService, userService);
         this.mcpServerService = mcpServerService;
-        this.permissionService = permissionService;
+        this.permissionFacade = permissionFacade;
         this.workspaceApiKeyService = workspaceApiKeyService;
         this.workspaceMcpServerService = workspaceMcpServerService;
     }
@@ -154,7 +154,7 @@ public class AutomationMcpServerApiKeyAuthenticationProvider implements Authenti
 
     private boolean isWorkspaceMember(Authentication apiKeyAuthentication, long workspaceId) {
         return SecurityUtils.runAs(
-            apiKeyAuthentication, () -> permissionService.getMyWorkspaceRole(workspaceId) != null);
+            apiKeyAuthentication, () -> permissionFacade.getMyWorkspaceRole(workspaceId) != null);
     }
 
     private McpServer getMcpServer(@Nullable String mcpServerSecretKey) {

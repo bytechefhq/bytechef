@@ -21,6 +21,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
+import com.bytechef.automation.configuration.facade.PermissionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -51,13 +52,14 @@ class AutomationMcpServerJwtAccessFilterTest {
     private static final long WORKSPACE_ID = 3L;
 
     private final McpServerService mcpServerService = mock(McpServerService.class);
+    private final PermissionFacade permissionFacade = mock(PermissionFacade.class);
     private final PermissionService permissionService = mock(PermissionService.class);
     private final WorkspaceMcpServerService workspaceMcpServerService = mock(WorkspaceMcpServerService.class);
     private final EnvironmentService environmentService = () -> List.of(Environment.values());
 
     private final AutomationMcpServerJwtAccessFilter automationMcpServerJwtAccessFilter =
         new AutomationMcpServerJwtAccessFilter(
-            environmentService, mcpServerService, permissionService, workspaceMcpServerService);
+            environmentService, mcpServerService, permissionService, workspaceMcpServerService, permissionFacade);
 
     @BeforeEach
     void beforeEach() {
@@ -87,7 +89,7 @@ class AutomationMcpServerJwtAccessFilterTest {
 
     @Test
     void testWorkspaceMemberIsLetThrough() throws Exception {
-        when(permissionService.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn("EDITOR");
+        when(permissionFacade.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn("EDITOR");
 
         assertThat(doFilter(request(null))).isTrue();
     }
@@ -116,7 +118,7 @@ class AutomationMcpServerJwtAccessFilterTest {
 
     @Test
     void testMatchingEnvironmentHeaderIsLetThrough() throws Exception {
-        when(permissionService.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn("EDITOR");
+        when(permissionFacade.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn("EDITOR");
 
         assertThat(doFilter(request("production"))).isTrue();
     }

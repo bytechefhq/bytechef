@@ -39,6 +39,9 @@ public interface WorkflowNodeOutputFacade {
         long environmentId);
 
     @Nullable
+    WorkflowNodeOutputDTO getViewableWorkflowNodeOutput(String workflowId, String workflowNodeName, long environmentId);
+
+    @Nullable
     WorkflowNodeOutputDTO getWorkflowNodeOutput(String workflowId, String workflowNodeName, long environmentId);
 
     List<WorkflowNodeOutputDTO> getPreviousWorkflowNodeOutputs(

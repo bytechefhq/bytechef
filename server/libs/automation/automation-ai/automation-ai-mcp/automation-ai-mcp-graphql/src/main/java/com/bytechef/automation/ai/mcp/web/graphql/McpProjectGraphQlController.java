@@ -19,9 +19,9 @@ package com.bytechef.automation.ai.mcp.web.graphql;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -46,24 +46,25 @@ import org.springframework.stereotype.Controller;
 public class McpProjectGraphQlController {
 
     private final McpProjectFacade mcpProjectFacade;
-    private final McpProjectService mcpProjectService;
     private final McpProjectWorkflowService mcpProjectWorkflowService;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectService projectService;
     private final WorkspaceMcpServerFacade workspaceMcpServerFacade;
+    private final McpProjectAccessFacade mcpProjectAccessFacade;
 
     @SuppressFBWarnings("EI")
     public McpProjectGraphQlController(
-        McpProjectFacade mcpProjectFacade, McpProjectService mcpProjectService,
+        McpProjectFacade mcpProjectFacade,
         McpProjectWorkflowService mcpProjectWorkflowService, ProjectDeploymentService projectDeploymentService,
-        ProjectService projectService, WorkspaceMcpServerFacade workspaceMcpServerFacade) {
+        ProjectService projectService, WorkspaceMcpServerFacade workspaceMcpServerFacade,
+        McpProjectAccessFacade mcpProjectAccessFacade) {
 
         this.mcpProjectFacade = mcpProjectFacade;
-        this.mcpProjectService = mcpProjectService;
         this.mcpProjectWorkflowService = mcpProjectWorkflowService;
         this.projectDeploymentService = projectDeploymentService;
         this.projectService = projectService;
         this.workspaceMcpServerFacade = workspaceMcpServerFacade;
+        this.mcpProjectAccessFacade = mcpProjectAccessFacade;
     }
 
     @MutationMapping
@@ -75,7 +76,7 @@ public class McpProjectGraphQlController {
 
     @QueryMapping
     public McpProject mcpProject(@Argument long id) {
-        return mcpProjectService.fetchMcpProject(id)
+        return mcpProjectAccessFacade.fetchMcpProject(id)
             .orElse(null);
     }
 
@@ -86,7 +87,7 @@ public class McpProjectGraphQlController {
 
     @QueryMapping
     public List<McpProject> mcpProjectsByServerId(@Argument long mcpServerId) {
-        return mcpProjectService.getMcpServerMcpProjects(mcpServerId);
+        return mcpProjectAccessFacade.getMcpServerMcpProjects(mcpServerId);
     }
 
     @SchemaMapping

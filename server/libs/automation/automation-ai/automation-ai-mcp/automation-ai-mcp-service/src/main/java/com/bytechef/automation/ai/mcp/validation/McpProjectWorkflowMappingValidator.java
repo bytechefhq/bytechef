@@ -21,7 +21,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
 import com.bytechef.automation.ai.mcp.exception.McpProjectWorkflowErrorType;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
+import com.bytechef.automation.ai.mcp.facade.McpProjectAccessFacade;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -49,27 +49,28 @@ public class McpProjectWorkflowMappingValidator implements McpServerEnablementVa
 
     private static final String REQUIRED = "required";
 
-    private final McpProjectService mcpProjectService;
     private final McpProjectWorkflowService mcpProjectWorkflowService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final WorkflowService workflowService;
+    private final McpProjectAccessFacade mcpProjectAccessFacade;
 
     @SuppressFBWarnings("EI")
     public McpProjectWorkflowMappingValidator(
-        McpProjectService mcpProjectService, McpProjectWorkflowService mcpProjectWorkflowService,
-        ProjectDeploymentWorkflowService projectDeploymentWorkflowService, WorkflowService workflowService) {
+        McpProjectWorkflowService mcpProjectWorkflowService,
+        ProjectDeploymentWorkflowService projectDeploymentWorkflowService, WorkflowService workflowService,
+        McpProjectAccessFacade mcpProjectAccessFacade) {
 
-        this.mcpProjectService = mcpProjectService;
         this.mcpProjectWorkflowService = mcpProjectWorkflowService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.workflowService = workflowService;
+        this.mcpProjectAccessFacade = mcpProjectAccessFacade;
     }
 
     @Override
     public void validateEnablement(long mcpServerId) {
         List<String> incompleteWorkflowLabels = new ArrayList<>();
 
-        for (McpProject mcpProject : mcpProjectService.getMcpServerMcpProjects(mcpServerId)) {
+        for (McpProject mcpProject : mcpProjectAccessFacade.getMcpServerMcpProjects(mcpServerId)) {
             for (McpProjectWorkflow mcpProjectWorkflow : mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(
                 mcpProject.getId())) {
 

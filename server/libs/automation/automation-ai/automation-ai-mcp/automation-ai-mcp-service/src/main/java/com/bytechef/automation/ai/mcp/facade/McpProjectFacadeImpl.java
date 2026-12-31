@@ -56,7 +56,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.service.McpServerService;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacade;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -86,7 +86,6 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
     private final McpComponentConnectionSecurity mcpComponentConnectionSecurity;
     private final McpProjectService mcpProjectService;
     private final McpProjectWorkflowService mcpProjectWorkflowService;
-    private final McpServerService mcpServerService;
     private final ProjectDeploymentFacade projectDeploymentFacade;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
@@ -95,25 +94,28 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final WorkspaceMcpServerService workspaceMcpServerService;
+    private final McpServerAccessFacade mcpServerAccessFacade;
+    private final McpProjectAccessFacade mcpProjectAccessFacade;
+    private final McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade;
 
     @SuppressFBWarnings("EI")
     public McpProjectFacadeImpl(
         ComponentConnectionFacade componentConnectionFacade, ConnectionService connectionService,
         McpComponentConnectionSecurity mcpComponentConnectionSecurity, McpProjectService mcpProjectService,
         McpProjectWorkflowService mcpProjectWorkflowService,
-        McpServerService mcpServerService, ProjectDeploymentFacade projectDeploymentFacade,
+        ProjectDeploymentFacade projectDeploymentFacade,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
-        WorkspaceMcpServerService workspaceMcpServerService) {
+        WorkspaceMcpServerService workspaceMcpServerService, McpServerAccessFacade mcpServerAccessFacade,
+        McpProjectAccessFacade mcpProjectAccessFacade, McpProjectWorkflowAccessFacade mcpProjectWorkflowAccessFacade) {
 
         this.componentConnectionFacade = componentConnectionFacade;
         this.connectionService = connectionService;
         this.mcpComponentConnectionSecurity = mcpComponentConnectionSecurity;
         this.mcpProjectService = mcpProjectService;
         this.mcpProjectWorkflowService = mcpProjectWorkflowService;
-        this.mcpServerService = mcpServerService;
         this.projectDeploymentFacade = projectDeploymentFacade;
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
@@ -122,6 +124,9 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
         this.workflowService = workflowService;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.workspaceMcpServerService = workspaceMcpServerService;
+        this.mcpServerAccessFacade = mcpServerAccessFacade;
+        this.mcpProjectAccessFacade = mcpProjectAccessFacade;
+        this.mcpProjectWorkflowAccessFacade = mcpProjectWorkflowAccessFacade;
     }
 
     @Override
@@ -164,7 +169,7 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
 
         validateCallableWorkflows(selectedWorkflowIds);
 
-        McpServer mcpServer = mcpServerService.getMcpServer(mcpServerId);
+        McpServer mcpServer = mcpServerAccessFacade.getMcpServer(mcpServerId);
 
         Map<String, WorkflowDeploymentSettings> workflowDeploymentSettingsMap = resolveWorkflowDeploymentSettings(
             mcpServerId, projectId, selectedWorkflowIds, workflowConfigurations, mcpServer.getEnvironment());
@@ -190,7 +195,7 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
             ProjectDeploymentWorkflow projectDeploymentWorkflow = createProjectDeploymentWorkflow(
                 projectDeployment.getId(), entry.getKey(), entry.getValue());
 
-            McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowService.create(
+            McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowAccessFacade.create(
                 mcpProject.getId(), projectDeploymentWorkflow.getId());
 
             storeToolParameters(mcpProjectWorkflow, toolParametersMap.get(entry.getKey()));
@@ -203,7 +208,7 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
     @PreAuthorize("hasPermission(#mcpProjectId, 'McpProject', 'MCP_EDIT')")
     @Audited(event = McpProjectAuditEvents.MCP_PROJECT_DELETED, mapper = McpProjectAuditMapper.class)
     public void deleteMcpProject(long mcpProjectId) {
-        McpProject mcpProject = mcpProjectService.fetchMcpProject(mcpProjectId)
+        McpProject mcpProject = mcpProjectAccessFacade.fetchMcpProject(mcpProjectId)
             .orElseThrow(() -> new IllegalArgumentException("McpProject not found: " + mcpProjectId));
 
         projectDeploymentFacade.deleteProjectDeployment(Objects.requireNonNull(mcpProject.getProjectDeploymentId()));
@@ -244,7 +249,7 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
         long mcpProjectId, List<String> selectedWorkflowIds, List<WorkflowConfigurationDTO> workflowConfigurations,
         List<WorkflowToolParametersDTO> toolParameters) {
 
-        McpProject mcpProject = mcpProjectService.fetchMcpProject(mcpProjectId)
+        McpProject mcpProject = mcpProjectAccessFacade.fetchMcpProject(mcpProjectId)
             .orElseThrow(() -> new IllegalArgumentException("McpProject not found: " + mcpProjectId));
 
         List<McpProjectWorkflow> existingMcpProjectWorkflows =
@@ -322,7 +327,7 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
             ProjectDeploymentWorkflow projectDeploymentWorkflow = createProjectDeploymentWorkflow(
                 mcpProject.getProjectDeploymentId(), entry.getKey(), entry.getValue());
 
-            McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowService.create(
+            McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowAccessFacade.create(
                 mcpProjectId, projectDeploymentWorkflow.getId());
 
             storeToolParameters(mcpProjectWorkflow, toolParametersMap.get(entry.getKey()));
@@ -346,7 +351,7 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
                         Objects.requireNonNull(mcpProject.getProjectDeploymentId()), entry.getKey(), false);
                 }
 
-                mcpProjectWorkflowService.delete(mcpProjectWorkflow.getId());
+                mcpProjectWorkflowAccessFacade.delete(mcpProjectWorkflow.getId());
 
                 projectDeploymentWorkflowService.delete(mcpProjectWorkflow.getProjectDeploymentWorkflowId());
             }
@@ -364,7 +369,7 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
     @PreAuthorize("hasPermission(#mcpProjectId, 'McpProject', 'MCP_EDIT') and " +
         "hasPermission(#targetMcpServerId, 'McpServer', 'MCP_EDIT')")
     public McpProject cloneMcpProject(long mcpProjectId, long targetMcpServerId, int projectVersion) {
-        McpProject source = mcpProjectService.fetchMcpProject(mcpProjectId)
+        McpProject source = mcpProjectAccessFacade.fetchMcpProject(mcpProjectId)
             .orElseThrow(() -> new IllegalArgumentException("McpProject not found: " + mcpProjectId));
 
         Long sourceProjectDeploymentId = source.getProjectDeploymentId();
@@ -426,7 +431,7 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
 
     private void storeToolParameters(McpProjectWorkflow mcpProjectWorkflow, @Nullable Map<String, ?> parameters) {
         if (parameters != null) {
-            mcpProjectWorkflowService.updateParameters(
+            mcpProjectWorkflowAccessFacade.updateParameters(
                 Objects.requireNonNull(mcpProjectWorkflow.getId()), parameters);
         }
     }

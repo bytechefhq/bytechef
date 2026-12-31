@@ -536,7 +536,8 @@ class McpServerFacadeIntTest {
         return new McpServerFacadeImpl(
             componentDefinitionService, connectionService, mcpComponentService,
             mcpServerCatalogServices(mcpServerCatalogService), mcpServerService, mcpServerTypeDefinitions(),
-            mcpToolNameResolvers, mcpToolService, tagService);
+            mcpToolNameResolvers, mcpToolService, tagService,
+            new McpServerAccessFacadeImpl(mcpServerService, mcpToolService));
     }
 
     private McpComponent getMcpComponent() {
@@ -669,7 +670,8 @@ class McpServerFacadeIntTest {
         McpServerFacade mcpServerFacadeWithoutDefinitions = new McpServerFacadeImpl(
             componentDefinitionService, connectionService, mcpComponentService, mcpServerCatalogServices(),
             mcpServerService, new StaticListableBeanFactory().getBeanProvider(McpServerTypeDefinition.class),
-            mcpToolNameResolvers(), mcpToolService, tagService);
+            mcpToolNameResolvers(), mcpToolService, tagService,
+            new McpServerAccessFacadeImpl(mcpServerService, mcpToolService));
 
         long mcpServerId = mcpServer.getId();
 
@@ -747,6 +749,88 @@ class McpServerFacadeIntTest {
             SecurityContextHolder.clearContext();
 
             reset(permissionEvaluator, tenantAdminCheck);
+        }
+
+        @Test
+        void testCreateMcpToolRequiresComponentEditor() {
+            McpTool mcpTool = new McpTool("tool", Map.of(), 5L);
+
+            assertThatThrownBy(() -> securedMcpServerFacade.createMcpTool(mcpTool))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionEvaluator).hasPermission(any(), eq(5L), eq("McpComponent"), eq("MCP_EDIT"));
+        }
+
+        @Test
+        void testDeleteMcpToolRequiresEditor() {
+            McpTool mcpTool = new McpTool(9L, "tool", Map.of(), 5L);
+
+            assertThatThrownBy(() -> securedMcpServerFacade.deleteMcpTool(mcpTool))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionEvaluator).hasPermission(any(), eq(9L), eq("McpTool"), eq("MCP_EDIT"));
+        }
+
+        @Test
+        void testGetEditableMcpServerSecretKeyRequiresEditor() {
+            assertThatThrownBy(() -> securedMcpServerFacade.getEditableMcpServerSecretKey(7L))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionEvaluator).hasPermission(any(), eq(7L), eq("McpServer"), eq("MCP_EDIT"));
+        }
+
+        @Test
+        void testGetMcpComponentsRequiresTenantAdmin() {
+            assertThatThrownBy(() -> securedMcpServerFacade.getMcpComponents())
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(tenantAdminCheck).isTenantAdmin();
+        }
+
+        @Test
+        void testGetMcpToolsRequiresTenantAdmin() {
+            assertThatThrownBy(() -> securedMcpServerFacade.getMcpTools())
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(tenantAdminCheck).isTenantAdmin();
+        }
+
+        @Test
+        void testRotateMcpServerSecretKeyRequiresEditor() {
+            assertThatThrownBy(() -> securedMcpServerFacade.rotateMcpServerSecretKey(7L))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionEvaluator).hasPermission(any(), eq(7L), eq("McpServer"), eq("MCP_EDIT"));
+        }
+
+        @Test
+        void testUpdateMcpServerRequiresEditor() {
+            assertThatThrownBy(() -> securedMcpServerFacade.updateMcpServer(7L, "name", true, null, null))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionEvaluator).hasPermission(any(), eq(7L), eq("McpServer"), eq("MCP_EDIT"));
+        }
+
+        @Test
+        void testUpdateMcpToolRequiresEditor() {
+            McpTool mcpTool = new McpTool(9L, "tool", Map.of(), 5L);
+
+            assertThatThrownBy(() -> securedMcpServerFacade.updateMcpTool(mcpTool))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionEvaluator).hasPermission(any(), eq(9L), eq("McpTool"), eq("MCP_EDIT"));
+        }
+
+        @Test
+        void testUpdateMcpToolRequiresEditorOfTheTargetComponent() {
+            McpTool mcpTool = new McpTool(9L, "tool", Map.of(), 6L);
+
+            when(permissionEvaluator.hasPermission(any(), eq(9L), eq("McpTool"), eq("MCP_EDIT"))).thenReturn(true);
+
+            assertThatThrownBy(() -> securedMcpServerFacade.updateMcpTool(mcpTool))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionEvaluator).hasPermission(any(), eq(6L), eq("McpComponent"), eq("MCP_EDIT"));
         }
 
         @Test
@@ -902,7 +986,8 @@ class McpServerFacadeIntTest {
             return new McpServerFacadeImpl(
                 mock(ComponentDefinitionService.class), mock(ConnectionService.class), mcpComponentService,
                 mcpServerCatalogServices(), mcpServerService, mcpServerTypeDefinitions(), mcpToolNameResolvers(),
-                mcpToolService, tagService);
+                mcpToolService, tagService,
+                new McpServerAccessFacadeImpl(mcpServerService, mcpToolService));
         }
     }
 }

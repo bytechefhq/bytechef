@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.ai.mcp.security;
+package com.bytechef.automation.ai.mcp.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -25,8 +25,8 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.security.AutomationPermissionEvaluator;
 import com.bytechef.automation.configuration.service.PermissionService;
-import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.mcp.service.McpServerServiceImpl;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacadeImpl;
+import com.bytechef.platform.mcp.facade.McpServerFacadeImpl;
 import com.bytechef.platform.security.web.expression.MethodSecurityExpressionContributor;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.lang.reflect.Method;
@@ -43,16 +43,19 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.util.SimpleMethodInvocation;
 
 /**
- * Evaluates the real {@code @PreAuthorize} expressions on {@link McpServerServiceImpl} through the real
- * {@link AutomationMethodSecurityExpressionHandler} backed by the real {@link AutomationPermissionEvaluator}, asserting
- * each guard in both directions and the exact check that reaches {@link PermissionService}.
+ * Evaluates the real {@code @PreAuthorize} expressions on {@link McpServerAccessFacadeImpl} and
+ * {@link McpServerFacadeImpl} through the real {@link AutomationMethodSecurityExpressionHandler} backed by the real
+ * {@link AutomationPermissionEvaluator}, asserting each guard in both directions and the exact check that reaches
+ * {@link PermissionService}.
  *
  * @author Ivica Cardic
  */
-class McpServerServiceAuthorizationTest {
+class McpServerFacadeAuthorizationTest {
 
     private static final long MCP_SERVER_ID = 11L;
     private static final String MCP_SERVER_TYPE = "McpServer";
+    private static final long MCP_TOOL_ID = 12L;
+    private static final String MCP_TOOL_TYPE = "McpTool";
 
     @Test
     void testGetMcpServerDeniesWhenTheMcpViewScopeIsRefused() throws Exception {
@@ -69,54 +72,53 @@ class McpServerServiceAuthorizationTest {
     }
 
     @Test
+    void testFetchMcpToolDeniesWhenTheMcpViewScopeIsRefused() throws Exception {
+        assertResourceGuard(fetchMcpToolMethod(), new Object[] {
+            MCP_TOOL_ID
+        }, MCP_TOOL_ID, MCP_TOOL_TYPE, "MCP_VIEW", false);
+    }
+
+    @Test
+    void testFetchMcpToolAllowsWhenTheMcpViewScopeIsGranted() throws Exception {
+        assertResourceGuard(fetchMcpToolMethod(), new Object[] {
+            MCP_TOOL_ID
+        }, MCP_TOOL_ID, MCP_TOOL_TYPE, "MCP_VIEW", true);
+    }
+
+    @Test
     void testUpdateDeniesWhenTheMcpEditScopeIsRefused() throws Exception {
         assertResourceGuard(updateMethod(), new Object[] {
-            MCP_SERVER_ID, "name", Boolean.TRUE
+            MCP_SERVER_ID, "name", Boolean.TRUE, null, null
         }, "MCP_EDIT", false);
     }
 
     @Test
     void testUpdateAllowsWhenTheMcpEditScopeIsGranted() throws Exception {
         assertResourceGuard(updateMethod(), new Object[] {
-            MCP_SERVER_ID, "name", Boolean.TRUE
+            MCP_SERVER_ID, "name", Boolean.TRUE, null, null
         }, "MCP_EDIT", true);
-    }
-
-    @Test
-    void testUpdateOfTheWholeServerDeniesWhenTheMcpEditScopeIsRefused() throws Exception {
-        assertResourceGuard(updateMcpServerMethod(), new Object[] {
-            createMcpServer()
-        }, "MCP_EDIT", false);
-    }
-
-    @Test
-    void testUpdateOfTheWholeServerAllowsWhenTheMcpEditScopeIsGranted() throws Exception {
-        assertResourceGuard(updateMcpServerMethod(), new Object[] {
-            createMcpServer()
-        }, "MCP_EDIT", true);
-    }
-
-    private static McpServer createMcpServer() {
-        McpServer mcpServer = new McpServer();
-
-        mcpServer.setId(MCP_SERVER_ID);
-
-        return mcpServer;
     }
 
     private static void assertResourceGuard(
         Method method, Object[] arguments, String expectedScope, boolean granted) {
 
+        assertResourceGuard(method, arguments, MCP_SERVER_ID, MCP_SERVER_TYPE, expectedScope, granted);
+    }
+
+    private static void assertResourceGuard(
+        Method method, Object[] arguments, long expectedId, String expectedType, String expectedScope,
+        boolean granted) {
+
         PermissionService permissionService = mock(PermissionService.class);
 
-        when(permissionService.hasResourceScope(MCP_SERVER_ID, MCP_SERVER_TYPE, expectedScope)).thenReturn(granted);
+        when(permissionService.hasResourceScope(expectedId, expectedType, expectedScope)).thenReturn(granted);
 
         assertThat(evaluateGuard(permissionService, method, arguments, List.of()))
             .as("%s must %s when hasResourceScope(%s, '%s', '%s') returns %s", method.getName(),
-                granted ? "allow" : "deny", MCP_SERVER_ID, MCP_SERVER_TYPE, expectedScope, granted)
+                granted ? "allow" : "deny", expectedId, expectedType, expectedScope, granted)
             .isEqualTo(granted);
 
-        verify(permissionService).hasResourceScope(MCP_SERVER_ID, MCP_SERVER_TYPE, expectedScope);
+        verify(permissionService).hasResourceScope(expectedId, expectedType, expectedScope);
         verifyNoMoreInteractions(permissionService);
     }
 
@@ -157,15 +159,16 @@ class McpServerServiceAuthorizationTest {
         return Boolean.TRUE.equals(expression.getValue(evaluationContext, Boolean.class));
     }
 
-    private static Method getMcpServerMethod() throws NoSuchMethodException {
-        return McpServerServiceImpl.class.getMethod("getMcpServer", long.class);
+    private static Method fetchMcpToolMethod() throws NoSuchMethodException {
+        return McpServerAccessFacadeImpl.class.getMethod("fetchMcpTool", long.class);
     }
 
-    private static Method updateMcpServerMethod() throws NoSuchMethodException {
-        return McpServerServiceImpl.class.getMethod("update", McpServer.class);
+    private static Method getMcpServerMethod() throws NoSuchMethodException {
+        return McpServerAccessFacadeImpl.class.getMethod("getMcpServer", long.class);
     }
 
     private static Method updateMethod() throws NoSuchMethodException {
-        return McpServerServiceImpl.class.getMethod("update", long.class, String.class, Boolean.class);
+        return McpServerFacadeImpl.class.getMethod(
+            "updateMcpServer", long.class, String.class, Boolean.class, Boolean.class, Boolean.class);
     }
 }

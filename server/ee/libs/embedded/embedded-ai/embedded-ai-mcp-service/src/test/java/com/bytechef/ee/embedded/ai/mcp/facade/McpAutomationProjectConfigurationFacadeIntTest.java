@@ -50,6 +50,7 @@ import com.bytechef.encryption.Encryption;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpServer;
+import com.bytechef.platform.mcp.facade.McpServerAccessFacadeImpl;
 import com.bytechef.platform.mcp.repository.McpServerRepository;
 import com.bytechef.platform.mcp.service.McpComponentServiceImpl;
 import com.bytechef.platform.mcp.service.McpServerServiceImpl;
@@ -828,6 +829,7 @@ class McpAutomationProjectConfigurationFacadeIntTest {
             IntegrationInstanceServiceImpl.class, McpAutomationProjectConfigurationFacadeImpl.class,
             McpAutomationRowFacadeImpl.class, McpComponentServiceImpl.class,
             McpIntegrationInstanceConfigurationServiceImpl.class, McpServerMembership.class,
+            McpServerAccessFacadeImpl.class,
             McpServerServiceImpl.class, ProjectServiceImpl.class, ProjectWorkflowServiceImpl.class
         })
         static class LinkConfiguration {
