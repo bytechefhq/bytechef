@@ -3,11 +3,12 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
-import {act, render, screen, stubMutation, userEvent} from '@/shared/util/test-utils';
+import {act, cleanup, render, screen, stubMutation, userEvent} from '@/shared/util/test-utils';
 import {QueryClient} from '@tanstack/react-query';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {aiHubChatsStore} from '../../chats/stores/useAiHubChatsStore';
 import {aiHubRunStateStore} from '../../runtime-providers/stores/useAiHubRunStateStore';
 import {aiHubAppSelectionStore} from '../../stores/useAiHubAppSelectionStore';
 import {aiHubStore} from '../../stores/useAiHubStore';
@@ -192,6 +193,7 @@ describe('AiHubByteChefAppViewer', () => {
 
         aiChatToolCallStore.getState().reset();
         aiHubAppSelectionStore.getState().reset();
+        aiHubChatsStore.getState().reset();
         aiHubRunStateStore.getState().reset();
         aiHubStore.setState({chatId: 'chat-1', messages: []});
 
@@ -525,7 +527,7 @@ describe('AiHubByteChefAppViewer', () => {
 
         selectPart();
 
-        expect(getSelection()).toEqual({instanceId: '31', label: 'Button in Card, column "title"'});
+        expect(getSelection()).toEqual({instanceId: '31', label: 'Button in Card, column "title"', line: 12});
 
         selectPart(null);
 
@@ -609,6 +611,20 @@ describe('AiHubByteChefAppViewer', () => {
         expectSelectionDeleted();
     });
 
+    it('keeps the selected part while a question waits for an answer', () => {
+        renderViewer();
+
+        selectPart();
+        setRunning(true);
+
+        act(() => aiHubChatsStore.getState().setActivityState('chat-1', 'paused'));
+
+        setRunning(false);
+
+        expect(getSelection()).toBeDefined();
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('keeps the selected part when the run of another chat settles', () => {
         renderViewer();
 
@@ -619,12 +635,42 @@ describe('AiHubByteChefAppViewer', () => {
         expect(getSelection()).toBeDefined();
     });
 
-    it('forgets the selected part when the source changes', () => {
+    it('leaves the stored selection to the frame that loads again', () => {
         const rerender = renderViewer();
 
         selectPart();
+        setRunning(true);
         setState({acceptedSourceSha256: 'b'.repeat(64)});
         rerender();
+
+        const postMessage = vi.spyOn(getFrame().contentWindow!, 'postMessage');
+
+        selectPart(null);
+
+        expect(getSelection()).toBeUndefined();
+        expect(postMessage).not.toHaveBeenCalled();
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        selectPart();
+        setRunning(false);
+
+        expectSelectionDeleted();
+    });
+
+    it('removes the selection with the tab, but not from a run that may still need it', () => {
+        renderViewer();
+
+        selectPart();
+        setRunning(true);
+        cleanup();
+
+        expect(getSelection()).toBeUndefined();
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        setRunning(false);
+        renderViewer();
+        selectPart();
+        cleanup();
 
         expectSelectionDeleted();
     });

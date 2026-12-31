@@ -23,6 +23,22 @@ export async function deleteSelection(instanceId: string) {
     }
 }
 
+export async function loadSelection(instanceId: string): Promise<{part: SelectedPartI; sha256: string} | undefined> {
+    const response = await fetch(getSelectionUrl(instanceId), {credentials: 'same-origin'});
+
+    if (response.status !== 200) {
+        return undefined;
+    }
+
+    const selection: unknown = await response.json();
+
+    if (!isRecord(selection) || typeof selection.sha256 !== 'string') {
+        throw new Error(UNREADABLE_MESSAGE);
+    }
+
+    return {part: toSelectedPart(selection), sha256: selection.sha256};
+}
+
 export async function saveSelection(instanceId: string, sha256: string, part: SelectedPartI) {
     const response = await postJson(getSelectionUrl(instanceId), JSON.stringify({...part, sha256}));
 

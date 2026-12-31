@@ -1657,7 +1657,7 @@ describe('buildStateToSend', () => {
     });
 
     it('names the app a part of which is selected, only while its tab is active', () => {
-        aiHubAppSelectionStore.getState().setSelection('5', {instanceId: '31', label: 'Button in Card'});
+        aiHubAppSelectionStore.getState().setSelection('5', {instanceId: '31', label: 'Button in Card', line: 12});
 
         aiHubTabsStore.getState().openResourceTab({kind: 'byteChefApp', name: 'Orders', resourceId: '5'});
 

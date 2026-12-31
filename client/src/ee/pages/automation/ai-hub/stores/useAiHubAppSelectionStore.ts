@@ -4,6 +4,7 @@ import {devtools} from 'zustand/middleware';
 export interface AiHubAppSelectionI {
     instanceId: string;
     label: string;
+    line: number;
 }
 
 interface AiHubAppSelectionStateI {

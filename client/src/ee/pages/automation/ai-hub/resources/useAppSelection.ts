@@ -1,7 +1,9 @@
 import {type SelectedPartI, describePart} from '@/app-runtime/viewer/selection';
 import {hasPendingToolApproval} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
+import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import removeAppSelection from '@/ee/pages/automation/ai-hub/resources/removeAppSelection';
 import {
+    aiHubRunStateStore,
     isChatRunning,
     useAiHubRunStateStore,
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
@@ -15,7 +17,6 @@ import {type RefObject, useEffect, useRef} from 'react';
 
 interface UseAppSelectionProps {
     appId: string;
-    frameKey: string;
     frameRef: RefObject<HTMLIFrameElement | null>;
     instanceId: string;
 }
@@ -43,12 +44,12 @@ const isSelectedPart = (value: unknown): value is SelectedPartI => {
     );
 };
 
-const useAppSelection = ({appId, frameKey, frameRef, instanceId}: UseAppSelectionProps) => {
+const useAppSelection = ({appId, frameRef, instanceId}: UseAppSelectionProps) => {
     const chatId = useAiHubStore((state) => state.chatId);
     const running = useAiHubRunStateStore((state) => isChatRunning(state, chatId));
     const selection = useAiHubAppSelectionStore((state) => state.selections[appId]);
 
-    const previousSelectionRef = useRef(selection);
+    const previousSelectionRef = useRef<AiHubAppSelectionI | undefined>(selection);
     const usedSelectionRef = useRef<UsedSelectionI>({});
 
     useEffect(() => {
@@ -63,9 +64,13 @@ const useAppSelection = ({appId, frameKey, frameRef, instanceId}: UseAppSelectio
 
             const part: unknown = data.selection;
 
-            aiHubAppSelectionStore
-                .getState()
-                .setSelection(appId, isSelectedPart(part) ? {instanceId, label: describePart(part)} : undefined);
+            const nextSelection = isSelectedPart(part)
+                ? {instanceId, label: describePart(part), line: part.line}
+                : undefined;
+
+            previousSelectionRef.current = nextSelection;
+
+            aiHubAppSelectionStore.getState().setSelection(appId, nextSelection);
         };
 
         window.addEventListener('message', handleMessage);
@@ -75,9 +80,13 @@ const useAppSelection = ({appId, frameKey, frameRef, instanceId}: UseAppSelectio
 
     useEffect(
         () => () => {
-            void removeAppSelection(appId);
+            if (isChatRunning(aiHubRunStateStore.getState(), aiHubStore.getState().chatId)) {
+                aiHubAppSelectionStore.getState().setSelection(appId, undefined);
+            } else {
+                void removeAppSelection(appId);
+            }
         },
-        [appId, frameKey]
+        [appId]
     );
 
     useEffect(() => {
@@ -99,13 +108,21 @@ const useAppSelection = ({appId, frameKey, frameRef, instanceId}: UseAppSelectio
 
         const {chatId: usedChatId, selection: usedSelection} = usedSelectionRef.current;
 
-        if (!usedSelection || usedChatId !== chatId || hasPendingToolApproval(aiHubStore.getState().messages)) {
+        if (!usedSelection || usedChatId !== chatId) {
+            return;
+        }
+
+        const isWaiting =
+            hasPendingToolApproval(aiHubStore.getState().messages) ||
+            (chatId !== undefined && aiHubChatsStore.getState().chatActivity[chatId] === 'paused');
+
+        if (isWaiting) {
             return;
         }
 
         usedSelectionRef.current = {};
 
-        if (usedSelection === currentSelection) {
+        if (usedSelection.label === currentSelection?.label && usedSelection.line === currentSelection.line) {
             void removeAppSelection(appId);
         }
     }, [appId, chatId, running]);

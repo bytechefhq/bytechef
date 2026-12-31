@@ -43,6 +43,7 @@ import {createFileTransfers} from './fileTransfers';
 import {type LoadedAppI, type ViewerModeType, loadApp} from './loadApp';
 import {toOpenableAddress} from './openableAddress';
 import {type PreviewRunI, createPreviewReports} from './previewReports';
+import {describePart} from './selection';
 import {useChatWidth} from './useChatWidth';
 import {useEarlyInputGuard} from './useEarlyInputGuard';
 import {useSelecting} from './useSelecting';
@@ -337,6 +338,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     const selecting = useSelecting({
         elements: state.type === 'running' ? state.elements : undefined,
         instanceId,
+        isPreview: mode === 'preview',
         onSessionEnded: endSession,
         sessionRef,
         sha256: state.app?.sha256,
@@ -634,6 +636,8 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
                 <p aria-live="polite" className="sr-only" role="status">
                     {shownFile?.type === 'loading' && <span>{LOADING_FILE_TEXT}</span>}
+
+                    {selecting.selectedPart && <span>{`Selected: ${describePart(selecting.selectedPart)}`}</span>}
 
                     {shownFile?.type === 'offered' && <span key={shownFile.id}>{getOfferText(shownFile)}</span>}
                 </p>

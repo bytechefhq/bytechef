@@ -117,9 +117,7 @@ const AppPreviewFrame = ({builderState}: AppPreviewFrameProps) => {
 
     const workflowSchemas = getWorkflowSchemas(workflows, knownSchemas);
 
-    const frameKey = getFrameKey(builderState, workflowSchemas);
-
-    useAppSelection({appId, frameKey, frameRef, instanceId: previewInstanceId});
+    useAppSelection({appId, frameRef, instanceId: previewInstanceId});
 
     if (JSON.stringify(workflowSchemas) !== JSON.stringify(knownSchemas)) {
         setKnownSchemas(workflowSchemas);
@@ -128,7 +126,7 @@ const AppPreviewFrame = ({builderState}: AppPreviewFrameProps) => {
     return (
         <iframe
             className="size-full border-0"
-            key={frameKey}
+            key={getFrameKey(builderState, workflowSchemas)}
             ref={frameRef}
             src={`/app-viewer.html?instance=${previewInstanceId}&mode=preview`}
             title={`Preview of ${name}`}

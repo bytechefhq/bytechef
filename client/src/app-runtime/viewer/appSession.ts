@@ -257,6 +257,10 @@ export function startAppSession({
 
     const receiveSelecting = ({isOn}: Record<string, unknown>) => {
         if (isOn === isSelecting) {
+            if (isSelecting) {
+                frame.setAttribute('tabindex', '-1');
+            }
+
             onSelecting?.(isSelecting);
         }
     };
@@ -266,9 +270,7 @@ export function startAppSession({
 
         isSelecting = isOn;
 
-        if (isOn) {
-            frame.setAttribute('tabindex', '-1');
-        } else {
+        if (!isOn) {
             frame.removeAttribute('tabindex');
         }
 

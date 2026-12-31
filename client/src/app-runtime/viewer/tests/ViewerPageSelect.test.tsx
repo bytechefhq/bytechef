@@ -41,6 +41,13 @@ describe('ViewerPage while selecting', () => {
 
     let options: AppSessionOptionsI;
 
+    const answerPost = (answer: (body: string) => Response) =>
+        fetchMock.mockImplementation(async (_, init) =>
+            init?.method === 'POST' ? answer(init.body as string) : new Response(null, {status: 204})
+        );
+
+    const getChanges = () => fetchMock.mock.calls.filter(([, init]) => init?.method !== undefined);
+
     const start = async (mode: 'preview' | 'published' = 'preview') => {
         render(<ViewerPage frameDocument="frame" instanceId="7" mode={mode} runtimeScript="runtime" />);
 
@@ -65,9 +72,7 @@ describe('ViewerPage while selecting', () => {
             return {locate, scroll, sendChatAnswered: vi.fn(), setSelecting, stop: vi.fn()};
         });
 
-        fetchMock.mockImplementation(async (url, init) =>
-            init?.method === 'DELETE' ? new Response(null, {status: 204}) : new Response(init!.body as string)
-        );
+        answerPost((body) => new Response(body));
         locate.mockResolvedValue({line: 6, rect: RECT});
         setSelecting.mockImplementation((isOn: boolean) => options.onSelecting?.(isOn));
 
@@ -107,7 +112,7 @@ describe('ViewerPage while selecting', () => {
         expect(screen.getByText(/Your connected assistant can read it now/)).toBeInTheDocument();
         expect(locate).toHaveBeenCalledWith({point: {x: 12, y: 14}, withLine: true});
 
-        const [url, init] = fetchMock.mock.calls[0];
+        const [[url, init]] = getChanges();
 
         expect(url).toBe('/api/automation/internal/bytechef-app-instances/7/preview-selection');
         expect(JSON.parse(init!.body as string)).toEqual({
@@ -123,7 +128,7 @@ describe('ViewerPage while selecting', () => {
 
     it('shows only the column that the server kept', async () => {
         locate.mockResolvedValue({column: 'made_up', line: 5, rect: RECT});
-        fetchMock.mockResolvedValue(new Response(JSON.stringify({line: 5, names: ['Card'], parents: []})));
+        answerPost(() => new Response(JSON.stringify({line: 5, names: ['Card'], parents: []})));
 
         fireEvent.click(await startSelecting());
 
@@ -169,7 +174,7 @@ describe('ViewerPage while selecting', () => {
 
         expect(screen.queryByRole('application')).not.toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Stop'})).toHaveFocus();
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(getChanges()).toEqual([]);
     });
 
     it.each([[undefined], [{rect: RECT}], [{line: 99, rect: RECT}]])(
@@ -181,14 +186,12 @@ describe('ViewerPage while selecting', () => {
 
             expect(await screen.findByRole('alert')).toHaveTextContent('This part could not be found.');
             expect(screen.getByRole('application')).toBeInTheDocument();
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(getChanges()).toEqual([]);
         }
     );
 
     it('says why a selection was not saved', async () => {
-        fetchMock.mockResolvedValue(
-            new Response(JSON.stringify({detail: 'The app has a newer source.'}), {status: 409})
-        );
+        answerPost(() => new Response(JSON.stringify({detail: 'The app has a newer source.'}), {status: 409}));
 
         fireEvent.click(await startSelecting());
 
@@ -215,7 +218,7 @@ describe('ViewerPage while selecting', () => {
 
         const confirmButton = await screen.findByRole('button', {name: 'Select this'});
 
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(getChanges()).toEqual([]);
 
         await userEvent.click(confirmButton);
 
@@ -233,6 +236,92 @@ describe('ViewerPage while selecting', () => {
         expect(scroll).toHaveBeenCalledWith({x: 0, y: 0}, 0, 48);
 
         await waitFor(() => expect(screen.getByTestId('select-outline')).toBeInTheDocument());
+    });
+
+    it('keeps a part chosen with the keyboard while the pointer moves', async () => {
+        const layer = await startSelecting();
+
+        fireEvent.keyDown(layer, {key: 'ArrowDown'});
+
+        expect(await screen.findAllByText('Button in Card, line 6')).toHaveLength(2);
+
+        locate.mockClear();
+
+        fireEvent.pointerMove(layer, {clientX: 5, clientY: 5});
+        fireEvent.keyDown(layer, {key: 'Enter'});
+
+        expect(await screen.findByText('Button in Card')).toBeInTheDocument();
+        expect(locate).not.toHaveBeenCalled();
+    });
+
+    it('shows a selection that was made before the page was loaded', async () => {
+        fetchMock.mockResolvedValue(
+            new Response(JSON.stringify({line: 6, names: ['Button'], parents: ['Card'], sha256: APP.sha256}))
+        );
+
+        await start();
+
+        expect(await screen.findByText('Button in Card')).toBeInTheDocument();
+        expect(screen.getByText('Selected: Button in Card')).toBeInTheDocument();
+        expect(fetchMock.mock.calls[0][1]?.method).toBeUndefined();
+    });
+
+    it('does not show a selection of another source', async () => {
+        fetchMock.mockResolvedValue(
+            new Response(JSON.stringify({line: 6, names: ['Button'], parents: ['Card'], sha256: 'b'.repeat(64)}))
+        );
+
+        await start();
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        await act(async () => {});
+
+        expect(screen.queryByText('Button in Card')).not.toBeInTheDocument();
+    });
+
+    it('does not ask for a selection in a published app', async () => {
+        await start('published');
+
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('removes a selection that is stored after it was cleared', async () => {
+        fireEvent.click(await startSelecting());
+
+        await screen.findByText('Button in Card');
+
+        let answer: (response: Response) => void = () => {};
+        let body = '';
+
+        const methods: (string | undefined)[] = [];
+
+        fetchMock.mockImplementation((_, init) => {
+            methods.push(init?.method);
+
+            if (init?.method === 'DELETE') {
+                return Promise.resolve(new Response(null, {status: 204}));
+            }
+
+            body = init!.body as string;
+
+            return new Promise((resolve) => {
+                answer = resolve;
+            });
+        });
+
+        await userEvent.click(screen.getByRole('button', {name: 'Select'}));
+
+        fireEvent.click(await screen.findByRole('application', {name: LAYER_NAME}));
+
+        await waitFor(() => expect(methods).toEqual(['POST']));
+
+        await userEvent.click(screen.getByRole('button', {name: 'Clear'}));
+
+        await act(async () => answer(new Response(body)));
+
+        await waitFor(() => expect(methods).toEqual(['POST', 'DELETE', 'DELETE']));
+
+        expect(screen.queryByText('Button in Card')).not.toBeInTheDocument();
     });
 
     it('selects the chat by its pane', async () => {

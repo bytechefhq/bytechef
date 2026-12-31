@@ -684,8 +684,12 @@ describe('startAppSession', () => {
         });
 
         it('takes the frame out of the tab order until the end', () => {
-            expect(frame).toHaveAttribute('tabindex', '-1');
             expect(sentToFrame.at(-1)).toEqual({isOn: true, kind: 'selecting', version: 1});
+            expect(frame).not.toHaveAttribute('tabindex');
+
+            receive({isOn: true, kind: 'selecting', version: 1});
+
+            expect(frame).toHaveAttribute('tabindex', '-1');
 
             session.setSelecting(false);
 

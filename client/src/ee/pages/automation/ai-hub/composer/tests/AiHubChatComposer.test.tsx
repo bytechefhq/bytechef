@@ -367,8 +367,8 @@ describe('AiHubChatComposer', () => {
 
             aiHubTabsStore.setState({rightPanelOpen: true});
             aiHubTabsStore.getState().clearContext();
-            aiHubAppSelectionStore.getState().setSelection('5', {instanceId: '31', label: 'Button in Card'});
-            aiHubAppSelectionStore.getState().setSelection('6', {instanceId: '32', label: 'Table'});
+            aiHubAppSelectionStore.getState().setSelection('5', {instanceId: '31', label: 'Button in Card', line: 12});
+            aiHubAppSelectionStore.getState().setSelection('6', {instanceId: '32', label: 'Table', line: 3});
 
             renderComposer();
 

@@ -1,7 +1,7 @@
 import {type RefObject, useCallback, useEffect, useRef, useState} from 'react';
 
 import {SessionEndedError} from './callSender';
-import {deleteSelection, saveSelection} from './previewSelection';
+import {deleteSelection, loadSelection, saveSelection} from './previewSelection';
 import {type SelectedPartI, findChatLine, findPart} from './selection';
 
 import type {PointI, RectI, StepType} from '../frame/frameProtocol';
@@ -22,6 +22,7 @@ interface SavedSelectionI {
 interface UseSelectingProps {
     elements?: SourceElementI[];
     instanceId: string;
+    isPreview: boolean;
     onSessionEnded: () => void;
     sessionRef: RefObject<AppSessionI | null>;
     sha256?: string;
@@ -31,7 +32,7 @@ const NO_OUTLINE: OutlineI = {};
 const NOT_FOUND_MESSAGE = 'This part could not be found.';
 const SELECTION_TIME = 3_600_000;
 
-export function useSelecting({elements, instanceId, onSessionEnded, sessionRef, sha256}: UseSelectingProps) {
+export function useSelecting({elements, instanceId, isPreview, onSessionEnded, sessionRef, sha256}: UseSelectingProps) {
     const [isSelecting, setIsSelecting] = useState(false);
     const [message, setMessage] = useState<string | undefined>(undefined);
     const [outline, setOutline] = useState(NO_OUTLINE);
@@ -39,6 +40,7 @@ export function useSelecting({elements, instanceId, onSessionEnded, sessionRef, 
 
     const buttonRef = useRef<HTMLButtonElement>(null);
     const isAskingRef = useRef(false);
+    const isForgottenRef = useRef(false);
     const isHoveringRef = useRef(false);
     const nextPointRef = useRef<PointI | undefined>(undefined);
     const saveCountRef = useRef(0);
@@ -57,6 +59,7 @@ export function useSelecting({elements, instanceId, onSessionEnded, sessionRef, 
     );
 
     const forget = useCallback(() => {
+        isForgottenRef.current = true;
         saveCountRef.current++;
 
         setSelection(undefined);
@@ -112,6 +115,8 @@ export function useSelecting({elements, instanceId, onSessionEnded, sessionRef, 
             end();
             setMessage(undefined);
 
+            isForgottenRef.current = false;
+
             const saveCount = ++saveCountRef.current;
 
             try {
@@ -119,6 +124,8 @@ export function useSelecting({elements, instanceId, onSessionEnded, sessionRef, 
 
                 if (saveCount === saveCountRef.current) {
                     setSelection({part: savedPart, sha256});
+                } else if (isForgottenRef.current) {
+                    await deleteSelection(instanceId);
                 }
             } catch (error) {
                 if (saveCount === saveCountRef.current) {
@@ -138,6 +145,10 @@ export function useSelecting({elements, instanceId, onSessionEnded, sessionRef, 
 
     const hover = useCallback(
         async (point: PointI) => {
+            if (outline.part) {
+                return;
+            }
+
             nextPointRef.current = point;
 
             if (isHoveringRef.current || isAskingRef.current) {
@@ -154,13 +165,13 @@ export function useSelecting({elements, instanceId, onSessionEnded, sessionRef, 
                 const element = await sessionRef.current?.locate({point: hoveredPoint, withLine: false});
 
                 if (element) {
-                    setOutline({rect: element.rect});
+                    setOutline((currentOutline) => (currentOutline.part ? currentOutline : {rect: element.rect}));
                 }
             }
 
             isHoveringRef.current = false;
         },
-        [sessionRef]
+        [outline.part, sessionRef]
     );
 
     const ask = useCallback(
@@ -229,9 +240,13 @@ export function useSelecting({elements, instanceId, onSessionEnded, sessionRef, 
         (point: PointI, deltaX: number, deltaY: number) => {
             sessionRef.current?.scroll(point, deltaX, deltaY);
 
-            void hover(point);
+            if (outline.part) {
+                setOutline({part: outline.part});
+            } else {
+                void hover(point);
+            }
         },
-        [hover, sessionRef]
+        [hover, outline.part, sessionRef]
     );
 
     const forgetFromParent = useCallback(
@@ -249,10 +264,34 @@ export function useSelecting({elements, instanceId, onSessionEnded, sessionRef, 
     );
 
     useEffect(() => {
+        if (!isPreview || !sha256) {
+            return;
+        }
+
+        const saveCount = saveCountRef.current;
+
+        loadSelection(instanceId)
+            .then((savedSelection) => {
+                if (savedSelection && saveCount === saveCountRef.current) {
+                    setSelection(savedSelection);
+                }
+            })
+            .catch((error: unknown) => {
+                if (error instanceof Error) {
+                    console.warn(`The selected part could not be loaded. ${error.message}`);
+                }
+            });
+    }, [instanceId, isPreview, sha256]);
+
+    useEffect(() => {
+        if (!isPreview) {
+            return;
+        }
+
         window.addEventListener('message', forgetFromParent);
 
         return () => window.removeEventListener('message', forgetFromParent);
-    }, [forgetFromParent]);
+    }, [forgetFromParent, isPreview]);
 
     useEffect(() => {
         if (!selection) {
@@ -265,13 +304,13 @@ export function useSelecting({elements, instanceId, onSessionEnded, sessionRef, 
     }, [forget, selection]);
 
     useEffect(() => {
-        if (window.parent !== window) {
+        if (isPreview && window.parent !== window) {
             window.parent.postMessage(
                 {instanceId, kind: 'appSelection', selection: selectedPart ?? null},
                 window.location.origin
             );
         }
-    }, [instanceId, selectedPart]);
+    }, [instanceId, isPreview, selectedPart]);
 
     return {
         buttonRef,
