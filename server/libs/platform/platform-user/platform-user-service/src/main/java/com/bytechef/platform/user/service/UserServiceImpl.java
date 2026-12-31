@@ -133,6 +133,24 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public Optional<User> activate(long id) {
+        return userRepository.findLockedById(id)
+            .filter(user -> !isActivationPending(user))
+            .map(user -> {
+                user.setActivated(true);
+                user.setInvited(false);
+
+                User savedUser = userRepository.save(user);
+
+                clearUserCaches(savedUser);
+
+                log.debug("Activated user: {}", savedUser);
+
+                return savedUser;
+            });
+    }
+
+    @Override
     public Optional<User> activateInvitation(String key, String newPassword) {
         log.debug("Activating invited user for activation key {}", key);
 

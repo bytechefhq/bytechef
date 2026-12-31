@@ -21,6 +21,8 @@ package com.bytechef.platform.user.audit;
  */
 public final class UserAuditEvents {
 
+    public static final String USER_ACTIVATED = "USER_ACTIVATED";
+    public static final String USER_DEACTIVATED = "USER_DEACTIVATED";
     public static final String USER_DELETED = "USER_DELETED";
     public static final String USER_INVITED = "USER_INVITED";
     public static final String USER_ROLE_UPDATED = "USER_ROLE_UPDATED";

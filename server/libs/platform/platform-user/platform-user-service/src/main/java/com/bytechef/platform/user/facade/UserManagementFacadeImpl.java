@@ -65,6 +65,35 @@ class UserManagementFacadeImpl implements UserManagementFacade {
     }
 
     @Override
+    @Audited(event = UserAuditEvents.USER_ACTIVATED, data = {
+        @AuditData(key = "login", value = "#login")
+    })
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public void activateUser(String login) {
+        User user = userService.getUser(login);
+
+        userService.activate(user.getId())
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "A user who has not accepted the invitation yet can't be activated"));
+    }
+
+    @Override
+    @Audited(event = UserAuditEvents.USER_DEACTIVATED, data = {
+        @AuditData(key = "login", value = "#login")
+    })
+    @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
+    public void deactivateUser(String login) {
+        User user = userService.getUser(login);
+
+        userService.fetchUser(user.getId())
+            .filter(User::isActivated)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Only an active user can be deactivated"));
+
+        userService.deactivate(user.getId());
+    }
+
+    @Override
     @Audited(event = UserAuditEvents.USER_DELETED, data = {
         @AuditData(key = "login", value = "#login")
     })

@@ -46,6 +46,20 @@ public class UserGraphQlController {
         this.userManagementFacade = userManagementFacade;
     }
 
+    @MutationMapping(name = "activateUser")
+    public Boolean activateUser(@Argument String login) {
+        userManagementFacade.activateUser(login);
+
+        return true;
+    }
+
+    @MutationMapping(name = "deactivateUser")
+    public Boolean deactivateUser(@Argument String login) {
+        userManagementFacade.deactivateUser(login);
+
+        return true;
+    }
+
     @MutationMapping(name = "deleteUser")
     public Boolean deleteUser(@Argument String login) {
         userManagementFacade.deleteUser(login);

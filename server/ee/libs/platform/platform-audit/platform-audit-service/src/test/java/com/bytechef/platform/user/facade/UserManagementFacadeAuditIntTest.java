@@ -131,6 +131,44 @@ class UserManagementFacadeAuditIntTest {
     }
 
     @Test
+    void testActivateUserRecordsTheLogin() {
+        User user = createUser(false);
+
+        when(userService.getUser("bob@localhost.com")).thenReturn(user);
+        when(userService.activate(1L)).thenReturn(Optional.of(user));
+
+        userManagementFacade.activateUser("bob@localhost.com");
+
+        PersistentAuditEvent persistentAuditEvent = findSingle();
+
+        assertThat(persistentAuditEvent.getEventType()).isEqualTo(UserAuditEvents.USER_ACTIVATED);
+        assertThat(persistentAuditEvent.getData())
+            .containsEntry("result", "SUCCESS")
+            .containsEntry("login", "bob@localhost.com")
+            .doesNotContainKey("dataError");
+    }
+
+    @Test
+    void testDeactivateUserRecordsTheLogin() {
+        User user = createUser(true);
+
+        when(userService.getUser("bob@localhost.com")).thenReturn(user);
+        when(userService.fetchUser(1L)).thenReturn(Optional.of(user));
+
+        userManagementFacade.deactivateUser("bob@localhost.com");
+
+        verify(userService).deactivate(1L);
+
+        PersistentAuditEvent persistentAuditEvent = findSingle();
+
+        assertThat(persistentAuditEvent.getEventType()).isEqualTo(UserAuditEvents.USER_DEACTIVATED);
+        assertThat(persistentAuditEvent.getData())
+            .containsEntry("result", "SUCCESS")
+            .containsEntry("login", "bob@localhost.com")
+            .doesNotContainKey("dataError");
+    }
+
+    @Test
     void testDeleteUserRecordsTheDeletedLogin() {
         when(userService.getUser("bob@localhost.com")).thenReturn(new User());
 
@@ -170,6 +208,16 @@ class UserManagementFacadeAuditIntTest {
         authority.setName(name);
 
         return authority;
+    }
+
+    private static User createUser(boolean activated) {
+        User user = new User();
+
+        user.setActivated(activated);
+        user.setId(1L);
+        user.setLogin("bob@localhost.com");
+
+        return user;
     }
 
     private PersistentAuditEvent findSingle() {
