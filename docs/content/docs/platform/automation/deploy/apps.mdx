@@ -607,12 +607,35 @@ the app.
 
 - **An agent without memory** doesn't know the earlier messages of the conversation. The empty chat says so. Add
   [memory](/platform/automation/build/ai-agents) to the agent when people should be able to ask further questions.
-- **An agent that needs a person** is stopped. When a tool **asks first**, or the agent asks a question, the answer ends
-  there and the chat says why.
+- **An agent that needs a person** waits. When a tool **asks first**, or the agent asks a question, the chat shows a card.
+  See [Approvals and questions](#approvals-and-questions).
 - **Text, links and tables** are shown. A picture in an answer becomes a link, and HTML is shown as text. A link opens
   only after the person has confirmed the address.
 - **In the preview** the chat works when the agent is deployed in Development. For an agent of the app's own project,
   deploy the project first.
+
+#### Approvals and questions
+
+When the agent needs an approval or asks a question, a card appears below its text, and the answer goes on after the person
+has decided. The card stays when they close the app or load the page again. Until then the message box is off. **Stop
+answer** ends the answer, and **New chat** starts another conversation while this one waits.
+
+| The agent waits for | The card shows |
+|---|---|
+| An approval | **Approve** and **Reject** |
+| An approval with fields to fill in | **Open the form**, which opens in a new tab |
+| Answers to questions | The options and a field for another answer for each question, and **Send answer** |
+| An approval of somebody else, because **Who Can Answer** doesn't list the person | That someone else has to approve it. They have been asked on their **Approval Tasks** page, or the card has the link to send to them |
+| An approval that an agent rule asks an administrator for | **Waiting for an administrator**, without buttons |
+
+A decision that is made in another place, for example on the **Approval Tasks** page or in Slack, counts too. The card closes
+within about a minute. A closed card stays as one line, for example *Approved: Send the order*. When a request expires, the
+answer ends and the chat says so.
+
+When an agent or a workflow that the agent calls waits for a person, the chat shows no card. It says that the agent is
+working until somebody has decided in the other place.
+
+The time that an answer waits doesn't count towards its time limit, and a waiting answer doesn't count as a running one.
 
 **Limits.** They are the same for the preview and the deployed app:
 
@@ -656,6 +679,8 @@ package shows both under *Chat with an agent*.
   an app with an optional sign-in is asked to sign in.
 - **Messages, limits and how long everything is kept** are the same as [above](#a-chat-in-an-app-that-bytechef-runs). A
   person sees their last conversation again, goes on with earlier ones and deletes them.
+- **Approvals and questions** work as [above](#approvals-and-questions). A finished chat of `create-bytechef-app` shows the
+  cards. An app that draws its own chat has to show them itself.
 - **The app sees the messages.** They pass through its server and its page, so the people who build and run the app could
   store them. ByteChef can't prevent that.
 - **Files go with a message** as in an app that ByteChef runs, with the same limits. They pass through the server of the app,
