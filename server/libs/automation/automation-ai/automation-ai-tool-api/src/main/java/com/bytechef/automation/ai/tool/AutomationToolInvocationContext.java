@@ -40,6 +40,7 @@ public record AutomationToolInvocationContext(
 
     private static final Logger log = LoggerFactory.getLogger(AutomationToolInvocationContext.class);
 
+    public static final String APP_CALLABLE_KEY = "bytechef.workflowEditor.appCallable";
     public static final String TOOL_CONTEXT_WORKSPACE_ID_KEY = ScopedToolContextKeys.TOOL_CONTEXT_WORKSPACE_ID_KEY;
     public static final String TOOL_CONTEXT_ENVIRONMENT_ID_KEY = ScopedToolContextKeys.TOOL_CONTEXT_ENVIRONMENT_ID_KEY;
     public static final String TOOL_CONTEXT_PROJECT_OWNER_KEY = ScopedToolContextKeys.TOOL_CONTEXT_PROJECT_OWNER_KEY;

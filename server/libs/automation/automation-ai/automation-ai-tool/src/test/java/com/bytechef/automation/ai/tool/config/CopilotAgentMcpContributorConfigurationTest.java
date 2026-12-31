@@ -39,6 +39,8 @@ import com.bytechef.ai.tool.catalog.SimpleAgentToolDefinition;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
+import com.bytechef.automation.configuration.workflow.WorkflowKind;
+import com.bytechef.automation.configuration.workflow.WorkflowKindChecker;
 import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
 import com.bytechef.platform.ai.skill.tool.SkillsTools;
 import com.bytechef.platform.constant.PlatformType;
@@ -77,7 +79,7 @@ class CopilotAgentMcpContributorConfigurationTest {
             intelligentDefinition("importWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT));
 
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
-            emptyProvider(), agentToolCatalog, workspaceFacade);
+            emptyProvider(), agentToolCatalog, emptyProvider(), workspaceFacade);
 
         assertThat(contributor.getToolCallbacks())
             .extracting(toolCallback -> toolCallback.getToolDefinition()
@@ -95,7 +97,7 @@ class CopilotAgentMcpContributorConfigurationTest {
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
             beanFactory.getBeanProvider(ReadSkillsTools.class),
             catalogOf(intelligentDefinition("authorSkill", AgentToolScope.MANAGEMENT_MCP)),
-            workspaceFacade);
+            emptyProvider(), workspaceFacade);
 
         assertThat(contributor.getToolCallbacks())
             .extracting(toolCallback -> toolCallback.getToolDefinition()
@@ -121,7 +123,7 @@ class CopilotAgentMcpContributorConfigurationTest {
         AgentToolCatalog agentToolCatalog = mock(AgentToolCatalog.class);
 
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
-            emptyProvider(), agentToolCatalog, workspaceFacade);
+            emptyProvider(), agentToolCatalog, emptyProvider(), workspaceFacade);
 
         contributor.getToolCallbacks();
 
@@ -141,7 +143,7 @@ class CopilotAgentMcpContributorConfigurationTest {
                 AgentToolScope.MANAGEMENT_MCP));
 
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
-            emptyProvider(), agentToolCatalog, workspaceFacade);
+            emptyProvider(), agentToolCatalog, emptyProvider(), workspaceFacade);
 
         List<String> instructions = contributor.getInstructions(Set.of("buildWorkflow", "authorSkill"));
 
@@ -157,7 +159,7 @@ class CopilotAgentMcpContributorConfigurationTest {
             emptyProvider(),
             catalogOf(intelligentDefinitionWithInstructions("buildWorkflow", "Build workflow text.",
                 AgentToolScope.MANAGEMENT_MCP)),
-            workspaceFacade);
+            emptyProvider(), workspaceFacade);
 
         assertThat(contributor.getInstructions(Set.of("listProjects"))).isEmpty();
     }
@@ -165,7 +167,7 @@ class CopilotAgentMcpContributorConfigurationTest {
     @Test
     void contributesNothingWhenAllAbsent() {
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
-            emptyProvider(), catalogOf(), workspaceFacade);
+            emptyProvider(), catalogOf(), emptyProvider(), workspaceFacade);
 
         assertThat(contributor.getToolCallbacks()).isEmpty();
     }
@@ -180,7 +182,7 @@ class CopilotAgentMcpContributorConfigurationTest {
             intelligentDefinition("importWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT));
 
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
-            emptyProvider(), agentToolCatalog, workspaceFacade);
+            emptyProvider(), agentToolCatalog, emptyProvider(), workspaceFacade);
 
         assertThat(contributor.getToolCallbacks())
             .extracting(toolCallback -> toolCallback.getToolDefinition()
@@ -192,6 +194,34 @@ class CopilotAgentMcpContributorConfigurationTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void testOnlyBuildWorkflowOffersTheKindsOfTheRegisteredCheckers() {
+        AgentToolCatalog agentToolCatalog = catalogOf(
+            intelligentDefinition("buildWorkflow", AgentToolScope.MANAGEMENT_MCP),
+            intelligentDefinition("importWorkflow", AgentToolScope.MANAGEMENT_MCP));
+
+        WorkflowKindChecker scheduledChecker = mock(WorkflowKindChecker.class);
+
+        when(scheduledChecker.kind()).thenReturn(WorkflowKind.SCHEDULED);
+
+        ObjectProvider<WorkflowKindChecker> workflowKindCheckerProvider = mock(ObjectProvider.class);
+
+        when(workflowKindCheckerProvider.orderedStream()).thenAnswer(invocation -> Stream.of(scheduledChecker));
+
+        McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
+            emptyProvider(), agentToolCatalog, workflowKindCheckerProvider, workspaceFacade);
+
+        Map<String, String> inputSchemas = contributor.getToolCallbacks()
+            .stream()
+            .map(ToolCallback::getToolDefinition)
+            .collect(Collectors.toMap(ToolDefinition::name, ToolDefinition::inputSchema));
+
+        assertThat(inputSchemas.get("buildWorkflow")).contains("\"kind\"")
+            .contains("\"SCHEDULED\"");
+        assertThat(inputSchemas.get("importWorkflow")).doesNotContain("\"kind\"");
+    }
+
+    @Test
     void testAgentToolsOutsideAWorkspaceTakeOnlyAnEnvironment() {
         AgentToolCatalog agentToolCatalog = catalogOf(
             intelligentDefinition("buildWorkflow", AgentToolScope.MANAGEMENT_MCP),
@@ -200,7 +230,7 @@ class CopilotAgentMcpContributorConfigurationTest {
                 false, true));
 
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
-            emptyProvider(), agentToolCatalog, workspaceFacade);
+            emptyProvider(), agentToolCatalog, emptyProvider(), workspaceFacade);
 
         Map<String, ToolCallback> toolCallbacksByName = contributor.getToolCallbacks()
             .stream()
@@ -227,7 +257,7 @@ class CopilotAgentMcpContributorConfigurationTest {
                 intelligentDefinition("buildEmbeddedAutomationWorkflow", AgentToolScope.MANAGEMENT_MCP), false, true));
 
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
-            emptyProvider(), agentToolCatalog, workspaceFacade);
+            emptyProvider(), agentToolCatalog, emptyProvider(), workspaceFacade);
 
         assertThat(contributor.getPlatformTypes("buildWorkflow")).containsExactly(PlatformType.AUTOMATION);
         assertThat(contributor.getPlatformTypes("buildCustomComponent")).containsExactly(PlatformType.AUTOMATION);
@@ -248,7 +278,7 @@ class CopilotAgentMcpContributorConfigurationTest {
                     .withAdminRequired());
 
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
-            emptyProvider(), agentToolCatalog, workspaceFacade);
+            emptyProvider(), agentToolCatalog, emptyProvider(), workspaceFacade);
 
         assertThat(contributor.isAdminRequired("buildCustomComponent")).isTrue();
         assertThat(contributor.getPlatformTypes("buildCustomComponent")).containsExactly(PlatformType.AUTOMATION);
