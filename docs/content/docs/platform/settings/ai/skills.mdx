@@ -98,10 +98,12 @@ When you save a `SKILL.md` file, ByteChef parses the YAML frontmatter and saves 
 
 Publishing a project, or an Embedded integration, records which version of each skill its workflows use.
 
-- **Drafts** always use the latest text of a skill, so you see your changes as soon as you test the workflow.
+- **Drafts** use the latest text of a skill, so you see your changes as soon as you test the workflow.
 - **Published workflows** keep the text the skill had when you published the project. Editing the skill does not change them.
 
 To move a published workflow to the new text, publish the project again and change its deployment to the new version. If only the skill changed, **Publish** in the editor header is disabled because the project itself has no changes. Use **Publish** in the project's **⋮** menu on the **Projects** page instead.
+
+To keep a workflow on one version, see [Using a fixed version](#using-a-fixed-version).
 
 Code workflows have one exception. A skill that is named inside the code of a code workflow always follows its latest version, also after you publish.
 
@@ -122,6 +124,15 @@ Expand a version to see which files changed since the version before it, and cli
 ![Compare versions dialog showing the changed files and the difference in SKILL.md](skills/skills-version-compare.png)
 
 **Used by**, below the versions, lists the published workflows and drafts that use the skill, and the version each one runs. **Behind the latest** marks a published workflow that runs an older version. Publish its project again and change its deployment to the new version to move to the latest one. Older published versions of the project stay in the list, because a deployment can still run them. Workflows you have no access to are only counted.
+
+### Using a Fixed Version
+
+A workflow step can use one version of a skill instead of the latest one. Drafts and test runs then use that version, and it stays the same when you publish the project again.
+
+- **AI Agents page:** choose the version next to the skill in the **Skills** section of the agent. **Latest** goes back to following the skill.
+- **Workflow editor:** in the **Skills Tool** of an AI Agent, or in the **Chat** action of **Claude Code**, add an entry to the advanced property **Skill Versions** with the skill and the version number from its version history. A skill without an entry follows the latest version.
+
+If someone deletes the fixed version, published workflows keep running with it. Drafts stop working, and you cannot publish them until you choose another version.
 
 ### Skill Actions
 
