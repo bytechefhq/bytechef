@@ -20,7 +20,7 @@ import java.util.Collection;
  *
  * @author Ivica Cardic
  */
-final class AuditValues {
+public final class AuditValues {
 
     private static final int MAX_LENGTH = 256;
     private static final String DELIMITER = ",";
@@ -28,7 +28,7 @@ final class AuditValues {
     private AuditValues() {
     }
 
-    static String joinBounded(Collection<?> values) {
+    public static String joinBounded(Collection<?> values) {
         StringBuilder stringBuilder = new StringBuilder();
 
         for (Object value : values) {

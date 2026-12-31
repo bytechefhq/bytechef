@@ -218,6 +218,7 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
     }
 
     private WorkspaceUser releaseFromScimGroup(long workspaceId, WorkspaceUser workspaceUser) {
+        validateNotSelfGroupRelease(workspaceId, workspaceUser);
         validateGrantWithinCallerScopes(
             workspaceId, List.of(Environment.values()), fetchBuiltInRole(workspaceUser),
             workspaceUser.getCustomRoleId());
@@ -225,6 +226,17 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
         workspaceUser.releaseFromScimGroup();
 
         return workspaceUserRepository.save(workspaceUser);
+    }
+
+    private void validateNotSelfGroupRelease(long workspaceId, WorkspaceUser workspaceUser) {
+        if (permissionService.isTenantAdmin() || !permissionService.isCurrentUser(workspaceUser.getUserId())) {
+            return;
+        }
+
+        throw new ConfigurationException(
+            "Cannot turn off 'Managed by group' for your own membership on workspace " + workspaceId +
+                ", because you would keep the role after leaving the group. Ask another admin to make the change.",
+            WorkspaceUserErrorType.SELF_GROUP_RELEASE_FORBIDDEN);
     }
 
     private static void validateNotGroupManaged(WorkspaceUser workspaceUser) {
@@ -519,6 +531,11 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
         workspaceUsers.forEach(WorkspaceUserServiceImpl::validateNotGroupManaged);
 
         validateNotLastAdmin(workspaceId, resolveAdminEnvironments(workspaceUsers));
+
+        fetchWinningLink(userId, workspaceId).ifPresent(
+            scimGroupWorkspaceRole -> validateGrantWithinCallerScopes(
+                workspaceId, List.of(Environment.values()), scimGroupWorkspaceRole.getWorkspaceRole(),
+                scimGroupWorkspaceRole.getCustomRoleId()));
 
         workspaceUserRepository.deleteByUserIdAndWorkspaceId(userId, workspaceId);
 

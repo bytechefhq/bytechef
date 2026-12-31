@@ -27,6 +27,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -42,6 +44,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ScimGroupMembershipReconciler {
 
     private static final Logger log = LoggerFactory.getLogger(ScimGroupMembershipReconciler.class);
+
+    private static final int MAX_ATTEMPTS = 3;
 
     private final ScimGroupMembershipWriter scimGroupMembershipWriter;
     private final ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository;
@@ -84,11 +88,35 @@ public class ScimGroupMembershipReconciler {
     private void reconcileWorkspaces(Collection<Long> workspaceIds) {
         for (long workspaceId : workspaceIds) {
             try {
-                newTransactionTemplate.executeWithoutResult(transactionStatus -> reconcile(workspaceId));
+                reconcileWithRetry(workspaceId);
             } catch (RuntimeException runtimeException) {
                 log.warn("Could not update the SCIM group roles of workspace {}", workspaceId, runtimeException);
             }
         }
+    }
+
+    private void reconcileWithRetry(long workspaceId) {
+        for (int attempt = 1;; attempt++) {
+            try {
+                newTransactionTemplate.executeWithoutResult(transactionStatus -> reconcile(workspaceId));
+
+                return;
+            } catch (RuntimeException runtimeException) {
+                if (attempt == MAX_ATTEMPTS || !isConflict(runtimeException)) {
+                    throw runtimeException;
+                }
+            }
+        }
+    }
+
+    private static boolean isConflict(Throwable throwable) {
+        for (Throwable cause = throwable; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConcurrencyFailureException || cause instanceof DataIntegrityViolationException) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void reconcile(long workspaceId) {

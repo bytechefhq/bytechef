@@ -142,11 +142,13 @@ class RemoteUserDeletionListenerIntTest {
         scimGroupService.delete(identityProviderId, createScimGroup(identityProviderId, "Marketing"));
 
         await().atMost(Duration.ofSeconds(10))
-            .untilAsserted(() -> assertThat(RECORDING_USER_EVENT_SERVICE.scimGroupsChangedRequests).containsExactly(
-                ScimGroupsChangedRequest.newBuilder()
-                    .setDeleted(true)
-                    .setIdentityProviderId(identityProviderId)
-                    .build()));
+            .untilAsserted(() -> assertThat(RECORDING_USER_EVENT_SERVICE.scimGroupsChangedRequests)
+                .filteredOn(request -> request.getIdentityProviderId() == identityProviderId)
+                .containsExactly(
+                    ScimGroupsChangedRequest.newBuilder()
+                        .setDeleted(true)
+                        .setIdentityProviderId(identityProviderId)
+                        .build()));
     }
 
     @Test

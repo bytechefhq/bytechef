@@ -8,7 +8,6 @@
 package com.bytechef.ee.automation.configuration.facade;
 
 import com.bytechef.ee.automation.configuration.audit.ScimGroupWorkspaceRoleAuditEvents;
-import com.bytechef.ee.automation.configuration.audit.ScimGroupWorkspaceRoleAuditMapper;
 import com.bytechef.ee.automation.configuration.domain.ScimGroupWorkspaceRole;
 import com.bytechef.ee.automation.configuration.dto.ScimGroupWorkspaceRoleInputDTO;
 import com.bytechef.ee.automation.configuration.service.ScimGroupWorkspaceRoleService;

@@ -51,6 +51,7 @@ public class WorkspaceUserErrorType extends AbstractErrorType {
 
     public static final WorkspaceUserErrorType GROUP_MANAGED = new WorkspaceUserErrorType(111);
     public static final WorkspaceUserErrorType NO_MATCHING_GROUP = new WorkspaceUserErrorType(112);
+    public static final WorkspaceUserErrorType SELF_GROUP_RELEASE_FORBIDDEN = new WorkspaceUserErrorType(113);
 
     private WorkspaceUserErrorType(int errorKey) {
         super(WorkspaceUser.class, errorKey);

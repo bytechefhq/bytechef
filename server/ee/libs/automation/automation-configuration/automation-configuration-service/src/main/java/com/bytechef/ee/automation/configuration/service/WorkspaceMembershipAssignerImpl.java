@@ -15,6 +15,7 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.user.service.WorkspaceMembershipAssigner;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Comparator;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,7 +46,11 @@ public class WorkspaceMembershipAssignerImpl implements WorkspaceMembershipAssig
 
     @Override
     public void assign(long userId, List<WorkspaceAssignment> assignments) {
-        for (WorkspaceAssignment assignment : assignments) {
+        List<WorkspaceAssignment> sortedAssignments = assignments.stream()
+            .sorted(Comparator.comparingLong(WorkspaceAssignment::workspaceId))
+            .toList();
+
+        for (WorkspaceAssignment assignment : sortedAssignments) {
             long workspaceId = assignment.workspaceId();
 
             workspaceUserService.addWorkspaceUser(userId, workspaceId, parseRole(assignment.roleName()));

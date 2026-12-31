@@ -310,6 +310,63 @@ class WorkspaceUserFacadeIntTest {
     }
 
     @Test
+    void testAMemberCannotDetachTheirOwnRoleFromTheGroup() {
+        saveGroupRole(WorkspaceRole.ADMIN);
+        authenticate("anna" + loginSuffix, AuthorityConstants.USER);
+
+        assertRefused(
+            () -> workspaceUserFacade.setManagedByGroup(workspaceId, List.of(userId), false),
+            WorkspaceUserErrorType.SELF_GROUP_RELEASE_FORBIDDEN);
+
+        assertThat(getWorkspaceUsers()).singleElement()
+            .satisfies(workspaceUser -> assertThat(workspaceUser.isGroupManaged()).isTrue());
+
+        authenticate("workspaceadmin" + loginSuffix, AuthorityConstants.USER);
+
+        workspaceUserFacade.setManagedByGroup(workspaceId, List.of(userId), false);
+
+        assertThat(getWorkspaceUsers()).singleElement()
+            .satisfies(workspaceUser -> assertThat(workspaceUser.isGroupManaged()).isFalse());
+    }
+
+    @Test
+    void testRemovingAMemberCannotGrantMoreThanTheCallerHolds() {
+        long managerUserId = insertUser("manager");
+        long customRoleId = insertCustomRole();
+
+        try {
+            workspaceUserRepository.save(WorkspaceUser.forCustomRole(managerUserId, workspaceId, customRoleId));
+            workspaceUserRepository.save(WorkspaceUser.forRole(userId, workspaceId, WorkspaceRole.VIEWER));
+
+            saveLink(WorkspaceRole.ADMIN);
+            join(scimGroupId, managerUserId);
+            authenticate("manager" + loginSuffix, AuthorityConstants.USER);
+
+            for (long removedUserId : List.of(userId, managerUserId)) {
+                assertThatThrownBy(() -> workspaceUserFacade.removeWorkspaceUser(removedUserId, workspaceId))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessageContaining("scopes you do not hold");
+            }
+
+            assertThat(getWorkspaceUsers()).singleElement()
+                .extracting(WorkspaceUser::getWorkspaceRole)
+                .isEqualTo(WorkspaceRole.VIEWER.ordinal());
+        } finally {
+            workspaceUserRepository.deleteAll(workspaceUserRepository.findAllByWorkspaceId(workspaceId));
+            jdbcTemplate.update("DELETE FROM custom_role WHERE id = ?", customRoleId);
+        }
+    }
+
+    @Test
+    void testAnUnchangedManagedByGroupIsNotRecorded() {
+        saveGroupRole(WorkspaceRole.EDITOR);
+
+        workspaceUserFacade.setManagedByGroup(workspaceId, List.of(userId), true);
+
+        assertThat(findAuditEvents(WorkspaceUserAuditEvents.WORKSPACE_USER_GROUP_MANAGEMENT_UPDATED)).isEmpty();
+    }
+
+    @Test
     void testWorkspaceScimGroupsNameTheGroupsAndTheirMembers() {
         ScimGroupWorkspaceRole link = saveLink(WorkspaceRole.EDITOR);
 

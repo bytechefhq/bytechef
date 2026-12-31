@@ -1159,6 +1159,9 @@ class WorkspaceUserServiceTest {
         private PermissionService permissionService;
 
         @Mock
+        private ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository;
+
+        @Mock
         private WorkspaceService workspaceService;
 
         @Mock

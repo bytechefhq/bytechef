@@ -91,7 +91,7 @@ The version that adds SCIM keys to the **Identity Providers** page changes these
 - SCIM manages only users who belong to the provider of the key. For existing users, let the IdP create them again: ByteChef takes over the account with the same email.
 - A SCIM `DELETE` deactivates the user and keeps the account.
 - SCIM groups no longer create or change organization authorities. Authorities that were created from groups stay in the database.
-- SCIM groups are stored with their members and give no access. If your IdP sends groups, it creates them again after the upgrade: the IDs of groups that it saved before answer `404`.
+- SCIM groups are stored with their members and give access only when an organization admin [links them to a workspace role](/platform/settings/identity-providers#give-groups-a-workspace-role). If your IdP sends groups, it creates them again after the upgrade: the IDs of groups that it saved before answer `404`.
 - The last active administrator can no longer be removed, deactivated or changed to another role.
 
 ### SSO addresses with several tenants

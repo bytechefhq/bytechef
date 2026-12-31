@@ -23,14 +23,14 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-final class AuditRoles {
+public final class AuditRoles {
 
     private static final String CUSTOM_ROLE_PREFIX = "customRole:";
 
     private AuditRoles() {
     }
 
-    static @Nullable String describe(@Nullable WorkspaceRole workspaceRole, @Nullable Long customRoleId) {
+    public static @Nullable String describe(@Nullable WorkspaceRole workspaceRole, @Nullable Long customRoleId) {
         if (customRoleId != null) {
             return CUSTOM_ROLE_PREFIX + customRoleId;
         }

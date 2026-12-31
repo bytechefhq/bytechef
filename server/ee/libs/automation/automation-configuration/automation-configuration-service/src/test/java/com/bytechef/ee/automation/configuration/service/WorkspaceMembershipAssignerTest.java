@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.configuration.service;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,6 +24,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
+import org.mockito.InOrder;
 
 /**
  * Covers the platform-to-automation seam that places an invited user into workspaces.
@@ -59,6 +61,19 @@ class WorkspaceMembershipAssignerTest {
         verify(workspaceUserService).addWorkspaceUser(USER_ID, 2L, WorkspaceRole.VIEWER);
         verify(permissionService).evictWorkspaceScopeCache(USER_ID, 1L);
         verify(permissionService).evictWorkspaceScopeCache(USER_ID, 2L);
+    }
+
+    @Test
+    void testAssignTakesTheWorkspacesInTheOrderOfTheirIds() {
+        workspaceMembershipAssigner.assign(
+            USER_ID, List.of(new WorkspaceAssignment(5L, "EDITOR"), new WorkspaceAssignment(2L, "VIEWER")));
+
+        InOrder inOrder = inOrder(workspaceUserService);
+
+        inOrder.verify(workspaceUserService)
+            .addWorkspaceUser(USER_ID, 2L, WorkspaceRole.VIEWER);
+        inOrder.verify(workspaceUserService)
+            .addWorkspaceUser(USER_ID, 5L, WorkspaceRole.EDITOR);
     }
 
     @Test

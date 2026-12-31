@@ -5,10 +5,12 @@
  * you may not use this file except in compliance with the Enterprise License.
  */
 
-package com.bytechef.ee.automation.configuration.audit;
+package com.bytechef.ee.automation.configuration.facade;
 
+import com.bytechef.ee.automation.configuration.audit.AuditRoles;
+import com.bytechef.ee.automation.configuration.audit.AuditValues;
 import com.bytechef.ee.automation.configuration.domain.ScimGroupWorkspaceRole;
-import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleRepository;
+import com.bytechef.ee.automation.configuration.service.ScimGroupWorkspaceRoleService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditInvocation;
 import com.bytechef.platform.audit.AuditMapper;
@@ -28,17 +30,17 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class ScimGroupWorkspaceRoleAuditMapper implements AuditMapper {
 
-    private final ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository;
+    private final ScimGroupWorkspaceRoleService scimGroupWorkspaceRoleService;
 
     @SuppressFBWarnings("EI")
-    public ScimGroupWorkspaceRoleAuditMapper(ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository) {
-        this.scimGroupWorkspaceRoleRepository = scimGroupWorkspaceRoleRepository;
+    public ScimGroupWorkspaceRoleAuditMapper(ScimGroupWorkspaceRoleService scimGroupWorkspaceRoleService) {
+        this.scimGroupWorkspaceRoleService = scimGroupWorkspaceRoleService;
     }
 
     @Override
     public @Nullable Object capture(AuditInvocation auditInvocation) {
         return describeAll(
-            scimGroupWorkspaceRoleRepository.findAllByIdentityProviderIdOrderByPosition(
+            scimGroupWorkspaceRoleService.getLinks(
                 (Long) auditInvocation.requireArgument("identityProviderId")));
     }
 

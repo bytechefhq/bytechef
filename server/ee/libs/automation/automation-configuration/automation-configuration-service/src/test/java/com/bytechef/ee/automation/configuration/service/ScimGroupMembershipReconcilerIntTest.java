@@ -332,6 +332,26 @@ class ScimGroupMembershipReconcilerIntTest {
         assertThat(workspaceUserRepository.findAllByWorkspaceId(workspaceId)).hasSize(1);
     }
 
+    @Test
+    void testChangesOfTwoGroupsAtTheSameTimeEndWithTheHighestLink() {
+        link(marketingGroupId, WorkspaceRole.EDITOR, 1);
+
+        ScimGroupWorkspaceRole platformLink = link(platformGroupId, WorkspaceRole.ADMIN, 0);
+
+        List<CompletableFuture<Void>> completableFutures = Stream.of(marketingGroupId, platformGroupId)
+            .map(scimGroupId -> CompletableFuture.runAsync(
+                () -> transactionTemplate.executeWithoutResult(transactionStatus -> {
+                    join(scimGroupId, userId);
+
+                    applicationEventPublisher.publishEvent(new ScimGroupsChangedEvent(identityProviderId, false));
+                })))
+            .toList();
+
+        assertThat(completableFutures).allSatisfy(
+            completableFuture -> assertThat(completableFuture).succeedsWithin(Duration.ofSeconds(30)));
+        assertGroupRole(WorkspaceRole.ADMIN, platformLink);
+    }
+
     private void assertGroupRole(WorkspaceRole workspaceRole, ScimGroupWorkspaceRole link) {
         WorkspaceUser workspaceUser = getOnlyWorkspaceUser();
 

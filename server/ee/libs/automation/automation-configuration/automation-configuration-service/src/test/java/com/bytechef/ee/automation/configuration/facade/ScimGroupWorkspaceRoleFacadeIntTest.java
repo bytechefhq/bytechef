@@ -12,7 +12,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.ee.automation.configuration.audit.ScimGroupWorkspaceRoleAuditEvents;
-import com.bytechef.ee.automation.configuration.audit.ScimGroupWorkspaceRoleAuditMapper;
 import com.bytechef.ee.automation.configuration.config.WorkspacePermissionIntTestConfiguration;
 import com.bytechef.ee.automation.configuration.domain.ScimGroupWorkspaceRole;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
