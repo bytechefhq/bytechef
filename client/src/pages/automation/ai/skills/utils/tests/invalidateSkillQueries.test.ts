@@ -26,7 +26,7 @@ describe('invalidateSkillQueries', () => {
         );
     });
 
-    it('invalidates the versions and usages of a skill', () => {
+    it('invalidates the versions, usages and sources of a skill', () => {
         const queryClient = new QueryClient();
 
         const queryKeys = [
@@ -34,6 +34,7 @@ describe('invalidateSkillQueries', () => {
             ['aiSkillVersionFiles', {id: '1', version: 1}],
             ['aiSkillVersionFileContent', {id: '1', path: 'SKILL.md', version: 1}],
             ['aiSkillUsages', {id: '1'}],
+            ['aiSkillSources'],
         ];
 
         queryKeys.forEach((queryKey) => queryClient.setQueryData(queryKey, {}));

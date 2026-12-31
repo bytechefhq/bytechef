@@ -7,7 +7,8 @@ interface AiSkillsListProps {
 }
 
 const AiSkillsList = ({skills}: AiSkillsListProps) => {
-    const {deleteSkill, filteredSkills, handleDownloadSkill, updateSkill} = useAiSkillsList(skills);
+    const {deleteSkill, filteredSkills, handleDownloadSkill, updateAvailableSkillIds, updateSkill} =
+        useAiSkillsList(skills);
 
     return (
         <div className="flex flex-1 flex-col">
@@ -20,6 +21,7 @@ const AiSkillsList = ({skills}: AiSkillsListProps) => {
                             onDownload={handleDownloadSkill}
                             onUpdate={updateSkill}
                             skill={skill}
+                            updateAvailable={updateAvailableSkillIds.has(skill.id)}
                         />
                     ))
                 ) : (
