@@ -146,32 +146,24 @@ const FILES_ROUTE: ChatRouteType = {
     POST: async ({agentKey, agents, maxFileSizeBytes, personId, request}) =>
         await passOnUpload(
             {
-                maxFileSizeBytes: Math.min(maxFileSizeBytes, DEFAULT_MAX_FILE_SIZE_BYTES),
+                maxFileSizeBytes: getReadableSize(maxFileSizeBytes),
                 personId,
                 request,
                 requestText: 'chat upload',
             },
-            async (file, name) => {
-                try {
-                    return await agents.uploadFile(agentKey, file, {name, signal: request.signal});
-                } catch (error) {
-                    throw isUnknownPath(error)
-                        ? new RouteRefusal(404, 'APP_CHAT_FILES_NOT_SUPPORTED', CHAT_FILES_NOT_SUPPORTED_MESSAGE)
-                        : error;
-                }
-            }
+            async (file, name) => await callFiles(agents.uploadFile(agentKey, file, {name, signal: request.signal}))
         ),
 };
 
 const FILE_ROUTE: ChatRouteType = {
     DELETE: async ({agentKey, agents, fileId, request: {signal}}) => {
-        await agents.deleteFile(agentKey, fileId, {signal});
+        await callFiles(agents.deleteFile(agentKey, fileId, {signal}));
 
         return emptyResponse();
     },
     GET: async ({agentKey, agents, fileId, personId, request}) =>
         await giveOutFile({personId, request}, async (signal) => {
-            const file = await agents.getFile(agentKey, fileId, {signal});
+            const file = await callFiles(agents.getFile(agentKey, fileId, {signal}));
 
             return {
                 bytes: new Uint8Array(await file.arrayBuffer()),
@@ -275,16 +267,32 @@ function passOnEvents(
 function lowerFileLimits(chat: AgentChat, maxFileSizeBytes: number): AgentChat {
     const {files} = chat as Partial<AgentChat>;
 
+    const readableSize = getReadableSize(maxFileSizeBytes);
+
     return files === undefined
         ? chat
         : {
               ...chat,
               files: {
                   ...files,
-                  maxPictureSizeBytes: Math.min(files.maxPictureSizeBytes, maxFileSizeBytes),
-                  maxTextSizeBytes: Math.min(files.maxTextSizeBytes, maxFileSizeBytes),
+                  maxPictureSizeBytes: Math.min(files.maxPictureSizeBytes, readableSize),
+                  maxTextSizeBytes: Math.min(files.maxTextSizeBytes, readableSize),
               },
           };
+}
+
+function getReadableSize(maxFileSizeBytes: number): number {
+    return Math.min(maxFileSizeBytes, DEFAULT_MAX_FILE_SIZE_BYTES);
+}
+
+async function callFiles<ValueType>(call: Promise<ValueType>): Promise<ValueType> {
+    try {
+        return await call;
+    } catch (error) {
+        throw isUnknownPath(error)
+            ? new RouteRefusal(404, 'APP_CHAT_FILES_NOT_SUPPORTED', CHAT_FILES_NOT_SUPPORTED_MESSAGE)
+            : error;
+    }
 }
 
 function isUnknownPath(error: unknown): boolean {

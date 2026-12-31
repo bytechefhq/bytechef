@@ -379,11 +379,15 @@ describe('the files of a chat', () => {
         expect(app.agentCalls).toEqual([]);
     });
 
-    it('say so when this ByteChef takes none', async () => {
+    it.each([
+        ['an upload', () => upload()],
+        ['a download', () => send('GET', `${FILES}/${FILE_ID}`)],
+        ['a deletion', () => send('DELETE', `${FILES}/${FILE_ID}`)],
+    ])('say so on %s when this ByteChef takes none', async (_, call) => {
         startApp(() => errorResponse(404, 'INVALID_REQUEST'));
 
         await expectRefusal(
-            await upload(),
+            await call(),
             404,
             'APP_CHAT_FILES_NOT_SUPPORTED',
             "Files can't be sent with this version of ByteChef."
@@ -415,7 +419,7 @@ describe('the files of a chat', () => {
         ends[0]!(jsonResponse({body: FILE, status: 201}));
         ends[1]!(errorResponse(500, 'APP_FILE_NOT_STORED'));
 
-        expect((await Promise.all(uploads)).map(({status}) => status)).toEqual([201, 502]);
+        expect((await Promise.all(uploads)).map(({status}) => status).sort()).toEqual([201, 502]);
 
         const nextUploads = [upload(), upload()];
 
@@ -424,6 +428,63 @@ describe('the files of a chat', () => {
         ends.slice(2).forEach((end) => end(jsonResponse({body: FILE, status: 201})));
 
         expect((await Promise.all(nextUploads)).map(({status}) => status)).toEqual([201, 201]);
+    });
+
+    it('give the places back when the browser leaves', async () => {
+        let count = 0;
+
+        startApp((_path, _call, init) => {
+            count += 1;
+
+            return new Promise((_resolve, reject) =>
+                init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason))
+            );
+        });
+
+        const browser = new AbortController();
+
+        const uploads = [upload({signal: browser.signal}), upload({signal: browser.signal})];
+
+        await vi.waitFor(() => expect(count).toBe(2), WAIT);
+
+        browser.abort();
+
+        await Promise.allSettled(uploads);
+
+        startApp(() => jsonResponse({body: FILE, status: 201}));
+
+        expect((await Promise.all([upload(), upload()])).map(({status}) => status)).toEqual([201, 201]);
+    });
+
+    it('are read four at a time by a person, and every end frees a place', async () => {
+        const ends: ((response: Response) => void)[] = [];
+
+        startApp(() => new Promise((resolve) => ends.push(resolve)));
+
+        const read = () => send('GET', `${FILES}/${FILE_ID}`);
+
+        const reads = [read(), read(), read(), read()];
+
+        await vi.waitFor(() => expect(ends).toHaveLength(4), WAIT);
+
+        const fifthRead = read();
+
+        ends[0]!(errorResponse(404, 'APP_FILE_NOT_FOUND'));
+        await vi.waitFor(() => expect(ends).toHaveLength(5), WAIT);
+
+        ends.slice(1).forEach((end) => end(new Response('Hi', {headers: ATTACHMENT})));
+
+        const statuses = (await Promise.all([...reads, fifthRead])).map(({status}) => status);
+
+        expect(statuses.sort()).toEqual([200, 200, 200, 200, 404]);
+    });
+
+    it('leave their name out of the log when they fail', async () => {
+        startApp(() => errorResponse(500, 'APP_FILE_NOT_STORED', 'secret.txt'));
+
+        expect((await upload({headers: {'x-bytechef-file-name': 'secret.txt'}})).status).toBe(502);
+        expect(consoleError).toHaveBeenCalled();
+        expect(JSON.stringify(consoleError.mock.calls)).not.toContain('secret');
     });
 
     it('are given out as an attachment that no browser runs', async () => {
@@ -472,24 +533,35 @@ describe('the files of a chat', () => {
         expect(app.agentCalls).toEqual([]);
     });
 
-    it.each<[string, ChatRouteOptionsI, string | undefined, number, number]>([
+    it.each<[string, ChatRouteOptionsI, string | undefined, number, number, number?]>([
         ['of ByteChef', OPTIONS, undefined, 5_000_000, 1000],
         ['of the app', {...OPTIONS, maxFileSizeBytes: 500}, undefined, 500, 500],
         ['of Vercel', OPTIONS, '1', 4 * 1024 * 1024, 1000],
-    ])('have the lowest limits, here those %s', async (_, options, vercel, picture, text) => {
-        vi.stubEnv('VERCEL', vercel);
+        [
+            'the handler reads',
+            {...OPTIONS, maxFileSizeBytes: 50_000_000},
+            undefined,
+            10 * 1024 * 1024,
+            1000,
+            20_000_000,
+        ],
+    ])(
+        'have the lowest limits, here those %s',
+        async (_, options, vercel, picture, text, maxPictureSizeBytes = 5_000_000) => {
+            vi.stubEnv('VERCEL', vercel);
 
-        const files = {maxCount: 5, maxPictureSizeBytes: 5_000_000, maxTextSizeBytes: 1000};
+            const files = {maxCount: 5, maxPictureSizeBytes, maxTextSizeBytes: 1000};
 
-        startApp(() => jsonResponse({body: {agentLabel: 'Support', files}}));
+            startApp(() => jsonResponse({body: {agentLabel: 'Support', files}}));
 
-        const response = await send('GET', '/support', {options});
+            const response = await send('GET', '/support', {options});
 
-        expect(await response.json()).toEqual({
-            agentLabel: 'Support',
-            files: {maxCount: 5, maxPictureSizeBytes: picture, maxTextSizeBytes: text},
-        });
-    });
+            expect(await response.json()).toEqual({
+                agentLabel: 'Support',
+                files: {maxCount: 5, maxPictureSizeBytes: picture, maxTextSizeBytes: text},
+            });
+        }
+    );
 
     it('need a limit that is a size', () => {
         expect(() => handlers.chatHandler({...OPTIONS, maxFileSizeBytes: -1})).toThrow('maxFileSizeBytes');

@@ -632,7 +632,7 @@ describe('useAgentChat with the handler of the app', () => {
             await waitFor(() => expect(chat.files.every(({error}) => error)).toBe(true));
 
             expect(chat.files.map(({error}) => error)).toEqual([
-                'Only JPEG and PNG pictures, text files and CSV files can be sent.',
+                'Only JPEG, PNG and WebP pictures, text files and CSV files can be sent.',
                 'The file is larger than 10 bytes',
             ]);
             expect(agent.files.size).toBe(0);
@@ -649,7 +649,7 @@ describe('useAgentChat with the handler of the app', () => {
             expect(chat.messages[0]!.files).toEqual([]);
         });
 
-        it('deletes a removed file, and the unsent ones when the page is left', async () => {
+        it('deletes a removed file, and the unsent ones when the chat is closed', async () => {
             await startApp();
             await show();
             await addStoredFile('a.txt');
@@ -675,6 +675,37 @@ describe('useAgentChat with the handler of the app', () => {
             });
 
             expect(chat.files[0]!.error).toBe('This file is no longer available. Remove it and add it again.');
+        });
+
+        it('sends every file that was there, and removes none while the message is on its way', async () => {
+            await startApp();
+            await show();
+            await addStoredFile();
+
+            await act(async () => {
+                const sending = chat.send('Read it');
+
+                chat.removeFile(chat.files[0]!.key);
+
+                expect(await sending).toBe(true);
+            });
+
+            expect(chat.messages[0]!.files).toHaveLength(1);
+            expect(agent.files.size).toBe(1);
+        });
+
+        it('stores nothing of a file that is removed during its upload', async () => {
+            await startApp();
+            await show();
+            await act(async () => {
+                chat.addFiles([new File(['a'], 'a.txt'), new File(['b'], 'b.txt')]);
+            });
+            await act(async () => chat.removeFile(chat.files[0]!.key));
+            await waitFor(() => expect(chat.files[0]!.storedFile).toBeDefined());
+
+            expect(chat.files.map(({name}) => name)).toEqual(['b.txt']);
+
+            await waitFor(() => expect([...agent.files.values()].map(({name}) => name)).toEqual(['b.txt']));
         });
 
         it('asks for the sign-in when it ends before an upload', async () => {

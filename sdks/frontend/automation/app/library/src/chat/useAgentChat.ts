@@ -22,7 +22,7 @@ export interface UseAgentChatOptionsI {
 }
 
 export interface ChatAgentInfoI {
-    /** The most files of a message, and the largest picture and text file. Undefined when this ByteChef takes no files. */
+    /** The most files of a message, and the largest picture and text file. Undefined until ByteChef names them. */
     fileLimits?: ChatFileLimitsI;
     label: string;
     maxMessageLength: number;
@@ -69,7 +69,7 @@ export interface AgentChatI {
     newChat: () => void;
     /** Resolves with whether the conversation is open now. */
     openConversation: (conversationId: string) => Promise<boolean>;
-    /** Takes a file out of the next message, by its `key`. */
+    /** Takes a file out of the next message, by its `key`. Does nothing while the message is being sent. */
     removeFile: (key: number) => void;
     /** Loads the chat again, for example after an error. */
     reload: () => void;
@@ -96,6 +96,7 @@ export function useAgentChat(agentKey: string, {basePath = DEFAULT_BASE_PATH}: U
 
     const addedFilesRef = useRef<AddedFilesType | undefined>(undefined);
     const chatRef = useRef<AppChatType | undefined>(undefined);
+    const sendingFilesRef = useRef<AddedFilesType | undefined>(undefined);
     const downloadRef = useRef<((file: ChatFileI) => Promise<void>) | undefined>(undefined);
 
     const deleteConversation = useCallback(
@@ -114,20 +115,38 @@ export function useAgentChat(agentKey: string, {basePath = DEFAULT_BASE_PATH}: U
         void chatRef.current?.open();
     }, []);
     const removeFile = useCallback((key: number) => {
-        setDownloadError(undefined);
+        const files = addedFilesRef.current;
 
-        addedFilesRef.current?.removeFile(key);
+        if (files !== undefined && files !== sendingFilesRef.current) {
+            setDownloadError(undefined);
+
+            files.removeFile(key);
+        }
     }, []);
     const downloadFile = useCallback(async (file: ChatFileI) => await downloadRef.current?.(file), []);
     const send = useCallback(async (text: string) => {
         const files = addedFilesRef.current;
         const readyFiles = files?.getReadyFiles();
 
-        if (readyFiles === undefined || !(await chatRef.current?.send(text, readyFiles))) {
+        if (readyFiles === undefined || files === sendingFilesRef.current) {
             return false;
         }
 
+        sendingFilesRef.current = files;
+
+        try {
+            if (!(await chatRef.current?.send(text, readyFiles))) {
+                return false;
+            }
+        } finally {
+            if (sendingFilesRef.current === files) {
+                sendingFilesRef.current = undefined;
+            }
+        }
+
         files?.dropFiles(readyFiles);
+
+        setDownloadError(undefined);
 
         return true;
     }, []);
