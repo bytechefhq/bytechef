@@ -55,6 +55,8 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowSe
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowCreator;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacadeImpl;
 import com.bytechef.automation.workflow.execution.security.JobOwnershipResolver;
@@ -181,6 +183,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -930,6 +933,13 @@ class EmbeddedGatesIntTest {
     static class ChainedResolversConfiguration {
 
         @Bean
+        ResourceVisibilityResolver resourceVisibilityResolver() {
+            return (resourceType, workspaceId, candidates) -> candidates.stream()
+                .map(VisibilityRecord::id)
+                .collect(Collectors.toSet());
+        }
+
+        @Bean
         ApiKeyService apiKeyService() {
             return mock(ApiKeyService.class);
         }
@@ -957,6 +967,11 @@ class EmbeddedGatesIntTest {
         @Bean
         CurrentUserResolver currentUserResolver() {
             return mock(CurrentUserResolver.class);
+        }
+
+        @Bean
+        UserService userService() {
+            return mock(UserService.class);
         }
 
         @Bean
@@ -1030,11 +1045,6 @@ class EmbeddedGatesIntTest {
         }
 
         @Bean
-        UserService userService() {
-            return mock(UserService.class);
-        }
-
-        @Bean
         WorkspaceApiKeyRepository workspaceApiKeyRepository() {
             return mock(WorkspaceApiKeyRepository.class);
         }
@@ -1104,6 +1114,13 @@ class EmbeddedGatesIntTest {
         WorkspacePermissionScopeProvider.class, WorkspaceScopeCache.class
     })
     static class RealPermissionConfiguration {
+
+        @Bean
+        ResourceVisibilityResolver resourceVisibilityResolver() {
+            return (resourceType, workspaceId, candidates) -> candidates.stream()
+                .map(VisibilityRecord::id)
+                .collect(Collectors.toSet());
+        }
 
         @Bean
         UserService userService() {

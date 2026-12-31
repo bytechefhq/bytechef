@@ -30,6 +30,7 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowSe
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.connection.service.ConnectionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,6 +53,9 @@ class ProjectDeploymentJobPrincipalAccessorTest {
 
     @Mock
     private ObjectProvider<ConnectedUserProjectDeploymentResolver> connectedUserProjectDeploymentResolverProvider;
+
+    @Mock
+    private ConnectionService connectionService;
 
     @Mock
     private ProjectDeploymentService projectDeploymentService;
@@ -148,7 +152,7 @@ class ProjectDeploymentJobPrincipalAccessorTest {
         embedded.setEnabled(embeddedEnabled);
 
         return new ProjectDeploymentJobPrincipalAccessor(
-            applicationProperties, connectedUserProjectDeploymentResolverProvider, projectDeploymentService,
-            projectDeploymentWorkflowService, projectService, projectWorkflowService);
+            applicationProperties, connectedUserProjectDeploymentResolverProvider, connectionService,
+            projectDeploymentService, projectDeploymentWorkflowService, projectService, projectWorkflowService);
     }
 }

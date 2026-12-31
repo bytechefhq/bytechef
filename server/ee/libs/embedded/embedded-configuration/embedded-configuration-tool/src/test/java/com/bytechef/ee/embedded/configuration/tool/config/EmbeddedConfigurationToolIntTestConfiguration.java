@@ -20,6 +20,7 @@ import com.bytechef.automation.configuration.callback.ProjectCallback;
 import com.bytechef.automation.configuration.callback.ProjectWorkflowCallback;
 import com.bytechef.automation.configuration.facade.ProjectVersionWorkflowChangeFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.configuration.security.ProjectVisibilityPolicy;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectWorkflowCreator;
@@ -68,6 +69,7 @@ import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.category.service.CategoryService;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
@@ -186,6 +188,11 @@ public class EmbeddedConfigurationToolIntTestConfiguration {
 
         return new ProjectWorkflowCreatorImpl(
             projectService, projectWorkflowService, workflowService, mock(WorkflowValidatorFacade.class));
+    }
+
+    @Bean
+    ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry() {
+        return new ResourceVisibilityPolicyRegistry(List.of(new ProjectVisibilityPolicy()));
     }
 
     @Bean

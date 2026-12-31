@@ -70,6 +70,7 @@ afterEach(() => {
 });
 
 const mockProps = {
+    canManageVisibility: true,
     importN8nWorkflowDisabled: false,
     onDeleteProjectClick: vi.fn(),
     onDuplicateProjectClick: vi.fn(),
@@ -82,6 +83,7 @@ const mockProps = {
     onShowEditProjectDialogClick: vi.fn(),
     onShowProjectGitConfigurationDialog: vi.fn(),
     onShowProjectVersionHistorySheet: vi.fn(),
+    onShowVisibilityDialog: vi.fn(),
     projectGitConfigurationEnabled: false,
     projectId: 123,
 };
@@ -411,5 +413,33 @@ describe('ProjectTabButtons Export Functionality', () => {
         expect(screen.getByText('Delete')).toBeInTheDocument();
         expect(screen.getByText('Duplicate')).toBeInTheDocument();
         expect(screen.getByText('Pull Project from Git')).toBeInTheDocument();
+    });
+});
+
+describe('ProjectTabButtons Visibility Item', () => {
+    beforeEach(() => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}});
+    });
+
+    it('offers Visibility to the project owner or a tenant admin in EE and calls its handler', async () => {
+        renderProjectTabButtons();
+
+        await userEvent.click(screen.getByText('Visibility'));
+
+        expect(mockProps.onShowVisibilityDialog).toHaveBeenCalled();
+    });
+
+    it('hides Visibility from a member who neither owns the project nor is a tenant admin', () => {
+        renderProjectTabButtons({...mockProps, canManageVisibility: false});
+
+        expect(screen.queryByText('Visibility')).not.toBeInTheDocument();
+    });
+
+    it('hides Visibility in CE', () => {
+        applicationInfoStore.setState({application: {edition: EditionType.CE}});
+
+        renderProjectTabButtons();
+
+        expect(screen.queryByText('Visibility')).not.toBeInTheDocument();
     });
 });

@@ -41,6 +41,7 @@ import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettin
 import com.bytechef.automation.configuration.exception.ProjectDeploymentErrorType;
 import com.bytechef.automation.configuration.listener.ProjectDeploymentDeleteEventListener;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
@@ -137,6 +138,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     private static final Logger log = LoggerFactory.getLogger(ProjectDeploymentFacadeImpl.class);
     private static final String WORKFLOW_UUID = "workflowUuid";
 
+    private static final String CONNECTION_RESOURCE_TYPE = "Connection";
+
     private final ApplicationEventPublisher applicationEventPublisher;
     private final BotGuard botGuard;
     private final ComponentDefinitionService componentDefinitionService;
@@ -153,6 +156,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ProjectOwnershipService projectOwnershipService;
     private final ProjectService projectService;
+    private final ProjectVisibilityFilter projectVisibilityFilter;
     private final ProjectWorkflowService projectWorkflowService;
     private final ObjectProvider<SubflowAiAgentDataSource> subflowAiAgentDataSources;
     private final TagService tagService;
@@ -175,8 +179,9 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         ProjectOwnershipService projectOwnershipService, ProjectService projectService,
-        ProjectWorkflowService projectWorkflowService, TagService tagService,
-        TriggerDefinitionService triggerDefinitionService, TriggerExecutionService triggerExecutionService,
+        ProjectVisibilityFilter projectVisibilityFilter, ProjectWorkflowService projectWorkflowService,
+        TagService tagService, TriggerDefinitionService triggerDefinitionService,
+        TriggerExecutionService triggerExecutionService,
         TriggerLifecycleFacade triggerLifecycleFacade, ApplicationProperties applicationProperties,
         ComponentConnectionFacade componentConnectionFacade, PermissionService permissionService,
         WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService,
@@ -200,6 +205,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectOwnershipService = projectOwnershipService;
         this.projectService = projectService;
+        this.projectVisibilityFilter = projectVisibilityFilter;
         this.projectWorkflowService = projectWorkflowService;
         this.subflowAiAgentDataSources = subflowAiAgentDataSources;
         this.tagService = tagService;
@@ -323,6 +329,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             projectId);
 
         checkConnectionAccess(projectId, projectDeploymentWorkflows, projectDeployment.getEnvironmentId(), List.of());
+        validateConnectionsAccessible(projectDeploymentWorkflows, Set.of());
 
         return createProjectDeployment(projectDeployment, projectDeploymentWorkflows, projectDeploymentDTO.tags());
     }
@@ -407,6 +414,13 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
                 id, workflowId);
 
         ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(id);
+
+        List<Long> connectionIds = projectDeploymentWorkflow.getConnections()
+            .stream()
+            .map(ProjectDeploymentWorkflowConnection::getConnectionId)
+            .toList();
+
+        connectionService.validateConnectionsActive(id, workflowId, connectionIds);
 
         return principalJobFacade.createJob(
             new JobParametersDTO(
@@ -641,7 +655,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     public List<ProjectDeployment> getProjectDeployments(
         long workspaceId, Environment environment, @Nullable Long projectId, @Nullable Long tagId) {
 
-        return projectDeploymentService.getProjectDeployments(false, environment, projectId, tagId, workspaceId);
+        return filterVisibleProjectDeployments(
+            projectDeploymentService.getProjectDeployments(false, environment, projectId, tagId, workspaceId));
     }
 
     @Override
@@ -742,8 +757,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
         Environment environment = environmentId == null ? null : environmentService.getEnvironment(environmentId);
 
-        List<ProjectDeployment> projectDeployments = projectDeploymentService.getProjectDeployments(
-            false, environment, projectId, tagId, id);
+        List<ProjectDeployment> projectDeployments = filterVisibleProjectDeployments(
+            projectDeploymentService.getProjectDeployments(false, environment, projectId, tagId, id));
 
         if (includeAllFields) {
             List<ProjectDeploymentWorkflow> projectDeploymentWorkflows = projectDeploymentWorkflowService
@@ -838,9 +853,13 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             projectWorkflowService.getProjectWorkflowIds(projectId, projectDeployment.getProjectVersion()),
             projectId);
 
+        List<ProjectDeploymentWorkflow> storedProjectDeploymentWorkflows =
+            projectDeploymentWorkflowService.getProjectDeploymentWorkflows(storedProjectDeployment.getId());
+
         checkConnectionAccess(
             projectId, projectDeploymentWorkflows, storedProjectDeployment.getEnvironmentId(),
-            projectDeploymentWorkflowService.getProjectDeploymentWorkflows(storedProjectDeployment.getId()));
+            storedProjectDeploymentWorkflows);
+        validateConnectionsAccessible(projectDeploymentWorkflows, getConnectionIds(storedProjectDeploymentWorkflows));
 
         updateProjectDeployment(projectDeployment, projectDeploymentWorkflows, projectDeploymentDTO.tags());
     }
@@ -1210,6 +1229,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         checkConnectionAccess(
             Validate.notNull(projectDeployment.getProjectId(), "projectId"), List.of(projectDeploymentWorkflow),
             projectDeployment.getEnvironmentId(), List.of(oldProjectDeploymentWorkflow));
+        validateConnectionsAccessible(
+            List.of(projectDeploymentWorkflow), getConnectionIds(List.of(oldProjectDeploymentWorkflow)));
 
         validateProjectDeploymentWorkflow(projectDeployment, projectDeploymentWorkflow);
 
@@ -2514,12 +2535,25 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             .orElse(null);
     }
 
+    private List<ProjectDeployment> filterVisibleProjectDeployments(List<ProjectDeployment> projectDeployments) {
+        if (projectDeployments.isEmpty()) {
+            return projectDeployments;
+        }
+
+        Set<Long> visibleProjectIds = projectVisibilityFilter.visibleProjectIds(getProjects(projectDeployments));
+
+        return projectDeployments.stream()
+            .filter(projectDeployment -> visibleProjectIds.contains(projectDeployment.getProjectId()))
+            .toList();
+    }
+
     private List<Project> getProjects(List<ProjectDeployment> projectDeployments) {
         return projectService.getProjects(
             projectDeployments
                 .stream()
                 .map(ProjectDeployment::getProjectId)
                 .filter(Objects::nonNull)
+                .distinct()
                 .toList());
     }
 
@@ -2636,6 +2670,29 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             if (!permissionService.canUseConnectionInWorkflow(connectionId, workflowId, environment)) {
                 throw new AccessDeniedException(
                     "Connection id=%s cannot be used by workflow id=%s".formatted(connectionId, workflowId));
+            }
+        }
+    }
+
+    private static Set<Long> getConnectionIds(List<ProjectDeploymentWorkflow> projectDeploymentWorkflows) {
+        return projectDeploymentWorkflows.stream()
+            .flatMap(projectDeploymentWorkflow -> projectDeploymentWorkflow.getConnections()
+                .stream())
+            .map(ProjectDeploymentWorkflowConnection::getConnectionId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    }
+
+    private void validateConnectionsAccessible(
+        List<ProjectDeploymentWorkflow> projectDeploymentWorkflows, Set<Long> attachedConnectionIds) {
+
+        for (Long connectionId : getConnectionIds(projectDeploymentWorkflows)) {
+            if (attachedConnectionIds.contains(connectionId)) {
+                continue;
+            }
+
+            if (!permissionService.hasResourceScope(connectionId, CONNECTION_RESOURCE_TYPE, "CONNECTION_VIEW")) {
+                throw new AccessDeniedException("Connection id=%s is not accessible".formatted(connectionId));
             }
         }
     }

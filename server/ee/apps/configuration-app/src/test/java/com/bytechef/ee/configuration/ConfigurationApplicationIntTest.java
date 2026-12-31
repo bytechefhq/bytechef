@@ -383,6 +383,13 @@ public class ConfigurationApplicationIntTest {
     @Test
     @SuppressWarnings("unchecked")
     void testAUserDeletedInTheGatewayLosesTheirKeysAndMemberships() {
+        User deletedUser = new User();
+
+        deletedUser.setId(77L);
+        deletedUser.setLogin("deleted@localhost.com");
+
+        when(GATEWAY_USER_SERVICE.fetchUser(77)).thenReturn(Optional.of(deletedUser));
+
         jdbcTemplate.update(
             "INSERT INTO api_key (name, secret_key, environment, type, user_id, created_date, created_by, " +
                 "last_modified_date, last_modified_by) " +

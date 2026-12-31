@@ -9,25 +9,31 @@ package com.bytechef.ee.platform.connection.remote.client.service;
 
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.ee.platform.connection.remote.grpc.ConnectionProtoMapper;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.ConnectionParametersRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.ConnectionRemoteServiceGrpc;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.ConnectionRemoteServiceGrpc.ConnectionRemoteServiceBlockingStub;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.ConnectionResult;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.ConnectionStatusRequest;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.ConnectionVisibilityRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.CreateConnectionRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.FindConnectionsRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.GetComponentConnectionsRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.IdsRequest;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.OwnedConnectionStatusRequest;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.ReassignConnectionOwnerRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.TypeRequest;
-import com.bytechef.ee.platform.connection.remote.grpc.proto.UpdateConnectionCreatedByRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.UpdateConnectionRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.UpdateConnectionTagIdsRequest;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.ValidateConnectionsActiveRequest;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.VisibilityTypeRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -111,6 +117,18 @@ public class RemoteConnectionServiceClient implements ConnectionService {
         }
 
         return connectionProtoMapper.toConnections(getStub().getConnectionsByType(builder.build()));
+    }
+
+    @Override
+    public List<Connection> getConnectionsByVisibility(ResourceVisibility visibility, PlatformType type) {
+        VisibilityTypeRequest.Builder builder = VisibilityTypeRequest.newBuilder()
+            .setVisibility(visibility.name());
+
+        if (type != null) {
+            builder.setType(type.name());
+        }
+
+        return connectionProtoMapper.toConnections(getStub().getConnectionsByVisibility(builder.build()));
     }
 
     @Override
@@ -211,14 +229,25 @@ public class RemoteConnectionServiceClient implements ConnectionService {
     }
 
     @Override
-    public Connection updateCreatedBy(long id, String newCreatedBy) {
-        UpdateConnectionCreatedByRequest updateConnectionCreatedByRequest =
-            UpdateConnectionCreatedByRequest.newBuilder()
-                .setId(id)
-                .setCreatedBy(newCreatedBy)
-                .build();
+    public boolean updateConnectionStatusIfOwnedBy(long connectionId, String ownerLogin, ConnectionStatus status) {
+        BoolResponse boolResponse = getStub().updateStatusIfOwnedBy(
+            OwnedConnectionStatusRequest.newBuilder()
+                .setConnectionId(connectionId)
+                .setOwnerLogin(ownerLogin)
+                .setStatus(status.name())
+                .build());
 
-        return connectionProtoMapper.toConnection(getStub().updateCreatedBy(updateConnectionCreatedByRequest));
+        return boolResponse.getValue();
+    }
+
+    @Override
+    public Connection reassignOwner(long id, String newOwnerLogin) {
+        ReassignConnectionOwnerRequest reassignConnectionOwnerRequest = ReassignConnectionOwnerRequest.newBuilder()
+            .setId(id)
+            .setNewOwnerLogin(newOwnerLogin)
+            .build();
+
+        return connectionProtoMapper.toConnection(getStub().reassignOwner(reassignConnectionOwnerRequest));
     }
 
     @Override
@@ -262,5 +291,44 @@ public class RemoteConnectionServiceClient implements ConnectionService {
     @Override
     public Connection replaceConnectionParameters(long connectionId, Map<String, ?> parameters, int version) {
         throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Connection updateVisibility(long id, ResourceVisibility visibility) {
+        ConnectionVisibilityRequest connectionVisibilityRequest = ConnectionVisibilityRequest.newBuilder()
+            .setConnectionId(id)
+            .setVisibility(visibility.name())
+            .build();
+
+        return connectionProtoMapper.toConnection(getStub().updateVisibility(connectionVisibilityRequest));
+    }
+
+    @Override
+    public List<Connection> getInactiveConnections(List<Long> connectionIds) {
+        if (connectionIds == null || connectionIds.isEmpty()) {
+            return List.of();
+        }
+
+        IdsRequest idsRequest = IdsRequest.newBuilder()
+            .addAllIds(connectionIds)
+            .build();
+
+        return connectionProtoMapper.toConnections(getStub().getInactiveConnections(idsRequest));
+    }
+
+    @Override
+    public void validateConnectionsActive(long jobPrincipalId, String workflowId, List<Long> connectionIds) {
+        if (connectionIds == null || connectionIds.isEmpty()) {
+            return;
+        }
+
+        ValidateConnectionsActiveRequest validateConnectionsActiveRequest =
+            ValidateConnectionsActiveRequest.newBuilder()
+                .setJobPrincipalId(jobPrincipalId)
+                .setWorkflowId(workflowId)
+                .addAllConnectionIds(connectionIds)
+                .build();
+
+        getStub().validateConnectionsActive(validateConnectionsActiveRequest);
     }
 }

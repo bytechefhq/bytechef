@@ -20,6 +20,7 @@ import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectResult;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.WorkflowIdRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.google.protobuf.Empty;
 import java.time.Instant;
 import java.util.List;
@@ -170,6 +171,11 @@ public class RemoteProjectServiceClient implements ProjectService {
 
     @Override
     public void updateLastModified(long id) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Project updateVisibility(long id, ResourceVisibility visibility) {
         throw new UnsupportedOperationException();
     }
 

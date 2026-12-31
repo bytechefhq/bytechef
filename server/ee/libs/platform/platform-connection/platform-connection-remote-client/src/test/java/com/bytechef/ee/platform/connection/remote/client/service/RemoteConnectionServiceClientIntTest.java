@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.connection.remote.client.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
@@ -22,6 +23,7 @@ import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.repository.TagRepository;
 import com.bytechef.platform.tag.service.TagService;
@@ -415,7 +417,7 @@ class RemoteConnectionServiceClientIntTest {
     }
 
     @Test
-    void testUpdateCreatedByHandsTheConnectionToTheConnectedUser() {
+    void testReassignOwnerHandsTheConnectionToTheConnectedUser() {
         Connection connection = connectionService.create(
             Connection.builder()
                 .authorizationType(AuthorizationType.BEARER_TOKEN)
@@ -428,7 +430,7 @@ class RemoteConnectionServiceClientIntTest {
 
         assertThat(connection.getCreatedBy()).isEqualTo("system");
 
-        Connection updatedConnection = remoteConnectionServiceClient.updateCreatedBy(
+        Connection updatedConnection = remoteConnectionServiceClient.reassignOwner(
             connection.getId(), "external-user");
 
         assertThat(updatedConnection.getId()).isEqualTo(connection.getId());
@@ -439,6 +441,64 @@ class RemoteConnectionServiceClientIntTest {
         assertThat(storedConnection.getCreatedBy()).isEqualTo("external-user");
         assertThat(storedConnection.getName()).isEqualTo("provisioned");
         assertThat(storedConnection.getParameters()).isEqualTo(Map.of("token", "secret"));
+    }
+
+    @Test
+    void testUpdateConnectionStatusIfOwnedByLeavesAConnectionOfSomeoneElse() {
+        Connection connection = createConnection("Owned", "airtable", PlatformType.AUTOMATION, 0);
+
+        long connectionId = connection.getId();
+
+        assertThat(
+            remoteConnectionServiceClient.updateConnectionStatusIfOwnedBy(
+                connectionId, "someone-else", ConnectionStatus.PENDING_REASSIGNMENT)).isFalse();
+        assertThat(connectionService.getConnection(connectionId)
+            .getStatus()).isEqualTo(ConnectionStatus.ACTIVE);
+
+        assertThat(
+            remoteConnectionServiceClient.updateConnectionStatusIfOwnedBy(
+                connectionId, "system", ConnectionStatus.PENDING_REASSIGNMENT)).isTrue();
+        assertThat(connectionService.getConnection(connectionId)
+            .getStatus()).isEqualTo(ConnectionStatus.PENDING_REASSIGNMENT);
+    }
+
+    @Test
+    void testUpdateVisibilityStoresItAndListsTheConnectionByIt() {
+        Connection connection = createConnection("Shared", "airtable", PlatformType.AUTOMATION, 0);
+
+        createConnection("Not shared", "airtable", PlatformType.AUTOMATION, 0);
+
+        Connection updatedConnection = remoteConnectionServiceClient.updateVisibility(
+            connection.getId(), ResourceVisibility.ORGANIZATION);
+
+        assertThat(updatedConnection.getVisibility()).isEqualTo(ResourceVisibility.ORGANIZATION);
+        assertThat(
+            remoteConnectionServiceClient.getConnectionsByVisibility(
+                ResourceVisibility.ORGANIZATION, PlatformType.AUTOMATION))
+                    .extracting(Connection::getId)
+                    .containsExactly(connection.getId());
+    }
+
+    @Test
+    void testValidateConnectionsActiveRejectsAnInactiveConnection() {
+        Connection activeConnection = createConnection("Active", "airtable", PlatformType.AUTOMATION, 0);
+        Connection pendingConnection = createConnection("Pending", "airtable", PlatformType.AUTOMATION, 0);
+
+        connectionService.updateConnectionStatus(pendingConnection.getId(), ConnectionStatus.PENDING_REASSIGNMENT);
+
+        List<Long> connectionIds = List.of(activeConnection.getId(), pendingConnection.getId());
+
+        assertThat(remoteConnectionServiceClient.getInactiveConnections(connectionIds))
+            .extracting(Connection::getId)
+            .containsExactly(pendingConnection.getId());
+
+        assertThatCode(
+            () -> remoteConnectionServiceClient.validateConnectionsActive(
+                1, "workflow", List.of(activeConnection.getId()))).doesNotThrowAnyException();
+        assertThatThrownBy(
+            () -> remoteConnectionServiceClient.validateConnectionsActive(1, "workflow", connectionIds))
+                .isInstanceOf(StatusRuntimeException.class)
+                .hasMessageContaining("status=PENDING_REASSIGNMENT");
     }
 
     @Test

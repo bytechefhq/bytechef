@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.configuration.service;
 
+import com.bytechef.automation.configuration.event.WorkspaceUserRemovedEvent;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.automation.configuration.audit.WorkspaceUserAuditEvents;
 import com.bytechef.ee.automation.configuration.audit.WorkspaceUserAuditMapper;
@@ -33,6 +34,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,6 +53,7 @@ import org.springframework.util.Assert;
 })
 public class WorkspaceUserServiceImpl implements WorkspaceUserService {
 
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final CustomRoleRepository customRoleRepository;
     private final PermissionScopeRegistry permissionScopeRegistry;
     private final PermissionService permissionService;
@@ -61,10 +64,12 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
 
     @SuppressFBWarnings("EI")
     public WorkspaceUserServiceImpl(
-        CustomRoleRepository customRoleRepository, PermissionScopeRegistry permissionScopeRegistry,
+        ApplicationEventPublisher applicationEventPublisher, CustomRoleRepository customRoleRepository,
+        PermissionScopeRegistry permissionScopeRegistry,
         PermissionService permissionService, UserInvitationFacade userInvitationFacade, UserService userService,
         WorkspaceService workspaceService, WorkspaceUserRepository workspaceUserRepository) {
 
+        this.applicationEventPublisher = applicationEventPublisher;
         this.customRoleRepository = customRoleRepository;
         this.permissionScopeRegistry = permissionScopeRegistry;
         this.permissionService = permissionService;
@@ -131,6 +136,12 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
      * every workspace through {@code isTenantAdmin()} and appear in the members view as an inherited entry, so telling
      * an operator they are "not a member" describes the row rather than the access and reads as a bug.
      */
+    private void publishWorkspaceUserRemovedEvent(long userId, long workspaceId) {
+        User user = userService.getUser(userId);
+
+        applicationEventPublisher.publishEvent(new WorkspaceUserRemovedEvent(workspaceId, userId, user.getLogin()));
+    }
+
     private ConfigurationException missingMembership(long userId, long workspaceId) {
         boolean tenantAdmin = userService.getUsersByAuthorityName(AuthorityConstants.ADMIN)
             .stream()
@@ -376,6 +387,8 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
     @Override
     public void deleteWorkspaceUser(long userId, long workspaceId) {
         workspaceUserRepository.deleteByUserIdAndWorkspaceId(userId, workspaceId);
+
+        publishWorkspaceUserRemovedEvent(userId, workspaceId);
     }
 
     @Override
@@ -409,6 +422,10 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
         validateNotLastAdmin(workspaceId, resolveAdminEnvironments(workspaceUsers));
 
         workspaceUserRepository.deleteByUserIdAndWorkspaceId(userId, workspaceId);
+
+        permissionService.evictWorkspaceScopeCache(userId, workspaceId);
+
+        publishWorkspaceUserRemovedEvent(userId, workspaceId);
 
         return true;
     }

@@ -20,6 +20,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.configuration.service.WorkflowServiceImpl;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.automation.configuration.security.ProjectVisibilityPolicy;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectWorkflowServiceImpl;
@@ -73,6 +74,7 @@ import com.bytechef.platform.mcp.repository.McpServerRepository;
 import com.bytechef.platform.mcp.repository.McpToolRepository;
 import com.bytechef.platform.mcp.service.McpComponentServiceImpl;
 import com.bytechef.platform.mcp.service.McpServerServiceImpl;
+import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import java.time.Instant;
 import java.util.List;
@@ -1273,6 +1275,11 @@ class ConnectedUserMcpServerFacadeIntTest {
         ProjectWorkflowServiceImpl.class
     })
     static class FacadeIntTestConfiguration {
+
+        @Bean
+        ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry() {
+            return new ResourceVisibilityPolicyRegistry(List.of(new ProjectVisibilityPolicy()));
+        }
 
         @Bean
         WorkflowService workflowService(

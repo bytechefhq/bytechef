@@ -20,6 +20,7 @@ import com.bytechef.ee.automation.configuration.remote.client.config.AutomationC
 import com.bytechef.ee.automation.configuration.remote.grpc.AutomationConfigurationProtoMapper;
 import com.bytechef.ee.automation.configuration.remote.grpc.ProjectFacadeRemoteServiceGrpcServer;
 import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
+import com.bytechef.platform.security.constant.AuthorityConstants;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
@@ -32,6 +33,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -62,6 +67,14 @@ class RemoteProjectFacadeClientIntTest {
 
     @BeforeEach
     void beforeEach() throws IOException {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(
+                "member@localhost.com", null, List.of(new SimpleGrantedAuthority(AuthorityConstants.USER))));
+
+        SecurityContextHolder.setContext(securityContext);
+
         String name = InProcessServerBuilder.generateName();
 
         server = InProcessServerBuilder.forName(name)
@@ -82,6 +95,8 @@ class RemoteProjectFacadeClientIntTest {
 
     @AfterEach
     void afterEach() {
+        SecurityContextHolder.clearContext();
+
         managedChannel.shutdownNow();
         server.shutdownNow();
 

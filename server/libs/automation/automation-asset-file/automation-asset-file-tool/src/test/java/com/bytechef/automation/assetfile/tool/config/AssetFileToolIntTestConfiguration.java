@@ -25,6 +25,7 @@ import com.bytechef.automation.assetfile.file.storage.AssetFileFileStorageImpl;
 import com.bytechef.automation.assetfile.file.storage.config.AssetFileFileStorageConfiguration;
 import com.bytechef.automation.configuration.facade.WorkspaceFacadeImpl;
 import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
+import com.bytechef.automation.configuration.service.DefaultResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.PermissionServiceImpl;
 import com.bytechef.automation.configuration.service.WorkspaceServiceImpl;
 import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
@@ -68,8 +69,8 @@ import tools.jackson.databind.json.JsonMapper;
 @EnableAutoConfiguration
 @EnableConfigurationProperties(ApplicationProperties.class)
 @Import({
-    CurrentUserResolverImpl.class, LiquibaseConfiguration.class, PermissionServiceImpl.class, WorkspaceFacadeImpl.class,
-    WorkspaceServiceImpl.class
+    CurrentUserResolverImpl.class, DefaultResourceVisibilityResolver.class, LiquibaseConfiguration.class,
+    PermissionServiceImpl.class, WorkspaceFacadeImpl.class, WorkspaceServiceImpl.class
 })
 @Configuration
 public class AssetFileToolIntTestConfiguration {

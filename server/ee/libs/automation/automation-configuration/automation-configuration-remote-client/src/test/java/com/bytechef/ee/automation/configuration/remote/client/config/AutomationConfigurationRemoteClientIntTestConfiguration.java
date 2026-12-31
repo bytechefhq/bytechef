@@ -46,8 +46,11 @@ import com.bytechef.automation.configuration.repository.ProjectDeploymentReposit
 import com.bytechef.automation.configuration.repository.ProjectDeploymentWorkflowRepository;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
+import com.bytechef.automation.configuration.security.ProjectVisibilityPolicy;
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
 import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
+import com.bytechef.automation.configuration.service.DefaultResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -60,6 +63,7 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowServiceImpl;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
 import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
 import com.bytechef.commons.data.jdbc.converter.EncryptedMapWrapperToStringConverter;
@@ -96,6 +100,7 @@ import com.bytechef.platform.mcp.repository.McpServerRepository;
 import com.bytechef.platform.mcp.repository.McpToolRepository;
 import com.bytechef.platform.mcp.service.McpServerEnablementValidator;
 import com.bytechef.platform.mcp.service.McpServerServiceImpl;
+import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.user.callback.UserCallback;
 import com.bytechef.platform.user.repository.AuthorityRepository;
@@ -305,14 +310,18 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
     ProjectFacade projectFacade(
         ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider,
         ProjectDeploymentService projectDeploymentService, ProjectService projectService,
-        ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
+        ProjectWorkflowService projectWorkflowService,
+        ObjectProvider<ResourceVisibilityResolver> resourceVisibilityResolverProvider,
+        WorkflowService workflowService) {
 
         return new ProjectFacadeImpl(
-            new ApplicationProperties(), Mockito.mock(CategoryService.class),
+            "CE", new ApplicationProperties(), Mockito.mock(CategoryService.class),
             Mockito.mock(ComponentDefinitionHelper.class), Mockito.mock(PreBuiltTemplateService.class),
             projectCodeWorkflowInfoSupplierProvider, projectWorkflowService, projectDeploymentService,
             Mockito.mock(ProjectOwnershipService.class), projectService,
-            Mockito.mock(ProjectVersionWorkflowChangeFacade.class), Mockito.mock(ProjectDeploymentFacade.class),
+            Mockito.mock(ProjectVersionWorkflowChangeFacade.class),
+            new ProjectVisibilityFilter(resourceVisibilityResolverProvider),
+            resourceVisibilityPolicyRegistry(), Mockito.mock(ProjectDeploymentFacade.class),
             Mockito.mock(ProjectWorkflowFacade.class),
             Mockito.mock(SharedTemplateFileStorage.class), Mockito.mock(SharedTemplateService.class),
             Mockito.mock(TagService.class), workflowService, Mockito.mock(WorkflowTestConfigurationService.class),
@@ -321,12 +330,21 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
 
     @Bean
     ProjectService projectService(ApplicationContext applicationContext, ProjectRepository projectRepository) {
-        return new ProjectServiceImpl(applicationContext, projectRepository);
+        return new ProjectServiceImpl(applicationContext, projectRepository, resourceVisibilityPolicyRegistry());
     }
 
     @Bean
     ProjectWorkflowService projectWorkflowService(ProjectWorkflowRepository projectWorkflowRepository) {
         return new ProjectWorkflowServiceImpl(projectWorkflowRepository);
+    }
+
+    @Bean
+    ResourceVisibilityResolver resourceVisibilityResolver() {
+        return new DefaultResourceVisibilityResolver();
+    }
+
+    private static ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry() {
+        return new ResourceVisibilityPolicyRegistry(List.of(new ProjectVisibilityPolicy()));
     }
 
     @Bean

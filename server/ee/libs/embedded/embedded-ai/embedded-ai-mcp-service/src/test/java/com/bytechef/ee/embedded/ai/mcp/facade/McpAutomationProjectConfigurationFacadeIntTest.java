@@ -19,6 +19,7 @@ import com.bytechef.atlas.configuration.repository.WorkflowRepository;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.configuration.service.WorkflowServiceImpl;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
+import com.bytechef.automation.configuration.security.ProjectVisibilityPolicy;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectWorkflowServiceImpl;
@@ -54,6 +55,7 @@ import com.bytechef.platform.mcp.facade.McpServerAccessFacadeImpl;
 import com.bytechef.platform.mcp.repository.McpServerRepository;
 import com.bytechef.platform.mcp.service.McpComponentServiceImpl;
 import com.bytechef.platform.mcp.service.McpServerServiceImpl;
+import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.security.web.expression.MethodSecurityExpressionContributor;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -833,6 +835,11 @@ class McpAutomationProjectConfigurationFacadeIntTest {
             McpServerServiceImpl.class, ProjectServiceImpl.class, ProjectWorkflowServiceImpl.class
         })
         static class LinkConfiguration {
+
+            @Bean
+            ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry() {
+                return new ResourceVisibilityPolicyRegistry(List.of(new ProjectVisibilityPolicy()));
+            }
 
             @Bean
             WorkflowService workflowService(

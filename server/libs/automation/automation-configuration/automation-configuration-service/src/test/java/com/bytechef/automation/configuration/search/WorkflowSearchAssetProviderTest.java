@@ -26,11 +26,16 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * @author Ivica Cardic
@@ -59,7 +64,7 @@ class WorkflowSearchAssetProviderTest {
         when(workflowService.getWorkflows(anyList())).thenReturn(workflows);
 
         WorkflowSearchAssetProvider workflowSearchAssetProvider = new WorkflowSearchAssetProvider(
-            projectService, projectWorkflowService, workflowService);
+            projectService, permissiveProjectVisibilityFilter(), projectWorkflowService, workflowService);
 
         List<WorkflowSearchResult> results = workflowSearchAssetProvider.search("order", 1, Set.of(10L));
 
@@ -87,7 +92,7 @@ class WorkflowSearchAssetProviderTest {
         when(workflowService.getWorkflows(anyList())).thenReturn(workflows);
 
         WorkflowSearchAssetProvider workflowSearchAssetProvider = new WorkflowSearchAssetProvider(
-            projectService, projectWorkflowService, workflowService);
+            projectService, permissiveProjectVisibilityFilter(), projectWorkflowService, workflowService);
 
         List<WorkflowSearchResult> results = workflowSearchAssetProvider.search("order", 10, Set.of(10L));
 
@@ -117,7 +122,7 @@ class WorkflowSearchAssetProviderTest {
         when(workflowService.getWorkflows(anyList())).thenReturn(workflows);
 
         WorkflowSearchAssetProvider workflowSearchAssetProvider = new WorkflowSearchAssetProvider(
-            projectService, projectWorkflowService, workflowService);
+            projectService, permissiveProjectVisibilityFilter(), projectWorkflowService, workflowService);
 
         assertThat(workflowSearchAssetProvider.search("workflow1", 10, Set.of(10L)))
             .extracting(WorkflowSearchResult::id)
@@ -154,5 +159,19 @@ class WorkflowSearchAssetProviderTest {
         when(workflow.getLabel()).thenReturn(label);
 
         return workflow;
+    }
+
+    private static ProjectVisibilityFilter permissiveProjectVisibilityFilter() {
+        ResourceVisibilityResolver resourceVisibilityResolver = (resourceType, workspaceId, candidates) -> candidates
+            .stream()
+            .map(VisibilityRecord::id)
+            .collect(Collectors.toSet());
+
+        @SuppressWarnings("unchecked")
+        ObjectProvider<ResourceVisibilityResolver> resourceVisibilityResolverProvider = mock(ObjectProvider.class);
+
+        when(resourceVisibilityResolverProvider.getIfAvailable()).thenReturn(resourceVisibilityResolver);
+
+        return new ProjectVisibilityFilter(resourceVisibilityResolverProvider);
     }
 }

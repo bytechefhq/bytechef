@@ -19,33 +19,46 @@ package com.bytechef.automation.configuration.facade;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.audit.WorkspaceConnectionAuditEvents;
+import com.bytechef.automation.configuration.audit.WorkspaceConnectionCreatedAuditMapper;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.domain.WorkspaceConnection;
 import com.bytechef.automation.configuration.dto.ConnectionWorkflowDTO;
+import com.bytechef.automation.configuration.security.WorkspaceConnectionExtension;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.commons.util.CollectionUtils;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
+import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.connection.security.ConnectionSecrets;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.domain.ResourceVisibility;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.tag.domain.Tag;
+import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -59,6 +72,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -76,51 +91,91 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     private final ConnectionFacade connectionFacade;
     private final ConnectionLifecycleFacade connectionLifecycleFacade;
     private final ConnectionService connectionService;
+    private final ResourceVisibilityResolver resourceVisibilityResolver;
+    private final MeterRegistry meterRegistry;
     private final PermissionService permissionService;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
+    private final UserService userService;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
+    private final ObjectProvider<WorkspaceConnectionExtension> workspaceConnectionExtensions;
     private final WorkspaceConnectionService workspaceConnectionService;
+    private final WorkspaceFacade workspaceFacade;
 
-    @SuppressFBWarnings("EI")
+    @SuppressFBWarnings({
+        "CT_CONSTRUCTOR_THROW", "EI", "EI2"
+    })
     public WorkspaceConnectionFacadeImpl(
         ConnectionFacade connectionFacade, ConnectionLifecycleFacade connectionLifecycleFacade,
-        ConnectionService connectionService, PermissionService permissionService,
+        ConnectionService connectionService, ResourceVisibilityResolver resourceVisibilityResolver,
+        ObjectProvider<MeterRegistry> meterRegistryProvider, PermissionService permissionService,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
-        ProjectWorkflowService projectWorkflowService, WorkflowService workflowService,
+        ProjectWorkflowService projectWorkflowService, UserService userService, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
-        WorkspaceConnectionService workspaceConnectionService) {
+        WorkspaceConnectionService workspaceConnectionService, WorkspaceFacade workspaceFacade,
+        ObjectProvider<WorkspaceConnectionExtension> workspaceConnectionExtensions) {
 
         this.connectionFacade = connectionFacade;
         this.connectionLifecycleFacade = connectionLifecycleFacade;
         this.connectionService = connectionService;
+        this.resourceVisibilityResolver = resourceVisibilityResolver;
+        this.meterRegistry = meterRegistryProvider.getIfAvailable();
         this.permissionService = permissionService;
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
+        this.userService = userService;
         this.workflowService = workflowService;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
+        this.workspaceConnectionExtensions = workspaceConnectionExtensions;
         this.workspaceConnectionService = workspaceConnectionService;
+        this.workspaceFacade = workspaceFacade;
+    }
+
+    private void incrementCreateCounter(ResourceVisibility visibility) {
+        if (meterRegistry == null) {
+            return;
+        }
+
+        Counter.builder("bytechef_connection_create")
+            .tag("visibility", visibility == null ? "PRIVATE" : visibility.name())
+            .description("Connections created via the workspace facade, tagged by visibility")
+            .register(meterRegistry)
+            .increment();
     }
 
     @Override
-    @Audited(event = WorkspaceConnectionAuditEvents.CONNECTION_CREATED, data = {
-        @AuditData(key = "workspaceId", value = "#workspaceId"),
-        @AuditData(key = "connectionId", value = "#result"),
-        @AuditData(key = "name", value = "#connectionDTO.name"),
-        @AuditData(key = "componentName", value = "#connectionDTO.componentName"),
-        @AuditData(key = "environmentId", value = "#connectionDTO.environmentId")
-    })
+    @Audited(
+        event = WorkspaceConnectionAuditEvents.CONNECTION_CREATED, mapper = WorkspaceConnectionCreatedAuditMapper.class)
     @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'CONNECTION_CREATE', #connectionDTO.environmentId)")
     public long create(long workspaceId, ConnectionDTO connectionDTO) {
+        ResourceVisibility requestedVisibility = connectionDTO.visibility();
+
+        if (requestedVisibility != null && requestedVisibility != ResourceVisibility.PRIVATE
+            && requestedVisibility != ResourceVisibility.WORKSPACE) {
+
+            throw new ConfigurationException(
+                "Only PRIVATE or WORKSPACE visibility can be set on connection creation; got %s".formatted(
+                    requestedVisibility),
+                ConnectionErrorType.INVALID_CONNECTION);
+        }
+
+        validateCurrentUserIsWorkspaceMember(workspaceId);
+
         long connectionId = connectionFacade.create(connectionDTO, PlatformType.AUTOMATION);
 
         workspaceConnectionService.create(connectionId, workspaceId);
+
+        // Read the persisted visibility (ConnectionFacadeImpl forces WORKSPACE in CE) so the metric tag matches
+        // what was actually stored, not the unsanitized request body.
+        ConnectionDTO connection = connectionFacade.getConnection(connectionId);
+
+        incrementCreateCounter(connection.visibility());
 
         return connectionId;
     }
@@ -129,9 +184,13 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     @Audited(event = WorkspaceConnectionAuditEvents.CONNECTION_DELETED, data = {
         @AuditData(key = "connectionId", value = "#connectionId")
     })
-    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_DELETE')")
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_DELETE') && " +
+        "(isResourceOwner(#connectionId, 'Connection') || isTenantAdmin())")
     public void delete(long connectionId) {
         requireAutomationConnectionUnlessConnectedUser(connectionId);
+
+        workspaceConnectionExtensions.orderedStream()
+            .forEach(workspaceConnectionExtension -> workspaceConnectionExtension.beforeDelete(connectionId));
 
         workspaceConnectionService.deleteWorkspaceConnection(connectionId);
 
@@ -142,10 +201,14 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     @Audited(event = WorkspaceConnectionAuditEvents.CONNECTION_DISCONNECTED, data = {
         @AuditData(key = "connectionId", value = "#connectionId")
     })
-    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_DELETE')")
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_DELETE') && " +
+        "(isResourceOwner(#connectionId, 'Connection') || isTenantAdmin())")
     public void disconnectConnection(long connectionId) {
         requireAutomationConnection(connectionId);
 
+        // Visibility is intentionally preserved on disconnect: a workspace-shared connection that no
+        // longer participates in any workflow is still discoverable by other workspace members and may
+        // be re-attached to a new workflow. Demoting on disconnect would surprise admins.
         projectDeploymentWorkflowService.deleteProjectDeploymentWorkflowConnection(connectionId);
         workflowTestConfigurationService.deleteWorkflowTestConfigurationConnection(connectionId);
     }
@@ -156,7 +219,8 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
         @AuditData(key = "usage", value = "#usage"),
         @AuditData(key = "id", value = "#id")
     })
-    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_DELETE')")
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_DELETE') && " +
+        "(isResourceOwner(#connectionId, 'Connection') || isTenantAdmin())")
     public void disconnectConnection(long connectionId, ConnectionWorkflowDTO.Usage usage, long id) {
         requireAutomationConnection(connectionId);
 
@@ -175,9 +239,7 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
 
         ConnectionDTO connectionDTO = connectionFacade.getConnection(connectionId);
 
-        return canSeeCredentials(
-            connectionDTO, permissionService.hasResourceScope(connectionId, CONNECTION_TYPE, CONNECTION_EDIT))
-                ? connectionDTO : connectionDTO.withoutCredentials();
+        return canSeeCredentials(connectionId, connectionDTO) ? connectionDTO : connectionDTO.withoutCredentials();
     }
 
     @Override
@@ -195,41 +257,96 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
         List<Connection> connections = connectionService.getConnections(
             null, null, null, environmentId, PlatformType.AUTOMATION);
 
-        return connections.stream()
-            .map(Connection::getId)
-            .filter(workspaceConnectionIds::contains)
+        List<VisibilityRecord> visibilityRecords = connections.stream()
+            .filter(connection -> workspaceConnectionIds.contains(connection.getId()))
+            .map(connection -> new VisibilityRecord(
+                connection.getId(), connection.getVisibility(), connection.getCreatedBy()))
+            .toList();
+
+        Set<Long> visibleIds = resourceVisibilityResolver.filterVisibleIds(
+            CONNECTION_TYPE, workspaceId, visibilityRecords);
+
+        return visibilityRecords.stream()
+            .map(VisibilityRecord::id)
+            .filter(visibleIds::contains)
             .toList();
     }
 
     @Override
     @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'CONNECTION_VIEW', #environmentId)")
+    @Transactional(readOnly = true)
     public List<ConnectionDTO> getConnections(
         long workspaceId, String componentName, Integer connectionVersion, Long environmentId, Long tagId) {
 
-        List<Long> connectionIds = CollectionUtils.map(
-            workspaceConnectionService.getWorkspaceConnections(workspaceId), WorkspaceConnection::getConnectionId);
+        List<Long> connectionIds = CollectionUtils.concatDistinct(
+            CollectionUtils.map(
+                workspaceConnectionService.getWorkspaceConnections(workspaceId), WorkspaceConnection::getConnectionId),
+            getSharedConnectionIds());
 
         if (connectionIds.isEmpty()) {
             return List.of();
         }
 
-        List<ConnectionDTO> connectionDTOs = connectionFacade.getConnections(
-            componentName, connectionVersion, connectionIds, tagId, environmentId, PlatformType.AUTOMATION);
+        List<ConnectionDTO> visibleConnectionDTOs = filterVisible(
+            connectionFacade.getConnections(
+                componentName, connectionVersion, connectionIds, tagId, environmentId, PlatformType.AUTOMATION),
+            workspaceId);
 
-        Map<Integer, Boolean> canEditByEnvironmentId = new HashMap<>();
-        List<ConnectionDTO> redactedConnectionDTOs = new ArrayList<>();
+        return CollectionUtils.map(
+            visibleConnectionDTOs,
+            connectionDTO -> canSeeCredentials(connectionDTO.id(), connectionDTO)
+                ? connectionDTO : connectionDTO.withoutCredentials());
+    }
 
-        for (ConnectionDTO connectionDTO : connectionDTOs) {
-            boolean canEdit = canEditByEnvironmentId.computeIfAbsent(
-                connectionDTO.environmentId(),
-                connectionEnvironmentId -> permissionService.hasResourceScope(
-                    connectionDTO.id(), CONNECTION_TYPE, CONNECTION_EDIT));
+    private List<Long> getSharedConnectionIds() {
+        return workspaceConnectionExtensions.orderedStream()
+            .map(WorkspaceConnectionExtension::getSharedConnectionIds)
+            .flatMap(List::stream)
+            .toList();
+    }
 
-            redactedConnectionDTOs.add(
-                canSeeCredentials(connectionDTO, canEdit) ? connectionDTO : connectionDTO.withoutCredentials());
+    /**
+     * Narrow the loaded connections to those the current principal may see. The resolver answers in ids, so this maps
+     * each DTO to the three facts it needs and filters on the returned set — keeping the resolver free of any DTO type
+     * and reusable by every resource that gains visibility later.
+     */
+    private List<ConnectionDTO> filterVisible(List<ConnectionDTO> connectionDTOs, long workspaceId) {
+        Set<Long> visibleIds = resourceVisibilityResolver.filterVisibleIds(
+            "Connection", workspaceId,
+            CollectionUtils.map(
+                connectionDTOs,
+                connectionDTO -> new VisibilityRecord(
+                    connectionDTO.id(), connectionDTO.visibility(), connectionDTO.createdBy())));
+
+        return CollectionUtils.filter(connectionDTOs, connectionDTO -> visibleIds.contains(connectionDTO.id()));
+    }
+
+    /**
+     * Reject a create request whose {@code workspaceId} the caller is not a member of. In CE this is a permissive no-op
+     * because {@link WorkspaceFacade#getUserWorkspaces(long)} returns every workspace (CE has no membership table). In
+     * EE it delegates to the real {@code WorkspaceUserService} and blocks cross-workspace attaches.
+     */
+    private void validateCurrentUserIsWorkspaceMember(long workspaceId) {
+        String currentUserLogin = SecurityUtils.getCurrentUserLogin();
+
+        if (currentUserLogin == null) {
+            throw new ConfigurationException(
+                "Cannot create a connection without an authenticated user", ConnectionErrorType.INVALID_CONNECTION);
         }
 
-        return redactedConnectionDTOs;
+        User currentUser = userService.fetchUserByLogin(currentUserLogin)
+            .orElseThrow(() -> new ConfigurationException(
+                "Authenticated user %s was not found".formatted(currentUserLogin),
+                ConnectionErrorType.INVALID_CONNECTION));
+
+        List<Long> memberWorkspaceIds = CollectionUtils.map(
+            workspaceFacade.getUserWorkspaces(currentUser.getId()), Workspace::getId);
+
+        if (!memberWorkspaceIds.contains(workspaceId)) {
+            throw new ConfigurationException(
+                "Current user is not a member of workspace id=%s".formatted(workspaceId),
+                ConnectionErrorType.INVALID_CONNECTION);
+        }
     }
 
     @Override
@@ -287,7 +404,8 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
         @AuditData(key = "connectionId", value = "#connectionId"),
         @AuditData(key = "name", value = "#name")
     })
-    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_EDIT')")
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_EDIT') && " +
+        "(isResourceOwner(#connectionId, 'Connection') || isTenantAdmin())")
     public void update(long connectionId, String name, List<Tag> tags, int version) {
         requireAutomationConnectionUnlessConnectedUser(connectionId);
 
@@ -299,7 +417,8 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
         @AuditData(key = "connectionId", value = "#connectionId"),
         @AuditData(key = "name", value = "#name")
     })
-    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_EDIT')")
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_EDIT') && " +
+        "(isResourceOwner(#connectionId, 'Connection') || isTenantAdmin())")
     public void update(
         long connectionId, String name, Map<String, ?> connectionParameters, List<Tag> tags, int version) {
 
@@ -309,7 +428,8 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     }
 
     @Override
-    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_EDIT')")
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_EDIT') && " +
+        "(isResourceOwner(#connectionId, 'Connection') || isTenantAdmin())")
     public void updateConnectionTags(long connectionId, List<Tag> tags) {
         requireAutomationConnectionUnlessConnectedUser(connectionId);
 
@@ -320,20 +440,31 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     @Audited(event = WorkspaceConnectionAuditEvents.CONNECTION_CREDENTIALS_UPDATED, data = {
         @AuditData(key = "connectionId", value = "#connectionId")
     })
-    @PreAuthorize("isTenantAdmin() or isResourceOwner(#connectionId, 'Connection')")
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_EDIT') && " +
+        "(isResourceOwner(#connectionId, 'Connection') || isTenantAdmin())")
     public void updateConnectionCredentials(long connectionId, Map<String, ?> parameters, int version) {
         requireAutomationConnection(connectionId);
+
+        validateCredentialReplacer(connectionService.getConnection(connectionId));
 
         connectionFacade.updateCredentials(connectionId, parameters, version);
     }
 
-    private static boolean canSeeCredentials(ConnectionDTO connectionDTO, boolean canEdit) {
-        if (!canEdit) {
+    private boolean canSeeCredentials(long connectionId, ConnectionDTO connectionDTO) {
+        if (!permissionService.hasResourceScope(connectionId, CONNECTION_TYPE, CONNECTION_EDIT)) {
             return false;
         }
 
         return NonPlatformUserAuthentication.isCurrent() ||
-            ConnectionSecrets.isCurrentUserCreator(connectionDTO.createdBy());
+            ConnectionSecrets.canCurrentUserAccessSecrets(connectionDTO.createdBy(), connectionDTO.visibility());
+    }
+
+    private void validateCredentialReplacer(Connection connection) {
+        if (!ConnectionSecrets.canCurrentUserReplaceSecrets(connection.getCreatedBy())) {
+            throw new AccessDeniedException(
+                "Only the connection owner or a tenant admin can replace the credentials of connection " +
+                    connection.getId());
+        }
     }
 
     private static @Nullable String getWorkflowUuid(@Nullable ProjectWorkflow projectWorkflow) {

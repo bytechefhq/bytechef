@@ -288,6 +288,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-connection:platform-connection-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-external-invocation-log:platform-external-invocation-log-graphql"))
     implementation(project(":server:ee:libs:platform:platform-external-invocation-log:platform-external-invocation-log-remote-client"))
+    implementation(project(":server:ee:libs:platform:platform-resource-grant:platform-resource-grant-service"))
     implementation(project(":server:ee:libs:platform:platform-scheduler:platform-scheduler-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-security-web:platform-security-web-impl"))
     implementation(project(":server:ee:libs:platform:platform-security:platform-security-remote-grpc"))

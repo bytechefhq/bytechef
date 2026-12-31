@@ -71,6 +71,7 @@ import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.util.List;
 import java.util.Map;
@@ -147,13 +148,13 @@ public class ConnectionRemoteClientIntTestConfiguration {
         ObjectProvider<ConnectionOwnershipExemption> connectionOwnershipExemptionProvider,
         ConnectionService connectionService, JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
         OAuth2Service oAuth2Service, TagService tagService,
-        WorkflowTestConfigurationService workflowTestConfigurationService) {
+        WorkflowTestConfigurationService workflowTestConfigurationService,
+        ObjectProvider<MeterRegistry> meterRegistryProvider) {
 
         return new ConnectionFacadeImpl(
-            connectionDefinitionService, connectionOwnershipExemptionProvider, connectionService,
+            connectionDefinitionService, connectionOwnershipExemptionProvider, connectionService, "CE",
             jobPrincipalAccessorRegistry, Mockito.mock(OAuth2AuthorizationContextService.class), oAuth2Service,
-            tagService,
-            workflowTestConfigurationService);
+            tagService, workflowTestConfigurationService, meterRegistryProvider);
     }
 
     @Bean
@@ -196,7 +197,7 @@ public class ConnectionRemoteClientIntTestConfiguration {
             List.of(
                 new ProjectDeploymentJobPrincipalAccessor(
                     applicationProperties, connectedUserProjectDeploymentResolverProvider,
-                    Mockito.mock(ProjectDeploymentService.class),
+                    Mockito.mock(ConnectionService.class), Mockito.mock(ProjectDeploymentService.class),
                     new ProjectDeploymentWorkflowServiceImpl(projectDeploymentWorkflowRepository),
                     Mockito.mock(ProjectService.class), Mockito.mock(ProjectWorkflowService.class))));
     }

@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.embedded.security.config;
 
+import com.bytechef.automation.configuration.security.ProjectVisibilityPolicy;
 import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.config.ApplicationProperties;
@@ -15,6 +16,7 @@ import com.bytechef.ee.embedded.security.facade.SigningKeyFacadeImpl;
 import com.bytechef.ee.embedded.security.facade.TrustedLoginFacadeImpl;
 import com.bytechef.ee.embedded.security.service.SigningKeyServiceImpl;
 import com.bytechef.ee.embedded.security.service.TrustedLoginServiceImpl;
+import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import java.util.List;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -48,6 +50,11 @@ public class EmbeddedSecurityIntTestConfiguration {
             .setAllowedPrivateHosts(List.of("login.example.test"));
 
         return applicationProperties;
+    }
+
+    @Bean
+    ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry() {
+        return new ResourceVisibilityPolicyRegistry(List.of(new ProjectVisibilityPolicy()));
     }
 
     @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")
