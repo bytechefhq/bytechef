@@ -657,7 +657,8 @@ app passes the messages to ByteChef, so the app key never reaches the browser. T
   person sees their last conversation again, goes on with earlier ones and deletes them.
 - **The app sees the messages.** They pass through its server and its page, so the people who build and run the app could
   store them. ByteChef can't prevent that.
-- **Files can't be sent yet** in the chat of an app on its own host.
+- **Files go with a message** as in an app that ByteChef runs, with the same limits. They pass through the server of the app,
+  and a host can take less than ByteChef does: Vercel takes files up to 4 MB.
 - **When a person loses access to the app,** a running answer reaches them no longer than about a minute.
 
 ### Preview

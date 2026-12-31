@@ -746,6 +746,9 @@ on the row of the answer. `app_chat_usage` counts messages per day.
   the copies after the end is written; the sweep deletes what is left. A copy stays while the run waits for a called
   workflow. The original never gets an address that opens without the session.
 - A list of messages reads only id, name, size and type (`AppConversationFileInfo`), in one query.
+- A `STANDALONE` app uses the same facade through `/api/app/v1/agents/{agentKey}/files`; `requireAgent` checks there that the agent
+  belongs to the app. The state of added files (`shared/chat/addedFiles.ts`) and the check of a file (`shared/chatFiles.ts`) are
+  copied into the SDK.
 - `max-total-file-size-bytes` (1 GB) limits all chat files of a workspace in one environment.
 
 **Memory.** The agent gets a random `memory_id` as its conversation id, never the public id. For the built-in Chat Memory
