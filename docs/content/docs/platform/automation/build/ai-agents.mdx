@@ -38,7 +38,9 @@ their own rows. In the settings of the tool, click the person button beside an i
 model can't change the value and can't be talked into another one.
 
 - **Such a tool runs only in the chat of an app**, for a signed-in person. In a channel, on a schedule, over MCP, in the
-  test chat of the agent and in an agent that another agent calls, the tool doesn't run, and the model is told why.
+  test chat of the agent and in an agent that another agent calls, the tool doesn't run, and the model is told why. You
+  can't try such a tool on the agent page either.
+- **A person whose login** contains `${` or `fromAi(`, or starts with `=`, can't use such a tool.
 - **The value fills the whole input.** You can't put text around it, and you can't use it in the instructions of the
   agent. To combine it with other values, for example in a filter, let the tool call a workflow that takes it as an input.
 - **The model reads what the tool returns.** The value limits what goes into the tool. Check that the tool uses it to

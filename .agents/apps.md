@@ -1565,7 +1565,9 @@ job inputs. Workflow calls of an app put theirs inside the input of the trigger 
   test chat, channels, MCP, A2A and called agents, whose job has no caller.
 - A login that holds `fromAi(` or `${`, or starts with `=`, is not passed on, because the tool facade would read it as an
   expression. The tools are then refused for this person.
-- The mark is written only for agents of the agent page. `${__caller.login}` typed into a workflow by hand has no such check.
+- `${__caller.login}` typed into a tool in the workflow editor has no mark. The wrapper is then added when the evaluated
+  parameters still hold `__caller` (`JobInputUtils.containsCaller`), and the test of a single tool in the editor refuses it.
+- A run whose trigger is named `__caller` has no caller, because the input of the trigger would take its place.
 
 ### Reports of the preview
 
