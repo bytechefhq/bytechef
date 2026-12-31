@@ -89,7 +89,7 @@ const PASSED_CODES: readonly string[] = [
 
 const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
-const eventPlaces = createFilePlaces({all: 200, person: 6, visitors: 0});
+const eventPlaces = createFilePlaces({all: 200, person: 5, visitors: 0});
 
 const requireOwnOrigin = createOriginCheck({
     handlerName: 'chat handler',

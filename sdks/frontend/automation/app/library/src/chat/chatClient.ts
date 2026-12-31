@@ -47,7 +47,7 @@ function toError({status, type}: Response, {code, message}: RefusalI): Error {
             : new SessionEndedError(CHAT_SIGN_IN_MESSAGE);
     }
 
-    if (status === 403) {
+    if (status === 403 && (code === undefined || message === undefined || code === 'APP_USER_FORBIDDEN')) {
         return new CallError(NO_ACCESS_MESSAGE, 'ACCESS_DENIED');
     }
 

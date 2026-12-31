@@ -3,6 +3,8 @@ import {CallError, SessionEndedError} from './callErrors';
 import type {AnswerListenerI, ChatMessageI} from './chatTypes';
 
 const FAILED_TRIES_BEFORE_READING = 2;
+const FINAL_CODES = ['ACCESS_DENIED', 'APP_CONVERSATION_NOT_FOUND', 'APP_DISABLED'];
+const FIRST_EVENT_LIMIT = 10_000;
 const MAXIMUM_GAPS = 3;
 const READING_INTERVAL = 5000;
 const READS_BEFORE_LISTENING = 6;
@@ -123,7 +125,7 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
                     return;
                 }
 
-                watchSilence();
+                watchSilence(SILENCE_LIMIT);
 
                 receive((event as MessageEvent<string>).data);
             });
@@ -160,7 +162,7 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
             }
         };
 
-        watchSilence();
+        watchSilence(FIRST_EVENT_LIMIT);
     };
 
     const receiveText = ({offset, text}: {offset: number; text: string}) => {
@@ -187,10 +189,10 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
         }
     };
 
-    const watchSilence = () => {
+    const watchSilence = (limit: number) => {
         clearTimeout(silenceTimeoutId);
 
-        silenceTimeoutId = setTimeout(() => void recover(), SILENCE_LIMIT);
+        silenceTimeoutId = setTimeout(() => void recover(), limit);
     };
 
     open();
@@ -201,6 +203,6 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
 function isFinal(error: unknown) {
     return (
         error instanceof SessionEndedError ||
-        (error instanceof CallError && (error.code === 'ACCESS_DENIED' || error.code === 'APP_CONVERSATION_NOT_FOUND'))
+        (error instanceof CallError && error.code !== undefined && FINAL_CODES.includes(error.code))
     );
 }

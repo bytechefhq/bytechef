@@ -430,7 +430,7 @@ describe('the events', () => {
         expect(await response.text()).toBe('event:working\n\n');
     });
 
-    it('are open six times for a person, and every end frees a place', async () => {
+    it('are open five times for a person, and every end frees a place', async () => {
         let isRefused = false;
 
         startApp(() => (isRefused ? errorResponse(404, 'APP_CONVERSATION_NOT_FOUND') : eventStream()));
@@ -438,7 +438,7 @@ describe('the events', () => {
         const abortController = new AbortController();
         const responses: Response[] = [];
 
-        for (let index = 0; index < 6; index++) {
+        for (let index = 0; index < 5; index++) {
             responses.push(await openEvents({...(index === 0 && {signal: abortController.signal})}));
         }
 

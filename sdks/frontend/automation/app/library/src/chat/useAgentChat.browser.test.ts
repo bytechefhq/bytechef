@@ -2,7 +2,7 @@
 import {readdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 
-import {act, createElement} from 'react';
+import {act, createElement, StrictMode} from 'react';
 import {createRoot, type Root} from 'react-dom/client';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -494,6 +494,33 @@ describe('useAgentChat with the handler of the app', () => {
         });
 
         expect(chat.error).toBe('The daily limit of messages is reached. Try again tomorrow.');
+    });
+
+    it('ends an answer when the app was switched off, and says so', async () => {
+        await startApp();
+        await show();
+        await sendText();
+        await waitFor(() => expect(app.agentCalls.at(-1)!.url).toContain('/events'));
+
+        agent.refuse = () => errorResponse(403, 'APP_DISABLED');
+        agent.end();
+
+        await waitFor(() =>
+            expect(chat.error).toBe('This chat is not available right now. Ask the person who manages this app.')
+        );
+
+        expect(FakeEventSource.open).toEqual([]);
+    });
+
+    it('follows an answer once in the strict mode of React', async () => {
+        await startApp();
+        await act(async () => root.render(createElement(StrictMode, null, createElement(Chat))));
+        await waitFor(() => expect(chat.isLoading).toBe(false));
+        await sendText();
+        await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
+
+        expect(chat.messages).toHaveLength(2);
+        expect(app.agentCalls.filter(({url}) => url.endsWith('/messages'))).toHaveLength(1);
     });
 
     it('closes the stream when the page is left', async () => {
