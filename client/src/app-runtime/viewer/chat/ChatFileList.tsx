@@ -4,8 +4,8 @@ import {formatFileSize} from '../../shared/fileChecks';
 import {ChatButton} from './ChatButton';
 import {downloadChatFile} from './chatFiles';
 
+import type {AddedFileI} from '../../shared/chat/addedFiles';
 import type {ChatFileI} from '../../shared/chat/chatTypes';
-import type {AddedFileI} from './useChatFiles';
 
 const PICTURE_NAME = /\.(?:jpe?g|png|webp)$/i;
 

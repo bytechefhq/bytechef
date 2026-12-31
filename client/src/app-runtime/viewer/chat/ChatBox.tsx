@@ -1,12 +1,12 @@
 import {ArrowUpIcon, PaperclipIcon, SquareIcon} from 'lucide-react';
 import {type ChangeEvent, type KeyboardEvent, useContext, useRef} from 'react';
 
+import {ACCEPTED_FILES} from '../../shared/chatFiles';
 import {ChatButton} from './ChatButton';
 import {AddedFiles} from './ChatFileList';
-import {ACCEPTED_FILES} from './chatFiles';
 import {EarlyInputGuardContext} from './earlyInputGuardContext';
 
-import type {AddedFileI} from './useChatFiles';
+import type {AddedFileI} from '../../shared/chat/addedFiles';
 
 export interface ChatDraftI {
     isEdited?: boolean;

@@ -7,8 +7,16 @@ import {fileURLToPath} from 'node:url';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 const COMMAND = 'npm run generate:pictures';
-const CHAT_FILE_NAMES = ['appChat.ts', 'callErrors.ts', 'chatTexts.ts', 'chatTypes.ts', 'followAnswer.ts'];
+const CHAT_FILE_NAMES = [
+    'addedFiles.ts',
+    'appChat.ts',
+    'callErrors.ts',
+    'chatTexts.ts',
+    'chatTypes.ts',
+    'followAnswer.ts',
+];
 const FILE_NAMES = [
+    'chatFiles.ts',
     'fileChecks.ts',
     'fileMessages.ts',
     'fileNames.ts',
