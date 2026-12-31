@@ -383,8 +383,8 @@ class ByteChefAppConversationApiControllerIntTest {
             .andExpect(
                 content().json(
                     """
-                        [{"id": "%s", "title": "Hello", "lastMessageDate": "2026-12-31T10:00:00Z", "isRunning": true}]
-                        """.formatted(CONVERSATION_ID),
+                        [{"id": "%s", "title": "Hello", "lastMessageDate": "2026-12-31T10:00:00Z", "isRunning": true}]""".formatted(
+                        CONVERSATION_ID),
                     JsonCompareMode.STRICT));
     }
 
