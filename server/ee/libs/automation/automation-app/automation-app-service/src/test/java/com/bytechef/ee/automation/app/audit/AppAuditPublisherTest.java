@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -85,7 +86,7 @@ class AppAuditPublisherTest {
         ApiKey apiKey = new ApiKey();
 
         apiKey.setId(7L);
-        apiKey.setSecretKey("not-in-the-event");
+        apiKey.setSecretKey(String.valueOf(UUID.randomUUID()));
 
         McpApiKeyEntity mcpApiKeyEntity = new McpApiKeyEntity(apiKey, "maker", List.of());
 

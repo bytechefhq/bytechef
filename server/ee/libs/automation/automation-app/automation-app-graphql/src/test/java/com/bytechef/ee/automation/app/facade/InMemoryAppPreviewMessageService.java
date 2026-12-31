@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.ee.automation.app.domain.AppPreviewMessageType;
 import com.bytechef.ee.automation.app.service.AppPreviewMessageService;
+import com.bytechef.ee.automation.app.util.AppHashes;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -33,7 +34,7 @@ class InMemoryAppPreviewMessageService implements AppPreviewMessageService {
         long appId, long userId, AppPreviewMessageType type, String sourceHash, Instant createdAfter) {
 
         return Optional.ofNullable(messages.get(new MessageKey(appId, userId, type)))
-            .filter(message -> sourceHash.equals(message.sourceHash()))
+            .filter(message -> AppHashes.isEqual(sourceHash, message.sourceHash()))
             .map(Message::content);
     }
 
