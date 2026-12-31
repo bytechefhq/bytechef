@@ -1,16 +1,18 @@
 import {HistoryIcon, XIcon} from 'lucide-react';
 import {useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 
-import {LOADING_CHAT_TEXT, NO_MEMORY_TEXT, getEndText} from '../../shared/chat/chatTexts';
+import {LOADING_CHAT_TEXT, NO_MEMORY_TEXT, WAITING_TEXT, getEndText, getRequestNote} from '../../shared/chat/chatTexts';
 import {ChatBox, type ChatDraftI} from './ChatBox';
 import {ChatButton} from './ChatButton';
 import {ChatList} from './ChatList';
 import {ChatThread} from './ChatThread';
 import {ChatLinkContext} from './chatLinkContext';
+import {ChatRequestContext} from './chatRequestContext';
 import {EarlyInputGuardContext} from './earlyInputGuardContext';
 import {useAppChat} from './useAppChat';
 import {useChatFiles} from './useChatFiles';
 
+import type {ChatMessageI, ChatRequestI} from '../../shared/chat/chatTypes';
 import type {ChatOpeningI} from '../../shared/chatRequest';
 
 export interface ChatPaneProps {
@@ -50,10 +52,12 @@ const ChatPane = ({
 
     const {
         agent,
+        answerRequest,
         conversationId,
         conversations,
         deleteConversation,
         error,
+        isAnswering,
         isConnecting,
         isLoading,
         isLoadingConversations,
@@ -64,6 +68,7 @@ const ChatPane = ({
         messages,
         newChat,
         openConversation,
+        openRequest,
         reload,
         send,
         stop: stopAnswer,
@@ -92,10 +97,13 @@ const ChatPane = ({
 
     const guard = useContext(EarlyInputGuardContext);
 
-    const announcement = useAnnouncement(messages.at(-1), isWorking);
+    const announcement = useAnnouncement(messages.at(-1), isWorking, openRequest);
 
     const links = useMemo(() => ({onOpenLink, publicUrl}), [onOpenLink, publicUrl]);
 
+    const requestContext = useMemo(() => ({isAnswering, onAnswer: answerRequest}), [answerRequest, isAnswering]);
+
+    const isBusy = isWorking && !openRequest;
     const isEmpty = agent !== undefined && messages.length === 0;
 
     if (isEmpty && !shownSuggestions) {
@@ -162,7 +170,7 @@ const ChatPane = ({
         if (isShown) {
             restartGuard?.();
         }
-    }, [isListShown, isLoading, isShown, isWorking, restartGuard]);
+    }, [isListShown, isLoading, isShown, isWorking, openRequest?.id, restartGuard]);
 
     useLayoutEffect(() => {
         if (focusAfterViewRef.current === 'box') {
@@ -199,7 +207,7 @@ const ChatPane = ({
                     )}
 
                     <ChatButton
-                        disabled={isListShown || isSending || isWorking || messages.length === 0}
+                        disabled={isListShown || isSending || isBusy || messages.length === 0}
                         label="New chat"
                         onClick={startNewChat}
                         size="sm"
@@ -223,7 +231,7 @@ const ChatPane = ({
                         error={listError}
                         isLoading={isLoadingConversations}
                         isSending={isSending}
-                        isWorking={isWorking}
+                        isWorking={isBusy}
                         onBack={() => showChat('list')}
                         onDelete={deleteConversation}
                         onOpen={(id) => void openEarlierChat(id)}
@@ -232,7 +240,7 @@ const ChatPane = ({
                 )}
 
                 {!isListShown && (
-                    <>
+                    <ChatRequestContext.Provider value={requestContext}>
                         <ChatThread
                             instanceId={instanceId}
                             isConnecting={isConnecting}
@@ -281,6 +289,7 @@ const ChatPane = ({
                             files={files}
                             isDisabled={!agent || isSending}
                             isSending={isSending}
+                            isWaiting={openRequest !== undefined}
                             isWorking={isWorking}
                             onAddFiles={addFiles}
                             onChange={setDraft}
@@ -288,7 +297,7 @@ const ChatPane = ({
                             onSend={() => void sendDraft()}
                             onStop={stopAnswer}
                         />
-                    </>
+                    </ChatRequestContext.Provider>
                 )}
 
                 <p className="sr-only" role="status">
@@ -299,20 +308,26 @@ const ChatPane = ({
     );
 };
 
-function useAnnouncement(lastMessage: Parameters<typeof getEndText>[0] | undefined, isWorking: boolean) {
+function useAnnouncement(
+    lastMessage: ChatMessageI | undefined,
+    isWorking: boolean,
+    openRequest: ChatRequestI | undefined
+) {
     const [announcement, setAnnouncement] = useState('');
 
     const wasWorkingRef = useRef(false);
 
     useEffect(() => {
-        if (isWorking) {
+        if (openRequest) {
+            setAnnouncement(openRequest.decider === 'PERSON' ? WAITING_TEXT : (getRequestNote(openRequest) ?? ''));
+        } else if (isWorking) {
             setAnnouncement('');
         } else if (wasWorkingRef.current && lastMessage) {
             setAnnouncement(getEndText(lastMessage) ?? 'The answer is finished.');
         }
 
         wasWorkingRef.current = isWorking;
-    }, [isWorking, lastMessage]);
+    }, [isWorking, lastMessage, openRequest]);
 
     return announcement;
 }

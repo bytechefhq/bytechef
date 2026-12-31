@@ -1,6 +1,6 @@
 import {CallError, SessionEndedError} from './callErrors';
 
-import type {AnswerListenerI, ChatMessageI} from './chatTypes';
+import type {AnswerListenerI, ChatMessageI, ChatRequestI} from './chatTypes';
 
 const FAILED_TRIES_BEFORE_READING = 2;
 const FINAL_CODES = ['ACCESS_DENIED', 'APP_CONVERSATION_NOT_FOUND', 'APP_DISABLED'];
@@ -56,7 +56,9 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
         listener.onMessage(message);
     };
 
-    const isOlder = ({state, text}: ChatMessageI) => state === 'RUNNING' && text.length < currentAnswer.text.length;
+    const isOlder = ({requests = [], state, text}: ChatMessageI) =>
+        state === 'RUNNING' &&
+        (text.length < currentAnswer.text.length || hasOlderRequests(requests, currentAnswer.requests ?? []));
 
     const read = async () => {
         try {
@@ -145,7 +147,9 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
 
             listener.onConnection(true);
 
-            show(message);
+            if (!isOlder(message)) {
+                show(message);
+            }
         };
 
         listen('done', receiveMessage);
@@ -198,6 +202,14 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
     open();
 
     return stop;
+}
+
+function hasOlderRequests(requests: ChatRequestI[], shownRequests: ChatRequestI[]) {
+    return shownRequests.some(({id, state}) => {
+        const request = requests.find((newRequest) => newRequest.id === id);
+
+        return !request || (state !== 'OPEN' && request.state === 'OPEN');
+    });
 }
 
 function isFinal(error: unknown) {

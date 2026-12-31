@@ -5,6 +5,7 @@ import type {
     AnswerListenerI,
     ChatClientI,
     ChatConversationI,
+    ChatDecisionType,
     ChatI,
     ChatMessageI,
     ChatSummaryI,
@@ -21,6 +22,16 @@ export function createChatClient(instanceId: string): ChatClientI {
     const getConversation = (conversationId: string) => getJson<ChatConversationI>(getConversationUrl(conversationId));
 
     return {
+        answerRequest: async (
+            _agentKey: string,
+            conversationId: string,
+            requestId: string,
+            decision: ChatDecisionType
+        ) => {
+            const url = `${getConversationUrl(conversationId)}/requests/${encodeURIComponent(requestId)}/answer`;
+
+            return await readJson<ChatMessageI>(await postJson(url, JSON.stringify(decision)));
+        },
         deleteConversation: async (conversationId: string) => {
             const response = await request(getConversationUrl(conversationId), {
                 headers: getCsrfHeader(),

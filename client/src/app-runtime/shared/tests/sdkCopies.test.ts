@@ -13,6 +13,7 @@ const CHAT_FILE_NAMES = [
     'chatTexts.ts',
     'chatTypes.ts',
     'followAnswer.ts',
+    'questionAnswers.ts',
 ];
 const PICTURE_FILE_NAMES = [
     'chatFiles.ts',

@@ -1,4 +1,5 @@
-export type ChatEndReasonType = 'APPROVAL' | 'PAYMENT_REQUIRED' | 'PERSON' | 'QUESTION' | 'TIME_LIMIT' | 'TOO_LONG';
+export type ChatEndReasonType =
+    'APPROVAL' | 'EXPIRED' | 'PAYMENT_REQUIRED' | 'PERSON' | 'QUESTION' | 'TIME_LIMIT' | 'TOO_LONG';
 
 export interface ChatConversationI {
     id: string;
@@ -37,10 +38,43 @@ export interface ChatMessageI {
     endReason: ChatEndReasonType | null;
     files?: ChatFileI[];
     id: string;
+    requests?: ChatRequestI[];
     role: 'ASSISTANT' | 'USER';
     state: 'COMPLETED' | 'FAILED' | 'RUNNING' | 'STOPPED';
     text: string;
 }
+
+export interface ChatQuestionOptionI {
+    description: string | null;
+    label: string;
+}
+
+export interface ChatQuestionI {
+    header: string | null;
+    multiple: boolean;
+    options: ChatQuestionOptionI[];
+    text: string;
+}
+
+export interface ChatRequestI {
+    decider: 'ADMINISTRATOR' | 'PERSON' | 'SOMEONE_ELSE' | 'SOMEONE_ELSE_ASKED';
+    description: string | null;
+    expiresDate: string | null;
+    formUrl?: string;
+    id: string;
+    kind: 'APPROVAL' | 'QUESTION';
+    needsForm: boolean;
+    questions?: ChatQuestionI[];
+    state: 'ANSWERED' | 'APPROVED' | 'CLOSED' | 'EXPIRED' | 'OPEN' | 'REJECTED';
+    title: string | null;
+}
+
+export interface ChatQuestionAnswerI {
+    optionIndexes: number[];
+    other?: string;
+}
+
+export type ChatDecisionType = {answers: ChatQuestionAnswerI[]} | {approved: boolean};
 
 export interface AnswerListenerI {
     onConnection: (isConnected: boolean) => void;
@@ -49,6 +83,12 @@ export interface AnswerListenerI {
 }
 
 export interface ChatClientI {
+    answerRequest: (
+        agentKey: string,
+        conversationId: string,
+        requestId: string,
+        decision: ChatDecisionType
+    ) => Promise<ChatMessageI>;
     deleteConversation: (conversationId: string) => Promise<void>;
     followAnswer: (conversationId: string, answer: ChatMessageI, listener: AnswerListenerI) => () => void;
     getChat: (agentKey: string) => Promise<ChatI>;
