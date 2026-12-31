@@ -214,6 +214,14 @@ const openMenu = async () => {
     await userEvent.click(screen.getByRole('button', {name: /open picker/i}));
 };
 
+const openEntry = async (...labels: string[]) => {
+    for (const label of labels) {
+        await userEvent.click(await screen.findByText(label));
+    }
+};
+
+const getEntryLabels = () => screen.getAllByRole('option').map((option) => option.textContent);
+
 const drillIntoProject = async (projectName: string) => {
     await userEvent.click(await screen.findByText('Workflows'));
     await userEvent.click(await screen.findByText(projectName));
@@ -236,9 +244,14 @@ describe('ResourcePickerMenu', () => {
         await renderMenu();
         await openMenu();
 
-        expect(await screen.findByText('Data Tables')).toBeInTheDocument();
+        expect(await screen.findByText('Data')).toBeInTheDocument();
         expect(screen.queryByText('Files')).not.toBeInTheDocument();
-        expect(screen.queryByText('Knowledge Bases')).not.toBeInTheDocument();
+
+        await openEntry('Data');
+
+        expect(getEntryLabels()).toEqual(['Back', 'Data Syncs', 'Data Tables']);
+
+        await openEntry('Back');
 
         await userEvent.type(screen.getByPlaceholderText('Search resources…'), 'o');
 
@@ -247,32 +260,45 @@ describe('ResourcePickerMenu', () => {
         expect(resourceQueries.useKnowledgeBasesQuery).not.toHaveBeenCalledWith(expect.anything(), {enabled: true});
     });
 
-    it('shows an entry for every kind that can be opened in the root menu', async () => {
+    it('groups the resources so that the root menu stays short', async () => {
         await renderMenu();
         await openMenu();
 
-        await waitFor(() => {
-            expect(screen.getByText('Workflows')).toBeInTheDocument();
-        });
-
-        expect(screen.getByText('AI Agents')).toBeInTheDocument();
-
-        for (const label of [
-            'A2A Servers',
-            'API Collections',
-            'Data Syncs',
-            'Data Tables',
-            'Executions',
+        expect(getEntryLabels()).toEqual([
+            'Workflows',
+            'AI Agents',
+            'Projects',
             'Files',
-            'Knowledge Bases',
-            'MCP Servers',
-            ...ADMIN_KIND_LABELS,
-        ]) {
-            expect(screen.getByText(label)).toBeInTheDocument();
-        }
+            'Data',
+            'APIs and Servers',
+            'Customize',
+            'Tools',
+        ]);
+    });
 
-        expect(screen.getByText('Projects')).toBeInTheDocument();
-        expect(screen.queryByText('Deployments')).not.toBeInTheDocument();
+    it.each([
+        ['APIs and Servers', ['A2A Servers', 'API Collections', 'API Connectors', 'MCP Servers']],
+        ['Customize', ['Agent Rules', 'Custom Components']],
+        ['Data', ['Data Syncs', 'Data Tables', 'Knowledge Bases']],
+        ['Workflows', ['Code Workflows', 'Executions', 'Alpha Project1', 'Beta Project2']],
+    ])('lists what is in the %s group', async (groupLabel, entryLabels) => {
+        await renderMenu();
+        await openMenu();
+        await openEntry(groupLabel);
+
+        expect(getEntryLabels()).toEqual(['Back', ...entryLabels]);
+    });
+
+    it('steps back from a resource to its group and then to the root menu', async () => {
+        await renderMenu();
+        await openMenu();
+        await openEntry('Data', 'Knowledge Bases', 'Back');
+
+        expect(getEntryLabels()).toEqual(['Back', 'Data Syncs', 'Data Tables', 'Knowledge Bases']);
+
+        await openEntry('Back');
+
+        expect(getEntryLabels()).toContain('Projects');
     });
 
     it('offers rules, connectors, code workflows and custom components to admins only', async () => {
@@ -281,10 +307,24 @@ describe('ResourcePickerMenu', () => {
         await renderMenu();
         await openMenu();
 
-        expect(await screen.findByText('Data Tables')).toBeInTheDocument();
+        expect(getEntryLabels()).toEqual([
+            'Workflows',
+            'AI Agents',
+            'Projects',
+            'Files',
+            'Data',
+            'APIs and Servers',
+            'Tools',
+        ]);
 
-        for (const label of ADMIN_KIND_LABELS) {
-            expect(screen.queryByText(label)).not.toBeInTheDocument();
+        for (const groupLabel of ['APIs and Servers', 'Workflows']) {
+            await openEntry(groupLabel);
+
+            for (const label of ADMIN_KIND_LABELS) {
+                expect(screen.queryByText(label)).not.toBeInTheDocument();
+            }
+
+            await openEntry('Back');
         }
 
         await userEvent.type(screen.getByPlaceholderText('Search resources…'), 'e');
@@ -302,12 +342,21 @@ describe('ResourcePickerMenu', () => {
             await renderMenu();
             await openMenu();
 
-            expect(await screen.findByText('Deployments')).toBeInTheDocument();
-            expect(screen.queryByText('Projects')).not.toBeInTheDocument();
-            expect(screen.queryByText('Workflows')).not.toBeInTheDocument();
-            expect(screen.queryByText('AI Agents')).not.toBeInTheDocument();
-            expect(screen.queryByText('Code Workflows')).not.toBeInTheDocument();
-            expect(screen.queryByText('Data Syncs')).not.toBeInTheDocument();
+            expect(getEntryLabels()).toEqual([
+                'Executions',
+                'Deployments',
+                'Files',
+                'Data',
+                'APIs and Servers',
+                'Customize',
+                'Tools',
+            ]);
+
+            await openEntry('Data');
+
+            expect(getEntryLabels()).toEqual(['Back', 'Data Tables', 'Knowledge Bases']);
+
+            await openEntry('Back');
 
             await userEvent.type(screen.getByPlaceholderText('Search resources…'), 'e');
 
@@ -321,22 +370,30 @@ describe('ResourcePickerMenu', () => {
     );
 
     it.each([
-        ['A2A Servers', 'Orders A2A', {id: '1', kind: 'a2aServer', name: 'Orders A2A'}],
-        ['API Collections', 'Orders API', {id: '2', kind: 'apiCollection', name: 'Orders API'}],
-        ['API Connectors', 'Petstore', {id: '11', kind: 'apiConnector', name: 'Petstore'}],
-        ['Agent Rules', 'Slack sendMessage', {id: '12', kind: 'componentRule', name: 'Slack sendMessage'}],
-        ['Code Workflows', 'Scripted', {id: '40', kind: 'codeWorkflow', language: 'JAVASCRIPT', name: 'Scripted'}],
-        ['Custom Components', 'Weather', {id: '13', kind: 'customComponent', name: 'Weather'}],
-        ['Data Tables', 'customers', {id: '14', kind: 'dataTable', name: 'customers'}],
-        ['Data Syncs', 'Contacts Sync', {id: '10', kind: 'dataSync', name: 'Contacts Sync'}],
-        ['Files', 'report.md', {id: '3', kind: 'file', name: 'report.md'}],
-        ['Deployments', 'Orders Deployment', {id: '4', kind: 'projectDeployment', name: 'Orders Deployment'}],
-        ['Executions', 'Sync Orders #5', {id: '5', kind: 'workflowExecution', name: 'Sync Orders #5'}],
-        ['Knowledge Bases', 'Handbook', {id: '7', kind: 'knowledgeBase', name: 'Handbook'}],
-        ['MCP Servers', 'Orders MCP', {id: '8', kind: 'mcpServer', name: 'Orders MCP'}],
-        ['Projects', 'Empty Project', {id: '30', kind: 'project', name: 'Empty Project'}],
-    ])('picks a resource from %s', async (sectionLabel, resourceName, selection) => {
-        environment.currentEnvironmentId = sectionLabel === 'Deployments' ? 2 : 0;
+        [['APIs and Servers', 'A2A Servers'], 'Orders A2A', {id: '1', kind: 'a2aServer', name: 'Orders A2A'}],
+        [['APIs and Servers', 'API Collections'], 'Orders API', {id: '2', kind: 'apiCollection', name: 'Orders API'}],
+        [['APIs and Servers', 'API Connectors'], 'Petstore', {id: '11', kind: 'apiConnector', name: 'Petstore'}],
+        [
+            ['Customize', 'Agent Rules'],
+            'Slack sendMessage',
+            {id: '12', kind: 'componentRule', name: 'Slack sendMessage'},
+        ],
+        [
+            ['Workflows', 'Code Workflows'],
+            'Scripted',
+            {id: '40', kind: 'codeWorkflow', language: 'JAVASCRIPT', name: 'Scripted'},
+        ],
+        [['Customize', 'Custom Components'], 'Weather', {id: '13', kind: 'customComponent', name: 'Weather'}],
+        [['Data', 'Data Tables'], 'customers', {id: '14', kind: 'dataTable', name: 'customers'}],
+        [['Data', 'Data Syncs'], 'Contacts Sync', {id: '10', kind: 'dataSync', name: 'Contacts Sync'}],
+        [['Files'], 'report.md', {id: '3', kind: 'file', name: 'report.md'}],
+        [['Deployments'], 'Orders Deployment', {id: '4', kind: 'projectDeployment', name: 'Orders Deployment'}],
+        [['Workflows', 'Executions'], 'Sync Orders #5', {id: '5', kind: 'workflowExecution', name: 'Sync Orders #5'}],
+        [['Data', 'Knowledge Bases'], 'Handbook', {id: '7', kind: 'knowledgeBase', name: 'Handbook'}],
+        [['APIs and Servers', 'MCP Servers'], 'Orders MCP', {id: '8', kind: 'mcpServer', name: 'Orders MCP'}],
+        [['Projects'], 'Empty Project', {id: '30', kind: 'project', name: 'Empty Project'}],
+    ])('picks a resource from %j', async (entryLabels, resourceName, selection) => {
+        environment.currentEnvironmentId = entryLabels.includes('Deployments') ? 2 : 0;
 
         resourceQueries.useA2aServersQuery.mockReturnValue(
             mockQuerySuccess({a2aServers: [{environmentId: '0', id: '1', name: 'Orders A2A'}]})
@@ -348,7 +405,7 @@ describe('ResourcePickerMenu', () => {
         const {onSelect} = await renderMenu();
 
         await openMenu();
-        await userEvent.click(await screen.findByText(sectionLabel));
+        await openEntry(...entryLabels);
         await userEvent.click(await screen.findByText(resourceName));
 
         expect(onSelect).toHaveBeenCalledWith(selection);
@@ -375,7 +432,7 @@ describe('ResourcePickerMenu', () => {
 
         expect(resourceQueries.useGetApiCollectionsQuery).toHaveBeenLastCalledWith({environmentId: 2, id: 1}, false);
 
-        await userEvent.click(await screen.findByText('API Collections'));
+        await openEntry('APIs and Servers', 'API Collections');
 
         expect(resourceQueries.useGetApiCollectionsQuery).toHaveBeenLastCalledWith({environmentId: 2, id: 1}, true);
         expect(resourceQueries.useGetAssetFilesQuery).toHaveBeenLastCalledWith(
@@ -411,7 +468,7 @@ describe('ResourcePickerMenu', () => {
             const {onSelect} = await renderMenu();
 
             await openMenu();
-            await userEvent.click(await screen.findByText('Executions'));
+            await openEntry('Workflows', 'Executions');
             await userEvent.type(screen.getByPlaceholderText('Search resources…'), '#1');
 
             expect(await screen.findByText('No matching Executions so far.')).toBeInTheDocument();
@@ -438,7 +495,7 @@ describe('ResourcePickerMenu', () => {
 
             await renderMenu();
             await openMenu();
-            await userEvent.click(await screen.findByText('Executions'));
+            await openEntry('Workflows', 'Executions');
 
             expect((await screen.findByText('Loading…')).closest('[cmdk-item]')).toHaveAttribute(
                 'aria-disabled',
@@ -452,7 +509,7 @@ describe('ResourcePickerMenu', () => {
 
         await renderMenu();
         await openMenu();
-        await userEvent.click(await screen.findByText('API Collections'));
+        await openEntry('APIs and Servers', 'API Collections');
 
         expect(await screen.findByRole('status')).toHaveTextContent('Loading…');
         expect(screen.queryByText('No API Collections.')).not.toBeInTheDocument();
@@ -463,7 +520,7 @@ describe('ResourcePickerMenu', () => {
 
         await renderMenu();
         await openMenu();
-        await userEvent.click(await screen.findByText('API Collections'));
+        await openEntry('APIs and Servers', 'API Collections');
 
         expect(await screen.findByText('Failed to load API Collections.')).toBeInTheDocument();
     });
@@ -690,6 +747,30 @@ describe('ResourcePickerMenu', () => {
             await userEvent.click(await screen.findByText('Load older Executions…'));
 
             expect(fetchNextPage).toHaveBeenCalledTimes(1);
+        });
+
+        it('finds a grouped entry by its own name and opens it', async () => {
+            await search('tables');
+
+            expect(await screen.findByText('Data Tables')).toBeInTheDocument();
+
+            await openEntry('Data Tables');
+
+            expect(await screen.findByText('customers')).toBeInTheDocument();
+        });
+
+        it('searches only the resources of the opened group', async () => {
+            await renderMenu();
+            await openMenu();
+            await openEntry('Data');
+
+            await userEvent.type(screen.getByPlaceholderText('Search resources…'), 'o');
+
+            expect(await screen.findByText('Handbook')).toBeInTheDocument();
+            expect(screen.getByText('customers')).toBeInTheDocument();
+            expect(screen.queryByText('Orders API')).not.toBeInTheDocument();
+            expect(screen.queryByText('Support Agent')).not.toBeInTheDocument();
+            expect(screen.queryByText('Workflows (pick a project)')).not.toBeInTheDocument();
         });
 
         it('filters projects by name from the root menu', async () => {
