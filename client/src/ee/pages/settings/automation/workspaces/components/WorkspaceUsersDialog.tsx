@@ -119,17 +119,24 @@ const WorkspaceUsersDialog = ({onClose, open, workspaceId}: WorkspaceUsersDialog
                             // these controls to act on: the select would resolve an arbitrary environment's row and
                             // edit that one silently. Both are read-only here; per-environment roles and tenant-admin
                             // membership are managed on the Users page and at tenant level respectively.
-                            const rowLocked = workspaceUser.inherited || workspaceUser.environment != null;
+                            const rowLocked =
+                                workspaceUser.inherited ||
+                                workspaceUser.environment != null ||
+                                workspaceUser.scimGroupName != null;
 
                             // A per-environment row carrying a custom role has a null workspaceRole; the custom role's
                             // name is not in this query, so say which kind of role it is rather than rendering 'null'.
-                            const environmentRoleLabel = workspaceUser.workspaceRole
+                            const roleLabel = workspaceUser.workspaceRole
                                 ? getRoleLabel(workspaceUser.workspaceRole)
                                 : 'Custom role';
 
+                            const memberRoleLabel = workspaceUser.scimGroupName
+                                ? `${roleLabel}, given by the group ${workspaceUser.scimGroupName}`
+                                : `${roleLabel} in ${workspaceUser.environment}`;
+
                             const lockedRoleLabel = workspaceUser.inherited
                                 ? `${getRoleLabel(WorkspaceRole.Admin)} — inherited from tenant admin`
-                                : `${environmentRoleLabel} in ${workspaceUser.environment}`;
+                                : memberRoleLabel;
 
                             return (
                                 <TableRow

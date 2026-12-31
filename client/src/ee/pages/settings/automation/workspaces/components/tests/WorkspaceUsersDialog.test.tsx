@@ -124,6 +124,33 @@ describe('WorkspaceUsersDialog', () => {
         expect(screen.getByRole('button', {name: 'Remove member@example.com from workspace'})).toBeInTheDocument();
     });
 
+    it('locks a role given by a group and names the group', () => {
+        hoisted.workspaceUsers = [
+            member,
+            {
+                ...member,
+                id: '2',
+                scimGroupName: 'Marketing',
+                user: {email: 'grouped@example.com', firstName: 'Gro', lastName: 'Uped'},
+                userId: '11',
+            },
+        ];
+
+        renderDialog();
+
+        expect(screen.getByText('Editor, given by the group Marketing')).toBeInTheDocument();
+        expect(screen.getAllByRole('combobox', {name: 'Workspace role'})).toHaveLength(1);
+        expect(screen.queryByRole('button', {name: 'Remove grouped@example.com from workspace'})).toBeNull();
+    });
+
+    it('names the kind of role for a custom role given by a group', () => {
+        hoisted.workspaceUsers = [{...member, scimGroupName: 'Marketing', workspaceRole: null}];
+
+        renderDialog();
+
+        expect(screen.getByText('Custom role, given by the group Marketing')).toBeInTheDocument();
+    });
+
     it('gives each inherited row its own key', () => {
         // `key={workspaceUser.id}` is null for every synthesized row, so two tenant admins collided on one key and
         // React reconciled them against each other.
