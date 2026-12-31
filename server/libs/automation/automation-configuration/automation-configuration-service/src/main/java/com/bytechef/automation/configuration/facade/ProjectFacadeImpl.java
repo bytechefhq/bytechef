@@ -25,8 +25,10 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.SharedTemplate;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.dto.ProjectPublishResultDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO.ComponentDefinitionTuple;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO.WorkflowInfo;
@@ -627,31 +629,22 @@ public class ProjectFacadeImpl implements ProjectFacade {
     })
     @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_EDIT') and hasPermission(#id, 'Project', 'PROJECT_PUBLISH')")
     public int publishProject(long id, String description, boolean syncWithGit) {
-        Project project = projectService.getProject(id);
+        ProjectPublishResultDTO projectPublishResultDTO = publish(id, description, syncWithGit);
 
-        int oldProjectVersion = project.getLastProjectVersion();
+        return projectPublishResultDTO.draftProjectVersion();
+    }
 
-        List<ProjectWorkflow> oldProjectWorkflows = projectWorkflowService.getProjectWorkflows(
-            project.getId(), oldProjectVersion);
+    @Override
+    @Audited(event = ProjectAuditEvents.PROJECT_PUBLISHED, data = {
+        @AuditData(key = "projectId", value = "#id"),
+        @AuditData(key = "projectVersion", value = "#result.draftProjectVersion"),
+        @AuditData(key = "syncWithGit", value = "#syncWithGit")
+    })
+    @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_EDIT') and hasPermission(#id, 'Project', 'PROJECT_PUBLISH')")
+    public ProjectPublishResultDTO publishProjectWithDraftWorkflows(
+        long id, @Nullable String description, boolean syncWithGit) {
 
-        int newProjectVersion = projectService.publishProject(id, description, syncWithGit);
-
-        for (ProjectWorkflow oldProjectWorkflow : oldProjectWorkflows) {
-            String oldWorkflowId = oldProjectWorkflow.getWorkflowId();
-
-            Workflow duplicatedWorkflow = workflowService.duplicateWorkflowPreservingAudit(oldWorkflowId);
-
-            oldProjectWorkflow.setProjectVersion(newProjectVersion);
-            oldProjectWorkflow.setWorkflowId(duplicatedWorkflow.getId());
-
-            projectWorkflowService.publishWorkflow(
-                project.getId(), oldProjectVersion, oldWorkflowId, oldProjectWorkflow);
-
-            workflowTestConfigurationService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
-            workflowNodeTestOutputService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
-        }
-
-        return newProjectVersion;
+        return publish(id, description, syncWithGit);
     }
 
     @Override
@@ -1143,6 +1136,45 @@ public class ProjectFacadeImpl implements ProjectFacade {
         }
 
         return projectId;
+    }
+
+    private ProjectPublishResultDTO publish(long id, @Nullable String description, boolean syncWithGit) {
+        Project project = projectService.getProject(id);
+
+        int oldProjectVersion = project.getLastProjectVersion();
+
+        List<ProjectWorkflow> oldProjectWorkflows = projectWorkflowService.getProjectWorkflows(
+            project.getId(), oldProjectVersion);
+
+        int newProjectVersion = projectService.publishProject(id, description, syncWithGit);
+
+        List<ProjectPublishResultDTO.DraftWorkflow> draftWorkflows = new ArrayList<>();
+
+        for (ProjectWorkflow oldProjectWorkflow : oldProjectWorkflows) {
+            String oldWorkflowId = oldProjectWorkflow.getWorkflowId();
+
+            Workflow duplicatedWorkflow = workflowService.duplicateWorkflowPreservingAudit(oldWorkflowId);
+
+            oldProjectWorkflow.setProjectVersion(newProjectVersion);
+            oldProjectWorkflow.setWorkflowId(duplicatedWorkflow.getId());
+
+            projectWorkflowService.publishWorkflow(
+                project.getId(), oldProjectVersion, oldWorkflowId, oldProjectWorkflow);
+
+            workflowTestConfigurationService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
+            workflowNodeTestOutputService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
+
+            ProjectWorkflowType projectWorkflowType = oldProjectWorkflow.getType();
+
+            if (!projectWorkflowType.isGenerated()) {
+                draftWorkflows.add(
+                    new ProjectPublishResultDTO.DraftWorkflow(
+                        oldProjectWorkflow.getUuidAsString(), duplicatedWorkflow.getId(),
+                        duplicatedWorkflow.getVersion()));
+            }
+        }
+
+        return new ProjectPublishResultDTO(newProjectVersion, draftWorkflows);
     }
 
     private TemplateFiles readTemplate(byte[] data, boolean sharedTemplate) {

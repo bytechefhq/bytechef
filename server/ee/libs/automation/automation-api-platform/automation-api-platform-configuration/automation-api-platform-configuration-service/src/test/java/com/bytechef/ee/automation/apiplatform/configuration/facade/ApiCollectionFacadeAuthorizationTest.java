@@ -37,7 +37,9 @@ import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionDTO
 import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionEndpointDTO;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionEndpointService;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
+import com.bytechef.ee.automation.apiplatform.configuration.workflow.ApiEndpointWorkflowChecker;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.expression.MethodSecurityExpressionContributor;
@@ -112,10 +114,12 @@ class ApiCollectionFacadeAuthorizationTest {
 
         apiCollectionFacade = secure(
             new ApiCollectionFacadeImpl(
-                apiCollectionService, apiCollectionEndpointService, environmentService,
+                apiCollectionService, apiCollectionEndpointService, mock(ComponentConnectionFacade.class),
+                environmentService,
                 mock(ProjectDeploymentFacade.class), projectDeploymentService,
                 mock(ProjectDeploymentWorkflowService.class), projectService,
-                mock(ProjectWorkflowService.class), mock(TagService.class), mock(WorkflowService.class)));
+                mock(ProjectWorkflowService.class), mock(TagService.class), mock(WorkflowService.class),
+                mock(ApiEndpointWorkflowChecker.class)));
 
         SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
 
@@ -198,10 +202,11 @@ class ApiCollectionFacadeAuthorizationTest {
 
         ApiCollectionFacade deletingApiCollectionFacade = secure(
             new ApiCollectionFacadeImpl(
-                deletingApiCollectionService, deletingApiCollectionEndpointService, environmentService,
+                deletingApiCollectionService, deletingApiCollectionEndpointService,
+                mock(ComponentConnectionFacade.class), environmentService,
                 projectDeploymentFacade, projectDeploymentService, mock(ProjectDeploymentWorkflowService.class),
                 mock(ProjectService.class), mock(ProjectWorkflowService.class), mock(TagService.class),
-                mock(WorkflowService.class)));
+                mock(WorkflowService.class), mock(ApiEndpointWorkflowChecker.class)));
 
         deletingApiCollectionFacade.deleteApiCollection(API_COLLECTION_ID);
 

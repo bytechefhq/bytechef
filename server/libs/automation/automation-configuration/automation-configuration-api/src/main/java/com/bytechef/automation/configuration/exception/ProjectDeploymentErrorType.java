@@ -35,6 +35,9 @@ public class ProjectDeploymentErrorType extends AbstractErrorType {
     public static final ProjectDeploymentErrorType TEAMS_BOT_IN_USE = new ProjectDeploymentErrorType(107);
     public static final ProjectDeploymentErrorType DISCORD_BOT_IN_USE = new ProjectDeploymentErrorType(108);
     public static final ProjectDeploymentErrorType DEPLOYMENT_CHANGED = new ProjectDeploymentErrorType(109);
+    public static final ProjectDeploymentErrorType UNPUBLISHED_CHANGES = new ProjectDeploymentErrorType(110);
+    public static final ProjectDeploymentErrorType INVALID_DEPLOYMENT = new ProjectDeploymentErrorType(111);
+    public static final ProjectDeploymentErrorType INVALID_CONNECTION_CHOICE = new ProjectDeploymentErrorType(112);
 
     private ProjectDeploymentErrorType(int errorKey) {
         super(ProjectDeployment.class, errorKey);

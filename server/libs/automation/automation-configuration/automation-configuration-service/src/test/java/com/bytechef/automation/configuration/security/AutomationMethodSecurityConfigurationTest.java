@@ -286,10 +286,6 @@ class AutomationMethodSecurityConfigurationTest {
         Map.entry("ApiKeyGraphQlController#createApiKey", "ApiKeyFacadeImpl requires a tenant admin"),
         Map.entry("ApiKeyGraphQlController#deleteApiKey", "ApiKeyFacadeImpl checks the caller owns the key"),
         Map.entry("ApiKeyGraphQlController#updateApiKey", "ApiKeyFacadeImpl checks the caller owns the key"),
-        Map.entry("ApiPlatformHandlerController#handleDeleteMethod", "API platform runtime, authenticated by API key"),
-        Map.entry("ApiPlatformHandlerController#handlePatchMethod", "API platform runtime, authenticated by API key"),
-        Map.entry("ApiPlatformHandlerController#handlePostMethod", "API platform runtime, authenticated by API key"),
-        Map.entry("ApiPlatformHandlerController#handlePutMethod", "API platform runtime, authenticated by API key"),
         Map.entry("ApprovalController#approve", "permit-all inbound callback addressed by an approval id"),
         Map.entry(
             "ApprovalController#approveFromConfirmationPage",

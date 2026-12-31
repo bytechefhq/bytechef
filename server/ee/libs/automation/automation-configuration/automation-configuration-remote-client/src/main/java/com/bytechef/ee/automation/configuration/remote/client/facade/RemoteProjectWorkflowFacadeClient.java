@@ -12,13 +12,17 @@ import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
+import com.bytechef.automation.configuration.dto.WorkflowApplyResultDTO;
 import com.bytechef.automation.configuration.dto.WorkflowTemplateDTO;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.configuration.workflow.WorkflowKind;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChange;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChanges;
 import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade.SampleOutputSaveResult;
 import java.util.List;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -32,6 +36,19 @@ public class RemoteProjectWorkflowFacadeClient implements ProjectWorkflowFacade 
 
     @Override
     public ProjectWorkflow addWorkflow(long projectId, String definition) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public WorkflowApplyResultDTO applyWorkflow(
+        String workflowId, String definition, int version, @Nullable WorkflowKind kind, long environmentId,
+        @Nullable Set<String> allowedComponentNames) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void checkDraft(String workflowId) {
         throw new UnsupportedOperationException();
     }
 

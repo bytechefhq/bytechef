@@ -69,6 +69,18 @@ public class CodeWorkflowViewerMcpContributorConfiguration {
     }
 
     private static @Nullable Map<String, Object> shapeCodeWorkflow(String resultText) {
+        if (resultText.startsWith("{")) {
+            try {
+                Map<String, Object> result = JsonUtils.readMap(resultText, Object.class);
+
+                if (result.get("source") instanceof String source) {
+                    return Map.of("source", source);
+                }
+            } catch (RuntimeException exception) {
+                return Map.of("source", resultText);
+            }
+        }
+
         return Map.of("source", toSource(resultText));
     }
 

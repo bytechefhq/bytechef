@@ -26,6 +26,7 @@ import com.bytechef.automation.configuration.tool.model.WorkflowOperationInput;
 import com.bytechef.automation.configuration.tool.model.WorkflowOperationType;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowView;
+import com.bytechef.automation.configuration.workflow.WorkflowKind;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Arrays;
@@ -40,6 +41,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 
 /**
  * @author Ivica Cardic
@@ -173,14 +175,38 @@ class ProjectWorkflowLifecycleToolsTest {
         ToolContext toolContext = new ToolContext(Map.of());
         WorkflowSaveInfo workflowSaveInfo = new WorkflowSaveInfo("wf", 5L, "name", 3, List.of());
 
-        when(projectWorkflowTools.updateWorkflow("wf", null, 2, operations, toolContext)).thenReturn(workflowSaveInfo);
+        when(projectWorkflowTools.updateWorkflow("wf", null, 2, operations, WorkflowKind.API_ENDPOINT, toolContext))
+            .thenReturn(workflowSaveInfo);
 
         WorkflowSaveInfo result = new ProjectWorkflowLifecycleTools(projectWorkflowTools)
-            .updateWorkflow("wf", null, 2, operations, toolContext);
+            .updateWorkflow("wf", null, 2, operations, WorkflowKind.API_ENDPOINT, toolContext);
 
         assertThat(result).isSameAs(workflowSaveInfo);
 
-        verify(projectWorkflowTools).updateWorkflow("wf", null, 2, operations, toolContext);
+        verify(projectWorkflowTools).updateWorkflow("wf", null, 2, operations, WorkflowKind.API_ENDPOINT, toolContext);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testUpdateWorkflowTakesAnOptionalKind() {
+        ToolCallback[] toolCallbacks = ToolCallbacks.from(new ProjectWorkflowLifecycleTools(
+            mock(ProjectWorkflowTools.class)));
+
+        ToolCallback updateToolCallback = Arrays.stream(toolCallbacks)
+            .filter(toolCallback -> "updateWorkflow".equals(toolCallback.getToolDefinition()
+                .name()))
+            .findFirst()
+            .orElseThrow();
+
+        ToolDefinition updateToolDefinition = updateToolCallback.getToolDefinition();
+
+        Map<String, ?> inputSchema = JsonUtils.readMap(updateToolDefinition.inputSchema());
+
+        Map<String, Map<String, Object>> properties =
+            (Map<String, Map<String, Object>>) inputSchema.get("properties");
+
+        assertThat(properties.get("kind")).containsEntry("description", ProjectWorkflowTools.KIND_DESCRIPTION);
+        assertThat((List<String>) inputSchema.get("required")).doesNotContain("kind");
     }
 
     @Test

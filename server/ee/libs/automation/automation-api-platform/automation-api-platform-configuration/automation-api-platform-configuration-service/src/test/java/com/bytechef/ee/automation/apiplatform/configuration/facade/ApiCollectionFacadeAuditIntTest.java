@@ -10,12 +10,15 @@ package com.bytechef.ee.automation.apiplatform.configuration.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentWorkflowRepository;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.apiplatform.configuration.audit.ApiCollectionAuditEvents;
 import com.bytechef.ee.automation.apiplatform.configuration.config.ApiCollectionIntTestConfiguration;
 import com.bytechef.ee.automation.apiplatform.configuration.config.ApiCollectionIntTestConfigurationSharedMocks;
@@ -35,6 +38,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -94,7 +98,11 @@ class ApiCollectionFacadeAuditIntTest {
     @Autowired
     private ProjectWorkflowRepository projectWorkflowRepository;
 
+    @Autowired
+    private WorkflowService workflowService;
+
     private Project project;
+    private String workflowId;
 
     @BeforeEach
     void beforeEach() {
@@ -125,6 +133,12 @@ class ApiCollectionFacadeAuditIntTest {
         projectWorkflowRepository.deleteAll();
         projectRepository.deleteAll();
         persistenceAuditEventRepository.deleteAll();
+
+        if (workflowId != null) {
+            workflowService.delete(workflowId);
+
+            workflowId = null;
+        }
     }
 
     @Test
@@ -193,9 +207,25 @@ class ApiCollectionFacadeAuditIntTest {
         ApiCollectionDTO apiCollectionDTO = apiCollectionFacade.createApiCollection(
             getApiCollectionDTO("audited-collection"));
 
+        Workflow workflow = workflowService.create(
+            JsonUtils.write(
+                Map.of(
+                    "label", "audited-workflow",
+                    "triggers", List.of(
+                        Map.of(
+                            "name", "trigger_1", "type", "apiPlatform/v1/newApiRequest", "parameters",
+                            Map.of("request", Map.of()))),
+                    "tasks", List.of(
+                        Map.of(
+                            "name", "responseToAPIRequest_1", "type", "apiPlatform/v1/responseToAPIRequest",
+                            "parameters", Map.of("response", Map.of()))))),
+            Workflow.Format.JSON, Workflow.SourceType.JDBC);
+
+        workflowId = workflow.getId();
+
         projectWorkflowRepository.save(
-            new ProjectWorkflow(project.getId(), apiCollectionDTO.projectVersion(), "audited-workflow",
-                UUID.fromString(WORKFLOW_UUID)));
+            new ProjectWorkflow(
+                project.getId(), apiCollectionDTO.projectVersion(), workflowId, UUID.fromString(WORKFLOW_UUID)));
 
         persistenceAuditEventRepository.deleteAll();
 

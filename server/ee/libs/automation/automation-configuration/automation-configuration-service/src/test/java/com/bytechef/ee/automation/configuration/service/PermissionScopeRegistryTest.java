@@ -23,6 +23,7 @@ import com.bytechef.ee.automation.configuration.security.scope.AgentPermissionSc
 import com.bytechef.ee.automation.configuration.security.scope.AiHubPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.ApiKeyPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.ApiPlatformPermissionScopeProvider;
+import com.bytechef.ee.automation.configuration.security.scope.AppPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.AssetFilePermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.ConnectionPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.DataSyncPermissionScopeProvider;
@@ -331,7 +332,8 @@ class PermissionScopeRegistryTest {
             List.<PermissionScopeProvider>of(
                 new A2aPermissionScopeProvider(), new AgentPermissionScopeProvider(),
                 new AiHubPermissionScopeProvider(), new ApiKeyPermissionScopeProvider(),
-                new ApiPlatformPermissionScopeProvider(), new AssetFilePermissionScopeProvider(),
+                new ApiPlatformPermissionScopeProvider(), new AppPermissionScopeProvider(),
+                new AssetFilePermissionScopeProvider(),
                 new ConnectionPermissionScopeProvider(), new DataSyncPermissionScopeProvider(),
                 new DataTablePermissionScopeProvider(), new DeploymentPermissionScopeProvider(),
                 new ExecutionPermissionScopeProvider(),

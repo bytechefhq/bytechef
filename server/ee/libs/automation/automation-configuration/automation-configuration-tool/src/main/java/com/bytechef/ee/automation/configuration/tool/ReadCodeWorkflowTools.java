@@ -11,6 +11,7 @@ import com.bytechef.ai.agent.tool.ToolFailures;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.ee.automation.configuration.dto.CodeWorkflowSourceDTO;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.automation.configuration.tool.exception.CodeWorkflowToolErrorType;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
@@ -47,8 +48,11 @@ public class ReadCodeWorkflowTools {
         this.workspaceFacade = workspaceFacade;
     }
 
-    @Tool(description = "Read the source code of a code workflow project by its ID. Returns the source code as text.")
-    public String getCodeWorkflowSource(
+    @Tool(
+        description = "Read the source code of a code workflow project by its ID. Returns the project id, the " +
+            "language, the source and its version. Pass the version to updateCodeWorkflowSource so the save is " +
+            "refused if someone else changed the source after you read it.")
+    public CodeWorkflowSourceDTO getCodeWorkflowSource(
         @ToolParam(
             required = false, description = AutomationToolInvocationContext.WORKSPACE_ID_DESCRIPTION) Long workspaceId,
         @ToolParam(description = "The ID of the code workflow project") long projectId, ToolContext toolContext) {
@@ -60,13 +64,15 @@ public class ReadCodeWorkflowTools {
             CodeWorkflowWorkspaceScope.checkWorkspaceCodeWorkflowProject(
                 projectCodeWorkflowFacade, projectId, resolvedWorkspaceId);
 
-            String source = projectCodeWorkflowFacade.getCodeWorkflowSource(projectId);
+            CodeWorkflowSourceDTO codeWorkflowSourceDTO = projectCodeWorkflowFacade.getCodeWorkflowSource(projectId);
 
             if (log.isDebugEnabled()) {
-                log.debug("getCodeWorkflowSource({}): Retrieved code workflow source", projectId);
+                log.debug(
+                    "getCodeWorkflowSource({}): Retrieved code workflow source version {}", projectId,
+                    codeWorkflowSourceDTO.version());
             }
 
-            return source;
+            return codeWorkflowSourceDTO;
         } catch (RuntimeException exception) {
             throw ToolFailures.toExecutionException(
                 log, "getCodeWorkflowSource(" + projectId + ")", "Failed to get code workflow source", exception,
