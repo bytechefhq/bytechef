@@ -57,7 +57,8 @@ public interface JobRepository {
 
     Optional<Job> findById(Long id);
 
-    int updateStatusAndClearEndDateIfCurrentStatus(long id, int currentStatus, int newStatus);
+    int updateStatusAndClearEndDateIfCurrentStatus(
+        long id, int currentStatus, int newStatus, Instant lastModifiedDate);
 
     /**
      * Moves a CREATED job to STARTED, sets its current task to the first one and its start and last modified dates to

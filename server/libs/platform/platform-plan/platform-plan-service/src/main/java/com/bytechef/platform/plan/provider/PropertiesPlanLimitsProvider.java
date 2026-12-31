@@ -28,7 +28,8 @@ public class PropertiesPlanLimitsProvider implements PlanLimitsProvider {
 
     public PropertiesPlanLimitsProvider(ApplicationProperties.Plan.Limits limits) {
         this.planLimits = new PlanLimits(
-            limits.getApiRequestsPerMinute(), limits.getSyncRequestsPerMinute(), limits.getBurstMultiplier());
+            limits.getApiRequestsPerMinute(), limits.getAsyncRequestsPerMinute(), limits.getMaxConcurrentExecutions(),
+            limits.getSyncRequestsPerMinute(), limits.getBurstMultiplier(), limits.getStaleExecutionAfter());
     }
 
     @Override

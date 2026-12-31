@@ -19,4 +19,9 @@ dependencies {
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api"))
 
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-api"))
+
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation(project(":server:libs:core:rest:rest-api"))
+    testImplementation(project(":server:libs:core:rest:rest-impl"))
+    testImplementation(project(":server:libs:test:test-support"))
 }

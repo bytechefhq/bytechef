@@ -190,7 +190,7 @@ public class JobServiceImpl implements JobService {
         long jobId = Objects.requireNonNull(job.getId(), "id");
 
         return jobRepository.updateStatusAndClearEndDateIfCurrentStatus(
-            jobId, Job.Status.WAITING.ordinal(), Job.Status.STARTED.ordinal()) == 1;
+            jobId, Job.Status.WAITING.ordinal(), Job.Status.STARTED.ordinal(), Instant.now()) == 1;
     }
 
     @Override

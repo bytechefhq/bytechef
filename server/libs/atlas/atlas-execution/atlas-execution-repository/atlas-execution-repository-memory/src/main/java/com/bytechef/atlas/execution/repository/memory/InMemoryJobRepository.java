@@ -152,7 +152,9 @@ public class InMemoryJobRepository implements JobRepository {
     }
 
     @Override
-    public int updateStatusAndClearEndDateIfCurrentStatus(long id, int currentStatus, int newStatus) {
+    public int updateStatusAndClearEndDateIfCurrentStatus(
+        long id, int currentStatus, int newStatus, Instant lastModifiedDate) {
+
         int[] updatedCount = {
             0
         };
@@ -167,6 +169,7 @@ public class InMemoryJobRepository implements JobRepository {
             Job updatedJob = copy(job);
 
             updatedJob.setEndDate(null);
+            updatedJob.setLastModifiedDate(lastModifiedDate);
             updatedJob.setStatus(Job.Status.values()[newStatus]);
             updatedJob.setVersion(job.getVersion() + 1);
 

@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.plan.domain.PlanLimits;
 import com.bytechef.platform.plan.provider.PlanLimitsProvider;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
@@ -53,7 +54,8 @@ class PlatformPlanAutoConfigurationTest {
         contextRunner(plan).run(context -> {
             PlanLimitsProvider planLimitsProvider = context.getBean(PlanLimitsProvider.class);
 
-            assertThat(planLimitsProvider.getPlanLimits("tenant1")).isEqualTo(new PlanLimits(null, null, 2));
+            assertThat(planLimitsProvider.getPlanLimits("tenant1"))
+                .isEqualTo(new PlanLimits(null, null, null, null, 2, Duration.ofHours(25)));
         });
     }
 
@@ -62,8 +64,10 @@ class PlatformPlanAutoConfigurationTest {
         contextRunner(createPlan(600, 60)).run(context -> {
             PlanLimitsProvider planLimitsProvider = context.getBean(PlanLimitsProvider.class);
 
-            assertThat(planLimitsProvider.getPlanLimits("tenant1")).isEqualTo(new PlanLimits(600, 60, 2));
-            assertThat(planLimitsProvider.getPlanLimits("tenant2")).isEqualTo(new PlanLimits(600, 60, 2));
+            assertThat(planLimitsProvider.getPlanLimits("tenant1"))
+                .isEqualTo(new PlanLimits(600, null, null, 60, 2, null));
+            assertThat(planLimitsProvider.getPlanLimits("tenant2"))
+                .isEqualTo(new PlanLimits(600, null, null, 60, 2, null));
         });
     }
 
@@ -72,7 +76,11 @@ class PlatformPlanAutoConfigurationTest {
         Binder binder = new Binder(
             new MapConfigurationPropertySource(
                 Map.of(
-                    "bytechef.plan.limits.api-requests-per-minute", "600", "bytechef.plan.limits.burst-multiplier", "3",
+                    "bytechef.plan.limits.api-requests-per-minute", "600",
+                    "bytechef.plan.limits.async-requests-per-minute", "300", "bytechef.plan.limits.burst-multiplier",
+                    "3",
+                    "bytechef.plan.limits.max-concurrent-executions", "20",
+                    "bytechef.plan.limits.stale-execution-after", "30h",
                     "bytechef.plan.limits.sync-requests-per-minute", "60")));
 
         ApplicationProperties.Plan plan = binder
@@ -87,6 +95,9 @@ class PlatformPlanAutoConfigurationTest {
             PlanLimits planLimits = planLimitsProvider.getPlanLimits("tenant1");
 
             assertThat(planLimits.apiRequestsPerMinute()).isEqualTo(600);
+            assertThat(planLimits.asyncRequestsPerMinute()).isEqualTo(300);
+            assertThat(planLimits.maxConcurrentExecutions()).isEqualTo(20);
+            assertThat(planLimits.staleExecutionAfter()).isEqualTo(Duration.ofHours(30));
             assertThat(planLimits.burstMultiplier()).isEqualTo(3);
             assertThat(planLimits.syncRequestsPerMinute()).isEqualTo(60);
         });

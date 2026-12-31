@@ -77,6 +77,7 @@ import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.service.McpToolService;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.JobExecutionErrors;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
@@ -694,7 +695,8 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
                 () -> {
                     long jobId = principalJobFacade.createJob(
                         new JobParametersDTO(projectDeploymentWorkflow.getWorkflowId(), inputs),
-                        projectDeploymentWorkflow.getProjectDeploymentId(), PlatformType.AUTOMATION);
+                        projectDeploymentWorkflow.getProjectDeploymentId(), PlatformType.AUTOMATION,
+                        JobStartSource.CALLER);
 
                     eventBuilder.jobId(jobId);
 

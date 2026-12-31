@@ -46,6 +46,8 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.exception.RunLimitExceededException;
+import com.bytechef.web.rest.error.GlobalResponseEntityExceptionHandler;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -66,6 +68,7 @@ import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.client.MockMvcWebTestClient;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
  * @version ee
@@ -107,6 +110,9 @@ class RequestTriggerApiControllerIntTest {
 
     @Autowired
     private ProjectWorkflowService projectWorkflowService;
+
+    @Autowired
+    private RequestTriggerApiController requestTriggerApiController;
 
     @Autowired
     private WebhookWorkflowExecutor webhookWorkflowExecutor;
@@ -168,6 +174,35 @@ class RequestTriggerApiControllerIntTest {
             .isEqualTo(true);
 
         captureDispatchedWorkflowExecutionId();
+    }
+
+    @Test
+    @WithMockUser(username = "user-1")
+    void testARefusedRunIsAnsweredWithTooManyRequests() {
+        stubConnectedUser("user-1", 1L);
+        stubIntegrationWorkflow();
+
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any()))
+            .thenReturn(new WebhookTriggerFlags(false, true, false, false, false));
+        when(webhookWorkflowExecutor.executeSync(any(), any()))
+            .thenThrow(RunLimitExceededException.ofConcurrentRuns());
+
+        MockMvc mockMvcWithControllerAdvice = MockMvcBuilders.standaloneSetup(requestTriggerApiController)
+            .setControllerAdvice(new GlobalResponseEntityExceptionHandler())
+            .build();
+
+        WebTestClient webTestClientWithControllerAdvice = MockMvcWebTestClient.bindTo(mockMvcWithControllerAdvice)
+            .build();
+
+        webTestClientWithControllerAdvice
+            .post()
+            .uri(WORKFLOW_PATH, "uuid-1")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(429)
+            .expectBody()
+            .jsonPath("$.detail")
+            .isEqualTo("Concurrent workflow run limit reached. Try again when a running workflow finishes.");
     }
 
     @Test

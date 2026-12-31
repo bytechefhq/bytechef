@@ -96,6 +96,8 @@ import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.service.McpToolService;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
+import com.bytechef.platform.workflow.execution.JobStartSource;
+import com.bytechef.platform.workflow.execution.exception.RunLimitExceededException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
@@ -1149,7 +1151,7 @@ class AutomationMcpToolFacadeIntTest {
 
         when(mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(10L))
             .thenReturn(List.of(mappedMcpProjectWorkflow));
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenAnswer(invocation -> {
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenAnswer(invocation -> {
             jobCreatedSkippingChecks.set(AutomationAuthorizationContext.isSkipChecks());
 
             return 5L;
@@ -1170,7 +1172,7 @@ class AutomationMcpToolFacadeIntTest {
 
             toolCallback.call("{}");
 
-            verify(principalJobFacade).createJob(any(), anyLong(), any());
+            verify(principalJobFacade).createJob(any(), anyLong(), any(), eq(JobStartSource.CALLER));
             assertThat(jobCreatedSkippingChecks).isFalse();
             assertThat(AutomationAuthorizationContext.isSkipChecks()).isFalse();
         }
@@ -1209,7 +1211,7 @@ class AutomationMcpToolFacadeIntTest {
                 .hasMessageContaining("disabled")
                 .hasCauseInstanceOf(ConfigurationException.class);
 
-            verify(principalJobFacade, never()).createJob(any(), anyLong(), any());
+            verify(principalJobFacade, never()).createJob(any(), anyLong(), any(), any());
         }
     }
 
@@ -1226,7 +1228,7 @@ class AutomationMcpToolFacadeIntTest {
             new McpServer("test-server", PlatformType.AUTOMATION, Environment.PRODUCTION, true));
         when(mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(10L))
             .thenReturn(List.of(mappedMcpProjectWorkflow));
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
 
         Job completedJob = completedJob();
 
@@ -1246,7 +1248,8 @@ class AutomationMcpToolFacadeIntTest {
             ArgumentCaptor<JobParametersDTO> jobParametersDTOArgumentCaptor =
                 ArgumentCaptor.forClass(JobParametersDTO.class);
 
-            verify(principalJobFacade).createJob(jobParametersDTOArgumentCaptor.capture(), anyLong(), any());
+            verify(principalJobFacade).createJob(jobParametersDTOArgumentCaptor.capture(), anyLong(), any(),
+                eq(JobStartSource.CALLER));
 
             JobParametersDTO jobParametersDTO = jobParametersDTOArgumentCaptor.getValue();
 
@@ -1493,7 +1496,7 @@ class AutomationMcpToolFacadeIntTest {
     void testWorkflowToolRunThatFailsToStartIsRecordedAsAnError() {
         ToolCallback toolCallback = getWorkflowToolCallbackAwaiting(completedJob());
 
-        when(principalJobFacade.createJob(any(), anyLong(), any()))
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any()))
             .thenThrow(new IllegalArgumentException("Missing required input: email"));
 
         assertThatThrownBy(() -> toolCallback.call("{}"))
@@ -1506,6 +1509,22 @@ class AutomationMcpToolFacadeIntTest {
         assertThat(externalInvocationEvent.errorMessage()).isEqualTo("Missing required input: email");
         assertThat(externalInvocationEvent.mcpServerId()).isEqualTo(30L);
         assertThat(externalInvocationEvent.jobId()).isNull();
+    }
+
+    @Test
+    void testARefusedWorkflowToolRunIsReportedWithItsReason() {
+        ToolCallback toolCallback = getWorkflowToolCallbackAwaiting(completedJob());
+
+        when(principalJobFacade.createJob(any(), anyLong(), any(), eq(JobStartSource.CALLER)))
+            .thenThrow(RunLimitExceededException.ofRunRate(Duration.ofSeconds(7)));
+
+        assertThatThrownBy(() -> toolCallback.call("{}"))
+            .hasMessageContaining("Workflow run limit reached. Try again in 7 seconds.");
+
+        ExternalInvocationEvent externalInvocationEvent = captureRecordedExternalInvocationEvent();
+
+        assertThat(externalInvocationEvent.status()).isEqualTo(ExternalInvocationStatus.ERROR);
+        assertThat(externalInvocationEvent.errorType()).isEqualTo("RunLimitExceededException");
     }
 
     @Test
@@ -1817,7 +1836,7 @@ class AutomationMcpToolFacadeIntTest {
 
         when(mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(10L))
             .thenReturn(List.of(mappedMcpProjectWorkflow));
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(anyLong(), any())).thenReturn(CompletableFuture.completedFuture(job));
         when(taskExecutionService.fetchLastJobTaskExecution(5L)).thenReturn(Optional.empty());
 

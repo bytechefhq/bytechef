@@ -20,6 +20,7 @@ import com.bytechef.exception.AbstractException;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.exception.TooManyRequestsException;
 import graphql.ErrorClassification;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorBuilder;
@@ -120,6 +121,15 @@ class GlobalDataFetcherExceptionResolver extends DataFetcherExceptionResolverAda
                 .newError(environment)
                 .message(illegalArgumentException.getMessage())
                 .errorType(ErrorType.BAD_REQUEST)
+                .build();
+        }
+
+        if (throwable instanceof TooManyRequestsException) {
+            return GraphqlErrorBuilder
+                .newError(environment)
+                .message(throwable.getMessage())
+                .errorType(ErrorType.BAD_REQUEST)
+                .extensions(Map.of("errorCode", "TOO_MANY_REQUESTS"))
                 .build();
         }
 

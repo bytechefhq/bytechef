@@ -19,7 +19,9 @@ package com.bytechef.web.rest.error;
 import com.bytechef.exception.AbstractException;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.exception.TooManyRequestsException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -30,7 +32,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -139,6 +143,25 @@ public class GlobalResponseEntityExceptionHandler extends AbstractResponseEntity
             .body(problemDetail);
     }
 
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ProblemDetail> handleTooManyRequestsException(
+        final TooManyRequestsException exception, final WebRequest request) {
+
+        ResponseEntity.BodyBuilder bodyBuilder = ResponseEntity
+            .status(HttpStatus.TOO_MANY_REQUESTS)
+            .contentType(MediaType.APPLICATION_PROBLEM_JSON);
+
+        Duration retryAfter = exception.getRetryAfter();
+
+        if (retryAfter != null) {
+            bodyBuilder.header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter.toSeconds()));
+        }
+
+        return bodyBuilder.body(
+            createProblemDetail(
+                exception, HttpStatus.TOO_MANY_REQUESTS, exception.getMessage(), null, null, request));
+    }
+
     @ResponseStatus(HttpStatus.NOT_FOUND)
     @ExceptionHandler(NoSuchElementException.class)
     public ResponseEntity<ProblemDetail> handleNoSuchElementException(
@@ -188,10 +211,16 @@ public class GlobalResponseEntityExceptionHandler extends AbstractResponseEntity
 
         markErrorHandled(request);
 
-        AccessDeniedException accessDeniedException = findAccessDeniedException(throwable);
+        AccessDeniedException accessDeniedException = findCause(throwable, AccessDeniedException.class);
 
         if (accessDeniedException != null) {
             return handleAccessDeniedException(accessDeniedException, request);
+        }
+
+        TooManyRequestsException tooManyRequestsException = findCause(throwable, TooManyRequestsException.class);
+
+        if (tooManyRequestsException != null) {
+            return handleTooManyRequestsException(tooManyRequestsException, request);
         }
 
         Exception exception = getCauseException((Exception) throwable);
@@ -256,13 +285,13 @@ public class GlobalResponseEntityExceptionHandler extends AbstractResponseEntity
         return false;
     }
 
-    private static AccessDeniedException findAccessDeniedException(Throwable throwable) {
+    private static <T extends Throwable> T findCause(Throwable throwable, Class<T> causeClass) {
         Set<Throwable> visitedThrowables = Collections.newSetFromMap(new IdentityHashMap<>());
         Throwable currentThrowable = throwable;
 
         while (currentThrowable != null && visitedThrowables.add(currentThrowable)) {
-            if (currentThrowable instanceof AccessDeniedException accessDeniedException) {
-                return accessDeniedException;
+            if (causeClass.isInstance(currentThrowable)) {
+                return causeClass.cast(currentThrowable);
             }
 
             currentThrowable = currentThrowable.getCause();

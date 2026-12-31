@@ -129,6 +129,16 @@ public class RemotePrincipalJobServiceClient implements PrincipalJobService {
         return platformWorkflowExecutionProtoMapper.toJobIdsPage(getStub().getJobIdsPage(builder.build()));
     }
 
+    @Override
+    public boolean hasMoreActiveRunsThan(int count, Instant createdAfter, Instant startedAfter) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void lockActiveRuns() {
+        throw new UnsupportedOperationException();
+    }
+
     private PrincipalJobRemoteServiceGrpc.PrincipalJobRemoteServiceBlockingStub getStub() {
         return PrincipalJobRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(EXECUTION_APP));
     }

@@ -28,6 +28,7 @@ import org.apache.commons.lang3.Validate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -106,5 +107,16 @@ public class PrincipalJobServiceImpl implements PrincipalJobService {
         return principalJobRepository.findAllJobIds(
             status == null ? null : status.ordinal(), startDate, endDate, principalIds, type.ordinal(), workflowIds,
             onlyRootJobs, pageRequest);
+    }
+
+    @Override
+    public boolean hasMoreActiveRunsThan(int count, Instant createdAfter, Instant startedAfter) {
+        return principalJobRepository.hasMoreActiveRunsThan(count, createdAfter, startedAfter);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockActiveRuns() {
+        principalJobRepository.lockActiveRuns();
     }
 }

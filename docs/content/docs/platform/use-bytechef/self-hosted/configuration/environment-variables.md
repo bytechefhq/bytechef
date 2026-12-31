@@ -487,21 +487,25 @@ does not support.
 
 ## Plan Limits Configuration
 
-Request rate limits per tenant. Nothing is limited by default. See [Plan Limits](/platform/use-bytechef/self-hosted/configuration/plan-limits).
+Limits per tenant on requests and workflow runs. Nothing is limited by default. See [Plan Limits](/platform/use-bytechef/self-hosted/configuration/plan-limits).
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_PLAN_ENFORCEMENT_PROVIDER` | Where requests are counted (`LOCAL`, `REDIS`). `LOCAL` counts on each node, so N nodes admit up to N times the limit. `REDIS` shares one count between the nodes and allows requests that cannot be checked in Redis | `LOCAL` |
+| `BYTECHEF_PLAN_ENFORCEMENT_PROVIDER` | Where requests and the runs started per minute are counted (`LOCAL`, `REDIS`). `LOCAL` counts on each node, so N nodes admit up to N times the limit. `REDIS` shares one count between the nodes and allows requests that cannot be checked in Redis | `LOCAL` |
 | `BYTECHEF_PLAN_LIMITS_API_REQUESTS_PER_MINUTE` | Public API requests a tenant may send per minute. Unset means no limit; a value of `0` or less stops the server from starting | - |
 | `BYTECHEF_PLAN_LIMITS_SYNC_REQUESTS_PER_MINUTE` | Webhook and API Platform requests a tenant may send per minute. MCP tool calls and A2A requests have the same limit, each counted on its own. Unset means no limit; a value of `0` or less stops the server from starting | - |
-| `BYTECHEF_PLAN_LIMITS_BURST_MULTIPLIER` | Requests a tenant may send at once, as a multiple of the limit per minute. At least `1` | `2` |
+| `BYTECHEF_PLAN_LIMITS_ASYNC_REQUESTS_PER_MINUTE` | Workflow runs a tenant may start per minute. Runs started by a trigger count but are never refused, so they can exceed the limit. Unset means no limit; a value of `0` or less stops the server from starting | - |
+| `BYTECHEF_PLAN_LIMITS_MAX_CONCURRENT_EXECUTIONS` | Workflow runs of a tenant that may be in progress at the same time. Runs started by a trigger count but are never refused, so they can exceed the limit. Unset means no limit; a value of `0` or less stops the server from starting | - |
+| `BYTECHEF_PLAN_LIMITS_STALE_EXECUTION_AFTER` | A run that made no progress for longer than this no longer counts as in progress. Keep it longer than `BYTECHEF_WORKER_TASK_DEFAULT_TIMEOUT` | `25h` |
+| `BYTECHEF_PLAN_LIMITS_BURST_MULTIPLIER` | Requests a tenant may send, or runs it may start, at once, as a multiple of the limit per minute. At least `1` | `2` |
 
 A refused request is answered with HTTP 429 and a `Retry-After` header, and increments the
-`bytechef_plan_limit_rejection` counter (tag `limit` = `api`, `sync`, `mcp` or `a2a`). A request that was
+`bytechef_plan_limit_rejection` counter (tag `limit` = `api`, `sync`, `mcp` or `a2a`). A refused workflow run
+increments the same counter with the tag `run` or `concurrent_run`. A request that was
 allowed because Redis could not check it increments the `bytechef_plan_limit_unchecked` counter with the
 same tag.
 
-> **Coming soon.** Limits on workflow runs, a monthly cost cap, and quotas for members and file storage are planned and are not available yet.
+> **Coming soon.** A monthly cost cap, and quotas for members and file storage are planned and are not available yet.
 
 ## Project Import Configuration
 

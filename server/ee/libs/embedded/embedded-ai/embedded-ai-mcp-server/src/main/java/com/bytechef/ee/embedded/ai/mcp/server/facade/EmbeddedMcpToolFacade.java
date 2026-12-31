@@ -84,6 +84,7 @@ import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.JobExecutionErrors;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -587,7 +588,8 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
                 eventBuilder,
                 () -> callSkippingAutomationChecks(
                     () -> principalJobFacade.createJob(
-                        jobParametersDTO, callableAutomation.projectDeploymentId(), PlatformType.AUTOMATION)));
+                        jobParametersDTO, callableAutomation.projectDeploymentId(), PlatformType.AUTOMATION,
+                        JobStartSource.CALLER)));
         };
     }
 
@@ -935,7 +937,8 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
 
             return runWorkflowJob(
                 eventBuilder,
-                () -> principalJobFacade.createJob(jobParametersDTO, integrationInstanceId, PlatformType.EMBEDDED));
+                () -> principalJobFacade.createJob(
+                    jobParametersDTO, integrationInstanceId, PlatformType.EMBEDDED, JobStartSource.CALLER));
         };
     }
 

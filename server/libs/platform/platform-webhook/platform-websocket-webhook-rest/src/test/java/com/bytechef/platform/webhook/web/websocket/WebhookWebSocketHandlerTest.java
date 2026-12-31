@@ -38,6 +38,7 @@ import com.bytechef.platform.ratelimit.RequestLimiter;
 import com.bytechef.platform.webhook.exception.WebhookErrorType;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.exception.RunLimitExceededException;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.net.URI;
@@ -204,6 +205,25 @@ class WebhookWebSocketHandlerTest {
             Map.of("event", "error", "message", "Request limit reached. Try again in 7 seconds."));
 
         verify(webhookWorkflowExecutor, never()).stream(any(), any(), any());
+    }
+
+    @Test
+    void testARefusedRunIsAnsweredWithAnError() throws Exception {
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
+
+        when(webhookWorkflowExecutor.stream(any(), any(), any()))
+            .thenThrow(RunLimitExceededException.ofConcurrentRuns());
+
+        webhookWebSocketHandler.handleTextMessage(
+            webSocketSession,
+            new TextMessage(
+                "{\"action\":\"execute\",\"workflowExecutionId\":\"" + createWebhookId("tenant1") + "\"}"));
+
+        assertThat(getSentMessages(webSocketSession)).containsExactly(
+            Map.of("event", "start", "message", "Workflow execution started", "webhookId", "webhook-1"),
+            Map.of(
+                "event", "error", "message",
+                "Concurrent workflow run limit reached. Try again when a running workflow finishes."));
     }
 
     @Test

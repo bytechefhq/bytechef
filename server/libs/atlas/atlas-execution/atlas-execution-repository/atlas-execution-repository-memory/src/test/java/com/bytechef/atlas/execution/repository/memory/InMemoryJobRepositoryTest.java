@@ -153,12 +153,18 @@ class InMemoryJobRepositoryTest {
 
         Job staleJob = getStoredJob(jobId);
 
+        Instant lastModifiedDate = Instant.parse("2026-12-28T10:00:00Z");
+
         int updatedCount = inMemoryJobRepository.updateStatusAndClearEndDateIfCurrentStatus(
-            jobId, Job.Status.STARTED.ordinal(), Job.Status.STOPPED.ordinal());
+            jobId, Job.Status.STARTED.ordinal(), Job.Status.STOPPED.ordinal(), lastModifiedDate);
 
         assertEquals(1, updatedCount);
         assertThrows(OptimisticLockingFailureException.class, () -> inMemoryJobRepository.save(staleJob));
         assertEquals(Job.Status.STOPPED, getStoredStatus(jobId));
+
+        Job stoppedJob = getStoredJob(jobId);
+
+        assertEquals(lastModifiedDate, stoppedJob.getLastModifiedDate());
     }
 
     @Test

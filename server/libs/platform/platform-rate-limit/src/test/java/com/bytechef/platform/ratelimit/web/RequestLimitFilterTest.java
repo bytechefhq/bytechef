@@ -143,7 +143,7 @@ class RequestLimitFilterTest {
     @Test
     void testRequestsAreChargedToTheTenantOfTheApiKey() throws Exception {
         RequestLimiter tenantRequestLimiter = new RequestLimiter(
-            tenantId -> new PlanLimits(1, null, 1), new LocalRateLimiter(),
+            tenantId -> new PlanLimits(1, null, null, null, 1, null), new LocalRateLimiter(),
             new StaticListableBeanFactory().getBeanProvider(MeterRegistry.class));
 
         assertThat(filterWithApiKey(tenantRequestLimiter, "tenant1").getStatus()).isEqualTo(200);

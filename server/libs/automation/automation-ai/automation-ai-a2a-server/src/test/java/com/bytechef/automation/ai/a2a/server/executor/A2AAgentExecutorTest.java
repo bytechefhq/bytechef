@@ -67,6 +67,8 @@ import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.JobStartSource;
+import com.bytechef.platform.workflow.execution.exception.RunLimitExceededException;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.token.ApprovalFormUrls;
@@ -145,7 +147,7 @@ class A2AAgentExecutorTest {
         assertThat(agentRun.result()
             .join()).isInstanceOfSatisfying(
                 Failed.class, failed -> assertThat(failed.errorMessage()).contains("No enabled workflow"));
-        verify(principalJobFacade, never()).createJob(any(), anyLong(), any());
+        verify(principalJobFacade, never()).createJob(any(), anyLong(), any(), any());
     }
 
     @Test
@@ -159,7 +161,7 @@ class A2AAgentExecutorTest {
             ArgumentCaptor.forClass(JobParametersDTO.class);
 
         verify(principalJobFacade).createJob(
-            jobParametersDTOArgumentCaptor.capture(), eq(30L), eq(PlatformType.AUTOMATION));
+            jobParametersDTOArgumentCaptor.capture(), eq(30L), eq(PlatformType.AUTOMATION), eq(JobStartSource.CALLER));
 
         JobParametersDTO jobParametersDTO = jobParametersDTOArgumentCaptor.getValue();
 
@@ -385,7 +387,8 @@ class A2AAgentExecutorTest {
         ArgumentCaptor<JobParametersDTO> jobParametersDTOArgumentCaptor =
             ArgumentCaptor.forClass(JobParametersDTO.class);
 
-        verify(principalJobFacade).createJob(jobParametersDTOArgumentCaptor.capture(), anyLong(), any());
+        verify(principalJobFacade).createJob(jobParametersDTOArgumentCaptor.capture(), anyLong(), any(),
+            eq(JobStartSource.CALLER));
 
         assertThat(jobParametersDTOArgumentCaptor.getValue()
             .getWorkflowId()).isEqualTo("wf2");
@@ -400,7 +403,7 @@ class A2AAgentExecutorTest {
             .isThrownBy(() -> start(CompletableFuture.completedFuture(completedJob(100L)), "unknown"))
             .withMessageContaining("unknown")
             .withMessageContaining("wf1");
-        verify(principalJobFacade, never()).createJob(any(), anyLong(), any());
+        verify(principalJobFacade, never()).createJob(any(), anyLong(), any(), any());
     }
 
     @Test
@@ -412,7 +415,7 @@ class A2AAgentExecutorTest {
         assertThatExceptionOfType(A2AInvalidParamsException.class)
             .isThrownBy(() -> start(CompletableFuture.completedFuture(completedJob(100L)), null))
             .withMessageContaining("wf1, wf2");
-        verify(principalJobFacade, never()).createJob(any(), anyLong(), any());
+        verify(principalJobFacade, never()).createJob(any(), anyLong(), any(), any());
     }
 
     @Test
@@ -578,7 +581,7 @@ class A2AAgentExecutorTest {
         stubServer();
         stubExposedWorkflow("wf1", 20L, Map.of());
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(100L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(100L);
         when(jobCompletionAwaiter.await(anyLong(), any())).thenThrow(new IllegalStateException("database down"));
 
         A2AAgentRun agentRun = a2aAgentExecutor.start(request(null));
@@ -615,7 +618,7 @@ class A2AAgentExecutorTest {
 
         CompletableFuture<Job> jobFuture = new CompletableFuture<>();
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(100L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(100L);
         when(jobCompletionAwaiter.await(anyLong(), any())).thenReturn(jobFuture);
 
         A2AAgentRun agentRun =
@@ -740,7 +743,7 @@ class A2AAgentExecutorTest {
         assertThatExceptionOfType(A2AInvalidParamsException.class)
             .isThrownBy(() -> start(CompletableFuture.completedFuture(completedJob(100L)), "wf2"))
             .withMessageContaining("wf2");
-        verify(principalJobFacade, never()).createJob(any(), anyLong(), any());
+        verify(principalJobFacade, never()).createJob(any(), anyLong(), any(), any());
     }
 
     @Test
@@ -757,7 +760,8 @@ class A2AAgentExecutorTest {
         ArgumentCaptor<JobParametersDTO> jobParametersDTOArgumentCaptor =
             ArgumentCaptor.forClass(JobParametersDTO.class);
 
-        verify(principalJobFacade).createJob(jobParametersDTOArgumentCaptor.capture(), anyLong(), any());
+        verify(principalJobFacade).createJob(jobParametersDTOArgumentCaptor.capture(), anyLong(), any(),
+            eq(JobStartSource.CALLER));
 
         assertThat(jobParametersDTOArgumentCaptor.getValue()
             .getWorkflowId()).isEqualTo("wf1");
@@ -778,7 +782,7 @@ class A2AAgentExecutorTest {
         assertThatExceptionOfType(A2AInvalidParamsException.class)
             .isThrownBy(() -> start(CompletableFuture.completedFuture(completedJob(100L)), "wf4"))
             .withMessageContaining("wf4");
-        verify(principalJobFacade, never()).createJob(any(), anyLong(), any());
+        verify(principalJobFacade, never()).createJob(any(), anyLong(), any(), any());
     }
 
     @Test
@@ -797,7 +801,7 @@ class A2AAgentExecutorTest {
         assertThatExceptionOfType(A2AInvalidParamsException.class)
             .isThrownBy(() -> start(CompletableFuture.completedFuture(completedJob(100L)), "wf5"))
             .withMessageContaining("wf5");
-        verify(principalJobFacade, never()).createJob(any(), anyLong(), any());
+        verify(principalJobFacade, never()).createJob(any(), anyLong(), any(), any());
     }
 
     @Test
@@ -917,7 +921,7 @@ class A2AAgentExecutorTest {
         stubServer();
         stubExposedWorkflow("wf1", 20L, Map.of());
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenThrow(new IllegalStateException("boom"));
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenThrow(new IllegalStateException("boom"));
 
         assertThatExceptionOfType(IllegalStateException.class)
             .isThrownBy(() -> a2aAgentExecutor.start(request(null)));
@@ -928,6 +932,29 @@ class A2AAgentExecutorTest {
         assertThat(externalInvocationEvent.errorType()).isEqualTo("IllegalStateException");
         assertThat(externalInvocationEvent.errorMessage()).isEqualTo("boom");
         assertThat(externalInvocationEvent.jobId()).isNull();
+    }
+
+    @Test
+    void testARefusedSkillCallFailsWithItsReason() {
+        stubServer();
+        stubExposedWorkflow("wf1", 20L, Map.of());
+
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any()))
+            .thenThrow(RunLimitExceededException.ofConcurrentRuns());
+
+        A2AAgentRun a2aAgentRun = a2aAgentExecutor.start(request(null));
+
+        A2AAgentResult a2aAgentResult = a2aAgentRun.result()
+            .join();
+
+        assertThat(a2aAgentResult).isEqualTo(
+            A2AAgentResult.ofFailed(
+                "Concurrent workflow run limit reached. Try again when a running workflow finishes."));
+
+        ExternalInvocationEvent externalInvocationEvent = getRecordedExternalInvocationEvent();
+
+        assertThat(externalInvocationEvent.status()).isEqualTo(ExternalInvocationStatus.ERROR);
+        assertThat(externalInvocationEvent.errorType()).isEqualTo("RunLimitExceededException");
     }
 
     @Test
@@ -965,7 +992,7 @@ class A2AAgentExecutorTest {
     }
 
     private A2AAgentRun start(CompletableFuture<Job> jobFuture, @Nullable String skillId) {
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(100L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(100L);
         when(jobCompletionAwaiter.await(anyLong(), any())).thenReturn(jobFuture);
 
         return a2aAgentExecutor.start(request(skillId));

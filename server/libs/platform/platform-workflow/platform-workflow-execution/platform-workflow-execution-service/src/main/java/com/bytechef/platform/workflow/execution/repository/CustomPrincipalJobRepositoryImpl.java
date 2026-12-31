@@ -16,18 +16,26 @@
 
 package com.bytechef.platform.workflow.execution.repository;
 
+import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.commons.util.CollectionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.sql.DatabaseMetaData;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.locks.ReentrantLock;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Custom repository implementation for principal job queries with pagination. Uses parameterized queries to prevent SQL
@@ -37,6 +45,20 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 public class CustomPrincipalJobRepositoryImpl implements CustomPrincipalJobRepository {
 
+    private static final String ACTIVE_RUNS_SQL = """
+        SELECT COUNT(*) FROM (
+            SELECT job.id FROM job
+            WHERE job.status IN (?, ?) AND job.parent_task_execution_id IS NULL AND job.last_modified_date > ?
+                AND (job.status = ? OR job.last_modified_date > ?)
+                AND EXISTS (SELECT 1 FROM principal_job WHERE principal_job.job_id = job.id)
+            LIMIT ?
+        ) active_run
+        """;
+    private static final String LOCK_ACTIVE_RUNS_SQL =
+        "SELECT pg_advisory_xact_lock(hashtext('workflow_run'), hashtext(current_schema()))";
+
+    private final ReentrantLock activeRunsLock = new ReentrantLock();
+    private volatile @Nullable Boolean h2;
     private final JdbcTemplate jdbcTemplate;
 
     @SuppressFBWarnings("EI")
@@ -70,6 +92,57 @@ public class CustomPrincipalJobRepositoryImpl implements CustomPrincipalJobRepos
         }
 
         return page;
+    }
+
+    @Override
+    public boolean hasMoreActiveRunsThan(int count, Instant createdAfter, Instant startedAfter) {
+        Long activeRunCount = jdbcTemplate.queryForObject(
+            ACTIVE_RUNS_SQL, Long.class, Job.Status.CREATED.ordinal(), Job.Status.STARTED.ordinal(),
+            Timestamp.from(startedAfter), Job.Status.STARTED.ordinal(), Timestamp.from(createdAfter), count + 1L);
+
+        return Objects.requireNonNull(activeRunCount) > count;
+    }
+
+    @Override
+    public void lockActiveRuns() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("lockActiveRuns must be called in a transaction");
+        }
+
+        if (isH2()) {
+            lockActiveRunsInJvm();
+        } else {
+            jdbcTemplate.queryForList(LOCK_ACTIVE_RUNS_SQL);
+        }
+    }
+
+    private boolean isH2() {
+        Boolean resolvedH2 = h2;
+
+        if (resolvedH2 == null) {
+            resolvedH2 = jdbcTemplate.execute((ConnectionCallback<Boolean>) connection -> {
+                DatabaseMetaData databaseMetaData = connection.getMetaData();
+
+                return "H2".equals(databaseMetaData.getDatabaseProductName());
+            });
+
+            h2 = resolvedH2;
+        }
+
+        return Boolean.TRUE.equals(resolvedH2);
+    }
+
+    @SuppressFBWarnings("UL_UNRELEASED_LOCK")
+    private void lockActiveRunsInJvm() {
+        activeRunsLock.lock();
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+            @Override
+            public void afterCompletion(int status) {
+                activeRunsLock.unlock();
+            }
+        });
     }
 
     private Query buildQuery(

@@ -22,6 +22,7 @@ import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
@@ -42,16 +43,18 @@ public class PrincipalJobFacadeImpl implements PrincipalJobFacade {
 
     private final PrincipalJobService principalJobService;
     private final JobFacade jobFacade;
+    private final JobRunLimiter jobRunLimiter;
     private final JobService jobService;
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
     public PrincipalJobFacadeImpl(
-        PrincipalJobService principalJobService, JobFacade jobFacade, JobService jobService,
-        WorkflowService workflowService) {
+        PrincipalJobService principalJobService, JobFacade jobFacade, JobRunLimiter jobRunLimiter,
+        JobService jobService, WorkflowService workflowService) {
 
         this.principalJobService = principalJobService;
         this.jobFacade = jobFacade;
+        this.jobRunLimiter = jobRunLimiter;
         this.jobService = jobService;
         this.workflowService = workflowService;
     }
@@ -78,15 +81,36 @@ public class PrincipalJobFacadeImpl implements PrincipalJobFacade {
 
     @Override
     public long createJob(JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type) {
+        return createJob(jobParametersDTO, jobPrincipalId, type, JobStartSource.TRIGGER);
+    }
+
+    @Override
+    public long createJob(
+        JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type, JobStartSource jobStartSource) {
+
+        if (jobParametersDTO.getParentTaskExecutionId() != null) {
+            return jobFacade.createJob(
+                jobParametersDTO, jobId -> principalJobService.create(jobId, jobPrincipalId, type));
+        }
+
+        jobRunLimiter.checkRunRate(jobStartSource);
+
         // The principal_job row must exist before the start, where it marks the job as deployed for billing.
-        return jobFacade.createJob(
-            jobParametersDTO, jobId -> principalJobService.create(jobId, jobPrincipalId, type));
+        return jobFacade.createJob(jobParametersDTO, jobId -> {
+            principalJobService.create(jobId, jobPrincipalId, type);
+
+            jobRunLimiter.checkConcurrentRuns(jobStartSource);
+        });
     }
 
     @Override
     @Transactional
     public long createJobWithoutStarting(
         JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type, LongConsumer jobCreatedCallback) {
+
+        if (jobParametersDTO.getParentTaskExecutionId() == null) {
+            jobRunLimiter.checkRunRate(JobStartSource.TRIGGER);
+        }
 
         return jobFacade.createJobWithoutStarting(jobParametersDTO, jobId -> {
             jobCreatedCallback.accept(jobId);
@@ -119,13 +143,34 @@ public class PrincipalJobFacadeImpl implements PrincipalJobFacade {
             jobParametersDTO.getParentTaskExecutionId() == null,
             "A principal-linked job is a top-level job; use createChildJob for a sub-workflow");
 
-        return jobFacade.createJob(
-            jobParametersDTO, jobId -> principalJobService.create(jobId, jobPrincipalId, platformType));
+        return createJob(jobParametersDTO, jobPrincipalId, platformType, JobStartSource.AGENT);
     }
 
     @Override
     @Transactional
     public Job createSyncJob(JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type) {
+        return insertSyncJob(jobParametersDTO, jobPrincipalId, type);
+    }
+
+    @Override
+    @Transactional
+    public Job createSyncJob(
+        JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type, JobStartSource jobStartSource) {
+
+        if (jobParametersDTO.getParentTaskExecutionId() != null) {
+            return insertSyncJob(jobParametersDTO, jobPrincipalId, type);
+        }
+
+        jobRunLimiter.checkRunRate(jobStartSource);
+
+        Job job = insertSyncJob(jobParametersDTO, jobPrincipalId, type);
+
+        jobRunLimiter.checkConcurrentRuns(jobStartSource);
+
+        return job;
+    }
+
+    private Job insertSyncJob(JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type) {
         Job job = jobService.create(jobParametersDTO, workflowService.getWorkflow(jobParametersDTO.getWorkflowId()));
 
         principalJobService.create(Validate.notNull(job.getId(), "id"), jobPrincipalId, type);

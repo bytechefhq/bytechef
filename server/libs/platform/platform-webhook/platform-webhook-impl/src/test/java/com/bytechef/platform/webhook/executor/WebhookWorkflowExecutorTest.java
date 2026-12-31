@@ -58,9 +58,11 @@ import com.bytechef.platform.webhook.exception.WebhookErrorType;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry.Registration;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.coordinator.event.TriggerWebhookEvent;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.platform.workflow.execution.exception.RunLimitExceededException;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
@@ -349,13 +351,14 @@ public class WebhookWorkflowExecutorTest {
         when(registration.completion()).thenReturn(new CompletableFuture<>());
         when(sseStreamBridgeRegistry.register(anyLong(), any())).thenReturn(registration);
         when(webhookWorkflowSyncExecutor.execute(any(), any())).thenReturn(new TriggerOutput(Map.of(), null, false));
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(7L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(7L);
 
         webhookWorkflowExecutor.executeAsync(workflowExecutionId, webhookRequest, mock(SseStreamBridge.class));
 
         ArgumentCaptor<JobParametersDTO> jobParametersArgumentCaptor = ArgumentCaptor.forClass(JobParametersDTO.class);
 
-        verify(principalJobFacade).createJob(jobParametersArgumentCaptor.capture(), anyLong(), any());
+        verify(principalJobFacade).createJob(jobParametersArgumentCaptor.capture(), anyLong(), any(),
+            eq(JobStartSource.REQUEST));
 
         assertThat(jobParametersArgumentCaptor.getValue()
             .getMetadata()).containsEntry(MetadataConstants.STREAMED_EXECUTION, true);
@@ -792,9 +795,25 @@ public class WebhookWorkflowExecutorTest {
 
         webhookWorkflowExecutor.stream(workflowExecutionId, webhookRequest, sseStreamBridge);
 
-        verify(principalJobFacade).createJob(any(), anyLong(), any());
+        verify(principalJobFacade).createJob(any(), anyLong(), any(), eq(JobStartSource.REQUEST));
         verify(sseStreamBridge).onComplete();
         verify(sseStreamBridge, never()).onError(any());
+    }
+
+    @Test
+    void testARefusedStreamingRunKeepsItsException() {
+        givenTrigger(Map.of());
+
+        when(webhookWorkflowSyncExecutor.execute(any(), any())).thenReturn(new TriggerOutput(Map.of(), null, false));
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any()))
+            .thenThrow(RunLimitExceededException.ofConcurrentRuns());
+
+        SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
+
+        assertThatThrownBy(() -> webhookWorkflowExecutor.stream(workflowExecutionId, webhookRequest, sseStreamBridge))
+            .isInstanceOf(RunLimitExceededException.class);
+
+        verifyNoInteractions(sseStreamBridge, sseStreamBridgeRegistry);
     }
 
     @Test
@@ -864,7 +883,7 @@ public class WebhookWorkflowExecutorTest {
 
         assertThat(throwableArgumentCaptor.getValue()).hasMessage("Workflow is disabled.");
 
-        verify(principalJobFacade, never()).createJob(any(), anyLong(), any());
+        verify(principalJobFacade, never()).createJob(any(), anyLong(), any(), any());
     }
 
     @Test
@@ -993,13 +1012,14 @@ public class WebhookWorkflowExecutorTest {
         when(registration.completion()).thenReturn(new CompletableFuture<>());
         when(sseStreamBridgeRegistry.register(anyLong(), any())).thenReturn(registration);
         when(webhookWorkflowSyncExecutor.execute(any(), any())).thenReturn(new TriggerOutput(Map.of(), null, false));
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(7L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(7L);
 
         streamRunnable.run();
 
         ArgumentCaptor<JobParametersDTO> jobParametersArgumentCaptor = ArgumentCaptor.forClass(JobParametersDTO.class);
 
-        verify(principalJobFacade).createJob(jobParametersArgumentCaptor.capture(), anyLong(), any());
+        verify(principalJobFacade).createJob(jobParametersArgumentCaptor.capture(), anyLong(), any(),
+            eq(JobStartSource.REQUEST));
 
         JobParametersDTO jobParametersDTO = jobParametersArgumentCaptor.getValue();
 

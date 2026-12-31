@@ -56,6 +56,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
@@ -214,7 +215,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
         when(childJobPrincipalFactory.fetchPrincipalLinkedTarget(1L, "latest-workflow-id"))
             .thenReturn(Optional.of(new ChildJobTarget(42L, "deployed-workflow-id")));
         when(workflowService.getWorkflow("deployed-workflow-id")).thenReturn(mock(Workflow.class));
-        when(principalJobFacade.createSyncJob(any(), eq(42L), eq(PlatformType.AUTOMATION)))
+        when(principalJobFacade.createSyncJob(any(), eq(42L), eq(PlatformType.AUTOMATION), any()))
             .thenThrow(new IllegalStateException("created under the principal"));
 
         SubflowSyncExecutor subflowSyncExecutor = createSubflowSyncExecutor();
@@ -227,7 +228,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
             ArgumentCaptor.forClass(JobParametersDTO.class);
 
         verify(principalJobFacade).createSyncJob(
-            jobParametersDTOArgumentCaptor.capture(), eq(42L), eq(PlatformType.AUTOMATION));
+            jobParametersDTOArgumentCaptor.capture(), eq(42L), eq(PlatformType.AUTOMATION), eq(JobStartSource.AGENT));
 
         JobParametersDTO jobParametersDTO = jobParametersDTOArgumentCaptor.getValue();
 
@@ -274,7 +275,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
             .hasMessage("unlinked");
 
         verify(childJobPrincipalFactory, never()).fetchPrincipalLinkedTarget(anyLong(), anyString());
-        verify(principalJobFacade, never()).createSyncJob(any(), anyLong(), any());
+        verify(principalJobFacade, never()).createSyncJob(any(), anyLong(), any(), any());
     }
 
     @Test

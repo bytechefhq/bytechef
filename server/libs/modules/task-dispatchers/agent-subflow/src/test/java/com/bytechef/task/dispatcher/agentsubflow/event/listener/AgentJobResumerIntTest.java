@@ -1313,7 +1313,7 @@ class AgentJobResumerIntTest {
                         concurrentTransactionTemplate.executeWithoutResult(
                             status -> jobRepository.updateStatusAndClearEndDateIfCurrentStatus(
                                 Objects.requireNonNull(job.getId()), Job.Status.WAITING.ordinal(),
-                                Job.Status.STARTED.ordinal()));
+                                Job.Status.STARTED.ordinal(), Instant.now()));
                     }
 
                     return super.tryClaimResume(job);

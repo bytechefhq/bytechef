@@ -46,6 +46,7 @@ import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacadeImpl;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacadeImpl;
+import com.bytechef.platform.workflow.execution.facade.JobRunLimiter;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacadeImpl;
 import com.bytechef.platform.workflow.execution.facade.StateValueDataStorage;
@@ -75,6 +76,7 @@ import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
+import org.mockito.Mockito;
 import org.quartz.Scheduler;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.SpringBootConfiguration;
@@ -145,7 +147,8 @@ public class PlatformWorkflowExecutionRemoteClientIntTestConfiguration {
         PrincipalJobService principalJobService, JobFacade jobFacade, JobService jobService,
         WorkflowService workflowService) {
 
-        return new PrincipalJobFacadeImpl(principalJobService, jobFacade, jobService, workflowService);
+        return new PrincipalJobFacadeImpl(
+            principalJobService, jobFacade, Mockito.mock(JobRunLimiter.class), jobService, workflowService);
     }
 
     @Bean

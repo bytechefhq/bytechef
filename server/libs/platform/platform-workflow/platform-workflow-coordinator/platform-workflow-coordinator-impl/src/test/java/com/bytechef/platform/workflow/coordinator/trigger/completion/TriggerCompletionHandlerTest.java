@@ -200,6 +200,19 @@ class TriggerCompletionHandlerTest {
         verify(principalJobFacade, never()).createJob(any(), eq(1L), eq(PlatformType.AUTOMATION));
     }
 
+    @Test
+    void testEveryItemOfATriggerStartsThroughTheOverloadThatIsNeverRefused() {
+        stubName();
+        stubOutput(List.of("first", "second", "third"));
+        stubCreateJob();
+
+        triggerCompletionHandler.handle(triggerExecution);
+
+        captureCreatedJobs(3);
+
+        verify(principalJobFacade, never()).createJob(any(), eq(1L), eq(PlatformType.AUTOMATION), any());
+    }
+
     private List<JobParametersDTO> captureCreatedJobs(int expectedCount) {
         ArgumentCaptor<JobParametersDTO> captor = ArgumentCaptor.forClass(JobParametersDTO.class);
 

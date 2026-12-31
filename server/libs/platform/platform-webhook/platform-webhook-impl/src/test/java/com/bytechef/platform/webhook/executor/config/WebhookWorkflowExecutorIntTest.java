@@ -22,6 +22,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -52,8 +54,10 @@ import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutorImpl;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowSyncExecutor;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.platform.workflow.execution.exception.RunLimitExceededException;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
@@ -72,6 +76,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.ApplicationEventPublisher;
@@ -111,6 +116,7 @@ class WebhookWorkflowExecutorIntTest {
     private final Map<Long, Long> jobPrincipalIds = new ConcurrentHashMap<>();
     private final PrincipalJobFacade principalJobFacade = mock(PrincipalJobFacade.class);
     private final SubflowResolver subflowResolver = mock(SubflowResolver.class);
+    private final WebhookWorkflowSyncExecutor webhookWorkflowSyncExecutor = mock(WebhookWorkflowSyncExecutor.class);
     private final WorkflowService workflowService = mock(WorkflowService.class);
 
     private JobService jobService;
@@ -125,16 +131,10 @@ class WebhookWorkflowExecutorIntTest {
         jobService = new JobServiceImpl(
             new InMemoryJobRepository(taskExecutionRepository, JSON_MAPPER));
 
-        when(principalJobFacade.createSyncJob(any(), anyLong(), eq(PlatformType.AUTOMATION))).thenAnswer(invocation -> {
-            JobParametersDTO jobParametersDTO = invocation.getArgument(0);
-
-            Job job =
-                jobService.create(jobParametersDTO, workflowService.getWorkflow(jobParametersDTO.getWorkflowId()));
-
-            jobPrincipalIds.put(Objects.requireNonNull(job.getId()), invocation.getArgument(1));
-
-            return job;
-        });
+        when(principalJobFacade.createSyncJob(any(), anyLong(), eq(PlatformType.AUTOMATION)))
+            .thenAnswer(this::createJob);
+        when(principalJobFacade.createSyncJob(any(), anyLong(), eq(PlatformType.AUTOMATION), any()))
+            .thenAnswer(this::createJob);
         when(childJobPrincipalFactory.createChildJob(anyLong(), any())).thenAnswer(invocation -> {
             JobParametersDTO jobParametersDTO = invocation.getArgument(1);
 
@@ -162,8 +162,6 @@ class WebhookWorkflowExecutorIntTest {
 
         when(jobPrincipalAccessorRegistry.getJobPrincipalAccessor(PlatformType.AUTOMATION))
             .thenReturn(jobPrincipalAccessor);
-
-        WebhookWorkflowSyncExecutor webhookWorkflowSyncExecutor = mock(WebhookWorkflowSyncExecutor.class);
 
         when(webhookWorkflowSyncExecutor.execute(any(), any())).thenReturn(new TriggerOutput(Map.of(), null, false));
 
@@ -218,9 +216,46 @@ class WebhookWorkflowExecutorIntTest {
             WebhookWorkflowExecutorImpl.suspendingTaskMessage("approval_1", "approval/v1/requestApproval"));
     }
 
+    @Test
+    void testExecuteSyncKeepsTheExceptionOfARefusedRun() {
+        addWorkflow("caller", CALL_TASK, CALLER_OUTPUT);
+
+        when(principalJobFacade.createSyncJob(any(), anyLong(), any(), any()))
+            .thenThrow(RunLimitExceededException.ofConcurrentRuns());
+
+        assertThatThrownBy(this::executeSync).isInstanceOf(RunLimitExceededException.class);
+    }
+
+    @Test
+    void testOnlyTheFirstItemOfASyncRequestCanBeRefused() {
+        addWorkflow("caller", CALL_TASK, CALLER_OUTPUT);
+        addWorkflow("called-deployed", CALLED_ECHO_TASK, CALLED_OUTPUT);
+
+        when(webhookWorkflowSyncExecutor.execute(any(), any())).thenReturn(
+            new TriggerOutput(List.of(Map.of("item", 1), Map.of("item", 2), Map.of("item", 3)), null, false));
+
+        assertThat(executeSync()).isEqualTo(
+            List.of(Map.of("result", "hi"), Map.of("result", "hi"), Map.of("result", "hi")));
+
+        verify(principalJobFacade).createSyncJob(
+            any(), eq(PROJECT_DEPLOYMENT_ID), eq(PlatformType.AUTOMATION), eq(JobStartSource.REQUEST));
+        verify(principalJobFacade, times(2)).createSyncJob(
+            any(), eq(PROJECT_DEPLOYMENT_ID), eq(PlatformType.AUTOMATION), eq(JobStartSource.REQUEST_ITEM));
+    }
+
     private Object executeSync() {
         return webhookWorkflowExecutor.executeSync(
             WORKFLOW_EXECUTION_ID, new WebhookRequest(Map.of(), Map.of(), null, WebhookMethod.POST));
+    }
+
+    private Job createJob(InvocationOnMock invocation) {
+        JobParametersDTO jobParametersDTO = invocation.getArgument(0);
+
+        Job job = jobService.create(jobParametersDTO, workflowService.getWorkflow(jobParametersDTO.getWorkflowId()));
+
+        jobPrincipalIds.put(Objects.requireNonNull(job.getId()), invocation.getArgument(1));
+
+        return job;
     }
 
     private void addWorkflow(String workflowId, String tasks, String outputs) {

@@ -49,6 +49,7 @@ import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.repository.McpServerRepository;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.HashMap;
@@ -337,7 +338,8 @@ class EmbeddedMcpToolFacadeAutomationIntTest {
 
         toolCallback.call("{}");
 
-        verify(principalJobFacade).createJob(any(), eq(PROJECT_DEPLOYMENT_ID), eq(PlatformType.AUTOMATION));
+        verify(principalJobFacade).createJob(any(), eq(PROJECT_DEPLOYMENT_ID), eq(PlatformType.AUTOMATION),
+            eq(JobStartSource.CALLER));
     }
 
     @Test
@@ -434,7 +436,7 @@ class EmbeddedMcpToolFacadeAutomationIntTest {
             false
         };
 
-        when(principalJobFacade.createJob(any(), anyLong(), any()))
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any()))
             .thenAnswer(invocation -> {
                 createdSkippingChecks[0] = AutomationAuthorizationContext.isSkipChecks();
 
@@ -451,8 +453,9 @@ class EmbeddedMcpToolFacadeAutomationIntTest {
             ArgumentCaptor.forClass(JobParametersDTO.class);
 
         verify(principalJobFacade).createJob(
-            jobParametersDTOArgumentCaptor.capture(), eq(PROJECT_DEPLOYMENT_ID), eq(PlatformType.AUTOMATION));
-        verify(principalJobFacade, never()).createJob(any(), anyLong(), eq(PlatformType.EMBEDDED));
+            jobParametersDTOArgumentCaptor.capture(), eq(PROJECT_DEPLOYMENT_ID), eq(PlatformType.AUTOMATION),
+            eq(JobStartSource.CALLER));
+        verify(principalJobFacade, never()).createJob(any(), anyLong(), eq(PlatformType.EMBEDDED), any());
 
         JobParametersDTO jobParametersDTO = jobParametersDTOArgumentCaptor.getValue();
 
@@ -476,7 +479,7 @@ class EmbeddedMcpToolFacadeAutomationIntTest {
         approvalJob.setMetadata(
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.TASK_EXECUTION_RESUME_ID, 11L));
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any())).thenReturn(CompletableFuture.completedFuture(approvalJob));
         when(taskExecutionService.getTaskExecution(11L))
             .thenReturn(
@@ -640,7 +643,8 @@ class EmbeddedMcpToolFacadeAutomationIntTest {
         ArgumentCaptor<JobParametersDTO> jobParametersDTOArgumentCaptor =
             ArgumentCaptor.forClass(JobParametersDTO.class);
 
-        verify(principalJobFacade).createJob(jobParametersDTOArgumentCaptor.capture(), anyLong(), any());
+        verify(principalJobFacade).createJob(jobParametersDTOArgumentCaptor.capture(), anyLong(), any(),
+            eq(JobStartSource.CALLER));
 
         return jobParametersDTOArgumentCaptor.getValue();
     }
@@ -747,7 +751,7 @@ class EmbeddedMcpToolFacadeAutomationIntTest {
     }
 
     private void mockCompletedJob() {
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any()))
             .thenReturn(CompletableFuture.completedFuture(job(Job.Status.COMPLETED)));
     }

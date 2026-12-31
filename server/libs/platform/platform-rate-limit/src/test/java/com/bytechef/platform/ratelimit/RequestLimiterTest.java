@@ -56,7 +56,7 @@ final class RequestLimiterTest {
 
     @Test
     void testTenantsDoNotShareABucket() {
-        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, 1, 1));
+        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, 1, null, 1, 1, null));
 
         assertThat(isAllowed(requestLimiter, "tenant1", RequestLimitType.API)).isTrue();
         assertThat(isAllowed(requestLimiter, "tenant1", RequestLimitType.API)).isFalse();
@@ -65,7 +65,7 @@ final class RequestLimiterTest {
 
     @Test
     void testTypesDoNotShareABucket() {
-        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, 1, 1));
+        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, 1, null, 1, 1, null));
 
         for (RequestLimitType requestLimitType : RequestLimitType.values()) {
             assertThat(isAllowed(requestLimiter, "tenant1", requestLimitType)).isTrue();
@@ -75,7 +75,7 @@ final class RequestLimiterTest {
 
     @Test
     void testOnlyTheConfiguredLimitApplies() {
-        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(null, 5, 1));
+        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(null, null, null, 5, 1, null));
 
         assertThat(requestLimiter.isLimited(RequestLimitType.API)).isFalse();
         assertThat(requestLimiter.isLimited(RequestLimitType.A2A)).isTrue();
@@ -85,7 +85,7 @@ final class RequestLimiterTest {
 
     @Test
     void testRejectionsAreCountedByLimitWithoutTheTenant() {
-        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, null, 1));
+        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, null, null, null, 1, null));
 
         isAllowed(requestLimiter, "tenant1", RequestLimitType.API);
         isAllowed(requestLimiter, "tenant1", RequestLimitType.API);
@@ -106,7 +106,7 @@ final class RequestLimiterTest {
     @Test
     void testRequestsThatCouldNotBeCheckedAreAllowedAndCounted() {
         RequestLimiter requestLimiter = new RequestLimiter(
-            tenantId -> new PlanLimits(1, 1, 1), (key, rateLimitPolicy) -> RateLimitDecision.UNCHECKED,
+            tenantId -> new PlanLimits(1, 1, null, 1, 1, null), (key, rateLimitPolicy) -> RateLimitDecision.UNCHECKED,
             meterRegistryProvider);
 
         assertThat(isAllowed(requestLimiter, "tenant1", RequestLimitType.MCP)).isTrue();
@@ -123,13 +123,49 @@ final class RequestLimiterTest {
 
     @Test
     void testCheckedRequestsAreNotCountedAsUnchecked() {
-        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, 1, 1));
+        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, 1, null, 1, 1, null));
 
         isAllowed(requestLimiter, "tenant1", RequestLimitType.API);
         isAllowed(requestLimiter, "tenant1", RequestLimitType.API);
 
         assertThat(meterRegistry.find(RequestLimiter.UNCHECKED_COUNTER)
             .counter()).isNull();
+    }
+
+    @Test
+    void testConsumeIfAvailableTakesFromTheLimitWithoutRecordingARejection() {
+        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(null, 2, null, null, 1, null));
+
+        assertThat(requestLimiter.consumeIfAvailable(RequestLimitType.RUN)
+            .allowed()).isTrue();
+        assertThat(requestLimiter.consumeIfAvailable(RequestLimitType.RUN)
+            .allowed()).isTrue();
+        assertThat(requestLimiter.consumeIfAvailable(RequestLimitType.RUN)
+            .allowed()).isFalse();
+
+        assertThat(meterRegistry.find(RequestLimiter.REJECTION_COUNTER)
+            .counter()).isNull();
+
+        assertThat(requestLimiter.tryConsume(RequestLimitType.RUN)
+            .allowed()).isFalse();
+        assertThat(
+            meterRegistry.get(RequestLimiter.REJECTION_COUNTER)
+                .tag("limit", "run")
+                .counter()
+                .count()).isEqualTo(1);
+    }
+
+    @Test
+    void testConcurrentRunRejectionsHaveTheirOwnLabel() {
+        RequestLimiter requestLimiter = createRequestLimiter(PlanLimits.UNLIMITED);
+
+        requestLimiter.recordConcurrentRunRejection(5);
+
+        assertThat(
+            meterRegistry.get(RequestLimiter.REJECTION_COUNTER)
+                .tag("limit", "concurrent_run")
+                .counter()
+                .count()).isEqualTo(1);
     }
 
     private RequestLimiter createRequestLimiter(PlanLimits planLimits) {

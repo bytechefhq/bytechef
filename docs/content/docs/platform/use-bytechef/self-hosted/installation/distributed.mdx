@@ -374,6 +374,10 @@ on every app that receives limited requests: the configuration, execution and we
 limits on each of them. Requests that cannot be checked in Redis are allowed, so an outage of Redis does not
 block traffic.
 
+[Workflow run limits](/platform/use-bytechef/self-hosted/configuration/plan-limits#workflow-run-limits) are not
+fully enforced in the distributed deployment. Runs that the webhook and configuration apps start, for example
+a webhook call that waits for the result or a manual run, are not refused when a limit is reached.
+
 ## Broker redelivery
 
 <Callout type="warn" title="Coming soon">

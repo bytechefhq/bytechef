@@ -36,6 +36,7 @@ import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
+import com.bytechef.platform.workflow.execution.facade.JobRunLimiter;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacadeImpl;
 import com.bytechef.platform.workflow.execution.repository.PrincipalJobRepository;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobServiceImpl;
@@ -63,7 +64,7 @@ import tools.jackson.databind.ObjectMapper;
     basePackageClasses = PrincipalJobRepository.class,
     includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = PrincipalJobRepository.class))
 @Import({
-    JacksonConfiguration.class, LiquibaseConfiguration.class, PrincipalJobFacadeImpl.class,
+    JacksonConfiguration.class, JobRunLimiter.class, LiquibaseConfiguration.class, PrincipalJobFacadeImpl.class,
     PrincipalJobServiceImpl.class
 })
 public class PrincipalJobFacadeIntTestConfiguration {
