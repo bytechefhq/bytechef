@@ -16,6 +16,7 @@
         "types": ["node"],
         "paths": {
             "@/components/ui/*": ["./ui/*"],
+            "@bytechef/app/chat": ["./fake-chat.ts"],
             "@bytechef/app/files": ["./fake-files.ts"]
         }
     },
