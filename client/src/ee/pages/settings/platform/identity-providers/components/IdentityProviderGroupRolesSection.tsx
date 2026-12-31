@@ -54,7 +54,7 @@ const IdentityProviderGroupRolesSection = ({identityProviderId}: IdentityProvide
     const hasGroups = groupOptions.length > 0;
 
     return (
-        <fieldset className="space-y-4 border-0 p-0">
+        <fieldset className="min-w-0 space-y-4 border-0 p-0">
             <legend className="text-sm font-semibold">Group roles</legend>
 
             <p className="text-xs text-muted-foreground">
@@ -81,59 +81,63 @@ const IdentityProviderGroupRolesSection = ({identityProviderId}: IdentityProvide
                     {links.length > 0 && (
                         <ol className="space-y-2">
                             {links.map((link, index) => (
-                                <li className="flex items-center gap-2" key={link.key}>
-                                    <LinkSelect
-                                        label={`Group ${index + 1}`}
-                                        onValueChange={(value) => handleLinkChange(link.key, 'scimGroupId', value)}
-                                        options={groupOptions}
-                                        placeholder="Group"
-                                        value={link.scimGroupId}
-                                    />
+                                <li className="space-y-2 rounded-md border p-2" key={link.key}>
+                                    <div className="flex items-center gap-1">
+                                        <LinkSelect
+                                            label={`Group ${index + 1}`}
+                                            onValueChange={(value) => handleLinkChange(link.key, 'scimGroupId', value)}
+                                            options={groupOptions}
+                                            placeholder="Group"
+                                            value={link.scimGroupId}
+                                        />
 
-                                    <LinkSelect
-                                        label={`Workspace ${index + 1}`}
-                                        onValueChange={(value) => handleLinkChange(link.key, 'workspaceId', value)}
-                                        options={workspaceOptions}
-                                        placeholder="Workspace"
-                                        value={link.workspaceId}
-                                    />
+                                        <Button
+                                            aria-label={`Move link ${index + 1} up`}
+                                            disabled={index === 0}
+                                            icon={<ArrowUpIcon />}
+                                            onClick={() => handleMoveClick(index, -1)}
+                                            size="icon"
+                                            type="button"
+                                            variant="ghost"
+                                        />
 
-                                    <LinkSelect
-                                        label={`Role ${index + 1}`}
-                                        onValueChange={(value) => handleLinkChange(link.key, 'roleValue', value)}
-                                        options={roleOptions}
-                                        placeholder="Role"
-                                        value={link.roleValue}
-                                    />
+                                        <Button
+                                            aria-label={`Move link ${index + 1} down`}
+                                            disabled={index === links.length - 1}
+                                            icon={<ArrowDownIcon />}
+                                            onClick={() => handleMoveClick(index, 1)}
+                                            size="icon"
+                                            type="button"
+                                            variant="ghost"
+                                        />
 
-                                    <Button
-                                        aria-label={`Move link ${index + 1} up`}
-                                        disabled={index === 0}
-                                        icon={<ArrowUpIcon />}
-                                        onClick={() => handleMoveClick(index, -1)}
-                                        size="icon"
-                                        type="button"
-                                        variant="ghost"
-                                    />
+                                        <Button
+                                            aria-label={`Remove link ${index + 1}`}
+                                            icon={<Trash2Icon />}
+                                            onClick={() => handleRemoveClick(link.key)}
+                                            size="icon"
+                                            type="button"
+                                            variant="ghost"
+                                        />
+                                    </div>
 
-                                    <Button
-                                        aria-label={`Move link ${index + 1} down`}
-                                        disabled={index === links.length - 1}
-                                        icon={<ArrowDownIcon />}
-                                        onClick={() => handleMoveClick(index, 1)}
-                                        size="icon"
-                                        type="button"
-                                        variant="ghost"
-                                    />
+                                    <div className="flex gap-2">
+                                        <LinkSelect
+                                            label={`Workspace ${index + 1}`}
+                                            onValueChange={(value) => handleLinkChange(link.key, 'workspaceId', value)}
+                                            options={workspaceOptions}
+                                            placeholder="Workspace"
+                                            value={link.workspaceId}
+                                        />
 
-                                    <Button
-                                        aria-label={`Remove link ${index + 1}`}
-                                        icon={<Trash2Icon />}
-                                        onClick={() => handleRemoveClick(link.key)}
-                                        size="icon"
-                                        type="button"
-                                        variant="ghost"
-                                    />
+                                        <LinkSelect
+                                            label={`Role ${index + 1}`}
+                                            onValueChange={(value) => handleLinkChange(link.key, 'roleValue', value)}
+                                            options={roleOptions}
+                                            placeholder="Role"
+                                            value={link.roleValue}
+                                        />
+                                    </div>
                                 </li>
                             ))}
                         </ol>
