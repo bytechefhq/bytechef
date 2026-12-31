@@ -14,6 +14,7 @@ const CHAT_FILE_NAMES = [
     'chatTexts.ts',
     'chatTypes.ts',
     'followAnswer.ts',
+    'questionAnswers.ts',
 ];
 const FILE_NAMES = [
     'chatFiles.ts',

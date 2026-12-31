@@ -20,6 +20,7 @@ const FILE_ID = '1c0d6a52-3f0e-4c1f-9a51-0b8f6a4f2f11';
 const FILES = '/support/files';
 const MESSAGE = {clientMessageId: '0d9b7f0e-8a43-4a2b-8f0a-5a3f1b6f7c21', text: 'Hi'};
 const OPTIONS: ChatRouteOptionsI = {agents: ['support', 'a b']};
+const REQUEST = `${CONVERSATION}/requests/2b0d6a52-3f0e-4c1f-9a51-0b8f6a4f2f11`;
 const SAME_ORIGIN = {'sec-fetch-site': 'same-origin'};
 const WAIT = {timeout: 5000};
 
@@ -105,6 +106,63 @@ beforeEach(async () => {
 afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+});
+
+describe('an answer to a request', () => {
+    const sendAnswer = (body: unknown) => send('POST', `${REQUEST}/answer`, {body: JSON.stringify(body)});
+
+    it.each([
+        [{approved: false}, {approved: false}],
+        [{approved: true, userId: 2}, {approved: true}],
+        [
+            {
+                answers: [
+                    {optionIndexes: [1], other: 'More', secret: 1},
+                    {optionIndexes: [], other: ''},
+                ],
+            },
+            {answers: [{optionIndexes: [1], other: 'More'}, {optionIndexes: []}]},
+        ],
+    ])('passes %o on without anything else', async (body, passedBody) => {
+        const response = await sendAnswer(body);
+
+        expect(response.status).toBe(202);
+        expect(app.agentCalls.at(-1)!.url).toMatch(/\/requests\/2b0d6a52-3f0e-4c1f-9a51-0b8f6a4f2f11\/answer$/);
+        expect(JSON.parse(app.agentCalls.at(-1)!.body)).toEqual(passedBody);
+    });
+
+    it.each([
+        [{}],
+        [null],
+        [{approved: 'yes'}],
+        [{answers: [], approved: true}],
+        [{answers: [{}]}],
+        [{answers: [{optionIndexes: ['1']}]}],
+        [{answers: [{optionIndexes: [], other: 1}]}],
+        [{answers: Array.from({length: 51}, () => ({optionIndexes: []}))}],
+    ])('refuses %o', async (body) => {
+        await expectRefusal(await sendAnswer(body), 400, 'REQUEST_INVALID');
+
+        expect(app.agentCalls).toHaveLength(0);
+    });
+
+    it.each([`${CONVERSATION}/requests`, `${CONVERSATION}/requests/r1/answer`, REQUEST, `${REQUEST}/answer/more`])(
+        'does not know the address %s',
+        async (path) => {
+            await expectRefusal(await send('POST', path, {body: '{"approved":true}'}), 404, 'NOT_FOUND');
+        }
+    );
+
+    it.each([
+        [409, 'APP_CHAT_REQUEST_CLOSED'],
+        [409, 'APP_CHAT_REQUEST_FAILED'],
+        [400, 'APP_CHAT_REQUEST_INVALID'],
+        [403, 'APP_CHAT_REQUEST_NOT_ALLOWED'],
+    ])('passes on the refusal %s %s', async (status, code) => {
+        startApp(() => errorResponse(status, code));
+
+        await expectRefusal(await sendAnswer({approved: true}), status, code);
+    });
 });
 
 describe('the routes', () => {

@@ -96,3 +96,6 @@ export type AgentConversationSummary = components['schemas']['AppConversationSum
 export type AgentMessage = components['schemas']['AppConversationMessage'];
 
 export type AgentMessageInput = components['schemas']['AppMessageInput'];
+
+/** The decision of the person about an approval, or their answers to questions. Never both. */
+export type AgentRequestDecision = components['schemas']['AppRequestDecisionInput'];

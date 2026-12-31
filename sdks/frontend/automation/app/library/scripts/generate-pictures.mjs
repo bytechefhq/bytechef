@@ -25,7 +25,7 @@ const SETS = [
         targetFolder: 'pictures',
     },
     {
-        files: ['addedFiles', 'appChat', 'callErrors', 'chatTexts', 'chatTypes', 'followAnswer'],
+        files: ['addedFiles', 'appChat', 'callErrors', 'chatTexts', 'chatTypes', 'followAnswer', 'questionAnswers'],
         sourceFolder: 'chat',
         targetFolder: 'chat',
     },

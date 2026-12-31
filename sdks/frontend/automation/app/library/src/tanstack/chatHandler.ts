@@ -7,7 +7,7 @@ import {
 } from '../chat/chatRefusals';
 import type {AgentsApi} from '../core/agents';
 import {BytechefAppError, isSignInRequired} from '../core/errors';
-import type {AgentChat, AgentMessageInput} from '../core/types';
+import type {AgentChat, AgentMessageInput, AgentRequestDecision} from '../core/types';
 import {NO_ACCESS_MESSAGE} from '../files/fileTexts';
 import type {BytechefAuthContextI} from './authMiddleware';
 import {getErrorName} from './errorName';
@@ -61,6 +61,7 @@ interface ChatCallI {
     maxFileSizeBytes: number;
     personId: number;
     request: Request;
+    requestId: string;
 }
 
 type AnswerChatCallType = (call: ChatCallI) => Promise<Response>;
@@ -71,6 +72,7 @@ interface ChatPlaceI {
     agentKey: string;
     conversationId?: string;
     fileId?: string;
+    requestId?: string;
     route: ChatRouteType;
 }
 
@@ -89,6 +91,8 @@ const FORBIDDEN_CODES: readonly string[] = ['APP_DISABLED', 'APP_USER_FORBIDDEN'
 
 const MAX_FILE_IDS = 20;
 
+const MAX_ANSWERS = 50;
+
 const MAX_MESSAGE_BYTES = 65_536;
 
 const PASSED_CODES: readonly string[] = [
@@ -99,6 +103,10 @@ const PASSED_CODES: readonly string[] = [
     'APP_CHAT_DAILY_LIMIT_REACHED',
     'APP_CHAT_FILE_TYPE_NOT_SUPPORTED',
     'APP_CHAT_MESSAGE_INVALID',
+    'APP_CHAT_REQUEST_CLOSED',
+    'APP_CHAT_REQUEST_FAILED',
+    'APP_CHAT_REQUEST_INVALID',
+    'APP_CHAT_REQUEST_NOT_ALLOWED',
     'APP_CONVERSATION_NOT_FOUND',
     'APP_FILE_EMPTY',
     'APP_FILE_NAME_INVALID',
@@ -170,6 +178,17 @@ const FILE_ROUTE: ChatRouteType = {
                 contentDisposition: file.headers.get('content-disposition'),
             };
         }),
+};
+
+const REQUEST_ROUTE: ChatRouteType = {
+    POST: async ({agentKey, agents, conversationId, request, requestId}) => {
+        const decision = await readDecision(request);
+
+        return jsonResponse(
+            await agents.answerRequest(agentKey, conversationId, requestId, decision, {signal: request.signal}),
+            202
+        );
+    },
 };
 
 const CONVERSATION_ACTION_ROUTES: ReadonlyMap<string, ChatRouteType> = new Map([
@@ -352,6 +371,10 @@ function findPlace(request: Request, basePath: string): ChatPlaceI {
         return findFilePlace(agentKey, conversationId, action);
     }
 
+    if (collection === 'conversations' && action === 'requests') {
+        return findRequestPlace(agentKey, conversationId, otherSegments);
+    }
+
     if (collection !== 'conversations' || otherSegments.length > 0) {
         throw notFound();
     }
@@ -381,6 +404,22 @@ function findFilePlace(agentKey: string, fileId: string | undefined, action: str
     return {agentKey, fileId, route: FILE_ROUTE};
 }
 
+function findRequestPlace(agentKey: string, conversationId: string | undefined, segments: string[]): ChatPlaceI {
+    const [requestId = '', action, ...otherSegments] = segments;
+
+    if (
+        conversationId === undefined ||
+        !UUID.test(conversationId) ||
+        !UUID.test(requestId) ||
+        action !== 'answer' ||
+        otherSegments.length > 0
+    ) {
+        throw notFound();
+    }
+
+    return {agentKey, conversationId, requestId, route: REQUEST_ROUTE};
+}
+
 function requireListedAgent(agentKey: string, agents: readonly string[]): void {
     if (agents.includes(agentKey)) {
         return;
@@ -403,7 +442,7 @@ async function requirePersonId({bytechef, user}: BytechefAuthContextI): Promise<
         : new RouteRefusal(401, 'APP_USER_REQUIRED', CHAT_SIGN_IN_MESSAGE);
 }
 
-async function readMessage(request: Request): Promise<AgentMessageInput> {
+async function readJson(request: Request): Promise<unknown> {
     requireContentType(request, 'application/json');
 
     let body: string;
@@ -418,13 +457,39 @@ async function readMessage(request: Request): Promise<AgentMessageInput> {
             : new RouteRefusal(408, 'REQUEST_NOT_RECEIVED', 'The message was not received completely');
     }
 
-    let message: unknown;
-
     try {
-        message = JSON.parse(body);
+        return JSON.parse(body);
     } catch {
-        message = undefined;
+        return undefined;
     }
+}
+
+async function readDecision(request: Request): Promise<AgentRequestDecision> {
+    const {answers, approved} = ((await readJson(request)) ?? {}) as Record<string, unknown>;
+
+    if (typeof approved === 'boolean' && answers === undefined) {
+        return {approved};
+    }
+
+    if (approved === undefined && Array.isArray(answers) && answers.length <= MAX_ANSWERS && answers.every(isAnswer)) {
+        return {answers: answers.map(({optionIndexes, other}) => ({optionIndexes, ...(other && {other})}))};
+    }
+
+    throw new RouteRefusal(400, 'REQUEST_INVALID', 'The body needs either approved or answers');
+}
+
+function isAnswer(value: unknown): value is {optionIndexes: number[]; other?: string} {
+    const {optionIndexes, other} = (value ?? {}) as Record<string, unknown>;
+
+    return (
+        Array.isArray(optionIndexes) &&
+        optionIndexes.every((optionIndex) => Number.isInteger(optionIndex)) &&
+        (other === undefined || typeof other === 'string')
+    );
+}
+
+async function readMessage(request: Request): Promise<AgentMessageInput> {
+    const message = await readJson(request);
 
     const {clientMessageId, fileIds = [], text} = (message ?? {}) as Record<string, unknown>;
 
@@ -498,7 +563,7 @@ export function chatHandler(options: ChatRouteOptionsI): ChatRouteHandler {
         try {
             requireOwnOrigin(request, appUrl);
 
-            const {agentKey, conversationId = '', fileId = '', route} = findPlace(request, basePath);
+            const {agentKey, conversationId = '', fileId = '', requestId = '', route} = findPlace(request, basePath);
             const answer = Object.hasOwn(route, request.method) ? route[request.method] : undefined;
 
             if (answer === undefined) {
@@ -525,6 +590,7 @@ export function chatHandler(options: ChatRouteOptionsI): ChatRouteHandler {
                 maxFileSizeBytes: getHostMaxFileSizeBytes(options.maxFileSizeBytes),
                 personId,
                 request,
+                requestId,
             });
         } catch (error) {
             const {code, message, retryAfterSeconds, status} = toRefusal(error, request);

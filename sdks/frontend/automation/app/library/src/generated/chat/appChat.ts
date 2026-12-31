@@ -1,7 +1,7 @@
 import {CallError, SessionEndedError} from './callErrors';
-import {getTooLongText} from './chatTexts';
+import {findOpenRequest, getTooLongText} from './chatTexts';
 
-import type {ChatClientI, ChatFileI, ChatFileLimitsI, ChatMessageI, ChatSummaryI} from './chatTypes';
+import type {ChatClientI, ChatDecisionType, ChatFileI, ChatFileLimitsI, ChatMessageI, ChatSummaryI} from './chatTypes';
 
 export interface ChatAgentI {
     fileLimits: ChatFileLimitsI;
@@ -15,6 +15,7 @@ export interface AppChatStateI {
     conversationId?: string;
     conversations?: ChatSummaryI[];
     error?: string;
+    isAnswering: boolean;
     isConnecting: boolean;
     listError?: string;
     isLoading: boolean;
@@ -37,6 +38,7 @@ export interface AppChatOptionsI {
 export type AppChatType = ReturnType<typeof createAppChat>;
 
 export const INITIAL_CHAT_STATE: AppChatStateI = {
+    isAnswering: false,
     isConnecting: false,
     isLoading: true,
     isLoadingConversations: false,
@@ -84,6 +86,8 @@ export function createAppChat({
     };
 
     const isWorking = () => state.messages.at(-1)?.state === 'RUNNING';
+
+    const isBusy = () => isWorking() && !findOpenRequest(state.messages.at(-1));
 
     const receiveAnswer = (answer: ChatMessageI) => {
         const messages = state.messages.map((message) => (message.id === answer.id ? answer : message));
@@ -233,7 +237,7 @@ export function createAppChat({
             return true;
         }
 
-        if (state.isSending || isWorking()) {
+        if (state.isSending || isBusy()) {
             return false;
         }
 
@@ -244,7 +248,7 @@ export function createAppChat({
         try {
             const {messages} = await client.getConversation(id);
 
-            if (isClosed || opening !== lastOpening || state.isSending || isWorking()) {
+            if (isClosed || opening !== lastOpening || state.isSending || isBusy()) {
                 return false;
             }
 
@@ -347,6 +351,42 @@ export function createAppChat({
         }
     };
 
+    const answerRequest = async (requestId: string, decision: ChatDecisionType) => {
+        if (state.isAnswering || findOpenRequest(state.messages.at(-1))?.id !== requestId) {
+            return false;
+        }
+
+        const answeredConversationId = conversationId;
+
+        const isShown = () => !isClosed && conversationId === answeredConversationId;
+
+        change({error: undefined, isAnswering: true});
+
+        try {
+            const answer = await client.answerRequest(agentKey, conversationId, requestId, decision);
+
+            if (isShown()) {
+                receiveAnswer(answer);
+
+                follow();
+            }
+
+            return true;
+        } catch (error) {
+            if (isShown() && error instanceof CallError) {
+                await showConversation();
+            }
+
+            if (isShown()) {
+                showError(error);
+            }
+
+            return false;
+        } finally {
+            change({isAnswering: false});
+        }
+    };
+
     const send = async (text: string, files: ChatFileI[] = []) => {
         const {agent, isSending} = state;
 
@@ -388,6 +428,7 @@ export function createAppChat({
     };
 
     return {
+        answerRequest,
         close: () => {
             isClosed = true;
 
@@ -396,7 +437,7 @@ export function createAppChat({
         deleteConversation,
         loadConversations,
         newChat: () => {
-            if (!state.isSending && !isWorking()) {
+            if (!state.isSending && !isBusy()) {
                 startConversation();
             }
         },

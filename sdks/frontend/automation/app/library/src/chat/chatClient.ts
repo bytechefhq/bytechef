@@ -92,6 +92,15 @@ export function createChatClient(agentKey: string, basePath: string): ChatClient
         requestJson<ChatConversationI>(getConversationUrl(conversationId));
 
     return {
+        answerRequest: (_agentKey, conversationId, requestId, decision) =>
+            requestJson<ChatMessageI>(
+                `${getConversationUrl(conversationId)}/requests/${encodeURIComponent(requestId)}/answer`,
+                {
+                    body: JSON.stringify(decision),
+                    headers: {'Content-Type': 'application/json'},
+                    method: 'POST',
+                }
+            ),
         deleteConversation: async (conversationId) => {
             await request(getConversationUrl(conversationId), {method: 'DELETE'});
         },
