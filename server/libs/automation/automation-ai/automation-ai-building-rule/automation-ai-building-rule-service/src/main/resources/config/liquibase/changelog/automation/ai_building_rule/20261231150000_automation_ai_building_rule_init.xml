@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261231150000-1" author="Ivica Cardic">
+        <createTable tableName="building_rule">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="scope" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_id" type="BIGINT"/>
+            <column name="project_id" type="BIGINT"/>
+            <column name="workspace_id" type="BIGINT"/>
+            <column name="text" type="VARCHAR(300)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="building_rule" indexName="idx_building_rule_user_id">
+            <column name="user_id"/>
+        </createIndex>
+        <createIndex tableName="building_rule" indexName="idx_building_rule_project_id">
+            <column name="project_id"/>
+        </createIndex>
+        <createIndex tableName="building_rule" indexName="idx_building_rule_workspace_id">
+            <column name="workspace_id"/>
+        </createIndex>
+        <addForeignKeyConstraint
+            baseTableName="building_rule"
+            baseColumnNames="project_id"
+            constraintName="fk_building_rule_project"
+            referencedTableName="project"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <addForeignKeyConstraint
+            baseTableName="building_rule"
+            baseColumnNames="workspace_id"
+            constraintName="fk_building_rule_workspace"
+            referencedTableName="workspace"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+    </changeSet>
+
+    <changeSet id="20261231150000-2" author="Ivica Cardic" contextFilter="mono or multitenant">
+        <addForeignKeyConstraint
+            baseTableName="building_rule"
+            baseColumnNames="user_id"
+            constraintName="fk_building_rule_user"
+            referencedTableName="user"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+    </changeSet>
+</databaseChangeLog>
