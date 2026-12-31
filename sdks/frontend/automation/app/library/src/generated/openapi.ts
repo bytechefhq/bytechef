@@ -148,6 +148,50 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/agents/{agentKey}/files": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Uploads a file for a chat
+         * @description Stores a file for a message to the agent. The body is the file itself: a JPEG or PNG picture, or a text file (.txt, .md or .csv) in UTF-8. The answer has the id that a message names in fileIds. A file that no message takes is removed later. It does not count towards the limit of calls per minute, but uploads have limits of their own (429).
+         */
+        readonly post: operations["uploadChatFile"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/agents/{agentKey}/files/{fileId}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Reads a file of a chat
+         * @description Returns a file the signed-in person sent or uploaded, always as an attachment.
+         */
+        readonly get: operations["readChatFile"];
+        readonly put?: never;
+        readonly post?: never;
+        /**
+         * Deletes a file that was not sent
+         * @description Deletes a file that no message has taken yet.
+         */
+        readonly delete: operations["deleteChatFile"];
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api-collections": {
         readonly parameters: {
             readonly query?: never;
@@ -766,6 +810,8 @@ export type components = {
              * @description A UUID the app makes for this message. Send the same one when the same message is sent again.
              */
             readonly clientMessageId: string;
+            /** @description The ids of uploaded files that go with the message. */
+            readonly fileIds?: readonly string[];
             /** @description The message of the person. */
             readonly text: string;
         };
@@ -1132,6 +1178,8 @@ export type components = {
     parameters: {
         /** @description The key under which an agent is bound to the app. */
         readonly agentKey: string;
+        /** @description The id of a file, from the answer of the upload or from a message. */
+        readonly chatFileId: string;
         /** @description The id of a conversation, a UUID. */
         readonly conversationId: string;
         /** @description The key of a data table, as GET /tables lists it. */
@@ -1386,6 +1434,105 @@ export interface operations {
             readonly 403: components["responses"]["forbidden"];
             readonly 404: components["responses"]["notFound"];
             readonly 409: components["responses"]["conflict"];
+            readonly 500: components["responses"]["internalServerError"];
+        };
+    };
+    readonly uploadChatFile: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description The name of the file, percent-encoded as UTF-8. */
+                readonly "X-ByteChef-File-Name": string;
+            };
+            readonly path: {
+                /** @description The key under which an agent is bound to the app. */
+                readonly agentKey: components["parameters"]["agentKey"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/octet-stream": string;
+            };
+        };
+        readonly responses: {
+            /** @description The file. */
+            readonly 201: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AppChatFile"];
+                };
+            };
+            readonly 400: components["responses"]["badRequest"];
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 413: components["responses"]["contentTooLarge"];
+            readonly 415: components["responses"]["unsupportedMediaType"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+            readonly 507: components["responses"]["insufficientStorage"];
+        };
+    };
+    readonly readChatFile: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description The key under which an agent is bound to the app. */
+                readonly agentKey: components["parameters"]["agentKey"];
+                /** @description The id of a file, from the answer of the upload or from a message. */
+                readonly fileId: components["parameters"]["chatFileId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The file. An app that sends the file on to a browser passes Content-Type, Content-Disposition, X-Content-Type-Options and Content-Security-Policy on unchanged. */
+            readonly 200: {
+                headers: {
+                    /** @description attachment, with the name of the file. */
+                    readonly "Content-Disposition"?: string;
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "*/*": string;
+                };
+            };
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+        };
+    };
+    readonly deleteChatFile: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description The key under which an agent is bound to the app. */
+                readonly agentKey: components["parameters"]["agentKey"];
+                /** @description The id of a file, from the answer of the upload or from a message. */
+                readonly fileId: components["parameters"]["chatFileId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The file is deleted. */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
             readonly 500: components["responses"]["internalServerError"];
         };
     };
