@@ -20,7 +20,9 @@ import static com.bytechef.component.ai.llm.constant.LLMConstants.SUBAGENT_CONVE
 import static com.bytechef.platform.component.definition.ApprovalComponentDefinition.REQUEST_APPROVAL;
 import static com.bytechef.platform.component.definition.ScriptComponentDefinition.SCRIPT;
 
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.MapUtils;
+import com.bytechef.component.ai.llm.util.CallerUtils;
 import com.bytechef.component.ai.llm.util.ToolInputDescriptionUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ai.agent.ActionToolFunction;
@@ -61,14 +63,16 @@ public class AiAgentToolFacade extends AbstractToolFacade {
     private static final String INPUT = "input";
 
     private final ClusterElementDefinitionService clusterElementDefinitionService;
+    private final JobService jobService;
 
     @SuppressFBWarnings("EI")
     public AiAgentToolFacade(
-        ClusterElementDefinitionService clusterElementDefinitionService, Evaluator evaluator) {
+        ClusterElementDefinitionService clusterElementDefinitionService, Evaluator evaluator, JobService jobService) {
 
         super(evaluator);
 
         this.clusterElementDefinitionService = clusterElementDefinitionService;
+        this.jobService = jobService;
     }
 
     public ToolCallback getFunctionToolCallback(
@@ -131,6 +135,12 @@ public class AiAgentToolFacade extends AbstractToolFacade {
         }
 
         return builder.build();
+    }
+
+    public boolean isCallerKnown(ClusterElement clusterElement, ActionContext context) {
+        return CallerUtils.isCallerKnown(
+            clusterElement.getComponentName(), clusterElement.getComponentVersion(),
+            clusterElement.getClusterElementName(), context, jobService);
     }
 
     /**

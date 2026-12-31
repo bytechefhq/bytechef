@@ -1124,6 +1124,10 @@ public final class AiAgentWorkflowUtils {
         toolElement.put("type", type);
         toolElement.put("parameters", toolParameters);
 
+        if (AiAgentToolInputUtils.containsCaller(toolParameters)) {
+            toolElement.put(WorkflowExtConstants.CALLER_REQUIRED, true);
+        }
+
         if (resolvedTool.connection()) {
             toolElement.put(WorkflowExtConstants.CONNECTIONS, buildClusterElementConnections(type, nodeName));
         }

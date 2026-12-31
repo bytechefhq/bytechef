@@ -24,7 +24,9 @@ import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.StringProperty;
 import com.bytechef.platform.component.domain.ValueProperty;
+import com.bytechef.platform.constant.JobInputConstants;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,6 +42,9 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public final class AiAgentToolInputUtils {
+
+    private static final Set<String> CALLER_VALUES = Set.of(
+        "${" + JobInputConstants.CALLER_INPUT + ".id}", "${" + JobInputConstants.CALLER_INPUT + ".login}");
 
     private static final Set<String> CONFIGURATION_INPUT_NAMES = Set.of(
         "agentUuid", "toolDescription", "toolName", "workflowUuid");
@@ -148,6 +153,26 @@ public final class AiAgentToolInputUtils {
         };
 
         return options == null ? List.of() : options;
+    }
+
+    public static boolean hasInvalidCallerValue(@Nullable Object value) {
+        return switch (value) {
+            case Map<?, ?> map -> containsCaller(map.keySet()) || hasInvalidCallerValue(map.values());
+            case Collection<?> items -> items.stream()
+                .anyMatch(AiAgentToolInputUtils::hasInvalidCallerValue);
+            case String text -> containsCaller(text) && !CALLER_VALUES.contains(text);
+            case null, default -> false;
+        };
+    }
+
+    public static boolean containsCaller(@Nullable Object value) {
+        return switch (value) {
+            case Map<?, ?> map -> containsCaller(map.keySet()) || containsCaller(map.values());
+            case Collection<?> items -> items.stream()
+                .anyMatch(AiAgentToolInputUtils::containsCaller);
+            case String text -> text.contains(JobInputConstants.CALLER_INPUT);
+            case null, default -> false;
+        };
     }
 
     public static boolean isModelFillable(Property property) {

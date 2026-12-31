@@ -264,6 +264,28 @@ class AiAgentToolInputUtilsTest {
                     .containsExactly("text");
     }
 
+    @Test
+    void testCallerIsOnlyAWholeValue() {
+        assertThat(
+            AiAgentToolInputUtils.hasInvalidCallerValue(
+                Map.of("filter", Map.of("owners", List.of("${__caller.login}")), "id", "${__caller.id}", "limit", 5)))
+                    .isFalse();
+        assertThat(AiAgentToolInputUtils.hasInvalidCallerValue(null)).isFalse();
+        assertThat(AiAgentToolInputUtils.containsCaller(Map.of("filter", List.of(Map.of("a", "${__caller.id}")))))
+            .isTrue();
+        assertThat(AiAgentToolInputUtils.containsCaller(Map.of("filter", "${trigger_1.id}"))).isFalse();
+
+        for (String value : List.of(
+            "owner = ${__caller.login}", "${__caller.name}", "${__caller}", "=__caller.login",
+            "=fromAi('owner', 'STRING', {'defaultValue': '${__caller.login}'})")) {
+
+            assertThat(AiAgentToolInputUtils.hasInvalidCallerValue(Map.of("filter", List.of(value)))).as(value)
+                .isTrue();
+        }
+
+        assertThat(AiAgentToolInputUtils.hasInvalidCallerValue(Map.of("${__caller.id}", "a"))).isTrue();
+    }
+
     private static Map<String, Object> fillUnsetInputs(
         Map<String, ?> parameters, List<String> modelFilledInputs,
         com.bytechef.component.definition.Property... properties) {

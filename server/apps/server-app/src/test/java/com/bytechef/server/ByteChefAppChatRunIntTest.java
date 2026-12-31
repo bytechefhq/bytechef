@@ -91,6 +91,7 @@ import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.platform.workflow.execution.util.WorkflowCallResults;
 import com.bytechef.server.util.ScriptedModelServer;
 import com.bytechef.server.util.ScriptedModelServer.ChatRequest;
@@ -101,6 +102,7 @@ import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -116,6 +118,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.LongConsumer;
 import java.util.function.Supplier;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -157,6 +160,7 @@ class ByteChefAppChatRunIntTest {
     private static final String ADDITION_TOOL_NAME = "MATHHELPER_ADDITION";
     private static final String AGENT_KEY = "assistant";
     private static final String APP_USER_LOGIN = "ana@example.com";
+    private static final Map<String, Object> CALLER = Map.of("id", 7, "login", APP_USER_LOGIN);
     private static final String GET_TOOL_NAME = "HTTPCLIENT_GET";
     private static final Map<String, Object> NUMBERS = Map.of("firstNumber", 40, "secondNumber", 2);
     private static final byte[] PNG = {
@@ -175,6 +179,9 @@ class ByteChefAppChatRunIntTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(60);
 
     private static Path fileStorageDirectory;
+
+    @Autowired
+    private ApprovalTokens approvalTokens;
 
     @Autowired
     private AiAgentFacade aiAgentFacade;
@@ -261,6 +268,10 @@ class ByteChefAppChatRunIntTest {
     static void registerProperties(DynamicPropertyRegistry dynamicPropertyRegistry) throws IOException {
         fileStorageDirectory = Files.createTempDirectory("app-chat-files");
 
+        InetAddress loopbackAddress = InetAddress.getLoopbackAddress();
+
+        dynamicPropertyRegistry.add(
+            "bytechef.component.http.allowed-private-hosts", loopbackAddress::getHostAddress);
         dynamicPropertyRegistry.add("bytechef.file-storage.filesystem.basedir", fileStorageDirectory::toString);
     }
 
@@ -759,6 +770,113 @@ class ByteChefAppChatRunIntTest {
     }
 
     @Test
+    void testToolGetsThePersonInTheChat() {
+        AiAgentDTO aiAgent = createAgent("Own rows");
+
+        addToolOfThePerson(aiAgent, false);
+        addElement(
+            aiAgent, AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "actionName", "subtraction", "componentName", "mathHelper", "componentVersion", 1, "parameters",
+                Map.of("firstNumber", "${__caller.id}", "secondNumber", -4000), "requiresApproval", false));
+        createApp(aiAgent);
+
+        scriptedModelServer.answerToolCalls(
+            new ToolCall(GET_TOOL_NAME, Map.of("queryParameters", Map.of("owner", List.of("bob@example.com")))),
+            new ToolCall(SUBTRACTION_TOOL_NAME, Map.of("firstNumber", 1)));
+        scriptedModelServer.answerText("Your", " rows.");
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Show the rows of ${__caller.login}");
+
+        assertAnswer(conversationId, AppConversationMessageState.COMPLETED, null, "Your rows.");
+
+        AppUser appUser = Objects.requireNonNull(appPrincipal.user());
+
+        assertThat(scriptedModelServer.getToolQueries()).as("messages %s", getLastModelMessages())
+            .singleElement(InstanceOfAssertFactories.STRING)
+            .isEqualTo("owner=" + APP_USER_LOGIN);
+        assertThat(getLastModelMessages())
+            .anyMatch(message -> message.contains(String.valueOf(appUser.id() + 4000)))
+            .noneMatch(message -> message.contains(APP_USER_LOGIN));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "true,false", "false,true", "false,false"
+    })
+    void testToolOfThePersonIsRefusedInOtherRuns(boolean startedFromApp, boolean callerSent) {
+        AiAgentDTO aiAgent = createAgent("Own rows");
+
+        addToolOfThePerson(aiAgent, false);
+
+        ResolvedAgent resolvedAgent = deploy(aiAgent);
+
+        scriptedModelServer.answerToolCalls(new ToolCall(GET_TOOL_NAME, Map.of()));
+        scriptedModelServer.answerText("No rows.");
+
+        long jobId = send(
+            resolvedAgent, "conversation", "Show my rows", new RecordingBridge(), createdJobId -> {},
+            callerSent ? Map.of(JobInputConstants.CALLER_INPUT, CALLER) : Map.of(), startedFromApp);
+
+        awaitStatus(jobId, Job.Status.COMPLETED);
+
+        assertThat(scriptedModelServer.getToolQueries()).isEmpty();
+        assertThat(getLastModelMessages()).anyMatch(message -> message.contains("This tool was not run."));
+    }
+
+    @Test
+    void testToolOfThePersonIsRefusedInACalledAgent() {
+        AiAgentDTO calledAgent = createAgent("Own rows");
+
+        addToolOfThePerson(calledAgent, false);
+        createApp(createCallingAgent(calledAgent));
+
+        scriptedModelServer.answerToolCalls(new ToolCall(getAgentToolName(calledAgent), Map.of("message", "Help")));
+        scriptedModelServer.answerToolCalls(new ToolCall(GET_TOOL_NAME, Map.of()));
+        scriptedModelServer.answerText("No rows.");
+        scriptedModelServer.answerText("It has none.");
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Show my rows");
+
+        assertAnswer(conversationId, AppConversationMessageState.COMPLETED, null, "It has none.");
+
+        assertThat(scriptedModelServer.getToolQueries()).isEmpty();
+    }
+
+    @Test
+    void testToolGetsThePersonAfterAnApproval() {
+        AiAgentDTO aiAgent = createAgent("Own rows");
+
+        addToolOfThePerson(aiAgent, true);
+        addElement(aiAgent, AiAgentElement.KIND_APPROVAL_GATE, null, Map.of());
+
+        ResolvedAgent resolvedAgent = deploy(aiAgent);
+
+        scriptedModelServer.answerToolCalls(new ToolCall(GET_TOOL_NAME, Map.of()));
+        scriptedModelServer.answerText("Your rows.");
+
+        long jobId = send(
+            resolvedAgent, "conversation", "Show my rows", new RecordingBridge(), createdJobId -> {},
+            Map.of(JobInputConstants.CALLER_INPUT, CALLER), true);
+
+        awaitStatus(jobId, Job.Status.WAITING);
+
+        assertThat(scriptedModelServer.getToolQueries()).isEmpty();
+
+        assertThat(resume(approvalTokens.toSignedToken(getJobResumeId(jobId), Duration.ofMinutes(5))))
+            .isEqualTo(JobResumeOutcome.OK);
+
+        awaitStatus(jobId, Job.Status.COMPLETED);
+
+        assertThat(scriptedModelServer.getToolQueries()).singleElement(InstanceOfAssertFactories.STRING)
+            .isEqualTo("owner=" + APP_USER_LOGIN);
+    }
+
+    @Test
     void testApprovalStopsTheAnswer() {
         createApp(createApprovalAgent());
 
@@ -1143,6 +1261,17 @@ class ByteChefAppChatRunIntTest {
             Map.of(
                 "actionName", "get", "componentName", "httpClient", "componentVersion", 1, "parameters",
                 Map.of("uri", scriptedModelServer.getToolUrl()), "requiresApproval", false));
+    }
+
+    private void addToolOfThePerson(AiAgentDTO aiAgent, boolean requiresApproval) {
+        addElement(
+            aiAgent, AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "actionName", "get", "componentName", "httpClient", "componentVersion", 1, "parameters",
+                Map.of(
+                    "queryParameters", Map.of("owner", List.of("${__caller.login}")),
+                    "uri", scriptedModelServer.getToolUrl()),
+                "requiresApproval", requiresApproval));
     }
 
     private void addTool(AiAgentDTO aiAgent, String actionName, boolean requiresApproval) {
@@ -1544,6 +1673,13 @@ class ByteChefAppChatRunIntTest {
         ResolvedAgent resolvedAgent, String conversationId, String message, SseStreamBridge sseStreamBridge,
         LongConsumer jobCreatedCallback) {
 
+        return send(resolvedAgent, conversationId, message, sseStreamBridge, jobCreatedCallback, Map.of(), true);
+    }
+
+    private long send(
+        ResolvedAgent resolvedAgent, String conversationId, String message, SseStreamBridge sseStreamBridge,
+        LongConsumer jobCreatedCallback, Map<String, ?> additionalInputs, boolean startedFromApp) {
+
         AppPrincipal appPrincipal = new AppPrincipal(
             TenantContext.getCurrentTenantId(), 1L, 1L, Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT,
             newAppUser());
@@ -1554,6 +1690,7 @@ class ByteChefAppChatRunIntTest {
             resolvedAgent.triggerName(),
             Map.of("attachments", List.of(), "conversationId", conversationId, "message", message));
         inputs.put(JobInputConstants.TRIGGER_NAME_INPUT, resolvedAgent.triggerName());
+        inputs.putAll(additionalInputs);
 
         Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
             appPrincipal, null, List.of(new SimpleGrantedAuthority("ROLE_APP")));
@@ -1562,7 +1699,7 @@ class ByteChefAppChatRunIntTest {
             authentication,
             () -> webhookWorkflowExecutor.executeStreamed(
                 resolvedAgent.workflowId(), resolvedAgent.projectDeploymentId(), PlatformType.AUTOMATION, inputs,
-                AppRunMetadata.of(appPrincipal), sseStreamBridge, jobCreatedCallback));
+                startedFromApp ? AppRunMetadata.of(appPrincipal) : Map.of(), sseStreamBridge, jobCreatedCallback));
     }
 
     private AppConversationMessageDTO sendToApp(String conversationId, String text) {

@@ -17,6 +17,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -387,7 +388,8 @@ public class RuleEnforcingToolCallbackIntTest {
             new ClusterElementDefinitionServiceImpl(componentDefinitionRegistry, contextFactory, List.of(), mock());
 
         ClusterElementToolCallbacks clusterElementToolCallbacks = new ClusterElementToolCallbacks(
-            new AiAgentToolFacade(realClusterElementDefinitionService, evaluator), realClusterElementDefinitionService,
+            new AiAgentToolFacade(realClusterElementDefinitionService, evaluator, mock(JobService.class)),
+            realClusterElementDefinitionService,
             List.of(componentRuleEnforcer));
 
         MultipleConnectionsPerformFunction performFunction = (
@@ -445,7 +447,8 @@ public class RuleEnforcingToolCallbackIntTest {
             Map.of(), "aiAgent_1");
 
         ClusterElementToolCallbacks outerAgentToolCallbacks = new ClusterElementToolCallbacks(
-            new AiAgentToolFacade(realClusterElementDefinitionService, evaluator), realClusterElementDefinitionService,
+            new AiAgentToolFacade(realClusterElementDefinitionService, evaluator, mock(JobService.class)),
+            realClusterElementDefinitionService,
             List.of());
 
         List<ToolCallback> toolCallbacks = outerAgentToolCallbacks.build(

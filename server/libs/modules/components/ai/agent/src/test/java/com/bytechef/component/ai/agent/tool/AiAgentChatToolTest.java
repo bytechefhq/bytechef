@@ -1073,7 +1073,8 @@ class AiAgentChatToolTest {
         AiAgentToolFacade aiAgentToolFacade = new AiAgentToolFacade(
             clusterElementDefinitionService,
             SpelEvaluator.builder()
-                .build());
+                .build(),
+            createJobService());
 
         List<ComponentRuleEnforcer> componentRuleEnforcers =
             decisionFunction == null ? List.of() : List.of(createComponentRuleEnforcer(decisionFunction));

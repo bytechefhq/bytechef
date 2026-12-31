@@ -34,6 +34,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ai.agent.ActionToolFunction;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
@@ -87,7 +88,7 @@ class AiAgentToolFacadeTest {
     private final Evaluator evaluator = mock(Evaluator.class);
 
     private final AiAgentToolFacade aiAgentToolFacade =
-        new AiAgentToolFacade(clusterElementDefinitionService, evaluator);
+        new AiAgentToolFacade(clusterElementDefinitionService, evaluator, mock(JobService.class));
 
     @Test
     void testToolNameFallsBackToTheClusterElement() {
@@ -611,7 +612,7 @@ class AiAgentToolFacadeTest {
             "Request Approval", "approval/v1/requestApproval", parameters, "approval_1");
 
         AiAgentToolFacade approvalAiAgentToolFacade = new AiAgentToolFacade(
-            approvalClusterElementDefinitionService, evaluator);
+            approvalClusterElementDefinitionService, evaluator, mock(JobService.class));
 
         ToolCallback toolCallback = approvalAiAgentToolFacade.getFunctionToolCallback(
             clusterElement, Map.of(), null, mock(ActionContext.class));

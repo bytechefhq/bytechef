@@ -2532,6 +2532,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         List<AiAgentChannel> channels = agentChannelService.getByAgentId(agent.getId());
         List<AiAgentElement> elements = agentElementService.getByAgentId(agent.getId());
 
+        validateCaller(agent, channels, elements);
+
         String definition = AiAgentWorkflowUtils.generate(
             agent, channels, elements, this::resolveSubAgentRef, resolveCreatorUserId(agent),
             resolveChannels(channels), this::resolveTool);
@@ -2918,6 +2920,40 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             .orElseThrow(
                 () -> new ConfigurationException(
                     "Unknown agent channel type: " + channelType, AiAgentErrorType.UNKNOWN_CHANNEL_TYPE));
+    }
+
+    private static void validateCaller(
+        AiAgent agent, List<AiAgentChannel> channels, List<AiAgentElement> elements) {
+
+        boolean invalid = AiAgentToolInputUtils.containsCaller(agent.getInstructions()) ||
+            AiAgentToolInputUtils.containsCaller(agent.getSettings()) ||
+            channels.stream()
+                .anyMatch(channel -> AiAgentToolInputUtils.containsCaller(channel.getParameters()))
+            ||
+            elements.stream()
+                .anyMatch(AiAgentFacadeImpl::hasInvalidCallerValue);
+
+        if (invalid) {
+            throw new ConfigurationException(
+                "The person in the chat can only be the whole value of an input of a tool: ${__caller.id} or " +
+                    "${__caller.login}.",
+                AiAgentErrorType.CALLER_NOT_ALLOWED);
+        }
+    }
+
+    private static boolean hasInvalidCallerValue(AiAgentElement element) {
+        Map<String, ?> parameters = element.getParameters();
+
+        if (!AiAgentElement.KIND_TOOL.equals(element.getKind())) {
+            return AiAgentToolInputUtils.containsCaller(parameters);
+        }
+
+        Map<String, Object> otherParameters = new HashMap<>(parameters);
+
+        Object toolInputs = otherParameters.remove(AiAgentConstants.TOOL_PARAM_PARAMETERS);
+
+        return AiAgentToolInputUtils.containsCaller(otherParameters) ||
+            AiAgentToolInputUtils.hasInvalidCallerValue(toolInputs);
     }
 
     private static boolean isSingletonKind(String kind) {

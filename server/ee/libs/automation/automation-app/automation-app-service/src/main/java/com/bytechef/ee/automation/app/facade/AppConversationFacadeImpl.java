@@ -589,6 +589,8 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
 
         inputs.put(JobInputConstants.TRIGGER_NAME_INPUT, resolvedAgent.triggerName());
 
+        putCaller(inputs, caller);
+
         long startNanoTime = System.nanoTime();
         Long jobId = null;
         RuntimeException failure = null;
@@ -614,6 +616,28 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         }
 
         recordRun(caller, agentKey, jobId, failure, startNanoTime);
+    }
+
+    private static void putCaller(Map<String, Object> inputs, Caller caller) {
+        inputs.remove(JobInputConstants.CALLER_INPUT);
+
+        AppPrincipal appPrincipal = caller.appPrincipal();
+
+        AppUser appUser = appPrincipal.user();
+
+        if (appUser == null) {
+            return;
+        }
+
+        String login = appUser.login();
+
+        if (login.contains("fromAi(") || login.contains("${") || login.startsWith("=")) {
+            log.warn("The login of user {} is not given to the tools of an agent", appUser.id());
+
+            return;
+        }
+
+        inputs.put(JobInputConstants.CALLER_INPUT, Map.of("id", appUser.id(), "login", login));
     }
 
     private void stop(long answerId) {

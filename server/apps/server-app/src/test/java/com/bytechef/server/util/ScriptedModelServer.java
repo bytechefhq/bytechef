@@ -25,6 +25,7 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -59,6 +60,8 @@ public final class ScriptedModelServer implements AutoCloseable {
     private final HttpServer httpServer;
     private final ObjectMapper objectMapper;
     private final List<ChatRequest> requests = new CopyOnWriteArrayList<>();
+    private final List<String> toolQueries = new CopyOnWriteArrayList<>();
+
     private volatile @Nullable Hold toolHold;
 
     @SuppressFBWarnings("EI2")
@@ -109,6 +112,10 @@ public final class ScriptedModelServer implements AutoCloseable {
         return List.copyOf(requests);
     }
 
+    public List<String> getToolQueries() {
+        return List.copyOf(toolQueries);
+    }
+
     public String getToolUrl() {
         return getUrl() + TOOL_PATH;
     }
@@ -131,6 +138,7 @@ public final class ScriptedModelServer implements AutoCloseable {
 
         answers.clear();
         requests.clear();
+        toolQueries.clear();
     }
 
     @Override
@@ -164,6 +172,10 @@ public final class ScriptedModelServer implements AutoCloseable {
 
     private void handleTool(HttpExchange httpExchange) throws IOException {
         try (httpExchange) {
+            URI uri = httpExchange.getRequestURI();
+
+            toolQueries.add(String.valueOf(uri.getQuery()));
+
             Hold hold = toolHold;
 
             if (hold != null) {
