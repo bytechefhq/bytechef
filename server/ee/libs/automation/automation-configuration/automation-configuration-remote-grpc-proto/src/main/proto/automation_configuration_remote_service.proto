@@ -21,15 +21,30 @@ service DiscordBotRemoteService {
 }
 
 service PermissionRemoteService {
+  rpc CanUseConnectionInWorkflow(ConnectionWorkflowRequest) returns (BoolResponse);
+  rpc CanUseConnectionInWorkspace(ConnectionWorkspaceRequest) returns (BoolResponse);
+  rpc CanUseEmbeddedConnection(ConnectionEnvironmentRequest) returns (BoolResponse);
+  rpc GetMyEmbeddedScopes(EmbeddedScopesRequest) returns (StringsResponse);
   rpc GetMyWorkspaceRole(IdRequest) returns (OptionalStringResponse);
   rpc GetMyWorkspaceScopes(IdRequest) returns (StringsResponse);
+  rpc GetMyWorkspaceScopesInEnvironment(WorkspaceEnvironmentRequest) returns (StringsResponse);
+  rpc HasEmbeddedScope(EmbeddedScopeRequest) returns (BoolResponse);
+  rpc HasEmbeddedScopeInEnvironment(EmbeddedScopeEnvironmentRequest) returns (BoolResponse);
+  rpc HasEmbeddedScopeInEveryEnvironment(EmbeddedScopeRequest) returns (BoolResponse);
   rpc HasResourceRole(ResourceRoleRequest) returns (BoolResponse);
   rpc HasResourceScope(ResourceScopeRequest) returns (BoolResponse);
+  rpc HasResourceScopeInEnvironment(ResourceScopeEnvironmentRequest) returns (BoolResponse);
   rpc HasWorkflowScope(WorkflowScopeRequest) returns (BoolResponse);
+  rpc HasWorkflowScopeIfProjectWorkflow(WorkflowScopeEnvironmentRequest) returns (BoolResponse);
+  rpc HasWorkflowScopeInEnvironment(WorkflowScopeEnvironmentRequest) returns (BoolResponse);
   rpc HasWorkspaceRole(WorkspaceRoleRequest) returns (BoolResponse);
   rpc HasWorkspaceScope(WorkspaceScopeRequest) returns (BoolResponse);
   rpc HasWorkspaceScopeForProject(ProjectScopeRequest) returns (BoolResponse);
+  rpc HasWorkspaceScopeForProjectInEnvironment(ProjectScopeEnvironmentRequest) returns (BoolResponse);
+  rpc HasWorkspaceScopeInEnvironment(WorkspaceScopeEnvironmentRequest) returns (BoolResponse);
+  rpc HasWorkspaceScopeInEveryEnvironment(WorkspaceScopeRequest) returns (BoolResponse);
   rpc IsCurrentUser(IdRequest) returns (BoolResponse);
+  rpc IsEmbeddedMember(google.protobuf.Empty) returns (BoolResponse);
   rpc IsResourceOwner(ResourceOwnerRequest) returns (BoolResponse);
   rpc IsTenantAdmin(google.protobuf.Empty) returns (BoolResponse);
 }
@@ -334,6 +349,64 @@ message RemoteProjectDeploymentWorkflowConnections {
 
 message ProjectDeploymentWorkflowConnectionResult {
   optional RemoteProjectDeploymentWorkflowConnection connection = 1;
+}
+
+message ConnectionEnvironmentRequest {
+  int64 connection_id = 1;
+  string environment = 2;
+}
+
+message ConnectionWorkflowRequest {
+  int64 connection_id = 1;
+  string workflow_id = 2;
+  string environment = 3;
+}
+
+message ConnectionWorkspaceRequest {
+  int64 connection_id = 1;
+  int64 workspace_id = 2;
+  string environment = 3;
+}
+
+message EmbeddedScopeEnvironmentRequest {
+  string scope = 1;
+  string environment = 2;
+}
+
+message EmbeddedScopeRequest {
+  string scope = 1;
+}
+
+message EmbeddedScopesRequest {
+  optional string environment = 1;
+}
+
+message ProjectScopeEnvironmentRequest {
+  int64 project_id = 1;
+  string scope = 2;
+  string environment = 3;
+}
+
+message ResourceScopeEnvironmentRequest {
+  ResourceScopeRequest resource_scope = 1;
+  string environment = 2;
+}
+
+message WorkflowScopeEnvironmentRequest {
+  string workflow_id = 1;
+  string scope = 2;
+  string environment = 3;
+}
+
+message WorkspaceEnvironmentRequest {
+  int64 workspace_id = 1;
+  string environment = 2;
+}
+
+message WorkspaceScopeEnvironmentRequest {
+  int64 workspace_id = 1;
+  string scope = 2;
+  string environment = 3;
 }
 
 message ProjectDeploymentWorkflowResult {

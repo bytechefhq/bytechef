@@ -3,7 +3,9 @@ dependencies {
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-api"))
     implementation(project(":server:libs:core:commons:commons-util"))
+    implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     implementation(project(":server:libs:platform:platform-discord-gateway:platform-discord-gateway-api"))
+    implementation(project(":server:libs:platform:platform-security-web:platform-security-web-api"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-task-dispatcher:platform-workflow-task-dispatcher-api"))
 
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-remote-grpc"))
@@ -38,7 +40,6 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-api"))
     testImplementation(project(":server:libs:platform:platform-category:platform-category-api"))
     testImplementation(project(":server:libs:platform:platform-category:platform-category-service"))
-    testImplementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     testImplementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
     testImplementation(project(":server:libs:platform:platform-connection:platform-connection-service"))
     testImplementation(project(":server:libs:platform:platform-file-storage:platform-file-storage-api"))

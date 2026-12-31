@@ -45,6 +45,7 @@ import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerContributor;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectService;
@@ -168,6 +169,9 @@ class RemoteProjectWorkflowExecutionFacadeClientIntTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @MockitoBean
+    private PermissionService permissionService;
+
     @Autowired
     private PrincipalJobService principalJobService;
 
@@ -211,6 +215,8 @@ class RemoteProjectWorkflowExecutionFacadeClientIntTest {
         when(componentDefinition.getIcon()).thenReturn("icon");
         when(componentDefinitionService.hasComponentDefinition(anyString(), any())).thenReturn(true);
         when(componentDefinitionService.getComponentDefinition(anyString(), any())).thenReturn(componentDefinition);
+        when(permissionService.hasResourceScope(any(), anyString(), anyString())).thenReturn(true);
+        when(permissionService.hasWorkflowScope(anyString(), anyString())).thenReturn(true);
         when(projectFacade.getWorkspaceProjectWorkflows(anyLong())).thenReturn(List.of());
 
         workspace = workspaceRepository.save(new Workspace("remote-execution-workspace-" + UUID.randomUUID()));

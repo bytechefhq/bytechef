@@ -27,14 +27,13 @@ import com.bytechef.platform.user.repository.PersistentTokenRepository;
 import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.service.UserServiceImpl;
-import com.bytechef.platform.user.service.WorkspaceMembershipAssigner;
+import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.OptionalLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -139,12 +138,12 @@ class CurrentUserResolverIntTest {
             ApplicationEventPublisher applicationEventPublisher, AuthorityRepository authorityRepository,
             CacheManager cacheManager, PasswordEncoder passwordEncoder,
             PersistentTokenRepository persistentTokenRepository, PlatformTransactionManager transactionManager,
-            UserRepository userRepository,
-            ObjectProvider<WorkspaceMembershipAssigner> workspaceMembershipAssignerProvider) {
+            UserRepository userRepository) {
 
             return new UserServiceImpl(
-                authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository, transactionManager,
-                userRepository, workspaceMembershipAssignerProvider);
+                applicationEventPublisher, new ApplicationProperties(), authorityRepository, cacheManager,
+                passwordEncoder, persistentTokenRepository, transactionManager, mock(TenantService.class),
+                userRepository);
         }
 
         @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")

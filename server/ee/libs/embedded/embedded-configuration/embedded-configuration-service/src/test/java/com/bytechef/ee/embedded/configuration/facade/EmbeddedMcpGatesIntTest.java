@@ -516,7 +516,7 @@ class EmbeddedMcpGatesIntTest {
     void testAnEditorEditsButOnlyAnAdminDeletesAServer() {
         authenticate(EDITOR_IN_PRODUCTION, false);
 
-        embeddedMcpServerFacade.updateEmbeddedMcpServer(productionServerId, "renamed", null, null, null);
+        embeddedMcpServerFacade.updateEmbeddedMcpServer(productionServerId, "renamed", null, null);
         embeddedMcpServerFacade.updateEmbeddedMcpServerTags(productionServerId, List.of());
         embeddedMcpServerFacade.updateEmbeddedMcpToolEnabled(mcpToolId, false);
 
@@ -538,7 +538,7 @@ class EmbeddedMcpGatesIntTest {
         assertThat(createdMcpServer.getId()).isNotNull();
 
         assertThatThrownBy(
-            () -> embeddedMcpServerFacade.updateEmbeddedMcpServer(developmentServerId, "renamed", null, null, null))
+            () -> embeddedMcpServerFacade.updateEmbeddedMcpServer(developmentServerId, "renamed", null, null))
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> embeddedMcpServerFacade.updateEmbeddedMcpServerTags(developmentServerId, List.of()))
             .isInstanceOf(AccessDeniedException.class);
@@ -635,7 +635,7 @@ class EmbeddedMcpGatesIntTest {
             .orElseThrow();
 
         assertThatThrownBy(
-            () -> embeddedMcpServerFacade.updateEmbeddedMcpComponent(developmentMcpComponent, null, null, List.of()))
+            () -> embeddedMcpServerFacade.updateEmbeddedMcpComponent(developmentMcpComponent, null, List.of()))
                 .isInstanceOf(AccessDeniedException.class);
 
         assertThat(mcpToolRepository.findById(developmentMcpToolId)).isPresent();
@@ -644,7 +644,7 @@ class EmbeddedMcpGatesIntTest {
 
         assertThat(mcpToolRepository.findById(mcpToolId)).isEmpty();
 
-        embeddedMcpServerFacade.updateEmbeddedMcpComponent(productionMcpComponent, null, null, List.of());
+        embeddedMcpServerFacade.updateEmbeddedMcpComponent(productionMcpComponent, null, List.of());
     }
 
     @Test
@@ -737,7 +737,7 @@ class EmbeddedMcpGatesIntTest {
 
         assertThat(connectedUserMcpServerFacade.getConnectedUserMcpServers(connectedUser.getId())).hasSize(1);
 
-        embeddedMcpServerFacade.updateEmbeddedMcpServer(developmentServerId, "renamed", null, null, null);
+        embeddedMcpServerFacade.updateEmbeddedMcpServer(developmentServerId, "renamed", null, null);
         embeddedMcpServerFacade.updateEmbeddedMcpServerSecretKey(developmentServerId);
 
         McpServer stagingMcpServer = embeddedMcpServerFacade.createEmbeddedMcpServer(
@@ -769,7 +769,7 @@ class EmbeddedMcpGatesIntTest {
         authenticate(NON_MEMBER, false);
 
         assertThatThrownBy(
-            () -> embeddedMcpServerFacade.updateEmbeddedMcpServer(productionServerId, "renamed", null, null, null))
+            () -> embeddedMcpServerFacade.updateEmbeddedMcpServer(productionServerId, "renamed", null, null))
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(
             () -> embeddedMcpServerFacade.createEmbeddedMcpServer("created", Environment.PRODUCTION, null))

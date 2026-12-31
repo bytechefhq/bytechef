@@ -45,15 +45,6 @@ public interface WorkspaceMembershipAssigner {
     void validateAssignments(List<WorkspaceAssignment> assignments);
 
     /**
-     * Removes every workspace membership the user holds. Called by the user delete before the user row goes: the
-     * {@code workspace_user.user_id} foreign key exists only on monolithic deployments, so elsewhere the rows would
-     * outlive their user and break the members view, which resolves each row's user.
-     *
-     * @param userId the user being deleted
-     */
-    void removeMemberships(long userId);
-
-    /**
      * One workspace placement. The role travels as its enum name because {@code WorkspaceRole} is declared in the
      * automation modules this interface deliberately cannot see.
      *

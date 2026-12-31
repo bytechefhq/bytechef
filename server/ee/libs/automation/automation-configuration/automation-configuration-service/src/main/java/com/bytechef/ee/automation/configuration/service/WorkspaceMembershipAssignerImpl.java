@@ -8,23 +8,14 @@
 package com.bytechef.ee.automation.configuration.service;
 
 import com.bytechef.automation.configuration.service.PermissionService;
-import com.bytechef.automation.configuration.service.PermissionService.UserWorkspacePair;
-import com.bytechef.ee.automation.configuration.audit.WorkspaceAuditEvents;
-import com.bytechef.ee.automation.configuration.audit.WorkspaceAuditMapper;
-import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.exception.WorkspaceErrorType;
 import com.bytechef.ee.automation.configuration.exception.WorkspaceUserErrorType;
-import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.user.service.WorkspaceMembershipAssigner;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,22 +29,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class WorkspaceMembershipAssignerImpl implements WorkspaceMembershipAssigner {
 
-    private final EmbeddedUserService embeddedUserService;
     private final PermissionService permissionService;
     private final WorkspaceService workspaceService;
-    private final WorkspaceUserRepository workspaceUserRepository;
     private final WorkspaceUserService workspaceUserService;
 
     @SuppressFBWarnings("EI")
     public WorkspaceMembershipAssignerImpl(
-        EmbeddedUserService embeddedUserService, PermissionService permissionService,
-        WorkspaceService workspaceService, WorkspaceUserRepository workspaceUserRepository,
+        PermissionService permissionService, WorkspaceService workspaceService,
         WorkspaceUserService workspaceUserService) {
 
-        this.embeddedUserService = embeddedUserService;
         this.permissionService = permissionService;
         this.workspaceService = workspaceService;
-        this.workspaceUserRepository = workspaceUserRepository;
         this.workspaceUserService = workspaceUserService;
     }
 
@@ -81,30 +67,6 @@ public class WorkspaceMembershipAssignerImpl implements WorkspaceMembershipAssig
                     "Workspace " + workspaceId + " does not exist", WorkspaceErrorType.WORKSPACE_NOT_FOUND);
             }
         }
-    }
-
-    @Override
-    @Audited(event = WorkspaceAuditEvents.WORKSPACE_MEMBERSHIPS_REMOVED, mapper = WorkspaceAuditMapper.class)
-    public void removeMemberships(long userId) {
-        List<WorkspaceUser> workspaceUsers = workspaceUserRepository.findAllByUserId(userId);
-
-        workspaceUserRepository.deleteByUserId(userId);
-
-        Set<Long> workspaceIds = new LinkedHashSet<>();
-
-        for (WorkspaceUser workspaceUser : workspaceUsers) {
-            workspaceIds.add(workspaceUser.getWorkspaceId());
-        }
-
-        List<UserWorkspacePair> cacheEvictionTargets = new ArrayList<>();
-
-        for (Long workspaceId : workspaceIds) {
-            cacheEvictionTargets.add(new UserWorkspacePair(userId, workspaceId));
-        }
-
-        permissionService.evictWorkspaceScopeCaches(cacheEvictionTargets);
-
-        embeddedUserService.deleteEmbeddedMemberships(userId);
     }
 
     private static WorkspaceRole parseRole(String roleName) {

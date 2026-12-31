@@ -57,77 +57,33 @@ class WorkspaceAuditMapperTest {
     }
 
     @Test
-    void testMembershipsRemovedRecordsEachWorkspaceOnce() {
-        when(workspaceUserRepository.findAllByUserId(2L)).thenReturn(List.of(
-            WorkspaceUser.forRole(2L, 4L, WorkspaceRole.ADMIN, Environment.DEVELOPMENT),
-            WorkspaceUser.forRole(2L, 4L, WorkspaceRole.VIEWER, Environment.PRODUCTION),
-            WorkspaceUser.forRole(2L, 6L, WorkspaceRole.EDITOR)));
-
-        Map<String, Object> arguments = Map.of("userId", 2L);
-
-        Object captured = workspaceAuditMapper.capture(
-            invocation(WorkspaceAuditEvents.WORKSPACE_MEMBERSHIPS_REMOVED, arguments, null));
-
-        assertThat(workspaceAuditMapper.map(
-            invocation(WorkspaceAuditEvents.WORKSPACE_MEMBERSHIPS_REMOVED, arguments, captured)))
-                .containsExactlyInAnyOrderEntriesOf(
-                    Map.of("userId", "2", "workspaceIds", "4,6", "workspaceCount", "2"));
-    }
-
-    @Test
-    void testMembershipsRemovedOverTheLimitKeepsWholeIdsAndRecordsTheFullCount() {
+    void testDeletedOverTheLimitKeepsWholeIdsAndRecordsTheFullCount() {
         List<WorkspaceUser> workspaceUsers = new ArrayList<>();
 
-        for (long workspaceId = 1000; workspaceId < 1100; workspaceId++) {
-            workspaceUsers.add(WorkspaceUser.forRole(2L, workspaceId, WorkspaceRole.EDITOR));
+        for (long userId = 1000; userId < 1100; userId++) {
+            workspaceUsers.add(WorkspaceUser.forRole(userId, 4L, WorkspaceRole.EDITOR));
         }
 
-        when(workspaceUserRepository.findAllByUserId(2L)).thenReturn(workspaceUsers);
+        when(workspaceUserRepository.findAllByWorkspaceId(4L)).thenReturn(workspaceUsers);
 
-        Map<String, Object> arguments = Map.of("userId", 2L);
+        Map<String, Object> arguments = Map.of("id", 4L);
 
         Object captured = workspaceAuditMapper.capture(
-            invocation(WorkspaceAuditEvents.WORKSPACE_MEMBERSHIPS_REMOVED, arguments, null));
+            invocation(WorkspaceAuditEvents.WORKSPACE_DELETED, arguments, null));
 
         Map<String, String> data = workspaceAuditMapper.map(
-            invocation(WorkspaceAuditEvents.WORKSPACE_MEMBERSHIPS_REMOVED, arguments, captured));
+            invocation(WorkspaceAuditEvents.WORKSPACE_DELETED, arguments, captured));
 
-        assertThat(data.get("workspaceIds")).hasSizeLessThanOrEqualTo(256);
-        assertThat(data.get("workspaceIds")
+        assertThat(data.get("removedUserIds")).hasSizeLessThanOrEqualTo(256);
+        assertThat(data.get("removedUserIds")
             .split(",")).allSatisfy(id -> assertThat(id).matches("\\d+"));
-        assertThat(data).containsEntry("workspaceCount", "100");
+        assertThat(data).containsEntry("removedUserCount", "100");
     }
 
     @Test
     void testDeniedDeleteRecordsOnlyTheWorkspace() {
         assertThat(workspaceAuditMapper.map(invocation(WorkspaceAuditEvents.WORKSPACE_DELETED, Map.of("id", 4L), null)))
             .containsExactlyInAnyOrderEntriesOf(Map.of("workspaceId", "4"));
-    }
-
-    @Test
-    void testShouldRecordIsFalseForANoOpMembershipsRemoved() {
-        assertThat(workspaceAuditMapper.shouldRecord(
-            invocation(WorkspaceAuditEvents.WORKSPACE_MEMBERSHIPS_REMOVED, Map.of("userId", 2L), List.of())))
-                .isFalse();
-
-        assertThat(workspaceAuditMapper.shouldRecord(
-            invocation(WorkspaceAuditEvents.WORKSPACE_MEMBERSHIPS_REMOVED, Map.of("userId", 2L), null)))
-                .isFalse();
-    }
-
-    @Test
-    void testShouldRecordIsTrueForANonEmptyMembershipsRemoved() {
-        assertThat(workspaceAuditMapper.shouldRecord(
-            invocation(WorkspaceAuditEvents.WORKSPACE_MEMBERSHIPS_REMOVED, Map.of("userId", 2L), List.of(4L))))
-                .isTrue();
-    }
-
-    @Test
-    void testShouldRecordIsTrueForADeniedMembershipsRemovedEvenWithNothingCaptured() {
-        assertThat(workspaceAuditMapper.shouldRecord(
-            new AuditInvocation(
-                WorkspaceAuditEvents.WORKSPACE_MEMBERSHIPS_REMOVED, Map.of("userId", 2L), null, null,
-                AuditOutcome.DENIED, null))).isTrue();
     }
 
     @Test

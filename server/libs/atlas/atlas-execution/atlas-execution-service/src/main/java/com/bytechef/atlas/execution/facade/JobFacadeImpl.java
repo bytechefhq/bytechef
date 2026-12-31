@@ -348,8 +348,8 @@ public class JobFacadeImpl implements JobFacade {
 
     @Override
     @PreAuthorize("hasPermission(#id, 'Job', 'DEPLOYMENT_EDIT')")
-    public void resumeJob(long id) {
-        jobService.resumeToStatusStarted(id);
+    public void restartJob(long id) {
+        jobService.restartToStatusStarted(id);
 
         eventPublisher.publishEvent(ResumeJobEvent.ofStartedJob(id));
     }

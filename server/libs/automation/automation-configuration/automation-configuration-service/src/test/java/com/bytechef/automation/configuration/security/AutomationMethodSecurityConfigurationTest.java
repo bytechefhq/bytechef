@@ -277,6 +277,9 @@ class AutomationMethodSecurityConfigurationTest {
         Map.entry(
             "ApprovalShortTokenController#mint",
             "permit-all, shortens an approval token the caller already holds and reads no stored resource"),
+        Map.entry(
+            "ApprovalFormApiController#submitApprovalFormResponse",
+            "JobResumeFacadeImpl accepts only a signed-in account listed as a respondent"),
         Map.entry("BillingWebhookApiController#handleWebhook", "Stripe webhook, verified by its signature"),
         Map.entry("CopilotApiController#chat", "checks the workflow scope in its body"),
         Map.entry(
@@ -309,10 +312,6 @@ class AutomationMethodSecurityConfigurationTest {
         Map.entry(
             "TelegramInteractivityController#handleInteractivity",
             "Telegram callback, authenticated by the secret-token header"),
-        Map.entry("TwilioCallbackController#handleMediaStreamCallback", "permit-all inbound Twilio callback"),
-        Map.entry("TwilioCallbackController#handleRecordingCallback", "permit-all inbound Twilio callback"),
-        Map.entry("TwilioCallbackController#handleStatusCallback", "permit-all inbound Twilio callback"),
-        Map.entry("TwimlController#serveTwiml", "permit-all inbound Twilio callback"),
         Map.entry("WebhookTriggerController#executeWorkflow",
             "permit-all inbound webhook addressed by an execution id"),
         Map.entry("WebhookTriggerController#sseStreamWorkflow",
@@ -340,8 +339,8 @@ class AutomationMethodSecurityConfigurationTest {
         Map.entry("embedded-v1:AccountingAccountApiController#listAccounts", EMBEDDED_PRINCIPAL_SCOPED),
         Map.entry("embedded-v1:AccountingAccountApiController#updateAccount", EMBEDDED_PRINCIPAL_SCOPED),
         Map.entry("embedded-v1:ActionApiController#executeAction", EMBEDDED_PATH_SCOPED),
-        Map.entry("embedded-v1:AppEventTriggerApiController#executeFrontendWorkflows", EMBEDDED_PRINCIPAL_SCOPED),
-        Map.entry("embedded-v1:AppEventTriggerApiController#executeWorkflows", EMBEDDED_PATH_SCOPED),
+        Map.entry("embedded-v1:AppEventTriggerApiController#fireAppEvent", EMBEDDED_PATH_SCOPED),
+        Map.entry("embedded-v1:AppEventTriggerApiController#fireFrontendAppEvent", EMBEDDED_PRINCIPAL_SCOPED),
         Map.entry("embedded-v1:ConnectedUserApiController#updateConnectedUser", EMBEDDED_PATH_SCOPED),
         Map.entry("embedded-v1:ConnectedUserApiController#updateFrontendConnectedUser", EMBEDDED_PRINCIPAL_SCOPED),
         Map.entry("embedded-v1:ConnectedUserCopilotApiController#copilotChat", EMBEDDED_PRINCIPAL_SCOPED),
@@ -494,6 +493,7 @@ class AutomationMethodSecurityConfigurationTest {
         Map.entry("embedded-v1:RequestTriggerApiController#executeFrontendWorkflow", EMBEDDED_PRINCIPAL_SCOPED),
         Map.entry("embedded-v1:RequestTriggerApiController#executeWorkflow", EMBEDDED_PATH_SCOPED),
         Map.entry("embedded-v1:ToolApiController#executeTool", EMBEDDED_PATH_SCOPED),
+        Map.entry("embedded-v1:WorkflowExecutionApiController#restartWorkflowExecution", EMBEDDED_PATH_SCOPED),
         Map.entry(
             "embedded:ConnectedUserProjectWorkflowApiController#enableConnectedUserProjectWorkflow",
             EMBEDDED_PRINCIPAL_SCOPED),

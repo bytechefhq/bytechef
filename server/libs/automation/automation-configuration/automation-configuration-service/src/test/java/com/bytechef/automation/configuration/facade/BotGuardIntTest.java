@@ -246,6 +246,8 @@ public class BotGuardIntTest {
             .thenAnswer(invocation -> List.copyOf(botConnections));
         when(connectionService.getConnections("discord", 1, PlatformType.AUTOMATION))
             .thenAnswer(invocation -> List.copyOf(discordConnections));
+        when(permissionService.canUseConnectionInWorkflow(anyLong(), anyString(), any(Environment.class)))
+            .thenReturn(true);
         when(permissionService.hasWorkspaceScopeForProject(anyLong(), anyString())).thenReturn(true);
         when(principalJobService.getJobIds(any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt()))
             .thenReturn(Page.empty());

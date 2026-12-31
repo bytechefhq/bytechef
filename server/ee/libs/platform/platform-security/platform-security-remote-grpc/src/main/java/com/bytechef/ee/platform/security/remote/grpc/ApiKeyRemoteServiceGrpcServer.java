@@ -17,6 +17,7 @@ import com.bytechef.ee.platform.security.remote.grpc.proto.GetAdminApiKeysReques
 import com.bytechef.ee.platform.security.remote.grpc.proto.GetAdminApiKeysResponse;
 import com.bytechef.ee.platform.security.remote.grpc.proto.UpdateLastUsedDateRequest;
 import com.bytechef.ee.platform.security.remote.grpc.proto.UpdateLastUsedDateResponse;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.service.ApiKeyService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -39,7 +40,9 @@ public class ApiKeyRemoteServiceGrpcServer extends ApiKeyRemoteServiceGrpc.ApiKe
     public void exists(ExistsRequest request, StreamObserver<ExistsResponse> responseObserver) {
         responseObserver.onNext(
             ExistsResponse.newBuilder()
-                .setExists(apiKeyService.exists(request.getSecretKey(), request.getEnvironmentId()))
+                .setExists(
+                    apiKeyService.exists(
+                        request.getSecretKey(), request.getEnvironmentId(), PlatformType.valueOf(request.getType())))
                 .build());
         responseObserver.onCompleted();
     }

@@ -529,7 +529,7 @@ class EmbeddedGatesIntTest {
 
         integrationInstanceConfigurationFacade.updateIntegrationInstanceConfigurationTags(
             developmentConfigurationId, List.of());
-        embeddedMcpServerFacade.updateEmbeddedMcpServer(developmentServerId, "renamed", null, null, null);
+        embeddedMcpServerFacade.updateEmbeddedMcpServer(developmentServerId, "renamed", null, null);
 
         assertThat(mcpServerService.getMcpServer(developmentServerId)
             .getName()).isEqualTo("renamed");
@@ -548,7 +548,7 @@ class EmbeddedGatesIntTest {
                 productionConfigurationId, List.of()))
                     .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(
-            () -> embeddedMcpServerFacade.updateEmbeddedMcpServer(productionServerId, "renamed", null, null, null))
+            () -> embeddedMcpServerFacade.updateEmbeddedMcpServer(productionServerId, "renamed", null, null))
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> embeddedApiKeyFacade.getApiKeys(Environment.PRODUCTION.ordinal()))
             .isInstanceOf(AccessDeniedException.class);
@@ -573,7 +573,7 @@ class EmbeddedGatesIntTest {
 
         integrationInstanceConfigurationFacade.updateIntegrationInstanceConfigurationTags(
             productionConfigurationId, List.of());
-        embeddedMcpServerFacade.updateEmbeddedMcpServer(productionServerId, "renamed", null, null, null);
+        embeddedMcpServerFacade.updateEmbeddedMcpServer(productionServerId, "renamed", null, null);
 
         assertThat(embeddedApiKeyFacade.getApiKeys(Environment.PRODUCTION.ordinal())).isEmpty();
         assertThat(embeddedMcpServerFacade.getEmbeddedMcpServers())
@@ -640,7 +640,7 @@ class EmbeddedGatesIntTest {
                 productionConfigurationId, List.of()))
                     .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(
-            () -> embeddedMcpServerFacade.updateEmbeddedMcpServer(productionServerId, "renamed", null, null, null))
+            () -> embeddedMcpServerFacade.updateEmbeddedMcpServer(productionServerId, "renamed", null, null))
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> embeddedMcpServerFacade.deleteEmbeddedMcpServer(developmentServerId))
             .isInstanceOf(AccessDeniedException.class);
@@ -675,7 +675,7 @@ class EmbeddedGatesIntTest {
             .extracting(McpServer::getId)
             .containsExactlyInAnyOrder(productionServerId, developmentServerId);
 
-        embeddedMcpServerFacade.updateEmbeddedMcpServer(developmentServerId, "renamed", null, null, null);
+        embeddedMcpServerFacade.updateEmbeddedMcpServer(developmentServerId, "renamed", null, null);
         embeddedMcpServerFacade.updateEmbeddedMcpServerSecretKey(developmentServerId);
 
         assertThat(embeddedApiKeyFacade.getApiKeys(Environment.DEVELOPMENT.ordinal())).isEmpty();

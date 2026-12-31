@@ -7,26 +7,23 @@
 
 package com.bytechef.ee.embedded.webhook.public_.web.rest;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.bytechef.ee.embedded.connected.user.security.TestConnectedUserAuthentication;
-import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
+import com.bytechef.ee.embedded.webhook.facade.AppEventTriggerFacade;
 import com.bytechef.ee.embedded.webhook.public_.web.rest.model.EnvironmentModel;
 import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.configuration.service.EnvironmentService;
-import java.lang.reflect.Constructor;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
@@ -36,10 +33,14 @@ import org.springframework.security.core.context.SecurityContextHolder;
  */
 class AppEventTriggerApiControllerTest {
 
+    private static final String EVENT_NAME = "order.placed";
     private static final String EXTERNAL_USER_ID = "alice";
+    private static final String IDEMPOTENCY_KEY = "order-17-placed";
+    private static final Map<String, Integer> PAYLOAD = Map.of("orderId", 17);
 
-    private final ConnectedUserService connectedUserService = mock(ConnectedUserService.class);
-    private final EnvironmentService environmentService = mock(EnvironmentService.class);
+    private final AppEventTriggerFacade appEventTriggerFacade = mock(AppEventTriggerFacade.class);
+    private final AppEventTriggerApiController appEventTriggerApiController = new AppEventTriggerApiController(
+        appEventTriggerFacade);
 
     @AfterEach
     void clearSecurityContext() {
@@ -47,61 +48,37 @@ class AppEventTriggerApiControllerTest {
     }
 
     @Test
-    void testAppEventTriggerLooksUpTheCallingConnectedUser() throws ReflectiveOperationException {
-        authenticateConnectedUser();
+    void testAppEventIsFiredForTheCallingConnectedUser() {
+        authenticate(TestConnectedUserAuthentication.of(EXTERNAL_USER_ID));
 
-        AppEventTriggerApiController appEventTriggerApiController = instantiate(AppEventTriggerApiController.class);
+        appEventTriggerApiController.fireFrontendAppEvent(
+            EVENT_NAME, IDEMPOTENCY_KEY, EnvironmentModel.PRODUCTION, PAYLOAD);
 
-        runIgnoringDownstreamFailures(
-            () -> appEventTriggerApiController.executeFrontendWorkflows(EnvironmentModel.PRODUCTION));
-
-        verify(connectedUserService).getConnectedUser(EXTERNAL_USER_ID, Environment.PRODUCTION);
+        verify(appEventTriggerFacade).fireAppEvent(
+            EXTERNAL_USER_ID, Environment.PRODUCTION, EVENT_NAME, IDEMPOTENCY_KEY, PAYLOAD);
     }
 
     @Test
-    void testAPlatformSessionWhoseLoginIsAnExternalIdIsRefused() throws ReflectiveOperationException {
-        SecurityContextHolder.getContext()
-            .setAuthentication(new UsernamePasswordAuthenticationToken(EXTERNAL_USER_ID, "", List.of()));
+    void testAPlatformSessionWhoseLoginIsAnExternalIdIsRefused() {
+        authenticate(new UsernamePasswordAuthenticationToken(EXTERNAL_USER_ID, "", List.of()));
 
-        when(environmentService.getEnvironment(any(String.class))).thenReturn(Environment.PRODUCTION);
+        assertThatThrownBy(
+            () -> appEventTriggerApiController.fireFrontendAppEvent(
+                EVENT_NAME, IDEMPOTENCY_KEY, EnvironmentModel.PRODUCTION, PAYLOAD))
+                    .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(
+            () -> appEventTriggerApiController.fireAppEvent(
+                EXTERNAL_USER_ID, EVENT_NAME, IDEMPOTENCY_KEY, EnvironmentModel.PRODUCTION, PAYLOAD))
+                    .isInstanceOf(AccessDeniedException.class);
 
-        AppEventTriggerApiController appEventTriggerApiController = instantiate(AppEventTriggerApiController.class);
-
-        assertThatThrownBy(() -> appEventTriggerApiController.executeFrontendWorkflows(EnvironmentModel.PRODUCTION))
-            .isInstanceOf(AccessDeniedException.class);
-
-        verify(connectedUserService, never()).getConnectedUser(any(String.class), any(Environment.class));
+        verifyNoInteractions(appEventTriggerFacade);
     }
 
-    private void authenticateConnectedUser() {
-        SecurityContextHolder.getContext()
-            .setAuthentication(TestConnectedUserAuthentication.of(EXTERNAL_USER_ID));
+    private static void authenticate(Authentication authentication) {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
 
-        when(environmentService.getEnvironment(any(String.class))).thenReturn(Environment.PRODUCTION);
-    }
+        securityContext.setAuthentication(authentication);
 
-    private <T> T instantiate(Class<T> controllerClass) throws ReflectiveOperationException {
-        Map<Class<?>, Object> collaborators = Map.of(
-            ConnectedUserService.class, connectedUserService, EnvironmentService.class, environmentService);
-
-        Constructor<?> constructor = controllerClass.getConstructors()[0];
-
-        Class<?>[] parameterTypes = constructor.getParameterTypes();
-        Object[] arguments = new Object[parameterTypes.length];
-
-        for (int index = 0; index < parameterTypes.length; index++) {
-            arguments[index] = collaborators.containsKey(parameterTypes[index])
-                ? collaborators.get(parameterTypes[index]) : mock(parameterTypes[index]);
-        }
-
-        return controllerClass.cast(constructor.newInstance(arguments));
-    }
-
-    private static void runIgnoringDownstreamFailures(Runnable runnable) {
-        try {
-            runnable.run();
-        } catch (RuntimeException exception) {
-            assertThat(exception).isNotInstanceOf(AccessDeniedException.class);
-        }
+        SecurityContextHolder.setContext(securityContext);
     }
 }

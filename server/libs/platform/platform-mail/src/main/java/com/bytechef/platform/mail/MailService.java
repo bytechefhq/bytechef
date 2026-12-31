@@ -166,7 +166,7 @@ public class MailService {
         String content = templateEngine.process("mail/workspaceMembershipEmail", context);
         String subject = messageSource.getMessage("email.workspace.membership.title", null, locale);
 
-        this.sendEmailSync(user.getEmail(), subject, content, false, true);
+        this.sendEmail(user.getEmail(), subject, content, false, true);
     }
 
     @Async

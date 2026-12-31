@@ -124,12 +124,6 @@ public class ApiKeyServiceImpl implements ApiKeyService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ApiKey> getUserApiKeys(long userId) {
-        return apiKeyRepository.findAllByUserId(userId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public List<ApiKey> getApiKeys(long environmentId, PlatformType type) {
         Assert.notNull(type, "'type' must not be null");
 

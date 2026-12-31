@@ -269,6 +269,13 @@ class RemoteKnowledgeBaseClientsIntTest {
             List.of(knowledgeBaseDocumentChunkId)))
                 .extracting(KnowledgeBaseDocumentChunk::getId)
                 .containsExactly(knowledgeBaseDocumentChunkId);
+        assertThat(
+            remoteKnowledgeBaseDocumentChunkServiceClient.fetchKnowledgeBaseDocumentChunk(
+                knowledgeBaseDocumentChunkId))
+                    .map(KnowledgeBaseDocumentChunk::getId)
+                    .contains(knowledgeBaseDocumentChunkId);
+        assertThat(remoteKnowledgeBaseDocumentChunkServiceClient.fetchKnowledgeBaseDocumentChunk(Long.MAX_VALUE))
+            .isEmpty();
     }
 
     @Test

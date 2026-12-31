@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
@@ -57,6 +58,9 @@ class ExecutionSessionIntTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @MockitoBean
+    private PermissionService permissionService;
+
     @Autowired
     private SessionRepository<? extends Session> sessionRepository;
 
@@ -65,6 +69,7 @@ class ExecutionSessionIntTest {
 
     @BeforeEach
     void beforeEach() {
+        when(permissionService.isTenantAdmin()).thenReturn(true);
         when(userService.isUserActivated("admin@localhost.com")).thenReturn(true);
     }
 

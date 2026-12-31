@@ -35,7 +35,6 @@ import com.bytechef.platform.security.service.OwnedApiKeyCreatorImpl;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.user.domain.User;
-import com.bytechef.platform.user.service.ApiKeyRevoker;
 import com.bytechef.platform.user.service.UserService;
 import java.util.List;
 import java.util.Optional;
@@ -230,49 +229,6 @@ class ApiKeyFacadeTest {
     @Test
     void testOnlyTheTenantAdminMayListPlatformKeys() {
         assertThatThrownBy(() -> apiKeyFacade.getAdminApiKeys()).isInstanceOf(AccessDeniedException.class);
-    }
-
-    @Test
-    void testRevokeAllDeletesEveryKeyTheDepartingUserOwns() {
-        when(apiKeyService.getUserApiKeys(OTHER_USER_ID)).thenReturn(List.of(apiKey(1L, OTHER_USER_ID),
-            apiKey(2L, OTHER_USER_ID)));
-
-        ((ApiKeyRevoker) apiKeyFacade).revokeAll(OTHER_USER_ID);
-
-        // Not owner-filtered, and it must not be: the keys belong to the account being deleted, never to the caller.
-        verify(apiKeyService).delete(1L);
-        verify(apiKeyService).delete(2L);
-    }
-
-    @Test
-    void testRevokeAllKeepsTheEmbeddedKeysOfTheDepartingUser() {
-        ApiKey embeddedApiKey = apiKey(1L, OTHER_USER_ID);
-
-        embeddedApiKey.setType(PlatformType.EMBEDDED);
-
-        ApiKey automationApiKey = apiKey(2L, OTHER_USER_ID);
-
-        automationApiKey.setType(PlatformType.AUTOMATION);
-
-        ApiKey platformApiKey = apiKey(3L, OTHER_USER_ID);
-
-        when(apiKeyService.getUserApiKeys(OTHER_USER_ID))
-            .thenReturn(List.of(embeddedApiKey, automationApiKey, platformApiKey));
-
-        ((ApiKeyRevoker) apiKeyFacade).revokeAll(OTHER_USER_ID);
-
-        verify(apiKeyService, never()).delete(1L);
-        verify(apiKeyService).delete(2L);
-        verify(apiKeyService).delete(3L);
-    }
-
-    @Test
-    void testRevokeAllDoesNothingForAUserWithNoKeys() {
-        when(apiKeyService.getUserApiKeys(OTHER_USER_ID)).thenReturn(List.of());
-
-        ((ApiKeyRevoker) apiKeyFacade).revokeAll(OTHER_USER_ID);
-
-        verify(apiKeyService, never()).delete(anyLong());
     }
 
     @Test

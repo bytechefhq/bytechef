@@ -4431,6 +4431,12 @@ public class ProjectDeploymentFacadeIntTest {
                 PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_EDIT",
                 () -> projectDeploymentFacade.enableProjectDeployment(PROJECT_DEPLOYMENT_ID, true));
             assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_EDIT",
+                () -> projectDeploymentFacade.enableProjectDeployment(PROJECT_DEPLOYMENT_ID, 1));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_EDIT",
+                () -> projectDeploymentFacade.enableProjectDeploymentWorkflow(PROJECT_DEPLOYMENT_ID, WORKFLOW_ID, 1));
+            assertRequiresScope(
                 PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_CREATE",
                 () -> projectDeploymentFacade.changeProjectDeploymentVersion(PROJECT_DEPLOYMENT_ID, 2));
             assertRequiresScope(
@@ -4472,6 +4478,27 @@ public class ProjectDeploymentFacadeIntTest {
             assertRequiresScope(
                 PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_VIEW",
                 () -> projectDeploymentFacade.getProjectDeploymentWorkflowSettings(PROJECT_DEPLOYMENT_ID));
+        }
+
+        @Test
+        void testReadingTheApprovalLockChecksWorkflowView() {
+            assertRequiresScope(
+                PROJECT_ID, "Project", "WORKFLOW_VIEW",
+                () -> projectDeploymentFacade.fetchAgentApprovalLockReason(PROJECT_ID, Environment.PRODUCTION, 1));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "WORKFLOW_VIEW",
+                () -> projectDeploymentFacade.fetchAgentApprovalLockReason(PROJECT_ID, PROJECT_DEPLOYMENT_ID, 1));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "WORKFLOW_VIEW",
+                () -> projectDeploymentFacade.fetchAgentApprovalLockReason(
+                    PROJECT_DEPLOYMENT_ID, Environment.PRODUCTION));
+        }
+
+        @Test
+        void testUpdatingTheDetailsChecksDeploymentEdit() {
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_EDIT",
+                () -> projectDeploymentFacade.updateProjectDeploymentDetails(PROJECT_DEPLOYMENT_ID, "Name", null));
         }
 
         @Test

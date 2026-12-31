@@ -9,10 +9,12 @@ package com.bytechef.ee.automation.configuration.listener;
 
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacade;
+import com.bytechef.ee.automation.configuration.service.EmbeddedUserService;
 import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.user.event.UserDeletingEvent;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -25,13 +27,16 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class WorkspaceUserDeletionListener {
 
+    private final EmbeddedUserService embeddedUserService;
     private final WorkspaceUserFacade workspaceUserFacade;
     private final WorkspaceUserService workspaceUserService;
 
     @SuppressFBWarnings("EI")
     public WorkspaceUserDeletionListener(
-        WorkspaceUserFacade workspaceUserFacade, WorkspaceUserService workspaceUserService) {
+        EmbeddedUserService embeddedUserService, WorkspaceUserFacade workspaceUserFacade,
+        WorkspaceUserService workspaceUserService) {
 
+        this.embeddedUserService = embeddedUserService;
         this.workspaceUserFacade = workspaceUserFacade;
         this.workspaceUserService = workspaceUserService;
     }
@@ -40,8 +45,18 @@ public class WorkspaceUserDeletionListener {
     public void onUserDeleting(UserDeletingEvent userDeletingEvent) {
         long userId = userDeletingEvent.userId();
 
-        for (WorkspaceUser workspaceUser : workspaceUserService.getUserWorkspaceUsers(userId)) {
-            workspaceUserFacade.removeDeletedUserWorkspaceUser(userId, workspaceUser.getWorkspaceId());
+        List<Long> workspaceIds = workspaceUserService.getUserWorkspaceUsers(userId)
+            .stream()
+            .map(WorkspaceUser::getWorkspaceId)
+            .distinct()
+            .toList();
+
+        for (long workspaceId : workspaceIds) {
+            workspaceUserFacade.removeDeletedUserWorkspaceUser(userId, workspaceId);
+        }
+
+        if (embeddedUserService.isEmbeddedMember(userId)) {
+            embeddedUserService.deleteEmbeddedMemberships(userId);
         }
     }
 }

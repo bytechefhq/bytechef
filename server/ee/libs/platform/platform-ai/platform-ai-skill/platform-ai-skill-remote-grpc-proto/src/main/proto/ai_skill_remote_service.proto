@@ -16,6 +16,7 @@ service AiSkillFacadeRemoteService {
   rpc GetAiSkillDownload(AiSkillIdRequest) returns (ArchiveResponse);
   rpc GetAiSkillFileContent(SkillFileRequest) returns (FileContentResponse);
   rpc GetAiSkillFilePaths(AiSkillIdRequest) returns (FilePathsResponse);
+  rpc GetAiSkillTags(google.protobuf.Empty) returns (TagsResponse);
   rpc GetAiSkillWithDownload(AiSkillIdRequest) returns (AiSkillDownloadResponse);
   rpc GetAiSkills(google.protobuf.Empty) returns (AiSkillsResponse);
   rpc GetTags(TagIdsRequest) returns (TagsResponse);

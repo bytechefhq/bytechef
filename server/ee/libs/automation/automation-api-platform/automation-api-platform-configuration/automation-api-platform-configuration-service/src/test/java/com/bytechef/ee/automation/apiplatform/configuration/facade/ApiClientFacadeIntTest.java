@@ -201,6 +201,7 @@ class ApiClientFacadeIntTest {
         assertThat(persistentAuditEvent.getPlatform()).isEqualTo(PlatformType.AUTOMATION);
         assertThat(persistentAuditEvent.getData())
             .containsEntry("result", "SUCCESS")
+            .containsEntry("apiClientId", String.valueOf(apiClient.getId()))
             .containsEntry("name", "created")
             .doesNotContainKey("dataError");
         assertThat(String.valueOf(persistentAuditEvent.getData())).doesNotContain(secretKey);

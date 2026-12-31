@@ -254,7 +254,7 @@ class ConnectedUserIntegrationFacadeTest {
             mock(IntegrationInstanceConfigurationFacade.class), integrationInstanceConfigurationService,
             mock(IntegrationInstanceConfigurationWorkflowService.class),
             mock(IntegrationInstanceConnectionCleanup.class), mock(IntegrationInstanceDataStorageCleanup.class),
-            mock(IntegrationInstanceFacade.class),
+            mock(IntegrationInstanceJobCleanup.class), mock(IntegrationInstanceFacade.class),
             integrationInstanceService,
             mock(IntegrationService.class), mcpComponentService, mock(McpIntegrationComponentService.class),
             mock(McpIntegrationInstanceConfigurationService.class),

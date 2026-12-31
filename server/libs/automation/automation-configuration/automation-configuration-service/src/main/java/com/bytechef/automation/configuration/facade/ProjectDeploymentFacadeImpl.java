@@ -561,21 +561,21 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         projectDeploymentService.updateEnabled(projectDeploymentId, enable);
     }
 
-    // Same reasoning as enableProjectDeployment, one level down: enabling reaches enableWorkflowTriggers and disabling
-    // also calls stopRunningJobs, which kills the started jobs of this one workflow. The row acted on is looked up from
-    // (projectDeploymentId, workflowId), so the id the guard keys on is the id the write is selected by.
     @Override
     @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_ENABLED_UPDATED, data = {
         @AuditData(key = "projectDeploymentId", value = "#projectDeploymentId"),
         @AuditData(key = "enabled", value = "true")
     })
-    @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'DEPLOYMENT_PUSH')")
+    @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'DEPLOYMENT_EDIT')")
     public void enableProjectDeployment(long projectDeploymentId, int projectVersion) {
         projectDeploymentService.confirmProjectVersion(projectDeploymentId, projectVersion);
 
         enableProjectDeployment(projectDeploymentId, true);
     }
 
+    // Same reasoning as enableProjectDeployment, one level down: enabling reaches enableWorkflowTriggers and disabling
+    // also calls stopRunningJobs, which kills the started jobs of this one workflow. The row acted on is looked up from
+    // (projectDeploymentId, workflowId), so the id the guard keys on is the id the write is selected by.
     @Override
     @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_WORKFLOW_ENABLED_UPDATED, data = {
         @AuditData(key = "projectDeploymentId", value = "#projectDeploymentId"),
@@ -600,25 +600,25 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         projectDeploymentWorkflowService.updateEnabled(projectDeploymentWorkflow.getId(), enable);
     }
 
-    // Needs its own annotation: it reaches the overload above by self-invocation, which does not cross the proxy, so
-    // that guard never fires for this entry point. The check is environment-blind on purpose rather than by oversight —
-    // no SpEL built-in reaches PermissionService.hasWorkspaceScopeForProject(long, String, Environment), which does
-    // exist and is implemented; AutomationMethodSecurityExpressionRoot simply exposes no passthrough for it, so writing
-    // an environment-aware expression here would mean adding one. Its only production caller is the embedded
-    // connected-user facade, which resolves the project and the environment from the same request.
     @Override
     @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_WORKFLOW_ENABLED_UPDATED, data = {
         @AuditData(key = "projectDeploymentId", value = "#projectDeploymentId"),
         @AuditData(key = "workflowId", value = "#workflowId"),
         @AuditData(key = "enabled", value = "true")
     })
-    @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'DEPLOYMENT_PUSH')")
+    @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'DEPLOYMENT_EDIT')")
     public void enableProjectDeploymentWorkflow(long projectDeploymentId, String workflowId, int projectVersion) {
         projectDeploymentService.confirmProjectVersion(projectDeploymentId, projectVersion);
 
         enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, true);
     }
 
+    // Needs its own annotation: it reaches the overload above by self-invocation, which does not cross the proxy, so
+    // that guard never fires for this entry point. The check is environment-blind on purpose rather than by oversight —
+    // no SpEL built-in reaches PermissionService.hasWorkspaceScopeForProject(long, String, Environment), which does
+    // exist and is implemented; AutomationMethodSecurityExpressionRoot simply exposes no passthrough for it, so writing
+    // an environment-aware expression here would mean adding one. Its only production caller is the embedded
+    // connected-user facade, which resolves the project and the environment from the same request.
     @Override
     @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_WORKFLOW_ENABLED_UPDATED, data = {
         @AuditData(key = "projectId", value = "#projectId"),
@@ -927,6 +927,21 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             projectWorkflowService.getProjectWorkflows(projectDeployment.getProjectId()));
     }
 
+    @Override
+    @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_UPDATED, data = {
+        @AuditData(key = "projectDeploymentId", value = "#id"),
+        @AuditData(key = "name", value = "#name")
+    })
+    @PreAuthorize("hasPermission(#id, 'ProjectDeployment', 'DEPLOYMENT_EDIT')")
+    public void updateProjectDeploymentDetails(long id, String name, @Nullable String description) {
+        ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(id);
+
+        projectDeployment.setDescription(description);
+        projectDeployment.setName(name);
+
+        projectDeploymentService.update(projectDeployment);
+    }
+
     // The tag-only ProjectDeploymentServiceImpl.update(long, List) overload carries no guard — only
     // update(ProjectDeployment) does — so this was reachable by any authenticated caller.
     @Override
@@ -935,13 +950,6 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         projectDeploymentService.update(id, CollectionUtils.map(checkTags(tags), Tag::getId));
     }
 
-    // Repoints a deployed workflow's connections and inputs, and ProjectDeploymentWorkflowServiceImpl.update carries no
-    // guard. Keyed on the row's own id, because that is what the write selects by — update() looks the row up by
-    // getId() and neither reads nor copies the argument's projectDeploymentId. Keying on projectDeploymentId instead
-    // would check a deployment the write never touches: the REST path
-    // /project-deployments/{id}/project-deployment-workflows/{projectDeploymentWorkflowId} supplies the two
-    // independently, so a member who is editor in Development and viewer in Production could satisfy a
-    // projectDeploymentId-keyed check against Development while repointing a Production row.
     @Override
     @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'WORKFLOW_VIEW')")
     @Transactional(readOnly = true)
@@ -1159,6 +1167,13 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         }
     }
 
+    // Repoints a deployed workflow's connections and inputs, and ProjectDeploymentWorkflowServiceImpl.update carries no
+    // guard. Keyed on the row's own id, because that is what the write selects by — update() looks the row up by
+    // getId() and neither reads nor copies the argument's projectDeploymentId. Keying on projectDeploymentId instead
+    // would check a deployment the write never touches: the REST path
+    // /project-deployments/{id}/project-deployment-workflows/{projectDeploymentWorkflowId} supplies the two
+    // independently, so a member who is editor in Development and viewer in Production could satisfy a
+    // projectDeploymentId-keyed check against Development while repointing a Production row.
     @Override
     @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_UPDATED, data = {
         @AuditData(key = "projectDeploymentId", value = "#projectDeploymentWorkflow.projectDeploymentId"),

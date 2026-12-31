@@ -151,6 +151,8 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     }
 
     @Override
+    @PreAuthorize("isTenantAdmin() or " +
+        "hasPermission(@approvalTaskJobResolver.getJobId(#approvalTask.jobResumeId), 'Job', 'DEPLOYMENT_EDIT')")
     public RespondentApprovalTasks createRespondentApprovalTasks(
         ApprovalTask approvalTask, List<String> emails, boolean onlyForOthers) {
 
@@ -303,14 +305,16 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'ApprovalTask', 'DEPLOYMENT_VIEW') or isResourceOwner(#id, 'ApprovalTask')")
+    @PreAuthorize("hasPermission(#id, 'ApprovalTask', 'DEPLOYMENT_VIEW') or " +
+        "isCurrentUser(@approvalTaskRuleApprovalResolver.getAssigneeId(#id))")
     @Transactional(readOnly = true)
     public ApprovalTask getApprovalTask(long id) {
         return approvalTaskService.getApprovalTask(id);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'ApprovalTask', 'DEPLOYMENT_VIEW') or isResourceOwner(#id, 'ApprovalTask')")
+    @PreAuthorize("hasPermission(#id, 'ApprovalTask', 'DEPLOYMENT_VIEW') or " +
+        "isCurrentUser(@approvalTaskRuleApprovalResolver.getAssigneeId(#id))")
     @Transactional(readOnly = true)
     public ApprovalTaskDecisionRoute getApprovalTaskDecisionRoute(long id) {
         return approvalTaskRuleApprovalResolver.resolveDecisionRoute(id, SecurityUtils.getCurrentUserLogin());
@@ -390,8 +394,7 @@ public class ApprovalTaskFacadeImpl implements ApprovalTaskFacade {
         @AuditData(key = "name", value = "#approvalTask.name"),
         @AuditData(key = "status", value = "#approvalTask.status")
     })
-    @PreAuthorize("hasPermission(#approvalTask.id, 'ApprovalTask', 'DEPLOYMENT_EDIT') or " +
-        "isResourceOwner(#approvalTask.id, 'ApprovalTask')")
+    @PreAuthorize("hasPermission(#approvalTask.id, 'ApprovalTask', 'DEPLOYMENT_EDIT')")
     public ApprovalTask updateApprovalTask(ApprovalTask approvalTask) {
         return approvalTaskService.update(approvalTask);
     }

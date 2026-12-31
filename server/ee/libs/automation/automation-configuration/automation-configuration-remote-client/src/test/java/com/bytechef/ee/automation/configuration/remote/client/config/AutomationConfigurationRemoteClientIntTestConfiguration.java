@@ -71,6 +71,7 @@ import com.bytechef.commons.data.jdbc.converter.StringToExecutionErrorConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.configuration.service.EmbeddedScopeCacheService;
 import com.bytechef.ee.automation.configuration.service.PermissionScopeRegistry;
 import com.bytechef.ee.automation.configuration.service.PermissionServiceImpl;
 import com.bytechef.ee.automation.configuration.service.WorkspaceScopeCache;
@@ -90,6 +91,11 @@ import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.connection.service.ConnectionServiceImpl;
 import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
+import com.bytechef.platform.mcp.repository.McpComponentRepository;
+import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.repository.McpToolRepository;
+import com.bytechef.platform.mcp.service.McpServerEnablementValidator;
+import com.bytechef.platform.mcp.service.McpServerServiceImpl;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.user.callback.UserCallback;
 import com.bytechef.platform.user.repository.AuthorityRepository;
@@ -157,7 +163,8 @@ import tools.jackson.databind.ObjectMapper;
     })
 @EnableAutoConfiguration
 @Import({
-    AutomationConfigurationIntTestData.class, JacksonConfiguration.class, LiquibaseConfiguration.class,
+    AutomationConfigurationIntTestData.class, EmbeddedScopeCacheService.class, JacksonConfiguration.class,
+    LiquibaseConfiguration.class,
     PermissionScopeRegistry.class, PermissionServiceImpl.class, PostgreSQLContainerConfiguration.class,
     ProjectCallback.class, ProjectWorkflowCallback.class, UserCallback.class, WorkspaceScopeCache.class,
     AutomationConfigurationRemoteClientIntTestConfiguration.AutomationConfigurationJdbcConfiguration.class
@@ -238,9 +245,15 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
 
     @Bean
     McpServerOwnershipResolver mcpServerOwnershipResolver(
+        McpComponentRepository mcpComponentRepository,
+        ObjectProvider<McpServerEnablementValidator> mcpServerEnablementValidatorProvider,
+        McpServerRepository mcpServerRepository, McpToolRepository mcpToolRepository,
         WorkspaceMcpServerRepository workspaceMcpServerRepository) {
 
-        return new McpServerOwnershipResolver(new WorkspaceMcpServerServiceImpl(workspaceMcpServerRepository));
+        return new McpServerOwnershipResolver(
+            new McpServerServiceImpl(
+                mcpComponentRepository, mcpServerEnablementValidatorProvider, mcpServerRepository, mcpToolRepository),
+            new WorkspaceMcpServerServiceImpl(workspaceMcpServerRepository));
     }
 
     @Bean

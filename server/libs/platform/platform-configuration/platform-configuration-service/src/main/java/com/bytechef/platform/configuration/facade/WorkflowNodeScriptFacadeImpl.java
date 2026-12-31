@@ -115,7 +115,7 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
 
         Map<String, ?> sourceInputParameters = evaluator.evaluate(sourceClusterElement.getParameters(), outputs);
 
-        ComponentConnection sourceComponentConnection = getComponentConnection(
+        Long sourceConnectionId = getSourceConnectionId(
             workflowId, workflowNodeName, sourceClusterElement.getWorkflowNodeName(), effectiveEnvironmentId);
 
         try {

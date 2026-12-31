@@ -12,18 +12,16 @@ import com.bytechef.ee.automation.configuration.repository.WorkspaceUserReposito
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditInvocation;
 import com.bytechef.platform.audit.AuditMapper;
-import com.bytechef.platform.audit.AuditOutcome;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * Maps workspace deletion and whole-user membership removal. Both remove members as a side effect, so each writes one
- * event listing the affected ids instead of one row per member.
+ * Maps workspace deletion. It removes members as a side effect, so it writes one event listing the affected ids instead
+ * of one row per member.
  *
  * @version ee
  *
@@ -42,65 +40,26 @@ public class WorkspaceAuditMapper implements AuditMapper {
 
     @Override
     public @Nullable Object capture(AuditInvocation auditInvocation) {
-        return switch (auditInvocation.event()) {
-            case WorkspaceAuditEvents.WORKSPACE_DELETED -> distinctIds(
-                workspaceUserRepository.findAllByWorkspaceId((Long) auditInvocation.requireArgument("id")),
-                WorkspaceUser::getUserId);
-            case WorkspaceAuditEvents.WORKSPACE_MEMBERSHIPS_REMOVED -> distinctIds(
-                workspaceUserRepository.findAllByUserId((Long) auditInvocation.requireArgument("userId")),
-                WorkspaceUser::getWorkspaceId);
-            default -> null;
-        };
+        List<WorkspaceUser> workspaceUsers = workspaceUserRepository.findAllByWorkspaceId(
+            (Long) auditInvocation.requireArgument("id"));
+
+        return workspaceUsers.stream()
+            .map(WorkspaceUser::getUserId)
+            .distinct()
+            .toList();
     }
 
     @Override
     public Map<String, String> map(AuditInvocation auditInvocation) {
         Map<String, String> data = new LinkedHashMap<>();
-        Object captured = auditInvocation.captured();
 
-        if (WorkspaceAuditEvents.WORKSPACE_DELETED.equals(auditInvocation.event())) {
-            data.put("workspaceId", String.valueOf(auditInvocation.argument("id")));
+        data.put("workspaceId", String.valueOf(auditInvocation.argument("id")));
 
-            if (captured instanceof List<?> removedUserIds) {
-                data.put("removedUserIds", AuditValues.joinBounded(removedUserIds));
-                data.put("removedUserCount", String.valueOf(removedUserIds.size()));
-            }
-        } else {
-            data.put("userId", String.valueOf(auditInvocation.argument("userId")));
-
-            if (captured instanceof List<?> workspaceIds) {
-                data.put("workspaceIds", AuditValues.joinBounded(workspaceIds));
-                data.put("workspaceCount", String.valueOf(workspaceIds.size()));
-            }
+        if (auditInvocation.captured() instanceof List<?> removedUserIds) {
+            data.put("removedUserIds", AuditValues.joinBounded(removedUserIds));
+            data.put("removedUserCount", String.valueOf(removedUserIds.size()));
         }
 
         return data;
-    }
-
-    @Override
-    public boolean shouldRecord(AuditInvocation auditInvocation) {
-        // WorkspaceMembershipAssignerImpl.removeMemberships is also called from a nightly cleanup job and from
-        // unauthenticated re-registration, where the user held no membership at all. A row for that no-op merely
-        // records that cron ran; a real removal (or any DENIED/ERROR outcome, which the caller should always see) is
-        // always worth keeping.
-        if (!WorkspaceAuditEvents.WORKSPACE_MEMBERSHIPS_REMOVED.equals(auditInvocation.event())) {
-            return true;
-        }
-
-        if (auditInvocation.outcome() != AuditOutcome.SUCCESS) {
-            return true;
-        }
-
-        Object captured = auditInvocation.captured();
-
-        return captured instanceof List<?> workspaceIds && !workspaceIds.isEmpty();
-    }
-
-    private static List<Long>
-        distinctIds(List<WorkspaceUser> workspaceUsers, Function<WorkspaceUser, Long> idFunction) {
-        return workspaceUsers.stream()
-            .map(idFunction)
-            .distinct()
-            .toList();
     }
 }

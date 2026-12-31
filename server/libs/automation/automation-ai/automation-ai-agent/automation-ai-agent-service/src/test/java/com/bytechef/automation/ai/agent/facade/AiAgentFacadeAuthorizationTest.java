@@ -39,6 +39,9 @@ class AiAgentFacadeAuthorizationTest {
     private static final String AGENT_VIEW_BY_WORKSPACE_ID =
         "hasPermission(#workspaceId, 'Workspace', 'AGENT_VIEW')";
 
+    private static final String AGENT_VIEW_BY_WORKSPACE_ID_IN_ENVIRONMENT =
+        "hasWorkspaceScopeInEnvironmentId(#workspaceId, 'AGENT_VIEW', #environmentId)";
+
     private static final String AGENT_DELETE_BY_ID = "hasPermission(#id, 'AiAgent', 'AGENT_DELETE')";
 
     private static final String AGENT_EDIT_BY_AGENT_ID = "hasPermission(#agentId, 'AiAgent', 'AGENT_EDIT')";
@@ -89,7 +92,7 @@ class AiAgentFacadeAuthorizationTest {
 
     @Test
     void testGetWorkspaceChatAgentsRequiresWorkspaceAgentViewer() {
-        assertExpression(AGENT_VIEW_BY_WORKSPACE_ID, "getWorkspaceChatAgents", long.class, long.class);
+        assertExpression(AGENT_VIEW_BY_WORKSPACE_ID_IN_ENVIRONMENT, "getWorkspaceChatAgents", long.class, long.class);
     }
 
     @Test
@@ -124,7 +127,9 @@ class AiAgentFacadeAuthorizationTest {
                 .map(Method::getName)
                 .sorted()
                 .toList())
-                    .as("workspaceId-keyed methods without a workspace-keyed hasPermission gate")
+                    .as(
+                        "workspaceId-keyed methods without a workspace-keyed hasPermission or " +
+                            "hasWorkspaceScopeInEnvironmentId gate")
                     .isEmpty();
     }
 
@@ -278,7 +283,7 @@ class AiAgentFacadeAuthorizationTest {
                 .map(Method::getName)
                 .sorted()
                 .toList())
-                    .as("AiAgentFacade methods without a hasPermission gate")
+                    .as("AiAgentFacade methods without a hasPermission or hasWorkspaceScopeInEnvironmentId gate")
                     .isEmpty();
     }
 
@@ -302,10 +307,11 @@ class AiAgentFacadeAuthorizationTest {
     }
 
     private static boolean isWorkspaceScopedExpression(String expression) {
-        return expression.startsWith("hasPermission(#workspaceId, 'Workspace', ");
+        return expression.startsWith("hasPermission(#workspaceId, 'Workspace', ")
+            || expression.startsWith("hasWorkspaceScopeInEnvironmentId(#workspaceId, ");
     }
 
     private static boolean isResourceGatedExpression(String expression) {
-        return expression.startsWith("hasPermission(");
+        return expression.startsWith("hasPermission(") || expression.startsWith("hasWorkspaceScopeInEnvironmentId(");
     }
 }

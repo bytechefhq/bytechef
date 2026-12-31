@@ -19,6 +19,7 @@ package com.bytechef.platform.workflow.execution.facade;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -63,7 +64,11 @@ public class SubflowJobStopper {
                     attemptCount.set(attempt);
 
                     try {
-                        stopOnce(callerJobId, childJobId);
+                        SecurityUtils.runAsSystem(() -> {
+                            stopOnce(callerJobId, childJobId);
+
+                            return null;
+                        });
 
                         return true;
                     } catch (OptimisticLockingFailureException exception) {

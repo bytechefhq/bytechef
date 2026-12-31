@@ -28,6 +28,7 @@ import com.bytechef.platform.component.task.handler.ComponentTaskHandler;
 import com.bytechef.platform.component.test.ComponentJobTestExecutor;
 import com.bytechef.platform.component.test.config.ComponentTestIntConfiguration;
 import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.workflow.worker.security.JobPrincipalAuthenticationRunner;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -64,6 +65,9 @@ public class FilesystemComponentHandlerIntTest {
 
     @Autowired
     private ComponentJobTestExecutor componentJobTestExecutor;
+
+    @Autowired
+    private JobPrincipalAuthenticationRunner jobPrincipalAuthenticationRunner;
 
     @Autowired
     private TaskFileStorage taskFileStorage;
@@ -114,7 +118,8 @@ public class FilesystemComponentHandlerIntTest {
     private Map<String, TaskHandler<?>> getTaskHandlerMap(String actionName) {
         return Map.of(
             "filesystem/v1/" + actionName,
-            new ComponentTaskHandler("filesystem", 1, actionName, actionDefinitionFacade));
+            new ComponentTaskHandler(
+                "filesystem", 1, actionName, actionDefinitionFacade, jobPrincipalAuthenticationRunner));
     }
 
     private File getFile() {

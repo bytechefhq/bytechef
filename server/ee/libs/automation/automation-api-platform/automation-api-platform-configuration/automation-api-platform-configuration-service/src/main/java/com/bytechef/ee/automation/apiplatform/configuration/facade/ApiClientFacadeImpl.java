@@ -14,14 +14,14 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.List;
+import org.springframework.security.access.prepost.PostFilter;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * API platform clients belong to the tenant, not to a workspace, so only a tenant admin manages them.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -43,8 +43,8 @@ public class ApiClientFacadeImpl implements ApiClientFacade {
         @AuditData(key = "apiClientId", value = "#apiClient.id"),
         @AuditData(key = "name", value = "#apiClient.name")
     })
-    @PreAuthorize("isTenantAdmin()")
-    public String createApiClient(ApiClient apiClient) {
+    @PreAuthorize("isAuthenticated()")
+    public String create(ApiClient apiClient) {
         return apiClientService.create(apiClient);
     }
 
@@ -52,32 +52,32 @@ public class ApiClientFacadeImpl implements ApiClientFacade {
     @Audited(event = ApiClientAuditEvents.API_CLIENT_DELETED, data = {
         @AuditData(key = "apiClientId", value = "#id")
     })
-    @PreAuthorize("isTenantAdmin()")
-    public void deleteApiClient(long id) {
+    @PreAuthorize("isResourceOwner(#id, 'ApiClient')")
+    public void delete(long id) {
         apiClientService.delete(id);
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("isResourceOwner(#id, 'ApiClient')")
     @Transactional(readOnly = true)
     public ApiClient getApiClient(long id) {
         return apiClientService.getApiClient(id);
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PostFilter("isResourceOwner(filterObject.id, 'ApiClient')")
     @Transactional(readOnly = true)
     public List<ApiClient> getApiClients() {
-        return apiClientService.getApiClients();
+        return new ArrayList<>(apiClientService.getApiClients());
     }
 
     @Override
     @Audited(event = ApiClientAuditEvents.API_CLIENT_UPDATED, data = {
         @AuditData(key = "apiClientId", value = "#apiClient.id"),
-        @AuditData(key = "name", value = "#result?.name")
+        @AuditData(key = "name", value = "#apiClient.name")
     })
-    @PreAuthorize("isTenantAdmin()")
-    public ApiClient updateApiClient(ApiClient apiClient) {
+    @PreAuthorize("isResourceOwner(#apiClient.id, 'ApiClient')")
+    public ApiClient update(ApiClient apiClient) {
         return apiClientService.update(apiClient);
     }
 }

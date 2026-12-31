@@ -3428,6 +3428,55 @@ class IntegrationInstanceConfigurationFacadeIntTest {
         return integrationInstanceConfigurationWorkflowService.create(integrationInstanceConfigurationWorkflow);
     }
 
+    private long changeIntegrationInstanceId(long integrationInstanceId, long newIntegrationInstanceId) {
+        jdbcTemplate.update(
+            "UPDATE integration_instance SET id = ? WHERE id = ?", newIntegrationInstanceId, integrationInstanceId);
+
+        return newIntegrationInstanceId;
+    }
+
+    private InstanceIds createInstancesWithCollidingId(long integrationId, long integrationInstanceConfigurationId) {
+        long otherIntegrationInstanceConfigurationId = createIntegrationInstanceConfiguration(integrationId);
+
+        long firstInstanceId = createIntegrationInstance(
+            41L, integrationInstanceConfigurationId, integrationInstanceConfigurationId + 1_000_001);
+        long secondInstanceId = createIntegrationInstance(
+            42L, integrationInstanceConfigurationId, integrationInstanceConfigurationId + 1_000_002);
+        long otherInstanceId = createIntegrationInstance(
+            43L, otherIntegrationInstanceConfigurationId, integrationInstanceConfigurationId);
+
+        return new InstanceIds(firstInstanceId, secondInstanceId, otherInstanceId);
+    }
+
+    private long createIntegrationInstance(
+        long connectionId, long integrationInstanceConfigurationId, long integrationInstanceId) {
+
+        IntegrationInstance integrationInstance = integrationInstanceService.create(
+            CONNECTED_USER_ID, connectionId, integrationInstanceConfigurationId);
+
+        return changeIntegrationInstanceId(integrationInstance.getId(), integrationInstanceId);
+    }
+
+    private List<Instant> getWorkflowLastExecutionDates(long integrationInstanceConfigurationId) {
+        IntegrationInstanceConfigurationDTO integrationInstanceConfigurationDTO =
+            integrationInstanceConfigurationFacade.getIntegrationInstanceConfiguration(
+                integrationInstanceConfigurationId);
+
+        return integrationInstanceConfigurationDTO.integrationInstanceConfigurationWorkflows()
+            .stream()
+            .map(IntegrationInstanceConfigurationWorkflowDTO::lastExecutionDate)
+            .toList();
+    }
+
+    private void stubEndedJob(long jobId, Instant endDate) {
+        Job job = new Job(jobId);
+
+        job.setEndDate(endDate);
+        job.setStatus(Job.Status.COMPLETED);
+
+        when(jobService.getJob(jobId)).thenReturn(job);
+    }
+
     private Integration createIntegration() {
         Integration integration = new Integration();
 

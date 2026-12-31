@@ -44,6 +44,7 @@ import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -453,6 +454,29 @@ class RemoteConnectionFacadeClientIntTest {
         remoteConnectionFacadeClient.delete(connection.getId());
 
         assertThat(connectionRepository.findById(connection.getId())).isEmpty();
+    }
+
+    @Test
+    void testDeleteReleasesTheReferencesOnlyWhenTheConnectionIsDeletable() {
+        Connection unusedConnection = createConnection("Unused", PlatformType.AUTOMATION, 0);
+        Connection usedConnection = createConnection("Still used", PlatformType.AUTOMATION, 0);
+
+        workflowTestConfigurationService.saveWorkflowTestConfigurationConnection(
+            WORKFLOW_ID, "trigger_1", "connection", usedConnection.getId(), false, 0);
+
+        List<Long> releasedConnectionIds = new ArrayList<>();
+
+        remoteConnectionFacadeClient.delete(
+            unusedConnection.getId(), () -> releasedConnectionIds.add(unusedConnection.getId()));
+
+        assertThatThrownBy(
+            () -> remoteConnectionFacadeClient.delete(
+                usedConnection.getId(), () -> releasedConnectionIds.add(usedConnection.getId())))
+                    .isInstanceOf(StatusRuntimeException.class);
+
+        assertThat(releasedConnectionIds).containsExactly(unusedConnection.getId());
+        assertThat(connectionRepository.findById(unusedConnection.getId())).isEmpty();
+        assertThat(connectionRepository.findById(usedConnection.getId())).isPresent();
     }
 
     @Test

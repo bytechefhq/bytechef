@@ -40,8 +40,6 @@ public interface ApiKeyRepository extends ListCrudRepository<ApiKey, Long> {
 
     List<ApiKey> findAllByTypeIsNull();
 
-    List<ApiKey> findAllByUserId(long userId);
-
     List<ApiKey> findAllByEnvironmentAndType(int environment, int type);
 
     /**

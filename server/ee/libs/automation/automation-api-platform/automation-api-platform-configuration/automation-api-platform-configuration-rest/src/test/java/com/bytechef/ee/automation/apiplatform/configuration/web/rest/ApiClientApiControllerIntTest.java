@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.apiplatform.configuration.web.rest;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
@@ -21,6 +22,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -30,9 +33,11 @@ import com.bytechef.ee.automation.apiplatform.configuration.service.ApiClientSer
 import com.bytechef.platform.configuration.web.rest.mapper.EnvironmentMapper;
 import com.bytechef.web.rest.mapper.DateTimeMapper;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -88,16 +93,10 @@ class ApiClientApiControllerIntTest {
     @Autowired
     private PermissionService permissionService;
 
-    static Stream<Arguments> apiClientEndpoints() {
+    static Stream<Arguments> ownerEndpoints() {
         return Stream.of(
-            Arguments.of(
-                "createApiClient",
-                post("/api-platform/internal/api-clients")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(API_CLIENT_JSON)),
             Arguments.of("deleteApiClient", delete("/api-platform/internal/api-client/1")),
             Arguments.of("getApiClient", get("/api-platform/internal/api-client/1")),
-            Arguments.of("getApiClients", get("/api-platform/internal/api-clients")),
             Arguments.of(
                 "updateApiClient",
                 put("/api-platform/internal/api-client/1")
@@ -134,28 +133,65 @@ class ApiClientApiControllerIntTest {
         SecurityContextHolder.clearContext();
     }
 
-    @ParameterizedTest(name = "{0} tenantAdmin={2}")
-    @MethodSource("apiClientEndpoints")
-    void testApiClientEndpointRequiresATenantAdmin(String endpointName, RequestBuilder request, boolean tenantAdmin) {
-        when(permissionService.isTenantAdmin()).thenReturn(tenantAdmin);
+    @Test
+    void testCreateApiClientIsOpenToEveryUser() {
+        assertThatThrownBy(
+            () -> mockMvc.perform(
+                post("/api-platform/internal/api-clients")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(API_CLIENT_JSON)))
+                        .rootCause()
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessage(BODY_REACHED);
 
-        if (tenantAdmin) {
+        verifyNoInteractions(permissionService);
+    }
+
+    @Test
+    void testGetApiClientsReturnsOnlyTheClientsOfTheCaller() throws Exception {
+        doReturn(List.of(createApiClient(1L), createApiClient(2L))).when(apiClientService)
+            .getApiClients();
+        when(permissionService.isResourceOwner("ApiClient", 1L)).thenReturn(true);
+
+        mockMvc.perform(get("/api-platform/internal/api-clients"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(1));
+    }
+
+    @ParameterizedTest(name = "{0} owner={2}")
+    @MethodSource("ownerEndpoints")
+    void testApiClientEndpointRequiresTheOwner(String endpointName, RequestBuilder request, boolean owner) {
+        when(permissionService.isResourceOwner("ApiClient", 1L)).thenReturn(owner);
+
+        if (owner) {
             assertThatThrownBy(() -> mockMvc.perform(request))
-                .as("%s must allow a tenant admin", endpointName)
+                .as("%s must allow the owner", endpointName)
                 .rootCause()
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage(BODY_REACHED);
         } else {
             assertThatThrownBy(() -> mockMvc.perform(request))
-                .as("%s must deny a caller who is not a tenant admin", endpointName)
+                .as("%s must deny a caller who does not own the client", endpointName)
                 .rootCause()
                 .isInstanceOf(AccessDeniedException.class);
 
             verifyNoInteractions(apiClientService);
         }
 
-        verify(permissionService).isTenantAdmin();
+        verify(permissionService).isResourceOwner("ApiClient", 1L);
         verifyNoMoreInteractions(permissionService);
+    }
+
+    private static ApiClient createApiClient(long id) {
+        ApiClient apiClient = new ApiClient();
+
+        apiClient.setEnvironment(0);
+        apiClient.setId(id);
+        apiClient.setName("client");
+        apiClient.setSecretKey(String.valueOf(UUID.randomUUID()));
+
+        return apiClient;
     }
 
     @Configuration

@@ -349,7 +349,7 @@ public class ExecutionApplicationIntTest {
     }
 
     @Test
-    void testIsTenantAdminResolvesInMethodSecurityExpressions() throws Throwable {
+    void testWorkspaceScopeResolvesInMethodSecurityExpressions() throws Throwable {
         MethodSecurityExpressionHandler methodSecurityExpressionHandler =
             applicationContext.getBean(MethodSecurityExpressionHandler.class);
 
@@ -360,12 +360,12 @@ public class ExecutionApplicationIntTest {
         EvaluationContext evaluationContext = methodSecurityExpressionHandler.createEvaluationContext(
             () -> authentication, methodInvocation);
         Expression expression = methodSecurityExpressionHandler.getExpressionParser()
-            .parseExpression("isTenantAdmin()");
+            .parseExpression("hasWorkspaceScopeInEnvironmentId(1, 'WORKFLOW_VIEW', 0)");
 
-        Boolean tenantAdmin = AutomationAuthorizationContext.callSkippingChecks(
+        Boolean granted = AutomationAuthorizationContext.callSkippingChecks(
             () -> expression.getValue(evaluationContext, Boolean.class));
 
-        assertThat(tenantAdmin).isTrue();
+        assertThat(granted).isTrue();
     }
 
     @Test

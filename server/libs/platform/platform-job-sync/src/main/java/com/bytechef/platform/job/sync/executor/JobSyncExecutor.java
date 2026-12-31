@@ -441,12 +441,7 @@ public class JobSyncExecutor {
         releasePausedChildJob(jobId);
         stopCalledWorkflowsBeforeDelete(jobId);
 
-        try {
-            jobService.fetchJob(jobId)
-                .ifPresent(this::stopCalledWorkflows);
-        } finally {
-            jobFacade.deleteJob(jobId);
-        }
+        jobFacade.deleteJob(jobId);
     }
 
     public Job execute(JobParametersDTO jobParametersDTO, boolean checkForError) {

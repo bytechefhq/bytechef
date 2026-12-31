@@ -118,6 +118,15 @@ public class AiSkillFacadeRemoteServiceGrpcServer
     }
 
     @Override
+    public void getAiSkillTags(Empty request, StreamObserver<TagsResponse> responseObserver) {
+        responseObserver.onNext(
+            TagsResponse.newBuilder()
+                .setTags(aiSkillProtoMapper.write(aiSkillFacade.getAiSkillTags()))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
     public void getAiSkillWithDownload(
         AiSkillIdRequest request, StreamObserver<AiSkillDownloadResponse> responseObserver) {
 

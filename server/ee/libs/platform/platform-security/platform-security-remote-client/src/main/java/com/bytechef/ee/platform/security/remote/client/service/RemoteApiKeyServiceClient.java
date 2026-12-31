@@ -54,16 +54,12 @@ public class RemoteApiKeyServiceClient implements ApiKeyService {
     }
 
     @Override
-    public List<ApiKey> getUserApiKeys(long userId) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public boolean exists(String secretKey, long environmentId) {
+    public boolean exists(String secretKey, long environmentId, PlatformType type) {
         return getStub().exists(
             ExistsRequest.newBuilder()
                 .setEnvironmentId(environmentId)
                 .setSecretKey(secretKey)
+                .setType(type.name())
                 .build())
             .getExists();
     }
@@ -128,6 +124,11 @@ public class RemoteApiKeyServiceClient implements ApiKeyService {
 
     @Override
     public List<ApiKey> getApiKeys(long environmentId, @Nullable PlatformType type) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<ApiKey> getUserApiKeys(long userId) {
         throw new UnsupportedOperationException();
     }
 

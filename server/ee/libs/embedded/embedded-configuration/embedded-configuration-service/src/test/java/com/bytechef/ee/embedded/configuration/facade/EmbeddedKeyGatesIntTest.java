@@ -102,13 +102,14 @@ import com.bytechef.platform.mcp.service.McpToolServiceImpl;
 import com.bytechef.platform.oauth2.service.OAuth2Service;
 import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.facade.ApiKeyFacadeImpl;
+import com.bytechef.platform.security.listener.ApiKeyUserDeletionListener;
 import com.bytechef.platform.security.repository.ApiKeyRepository;
 import com.bytechef.platform.security.service.ApiKeyService;
 import com.bytechef.platform.security.service.ApiKeyServiceImpl;
 import com.bytechef.platform.security.service.OwnedApiKeyCreatorImpl;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
-import com.bytechef.platform.user.service.ApiKeyRevoker;
+import com.bytechef.platform.user.event.UserDeletingEvent;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
@@ -184,9 +185,6 @@ class EmbeddedKeyGatesIntTest {
     private static final Map<String, Long> USER_IDS_BY_LOGIN = Map.of(
         TENANT_ADMIN, 9800L, EDITOR, 9801L, OTHER_EDITOR, 9802L, PRODUCTION_EDITOR, 9803L, NON_MEMBER, 9804L,
         PRODUCTION_ADMIN, 9805L, VIEWER, 9806L, DEVELOPMENT_EDITOR, 9807L, EMBEDDED_ADMIN, 9808L);
-
-    @Autowired
-    private ApiKeyFacadeImpl apiKeyFacade;
 
     @Autowired
     private ApiKeyRepository apiKeyRepository;
@@ -373,7 +371,9 @@ class EmbeddedKeyGatesIntTest {
         ApiKey embeddedKey = saveApiKey(PlatformType.EMBEDDED, EDITOR, Environment.PRODUCTION);
         ApiKey automationKey = saveApiKey(PlatformType.AUTOMATION, EDITOR, Environment.PRODUCTION);
 
-        ((ApiKeyRevoker) apiKeyFacade).revokeAll(userId(EDITOR));
+        ApiKeyUserDeletionListener apiKeyUserDeletionListener = new ApiKeyUserDeletionListener(apiKeyService);
+
+        apiKeyUserDeletionListener.onUserDeleting(new UserDeletingEvent(userId(EDITOR)));
 
         assertThat(apiKeyRepository.findById(embeddedKey.getId())).isPresent();
         assertThat(apiKeyRepository.findById(automationKey.getId())).isEmpty();

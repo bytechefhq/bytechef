@@ -232,7 +232,7 @@ class WorkspaceFacadeAuditIntTest {
 
     @Configuration
     @Import({
-        WorkspaceFacadeImpl.class, AuditAspect.class, AuditCaptureAspect.class, AuditEventService.class,
+        WorkspaceFacadeImpl.class, AuditAspect.class, AuditCaptureAspect.class, AuditEventServiceImpl.class,
         AuditMapperResolver.class, WorkspaceAuditMapper.class, WorkspaceServiceImpl.class
     })
     static class AuditConfiguration {
