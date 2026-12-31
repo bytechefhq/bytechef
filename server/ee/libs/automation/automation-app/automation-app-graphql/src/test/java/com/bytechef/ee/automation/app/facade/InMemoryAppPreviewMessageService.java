@@ -25,6 +25,11 @@ class InMemoryAppPreviewMessageService implements AppPreviewMessageService {
     private final Map<MessageKey, Message> messages = new ConcurrentHashMap<>();
 
     @Override
+    public void deleteMessage(long appId, long userId, AppPreviewMessageType type) {
+        messages.remove(new MessageKey(appId, userId, type));
+    }
+
+    @Override
     public int deleteMessages(Instant createdBefore) {
         throw new UnsupportedOperationException();
     }

@@ -11,12 +11,14 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewSelectionDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceStateDTO;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewSelectionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
@@ -31,6 +33,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -57,6 +60,7 @@ public class ByteChefAppCallApiController extends AbstractByteChefAppApiControll
     private final ByteChefAppCallAuthorizer byteChefAppCallAuthorizer;
     private final ByteChefAppCallRequestReader byteChefAppCallRequestReader;
     private final ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade;
+    private final ByteChefAppPreviewSelectionFacade byteChefAppPreviewSelectionFacade;
     private final ByteChefAppPublishFacade byteChefAppPublishFacade;
     private final ByteChefAppSourceFacade byteChefAppSourceFacade;
     private final AppTableExecutionFacade appTableExecutionFacade;
@@ -66,6 +70,7 @@ public class ByteChefAppCallApiController extends AbstractByteChefAppApiControll
         AppFacade appFacade, ApplicationProperties applicationProperties,
         AppWorkflowExecutionFacade appWorkflowExecutionFacade, ByteChefAppCallAuthorizer byteChefAppCallAuthorizer,
         ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade,
+        ByteChefAppPreviewSelectionFacade byteChefAppPreviewSelectionFacade,
         ByteChefAppPublishFacade byteChefAppPublishFacade, ByteChefAppSourceFacade byteChefAppSourceFacade,
         AppTableExecutionFacade appTableExecutionFacade, ObjectMapper objectMapper) {
 
@@ -74,6 +79,7 @@ public class ByteChefAppCallApiController extends AbstractByteChefAppApiControll
         this.byteChefAppCallAuthorizer = byteChefAppCallAuthorizer;
         this.byteChefAppCallRequestReader = new ByteChefAppCallRequestReader(applicationProperties, objectMapper);
         this.byteChefAppPreviewReportFacade = byteChefAppPreviewReportFacade;
+        this.byteChefAppPreviewSelectionFacade = byteChefAppPreviewSelectionFacade;
         this.byteChefAppPublishFacade = byteChefAppPublishFacade;
         this.byteChefAppSourceFacade = byteChefAppSourceFacade;
         this.appTableExecutionFacade = appTableExecutionFacade;
@@ -91,6 +97,15 @@ public class ByteChefAppCallApiController extends AbstractByteChefAppApiControll
             .cacheControl(CacheControl.noStore())
             .contentType(MediaType.APPLICATION_JSON)
             .body(AppTableCallResults.toJsonValue(result));
+    }
+
+    @DeleteMapping("/{id}/preview-selection")
+    public ResponseEntity<Void> clearSelection(@PathVariable long id) {
+        byteChefAppPreviewSelectionFacade.clearSelection(id);
+
+        return ResponseEntity.noContent()
+            .cacheControl(CacheControl.noStore())
+            .build();
     }
 
     @GetMapping("/{id}/icon")
@@ -135,6 +150,17 @@ public class ByteChefAppCallApiController extends AbstractByteChefAppApiControll
         return ResponseEntity.noContent()
             .cacheControl(CacheControl.noStore())
             .build();
+    }
+
+    @PostMapping(path = "/{id}/preview-selection", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ByteChefAppPreviewSelectionDTO> select(@PathVariable long id, InputStream inputStream) {
+        ByteChefAppPreviewSelectionDTO byteChefAppPreviewSelectionDTO =
+            byteChefAppCallRequestReader.readPreviewSelection(inputStream);
+
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(byteChefAppPreviewSelectionFacade.select(id, byteChefAppPreviewSelectionDTO));
     }
 
     private Object call(ByteChefAppCallRequest byteChefAppCallRequest) {

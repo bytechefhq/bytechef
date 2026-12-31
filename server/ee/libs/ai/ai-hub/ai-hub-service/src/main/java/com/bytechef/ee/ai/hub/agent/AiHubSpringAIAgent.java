@@ -73,6 +73,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -108,6 +110,11 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
     private static final String AWAITING_ANSWER_KEY = "awaitingAnswer";
     private static final String AWAITING_APPROVAL_KEY = "awaitingApproval";
+    private static final Pattern SELECTED_APP_ID_PATTERN = Pattern.compile("[0-9]{1,19}");
+    private static final String SELECTED_PART =
+        "In the preview, the user selected one part of app %s and may call it \"this\". buildByteChefAppUi knows which "
+            +
+            "part it is: pass the user's words on in the request and don't ask which part they mean.";
 
     private final @Nullable AiHubAppliedSkillResolver aiHubAppliedSkillResolver;
     private final AiHubChatClientResolver aiHubChatClientResolver;
@@ -599,6 +606,15 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
         if (referencedResources instanceof List<?> resources && !resources.isEmpty()) {
             contexts.add(new Context("Referenced Resources", formatReferencedResources(resources)));
+        }
+
+        String selectedAppId = state == null ? "" : Objects.toString(state.get("selectedAppId"), "");
+
+        Matcher selectedAppIdMatcher = SELECTED_APP_ID_PATTERN.matcher(selectedAppId);
+
+        if (selectedAppIdMatcher.matches()) {
+
+            contexts.add(new Context("Selected Part", SELECTED_PART.formatted(selectedAppId)));
         }
 
         List<String> contextStrings = contexts.stream()

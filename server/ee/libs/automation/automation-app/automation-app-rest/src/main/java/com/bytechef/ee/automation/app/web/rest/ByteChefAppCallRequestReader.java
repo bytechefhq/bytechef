@@ -20,6 +20,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewSelectionDTO;
 import com.bytechef.ee.automation.app.table.AppFilePurpose;
 import com.bytechef.ee.automation.app.table.AppTableCallReader;
 import java.io.InputStream;
@@ -128,7 +129,8 @@ class ByteChefAppCallRequestReader {
         requireFields(bodyJsonNode, Set.of("clientMessageId", "text", "fileIds"));
 
         return new ByteChefAppMessageRequest(
-            readText(bodyJsonNode, "clientMessageId"), readText(bodyJsonNode, "text"), readFileIds(bodyJsonNode));
+            readText(bodyJsonNode, "clientMessageId"), readText(bodyJsonNode, "text"),
+            readTexts(bodyJsonNode, "fileIds"));
     }
 
     ByteChefAppPreviewReportDTO readPreviewReport(InputStream inputStream) {
@@ -152,26 +154,28 @@ class ByteChefAppCallRequestReader {
             readText(bodyJsonNode, "sha256"), readEnum(bodyJsonNode, "state", State.class), errors);
     }
 
+    ByteChefAppPreviewSelectionDTO readPreviewSelection(InputStream inputStream) {
+        JsonNode bodyJsonNode = appTableCallReader.readBody(inputStream, MAX_SMALL_BODY_BYTES);
+
+        requireFields(bodyJsonNode, Set.of("sha256", "line", "names", "parents", "column"));
+
+        Integer line = readPosition(bodyJsonNode, "line");
+
+        if (line == null) {
+            throw invalid("'line' must be a whole number");
+        }
+
+        return new ByteChefAppPreviewSelectionDTO(
+            readText(bodyJsonNode, "sha256"), line, readTexts(bodyJsonNode, "names"),
+            readTexts(bodyJsonNode, "parents"), readOptionalText(bodyJsonNode, "column"));
+    }
+
     private JsonNode readBody(InputStream inputStream) {
         ApplicationProperties.App app = applicationProperties.getApp();
 
         ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
 
         return appTableCallReader.readBody(inputStream, bytechefHosting.getMaxRequestBytes());
-    }
-
-    private static List<String> readFileIds(JsonNode bodyJsonNode) {
-        List<String> fileIds = new ArrayList<>();
-
-        for (JsonNode fileIdJsonNode : readElements(bodyJsonNode.get("fileIds"), "fileIds")) {
-            if (!fileIdJsonNode.isString()) {
-                throw invalid("'fileIds' must be an array of texts");
-            }
-
-            fileIds.add(fileIdJsonNode.asString());
-        }
-
-        return fileIds;
     }
 
     private static @Nullable Integer readPosition(JsonNode jsonNode, String name) {
@@ -196,5 +200,19 @@ class ByteChefAppCallRequestReader {
             readEnum(errorJsonNode, "place", Place.class), readOptionalText(errorJsonNode, "code"),
             readPosition(errorJsonNode, "line"), readPosition(errorJsonNode, "column"),
             readOptionalText(errorJsonNode, "detail"));
+    }
+
+    private static List<String> readTexts(JsonNode bodyJsonNode, String name) {
+        List<String> texts = new ArrayList<>();
+
+        for (JsonNode textJsonNode : readElements(bodyJsonNode.get(name), name)) {
+            if (!textJsonNode.isString()) {
+                throw invalid("'%s' must be an array of texts".formatted(name));
+            }
+
+            texts.add(textJsonNode.asString());
+        }
+
+        return texts;
     }
 }

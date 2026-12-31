@@ -19,6 +19,7 @@ import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.ai.tool.consent.ToolChangeConsents;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewSelectionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.tool.ByteChefAppAgentType;
 import com.bytechef.ee.automation.app.tool.ByteChefAppUiAgentToolCallback;
@@ -59,6 +60,7 @@ public class ByteChefAppUiAgentToolContributorConfiguration {
     @Bean
     public AgentToolContributor byteChefAppUiAgentToolContributor(
         AppDraftFacade appDraftFacade, ByteChefAppBuilderFacade byteChefAppBuilderFacade,
+        ByteChefAppPreviewSelectionFacade byteChefAppPreviewSelectionFacade,
         ByteChefAppSourceFacade byteChefAppSourceFacade, ByteChefAppUiSourceTools byteChefAppUiSourceTools,
         ChatModel chatModel, SubAgentChatModelResolver chatModelResolver, ToolChangeConsents toolChangeConsents) {
 
@@ -73,8 +75,8 @@ public class ByteChefAppUiAgentToolContributorConfiguration {
                 Set.of(AgentToolScope.AI_HUB),
                 variant -> variant == AgentToolVariant.BUILD ? chatClientFactory : null,
                 currentChatClientFactory -> new ByteChefAppUiAgentToolCallback(
-                    appDraftFacade, byteChefAppBuilderFacade, byteChefAppSourceFacade, currentChatClientFactory,
-                    chatModelResolver, toolChangeConsents),
+                    appDraftFacade, byteChefAppBuilderFacade, byteChefAppPreviewSelectionFacade,
+                    byteChefAppSourceFacade, currentChatClientFactory, chatModelResolver, toolChangeConsents),
                 false));
 
         return () -> definitions;

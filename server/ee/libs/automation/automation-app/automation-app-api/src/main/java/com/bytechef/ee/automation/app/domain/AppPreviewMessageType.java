@@ -14,5 +14,5 @@ package com.bytechef.ee.automation.app.domain;
  */
 public enum AppPreviewMessageType {
 
-    REPORT
+    REPORT, SELECTION
 }

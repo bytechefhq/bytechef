@@ -263,6 +263,7 @@ class ManagementMcpWorkflowAuthoringIntTest {
                 Map.entry("listAiAgents", ManagementMcpToolArea.AI_AGENTS),
                 Map.entry("listApiCollections", ManagementMcpToolArea.API_PLATFORM),
                 Map.entry("listApps", ManagementMcpToolArea.BYTECHEF_APPS),
+                Map.entry("getAppSelection", ManagementMcpToolArea.BYTECHEF_APPS),
                 Map.entry("saveAppSource", ManagementMcpToolArea.BYTECHEF_APPS),
                 Map.entry("createApp", ManagementMcpToolArea.BYTECHEF_APPS),
                 Map.entry("proposeAppNeeds", ManagementMcpToolArea.BYTECHEF_APPS),

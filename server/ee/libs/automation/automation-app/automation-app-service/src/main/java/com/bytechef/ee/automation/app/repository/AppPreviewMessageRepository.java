@@ -35,6 +35,15 @@ public class AppPreviewMessageRepository {
         this.onConflictSupported = dialect instanceof PostgresDialect;
     }
 
+    public void delete(long appId, long userId, int type) {
+        jdbcClient.sql(
+            "DELETE FROM app_preview_message WHERE app_id = :appId AND user_id = :userId AND type = :type")
+            .param("appId", appId)
+            .param("userId", userId)
+            .param("type", type)
+            .update();
+    }
+
     public int deleteAllByCreatedDateBefore(Instant createdBefore) {
         return jdbcClient.sql("DELETE FROM app_preview_message WHERE created_date < :createdBefore")
             .param("createdBefore", Timestamp.from(createdBefore))

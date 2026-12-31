@@ -18,6 +18,8 @@ import java.util.Optional;
  */
 public interface AppPreviewMessageService {
 
+    void deleteMessage(long appId, long userId, AppPreviewMessageType type);
+
     int deleteMessages(Instant createdBefore);
 
     Optional<String> fetchContent(

@@ -159,6 +159,27 @@ class AppPreviewMessageServiceIntTest {
         assertThat(count()).isZero();
     }
 
+    @Test
+    void testDeleteMessageLeavesOtherTypesAndPersons() {
+        save(SOURCE_HASH, "report", false, NOW);
+
+        for (long personId : new long[] {
+            userId, otherUserId
+        }) {
+            appPreviewMessageService.saveMessage(
+                appId, personId, AppPreviewMessageType.SELECTION, SOURCE_HASH, "selection", false, NOW);
+        }
+
+        appPreviewMessageService.deleteMessage(appId, userId, AppPreviewMessageType.SELECTION);
+
+        assertThat(count()).isEqualTo(2);
+        assertThat(fetch(userId, SOURCE_HASH, NOW)).contains("report");
+        assertThat(
+            appPreviewMessageService.fetchContent(
+                appId, otherUserId, AppPreviewMessageType.SELECTION, SOURCE_HASH, NOW.minus(LIFETIME)))
+                    .contains("selection");
+    }
+
     private int count() {
         Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM app_preview_message", Integer.class);
 

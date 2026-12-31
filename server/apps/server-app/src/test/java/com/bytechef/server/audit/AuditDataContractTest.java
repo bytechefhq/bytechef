@@ -104,6 +104,7 @@ class AuditDataContractTest {
     private static final String OUTPUT_PREVIEW = "computes a task output without saving it";
     private static final String TEST_OUTPUT = "editor test or sample output of a workflow node";
     private static final String PREVIEW_REPORT = "in-memory result of an app preview, nothing is saved";
+    private static final String PREVIEW_SELECTION = "a person's own selection in an app preview, kept for an hour";
     private static final String PROMOTION_PREVIEW = "read-only promotion preview";
     private static final String RECORDED_BY_CALLER = "called only from audited methods";
     private static final String ROW_DATA = "data table rows are data and are not recorded";
@@ -220,6 +221,8 @@ class AuditDataContractTest {
         Map.entry("ByteChefAppBuilderFacadeImpl.reviewNewPlan", VALIDATION),
         Map.entry("ByteChefAppBuilderFacadeImpl.updatePlan", APP_AUDIT_PUBLISHER),
         Map.entry("ByteChefAppPreviewReportFacadeImpl.report", PREVIEW_REPORT),
+        Map.entry("ByteChefAppPreviewSelectionFacadeImpl.clearSelection", PREVIEW_SELECTION),
+        Map.entry("ByteChefAppPreviewSelectionFacadeImpl.select", PREVIEW_SELECTION),
         Map.entry("ByteChefAppSourceFacadeImpl.saveSource", APP_AUDIT_PUBLISHER),
         Map.entry("ByteChefAppSourceFacadeImpl.setDraft", APP_AUDIT_PUBLISHER),
         Map.entry("ByteChefAppSourceFacadeImpl.undo", APP_AUDIT_PUBLISHER),
