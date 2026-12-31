@@ -237,6 +237,7 @@ it.each([
         'account_not_found',
         'No ByteChef account exists for this email. Register first, or ask your administrator for an invitation.',
     ],
+    ['account_not_linked', 'An account with this email already exists. Sign in the way you did before.'],
     [
         'email_not_verified',
         'Your Google or GitHub account has no verified email address. Verify it there and try again.',
@@ -245,6 +246,8 @@ it.each([
         'organization_exists',
         'This ByteChef installation already has an organization. Ask its administrator for an invitation.',
     ],
+    ['email_unavailable', 'GitHub did not return your email address. Please try again in a few minutes.'],
+    ['registration_busy', 'Too many people are registering right now. Please try again in a few minutes.'],
     ['sign_up_disabled', 'Registration is turned off. Ask your administrator for an invitation.'],
     ['unknown_reason', 'Failed to sign in with social provider. Please try again or use email/password.'],
 ])('should explain the refusal when the reason is %s', async (reason, message) => {

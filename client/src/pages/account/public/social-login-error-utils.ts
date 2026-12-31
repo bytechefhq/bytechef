@@ -16,15 +16,33 @@ const SOCIAL_LOGIN_ERRORS = new Map<string, SocialLoginErrorI>([
         },
     ],
     [
+        'account_not_linked',
+        {
+            error: 'An account with this email already exists. Sign in the way you did before.',
+        },
+    ],
+    [
         'email_not_verified',
         {
             error: 'Your Google or GitHub account has no verified email address. Verify it there and try again.',
         },
     ],
     [
+        'email_unavailable',
+        {
+            error: 'GitHub did not return your email address. Please try again in a few minutes.',
+        },
+    ],
+    [
         'organization_exists',
         {
             error: 'This ByteChef installation already has an organization. Ask its administrator for an invitation.',
+        },
+    ],
+    [
+        'registration_busy',
+        {
+            error: 'Too many people are registering right now. Please try again in a few minutes.',
         },
     ],
     [
