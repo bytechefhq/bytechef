@@ -365,8 +365,8 @@ Good to know:
 ### Change an app from Claude Code
 
 Claude Code, or another assistant connected to the [management MCP server](/platform/settings/mcp-server), can change
-the page of an app that runs in ByteChef. It can't create such an app or change what the app needs; do that in AI Hub
-or on the app page.
+the page of an app that runs in ByteChef, create such an app in an existing project, and propose what the app needs. It
+can't accept needs: only a person does that.
 
 1. Connect the assistant to the management MCP server, by signing in with ByteChef or with your own workspace API key
    of Development.
@@ -376,6 +376,18 @@ or on the app page.
 4. The assistant reads the errors that your open preview reports and corrects them. Open the preview as the same person
    who connected the assistant: it doesn't see the reports of others.
 5. Read the change on the app page and publish the project. The assistant can't confirm the source for you.
+
+When the assistant creates an app or proposes other data tables, workflows or agents, the app page shows
+*Proposed over MCP by ... at ...*. Check the proposal on the **Needs** tab, change it if you like, and click **Save and
+accept needs**, or click **Discard proposal**.
+
+- Until you decide, the app keeps the needs accepted last, and the assistant can't save the source.
+- A new app uses nothing until you accept, also when it needs nothing. Until then it is left out when the project is
+  published.
+- **Discard proposal** brings back the needs accepted last. Data tables and workflows that the assistant made stay.
+- Accepting also fills the preview with the data tables and the deployment that the assistant named. What it can't fill,
+  you choose on the **Preview** tab.
+- When the needs changed while you edited them, nothing is saved and your changes stay on the page.
 
 You need `APP_MANAGE`, `ASSET_FILE_VIEW` and `ASSET_FILE_EDIT` in Development, and `APP_USE` for the data tables and
 workflows in the preview. The assistant can take back its saves one by one.
