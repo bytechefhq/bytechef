@@ -15,6 +15,7 @@ export default function useAiSkillListItem({deleteSkill, onDownload, onUpdate, s
     const [isDeletePending, setIsDeletePending] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
+    const [showVersionHistory, setShowVersionHistory] = useState(false);
 
     const {openSkillDetail} = useAiSkillsStore();
 
@@ -61,7 +62,9 @@ export default function useAiSkillListItem({deleteSkill, onDownload, onUpdate, s
         isDeletePending,
         setShowDeleteDialog,
         setShowEditDialog,
+        setShowVersionHistory,
         showDeleteDialog,
         showEditDialog,
+        showVersionHistory,
     };
 }

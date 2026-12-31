@@ -271,6 +271,10 @@ export default function useAiSkillDetail() {
         [queryClient, removeFileInSkill, selectedFilePath, selectedSkillId]
     );
 
+    const handleRestored = useCallback(() => {
+        setSelectedFilePath(null);
+    }, []);
+
     const handleSaveContent = useCallback(
         async (content: string) => {
             if (!selectedSkillId) {
@@ -351,6 +355,7 @@ export default function useAiSkillDetail() {
         handleDownload,
         handleFileSelect,
         handleRemoveFile,
+        handleRestored,
         handleSaveContent,
         isFileContentLoading,
         isMarkdown,

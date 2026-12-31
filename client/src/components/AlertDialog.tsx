@@ -1,5 +1,13 @@
 import Button from '@/components/Button/Button';
-import {Dialog, DialogCancelButton, DialogContent, DialogFooter, DialogHeader, DialogMain} from '@/components/Dialog';
+import {
+    Dialog,
+    DialogBody,
+    DialogCancelButton,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogMain,
+} from '@/components/Dialog';
 import LoadingIcon from '@/components/LoadingIcon';
 import {ReactElement, ReactNode, useRef} from 'react';
 
@@ -10,6 +18,7 @@ interface AlertDialogProps {
     ariaLabel?: string;
     autoFocusConfirm?: boolean;
     cancelLabel?: string;
+    children?: ReactNode;
     confirmButtonVariant?: ConfirmVariantType;
     confirmClassName?: string;
     confirmDisabled?: boolean;
@@ -26,6 +35,7 @@ const AlertDialog = ({
     ariaLabel,
     autoFocusConfirm = false,
     cancelLabel = 'Cancel',
+    children,
     confirmButtonVariant = 'destructive',
     confirmClassName,
     confirmDisabled,
@@ -62,6 +72,8 @@ const AlertDialog = ({
             >
                 <DialogMain>
                     <DialogHeader description={description} showCloseButton={!isPending} title={title} />
+
+                    {children && <DialogBody>{children}</DialogBody>}
 
                     <DialogFooter>
                         <DialogCancelButton disabled={isPending} label={cancelLabel} />

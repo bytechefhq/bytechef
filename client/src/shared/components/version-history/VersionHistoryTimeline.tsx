@@ -17,6 +17,7 @@ interface VersionHistoryTimelineProps {
     onSelectVersion?: (version: number) => void;
     renderActions?: (item: VersionHistoryItemI) => ReactNode;
     renderChanges: (item: VersionHistoryItemI) => ReactNode;
+    renderSummary?: (item: VersionHistoryItemI) => ReactNode;
     selectedVersion?: number;
     unpublishedChanges?: boolean;
 }
@@ -30,6 +31,7 @@ const VersionHistoryTimeline = ({
     onSelectVersion,
     renderActions,
     renderChanges,
+    renderSummary,
     selectedVersion,
     unpublishedChanges,
 }: VersionHistoryTimelineProps) => {
@@ -69,20 +71,22 @@ const VersionHistoryTimeline = ({
                 const selected = selectedVersion === version;
                 const versionSelectable = selectable && published;
 
+                const statusBadge = published ? (
+                    <Badge
+                        className="border-transparent"
+                        icon={<SendIcon />}
+                        label="Published"
+                        styleType="success-outline"
+                        weight="semibold"
+                    />
+                ) : (
+                    <Badge icon={<FileIcon />} label="Draft" styleType="warning-filled" weight="semibold" />
+                );
+
                 const summary = (
                     <>
-                        <div className="flex items-center gap-x-2">
-                            {published ? (
-                                <Badge
-                                    className="border-transparent"
-                                    icon={<SendIcon />}
-                                    label="Published"
-                                    styleType="success-outline"
-                                    weight="semibold"
-                                />
-                            ) : (
-                                <Badge icon={<FileIcon />} label="Draft" styleType="warning-filled" weight="semibold" />
-                            )}
+                        <div className={twMerge('flex items-center gap-x-2', renderSummary && 'flex-wrap gap-y-1')}>
+                            {renderSummary ? renderSummary(item) : statusBadge}
 
                             {item.publishedDate && (
                                 <span className="text-sm text-muted-foreground">
