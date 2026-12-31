@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {loadApp} from '../loadApp';
+import {loadApp, loadSourceState} from '../loadApp';
 
 const SOURCE = "export default function App() { return 'Žaba \u{1F438}'; }\n";
 const SHA_256 = createHash('sha256').update(SOURCE, 'utf8').digest('hex');
@@ -170,5 +170,46 @@ describe('loadApp', () => {
     it('refuses an instance id that is not a number', async () => {
         await expect(loadApp('../users', 'published')).rejects.toThrow('The address of the app is not valid.');
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('loadSourceState', () => {
+    const answerWith = (response: Response) => {
+        const fetchMock = vi.fn(async () => response);
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        return fetchMock;
+    };
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('returns the hash of the accepted source', async () => {
+        const fetchMock = answerWith(new Response(JSON.stringify({sha256: SHA_256})));
+
+        expect(await loadSourceState('7')).toEqual({isRefused: false, sha256: SHA_256});
+        expect(fetchMock).toHaveBeenCalledWith('/api/automation/internal/bytechef-app-instances/7/source-state', {
+            credentials: 'same-origin',
+            method: 'GET',
+        });
+    });
+
+    it('returns null for an app without a source', async () => {
+        answerWith(new Response(JSON.stringify({sha256: null})));
+
+        expect(await loadSourceState('7')).toEqual({isRefused: false, sha256: null});
+    });
+
+    it.each([
+        [401, true],
+        [403, true],
+        [400, false],
+        [500, false],
+    ])('knows no hash after status %s', async (status, isRefused) => {
+        answerWith(new Response('', {status}));
+
+        expect(await loadSourceState('7')).toEqual({isRefused});
     });
 });

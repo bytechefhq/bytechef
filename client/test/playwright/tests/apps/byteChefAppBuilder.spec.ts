@@ -1407,7 +1407,7 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
                 })
             );
 
-            expect(builderPage.model.lastMessage()).toContain(`Call buildByteChefAppUi with appId ${appId} instead.`);
+            expect(builderPage.model.lastMessage()).toContain(`saveAppSource over MCP, with appId ${appId} instead.`);
         });
 
         await test.step('two changes in a row need no other card', async () => {

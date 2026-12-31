@@ -19,6 +19,7 @@ import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {
+    AppWindowIcon,
     ArrowUpRightIcon,
     BlocksIcon,
     BookOpenIcon,
@@ -54,6 +55,7 @@ const AREA_ICONS: Record<ManagementMcpToolAreaId, LucideIcon> = {
     [ManagementMcpToolAreaId.AiAgents]: BotIcon,
     [ManagementMcpToolAreaId.ApiPlatform]: GlobeIcon,
     [ManagementMcpToolAreaId.AssetFiles]: FileIcon,
+    [ManagementMcpToolAreaId.BytechefApps]: AppWindowIcon,
     [ManagementMcpToolAreaId.Core]: FolderIcon,
     [ManagementMcpToolAreaId.CustomComponents]: PuzzleIcon,
     [ManagementMcpToolAreaId.DataSyncs]: RefreshCwIcon,
