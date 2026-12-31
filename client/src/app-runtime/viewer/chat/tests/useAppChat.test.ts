@@ -5,16 +5,20 @@ import {useAppChat} from '../useAppChat';
 import {CONVERSATION_ID, QUESTION, RUNNING_ANSWER, createFakeChatServer, toProblem} from './fakeChatServer';
 import {FakeEventSource} from './fakeEventSource';
 
+import type {ChatFileI} from '../chatClient';
+
 const COMPLETED_ANSWER = {...RUNNING_ANSWER, state: 'COMPLETED' as const, text: '42'};
 
 describe('useAppChat', () => {
     let onAnswered: ReturnType<typeof vi.fn<() => void>>;
+    let onFilesMissing: ReturnType<typeof vi.fn<() => void>>;
     let onSessionEnded: ReturnType<typeof vi.fn<() => void>>;
     let server: ReturnType<typeof createFakeChatServer>;
 
     const open = async (isPreview = false) => {
         const hook = renderHook(
-            ({agentKey}) => useAppChat({agentKey, instanceId: '7', isPreview, onAnswered, onSessionEnded}),
+            ({agentKey}) =>
+                useAppChat({agentKey, instanceId: '7', isPreview, onAnswered, onFilesMissing, onSessionEnded}),
             {initialProps: {agentKey: 'helper'}}
         );
 
@@ -37,6 +41,7 @@ describe('useAppChat', () => {
 
     beforeEach(() => {
         onAnswered = vi.fn();
+        onFilesMissing = vi.fn();
         onSessionEnded = vi.fn();
         server = createFakeChatServer();
 
@@ -47,6 +52,44 @@ describe('useAppChat', () => {
     });
 
     afterEach(() => vi.unstubAllGlobals());
+
+    it('sends the files of a message again under the same id only when they are the same', async () => {
+        const file: ChatFileI = {id: 'f1', name: 'list.csv', size: 3, type: 'CSV'};
+
+        const hook = await open();
+
+        const sendWithFiles = (files: ChatFileI[]) =>
+            act(async () => {
+                await hook.result.current.send('Add', files);
+            });
+
+        server.answers.message = () => Promise.reject(new TypeError('No network'));
+
+        await sendWithFiles([file]);
+        await sendWithFiles([file]);
+        await sendWithFiles([]);
+
+        const bodies = server.getMessages().map(({body}) => body);
+
+        expect(bodies.map(({fileIds}) => fileIds)).toEqual([['f1'], ['f1'], []]);
+        expect(bodies[1].clientMessageId).toBe(bodies[0].clientMessageId);
+        expect(bodies[2].clientMessageId).not.toBe(bodies[0].clientMessageId);
+
+        server.answers.message = () => Response.json(RUNNING_ANSWER, {status: 202});
+
+        await sendWithFiles([file]);
+
+        expect(hook.result.current.messages[0].files).toEqual([file]);
+    });
+
+    it('says when a file of the message is gone', async () => {
+        server.answers.message = () => toProblem(404, 'APP_FILE_NOT_FOUND');
+
+        const hook = await open();
+
+        expect(await send(hook, 'Add')).toBe(false);
+        expect(onFilesMissing).toHaveBeenCalledOnce();
+    });
 
     it('sends a message and shows the answer as it grows', async () => {
         const hook = await open();

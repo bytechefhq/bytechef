@@ -9,8 +9,10 @@ import {ChatLinkContext} from './chatLinkContext';
 import {LOADING_CHAT_TEXT, NO_MEMORY_TEXT, getEndText} from './chatMessages';
 import {EarlyInputGuardContext} from './earlyInputGuardContext';
 import {useAppChat} from './useAppChat';
+import {useChatFiles} from './useChatFiles';
 
 import type {ChatOpeningI} from '../../shared/chatRequest';
+import type {ChatFileI} from './chatClient';
 
 export interface ChatPaneProps {
     agentKey: string;
@@ -66,7 +68,23 @@ const ChatPane = ({
         reload,
         send,
         stop: stopAnswer,
-    } = useAppChat({agentKey, instanceId, isPreview, onAnswered, onSessionEnded});
+    } = useAppChat({
+        agentKey,
+        instanceId,
+        isPreview,
+        onAnswered,
+        onFilesMissing: () => markFilesMissing(),
+        onSessionEnded,
+    });
+
+    const {
+        addFiles,
+        dropFiles,
+        error: fileError,
+        files,
+        markFilesMissing,
+        removeFile,
+    } = useChatFiles({agentKey, instanceId, limits: agent?.fileLimits, onSessionEnded});
 
     const focusAfterViewRef = useRef<'box' | 'list' | undefined>(undefined);
     const listButtonRef = useRef<HTMLButtonElement>(null);
@@ -91,7 +109,7 @@ const ChatPane = ({
             setIsListShown(false);
         }
 
-        if (opening.draft !== undefined && draft.text === '' && focusedPart !== 'box') {
+        if (opening.draft !== undefined && draft.text === '' && files.length === 0 && focusedPart !== 'box') {
             setDraft({isSuggestion: true, text: opening.draft});
         }
     } else if (!isShown && draft.isSuggestion && !draft.isEdited) {
@@ -123,9 +141,13 @@ const ChatPane = ({
     };
 
     const sendDraft = async () => {
-        const isSent = await send(draft.text);
+        const sentFiles = files.map(({storedFile}) => storedFile).filter((file): file is ChatFileI => !!file);
+
+        const isSent = await send(draft.text, sentFiles);
 
         if (isSent) {
+            dropFiles(sentFiles);
+
             setDraft((currentDraft) => (currentDraft.text === draft.text ? EMPTY_DRAFT : currentDraft));
         }
     };
@@ -207,7 +229,12 @@ const ChatPane = ({
 
                 {!isListShown && (
                     <>
-                        <ChatThread isConnecting={isConnecting} isWorking={isWorking} messages={messages}>
+                        <ChatThread
+                            instanceId={instanceId}
+                            isConnecting={isConnecting}
+                            isWorking={isWorking}
+                            messages={messages}
+                        >
                             {isLoading && !agent && (
                                 <p className="text-sm text-content-neutral-secondary">{LOADING_CHAT_TEXT}</p>
                             )}
@@ -246,9 +273,14 @@ const ChatPane = ({
 
                         <ChatBox
                             draft={draft}
+                            fileError={fileError}
+                            files={files}
                             isDisabled={!agent || isSending}
+                            isSending={isSending}
                             isWorking={isWorking}
+                            onAddFiles={addFiles}
                             onChange={setDraft}
+                            onRemoveFile={removeFile}
                             onSend={() => void sendDraft()}
                             onStop={stopAnswer}
                         />

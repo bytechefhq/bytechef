@@ -221,6 +221,8 @@ In a list:
       opens it again. Don't build your own button to close it.
     - `suggestions` are up to 4 first questions of at most 200 characters on one line.
     - The app can't read, write or press anything in the chat. Reload tables the agent changes with `useChatAnswered`.
+    - A person can attach pictures, text files and CSV files to a message. The app gets none of them; for files in the app's own
+      data use a file column.
     - Show one chat at a time. An agent that needs an approval or asks a question is stopped there for now.
 - `Chart {type: 'bar' | 'line' | 'pie', summary | data, x, series: {key, label}[], splitBy?, title, format?}`: `x` is the
   column with the categories, each `key` a measure or a column with numbers.

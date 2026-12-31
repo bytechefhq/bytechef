@@ -10,6 +10,7 @@ export const heardReply = (...userMessages: string[]) => `I heard: ${userMessage
 
 interface ChatMessageI {
     content?: string;
+    images?: string[];
     role: string;
 }
 
@@ -44,6 +45,9 @@ const toResponseLine = (message: object, isDone: boolean) =>
         ...(isDone && {done_reason: 'stop', eval_count: 1, prompt_eval_count: 1}),
     })}\n`;
 
+const toHeardText = ({content = '', images = []}: ChatMessageI) =>
+    images.length > 0 ? `${content} (pictures: ${images.length})` : content;
+
 function buildReply({messages, tools}: ChatRequestI, toolCall: ScriptedToolCallI) {
     const lastMessage = messages.at(-1);
 
@@ -56,7 +60,7 @@ function buildReply({messages, tools}: ChatRequestI, toolCall: ScriptedToolCallI
     if (!toolOffered) {
         const userMessages = messages.filter((message) => message.role === 'user');
 
-        return {content: heardReply(...userMessages.map((message) => message.content ?? '')), role: 'assistant'};
+        return {content: heardReply(...userMessages.map(toHeardText)), role: 'assistant'};
     }
 
     return {content: '', role: 'assistant', tool_calls: [{function: toolCall, id: `call_${randomUUID()}`}]};

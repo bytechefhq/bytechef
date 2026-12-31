@@ -2,12 +2,21 @@ import {useCallback, useEffect, useInsertionEffect, useRef, useState} from 'reac
 
 import {type AppChatOptionsI, type AppChatType, INITIAL_CHAT_STATE, createAppChat} from './appChat';
 
+import type {ChatFileI} from './chatClient';
+
 type UseAppChatOptionsType = Omit<AppChatOptionsI, 'onChange'>;
 
-export function useAppChat({agentKey, instanceId, isPreview, onAnswered, onSessionEnded}: UseAppChatOptionsType) {
+export function useAppChat({
+    agentKey,
+    instanceId,
+    isPreview,
+    onAnswered,
+    onFilesMissing,
+    onSessionEnded,
+}: UseAppChatOptionsType) {
     const [state, setState] = useState(INITIAL_CHAT_STATE);
 
-    const callbacksRef = useRef({onAnswered, onSessionEnded});
+    const callbacksRef = useRef({onAnswered, onFilesMissing, onSessionEnded});
     const chatRef = useRef<AppChatType>(undefined);
 
     const deleteConversation = useCallback(
@@ -21,11 +30,14 @@ export function useAppChat({agentKey, instanceId, isPreview, onAnswered, onSessi
         []
     );
     const reload = useCallback(() => void chatRef.current?.open(), []);
-    const send = useCallback(async (text: string) => (await chatRef.current?.send(text)) ?? false, []);
+    const send = useCallback(
+        async (text: string, files?: ChatFileI[]) => (await chatRef.current?.send(text, files)) ?? false,
+        []
+    );
     const stop = useCallback(() => void chatRef.current?.stop(), []);
 
     useInsertionEffect(() => {
-        callbacksRef.current = {onAnswered, onSessionEnded};
+        callbacksRef.current = {onAnswered, onFilesMissing, onSessionEnded};
     });
 
     useEffect(() => {
@@ -35,6 +47,7 @@ export function useAppChat({agentKey, instanceId, isPreview, onAnswered, onSessi
             isPreview,
             onAnswered: () => callbacksRef.current.onAnswered(),
             onChange: setState,
+            onFilesMissing: () => callbacksRef.current.onFilesMissing(),
             onSessionEnded: () => callbacksRef.current.onSessionEnded(),
         });
 

@@ -4,6 +4,8 @@ import type {ChatMessageI} from '../chatClient';
 
 export const CONVERSATION_ID = '11111111-2222-4333-8444-555555555555';
 
+export const FILE_LIMITS = {maxCount: 2, maxPictureSizeBytes: 4000, maxTextSizeBytes: 100};
+
 export const RUNNING_ANSWER: ChatMessageI = {
     endReason: null,
     id: 'm2',
@@ -21,7 +23,13 @@ export function toProblem(status: number, errorCode: string, detail = 'No') {
 export function createFakeChatServer() {
     const answers = {
         chat: () =>
-            Response.json({agentLabel: 'Order helper', conversation: null, maxMessageLength: 100, remembers: true}),
+            Response.json({
+                agentLabel: 'Order helper',
+                conversation: null,
+                files: FILE_LIMITS,
+                maxMessageLength: 100,
+                remembers: true,
+            }),
         conversation: () => Response.json({id: CONVERSATION_ID, messages: [QUESTION, RUNNING_ANSWER]}),
         conversations: () => Response.json([]),
         delete: () => new Response(null, {status: 204}),
@@ -72,6 +80,7 @@ export function createFakeChatServer() {
                 Response.json({
                     agentLabel: 'Order helper',
                     conversation: {id: CONVERSATION_ID, messages},
+                    files: FILE_LIMITS,
                     maxMessageLength: 100,
                     remembers: true,
                 });
