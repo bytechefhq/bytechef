@@ -4,10 +4,12 @@ import {useLatestPublishedIntegrationVersions} from '@/ee/pages/embedded/integra
 import {IntegrationInstanceConfiguration, Tag} from '@/ee/shared/middleware/embedded/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 interface IntegrationConfigurationRowsProps {
     componentDefinitions?: ComponentDefinitionBasic[];
     configurations: IntegrationInstanceConfiguration[];
+    embedded?: boolean;
     tags?: Tag[];
     taskDispatcherDefinitions?: TaskDispatcherDefinition[];
 }
@@ -15,6 +17,7 @@ interface IntegrationConfigurationRowsProps {
 const IntegrationConfigurationRows = ({
     componentDefinitions,
     configurations,
+    embedded = true,
     tags,
     taskDispatcherDefinitions,
 }: IntegrationConfigurationRowsProps) => {
@@ -38,7 +41,13 @@ const IntegrationConfigurationRows = ({
         });
 
     return (
-        <ul aria-label="Configurations" className="@container/list2">
+        <ul
+            aria-label="Configurations"
+            className={twMerge(
+                '@container/list2',
+                !embedded && 'shrink-0 overflow-hidden rounded-md border border-stroke-neutral-secondary'
+            )}
+        >
             {configurations.map((configuration) => {
                 const configurationTagIds = configuration.tags?.map((tag) => tag.id);
 
@@ -46,7 +55,7 @@ const IntegrationConfigurationRows = ({
                     <ConfigurationRow
                         componentDefinitions={componentDefinitions}
                         configuration={configuration}
-                        embedded
+                        embedded={embedded}
                         key={configuration.id}
                         latestPublishedVersion={
                             configuration.integrationId !== undefined

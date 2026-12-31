@@ -7,10 +7,31 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import DeploymentRow from '../DeploymentRow';
 
 const hoisted = vi.hoisted(() => ({
+    agentDeployments: [] as {agentId: string; id: string; workflows: {workflowId: string}[]}[],
+    agents: [] as {id: string; projectWorkflowUuid: string}[],
     dataSyncDeployments: [] as {dataSyncId: string; id: string; workflowId: string}[],
     dataSyncs: [] as {id: string; projectWorkflowUuid: string}[],
     openChangeProjectVersion: vi.fn(),
 }));
+
+vi.mock('@/pages/automation/agents/hooks/useAgents', () => ({
+    default: () => ({agents: hoisted.agents, agentsError: null, agentsIsLoading: false}),
+}));
+
+vi.mock('@/pages/automation/project-deployments/hooks/useAgentDeployments', () => ({
+    default: () => ({agentDeployments: hoisted.agentDeployments}),
+}));
+
+vi.mock(
+    '@/pages/automation/project-deployments/components/project-deployment-agent-list/ProjectDeploymentAgentList',
+    () => ({
+        default: ({agentDeployments}: {agentDeployments: {agentId: string}[]}) => (
+            <div data-testid="deployment-agent-list">
+                {agentDeployments.map((agentDeployment) => agentDeployment.agentId).join()}
+            </div>
+        ),
+    })
+);
 
 vi.mock('@/pages/automation/data-syncs/hooks/useDataSyncs', () => ({
     default: () => ({dataSyncs: hoisted.dataSyncs, dataSyncsError: null, dataSyncsIsLoading: false}),
@@ -49,13 +70,19 @@ vi.mock(
     '@/pages/automation/project-deployments/components/project-deployment-workflow-list/ProjectDeploymentWorkflowList',
     () => ({
         default: ({
+            hideOpenInProject,
             hideTitle,
             projectDeploymentWorkflows,
         }: {
+            hideOpenInProject?: boolean;
             hideTitle?: boolean;
             projectDeploymentWorkflows: {workflowId?: string}[];
         }) => (
-            <div data-hide-title={String(!!hideTitle)} data-testid="deployment-workflow-list">
+            <div
+                data-hide-open-in-project={String(!!hideOpenInProject)}
+                data-hide-title={String(!!hideTitle)}
+                data-testid="deployment-workflow-list"
+            >
                 {projectDeploymentWorkflows.map((workflow) => workflow.workflowId).join()}
             </div>
         ),
@@ -91,6 +118,8 @@ const renderRow = (embedded: boolean, open = true, deployment: ProjectDeployment
     );
 
 beforeEach(() => {
+    hoisted.agentDeployments = [];
+    hoisted.agents = [];
     hoisted.dataSyncDeployments = [];
     hoisted.dataSyncs = [];
     hoisted.openChangeProjectVersion.mockClear();
@@ -104,6 +133,29 @@ describe('DeploymentRow', () => {
             'rounded-md',
             'border',
             'border-stroke-neutral-secondary'
+        );
+    });
+
+    it.each([false, true])('passes on whether to hide the open workflow in project link (%s)', (hidden) => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TooltipProvider>
+                    <ul>
+                        <DeploymentRow
+                            hideOpenWorkflowInProject={hidden}
+                            onOpenChange={vi.fn()}
+                            open
+                            project={{id: 7, name: 'TextHelper'}}
+                            projectDeployment={projectDeployment}
+                        />
+                    </ul>
+                </TooltipProvider>
+            </QueryClientProvider>
+        );
+
+        expect(screen.getByTestId('deployment-workflow-list')).toHaveAttribute(
+            'data-hide-open-in-project',
+            String(hidden)
         );
     });
 
@@ -179,6 +231,54 @@ describe('DeploymentRow', () => {
         expect(screen.queryByText(/workflow/)).not.toBeInTheDocument();
         expect(screen.queryByTestId('deployment-workflow-list')).not.toBeInTheDocument();
         expect(screen.queryByTestId('deployment-data-sync-list')).not.toBeInTheDocument();
+    });
+
+    it('lists the agents apart from the workflows and the data syncs', () => {
+        hoisted.agentDeployments = [
+            {agentId: '20', id: '5', workflows: [{workflowId: 'agent1'}]},
+            {agentId: '21', id: '5', workflows: [{workflowId: 'agent2'}]},
+            {agentId: '22', id: '6', workflows: [{workflowId: 'agent1'}]},
+        ];
+        hoisted.dataSyncDeployments = [{dataSyncId: '10', id: '5', workflowId: 'sync1'}];
+
+        renderRow(false, true, {
+            ...projectDeployment,
+            projectDeploymentWorkflows: [
+                {enabled: true, workflowId: 'w1'},
+                {enabled: true, workflowId: 'agent1'},
+                {enabled: false, workflowId: 'agent2'},
+                {enabled: true, workflowId: 'sync1'},
+            ],
+        } as ProjectDeployment);
+
+        expect(screen.getByText('1 workflow')).toBeInTheDocument();
+        expect(screen.getByText('1 of 2 agents')).toBeInTheDocument();
+        expect(screen.getByText('1 data sync')).toBeInTheDocument();
+        expect(screen.getByTestId('deployment-workflow-list')).toHaveTextContent(/^w1$/);
+        expect(screen.getByTestId('deployment-workflow-list')).toHaveAttribute('data-hide-title', 'false');
+        expect(screen.getByRole('region', {name: 'Agents'})).toHaveTextContent('Agents');
+        expect(screen.getByTestId('deployment-agent-list')).toHaveTextContent(/^20,21$/);
+    });
+
+    it('shows no workflow list for a deployment that only has agents', () => {
+        hoisted.agents = [{id: '20', projectWorkflowUuid: 'uuid-1'}];
+
+        renderRow(false, true, {
+            ...projectDeployment,
+            projectDeploymentWorkflows: [{enabled: false, workflowId: 'agent1', workflowUuid: 'uuid-1'}],
+        } as ProjectDeployment);
+
+        expect(screen.getByText('0 of 1 agent')).toBeInTheDocument();
+        expect(screen.queryByText(/workflow/)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('deployment-workflow-list')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('deployment-agent-list')).not.toBeInTheDocument();
+    });
+
+    it('shows no Agents section for a deployment without agents', () => {
+        renderRow(false);
+
+        expect(screen.queryByText(/agent/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('region', {name: 'Agents'})).not.toBeInTheDocument();
     });
 
     it('shows no Data Syncs section for a deployment without data syncs', () => {

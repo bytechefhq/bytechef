@@ -3,6 +3,8 @@ import ProjectDeploymentsSheet from '@/pages/automation/project/components/Proje
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {Project, ProjectDeployment} from '@/shared/middleware/automation/configuration';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
+import {featureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
+import {NEW_LAYOUT_FEATURE_FLAG, useNewLayoutStore} from '@/shared/stores/useNewLayoutStore';
 import {fireEvent, render, screen} from '@/shared/util/test-utils';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -49,13 +51,38 @@ vi.mock('@/pages/automation/project-deployments/components/project-deployment-li
         newlyCreatedDeploymentId?: number;
         projectDeployments: ProjectDeployment[];
     }) => (
-        <ul>
+        <ul data-testid="original-deployment-list">
             {projectDeployments.map((projectDeployment) => (
                 <li key={projectDeployment.id}>
                     {projectDeployment.id === newlyCreatedDeploymentId
                         ? `${projectDeployment.name} expanded`
                         : projectDeployment.name}
                 </li>
+            ))}
+        </ul>
+    ),
+}));
+
+vi.mock('@/pages/automation/projects2/components/ProjectDeploymentRows', () => ({
+    default: ({
+        embedded,
+        expandedProjectDeploymentId,
+        hideOpenWorkflowInProject,
+        projectDeployments,
+    }: {
+        embedded?: boolean;
+        expandedProjectDeploymentId?: number;
+        hideOpenWorkflowInProject?: boolean;
+        projectDeployments: ProjectDeployment[];
+    }) => (
+        <ul
+            data-embedded={String(embedded)}
+            data-expanded-id={expandedProjectDeploymentId}
+            data-hide-open-workflow-in-project={String(!!hideOpenWorkflowInProject)}
+            data-testid="redesigned-deployment-rows"
+        >
+            {projectDeployments.map((projectDeployment) => (
+                <li key={projectDeployment.id}>{projectDeployment.name}</li>
             ))}
         </ul>
     ),
@@ -131,6 +158,39 @@ describe('ProjectDeploymentsSheet', () => {
 
         useWorkspaceStore.setState({currentWorkspaceId: 1});
         environmentStore.setState({currentEnvironmentId: 0});
+        featureFlagsStore.setState({featureFlags: {[NEW_LAYOUT_FEATURE_FLAG]: false}, loadingFlags: {}});
+        useNewLayoutStore.setState({enabled: false, optedOut: false});
+    });
+
+    it('draws the original deployment list while the new layout is off', () => {
+        renderProjectDeploymentsSheet();
+
+        expect(screen.getByTestId('original-deployment-list')).toHaveTextContent('Orders Dev');
+        expect(screen.queryByTestId('redesigned-deployment-rows')).not.toBeInTheDocument();
+    });
+
+    it('draws the redesigned deployment rows while the new layout is on', () => {
+        useNewLayoutStore.setState({enabled: true});
+
+        render(
+            <TooltipProvider>
+                <ProjectDeploymentsSheet
+                    expandedProjectDeploymentId={1}
+                    onSheetOpenChange={onSheetOpenChange}
+                    project={project}
+                    sheetOpen
+                />
+            </TooltipProvider>
+        );
+
+        const deploymentRows = screen.getByTestId('redesigned-deployment-rows');
+
+        expect(deploymentRows).toHaveTextContent('Orders Dev');
+        expect(deploymentRows).not.toHaveTextContent('Orders Prod');
+        expect(deploymentRows).toHaveAttribute('data-embedded', 'false');
+        expect(deploymentRows).toHaveAttribute('data-expanded-id', '1');
+        expect(deploymentRows).toHaveAttribute('data-hide-open-workflow-in-project', 'true');
+        expect(screen.queryByTestId('original-deployment-list')).not.toBeInTheDocument();
     });
 
     it('shows only the deployments of the current environment', () => {

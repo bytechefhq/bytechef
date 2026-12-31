@@ -12,6 +12,7 @@ vi.mock('@/pages/automation/project-deployments2/components/DeploymentRow', () =
     default: ({
         attention,
         embedded,
+        hideOpenWorkflowInProject,
         latestPublishedVersion,
         nested,
         onOpenChange,
@@ -21,6 +22,7 @@ vi.mock('@/pages/automation/project-deployments2/components/DeploymentRow', () =
     }: {
         attention?: {kind: string};
         embedded?: boolean;
+        hideOpenWorkflowInProject?: boolean;
         latestPublishedVersion?: number;
         nested?: boolean;
         onOpenChange: (open: boolean) => void;
@@ -31,6 +33,7 @@ vi.mock('@/pages/automation/project-deployments2/components/DeploymentRow', () =
         <li
             data-attention={attention?.kind ?? 'none'}
             data-embedded={String(!!embedded)}
+            data-hide-open-workflow-in-project={String(!!hideOpenWorkflowInProject)}
             data-latest-version={latestPublishedVersion}
             data-nested={String(!!nested)}
             data-open={String(open)}
@@ -75,6 +78,22 @@ describe('ProjectDeploymentRows', () => {
         expect(rows.map((row) => row.dataset.embedded)).toEqual(['true', 'true']);
         expect(rows.map((row) => row.dataset.latestVersion)).toEqual(['4', '4']);
         expect(rows.map((row) => row.dataset.attention)).toEqual(['noEnabledWorkflows', 'failedRun']);
+    });
+
+    it('draws standalone rows without the open workflow in project link when asked to', () => {
+        render(
+            <ProjectDeploymentRows
+                embedded={false}
+                hideOpenWorkflowInProject
+                project={{id: 7, name: 'Orders'}}
+                projectDeployments={projectDeployments}
+            />
+        );
+
+        const rows = screen.getAllByTestId('deployment-row');
+
+        expect(rows.map((row) => row.dataset.embedded)).toEqual(['false', 'false']);
+        expect(rows.map((row) => row.dataset.hideOpenWorkflowInProject)).toEqual(['true', 'true']);
     });
 
     it('hands each row its project so the row can list its workflows', () => {
