@@ -24,8 +24,10 @@ export interface WorkspaceUserEnvironmentRoleI {
 interface WorkspaceUserRowI {
     customRoleId?: string | null;
     environment?: string | null;
+    groupAvailable?: boolean | null;
     id?: string | null;
     inherited?: boolean | null;
+    scimGroupName?: string | null;
     user?: {email?: string | null; firstName?: string | null; lastName?: string | null} | null;
     userId: string;
     workspaceRole?: string | null;
@@ -33,8 +35,10 @@ interface WorkspaceUserRowI {
 
 export interface WorkspaceMemberI {
     environmentRoles: WorkspaceUserEnvironmentRoleI[];
+    groupAvailable: boolean;
     implicitRow: WorkspaceUserRowI | undefined;
     inherited: boolean;
+    scimGroupName: string | null;
     user: WorkspaceUserRowI['user'];
     userId: string;
 }
@@ -57,8 +61,10 @@ export const toWorkspaceMembers = (workspaceUserRows: WorkspaceUserRowI[]): Work
         if (!member) {
             member = {
                 environmentRoles: [],
+                groupAvailable: Boolean(workspaceUserRow.groupAvailable),
                 implicitRow: undefined,
                 inherited: Boolean(workspaceUserRow.inherited),
+                scimGroupName: workspaceUserRow.scimGroupName ?? null,
                 user: workspaceUserRow.user,
                 userId,
             };

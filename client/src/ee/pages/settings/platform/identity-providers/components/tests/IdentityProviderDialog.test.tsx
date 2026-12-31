@@ -29,6 +29,8 @@ const hoisted = vi.hoisted(() => ({
     },
 }));
 
+vi.mock('../IdentityProviderGroupRolesSection', () => ({default: () => <div>Group roles</div>}));
+
 vi.mock('../hooks/useIdentityProviderDialog', () => ({
     default: () => ({
         certificate: '',
@@ -92,6 +94,7 @@ describe('IdentityProviderDialog', () => {
             render(<IdentityProviderDialog />, {wrapper: createTestQueryClientWrapper()});
 
             expect(screen.queryByText('Provisioning')).not.toBeInTheDocument();
+            expect(screen.queryByText('Group roles')).not.toBeInTheDocument();
         });
 
         it('should render the provisioning section for a saved provider and not change its key on save', async () => {
@@ -107,6 +110,7 @@ describe('IdentityProviderDialog', () => {
             render(<IdentityProviderDialog />, {wrapper: createTestQueryClientWrapper()});
 
             expect(screen.getByText('Provisioning')).toBeInTheDocument();
+            expect(screen.getByText('Group roles')).toBeInTheDocument();
 
             await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 

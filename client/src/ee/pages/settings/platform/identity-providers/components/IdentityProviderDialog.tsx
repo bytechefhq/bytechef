@@ -18,6 +18,7 @@ import {DownloadIcon, XIcon} from 'lucide-react';
 import {useMemo} from 'react';
 
 import IdentityProviderAddressesSection from './IdentityProviderAddressesSection';
+import IdentityProviderGroupRolesSection from './IdentityProviderGroupRolesSection';
 import IdentityProviderProvisioningSection from './IdentityProviderProvisioningSection';
 import useIdentityProviderDialog from './hooks/useIdentityProviderDialog';
 
@@ -413,6 +414,11 @@ const IdentityProviderDialog = () => {
                                             identityProviderId={editingProvider.id}
                                             key={editingProvider.id}
                                             scimKeyConfigured={editingProvider.scimKeyConfigured}
+                                        />
+
+                                        <IdentityProviderGroupRolesSection
+                                            identityProviderId={editingProvider.id}
+                                            key={`group-roles-${editingProvider.id}`}
                                         />
                                     </>
                                 )}
