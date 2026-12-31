@@ -22,6 +22,7 @@ import com.bytechef.atlas.configuration.workflow.mapper.WorkflowResource;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Arik Cohen
@@ -34,16 +35,21 @@ public interface GitWorkflowOperations {
 
     List<String> getRemoteBranches();
 
-    String write(List<WorkflowResource> workflowResources, String commitMessage);
+    default String write(List<WorkflowResource> workflowResources, String commitMessage) {
+        return write(workflowResources, Map.of(), commitMessage, null);
+    }
 
-    default String write(
-        List<WorkflowResource> workflowResources, Map<String, byte[]> contentFiles, String commitMessage) {
+    /**
+     * Commits the files to the branch and pushes the commit.
+     *
+     * @param author the author of the commit, or null to use the Git identity of the server
+     * @return the hash of the pushed commit
+     */
+    String write(
+        List<WorkflowResource> workflowResources, Map<String, byte[]> contentFiles, String commitMessage,
+        @Nullable GitAuthor author);
 
-        if (!contentFiles.isEmpty()) {
-            throw new UnsupportedOperationException("Content files are not supported");
-        }
-
-        return write(workflowResources, commitMessage);
+    record GitAuthor(String name, String email) {
     }
 
     @SuppressFBWarnings("EI")

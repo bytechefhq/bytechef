@@ -22,6 +22,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.Workflow.SourceType;
 import com.bytechef.atlas.configuration.repository.WorkflowRepository;
 import com.bytechef.atlas.configuration.repository.git.operations.GitWorkflowOperations;
+import com.bytechef.atlas.configuration.repository.git.operations.GitWorkflowOperations.GitAuthor;
 import com.bytechef.atlas.configuration.repository.git.operations.GitWorkflowOperations.GitInfo;
 import com.bytechef.atlas.configuration.repository.git.operations.GitWorkflowOperations.HeadFiles;
 import com.bytechef.atlas.configuration.repository.git.operations.JGitWorkflowOperations;
@@ -41,6 +42,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.Validate;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ByteArrayResource;
@@ -171,16 +173,18 @@ public class GitWorkflowRepository implements WorkflowRepository {
     }
 
     public String save(List<Workflow> workflows, String commitMessage) {
-        return save(workflows, Map.of(), commitMessage);
+        return save(workflows, Map.of(), commitMessage, null);
     }
 
-    public String save(List<Workflow> workflows, Map<String, byte[]> contentFiles, String commitMessage) {
+    public String save(
+        List<Workflow> workflows, Map<String, byte[]> contentFiles, String commitMessage, @Nullable GitAuthor author) {
+
         return gitWorkflowOperations.write(
             workflows.stream()
                 .map(workflow -> new WorkflowResource(
                     workflow.getId(), Map.of(), getResource(workflow), workflow.getFormat()))
                 .toList(),
-            contentFiles, commitMessage);
+            contentFiles, commitMessage, author);
     }
 
     private static ByteArrayResource getResource(Workflow workflow) {
