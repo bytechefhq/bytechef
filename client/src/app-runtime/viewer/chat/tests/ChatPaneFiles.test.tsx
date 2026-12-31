@@ -146,7 +146,7 @@ describe('files in ChatPane', () => {
     });
 
     it.each([
-        ['report.pdf', 'a', 'Only JPEG and PNG pictures, text files and CSV files can be sent.'],
+        ['report.pdf', 'a', 'Only JPEG, PNG and WebP pictures, text files and CSV files can be sent.'],
         ['empty.txt', '', 'The file is empty'],
         ['long.txt', 'a'.repeat(101), 'The file is larger than 100 bytes'],
     ])('refuses %s without sending it', async (name, content, message) => {

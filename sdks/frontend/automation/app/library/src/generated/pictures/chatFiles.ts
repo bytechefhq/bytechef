@@ -9,7 +9,7 @@ export interface PreparedChatFileI {
 export const ACCEPTED_FILES = '.txt,.md,.csv,image/jpeg,image/png,image/webp';
 
 const TEXT_NAME = /\.(?:csv|md|txt)$/i;
-const UNSUPPORTED_TEXT = 'Only JPEG and PNG pictures, text files and CSV files can be sent.';
+const UNSUPPORTED_TEXT = 'Only JPEG, PNG and WebP pictures, text files and CSV files can be sent.';
 
 export async function prepareChatFile(
     file: File,
