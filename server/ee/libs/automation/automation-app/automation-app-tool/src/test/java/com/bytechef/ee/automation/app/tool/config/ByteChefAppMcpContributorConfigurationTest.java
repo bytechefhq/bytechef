@@ -45,7 +45,7 @@ class ByteChefAppMcpContributorConfigurationTest {
 
         assertThat(contributor.getToolArea()).isEqualTo(ManagementMcpToolArea.BYTECHEF_APPS);
         assertThat(contributor.getToolCallbacks())
-            .hasSize(6)
+            .hasSize(8)
             .allSatisfy(toolCallback -> assertThat(toolCallback.getToolDefinition()
                 .inputSchema()).contains("workspaceId", "environment"));
     }
@@ -66,7 +66,7 @@ class ByteChefAppMcpContributorConfigurationTest {
         assertThat(instructions).singleElement()
             .asString()
             .contains("DEVELOPMENT", "getAppPreviewErrors", "undoAppSource")
-            .hasSizeLessThan(700);
+            .hasSizeLessThan(1000);
     }
 
     private McpServerToolCallbackContributor newContributor(

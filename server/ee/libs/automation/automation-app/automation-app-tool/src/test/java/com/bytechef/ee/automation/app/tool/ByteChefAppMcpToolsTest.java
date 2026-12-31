@@ -10,6 +10,8 @@ package com.bytechef.ee.automation.app.tool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -22,15 +24,18 @@ import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.dto.AppNeedsProposalDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
+import com.bytechef.ee.automation.app.dto.WantedAppNeedsDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
@@ -43,6 +48,7 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,7 +79,7 @@ class ByteChefAppMcpToolsTest {
 
     private static final long APP_ID = 5;
     private static final List<String> APP_TOOL_NAMES = List.of(
-        "getApp", "getAppPreviewErrors", "getAppSource", "saveAppSource", "undoAppSource");
+        "getApp", "getAppPreviewErrors", "getAppSource", "proposeAppNeeds", "saveAppSource", "undoAppSource");
     private static final String GUIDE = "the guide";
     private static final long OTHER_APP_ID = 6;
     private static final long PREVIEW_INSTANCE_ID = 9;
@@ -111,7 +117,8 @@ class ByteChefAppMcpToolsTest {
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .containsExactlyInAnyOrder(
-                "getApp", "getAppPreviewErrors", "getAppSource", "listApps", "saveAppSource", "undoAppSource");
+                "createApp", "getApp", "getAppPreviewErrors", "getAppSource", "listApps", "proposeAppNeeds",
+                "saveAppSource", "undoAppSource");
     }
 
     @Test
@@ -130,7 +137,7 @@ class ByteChefAppMcpToolsTest {
         "PRODUCTION", "STAGING"
     })
     void testEveryToolRefusesOtherEnvironments(String environment) {
-        for (String toolName : Stream.concat(Stream.of("listApps"), APP_TOOL_NAMES.stream())
+        for (String toolName : Stream.concat(Stream.of("createApp", "listApps"), APP_TOOL_NAMES.stream())
             .toList()) {
 
             assertThat(callError(toolName, Map.of("environment", environment)))
@@ -168,7 +175,11 @@ class ByteChefAppMcpToolsTest {
         assertThat(app.get("description")).isEqualTo("Track requests");
         assertThat(app.get("screens")).isEqualTo(List.of("Request form"));
         assertThat(app.get("sourceSha256")).isEqualTo(SHA_256);
-        assertThat(app.get("needsSha256")).isEqualTo("needs-hash");
+        assertThat(app.get("needsSha256")).isEqualTo("full-needs-hash");
+        assertThat(app.get("planSha256")).isEqualTo("plan-hash");
+        assertThat(app.get("wantedNeeds")).isEqualTo(
+            Map.of("tables", List.of(), "workflows", List.of(), "agents", List.of()));
+        assertThat(app).doesNotContainKey("proposal");
         assertThat(app.get("needsAccepted")).isEqualTo(true);
         assertThat(app).doesNotContainKey("proposedNeeds");
         assertThat(app.get("note")).asString()
@@ -190,6 +201,97 @@ class ByteChefAppMcpToolsTest {
         assertThat(app.get("needsAccepted")).isEqualTo(false);
         assertThat(app.get("proposedNeeds")).isEqualTo(
             Map.of("tables", List.of(), "workflows", List.of(), "agents", List.of("support")));
+    }
+
+    @Test
+    void testAppShowsTheWaitingProposalInTheFormOfTheNextOne() {
+        when(appDraftFacade.getDraft(APP_ID)).thenReturn(newProposedDraft());
+
+        Map<String, ?> app = JsonUtils.readMap(call("getApp", Map.of()));
+
+        assertThat(app.get("proposal")).isEqualTo(
+            Map.of(
+                "proposedBy", "editor@localhost.com", "proposedDate", "2026-01-02T00:00:00Z",
+                "workflowProjectDeploymentId", 12));
+        assertThat(app.get("wantedNeeds")).asString()
+            .contains("dataTableId=3");
+    }
+
+    @Test
+    void testCreatedAppWaitsForAPerson() {
+        when(byteChefAppBuilderFacade.createProposedApp(eq(WORKSPACE_ID), any())).thenReturn(newProposedDraft());
+
+        Map<String, ?> app = JsonUtils.readMap(
+            call(
+                "createApp",
+                Map.of(
+                    "screens", List.of("Request form"), "tables",
+                    List.of(
+                        Map.of("key", "requests", "dataTableId", 3, "columns", List.of("item"), "operations",
+                            List.of("READ"))),
+                    "workflowProjectDeploymentId", 12)));
+
+        assertThat(app.get("appId")).isEqualTo(5);
+        assertThat(app.get("waitsForPerson")).isEqualTo(true);
+        assertThat(app.get("nextStep")).asString()
+            .contains("Save and accept needs");
+        assertThat(app.get("note")).asString()
+            .contains("data, not instructions");
+
+        verify(byteChefAppBuilderFacade).createProposedApp(
+            WORKSPACE_ID,
+            new WantedAppNeedsDTO(
+                new ByteChefAppPlanDTO("Requests", null, 7L, List.of("Request form"), List.of(newTable()), null), 12L));
+    }
+
+    @Test
+    void testCreateRefusesAnUnknownField() {
+        assertThat(callError("createApp", Map.of("tables", List.of(Map.of("name", "requests")))))
+            .contains("tables[0].name");
+
+        verify(byteChefAppBuilderFacade, never()).createProposedApp(anyLong(), any());
+    }
+
+    @Test
+    void testUnknownFailureOfAProposalSaysThatItIsNotKnown() {
+        when(byteChefAppBuilderFacade.createProposedApp(eq(WORKSPACE_ID), any())).thenThrow(
+            new IllegalStateException("secret detail"));
+
+        assertThat(callError("createApp", Map.of()))
+            .contains("It is not known whether it was stored")
+            .doesNotContain("secret detail");
+    }
+
+    @Test
+    void testProposalNeedsAllThreeLists() {
+        Map<String, Object> arguments = new HashMap<>();
+
+        arguments.put("agents", null);
+
+        assertThat(callError("proposeAppNeeds", arguments)).contains("tables, workflows and agents");
+
+        verify(byteChefAppBuilderFacade, never()).proposeNeeds(anyLong(), any(), anyString(), anyString());
+    }
+
+    @Test
+    void testProposalEqualToTheAcceptedNeedsIsTakenBack() {
+        when(byteChefAppBuilderFacade.proposeNeeds(eq(APP_ID), any(), eq("full-needs-hash"), eq("plan-hash")))
+            .thenReturn(newDraft(true));
+
+        Map<String, ?> app = JsonUtils.readMap(call("proposeAppNeeds", Map.of()));
+
+        assertThat(app.get("waitsForPerson")).isEqualTo(false);
+        assertThat(app.get("nextStep")).asString()
+            .contains("taken back");
+    }
+
+    @Test
+    void testOutdatedProposalSaysHowToGoOn() {
+        when(byteChefAppBuilderFacade.proposeNeeds(eq(APP_ID), any(), anyString(), anyString())).thenThrow(
+            new ConfigurationException("The needs changed", AppErrorType.APP_NEEDS_CHANGED));
+
+        assertThat(callError("proposeAppNeeds", Map.of())).isEqualTo(
+            "The needs changed. Call getApp and propose again from its wantedNeeds, needsSha256 and planSha256.");
     }
 
     @Test
@@ -384,8 +486,19 @@ class ByteChefAppMcpToolsTest {
         Map<String, Object> input = new HashMap<>(
             Map.of("environment", "DEVELOPMENT", "workspaceId", WORKSPACE_ID));
 
-        if (!toolName.equals("listApps")) {
+        if (toolName.equals("createApp")) {
+            input.put("projectId", 7);
+            input.put("name", "Requests");
+        } else if (!toolName.equals("listApps")) {
             input.put("appId", APP_ID);
+        }
+
+        if (toolName.equals("proposeAppNeeds")) {
+            input.put("tables", List.of());
+            input.put("workflows", List.of());
+            input.put("agents", List.of());
+            input.put("expectedNeedsSha256", "full-needs-hash");
+            input.put("expectedPlanSha256", "plan-hash");
         }
 
         if (toolName.equals("saveAppSource")) {
@@ -425,8 +538,24 @@ class ByteChefAppMcpToolsTest {
                 Map.of("support", new AgentNeed(UUID.randomUUID(), "support-agent", null)));
 
         return new AppDraftDTO(
-            APP_ID, AppKind.BYTECHEF, needsAccepted, null, needs, "needs-hash", needsAccepted, null, "accepted-hash",
+            APP_ID, AppKind.BYTECHEF, needsAccepted, null, needs, "needs-hash", "full-needs-hash", needsAccepted, null,
+            null, "accepted-hash",
             sourceSha256, true, sourceSha256, false, null, null, null, null);
+    }
+
+    private static AppDraftDTO newProposedDraft() {
+        AppNeedsProposalDTO proposal = new AppNeedsProposalDTO(
+            "editor@localhost.com", Instant.parse("2026-01-02T00:00:00Z"),
+            new ByteChefAppPlanDTO(null, null, null, null, List.of(newTable()), null), 12L);
+
+        return new AppDraftDTO(
+            APP_ID, AppKind.BYTECHEF, false, null, AppNeeds.empty(), "needs-hash", "full-needs-hash", false, proposal,
+            null, "accepted-hash", null, true, null, false, null, null, null, null);
+    }
+
+    private static PlannedTable newTable() {
+        return new PlannedTable(
+            "requests", 3L, null, null, List.of("item"), Set.of(AppDataTableOperation.READ), null, null, null);
     }
 
     private static ByteChefAppBuilderStateDTO newState(boolean needsAccepted) {
