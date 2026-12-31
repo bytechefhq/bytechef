@@ -19,7 +19,10 @@ import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
  * @author Ivica Cardic
  */
 @EnableAutoConfiguration(
-    excludeName = "com.bytechef.automation.configuration.config.AutomationConfigurationJdbcRepositoryConfiguration")
+    excludeName = {
+        "com.bytechef.automation.configuration.config.AutomationConfigurationJdbcRepositoryConfiguration",
+        "com.bytechef.ee.automation.configuration.config.EeAutomationConfigurationJdbcRepositoryConfiguration"
+    })
 @Import(AiHubJdbcRepositoryConfiguration.class)
 @Configuration
 public class AiHubIntTestConfiguration {
