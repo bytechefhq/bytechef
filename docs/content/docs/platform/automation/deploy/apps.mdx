@@ -365,8 +365,8 @@ Good to know:
 ### Change an app from Claude Code
 
 Claude Code, or another assistant connected to the [management MCP server](/platform/settings/mcp-server), can change
-the page of an app that runs in ByteChef, create such an app in an existing project, and propose what the app needs. It
-can't accept needs: only a person does that.
+the page of an app that runs in ByteChef, create such an app in an existing project, and propose what the app needs. None
+of its tools accepts needs: a person does that.
 
 1. Connect the assistant to the management MCP server, by signing in with ByteChef or with your own workspace API key
    of Development.
@@ -388,6 +388,8 @@ accept needs**, or click **Discard proposal**.
 - Accepting also fills the preview with the data tables and the deployment that the assistant named. What it can't fill,
   you choose on the **Preview** tab.
 - When the needs changed while you edited them, nothing is saved and your changes stay on the page.
+- The assistant's tools can't accept needs, but the public REST API can, for whoever holds a workspace API key with
+  `APP_MANAGE`. Sign the assistant in with ByteChef instead of giving it your key if it can also run commands.
 
 You need `APP_MANAGE`, `ASSET_FILE_VIEW` and `ASSET_FILE_EDIT` in Development, and `APP_USE` for the data tables and
 workflows in the preview. The assistant can take back its saves one by one.
