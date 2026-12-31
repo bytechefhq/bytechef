@@ -68,6 +68,7 @@ dependencies {
     implementation(project(":server:ee:libs:core:remote:remote-grpc"))
     implementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-remote-security"))
     implementation(project(":server:ee:libs:core:tenant:tenant-multi-service"))
+    implementation(project(":server:ee:libs:platform:platform-user:platform-user-api"))
     implementation(project(":server:ee:libs:platform:platform-user:platform-user-graphql"))
     implementation(project(":server:ee:libs:platform:platform-user:platform-user-remote-grpc"))
     implementation(project(":server:ee:libs:platform:platform-user:platform-user-scim"))

@@ -22,6 +22,7 @@ const hoisted = vi.hoisted(() => ({
     scopes: ['WORKSPACE_MEMBER_MANAGE'] as string[],
     scopesByEnvironment: {} as Record<string, string[]>,
     setEnvironmentRoleMutate: vi.fn(),
+    setManagedByGroupMutate: vi.fn(),
     updateWorkspaceUserRoleMutate: vi.fn(),
     workspaceUsers: [] as unknown[],
 }));
@@ -67,6 +68,7 @@ vi.mock('@/shared/middleware/graphql', () => ({
         return {mutate: hoisted.removeWorkspaceUserMutate};
     }),
     useSetWorkspaceUserEnvironmentRoleMutation: vi.fn(() => ({mutate: hoisted.setEnvironmentRoleMutate})),
+    useSetWorkspaceUsersManagedByGroupMutation: vi.fn(() => ({mutate: hoisted.setManagedByGroupMutate})),
     useUpdateWorkspaceUserRoleMutation: vi.fn((options: {onError: (error: Error) => void}) => {
         hoisted.captureUpdateOnError(options.onError);
 
@@ -455,5 +457,110 @@ describe('WorkspaceUsers', () => {
         });
 
         expect(screen.getByRole('alert')).toHaveTextContent('Cannot remove the last admin');
+    });
+
+    describe('roles given by a group', () => {
+        const groupMember = {...member, groupAvailable: true, scimGroupName: 'Marketing'};
+        const matchingMember = {
+            ...member,
+            groupAvailable: true,
+            id: '4',
+            scimGroupName: null,
+            user: {email: 'matching@example.com', firstName: 'Mat', lastName: 'Ching'},
+            userId: '11',
+        };
+
+        it('locks the role and names the group', () => {
+            hoisted.workspaceUsers = [groupMember];
+
+            render(<WorkspaceUsers />);
+
+            expect(screen.getByText('Given by the group Marketing')).toBeInTheDocument();
+            expect(screen.getByRole('combobox')).toBeDisabled();
+            expect(screen.queryByRole('button', {name: 'Use per-environment roles'})).not.toBeInTheDocument();
+            expect(
+                screen.queryByRole('button', {name: 'Remove member@example.com from workspace'})
+            ).not.toBeInTheDocument();
+        });
+
+        it('offers no switch when no linked group matches anyone', () => {
+            render(<WorkspaceUsers />);
+
+            expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+            expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        });
+
+        it('turns the switch off at once and keeps the role', async () => {
+            hoisted.workspaceUsers = [groupMember];
+
+            render(<WorkspaceUsers />);
+
+            await userEvent.click(screen.getByRole('switch', {name: 'Managed by group: member@example.com'}));
+
+            expect(hoisted.setManagedByGroupMutate).toHaveBeenCalledWith({
+                managed: false,
+                userIds: ['10'],
+                workspaceId: '7',
+            });
+        });
+
+        it('asks before a group replaces a role given by hand', async () => {
+            hoisted.workspaceUsers = [matchingMember];
+
+            render(<WorkspaceUsers />);
+
+            await userEvent.click(screen.getByRole('switch', {name: 'Managed by group: matching@example.com'}));
+
+            expect(hoisted.setManagedByGroupMutate).not.toHaveBeenCalled();
+            expect(screen.getByText(/replaces the role they have now/)).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Manage by group'}));
+
+            expect(hoisted.setManagedByGroupMutate).toHaveBeenCalledWith({
+                managed: true,
+                userIds: ['11'],
+                workspaceId: '7',
+            });
+        });
+
+        it('changes several members in one request', async () => {
+            const secondMatchingMember = {
+                ...matchingMember,
+                id: '5',
+                user: {email: 'second@example.com', firstName: 'Sec', lastName: 'Ond'},
+                userId: '12',
+            };
+
+            hoisted.workspaceUsers = [member, matchingMember, secondMatchingMember, inheritedAdmin];
+
+            render(<WorkspaceUsers />);
+
+            expect(screen.queryByRole('checkbox', {name: 'Select member@example.com'})).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Select matching@example.com'}));
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Select second@example.com'}));
+
+            expect(screen.getByText('2 selected')).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Turn on Managed by group'}));
+            await userEvent.click(screen.getByRole('button', {name: 'Manage by group'}));
+
+            expect(hoisted.setManagedByGroupMutate).toHaveBeenCalledTimes(1);
+            expect(hoisted.setManagedByGroupMutate).toHaveBeenCalledWith({
+                managed: true,
+                userIds: ['11', '12'],
+                workspaceId: '7',
+            });
+        });
+
+        it('shows the switch but locks it without the scope in every environment', () => {
+            hoisted.scopesByEnvironment = {PRODUCTION: ['WORKSPACE_VIEW']};
+            hoisted.workspaceUsers = [groupMember];
+
+            render(<WorkspaceUsers />);
+
+            expect(screen.getByRole('switch', {name: 'Managed by group: member@example.com'})).toBeDisabled();
+            expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        });
     });
 });

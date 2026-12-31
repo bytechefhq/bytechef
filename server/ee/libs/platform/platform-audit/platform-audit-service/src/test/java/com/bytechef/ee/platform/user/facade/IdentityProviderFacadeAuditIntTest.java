@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.user.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.platform.audit.config.AuditIntTestConfiguration;
@@ -17,6 +18,7 @@ import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository
 import com.bytechef.ee.platform.user.audit.IdentityProviderAuditEvents;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
+import com.bytechef.ee.platform.user.service.ScimGroupService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -121,7 +123,7 @@ class IdentityProviderFacadeAuditIntTest {
 
         @Bean
         IdentityProviderFacade identityProviderFacade(IdentityProviderService identityProviderService) {
-            return new IdentityProviderFacadeImpl(identityProviderService);
+            return new IdentityProviderFacadeImpl(identityProviderService, mock(ScimGroupService.class));
         }
     }
 }

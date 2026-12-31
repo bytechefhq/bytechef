@@ -308,7 +308,8 @@ class AuditDataContractTest {
         Map.entry("WorkspaceKnowledgeBaseFacadeImpl.updateKnowledgeBaseTags", TAGS),
         Map.entry("WorkspaceMcpServerFacadeImpl.createWorkspaceMcpServer", DELEGATES),
         Map.entry("WorkspaceMcpServerFacadeImpl.deleteWorkspaceMcpServer", DELEGATES),
-        Map.entry("WorkspaceMcpServerFacadeImpl.updateWorkspaceMcpServer", DELEGATES));
+        Map.entry("WorkspaceMcpServerFacadeImpl.updateWorkspaceMcpServer", DELEGATES),
+        Map.entry("WorkspaceUserFacadeImpl.setManagedByGroup", DELEGATES));
     private static final List<String> NON_SECRET_NAME_SUFFIXES = List.of(
         "count", "id", "ids", "name", "names", "type");
     private static final List<String> SECRET_NAME_FRAGMENTS = List.of(

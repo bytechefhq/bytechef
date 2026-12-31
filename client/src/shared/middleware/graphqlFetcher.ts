@@ -73,6 +73,7 @@ export const USER_GRAPHQL_OPERATION_NAMES: ReadonlySet<string> = new Set([
     'identityProviders',
     'inviteUser',
     'revokeIdentityProviderScimKey',
+    'scimGroups',
     'updateIdentityProvider',
     'updateUser',
     'users',

@@ -15,10 +15,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
+import com.bytechef.ee.platform.user.domain.ScimGroupSummary;
 import com.bytechef.ee.platform.user.facade.IdentityProviderFacade;
 import com.bytechef.ee.platform.user.web.graphql.config.PlatformUserGraphQlConfigurationSharedMocks;
 import com.bytechef.ee.platform.user.web.graphql.config.PlatformUserGraphQlTestConfiguration;
 import com.bytechef.tenant.TenantContext;
+import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -104,6 +106,17 @@ class IdentityProviderGraphQlControllerIntTest {
             .isEqualTo(true);
 
         verify(identityProviderFacade).revokeScimKey(5L);
+    }
+
+    @Test
+    void testScimGroups() {
+        when(identityProviderFacade.getScimGroups(5L)).thenReturn(List.of(new ScimGroupSummary(7L, "Marketing", 3)));
+
+        graphQlTester
+            .document("{ scimGroups(identityProviderId: 5) { id displayName memberCount } }")
+            .execute()
+            .path("scimGroups")
+            .matchesJson("[{\"id\": \"7\", \"displayName\": \"Marketing\", \"memberCount\": 3}]");
     }
 
     @Test

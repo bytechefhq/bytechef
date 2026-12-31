@@ -1,0 +1,38 @@
+extend type Query {
+    """
+    The links from the groups of an identity provider to workspace roles, highest priority first. Requires tenant
+    admin.
+    """
+    scimGroupWorkspaceRoles(identityProviderId: ID!): [ScimGroupWorkspaceRole!]!
+}
+
+extend type Mutation {
+    """
+    Replace the links of an identity provider. The order of the list is the priority: a member of several linked
+    groups gets the role of the first one. Members of the groups are added to the workspaces at once, and members
+    whose link is gone lose the role it gave. Supply exactly one of `workspaceRole` or `customRoleId` per link.
+    Requires tenant admin.
+    """
+    saveScimGroupWorkspaceRoles(
+        identityProviderId: ID!
+        links: [ScimGroupWorkspaceRoleInput!]!
+    ): [ScimGroupWorkspaceRole!]!
+}
+
+"The workspace role that the members of an identity provider group get"
+type ScimGroupWorkspaceRole {
+    id: ID!
+    scimGroupId: ID!
+    workspaceId: ID!
+    "Built-in workspace role, null if using a custom role"
+    workspaceRole: WorkspaceRole
+    "Custom role ID, null if using a built-in role"
+    customRoleId: ID
+}
+
+input ScimGroupWorkspaceRoleInput {
+    scimGroupId: ID!
+    workspaceId: ID!
+    workspaceRole: WorkspaceRole
+    customRoleId: ID
+}

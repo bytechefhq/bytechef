@@ -1,5 +1,6 @@
 import Button from '@/components/Button/Button';
 import PageLoader from '@/components/PageLoader';
+import Switch from '@/components/Switch/Switch';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -10,6 +11,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import {Checkbox} from '@/components/ui/checkbox';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import WorkspaceInviteUserDialog from '@/ee/pages/settings/automation/users/components/WorkspaceInviteUserDialog';
@@ -18,6 +20,7 @@ import {getMemberLabel} from '@/ee/pages/settings/automation/users/util/member-l
 import {
     ENVIRONMENT_LABELS,
     ENVIRONMENT_ORDER,
+    WorkspaceMemberI,
     toWorkspaceMembers,
 } from '@/ee/pages/settings/automation/users/util/workspace-environment-roles';
 import {CUSTOM_ROLE_PREFIX, toRoleArguments} from '@/ee/pages/settings/automation/users/util/workspace-role-values';
@@ -37,6 +40,7 @@ import {
     useRemoveWorkspaceUserEnvironmentRoleMutation,
     useRemoveWorkspaceUserMutation,
     useSetWorkspaceUserEnvironmentRoleMutation,
+    useSetWorkspaceUsersManagedByGroupMutation,
     useUpdateWorkspaceUserRoleMutation,
     useUsersQuery,
     useWorkspaceUsersQuery,
@@ -54,10 +58,15 @@ const WORKSPACE_ROLES = Object.values(WorkspaceRole);
 // instead of a silently-always-false permission check.
 const MEMBER_MANAGE_SCOPE: WorkspaceScopeType = 'WORKSPACE_MEMBER_MANAGE';
 
+const isGroupSwitchVisible = ({groupAvailable, inherited, scimGroupName}: WorkspaceMemberI) =>
+    !inherited && (groupAvailable || scimGroupName !== null);
+
 const WorkspaceUsers = () => {
     const [actionError, setActionError] = useState<string | null>(null);
     const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
     const [pendingRemovalMember, setPendingRemovalMember] = useState<{email: string; userId: string} | null>(null);
+    const [pendingManagedMembers, setPendingManagedMembers] = useState<WorkspaceMemberI[]>([]);
+    const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
     const [splittingUserId, setSplittingUserId] = useState<string | null>(null);
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
@@ -105,6 +114,13 @@ const WorkspaceUsers = () => {
     const workspaceUsers = useMemo(() => usersData?.workspaceUsers ?? [], [usersData]);
 
     const members = useMemo(() => toWorkspaceMembers(workspaceUsers), [workspaceUsers]);
+
+    const groupSwitchVisible = members.some(isGroupSwitchVisible);
+    const selectedMembers = members.filter(
+        (member) => isGroupSwitchVisible(member) && selectedUserIds.includes(member.userId)
+    );
+    const unmanagedSelectedMembers = selectedMembers.filter((member) => member.scimGroupName === null);
+    const managedSelectedMembers = selectedMembers.filter((member) => member.scimGroupName !== null);
 
     // Listing every account in the tenant is ROLE_ADMIN-only, and deliberately so — it exposes the whole
     // organisation's user list. A workspace admin therefore gets no picker; adding a colleague who already has an
@@ -172,6 +188,14 @@ const WorkspaceUsers = () => {
         onSuccess: invalidateWorkspaceUsers,
     });
 
+    const setManagedByGroupMutation = useSetWorkspaceUsersManagedByGroupMutation({
+        onError: onActionError,
+        onSuccess: () => {
+            setSelectedUserIds([]);
+            invalidateWorkspaceUsers();
+        },
+    });
+
     const addWorkspaceUserMutation = useAddWorkspaceUserMutation({
         onError: onActionError,
         onSuccess: () => {
@@ -230,6 +254,39 @@ const WorkspaceUsers = () => {
         removeEnvironmentRoleMutation.mutate({environment, userId, workspaceId});
     };
 
+    const handleManagedByGroupChange = (changedMembers: WorkspaceMemberI[], managed: boolean) => {
+        if (managed) {
+            setPendingManagedMembers(changedMembers);
+
+            return;
+        }
+
+        setActionError(null);
+
+        setManagedByGroupMutation.mutate({
+            managed,
+            userIds: changedMembers.map((member) => member.userId),
+            workspaceId,
+        });
+    };
+
+    const handleManagedByGroupConfirm = () => {
+        setActionError(null);
+
+        setManagedByGroupMutation.mutate({
+            managed: true,
+            userIds: pendingManagedMembers.map((member) => member.userId),
+            workspaceId,
+        });
+
+        setPendingManagedMembers([]);
+    };
+
+    const handleSelectedChange = (userId: string, selected: boolean) =>
+        setSelectedUserIds((currentUserIds) =>
+            selected ? [...currentUserIds, userId] : currentUserIds.filter((currentUserId) => currentUserId !== userId)
+        );
+
     const handleRemoveConfirm = () => {
         if (!pendingRemovalMember) {
             return;
@@ -281,14 +338,38 @@ const WorkspaceUsers = () => {
                             open={inviteDialogOpen}
                         />
 
+                        {canManageMembers && selectedMembers.length > 0 && (
+                            <div className="flex items-center gap-2 text-sm">
+                                <span>{selectedMembers.length} selected</span>
+
+                                <Button
+                                    disabled={unmanagedSelectedMembers.length === 0}
+                                    label="Turn on Managed by group"
+                                    onClick={() => handleManagedByGroupChange(unmanagedSelectedMembers, true)}
+                                    variant="outline"
+                                />
+
+                                <Button
+                                    disabled={managedSelectedMembers.length === 0}
+                                    label="Turn off Managed by group"
+                                    onClick={() => handleManagedByGroupChange(managedSelectedMembers, false)}
+                                    variant="outline"
+                                />
+                            </div>
+                        )}
+
                         <Table className="table-fixed">
                             <TableHeader>
                                 <TableRow>
+                                    {groupSwitchVisible && canManageMembers && <TableHead className="w-10" />}
+
                                     <TableHead className="w-1/4">Email</TableHead>
 
                                     <TableHead className="w-1/6">Name</TableHead>
 
                                     <TableHead>Role</TableHead>
+
+                                    {groupSwitchVisible && <TableHead className="w-40">Managed by group</TableHead>}
 
                                     <TableHead className="w-16" />
                                 </TableRow>
@@ -297,6 +378,20 @@ const WorkspaceUsers = () => {
                             <TableBody>
                                 {members.map((member) => (
                                     <TableRow key={member.userId}>
+                                        {groupSwitchVisible && canManageMembers && (
+                                            <TableCell className="align-top leading-9">
+                                                {isGroupSwitchVisible(member) && (
+                                                    <Checkbox
+                                                        aria-label={`Select ${getMemberLabel(member)}`}
+                                                        checked={selectedUserIds.includes(member.userId)}
+                                                        onCheckedChange={(checked) =>
+                                                            handleSelectedChange(member.userId, checked === true)
+                                                        }
+                                                    />
+                                                )}
+                                            </TableCell>
+                                        )}
+
                                         <TableCell className="truncate align-top leading-9">
                                             {member.user?.email}
                                         </TableCell>
@@ -337,7 +432,9 @@ const WorkspaceUsers = () => {
                                                         </span>
 
                                                         <Select
-                                                            disabled={!canManageMembers}
+                                                            disabled={
+                                                                !canManageMembers || member.scimGroupName !== null
+                                                            }
                                                             onValueChange={(value) =>
                                                                 handleRoleChange(member.userId, value)
                                                             }
@@ -373,7 +470,14 @@ const WorkspaceUsers = () => {
                                                         </Select>
                                                     </div>
 
+                                                    {member.scimGroupName !== null && (
+                                                        <p className="ml-[8.5rem] text-xs text-muted-foreground">
+                                                            Given by the group {member.scimGroupName}
+                                                        </p>
+                                                    )}
+
                                                     {canManageMembers &&
+                                                        member.scimGroupName === null &&
                                                         (splittingUserId === member.userId ? (
                                                             <div className="ml-[8.5rem] space-y-1">
                                                                 <Select
@@ -431,6 +535,23 @@ const WorkspaceUsers = () => {
                                             )}
                                         </TableCell>
 
+                                        {groupSwitchVisible && (
+                                            <TableCell className="align-top leading-9">
+                                                {isGroupSwitchVisible(member) && (
+                                                    <Switch
+                                                        aria-label={`Managed by group: ${getMemberLabel(member)}`}
+                                                        checked={member.scimGroupName !== null}
+                                                        disabled={
+                                                            !canManageMembers || setManagedByGroupMutation.isPending
+                                                        }
+                                                        onCheckedChange={(checked) =>
+                                                            handleManagedByGroupChange([member], checked)
+                                                        }
+                                                    />
+                                                )}
+                                            </TableCell>
+                                        )}
+
                                         <TableCell className="align-top">
                                             {/*
                                               An inherited entry has no membership row to remove — the access comes
@@ -438,7 +559,7 @@ const WorkspaceUsers = () => {
                                               workspace one.
                                             */}
 
-                                            {!member.inherited && canManageMembers && (
+                                            {!member.inherited && canManageMembers && member.scimGroupName === null && (
                                                 <Button
                                                     aria-label={`Remove ${getMemberLabel(member)} from workspace`}
                                                     icon={<Trash2Icon className="text-destructive" />}
@@ -456,6 +577,33 @@ const WorkspaceUsers = () => {
                                 ))}
                             </TableBody>
                         </Table>
+
+                        <AlertDialog open={pendingManagedMembers.length > 0}>
+                            <AlertDialogContent>
+                                <AlertDialogHeader>
+                                    <AlertDialogTitle>
+                                        {pendingManagedMembers.length === 1
+                                            ? `Manage the role of ${getMemberLabel(pendingManagedMembers[0])} by group?`
+                                            : `Manage the roles of ${pendingManagedMembers.length} members by group?`}
+                                    </AlertDialogTitle>
+
+                                    <AlertDialogDescription>
+                                        The role from their group replaces the role they have now, in every environment.
+                                        They lose access when they leave the group.
+                                    </AlertDialogDescription>
+                                </AlertDialogHeader>
+
+                                <AlertDialogFooter>
+                                    <AlertDialogCancel onClick={() => setPendingManagedMembers([])}>
+                                        Cancel
+                                    </AlertDialogCancel>
+
+                                    <AlertDialogAction onClick={handleManagedByGroupConfirm}>
+                                        Manage by group
+                                    </AlertDialogAction>
+                                </AlertDialogFooter>
+                            </AlertDialogContent>
+                        </AlertDialog>
 
                         {pendingRemovalMember && (
                             <AlertDialog open={true}>

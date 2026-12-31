@@ -170,7 +170,7 @@ Custom roles are managed on the **Custom Roles** tab of **Settings → Roles**. 
 
 ![Settings - Roles - the Custom Roles tab listing two custom roles with their permissions, and the Create Role button](users/roles-custom.png)
 
-- **Deleting** a role asks for confirmation. It fails while the role is still assigned to any workspace member, so reassign those members first.
+- **Deleting** a role asks for confirmation. It fails while the role is still assigned to any workspace member or used by a [group link](/platform/settings/identity-providers#give-groups-a-workspace-role), so change those first.
 - **Changing a role's permissions** takes effect for every member who holds it, on their next request. Nobody has to sign out and back in. Changing only the name or description leaves permissions untouched.
 
 ### Per-environment roles
@@ -290,13 +290,13 @@ A request the member lacks permission for is refused. The REST API returns HTTP 
 
 Workspace membership has two surfaces. The current workspace's members are managed on its own page, **Settings → Current Workspace → [Users](/platform/automation/settings/users)**. To reach another workspace's members without switching to it, use **Settings → [Workspaces](/platform/automation/settings/workspaces)**: each workspace row's **⋮** menu has a **Members** entry that opens the **Workspace Members** dialog. The dialog lists members with **User**, **Role**, and **Added** columns. An admin changes a member's role in the **Role** dropdown, removes a member with the trash action, and adds a member through the **Add user** row (search by email, pick a role, confirm).
 
-The Workspaces page is open only to organization admins. In the dialog, a member with per-environment roles has one row per environment, labelled with the role and the environment it applies in. Those rows are read-only, as are inherited organization-admin entries; per-environment roles are changed on the workspace's own Users page. Removing a user at the workspace level revokes their access to every project in that workspace at once.
+The Workspaces page is open only to organization admins. In the dialog, a member with per-environment roles has one row per environment, labelled with the role and the environment it applies in. Those rows are read-only, as are inherited organization-admin entries and roles given by a group; per-environment roles are changed on the workspace's own Users page. Removing a user at the workspace level revokes their access to every project in that workspace at once.
 
 ### Federated identity
 
 <EEBadge />
 
-Users who sign in through an external identity provider are matched to accounts by email. IdP group claims and groups sent over SCIM do not assign workspace roles; assign those per workspace. See [Identity Providers](/platform/settings/identity-providers).
+Users who sign in through an external identity provider are matched to accounts by email. Groups that the provider sends over SCIM can give workspace roles when an organization admin [links them](/platform/settings/identity-providers#give-groups-a-workspace-role). Group claims in a sign-in do not assign roles.
 
 ### What gets logged
 

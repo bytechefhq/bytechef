@@ -59,6 +59,9 @@ public class WorkspaceUser {
     @LastModifiedDate
     private Instant lastModifiedDate;
 
+    @Column("scim_group_workspace_role_id")
+    private Long scimGroupWorkspaceRoleId;
+
     @Column("user_id")
     private Long userId;
 
@@ -166,6 +169,31 @@ public class WorkspaceUser {
         return workspaceUser;
     }
 
+    public static WorkspaceUser forScimGroup(long userId, ScimGroupWorkspaceRole scimGroupWorkspaceRole) {
+        WorkspaceUser workspaceUser = new WorkspaceUser();
+
+        workspaceUser.userId = userId;
+        workspaceUser.workspaceId = scimGroupWorkspaceRole.getWorkspaceId();
+
+        workspaceUser.assignScimGroup(scimGroupWorkspaceRole);
+
+        return workspaceUser;
+    }
+
+    public void assignScimGroup(ScimGroupWorkspaceRole scimGroupWorkspaceRole) {
+        Assert.isTrue(environment == null, "A SCIM group gives a role in every environment");
+
+        WorkspaceRole workspaceRole = scimGroupWorkspaceRole.getWorkspaceRole();
+
+        this.workspaceRole = workspaceRole == null ? null : workspaceRole.ordinal();
+        this.customRoleId = scimGroupWorkspaceRole.getCustomRoleId();
+        this.scimGroupWorkspaceRoleId = scimGroupWorkspaceRole.getId();
+    }
+
+    public void releaseFromScimGroup() {
+        this.scimGroupWorkspaceRoleId = null;
+    }
+
     public String getCreatedBy() {
         return createdBy;
     }
@@ -210,6 +238,10 @@ public class WorkspaceUser {
         return lastModifiedDate;
     }
 
+    public Long getScimGroupWorkspaceRoleId() {
+        return scimGroupWorkspaceRoleId;
+    }
+
     public Long getUserId() {
         return userId;
     }
@@ -228,6 +260,10 @@ public class WorkspaceUser {
 
     public Long getCustomRoleId() {
         return customRoleId;
+    }
+
+    public boolean isGroupManaged() {
+        return scimGroupWorkspaceRoleId != null;
     }
 
     /**
@@ -299,6 +335,7 @@ public class WorkspaceUser {
             ", workspaceRole=" + workspaceRole +
             ", customRoleId=" + customRoleId +
             ", environment=" + environment +
+            ", scimGroupWorkspaceRoleId=" + scimGroupWorkspaceRoleId +
             ", createdBy='" + createdBy + '\'' +
             ", createdDate=" + createdDate +
             ", lastModifiedBy='" + lastModifiedBy + '\'' +

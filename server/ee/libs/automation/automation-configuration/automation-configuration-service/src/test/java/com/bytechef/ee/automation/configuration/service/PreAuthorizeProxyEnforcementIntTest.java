@@ -42,6 +42,7 @@ import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacade;
 import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacadeImpl;
 import com.bytechef.ee.automation.configuration.repository.CustomRoleRepository;
+import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.evaluator.Evaluator;
@@ -446,6 +447,16 @@ class PreAuthorizeProxyEnforcementIntTest {
         @Bean
         PermissionScopeRegistry permissionScopeRegistry() {
             return mock(PermissionScopeRegistry.class);
+        }
+
+        @Bean
+        ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository() {
+            return mock(ScimGroupWorkspaceRoleRepository.class);
+        }
+
+        @Bean
+        ScimGroupMembershipReconciler scimGroupMembershipReconciler() {
+            return mock(ScimGroupMembershipReconciler.class);
         }
 
         @Bean

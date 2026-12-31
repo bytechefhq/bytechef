@@ -19,6 +19,7 @@ dependencies {
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-api"))
     implementation(project(":server:ee:libs:platform:platform-code-workflow:platform-code-workflow-file-storage:platform-code-workflow-file-storage-api"))
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-api"))
+    implementation(project(":server:ee:libs:platform:platform-user:platform-user-api"))
 
     testImplementation("jakarta.servlet:jakarta.servlet-api")
     testImplementation(rootProject.libs.org.graalvm.polyglot.polyglot)
@@ -80,6 +81,7 @@ dependencies {
     testImplementation(project(":server:ee:libs:embedded:embedded-workflow:embedded-workflow-execution:embedded-workflow-execution-service"))
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-api"))
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-service"))
+    testImplementation(project(":server:ee:libs:platform:platform-user:platform-user-service"))
     testImplementation(testFixtures(project(":server:libs:platform:platform-security-web:platform-security-web-api")))
 
     testImplementation(project(":server:ee:libs:platform:platform-code-workflow:platform-code-workflow-configuration:platform-code-workflow-configuration-api"))

@@ -1,0 +1,3 @@
+mutation SetWorkspaceUsersManagedByGroup($workspaceId: ID!, $userIds: [ID!]!, $managed: Boolean!) {
+    setWorkspaceUsersManagedByGroup(workspaceId: $workspaceId, userIds: $userIds, managed: $managed)
+}

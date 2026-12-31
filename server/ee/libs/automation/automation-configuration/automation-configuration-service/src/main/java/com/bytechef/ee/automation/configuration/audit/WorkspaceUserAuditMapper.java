@@ -13,11 +13,13 @@ import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditInvocation;
 import com.bytechef.platform.audit.AuditMapper;
+import com.bytechef.platform.audit.AuditOutcome;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -49,8 +51,9 @@ public class WorkspaceUserAuditMapper implements AuditMapper {
         long workspaceId = (Long) auditInvocation.requireArgument("workspaceId");
 
         return switch (auditInvocation.event()) {
-            case WorkspaceUserAuditEvents.WORKSPACE_USER_REMOVED -> AuditRoles.describeAll(
-                workspaceUserRepository.findAllByUserIdAndWorkspaceId(userId, workspaceId));
+            case WorkspaceUserAuditEvents.WORKSPACE_USER_GROUP_MANAGEMENT_UPDATED,
+                WorkspaceUserAuditEvents.WORKSPACE_USER_REMOVED -> captureMemberships(
+                    auditInvocation, workspaceUserRepository.findAllByUserIdAndWorkspaceId(userId, workspaceId));
             case WorkspaceUserAuditEvents.WORKSPACE_USER_ROLE_UPDATED -> workspaceUserRepository
                 .findByUserIdAndWorkspaceIdAndEnvironmentIsNull(userId, workspaceId)
                 .map(AuditRoles::describe)
@@ -96,9 +99,15 @@ public class WorkspaceUserAuditMapper implements AuditMapper {
             data.put("invited", "true");
         }
 
+        if (WorkspaceUserAuditEvents.WORKSPACE_USER_GROUP_MANAGEMENT_UPDATED.equals(auditInvocation.event())) {
+            putGroupManagement(data, auditInvocation);
+        }
+
         Object captured = auditInvocation.captured();
 
-        if (captured instanceof EnvironmentRemoval environmentRemoval) {
+        if (captured instanceof GroupManagement groupManagement) {
+            data.put("previousRole", groupManagement.previousRole());
+        } else if (captured instanceof EnvironmentRemoval environmentRemoval) {
             if (environmentRemoval.previousRole() != null) {
                 data.put("previousRole", environmentRemoval.previousRole());
             }
@@ -109,6 +118,37 @@ public class WorkspaceUserAuditMapper implements AuditMapper {
         }
 
         return data;
+    }
+
+    @Override
+    public boolean shouldRecord(AuditInvocation auditInvocation) {
+        return auditInvocation.outcome() != AuditOutcome.SUCCESS ||
+            !(auditInvocation.captured() instanceof GroupManagement groupManagement) ||
+            !Objects.equals(groupManagement.managed(), auditInvocation.argument("managed"));
+    }
+
+    private static void putGroupManagement(Map<String, String> data, AuditInvocation auditInvocation) {
+        data.put("managedByGroup", String.valueOf(auditInvocation.requireArgument("managed")));
+
+        if (auditInvocation.result() instanceof WorkspaceUser workspaceUser) {
+            data.put("role", AuditRoles.describe(workspaceUser));
+
+            if (workspaceUser.getScimGroupWorkspaceRoleId() != null) {
+                data.put("groupLinkId", String.valueOf(workspaceUser.getScimGroupWorkspaceRoleId()));
+            }
+        }
+    }
+
+    private static Object captureMemberships(AuditInvocation auditInvocation, List<WorkspaceUser> workspaceUsers) {
+        String previousRole = AuditRoles.describeAll(workspaceUsers);
+
+        if (WorkspaceUserAuditEvents.WORKSPACE_USER_REMOVED.equals(auditInvocation.event())) {
+            return previousRole;
+        }
+
+        return new GroupManagement(
+            previousRole, workspaceUsers.stream()
+                .anyMatch(WorkspaceUser::isGroupManaged));
     }
 
     private EnvironmentRemoval captureEnvironmentRemoval(long userId, long workspaceId, Environment environment) {
@@ -153,6 +193,9 @@ public class WorkspaceUserAuditMapper implements AuditMapper {
         }
 
         return null;
+    }
+
+    private record GroupManagement(String previousRole, boolean managed) {
     }
 
     private record EnvironmentRemoval(@Nullable String previousRole, boolean widenedToWorkspaceWide) {

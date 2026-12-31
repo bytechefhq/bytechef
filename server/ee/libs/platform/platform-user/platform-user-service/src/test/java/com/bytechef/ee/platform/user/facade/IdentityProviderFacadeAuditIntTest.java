@@ -23,6 +23,7 @@ import com.bytechef.ee.platform.user.audit.IdentityProviderScimKeyAuditMapper;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.repository.IdentityProviderRepository;
 import com.bytechef.ee.platform.user.service.IdentityProviderServiceImpl;
+import com.bytechef.ee.platform.user.service.ScimGroupServiceImpl;
 import com.bytechef.encryption.EncryptionImpl;
 import com.bytechef.encryption.EncryptionKey;
 import com.bytechef.platform.security.constant.AuthorityConstants;
@@ -295,7 +296,7 @@ class IdentityProviderFacadeAuditIntTest {
     @Import({
         AuditAspect.class, AuditCaptureAspect.class, AuditEventServiceImpl.class, AuditMapperResolver.class,
         AuditJdbcConfiguration.class, EncryptionImpl.class, IdentityProviderFacadeImpl.class,
-        IdentityProviderScimKeyAuditMapper.class, IdentityProviderServiceImpl.class
+        IdentityProviderScimKeyAuditMapper.class, IdentityProviderServiceImpl.class, ScimGroupServiceImpl.class
     })
     static class AuditConfiguration {
 

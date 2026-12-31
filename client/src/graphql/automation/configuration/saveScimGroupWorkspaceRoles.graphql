@@ -1,0 +1,9 @@
+mutation SaveScimGroupWorkspaceRoles($identityProviderId: ID!, $links: [ScimGroupWorkspaceRoleInput!]!) {
+    saveScimGroupWorkspaceRoles(identityProviderId: $identityProviderId, links: $links) {
+        id
+        scimGroupId
+        workspaceId
+        workspaceRole
+        customRoleId
+    }
+}

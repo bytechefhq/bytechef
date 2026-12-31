@@ -37,6 +37,7 @@ class PreAuthorizeAnnotationTest {
             "com.bytechef.ee.automation.configuration.service.CustomRoleServiceImpl",
             "com.bytechef.ee.automation.configuration.service.EmbeddedUserServiceImpl",
             "com.bytechef.ee.automation.configuration.service.ProjectGitConfigurationServiceImpl",
+            "com.bytechef.ee.automation.configuration.service.ScimGroupWorkspaceRoleServiceImpl",
             "com.bytechef.ee.automation.configuration.service.WorkspaceServiceImpl",
             "com.bytechef.ee.automation.configuration.service.WorkspaceUserServiceImpl"
         }) {
@@ -105,9 +106,26 @@ class PreAuthorizeAnnotationTest {
                 long.class, long.class, environmentClass
             }, environmentMemberManage);
         assertOverloadPreAuthorize(
+            clazz, "setManagedByGroup", new Class<?>[] {
+                long.class, List.class, boolean.class
+            }, memberManage);
+        assertOverloadPreAuthorize(
+            clazz, "getWorkspaceScimGroups", new Class<?>[] {
+                long.class
+            }, "hasPermission(#workspaceId, 'Workspace', 'WORKSPACE_VIEW')");
+        assertOverloadPreAuthorize(
             clazz, "getWorkspaceWorkspaceUsers", new Class<?>[] {
                 long.class
             }, "hasPermission(#workspaceId, 'Workspace', 'WORKSPACE_VIEW')");
+    }
+
+    @Test
+    void testScimGroupLinksAreReservedForTenantAdmins() throws Exception {
+        Class<?> clazz = Class.forName(
+            "com.bytechef.ee.automation.configuration.facade.ScimGroupWorkspaceRoleFacadeImpl");
+
+        assertEveryPublicOverloadIsGated(clazz, "getLinks", "hasAuthority(\"ROLE_ADMIN\")");
+        assertEveryPublicOverloadIsGated(clazz, "saveLinks", "hasAuthority(\"ROLE_ADMIN\")");
     }
 
     @Test

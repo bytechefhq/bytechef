@@ -19,6 +19,7 @@ import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacadeImpl;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.automation.configuration.service.EmbeddedUserService;
+import com.bytechef.ee.automation.configuration.service.ScimGroupMembershipReconciler;
 import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.user.event.UserDeletingEvent;
@@ -39,7 +40,8 @@ class WorkspaceUserDeletionListenerTest {
     private final WorkspaceUserService workspaceUserService = mock(WorkspaceUserService.class);
 
     private final WorkspaceUserDeletionListener workspaceUserDeletionListener = new WorkspaceUserDeletionListener(
-        embeddedUserService, new WorkspaceUserFacadeImpl(permissionService, workspaceUserService),
+        embeddedUserService, new WorkspaceUserFacadeImpl(
+            permissionService, mock(ScimGroupMembershipReconciler.class), workspaceUserService),
         workspaceUserService);
 
     @Test

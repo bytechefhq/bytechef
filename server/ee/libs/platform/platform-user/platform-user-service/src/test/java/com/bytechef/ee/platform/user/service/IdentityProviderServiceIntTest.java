@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.domain.IdentityProviderDomain;
+import com.bytechef.ee.platform.user.event.ScimGroupsChangedEvent;
 import com.bytechef.ee.platform.user.repository.IdentityProviderRepository;
 import com.bytechef.ee.platform.user.util.ScimKeyUtils;
 import com.bytechef.encryption.EncryptionImpl;
@@ -43,12 +44,15 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 
 /**
  * @version ee
  *
  * @author Ivica Cardic
  */
+@RecordApplicationEvents
 @SpringBootTest(
     classes = IdentityProviderServiceIntTest.IdentityProviderServiceTestConfiguration.class,
     properties = {
@@ -59,6 +63,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 class IdentityProviderServiceIntTest {
 
     private static final String METADATA_URI = "https://idp.example.com/metadata";
+
+    @Autowired
+    private ApplicationEvents applicationEvents;
 
     @Autowired
     private IdentityProviderRepository identityProviderRepository;
@@ -109,6 +116,16 @@ class IdentityProviderServiceIntTest {
         assertThat(identityProviderRepository.existsById(identityProviderId)).isFalse();
 
         verify(userService).unbindIdentityProvider(identityProviderId);
+    }
+
+    @Test
+    void testDeleteAnnouncesThatTheGroupsAreGone() {
+        long identityProviderId = createOidcIdentityProvider();
+
+        identityProviderService.delete(identityProviderId);
+
+        assertThat(applicationEvents.stream(ScimGroupsChangedEvent.class))
+            .containsExactly(new ScimGroupsChangedEvent(identityProviderId, true));
     }
 
     @Test

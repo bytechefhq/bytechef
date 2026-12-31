@@ -31,6 +31,7 @@ import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.facade.CustomRoleFacade;
 import com.bytechef.ee.automation.configuration.facade.CustomRoleFacadeImpl;
 import com.bytechef.ee.automation.configuration.repository.CustomRoleRepository;
+import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.platform.audit.aspect.AuditAspect;
@@ -331,6 +332,11 @@ class CustomRoleServiceIntTest {
         }
 
         @Bean
+        ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository() {
+            return mock(ScimGroupWorkspaceRoleRepository.class);
+        }
+
+        @Bean
         WorkspaceUserRepository workspaceUserRepository() {
             return mock(WorkspaceUserRepository.class);
         }
@@ -514,6 +520,11 @@ class CustomRoleServiceIntTest {
                 when(workspaceService.workspaceExists(anyLong())).thenReturn(true);
 
                 return workspaceService;
+            }
+
+            @Bean
+            ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository() {
+                return mock(ScimGroupWorkspaceRoleRepository.class);
             }
 
             @Bean

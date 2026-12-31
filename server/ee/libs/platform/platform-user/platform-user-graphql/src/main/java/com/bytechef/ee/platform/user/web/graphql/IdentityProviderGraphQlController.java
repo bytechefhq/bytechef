@@ -10,6 +10,7 @@ package com.bytechef.ee.platform.user.web.graphql;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.domain.IdentityProviderDomain;
+import com.bytechef.ee.platform.user.domain.ScimGroupSummary;
 import com.bytechef.ee.platform.user.facade.IdentityProviderFacade;
 import com.bytechef.ee.platform.user.util.SsoRegistration;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -78,6 +79,11 @@ public class IdentityProviderGraphQlController {
         identityProviderFacade.revokeScimKey(id);
 
         return true;
+    }
+
+    @QueryMapping(name = "scimGroups")
+    public List<ScimGroupSummary> scimGroups(@Argument long identityProviderId) {
+        return identityProviderFacade.getScimGroups(identityProviderId);
     }
 
     @MutationMapping(name = "updateIdentityProvider")

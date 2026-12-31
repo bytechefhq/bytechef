@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.configuration.service;
 
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
+import com.bytechef.ee.automation.configuration.dto.WorkspaceScimGroupsDTO;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
@@ -116,6 +117,10 @@ public interface WorkspaceUserService {
     long countByCustomRoleId(long customRoleId);
 
     void deleteWorkspaceUser(long userId, long workspaceId);
+
+    WorkspaceScimGroupsDTO getWorkspaceScimGroups(long workspaceId);
+
+    WorkspaceUser setManagedByGroup(long userId, long workspaceId, boolean managed);
 
     /**
      * Grants a member a role in one environment, switching them into explicit mode.

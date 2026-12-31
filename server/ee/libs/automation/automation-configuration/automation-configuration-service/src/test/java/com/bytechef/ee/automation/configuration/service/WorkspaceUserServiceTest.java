@@ -30,6 +30,7 @@ import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.exception.WorkspaceErrorType;
 import com.bytechef.ee.automation.configuration.exception.WorkspaceUserErrorType;
 import com.bytechef.ee.automation.configuration.repository.CustomRoleRepository;
+import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.exception.ConfigurationException;
@@ -98,8 +99,9 @@ class WorkspaceUserServiceTest {
             .thenReturn(true);
 
         workspaceUserService = new WorkspaceUserServiceImpl(
-            customRoleRepository, permissionScopeRegistry, permissionService, userInvitationFacade, userService,
-            workspaceService, workspaceUserRepository);
+            customRoleRepository, permissionScopeRegistry, permissionService,
+            mock(ScimGroupWorkspaceRoleRepository.class), userInvitationFacade, userService, workspaceService,
+            workspaceUserRepository);
     }
 
     @Test
@@ -1155,6 +1157,9 @@ class WorkspaceUserServiceTest {
 
         @Mock
         private PermissionService permissionService;
+
+        @Mock
+        private ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository;
 
         @Mock
         private WorkspaceService workspaceService;

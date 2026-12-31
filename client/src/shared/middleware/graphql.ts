@@ -1289,6 +1289,21 @@ export type RemoveWorkspaceUserEnvironmentRoleMutationVariables = Exact<{
 
 export type RemoveWorkspaceUserEnvironmentRoleMutation = { removeWorkspaceUserEnvironmentRole: boolean };
 
+export type SaveScimGroupWorkspaceRolesMutationVariables = Exact<{
+  identityProviderId: string | number;
+  links: Array<Types.ScimGroupWorkspaceRoleInput> | Types.ScimGroupWorkspaceRoleInput;
+}>;
+
+
+export type SaveScimGroupWorkspaceRolesMutation = { saveScimGroupWorkspaceRoles: Array<{ id: string, scimGroupId: string, workspaceId: string, workspaceRole: Types.WorkspaceRole | null, customRoleId: string | null }> };
+
+export type ScimGroupWorkspaceRolesQueryVariables = Exact<{
+  identityProviderId: string | number;
+}>;
+
+
+export type ScimGroupWorkspaceRolesQuery = { scimGroupWorkspaceRoles: Array<{ id: string, scimGroupId: string, workspaceId: string, workspaceRole: Types.WorkspaceRole | null, customRoleId: string | null }> };
+
 export type SetWorkspaceUserEnvironmentRoleMutationVariables = Exact<{
   workspaceId: string | number;
   userId: string | number;
@@ -1299,6 +1314,15 @@ export type SetWorkspaceUserEnvironmentRoleMutationVariables = Exact<{
 
 
 export type SetWorkspaceUserEnvironmentRoleMutation = { setWorkspaceUserEnvironmentRole: { id: string | null, userId: string, workspaceRole: Types.WorkspaceRole | null, customRoleId: string | null, environment: Types.EnvironmentEnum | null } };
+
+export type SetWorkspaceUsersManagedByGroupMutationVariables = Exact<{
+  workspaceId: string | number;
+  userIds: Array<string | number> | string | number;
+  managed: boolean;
+}>;
+
+
+export type SetWorkspaceUsersManagedByGroupMutation = { setWorkspaceUsersManagedByGroup: boolean };
 
 export type SharedProjectQueryVariables = Exact<{
   projectUuid: string;
@@ -1534,7 +1558,7 @@ export type WorkspaceUsersQueryVariables = Exact<{
 }>;
 
 
-export type WorkspaceUsersQuery = { workspaceUsers: Array<{ id: string | null, workspaceId: string, userId: string, workspaceRole: Types.WorkspaceRole | null, customRoleId: string | null, inherited: boolean, createdDate: string | null, environment: Types.EnvironmentEnum | null, user: { email: string, firstName: string | null, lastName: string | null } | null }> };
+export type WorkspaceUsersQuery = { workspaceUsers: Array<{ id: string | null, workspaceId: string, userId: string, workspaceRole: Types.WorkspaceRole | null, customRoleId: string | null, inherited: boolean, createdDate: string | null, environment: Types.EnvironmentEnum | null, scimGroupName: string | null, groupAvailable: boolean, user: { email: string, firstName: string | null, lastName: string | null } | null }> };
 
 export type CreateDataSyncMutationVariables = Exact<{
   input: Types.CreateDataSyncInput;
@@ -4100,6 +4124,13 @@ export type RevokeIdentityProviderScimKeyMutationVariables = Exact<{
 
 
 export type RevokeIdentityProviderScimKeyMutation = { revokeIdentityProviderScimKey: boolean };
+
+export type ScimGroupsQueryVariables = Exact<{
+  identityProviderId: string | number;
+}>;
+
+
+export type ScimGroupsQuery = { scimGroups: Array<{ id: string, displayName: string, memberCount: number }> };
 
 export type UpdateIdentityProviderMutationVariables = Exact<{
   id: string | number;
@@ -8807,6 +8838,62 @@ export const useRemoveWorkspaceUserEnvironmentRoleMutation = <
   }
     )};
 
+export const SaveScimGroupWorkspaceRolesDocument = new TypedDocumentString(`
+    mutation SaveScimGroupWorkspaceRoles($identityProviderId: ID!, $links: [ScimGroupWorkspaceRoleInput!]!) {
+  saveScimGroupWorkspaceRoles(
+    identityProviderId: $identityProviderId
+    links: $links
+  ) {
+    id
+    scimGroupId
+    workspaceId
+    workspaceRole
+    customRoleId
+  }
+}
+    `);
+
+export const useSaveScimGroupWorkspaceRolesMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SaveScimGroupWorkspaceRolesMutation, TError, SaveScimGroupWorkspaceRolesMutationVariables, TContext>) => {
+    
+    return useMutation<SaveScimGroupWorkspaceRolesMutation, TError, SaveScimGroupWorkspaceRolesMutationVariables, TContext>(
+      {
+    mutationKey: ['SaveScimGroupWorkspaceRoles'],
+    mutationFn: (variables?: SaveScimGroupWorkspaceRolesMutationVariables) => fetcher<SaveScimGroupWorkspaceRolesMutation, SaveScimGroupWorkspaceRolesMutationVariables>(SaveScimGroupWorkspaceRolesDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const ScimGroupWorkspaceRolesDocument = new TypedDocumentString(`
+    query ScimGroupWorkspaceRoles($identityProviderId: ID!) {
+  scimGroupWorkspaceRoles(identityProviderId: $identityProviderId) {
+    id
+    scimGroupId
+    workspaceId
+    workspaceRole
+    customRoleId
+  }
+}
+    `);
+
+export const useScimGroupWorkspaceRolesQuery = <
+      TData = ScimGroupWorkspaceRolesQuery,
+      TError = unknown
+    >(
+      variables: ScimGroupWorkspaceRolesQueryVariables,
+      options?: Omit<UseQueryOptions<ScimGroupWorkspaceRolesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ScimGroupWorkspaceRolesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ScimGroupWorkspaceRolesQuery, TError, TData>(
+      {
+    queryKey: ['ScimGroupWorkspaceRoles', variables],
+    queryFn: fetcher<ScimGroupWorkspaceRolesQuery, ScimGroupWorkspaceRolesQueryVariables>(ScimGroupWorkspaceRolesDocument, variables),
+    ...options
+  }
+    )};
+
 export const SetWorkspaceUserEnvironmentRoleDocument = new TypedDocumentString(`
     mutation SetWorkspaceUserEnvironmentRole($workspaceId: ID!, $userId: ID!, $environment: EnvironmentEnum!, $role: WorkspaceRole, $customRoleId: ID) {
   setWorkspaceUserEnvironmentRole(
@@ -8834,6 +8921,29 @@ export const useSetWorkspaceUserEnvironmentRoleMutation = <
       {
     mutationKey: ['SetWorkspaceUserEnvironmentRole'],
     mutationFn: (variables?: SetWorkspaceUserEnvironmentRoleMutationVariables) => fetcher<SetWorkspaceUserEnvironmentRoleMutation, SetWorkspaceUserEnvironmentRoleMutationVariables>(SetWorkspaceUserEnvironmentRoleDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const SetWorkspaceUsersManagedByGroupDocument = new TypedDocumentString(`
+    mutation SetWorkspaceUsersManagedByGroup($workspaceId: ID!, $userIds: [ID!]!, $managed: Boolean!) {
+  setWorkspaceUsersManagedByGroup(
+    workspaceId: $workspaceId
+    userIds: $userIds
+    managed: $managed
+  )
+}
+    `);
+
+export const useSetWorkspaceUsersManagedByGroupMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SetWorkspaceUsersManagedByGroupMutation, TError, SetWorkspaceUsersManagedByGroupMutationVariables, TContext>) => {
+    
+    return useMutation<SetWorkspaceUsersManagedByGroupMutation, TError, SetWorkspaceUsersManagedByGroupMutationVariables, TContext>(
+      {
+    mutationKey: ['SetWorkspaceUsersManagedByGroup'],
+    mutationFn: (variables?: SetWorkspaceUsersManagedByGroupMutationVariables) => fetcher<SetWorkspaceUsersManagedByGroupMutation, SetWorkspaceUsersManagedByGroupMutationVariables>(SetWorkspaceUsersManagedByGroupDocument, variables)(),
     ...options
   }
     )};
@@ -9625,6 +9735,8 @@ export const WorkspaceUsersDocument = new TypedDocumentString(`
     }
     createdDate
     environment
+    scimGroupName
+    groupAvailable
   }
 }
     `);
@@ -19011,6 +19123,32 @@ export const useRevokeIdentityProviderScimKeyMutation = <
       {
     mutationKey: ['revokeIdentityProviderScimKey'],
     mutationFn: (variables?: RevokeIdentityProviderScimKeyMutationVariables) => fetcher<RevokeIdentityProviderScimKeyMutation, RevokeIdentityProviderScimKeyMutationVariables>(RevokeIdentityProviderScimKeyDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const ScimGroupsDocument = new TypedDocumentString(`
+    query scimGroups($identityProviderId: ID!) {
+  scimGroups(identityProviderId: $identityProviderId) {
+    id
+    displayName
+    memberCount
+  }
+}
+    `);
+
+export const useScimGroupsQuery = <
+      TData = ScimGroupsQuery,
+      TError = unknown
+    >(
+      variables: ScimGroupsQueryVariables,
+      options?: Omit<UseQueryOptions<ScimGroupsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ScimGroupsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ScimGroupsQuery, TError, TData>(
+      {
+    queryKey: ['scimGroups', variables],
+    queryFn: fetcher<ScimGroupsQuery, ScimGroupsQueryVariables>(ScimGroupsDocument, variables),
     ...options
   }
     )};

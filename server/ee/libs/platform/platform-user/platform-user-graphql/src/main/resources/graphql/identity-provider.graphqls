@@ -1,6 +1,8 @@
 extend type Query {
     identityProvider(id: ID!): IdentityProviderType
     identityProviders: [IdentityProviderType]!
+    "The groups that the identity provider sent through SCIM. Requires tenant admin."
+    scimGroups(identityProviderId: ID!): [ScimGroup!]!
 }
 
 extend type Mutation {
@@ -34,6 +36,12 @@ type IdentityProviderType {
     scopes: String
     signingCertificate: String
     type: String!
+}
+
+type ScimGroup {
+    id: ID!
+    displayName: String!
+    memberCount: Int!
 }
 
 input IdentityProviderInput {

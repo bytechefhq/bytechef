@@ -8,6 +8,7 @@
 package com.bytechef.ee.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -18,6 +19,8 @@ import com.bytechef.ee.platform.codeworkflow.file.storage.CodeWorkflowFileStorag
 import com.bytechef.ee.platform.user.remote.client.service.RemoteUserServiceClient;
 import com.bytechef.ee.platform.user.remote.grpc.UserEventRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.user.remote.grpc.UserRemoteServiceGrpcServer;
+import com.bytechef.ee.platform.user.remote.grpc.proto.ScimGroupsChangedRequest;
+import com.bytechef.ee.platform.user.remote.grpc.proto.ScimGroupsChangedResponse;
 import com.bytechef.ee.platform.user.remote.grpc.proto.UserDeletingRequest;
 import com.bytechef.ee.platform.user.remote.grpc.proto.UserDeletingResponse;
 import com.bytechef.ee.remote.grpc.interceptor.ServiceTokenServerInterceptor;
@@ -42,7 +45,9 @@ import io.grpc.stub.StreamObserver;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Nested;
@@ -52,6 +57,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.actuate.audit.AuditEventRepository;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
@@ -85,6 +92,9 @@ public class ConfigurationApplicationIntTest {
 
     @Autowired
     private ApplicationContext applicationContext;
+
+    @Autowired
+    private CacheManager cacheManager;
 
     @Autowired
     private Environment environment;
@@ -378,6 +388,28 @@ public class ConfigurationApplicationIntTest {
             .toList();
 
         assertThat(patterns).contains("/api/automation/v1/projects/deploy");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testDeletedScimGroupsClearTheWorkspaceScopes() {
+        Cache cache = Objects.requireNonNull(cacheManager.getCache("workspaceScopes"));
+
+        cache.put("scim-groups", "scope");
+
+        StreamObserver<ScimGroupsChangedResponse> streamObserver = mock(StreamObserver.class);
+
+        userEventRemoteServiceGrpcServer.recordScimGroupsChanged(
+            ScimGroupsChangedRequest.newBuilder()
+                .setDeleted(true)
+                .setIdentityProviderId(77)
+                .build(),
+            streamObserver);
+
+        verify(streamObserver).onCompleted();
+
+        await().atMost(Duration.ofSeconds(10))
+            .untilAsserted(() -> assertThat(cache.get("scim-groups")).isNull());
     }
 
     @Test

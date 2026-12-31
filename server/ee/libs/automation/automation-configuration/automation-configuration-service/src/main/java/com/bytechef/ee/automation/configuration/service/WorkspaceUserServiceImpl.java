@@ -11,10 +11,15 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.automation.configuration.audit.WorkspaceUserAuditEvents;
 import com.bytechef.ee.automation.configuration.audit.WorkspaceUserAuditMapper;
 import com.bytechef.ee.automation.configuration.domain.CustomRole;
+import com.bytechef.ee.automation.configuration.domain.ScimGroupWorkspaceRole;
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
+import com.bytechef.ee.automation.configuration.dto.WorkspaceScimGroupsDTO;
 import com.bytechef.ee.automation.configuration.exception.WorkspaceErrorType;
 import com.bytechef.ee.automation.configuration.exception.WorkspaceUserErrorType;
 import com.bytechef.ee.automation.configuration.repository.CustomRoleRepository;
+import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleMember;
+import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleName;
+import com.bytechef.ee.automation.configuration.repository.ScimGroupWorkspaceRoleRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.automation.configuration.security.scope.WorkspacePermissionScope;
@@ -30,9 +35,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +61,7 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
     private final CustomRoleRepository customRoleRepository;
     private final PermissionScopeRegistry permissionScopeRegistry;
     private final PermissionService permissionService;
+    private final ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository;
     private final UserInvitationFacade userInvitationFacade;
     private final WorkspaceService workspaceService;
     private final UserService userService;
@@ -62,12 +70,14 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
     @SuppressFBWarnings("EI")
     public WorkspaceUserServiceImpl(
         CustomRoleRepository customRoleRepository, PermissionScopeRegistry permissionScopeRegistry,
-        PermissionService permissionService, UserInvitationFacade userInvitationFacade, UserService userService,
-        WorkspaceService workspaceService, WorkspaceUserRepository workspaceUserRepository) {
+        PermissionService permissionService, ScimGroupWorkspaceRoleRepository scimGroupWorkspaceRoleRepository,
+        UserInvitationFacade userInvitationFacade, UserService userService, WorkspaceService workspaceService,
+        WorkspaceUserRepository workspaceUserRepository) {
 
         this.customRoleRepository = customRoleRepository;
         this.permissionScopeRegistry = permissionScopeRegistry;
         this.permissionService = permissionService;
+        this.scimGroupWorkspaceRoleRepository = scimGroupWorkspaceRoleRepository;
         this.userInvitationFacade = userInvitationFacade;
         this.userService = userService;
         this.workspaceService = workspaceService;
@@ -115,6 +125,7 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
             .findByUserIdAndWorkspaceIdAndEnvironmentIsNull(userId, workspaceId)
             .orElseThrow(() -> missingWorkspaceWideMembership(userId, workspaceId));
 
+        validateNotGroupManaged(workspaceUser);
         validateNotSelfRoleChangeToCustomRole(workspaceId, userId, customRole);
 
         if (isAdmin(workspaceUser)) {
@@ -173,6 +184,68 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
         }
 
         return missingMembership(userId, workspaceId);
+    }
+
+    private WorkspaceUser assignScimGroup(long userId, long workspaceId, List<WorkspaceUser> workspaceUsers) {
+        ScimGroupWorkspaceRole scimGroupWorkspaceRole = fetchWinningLink(userId, workspaceId)
+            .orElseThrow(() -> new ConfigurationException(
+                "User " + userId + " is in no group that gives a role in workspace " + workspaceId,
+                WorkspaceUserErrorType.NO_MATCHING_GROUP));
+
+        WorkspaceRole workspaceRole = scimGroupWorkspaceRole.getWorkspaceRole();
+
+        validateGrantWithinCallerScopes(
+            workspaceId, List.of(Environment.values()), workspaceRole, scimGroupWorkspaceRole.getCustomRoleId());
+
+        if (workspaceRole != WorkspaceRole.ADMIN) {
+            Set<Environment> adminEnvironments = resolveAdminEnvironments(workspaceUsers);
+
+            validateNotSelfDemotionFromEnvironments(workspaceId, userId, adminEnvironments);
+            validateNotLastAdmin(workspaceId, adminEnvironments);
+        }
+
+        workspaceUserRepository.deleteByUserIdAndWorkspaceId(userId, workspaceId);
+
+        return workspaceUserRepository.save(WorkspaceUser.forScimGroup(userId, scimGroupWorkspaceRole));
+    }
+
+    private Optional<ScimGroupWorkspaceRole> fetchWinningLink(long userId, long workspaceId) {
+        if (!scimGroupWorkspaceRoleRepository.existsByWorkspaceId(workspaceId)) {
+            return Optional.empty();
+        }
+
+        return scimGroupWorkspaceRoleRepository.findWinningLink(workspaceId, userId);
+    }
+
+    private WorkspaceUser releaseFromScimGroup(long workspaceId, WorkspaceUser workspaceUser) {
+        validateNotSelfGroupRelease(workspaceId, workspaceUser);
+        validateGrantWithinCallerScopes(
+            workspaceId, List.of(Environment.values()), fetchBuiltInRole(workspaceUser),
+            workspaceUser.getCustomRoleId());
+
+        workspaceUser.releaseFromScimGroup();
+
+        return workspaceUserRepository.save(workspaceUser);
+    }
+
+    private void validateNotSelfGroupRelease(long workspaceId, WorkspaceUser workspaceUser) {
+        if (permissionService.isTenantAdmin() || !permissionService.isCurrentUser(workspaceUser.getUserId())) {
+            return;
+        }
+
+        throw new ConfigurationException(
+            "Cannot turn off 'Managed by group' for your own membership on workspace " + workspaceId +
+                ", because you would keep the role after leaving the group. Ask another admin to make the change.",
+            WorkspaceUserErrorType.SELF_GROUP_RELEASE_FORBIDDEN);
+    }
+
+    private static void validateNotGroupManaged(WorkspaceUser workspaceUser) {
+        if (workspaceUser.isGroupManaged()) {
+            throw new ConfigurationException(
+                "The role of user " + workspaceUser.getUserId() + " in workspace " + workspaceUser.getWorkspaceId() +
+                    " is given by a group of the identity provider. Turn off 'Managed by group' to change it here.",
+                WorkspaceUserErrorType.GROUP_MANAGED);
+        }
     }
 
     private CustomRole validateCustomRoleExists(long customRoleId) {
@@ -276,6 +349,8 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
         Optional<WorkspaceUser> implicitWorkspaceUser = workspaceUserRepository
             .findByUserIdAndWorkspaceIdAndEnvironmentIsNull(userId, workspaceId);
 
+        implicitWorkspaceUser.ifPresent(WorkspaceUserServiceImpl::validateNotGroupManaged);
+
         if (implicitWorkspaceUser.isPresent()
             && !permissionService.hasWorkspaceScopeInEveryEnvironment(workspaceId, "WORKSPACE_MEMBER_MANAGE")) {
 
@@ -329,6 +404,9 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
             .findByUserIdAndWorkspaceIdAndEnvironment(userId, workspaceId, environment.ordinal());
 
         if (environmentWorkspaceUser.isEmpty()) {
+            workspaceUserRepository.findByUserIdAndWorkspaceIdAndEnvironmentIsNull(userId, workspaceId)
+                .ifPresent(WorkspaceUserServiceImpl::validateNotGroupManaged);
+
             throw missingEnvironmentMembership(userId, workspaceId, environment);
         }
 
@@ -380,6 +458,50 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
 
     @Override
     @Transactional(readOnly = true)
+    public WorkspaceScimGroupsDTO getWorkspaceScimGroups(long workspaceId) {
+        if (!scimGroupWorkspaceRoleRepository.existsByWorkspaceId(workspaceId)) {
+            return new WorkspaceScimGroupsDTO(Map.of(), Set.of());
+        }
+
+        Map<Long, String> scimGroupNames = scimGroupWorkspaceRoleRepository.findAllNames(workspaceId)
+            .stream()
+            .collect(
+                Collectors.toMap(
+                    ScimGroupWorkspaceRoleName::scimGroupWorkspaceRoleId, ScimGroupWorkspaceRoleName::scimGroupName));
+        Set<Long> memberUserIds = scimGroupWorkspaceRoleRepository.findAllMembers(workspaceId)
+            .stream()
+            .map(ScimGroupWorkspaceRoleMember::userId)
+            .collect(Collectors.toSet());
+
+        return new WorkspaceScimGroupsDTO(scimGroupNames, memberUserIds);
+    }
+
+    @Override
+    @Audited(
+        event = WorkspaceUserAuditEvents.WORKSPACE_USER_GROUP_MANAGEMENT_UPDATED,
+        mapper = WorkspaceUserAuditMapper.class)
+    public WorkspaceUser setManagedByGroup(long userId, long workspaceId, boolean managed) {
+        workspaceUserRepository.lockWorkspace(workspaceId);
+
+        List<WorkspaceUser> workspaceUsers = workspaceUserRepository.findAllByUserIdAndWorkspaceId(userId, workspaceId);
+
+        if (workspaceUsers.isEmpty()) {
+            throw missingMembership(userId, workspaceId);
+        }
+
+        WorkspaceUser firstWorkspaceUser = workspaceUsers.getFirst();
+
+        if (firstWorkspaceUser.isGroupManaged() == managed) {
+            return firstWorkspaceUser;
+        }
+
+        return managed
+            ? assignScimGroup(userId, workspaceId, workspaceUsers)
+            : releaseFromScimGroup(workspaceId, firstWorkspaceUser);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean isWorkspaceMember(long userId, long workspaceId) {
         return workspaceUserRepository.existsByUserIdAndWorkspaceId(userId, workspaceId);
     }
@@ -406,7 +528,14 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
             throw missingMembership(userId, workspaceId);
         }
 
+        workspaceUsers.forEach(WorkspaceUserServiceImpl::validateNotGroupManaged);
+
         validateNotLastAdmin(workspaceId, resolveAdminEnvironments(workspaceUsers));
+
+        fetchWinningLink(userId, workspaceId).ifPresent(
+            scimGroupWorkspaceRole -> validateGrantWithinCallerScopes(
+                workspaceId, List.of(Environment.values()), scimGroupWorkspaceRole.getWorkspaceRole(),
+                scimGroupWorkspaceRole.getCustomRoleId()));
 
         workspaceUserRepository.deleteByUserIdAndWorkspaceId(userId, workspaceId);
 
@@ -421,6 +550,7 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
             .findByUserIdAndWorkspaceIdAndEnvironmentIsNull(userId, workspaceId)
             .orElseThrow(() -> missingWorkspaceWideMembership(userId, workspaceId));
 
+        validateNotGroupManaged(workspaceUser);
         validateGrantWithinCallerScopes(workspaceId, List.of(Environment.values()), workspaceRole, null);
         validateNotSelfDemotion(workspaceId, userId, workspaceUser, workspaceRole);
         validateNotSelfPromotion(workspaceId, userId, workspaceUser, workspaceRole);
