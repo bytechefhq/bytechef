@@ -20,6 +20,10 @@ The template's own `AGENTS.md` carries the same loop for agents without this plu
 Once an administrator activates the app and turns on "Show in App Portal" in Studio (there is no CLI command for
 that), workspace members who may use an instance find the app in the App Portal and launch it from there.
 
+This skill is not for an app that runs inside ByteChef, which has no repository. Its page is one source file that the
+management MCP server reads and saves: use `listApps`, `getApp`, `getAppSource`, `saveAppSource` and
+`getAppPreviewErrors`, always with environment DEVELOPMENT, and follow the instructions of that server.
+
 ## How the app reaches ByteChef
 
 For each thing the app needs, take the first option that fits:
