@@ -23,6 +23,7 @@ import com.bytechef.platform.user.exception.UserNotFoundException;
 import com.bytechef.platform.user.service.UserService;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -190,6 +191,11 @@ public class RemoteUserServiceClient implements UserService {
         Optional<User> user = fetchUserByLogin(login);
 
         return user.orElseThrow(UserNotFoundException::new);
+    }
+
+    @Override
+    public List<User> getUsers(Collection<Long> ids) {
+        throw new UnsupportedOperationException();
     }
 
     @Override

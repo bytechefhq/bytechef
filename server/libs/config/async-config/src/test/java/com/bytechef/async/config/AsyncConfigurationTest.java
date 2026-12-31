@@ -56,6 +56,7 @@ class AsyncConfigurationTest {
     void setUp() {
         environment = new MockEnvironment();
 
+        environment.setProperty("bytechef.app.execution.concurrency-limit", "4");
         environment.setProperty("bytechef.worker.task.subscriptions.default", "3");
         environment.setProperty("bytechef.worker.task.sync-concurrency-limit", "2");
         environment.setProperty("spring.threads.virtual.enabled", "true");
@@ -365,6 +366,7 @@ class AsyncConfigurationTest {
     void testContextPropagatingTaskDecoratorAppliedByEveryExecutor() throws Exception {
         MockEnvironment recordingEnvironment = new MockEnvironment();
 
+        recordingEnvironment.setProperty("bytechef.app.execution.concurrency-limit", "4");
         recordingEnvironment.setProperty("bytechef.worker.task.subscriptions.default", "3");
         recordingEnvironment.setProperty("spring.threads.virtual.enabled", "true");
 

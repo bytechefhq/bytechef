@@ -1,0 +1,3 @@
+A code project changes only through getCodeWorkflowSource and updateCodeWorkflowSource with its version,
+never a workflow tool (updateWorkflow, createProjectWorkflow, deleteWorkflow), even when deployProject
+offers a draftWorkflowId.
