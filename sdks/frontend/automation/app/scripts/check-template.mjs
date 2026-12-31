@@ -62,6 +62,16 @@ const FILE_COLUMN = "column: 'document', rows: 'all', tableKey: 'contacts'";
 const FILE_COLUMN_FOR_PEOPLE = `{${FILE_COLUMN}, mayRead: ({rowId}) => rowId === '42' || rowId === '${MAY_READ_CANARY}', upload: true}`;
 const FILE_COLUMN_FOR_VISITORS = `{${FILE_COLUMN}, mayRead: everyRow, visitors: true}`;
 const FILE_COLUMN_WITHOUT_MAY_READ = `{${FILE_COLUMN}}`;
+const CHAT_ROUTE = `import {createFileRoute} from '@tanstack/react-router';
+
+import {Chat} from '@/components/chat/chat';
+
+function Support() {
+    return <Chat agent="support">Orders</Chat>;
+}
+
+export const Route = createFileRoute('/support')({component: Support});
+`;
 const HOST_LIMIT_BYTES = 4 * 1024 * 1024;
 const BYTECHEF_LIMIT_BYTES = 7 * 1024 * 1024;
 const HTML_FILE = Buffer.from('<!doctype html><script>document.title = "ran"</script>\u0000\u00ff', 'latin1');
@@ -416,6 +426,16 @@ async function assertFileRoutesClosed(appUrl, cookie) {
     await assertRefused(await readFile(appUrl, {cookie}), 404, 'APP_FILE_NOT_FOUND', 'a new app gives out no file');
 }
 
+async function assertChatRouteClosed(appUrl, cookie) {
+    const chat = await fetchManually(`${appUrl}/api/chat/support`, {headers: requestHeaders({}, cookie)});
+
+    await assertRefused(chat, 404, 'APP_AGENT_NOT_FOUND', 'a new app opens no agent');
+}
+
+function hasChatPane(dir) {
+    return filesUnder(join(dir, '.output/public')).some((file) => /[\\/]chat-pane-[^\\/]+\.js$/.test(file));
+}
+
 async function assertFileRoutesNeedSession(appUrl) {
     const limit = await fetchManually(`${appUrl}${UPLOADS_PATH}`);
 
@@ -687,6 +707,23 @@ try {
 
     rmSync(leakRoute);
     run('npm', ['run', 'generate-routes'], {cwd: appDir, label: 'generate routes without the leaking route'});
+
+    step('the chat is in the build only when a page has one');
+    run('npx', ['vite', 'build'], {cwd: appDir, label: 'build without a chat'});
+    assert(!hasChatPane(appDir), 'an app without a chat sends none to the browser');
+
+    const chatRoute = join(appDir, 'src/routes/support.tsx');
+
+    writeFileSync(chatRoute, CHAT_ROUTE);
+    run('npm', ['run', 'generate-routes'], {cwd: appDir, label: 'generate routes with a chat'});
+    run('npm', ['run', 'check'], {
+        cwd: appDir,
+        env: {BYTECHEF_APP_KEY: CANARY, BYTECHEF_URL: 'https://example.invalid'},
+        label: 'check with a chat',
+    });
+    assert(hasChatPane(appDir), 'the chat is a file of its own');
+    rmSync(chatRoute);
+    run('npm', ['run', 'generate-routes'], {cwd: appDir, label: 'generate routes without a chat'});
 
     step('AGENTS.md recipes typecheck');
     const recipes = writeRecipes(appDir);
@@ -1035,6 +1072,7 @@ try {
         '/me was called with the user token'
     );
 
+    await assertChatRouteClosed(app.url, sessionCookie);
     await assertFileRoutesClosed(app.url, sessionCookie);
     await assertNoFileCalls(mock.url, 'the closed file routes never reach ByteChef');
 
