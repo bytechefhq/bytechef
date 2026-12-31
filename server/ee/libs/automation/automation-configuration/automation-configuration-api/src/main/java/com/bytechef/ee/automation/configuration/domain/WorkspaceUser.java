@@ -170,15 +170,24 @@ public class WorkspaceUser {
     }
 
     public static WorkspaceUser forScimGroup(long userId, ScimGroupWorkspaceRole scimGroupWorkspaceRole) {
-        WorkspaceRole workspaceRole = scimGroupWorkspaceRole.getWorkspaceRole();
+        WorkspaceUser workspaceUser = new WorkspaceUser();
 
-        WorkspaceUser workspaceUser = new WorkspaceUser(
-            userId, scimGroupWorkspaceRole.getWorkspaceId(), workspaceRole == null ? null : workspaceRole.ordinal(),
-            scimGroupWorkspaceRole.getCustomRoleId());
+        workspaceUser.userId = userId;
+        workspaceUser.workspaceId = scimGroupWorkspaceRole.getWorkspaceId();
 
-        workspaceUser.scimGroupWorkspaceRoleId = scimGroupWorkspaceRole.getId();
+        workspaceUser.assignScimGroup(scimGroupWorkspaceRole);
 
         return workspaceUser;
+    }
+
+    public void assignScimGroup(ScimGroupWorkspaceRole scimGroupWorkspaceRole) {
+        Assert.isTrue(environment == null, "A SCIM group gives a role in every environment");
+
+        WorkspaceRole workspaceRole = scimGroupWorkspaceRole.getWorkspaceRole();
+
+        this.workspaceRole = workspaceRole == null ? null : workspaceRole.ordinal();
+        this.customRoleId = scimGroupWorkspaceRole.getCustomRoleId();
+        this.scimGroupWorkspaceRoleId = scimGroupWorkspaceRole.getId();
     }
 
     public String getCreatedBy() {
