@@ -135,7 +135,9 @@ class ByteChefAppPreviewSelectionFacadeIntTest {
     void testASelectionIsReadBackWithItsSource() {
         ByteChefAppPreviewSelectionDTO selection = newSelection(4, "status");
 
+        assertThat(byteChefAppPreviewSelectionFacade.fetchSelection(APP_INSTANCE)).isEmpty();
         assertThat(byteChefAppPreviewSelectionFacade.select(APP_INSTANCE, selection)).isEqualTo(selection);
+        assertThat(byteChefAppPreviewSelectionFacade.fetchSelection(APP_INSTANCE)).contains(selection);
         assertThat(byteChefAppPreviewSelectionFacade.fetchSelectedPart(APP)).contains(
             new ByteChefAppSelectedPartDTO(
                 SHA_256, 4, "Button in Card in App", "status",
@@ -166,6 +168,7 @@ class ByteChefAppPreviewSelectionFacadeIntTest {
         accept("other");
 
         assertThat(byteChefAppPreviewSelectionFacade.fetchSelectedPart(APP)).isEmpty();
+        assertThat(byteChefAppPreviewSelectionFacade.fetchSelection(APP_INSTANCE)).isEmpty();
         assertErrorType(
             () -> byteChefAppPreviewSelectionFacade.select(APP_INSTANCE, newSelection(4, null)),
             AppErrorType.SOURCE_CHANGED);
@@ -232,6 +235,8 @@ class ByteChefAppPreviewSelectionFacadeIntTest {
         assertThatThrownBy(() -> byteChefAppPreviewSelectionFacade.clearSelection(APP_INSTANCE))
             .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> byteChefAppPreviewSelectionFacade.fetchSelectedPart(APP))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> byteChefAppPreviewSelectionFacade.fetchSelection(APP_INSTANCE))
             .isInstanceOf(AccessDeniedException.class);
     }
 

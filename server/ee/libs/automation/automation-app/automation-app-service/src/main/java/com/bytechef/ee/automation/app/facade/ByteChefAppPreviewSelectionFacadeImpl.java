@@ -109,20 +109,16 @@ public class ByteChefAppPreviewSelectionFacadeImpl implements ByteChefAppPreview
     public Optional<ByteChefAppSelectedPartDTO> fetchSelectedPart(long appId) {
         App app = appService.getApp(appId);
 
-        String acceptedSha256 = app.getAcceptedSourceHash();
+        return fetchSelection(app).map(selection -> toSelectedPart(selection, readSourceLines(app)));
+    }
 
-        if (acceptedSha256 == null) {
-            return Optional.empty();
-        }
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppInstanceAccess(#appInstanceId) and hasPermission(#appInstanceId, " +
+        "'AppInstance', 'APP_MANAGE')")
+    public Optional<ByteChefAppPreviewSelectionDTO> fetchSelection(long appInstanceId) {
+        AppInstance appInstance = getPreviewInstance(appInstanceId);
 
-        Instant now = clock.instant();
-
-        return appPreviewMessageService
-            .fetchContent(
-                appId, getCurrentUserId(), AppPreviewMessageType.SELECTION, acceptedSha256,
-                now.minus(SELECTION_LIFETIME))
-            .map(content -> JsonUtils.read(content, ByteChefAppPreviewSelectionDTO.class))
-            .map(selection -> toSelectedPart(selection, readSourceLines(app)));
+        return fetchSelection(appService.getApp(appInstance.getAppId()));
     }
 
     @Override
@@ -170,6 +166,22 @@ public class ByteChefAppPreviewSelectionFacadeImpl implements ByteChefAppPreview
                 "'%s' must hold %s to %s names of elements".formatted(field, minSize, maxSize),
                 AppErrorType.APP_CALL_INVALID);
         }
+    }
+
+    private Optional<ByteChefAppPreviewSelectionDTO> fetchSelection(App app) {
+        String acceptedSha256 = app.getAcceptedSourceHash();
+
+        if (acceptedSha256 == null) {
+            return Optional.empty();
+        }
+
+        Instant now = clock.instant();
+
+        return appPreviewMessageService
+            .fetchContent(
+                app.getId(), getCurrentUserId(), AppPreviewMessageType.SELECTION, acceptedSha256,
+                now.minus(SELECTION_LIFETIME))
+            .map(content -> JsonUtils.read(content, ByteChefAppPreviewSelectionDTO.class));
     }
 
     private long getCurrentUserId() {

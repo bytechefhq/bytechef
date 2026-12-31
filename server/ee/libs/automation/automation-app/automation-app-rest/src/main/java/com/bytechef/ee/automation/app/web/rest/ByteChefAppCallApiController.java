@@ -108,6 +108,20 @@ public class ByteChefAppCallApiController extends AbstractByteChefAppApiControll
             .build();
     }
 
+    @GetMapping("/{id}/preview-selection")
+    public ResponseEntity<ByteChefAppPreviewSelectionDTO> getSelection(@PathVariable long id) {
+        return byteChefAppPreviewSelectionFacade.fetchSelection(id)
+            .map(
+                byteChefAppPreviewSelectionDTO -> ResponseEntity.ok()
+                    .cacheControl(CacheControl.noStore())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(byteChefAppPreviewSelectionDTO))
+            .orElseGet(
+                () -> ResponseEntity.noContent()
+                    .cacheControl(CacheControl.noStore())
+                    .build());
+    }
+
     @GetMapping("/{id}/icon")
     public ResponseEntity<byte[]> getIcon(@PathVariable long id) {
         return appFacade.getAppInstanceIcon(id)

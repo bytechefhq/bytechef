@@ -22,5 +22,7 @@ public interface ByteChefAppPreviewSelectionFacade {
 
     Optional<ByteChefAppSelectedPartDTO> fetchSelectedPart(long appId);
 
+    Optional<ByteChefAppPreviewSelectionDTO> fetchSelection(long appInstanceId);
+
     ByteChefAppPreviewSelectionDTO select(long appInstanceId, ByteChefAppPreviewSelectionDTO selection);
 }

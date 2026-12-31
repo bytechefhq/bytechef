@@ -272,6 +272,7 @@ class ByteChefAppCallApiControllerIntTest {
         when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID)).thenReturn(Optional.of(appInstance));
         when(appInstanceService.fetchAppInstanceBySecretKey(appKey)).thenReturn(Optional.of(appInstance));
         when(appService.fetchApp(1L)).thenReturn(Optional.of(app));
+        when(userService.isUserActivated(anyString())).thenReturn(true);
         when(userService.fetchCurrentUser()).thenAnswer(
             invocation -> Optional.of(user(SecurityUtils.getCurrentUserLogin())));
         when(appTableExecutionFacade.list(anyString(), isNull(), any()))
@@ -1529,6 +1530,23 @@ class ByteChefAppCallApiControllerIntTest {
             .andExpect(jsonPath("$.names[0]").value("Button"))
             .andExpect(jsonPath("$.parents[0]").value("Card"))
             .andExpect(jsonPath("$.column").isEmpty());
+    }
+
+    @Test
+    void testTheStoredSelectionIsRead() throws Exception {
+        when(byteChefAppPreviewSelectionFacade.fetchSelection(APP_INSTANCE_ID)).thenReturn(Optional.empty());
+
+        mockMvc.perform(get(PREVIEW_SELECTION_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().isNoContent());
+
+        when(byteChefAppPreviewSelectionFacade.fetchSelection(APP_INSTANCE_ID)).thenReturn(
+            Optional.of(new ByteChefAppPreviewSelectionDTO("abc", 4, List.of("Button"), List.of("Card"), null)));
+
+        mockMvc.perform(get(PREVIEW_SELECTION_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.sha256").value("abc"))
+            .andExpect(jsonPath("$.line").value(4));
     }
 
     @Test
