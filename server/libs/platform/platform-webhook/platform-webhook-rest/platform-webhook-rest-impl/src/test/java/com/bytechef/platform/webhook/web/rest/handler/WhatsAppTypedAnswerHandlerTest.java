@@ -86,6 +86,7 @@ class WhatsAppTypedAnswerHandlerTest {
         "There is more than one open question here. Please reply to the question you want to answer.";
     private static final String PERSON_NUMBER = "15550001";
     private static final String PHONE_NUMBER_ID = "1234";
+    private static final String PERSON_USER_ID = "US.13491208655302741918";
     private static final String QUEUED_TEXT = "Another step of this run is waiting first. Please answer again later.";
     private static final Responder RESPONDER = Responder.whatsApp(PERSON_NUMBER, "Jane", Set.of(10L));
 
@@ -132,6 +133,92 @@ class WhatsAppTypedAnswerHandlerTest {
         assertAnswers(message());
 
         verify(jobResumeFacade).resumeJobWithReply("resume-1", "Graz", RESPONDER);
+    }
+
+    @Test
+    void testAMessageWithoutAPhoneNumberIsTheAnswer() {
+        openQuestionService.add(question(1, PERSON_USER_ID));
+
+        givenOutcome(JobResumeOutcome.OK);
+
+        assertThat(handle(hiddenNumberMessage())).isEqualTo(Result.ANSWERED);
+
+        assertRow(1, true, "wamid.answer");
+
+        verify(jobResumeFacade).resumeJobWithReply(
+            "resume-1", "Graz", Responder.whatsApp(PERSON_USER_ID, "Jane", Set.of(10L)));
+    }
+
+    @Test
+    void testAMessageWithBothIdsAnswersTheQuestionOfEither() {
+        openQuestionService.add(question(1, PERSON_USER_ID));
+
+        givenOutcome(JobResumeOutcome.OK);
+
+        assertThat(handle(changed("from_user_id", PERSON_USER_ID))).isEqualTo(Result.ANSWERED);
+
+        assertRow(1, true, "wamid.answer");
+
+        openQuestionService.add(question(2));
+
+        Map<String, Object> message = changed("from_user_id", PERSON_USER_ID);
+
+        message.put("id", "wamid.next");
+
+        assertThat(handle(message)).isEqualTo(Result.ANSWERED);
+
+        assertRow(2, true, "wamid.next");
+    }
+
+    @Test
+    void testAMessageOfAnotherPersonWithoutAPhoneNumberPassesOn() {
+        openQuestionService.add(question(1, PERSON_USER_ID));
+
+        Map<String, Object> message = hiddenNumberMessage();
+
+        message.put("from_user_id", "US.2");
+
+        assertThat(handle(message)).isEqualTo(Result.PASSED_ON);
+
+        assertUntouched();
+    }
+
+    @Test
+    void testAReplyOfAPersonWithoutAPhoneNumberToTheirOwnMessageIsTheAnswer() {
+        openQuestionService.add(question(1, PERSON_USER_ID));
+
+        givenOutcome(JobResumeOutcome.OK);
+
+        Map<String, Object> message = hiddenNumberMessage();
+
+        message.put("context", Map.of("id", "wamid.own"));
+
+        assertThat(handle(message)).isEqualTo(Result.ANSWERED);
+    }
+
+    @Test
+    void testAReplyOfAPersonWithoutAPhoneNumberToAnotherMessageOfTheBusinessPassesOn() {
+        openQuestionService.add(question(1, PERSON_USER_ID));
+
+        Map<String, Object> message = hiddenNumberMessage();
+
+        message.put("context", Map.of("from", BUSINESS_NUMBER, "id", "wamid.other"));
+
+        assertThat(handle(message)).isEqualTo(Result.PASSED_ON);
+
+        assertUntouched();
+    }
+
+    @Test
+    void testTheNoteToAPersonWithoutAPhoneNumberGoesToTheirUserId() {
+        openQuestionService.add(question(1, PERSON_USER_ID));
+        openQuestionService.add(question(2, PERSON_USER_ID));
+
+        expectNote("recipient", PERSON_USER_ID, MORE_THAN_ONE_TEXT);
+
+        assertThat(handle(hiddenNumberMessage())).isEqualTo(Result.ANSWERED);
+
+        mockRestServiceServer.verify();
     }
 
     @Test
@@ -659,14 +746,18 @@ class WhatsAppTypedAnswerHandlerTest {
     }
 
     private void expectNote(String text) {
+        expectNote("to", PERSON_NUMBER, text);
+    }
+
+    private void expectNote(String recipientField, String recipient, String text) {
         mockRestServiceServer.expect(requestTo("https://graph.facebook.com/v25.0/1234/messages"))
             .andExpect(header("Authorization", "Bearer " + ACCESS_TOKEN))
             .andExpect(
                 content().json(
                     JsonUtils.write(
                         Map.of(
-                            "messaging_product", "whatsapp", "recipient_type", "individual", "to", PERSON_NUMBER,
-                            "type", "text", "text", Map.of("body", text))),
+                            "messaging_product", "whatsapp", "recipient_type", "individual", recipientField,
+                            recipient, "type", "text", "text", Map.of("body", text))),
                     JsonCompareMode.STRICT))
             .andRespond(withSuccess());
     }
@@ -679,6 +770,14 @@ class WhatsAppTypedAnswerHandlerTest {
         String rawBody = payload(message);
 
         return whatsAppTypedAnswerHandler.handle(rawBody, sign(rawBody, APP_SECRET));
+    }
+
+    private static Map<String, Object> hiddenNumberMessage() {
+        Map<String, Object> message = changed("from_user_id", PERSON_USER_ID);
+
+        message.remove("from");
+
+        return message;
     }
 
     private static Map<String, Object> message() {
@@ -711,16 +810,20 @@ class WhatsAppTypedAnswerHandlerTest {
     }
 
     private OpenQuestion question(long id) {
+        return question(id, PERSON_NUMBER);
+    }
+
+    private OpenQuestion question(long id, String senderId) {
         OpenQuestion openQuestion = new OpenQuestion();
 
         openQuestion.setComponentName("whatsApp");
         openQuestion.setConnectionId(10);
-        openQuestion.setConversationId(PERSON_NUMBER);
+        openQuestion.setConversationId(senderId);
         openQuestion.setExpiresAt(createdDate.plusSeconds(3600));
         openQuestion.setId(id);
         openQuestion.setJobId(5);
         openQuestion.setMessageId("wamid." + id);
-        openQuestion.setPersonId(PERSON_NUMBER);
+        openQuestion.setPersonId(senderId);
         openQuestion.setResumeId("resume-" + id);
 
         ReflectionTestUtils.setField(openQuestion, "createdDate", createdDate);

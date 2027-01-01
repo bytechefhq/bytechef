@@ -221,6 +221,28 @@ class WhatsAppInteractivityHandlerTest {
     }
 
     @Test
+    void testAPressWithoutAPhoneNumberIsAnsweredWithTheUserId() throws Exception {
+        String rawBody = buttonReplyBody("a:" + RESUME_ID).replace(
+            "\"from\":\"15550001\"", "\"from_user_id\":\"US.13491208655302741918\"");
+
+        when(
+            jobResumeFacade.resumeJob(
+                RESUME_ID, Map.of("approved", true),
+                Responder.whatsApp("US.13491208655302741918", "Jane", Set.of(10L))))
+                    .thenReturn(JobResumeOutcome.GONE);
+        when(approvalResolutionLookup.describe(RESUME_ID)).thenReturn(Resolution.EXPIRED);
+
+        expectReply("recipient", "US.13491208655302741918", "⌛ This approval expired before it was resolved.");
+
+        WhatsAppInteractivityHandler.Result result = whatsAppInteractivityHandler.handle(
+            rawBody, sign(rawBody, APP_SECRET));
+
+        assertThat(result).isEqualTo(WhatsAppInteractivityHandler.Result.HANDLED);
+
+        mockRestServiceServer.verify();
+    }
+
+    @Test
     void testAlreadyResolvedApprovalRepliesThatItWasResolved() throws Exception {
         String rawBody = buttonReplyBody("a:" + RESUME_ID);
 
@@ -572,14 +594,18 @@ class WhatsAppInteractivityHandlerTest {
     }
 
     private void expectReply(String text) {
+        expectReply("to", "15550001", text);
+    }
+
+    private void expectReply(String recipientField, String recipient, String text) {
         mockRestServiceServer.expect(requestTo(GRAPH_MESSAGES_URL))
             .andExpect(header("Authorization", "Bearer " + ACCESS_TOKEN))
             .andExpect(
                 content().json(
                     JsonUtils.write(
                         Map.of(
-                            "messaging_product", "whatsapp", "recipient_type", "individual", "to", "15550001",
-                            "type", "text", "text", Map.of("body", text))),
+                            "messaging_product", "whatsapp", "recipient_type", "individual", recipientField,
+                            recipient, "type", "text", "text", Map.of("body", text))),
                     JsonCompareMode.STRICT))
             .andRespond(withSuccess());
     }

@@ -73,13 +73,15 @@ public class WhatsAppApprovalChannel {
             .properties(
                 string(RECEIVE_USER)
                     .label("Send Message To")
-                    .description("Phone number to send the approval request to. It must start with \"+\" sign.")
+                    .description(
+                        "Phone number to send the approval request to. It must start with \"+\" sign. For a person " +
+                            "whose phone number WhatsApp hides, use the user ID from a received message.")
                     .required(true),
                 string(QUESTION_PERSON_ID)
                     .label("Question Person")
                     .description(
-                        "WhatsApp number that can type the answer to a question. Set for agents that WhatsApp " +
-                            "messages start.")
+                        "WhatsApp number or user ID that can type the answer to a question. Set for agents that " +
+                            "WhatsApp messages start.")
                     .hidden(true)
                     .required(false))
             .object(() -> WhatsAppApprovalChannel::perform);
@@ -121,13 +123,17 @@ public class WhatsAppApprovalChannel {
                 inputParameters.getString(SHORT_RESUME_ID))
             : Optional.empty();
 
+        String recipient = inputParameters.getRequiredString(RECEIVE_USER);
+
+        String recipientField = WhatsAppConversationUtils.getRecipientField(recipient);
+
         Body body;
 
         if (choices.isPresent()) {
             body = Body.of(
                 MESSAGING_PRODUCT, "whatsapp",
                 RECIPIENT_TYPE, "individual",
-                RECEIVE_USER, inputParameters.getRequiredString(RECEIVE_USER),
+                recipientField, recipient,
                 TYPE, "interactive",
                 "interactive", choices.get());
         } else if (inputs.isEmpty() && !ApprovalChannelFunction.isAnswerRequest(requestKind) && answerable &&
@@ -136,7 +142,7 @@ public class WhatsAppApprovalChannel {
             body = Body.of(
                 MESSAGING_PRODUCT, "whatsapp",
                 RECIPIENT_TYPE, "individual",
-                RECEIVE_USER, inputParameters.getRequiredString(RECEIVE_USER),
+                recipientField, recipient,
                 TYPE, "interactive",
                 "interactive", Map.of(
                     TYPE, "button",
@@ -153,7 +159,7 @@ public class WhatsAppApprovalChannel {
             body = Body.of(
                 MESSAGING_PRODUCT, "whatsapp",
                 RECIPIENT_TYPE, "individual",
-                RECEIVE_USER, inputParameters.getRequiredString(RECEIVE_USER),
+                recipientField, recipient,
                 TYPE, "text",
                 TEXT, Map.of(BODY, addTypedAnswerHint(buildMessageText(inputParameters, formUrl), typedAnswer)));
         }
@@ -165,19 +171,18 @@ public class WhatsAppApprovalChannel {
             .execute()
             .getBody(new TypeReference<>() {});
 
-        return typedAnswer
-            ? toReceiptOrResponse(response, inputParameters.getRequiredString(RECEIVE_USER)) : response;
+        return typedAnswer ? toReceiptOrResponse(response, recipient) : response;
     }
 
     private static String addTypedAnswerHint(String text, boolean typedAnswer) {
         return typedAnswer ? text + "\n\n" + TYPED_ANSWER_HINT : text;
     }
 
-    private static @Nullable Object toReceiptOrResponse(@Nullable Map<String, ?> response, String phoneNumber) {
+    private static @Nullable Object toReceiptOrResponse(@Nullable Map<String, ?> response, String recipient) {
         if (response != null && response.get(MESSAGES) instanceof List<?> messages && !messages.isEmpty() &&
             messages.getFirst() instanceof Map<?, ?> message && message.get(ID) instanceof String messageId) {
 
-            return new DeliveryReceipt(WhatsAppConversationUtils.getDigits(phoneNumber), null, messageId);
+            return new DeliveryReceipt(WhatsAppConversationUtils.getConversationId(recipient), null, messageId);
         }
 
         log.warn(

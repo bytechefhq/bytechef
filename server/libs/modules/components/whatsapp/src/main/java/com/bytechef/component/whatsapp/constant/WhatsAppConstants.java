@@ -43,6 +43,7 @@ public class WhatsAppConstants {
     public static final String MESSAGES = "messages";
     public static final String PHONE_NUMBER_ID = "phoneNumberId";
     public static final String RECEIVE_USER = "to";
+    public static final String RECIPIENT = "recipient";
     public static final String RECIPIENT_TYPE = "recipient_type";
     public static final String SENDER_NUMBER = "senderNumber";
     public static final String SYSTEM_USER_ACCESS_TOKEN = "systemUserAccessToken";
@@ -64,9 +65,11 @@ public class WhatsAppConstants {
                     object()
                         .properties(
                             string(INPUT)
-                                .description("Phone number the message was sent to."),
+                                .description("Phone number or user ID the message was sent to."),
                             string("wa_id")
-                                .description("WhatsApp ID of the recipient."))),
+                                .description("WhatsApp ID of the recipient."),
+                            string("user_id")
+                                .description("User ID of a recipient whose phone number WhatsApp hides."))),
             array(MESSAGES)
                 .description("Messages accepted by WhatsApp.")
                 .items(

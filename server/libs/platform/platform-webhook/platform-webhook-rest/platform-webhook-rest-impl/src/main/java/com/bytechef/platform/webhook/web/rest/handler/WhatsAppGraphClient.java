@@ -18,6 +18,8 @@ package com.bytechef.platform.webhook.web.rest.handler;
 
 import com.bytechef.platform.connection.domain.Connection;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +34,8 @@ final class WhatsAppGraphClient {
     private static final String GRAPH_API_URL = "https://graph.facebook.com/v25.0/";
 
     private static final Logger log = LoggerFactory.getLogger(WhatsAppGraphClient.class);
+
+    private static final Pattern USER_ID_PATTERN = Pattern.compile("[A-Z]{2}\\.[A-Za-z0-9.]+");
 
     private final RestClient restClient;
 
@@ -62,7 +66,8 @@ final class WhatsAppGraphClient {
                 .header("Authorization", "Bearer " + accessTokenString)
                 .body(
                     Map.of(
-                        "messaging_product", "whatsapp", "recipient_type", "individual", "to", recipient,
+                        "messaging_product", "whatsapp", "recipient_type", "individual",
+                        isUserId(recipient) ? "recipient" : "to", recipient,
                         "type", "text", "text", Map.of("body", text)))
                 .retrieve()
                 .toBodilessEntity();
@@ -77,5 +82,11 @@ final class WhatsAppGraphClient {
                 "Could not reply in WhatsApp with the connection {}: {}", connection.getId(),
                 exceptionClass.getName());
         }
+    }
+
+    private static boolean isUserId(String recipient) {
+        Matcher matcher = USER_ID_PATTERN.matcher(recipient);
+
+        return matcher.matches();
     }
 }

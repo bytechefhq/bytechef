@@ -97,6 +97,19 @@ class WhatsAppSendMessageActionTest {
     }
 
     @Test
+    void testAUserIdIsSentAsTheRecipient() {
+        perform(Map.of("body", "Hello", "to", "US.13491208655302741918"));
+
+        assertEquals(
+            List.of(
+                Map.of(
+                    "messaging_product", "whatsapp", "recipient_type", "individual", "recipient",
+                    "US.13491208655302741918", "type", "text", "text", Map.of("body", "Hello"))),
+            getSentBodies(1));
+        verify(data).fetch(Data.Scope.ACCOUNT, "conversation:1234:US.13491208655302741918");
+    }
+
+    @Test
     void testALongMessageIsSentInParts() {
         perform(Map.of("body", "a".repeat(5000), "to", TO));
 

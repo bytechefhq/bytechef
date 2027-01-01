@@ -62,7 +62,10 @@ public class WhatsAppSendMessageAction {
                 .required(true),
             string(RECEIVE_USER)
                 .label("Send Message To")
-                .description("Phone number to send the message. It must start with \"+\" sign")
+                .description(
+                    "Phone number to send the message. It must start with \"+\" sign. For a person whose phone number "
+                        +
+                        "WhatsApp hides, use the user ID from a received message.")
                 .required(true),
             string(FALLBACK_TEMPLATE_NAME)
                 .label("Fallback Template")
