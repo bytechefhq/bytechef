@@ -1,20 +1,32 @@
 import AlertDialog from '@/components/AlertDialog';
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
+import {LINKED, UNLINKABLE_PROVIDERS, getLinkError} from '@/pages/account/settings/linked-account-utils';
+import {rememberLoginRedirect} from '@/shared/auth/login-redirect-utils';
+import {getCookie} from '@/shared/util/cookie-utils';
 import {LinkIcon, UnlinkIcon} from 'lucide-react';
 import {useCallback, useEffect, useState} from 'react';
+import {useLocation, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
 
 interface LinkedAccountI {
     authProvider: string;
     hasPassword: boolean;
+    managed: boolean;
     providerId: string | null;
 }
 
 const AccountProfileLinkedAccounts = () => {
+    const [isLinkPending, setIsLinkPending] = useState(false);
     const [isUnlinkPending, setIsUnlinkPending] = useState(false);
     const [linkedAccount, setLinkedAccount] = useState<LinkedAccountI | null>(null);
     const [showUnlinkDialog, setShowUnlinkDialog] = useState(false);
+
+    const {pathname} = useLocation();
+
+    const [searchParams, setSearchParams] = useSearchParams();
+
+    const linkResult = searchParams.get('link');
 
     const fetchLinkedAccounts = useCallback(async () => {
         try {
@@ -36,11 +48,58 @@ const AccountProfileLinkedAccounts = () => {
         void fetchLinkedAccounts();
     }, [fetchLinkedAccounts]);
 
+    useEffect(() => {
+        if (!linkResult) {
+            return;
+        }
+
+        if (linkResult === LINKED) {
+            toast('Provider has been linked.', {id: 'account-link'});
+        } else {
+            toast.error(getLinkError(linkResult), {id: 'account-link'});
+        }
+
+        setSearchParams(
+            (currentSearchParams) => {
+                currentSearchParams.delete('link');
+
+                return currentSearchParams;
+            },
+            {replace: true}
+        );
+    }, [linkResult, setSearchParams]);
+
+    const handleLink = async (provider: 'github' | 'google') => {
+        setIsLinkPending(true);
+
+        try {
+            const response = await fetch(`/api/account/linked-accounts/${provider.toUpperCase()}`, {
+                headers: {'X-XSRF-TOKEN': getCookie('XSRF-TOKEN') || ''},
+                method: 'POST',
+            });
+
+            if (response.ok) {
+                rememberLoginRedirect(pathname);
+
+                window.location.assign(`/oauth2/authorization/${provider}?link=true`);
+
+                return;
+            }
+
+            toast.error('Failed to link provider.');
+        } catch {
+            toast.error('Failed to link provider.');
+        }
+
+        setIsLinkPending(false);
+    };
+
     const handleUnlink = async (provider: string) => {
         setIsUnlinkPending(true);
 
         try {
             const response = await fetch(`/api/account/linked-accounts/${provider}`, {
+                headers: {'X-XSRF-TOKEN': getCookie('XSRF-TOKEN') || ''},
                 method: 'DELETE',
             });
 
@@ -60,6 +119,8 @@ const AccountProfileLinkedAccounts = () => {
     };
 
     const isLinked = linkedAccount !== null && linkedAccount.authProvider !== 'LOCAL';
+
+    const canUnlink = isLinked && !linkedAccount.managed && UNLINKABLE_PROVIDERS.has(linkedAccount.authProvider);
 
     return (
         <div className="py-12">
@@ -88,7 +149,7 @@ const AccountProfileLinkedAccounts = () => {
                             {isLinked && <Badge label={linkedAccount.authProvider} styleType="secondary-filled" />}
                         </div>
 
-                        {isLinked && (
+                        {canUnlink && (
                             <>
                                 <Button
                                     disabled={!linkedAccount.hasPassword}
@@ -110,21 +171,19 @@ const AccountProfileLinkedAccounts = () => {
                             </>
                         )}
 
-                        {!isLinked && (
+                        {!isLinked && !linkedAccount.managed && (
                             <div className="flex gap-2">
                                 <Button
+                                    disabled={isLinkPending}
                                     label="Link Google"
-                                    onClick={() => {
-                                        window.location.href = '/oauth2/authorization/google';
-                                    }}
+                                    onClick={() => void handleLink('google')}
                                     variant="outline"
                                 />
 
                                 <Button
+                                    disabled={isLinkPending}
                                     label="Link GitHub"
-                                    onClick={() => {
-                                        window.location.href = '/oauth2/authorization/github';
-                                    }}
+                                    onClick={() => void handleLink('github')}
                                     variant="outline"
                                 />
                             </div>
@@ -132,7 +191,7 @@ const AccountProfileLinkedAccounts = () => {
                     </div>
                 )}
 
-                {isLinked && !linkedAccount.hasPassword && (
+                {canUnlink && !linkedAccount.hasPassword && (
                     <div className="flex items-center gap-2 rounded-lg border border-stroke-warning-secondary bg-surface-warning-secondary p-3">
                         <UnlinkIcon className="size-4 text-content-warning-primary" />
 
