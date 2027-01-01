@@ -37,6 +37,9 @@ public class AccountErrorType extends AbstractErrorType {
     public static final AccountErrorType ACCOUNT_NOT_FOUND = new AccountErrorType(110);
     public static final AccountErrorType EMAIL_NOT_VERIFIED = new AccountErrorType(111);
     public static final AccountErrorType ACCOUNT_NOT_LINKED = new AccountErrorType(112);
+    public static final AccountErrorType ACCOUNT_ALREADY_LINKED = new AccountErrorType(113);
+    public static final AccountErrorType IDENTITY_ALREADY_LINKED = new AccountErrorType(114);
+    public static final AccountErrorType PROVIDER_LINK_NOT_ALLOWED = new AccountErrorType(115);
 
     private AccountErrorType(int errorKey) {
         super(AdminUserDTO.class, errorKey);

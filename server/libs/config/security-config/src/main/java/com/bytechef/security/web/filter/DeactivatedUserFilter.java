@@ -17,11 +17,9 @@
 package com.bytechef.security.web.filter;
 
 import com.bytechef.platform.security.constant.AuthorityConstants;
-import com.bytechef.platform.security.web.authentication.TenantPrincipal;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.security.web.authentication.SessionTenantUtils;
 import com.bytechef.tenant.TenantContext;
-import com.bytechef.tenant.TenantIdValidator;
-import com.bytechef.tenant.constant.TenantConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -97,22 +95,6 @@ public class DeactivatedUserFilter extends OncePerRequestFilter {
         return authentication;
     }
 
-    private static String getTenantId(HttpServletRequest request, Authentication authentication) {
-        if (authentication.getPrincipal() instanceof TenantPrincipal tenantPrincipal) {
-            return tenantPrincipal.getTenantId();
-        }
-
-        HttpSession session = request.getSession(false);
-
-        if (session != null && session.getAttribute(TenantConstants.CURRENT_TENANT_ID) instanceof String tenantId &&
-            TenantIdValidator.isValid(tenantId)) {
-
-            return tenantId;
-        }
-
-        return TenantContext.getCurrentTenantId();
-    }
-
     private static boolean isSystemAdministrator(Authentication authentication) {
         return authentication.getAuthorities()
             .stream()
@@ -123,6 +105,7 @@ public class DeactivatedUserFilter extends OncePerRequestFilter {
         UserService userService = userServiceProvider.getObject();
 
         return TenantContext.callWithTenantId(
-            getTenantId(request, authentication), () -> userService.isUserActivated(authentication.getName()));
+            SessionTenantUtils.getTenantId(request, authentication),
+            () -> userService.isUserActivated(authentication.getName()));
     }
 }

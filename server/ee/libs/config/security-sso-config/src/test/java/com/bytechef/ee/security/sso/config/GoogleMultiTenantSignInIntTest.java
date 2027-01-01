@@ -34,6 +34,8 @@ import com.bytechef.platform.security.web.authentication.TenantPrincipal;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.platform.user.web.security.config.UserAuthorizeHttpRequestContributor;
+import com.bytechef.security.web.authentication.TenantUser;
+import com.bytechef.security.web.oauth2.SocialAccountLink;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
@@ -70,13 +72,17 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.AbstractJdbcConfiguration;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.RememberMeServices;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -296,6 +302,71 @@ class GoogleMultiTenantSignInIntTest {
         }
 
         @Test
+        void testSignedInPersonLinksInTheirOwnTenant() throws Exception {
+            String tenantId = tenantService.createTenant();
+
+            saveMember(tenantId, "member@example.com");
+
+            MockHttpSession session = createSignedInSession(tenantId, "member@example.com");
+
+            linkGoogle(session).andExpect(redirectedUrl("/oauth2/redirect?link=linked"));
+
+            assertThat(session.getAttribute(TenantConstants.CURRENT_TENANT_ID)).isEqualTo(tenantId);
+            assertThat(getUsers(tenantId))
+                .extracting(User::getEmail, User::getAuthProvider, User::getPassword)
+                .containsExactly(tuple("member@example.com", "GOOGLE", PASSWORD_HASH));
+
+            mockMvc.perform(get(WHO_AM_I_PATH).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string("member@example.com admin=false"));
+
+            MockHttpSession secondSession = new MockHttpSession();
+
+            signInWithGoogle(secondSession, EMAIL, false).andExpect(redirectedUrl("/oauth2/redirect"));
+
+            assertThat(secondSession.getAttribute(TenantConstants.CURRENT_TENANT_ID)).isEqualTo(tenantId);
+        }
+
+        @Test
+        void testIdentityOfAnotherTenantIsNotLinked() throws Exception {
+            signInWithGoogle(new MockHttpSession(), EMAIL, true).andExpect(redirectedUrl("/oauth2/redirect"));
+
+            String tenantId = tenantService.createTenant();
+
+            saveMember(tenantId, "member@example.com");
+
+            MockHttpSession session = createSignedInSession(tenantId, "member@example.com");
+
+            linkGoogle(session).andExpect(redirectedUrl("/oauth2/redirect?link=identity_already_linked"));
+
+            assertThat(session.getAttribute(TenantConstants.CURRENT_TENANT_ID)).isEqualTo(tenantId);
+            assertThat(getUsers(tenantId)).extracting(User::getAuthProvider)
+                .containsExactly("LOCAL");
+        }
+
+        @Test
+        void testCancellingALinkKeepsTheSession() throws Exception {
+            String tenantId = tenantService.createTenant();
+
+            saveMember(tenantId, "member@example.com");
+
+            MockHttpSession session = createSignedInSession(tenantId, "member@example.com");
+
+            MvcResult mvcResult = startLink(session);
+
+            mockMvc.perform(
+                get("/login/oauth2/code/google").session(session)
+                    .param("error", "access_denied")
+                    .param("state", getQueryParam(mvcResult, "state")))
+                .andExpect(redirectedUrl("/oauth2/redirect?link=cancelled"));
+
+            assertThat(session.getAttribute(TenantConstants.CURRENT_TENANT_ID)).isEqualTo(tenantId);
+
+            mockMvc.perform(get(WHO_AM_I_PATH).session(session))
+                .andExpect(status().isOk());
+        }
+
+        @Test
         void testRefusalsSayWhy() throws Exception {
             signInWithGoogle(new MockHttpSession(), EMAIL, false)
                 .andExpect(redirectedUrl("/login?error=oauth2&reason=account_not_found"));
@@ -361,6 +432,97 @@ class GoogleMultiTenantSignInIntTest {
                 get("/login/oauth2/code/" + registrationId).session(session)
                     .param("code", "code")
                     .param("state", getQueryParam(mvcResult, "state")));
+        }
+
+        @Test
+        void testLinkWithAProviderThatIsNotConfiguredKeepsTheSession() throws Exception {
+            String tenantId = tenantService.createTenant();
+
+            saveMember(tenantId, "member@example.com");
+
+            MockHttpSession session = createSignedInSession(tenantId, "member@example.com");
+
+            mockMvc.perform(get("/oauth2/authorization/github?link=true").session(session))
+                .andExpect(redirectedUrl("/oauth2/redirect?link=failed"));
+
+            assertThat(session.getAttribute(TenantConstants.CURRENT_TENANT_ID)).isEqualTo(tenantId);
+
+            mockMvc.perform(get(WHO_AM_I_PATH).session(session))
+                .andExpect(status().isOk());
+        }
+
+        @Test
+        void testLinkFinishedInAnotherTenantIsRefused() throws Exception {
+            String tenantId = tenantService.createTenant();
+            String otherTenantId = tenantService.createTenant();
+
+            saveMember(tenantId, "member@example.com");
+            saveMember(otherTenantId, "member@example.com");
+
+            MockHttpSession session = createSignedInSession(tenantId, "member@example.com");
+
+            MvcResult mvcResult = startLink(session);
+
+            MockHttpSession otherSession = createSignedInSession(otherTenantId, "member@example.com");
+
+            for (String name : List.of(
+                TenantConstants.CURRENT_TENANT_ID,
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)) {
+
+                session.setAttribute(name, otherSession.getAttribute(name));
+            }
+
+            testIdentityProviderServer.issueIdToken(
+                getQueryParam(mvcResult, "nonce"), "subject", EMAIL, Map.of("email_verified", true));
+
+            mockMvc.perform(
+                get("/login/oauth2/code/google").session(session)
+                    .param("code", "code")
+                    .param("state", getQueryParam(mvcResult, "state")))
+                .andExpect(redirectedUrl("/oauth2/redirect?link=link_expired"));
+
+            assertThat(getUsers(tenantId)).extracting(User::getAuthProvider)
+                .containsExactly("LOCAL");
+            assertThat(getUsers(otherTenantId)).extracting(User::getAuthProvider)
+                .containsExactly("LOCAL");
+        }
+
+        private static MockHttpSession createSignedInSession(String tenantId, String login) {
+            MockHttpSession session = new MockHttpSession();
+
+            TenantUser tenantUser = new TenantUser(login, "", List.of(), tenantId);
+
+            session.setAttribute(TenantConstants.CURRENT_TENANT_ID, tenantId);
+            session.setAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(
+                    UsernamePasswordAuthenticationToken.authenticated(tenantUser, null, List.of())));
+
+            return session;
+        }
+
+        private ResultActions linkGoogle(MockHttpSession session) throws Exception {
+            MvcResult mvcResult = startLink(session);
+
+            testIdentityProviderServer.issueIdToken(
+                getQueryParam(mvcResult, "nonce"), "subject", EMAIL, Map.of("email_verified", true));
+
+            return mockMvc.perform(
+                get("/login/oauth2/code/google").session(session)
+                    .param("code", "code")
+                    .param("state", getQueryParam(mvcResult, "state")));
+        }
+
+        private MvcResult startLink(MockHttpSession session) throws Exception {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+
+            request.setSession(session);
+
+            SocialAccountLink.permit(request, "GOOGLE");
+
+            return mockMvc.perform(get("/oauth2/authorization/google?link=true").session(session))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
         }
 
         private String getOnlyTenantId() {

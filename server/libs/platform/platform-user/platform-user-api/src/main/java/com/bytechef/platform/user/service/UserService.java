@@ -18,6 +18,7 @@ package com.bytechef.platform.user.service;
 
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.ProviderLinkStatus;
 import com.bytechef.platform.user.dto.SocialUserStatus;
 import java.util.List;
 import java.util.Optional;
@@ -92,6 +93,8 @@ public interface UserService {
     boolean isRegistrationPending(String activationKey);
 
     boolean isUserActivated(String login);
+
+    ProviderLinkStatus linkProvider(String login, String authProvider, String providerId);
 
     User registerUser(AdminUserDTO userDTO, String password);
 

@@ -26,10 +26,14 @@ import org.jspecify.annotations.Nullable;
  */
 public enum SocialLoginErrorCode {
 
+    ACCOUNT_ALREADY_LINKED("account_already_linked", AccountErrorType.ACCOUNT_ALREADY_LINKED),
     ACCOUNT_NOT_FOUND("account_not_found", AccountErrorType.ACCOUNT_NOT_FOUND),
     ACCOUNT_NOT_LINKED("account_not_linked", AccountErrorType.ACCOUNT_NOT_LINKED),
     EMAIL_NOT_VERIFIED("email_not_verified", AccountErrorType.EMAIL_NOT_VERIFIED),
     EMAIL_UNAVAILABLE("email_unavailable", null),
+    IDENTITY_ALREADY_LINKED("identity_already_linked", AccountErrorType.IDENTITY_ALREADY_LINKED),
+    LINK_EXPIRED("link_expired", null),
+    LINK_NOT_ALLOWED("link_not_allowed", AccountErrorType.PROVIDER_LINK_NOT_ALLOWED),
     ORGANIZATION_EXISTS("organization_exists", AccountErrorType.ORGANIZATION_ALREADY_EXISTS),
     REGISTRATION_BUSY("registration_busy", AccountErrorType.REGISTRATION_BUSY),
     SIGN_UP_DISABLED("sign_up_disabled", AccountErrorType.SIGN_UP_DISABLED);

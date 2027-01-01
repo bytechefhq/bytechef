@@ -50,6 +50,10 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
         HttpServletRequest request, HttpServletResponse response, Authentication authentication)
         throws IOException {
 
+        if (SocialAccountLink.complete(request, response)) {
+            return;
+        }
+
         if (tenantService.isMultiTenantEnabled() &&
             authentication.getPrincipal() instanceof TenantPrincipal tenantPrincipal) {
 

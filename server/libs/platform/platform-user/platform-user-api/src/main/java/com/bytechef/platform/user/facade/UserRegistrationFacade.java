@@ -29,6 +29,8 @@ public interface UserRegistrationFacade {
 
     void activateRegistration(String key);
 
+    TenantUserDTO linkSocialUser(SocialUserDTO socialUserDTO, String tenantId, String login);
+
     void registerUser(AdminUserDTO userDTO, String password);
 
     void sendActivationEmail(String email);

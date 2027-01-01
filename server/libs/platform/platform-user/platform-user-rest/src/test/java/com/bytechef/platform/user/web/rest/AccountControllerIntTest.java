@@ -1581,7 +1581,8 @@ class AccountControllerIntTest {
         restAccountMockMvc.perform(get("/api/account/linked-accounts"))
             .andExpect(status().isOk())
             .andExpect(content().json(
-                "{\"authProvider\": \"GOOGLE\", \"hasPassword\": true, \"providerId\": \"google-id\"}",
+                "{\"authProvider\": \"GOOGLE\", \"hasPassword\": true, \"managed\": false, " +
+                    "\"providerId\": \"google-id\"}",
                 JsonCompareMode.STRICT));
 
         restAccountMockMvc.perform(delete("/api/account/linked-accounts/{provider}", "GITHUB").with(csrf()))
@@ -1597,6 +1598,27 @@ class AccountControllerIntTest {
             .orElseThrow();
 
         assertThat(updatedUser.getProviderId()).isNull();
+    }
+
+    @Test
+    @Transactional
+    @WithMockUser("linked-accounts")
+    void testPermitProviderLinkNeedsTheCsrfToken() throws Exception {
+        saveUser("linked-accounts");
+
+        MockHttpSession session = new MockHttpSession();
+
+        restAccountMockMvc.perform(post("/api/account/linked-accounts/{provider}", "GOOGLE").session(session))
+            .andExpect(status().isForbidden());
+
+        assertThat(Collections.list(session.getAttributeNames())).noneMatch(name -> name.endsWith(".permission"));
+
+        restAccountMockMvc.perform(
+            post("/api/account/linked-accounts/{provider}", "GOOGLE").session(session)
+                .with(csrf()))
+            .andExpect(status().isNoContent());
+
+        assertThat(Collections.list(session.getAttributeNames())).anyMatch(name -> name.endsWith(".permission"));
     }
 
     @Test

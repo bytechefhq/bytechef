@@ -16,6 +16,8 @@
 
 package com.bytechef.platform.user.constant;
 
+import java.util.Set;
+
 /**
  * @author Ivica Cardic
  */
@@ -37,6 +39,8 @@ public final class UserConstants {
         "^(?>[a-zA-Z0-9!$&*+=?^_`{|}~.-]+@[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)*)|(?>[_.@A-Za-z0-9-]+)$";
 
     public static final int NAME_MAX_LENGTH = 50;
+
+    public static final Set<String> SOCIAL_AUTH_PROVIDERS = Set.of("GITHUB", "GOOGLE");
 
     private UserConstants() {
     }

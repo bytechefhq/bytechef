@@ -19,5 +19,5 @@ package com.bytechef.platform.user.dto;
 /**
  * @author Ivica Cardic
  */
-public record LinkedAccountDTO(String authProvider, String providerId, boolean hasPassword) {
+public record LinkedAccountDTO(String authProvider, String providerId, boolean hasPassword, boolean managed) {
 }

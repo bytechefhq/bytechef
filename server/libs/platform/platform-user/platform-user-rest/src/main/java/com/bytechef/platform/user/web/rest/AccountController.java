@@ -30,6 +30,7 @@ import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.web.rest.vm.KeyAndPasswordVM;
 import com.bytechef.platform.user.web.rest.vm.ManagedUserVM;
 import com.bytechef.security.web.authentication.SessionLoginUpdater;
+import com.bytechef.security.web.oauth2.SocialAccountLink;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -162,6 +163,12 @@ public class AccountController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void unlinkProvider(@PathVariable String provider) {
         userAccountFacade.unlinkProvider(provider);
+    }
+
+    @PostMapping("/account/linked-accounts/{provider}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void permitProviderLink(@PathVariable String provider, HttpServletRequest request) {
+        SocialAccountLink.permit(request, provider);
     }
 
     @PostMapping("/account/mfa/setup")

@@ -26,6 +26,7 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.ProviderLinkStatus;
 import com.bytechef.platform.user.dto.SocialUserStatus;
 import com.bytechef.platform.user.event.UserDeletingEvent;
 import com.bytechef.platform.user.exception.AccountErrorType;
@@ -81,6 +82,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.Assert;
 
 /**
  * @author Ivica Cardic
@@ -670,6 +672,48 @@ public class UserServiceImpl implements UserService {
 
                 return user;
             });
+    }
+
+    @Override
+    public ProviderLinkStatus linkProvider(String login, String authProvider, String providerId) {
+        Assert.hasText(providerId, "'providerId' must not be empty");
+
+        User user = userRepository.findStoredByLogin(login)
+            .filter(User::isActivated)
+            .orElse(null);
+
+        if (user == null) {
+            return ProviderLinkStatus.USER_NOT_FOUND;
+        }
+
+        boolean local =
+            user.getAuthProvider() == null || UserConstants.AUTH_PROVIDER_LOCAL.equals(user.getAuthProvider());
+
+        if (user.getIdentityProviderId() != null ||
+            !local && !UserConstants.SOCIAL_AUTH_PROVIDERS.contains(user.getAuthProvider())) {
+
+            return ProviderLinkStatus.MANAGED_BY_IDENTITY_PROVIDER;
+        }
+
+        Optional<User> linkedUserOptional = userRepository.findByAuthProviderAndProviderId(authProvider, providerId);
+
+        if (linkedUserOptional.isPresent()) {
+            User linkedUser = linkedUserOptional.get();
+
+            return Objects.equals(linkedUser.getId(), user.getId())
+                ? ProviderLinkStatus.LINKED : ProviderLinkStatus.IDENTITY_ALREADY_LINKED;
+        }
+
+        if (!local) {
+            return ProviderLinkStatus.ACCOUNT_ALREADY_LINKED;
+        }
+
+        user.setAuthProvider(authProvider);
+        user.setProviderId(providerId);
+
+        clearUserCaches(userRepository.save(user));
+
+        return ProviderLinkStatus.LINKED;
     }
 
     @Override

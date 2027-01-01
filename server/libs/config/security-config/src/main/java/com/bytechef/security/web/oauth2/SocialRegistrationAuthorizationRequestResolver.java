@@ -18,6 +18,7 @@ package com.bytechef.security.web.oauth2;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
@@ -34,6 +35,7 @@ public class SocialRegistrationAuthorizationRequestResolver implements OAuth2Aut
     static final String REGISTRATION_ATTRIBUTE =
         SocialRegistrationAuthorizationRequestResolver.class.getName() + ".registration";
 
+    private static final String LINK_PARAMETER = "link";
     private static final String REGISTRATION_PARAMETER = "registration";
     private static final Set<String> SOCIAL_REGISTRATION_IDS = Set.of("github", "google");
 
@@ -47,22 +49,44 @@ public class SocialRegistrationAuthorizationRequestResolver implements OAuth2Aut
 
     @Override
     public @Nullable OAuth2AuthorizationRequest resolve(HttpServletRequest request) {
-        return markRegistration(request, authorizationRequestResolver.resolve(request));
+        return markPurpose(request, resolve(request, () -> authorizationRequestResolver.resolve(request)));
     }
 
     @Override
     public @Nullable OAuth2AuthorizationRequest resolve(HttpServletRequest request, String clientRegistrationId) {
-        return markRegistration(request, authorizationRequestResolver.resolve(request, clientRegistrationId));
+        return markPurpose(
+            request, resolve(request, () -> authorizationRequestResolver.resolve(request, clientRegistrationId)));
     }
 
     static boolean isSocialRegistrationId(@Nullable String registrationId) {
         return registrationId != null && SOCIAL_REGISTRATION_IDS.contains(registrationId);
     }
 
-    private static @Nullable OAuth2AuthorizationRequest markRegistration(
+    private static boolean isLink(HttpServletRequest request) {
+        return "true".equals(request.getParameter(LINK_PARAMETER));
+    }
+
+    private static @Nullable OAuth2AuthorizationRequest resolve(
+        HttpServletRequest request, Supplier<@Nullable OAuth2AuthorizationRequest> authorizationRequestSupplier) {
+
+        try {
+            return authorizationRequestSupplier.get();
+        } catch (RuntimeException runtimeException) {
+            if (isLink(request)) {
+                SocialAccountLink.markRequested(request);
+            }
+
+            throw runtimeException;
+        }
+    }
+
+    private static @Nullable OAuth2AuthorizationRequest markPurpose(
         HttpServletRequest request, @Nullable OAuth2AuthorizationRequest authorizationRequest) {
 
-        if (authorizationRequest == null || !"true".equals(request.getParameter(REGISTRATION_PARAMETER))) {
+        boolean link = isLink(request);
+        boolean registration = "true".equals(request.getParameter(REGISTRATION_PARAMETER));
+
+        if (authorizationRequest == null || !link && !registration) {
             return authorizationRequest;
         }
 
@@ -73,7 +97,15 @@ public class SocialRegistrationAuthorizationRequestResolver implements OAuth2Aut
         }
 
         return OAuth2AuthorizationRequest.from(authorizationRequest)
-            .attributes(attributes -> attributes.put(REGISTRATION_ATTRIBUTE, true))
+            .attributes(attributes -> {
+                if (link) {
+                    attributes.put(
+                        SocialAccountLink.LINK_ATTRIBUTE,
+                        SocialAccountLink.createLinkRequest(request, registrationId));
+                } else {
+                    attributes.put(REGISTRATION_ATTRIBUTE, true);
+                }
+            })
             .build();
     }
 }
