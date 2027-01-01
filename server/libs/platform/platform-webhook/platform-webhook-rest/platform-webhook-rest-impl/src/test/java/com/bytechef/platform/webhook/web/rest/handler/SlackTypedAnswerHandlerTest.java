@@ -142,7 +142,7 @@ class SlackTypedAnswerHandlerTest {
 
     @ParameterizedTest
     @CsvSource({
-        "R&amp;D, R&D", "&lt;b&gt;, <b>", "&amp;lt;, &lt;", "<@U2> knows, <@U2> knows",
+        "R&amp;D, R&D", "&lt;b&gt;, <b>", "&amp;lt;, &lt;",
         "<https://example.com|label>, <https://example.com|label>"
     })
     void testAReplyIsReadAsThePersonTypedIt(String text, String reply) throws Exception {
@@ -155,6 +155,62 @@ class SlackTypedAnswerHandlerTest {
         assertThat(handle(body(changedEvent("text", text)))).isEqualTo(Result.ANSWERED);
 
         verify(jobResumeFacade).resumeJobWithReply(RESUME_ID, reply, RESPONDER);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "<@UBOT> Graz, Graz", "Graz <@UBOT|agent>, Graz", "<@U2> knows, <@U2> knows",
+        "<@UBOT> ask <@U2>, ask <@U2>"
+    })
+    void testTheMentionOfTheBotIsNotPartOfTheAnswer(String text, String reply) throws Exception {
+        openQuestionService.add(threadQuestion(1));
+
+        when(jobResumeFacade.resumeJobWithReply(any(), any(), any())).thenReturn(JobResumeOutcome.OK);
+
+        expectBotLookup("{\"ok\":true,\"user_id\":\"UBOT\"}");
+        expectAnsweredMessage();
+
+        assertThat(handle(body(changedEvent("text", text)))).isEqualTo(Result.ANSWERED);
+
+        verify(jobResumeFacade).resumeJobWithReply(RESUME_ID, reply, RESPONDER);
+
+        mockRestServiceServer.verify();
+    }
+
+    @Test
+    void testAMessageWithOnlyTheMentionOfTheBotPassesOn() throws Exception {
+        openQuestionService.add(threadQuestion(1));
+
+        expectBotLookup("{\"ok\":true,\"user_id\":\"UBOT\"}");
+
+        assertPassesOnUntouched(changedEvent("text", "<@UBOT> "));
+    }
+
+    @Test
+    void testAnAnswerIsKeptWhenTheBotCannotBeLookedUp() throws Exception {
+        openQuestionService.add(threadQuestion(1));
+
+        when(jobResumeFacade.resumeJobWithReply(any(), any(), any())).thenReturn(JobResumeOutcome.OK);
+
+        expectBotLookup("{\"ok\":false,\"error\":\"invalid_auth\"}");
+        expectAnsweredMessage();
+
+        assertThat(handle(body(changedEvent("text", "<@UBOT> Graz")))).isEqualTo(Result.ANSWERED);
+
+        verify(jobResumeFacade).resumeJobWithReply(RESUME_ID, "<@UBOT> Graz", RESPONDER);
+    }
+
+    @Test
+    void testAMentionOutsideTheThreadOfTheQuestionNeedsNoBotLookup() throws Exception {
+        openQuestionService.add(threadQuestion(1));
+
+        Map<String, Object> event = changedEvent("text", "<@UBOT> Graz");
+
+        event.put("thread_ts", "1690000000.000000");
+
+        assertPassesOnUntouched(event);
+
+        mockRestServiceServer.verify();
     }
 
     @Test
@@ -1011,6 +1067,13 @@ class SlackTypedAnswerHandlerTest {
         expectSlackCall(
             "chat.update",
             Map.of("blocks", List.of(), "channel", CHANNEL, "text", "Answered by <@U1>", "ts", QUESTION_ID));
+    }
+
+    private void expectBotLookup(String response) {
+        mockRestServiceServer.expect(requestTo("https://slack.com/api/auth.test"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(header("Authorization", "Bearer " + BOT_TOKEN))
+            .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
     }
 
     private void expectNote(String text) {
