@@ -136,6 +136,26 @@ describe('BuildingRuleSuggestionMessage', () => {
         expect(screen.getByRole('button', {name: 'Save rule'})).toBeEnabled();
     });
 
+    it('drops the chosen project when its rules can no longer be loaded', async () => {
+        window.HTMLElement.prototype.hasPointerCapture = vi.fn();
+        window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+        renderSuggestion();
+
+        await userEvent.click(screen.getByRole('combobox', {name: 'Applies to'}));
+        await userEvent.click(screen.getByRole('option', {name: 'Everybody in this project'}));
+
+        hoisted.isProjectError = true;
+        hoisted.groups = [getGroup(BuildingRuleScope.User, true)];
+
+        await userEvent.type(screen.getByRole('textbox', {name: 'Rule'}), '!');
+        await userEvent.click(screen.getByRole('button', {name: 'Save rule'}));
+
+        expect(hoisted.mutate).toHaveBeenCalledWith({
+            input: {projectId: undefined, scope: 'USER', text: 'Post errors to #alerts!', workspaceId: undefined},
+        });
+    });
+
     it('says when the rule could not be saved', () => {
         hoisted.isSaveError = true;
 

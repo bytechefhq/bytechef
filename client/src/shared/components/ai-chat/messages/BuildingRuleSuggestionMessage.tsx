@@ -91,7 +91,9 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
     );
 
     const scope =
-        selectedScope ?? editableScopes.find((editableScope) => editableScope === data.scope) ?? BuildingRuleScope.User;
+        editableScopes.find((editableScope) => editableScope === selectedScope) ??
+        editableScopes.find((editableScope) => editableScope === data.scope) ??
+        BuildingRuleScope.User;
 
     const scopeBuildingRuleGroup = buildingRuleGroups.find((buildingRuleGroup) => buildingRuleGroup.scope === scope);
 
