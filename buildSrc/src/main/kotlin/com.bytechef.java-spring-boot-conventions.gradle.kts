@@ -59,6 +59,11 @@ tasks.withType(org.springframework.boot.gradle.tasks.run.BootRun::class) {
         "--enable-native-access=ALL-UNNAMED",
         "--sun-misc-unsafe-memory-access=allow"
     )
+
+    if (project.hasProperty("fast")) {
+        args("--spring.main.lazy-initialization=true")
+        jvmArgs("-Xmx1g")
+    }
 }
 
 tasks.withType(org.springframework.boot.gradle.tasks.bundling.BootJar::class) {
