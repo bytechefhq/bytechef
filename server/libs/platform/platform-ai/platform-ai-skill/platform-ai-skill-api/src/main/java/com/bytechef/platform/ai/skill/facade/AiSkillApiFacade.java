@@ -90,7 +90,7 @@ public interface AiSkillApiFacade {
 
     AiSkill updateAiSkillContent(long id, @Nullable String path, String content);
 
-    AiSkill acceptAiSkillUpdate(long id, String commitSha);
+    AiSkill acceptAiSkillUpdate(long id, String commitSha, int version);
 
     AiSkillSource checkAiSkillUpdate(long id);
 

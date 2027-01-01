@@ -30,6 +30,7 @@ import com.bytechef.platform.ai.skill.util.AiSkillArchive;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
@@ -103,29 +104,39 @@ public class AiSkillSourceWriter {
         return aiSkillSourceService.saveAiSkillSource(aiSkillSource);
     }
 
-    public AiSkill updateSkill(long aiSkillId, String commitSha, SkillContent skillContent) {
-        AiSkill aiSkill = aiSkillWriter.lockExistingAiSkill(aiSkillId);
-        AiSkillSource aiSkillSource = getSource(aiSkillId);
-
-        String latestContentHash = aiSkillWriter.getLatestContentHash(aiSkill);
-        String currentName = aiSkill.getName();
-        Map<String, byte[]> files = skillContent.files();
+    public SkillContent prepareContent(AiSkill aiSkill, SkillContent skillContent) {
+        Map<String, byte[]> files = new LinkedHashMap<>(skillContent.files());
         String name = skillContent.name();
 
-        if (!name.equals(currentName) && aiSkillService.existsByName(name)) {
-            name = currentName;
+        if (!name.equals(aiSkill.getName()) && aiSkillService.existsByName(name)) {
+            name = aiSkill.getName();
         }
 
         AiSkillArchive.syncSkillMdFrontmatter(files, name, skillContent.description());
 
+        return new SkillContent(
+            skillContent.path(), skillContent.treeSha(), name, skillContent.description(), files);
+    }
+
+    public AiSkill updateSkill(long aiSkillId, String commitSha, int version, SkillContent repositoryContent) {
+        AiSkill aiSkill = aiSkillWriter.lockExistingAiSkill(aiSkillId);
+        AiSkillSource aiSkillSource = getSource(aiSkillId);
+
+        if (getLatestVersion(aiSkillId) != version) {
+            throw new ConfigurationException(
+                "The skill was changed in the meantime. Review the update again.", AiSkillErrorType.IMPORT_SKILL);
+        }
+
+        String latestContentHash = aiSkillWriter.getLatestContentHash(aiSkill);
+        SkillContent skillContent = prepareContent(aiSkill, repositoryContent);
+
         aiSkill.setDescription(StringUtils.trimToNull(skillContent.description()));
-        aiSkill.setName(name);
+        aiSkill.setName(skillContent.name());
 
         AiSkill updatedAiSkill = aiSkillWriter.saveContent(
-            aiSkill, AiSkillArchive.writeEntries(files), latestContentHash, null);
+            aiSkill, AiSkillArchive.writeEntries(skillContent.files()), latestContentHash, null);
 
         aiSkillSource.setAiSkillVersion(getLatestVersion(aiSkillId));
-        aiSkillSource.setAvailableTreeSha(skillContent.treeSha());
         aiSkillSource.setCheckedDate(Instant.now());
         aiSkillSource.setCommitSha(commitSha);
         aiSkillSource.setTreeSha(skillContent.treeSha());

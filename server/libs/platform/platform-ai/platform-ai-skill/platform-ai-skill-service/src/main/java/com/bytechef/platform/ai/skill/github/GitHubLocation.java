@@ -20,6 +20,8 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.ai.skill.exception.AiSkillErrorType;
 import com.bytechef.platform.ai.skill.util.AiSkillArchive;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
@@ -80,8 +82,8 @@ public record GitHubLocation(String owner, String name, @Nullable String branch,
         if (matcher.matches()) {
             owner = matcher.group(1);
             name = matcher.group(2);
-            urlBranch = matcher.group(3);
-            urlPath = matcher.group(4);
+            urlBranch = decode(matcher.group(3));
+            urlPath = decode(matcher.group(4));
         } else {
             String[] parts = trimmedRepository.split("/", -1);
 
@@ -93,11 +95,16 @@ public record GitHubLocation(String owner, String name, @Nullable String branch,
             name = parts[1];
         }
 
+        String locationBranch = StringUtils.trimToNull(StringUtils.defaultIfBlank(branch, urlBranch));
+
+        if (urlBranch != null && locationBranch != null) {
+            urlPath = removeBranch(urlBranch + "/" + StringUtils.defaultString(urlPath) + "/", locationBranch, urlPath);
+        }
+
         String locationPath = StringUtils.defaultIfBlank(path, StringUtils.defaultString(urlPath));
 
         return new GitHubLocation(
-            owner, StringUtils.removeEnd(name, ".git"),
-            StringUtils.trimToNull(StringUtils.defaultIfBlank(branch, urlBranch)),
+            owner, StringUtils.removeEnd(name, ".git"), locationBranch,
             StringUtils.strip(locationPath.strip(), "/"));
     }
 
@@ -111,6 +118,18 @@ public record GitHubLocation(String owner, String name, @Nullable String branch,
         return "/repos/" + owner + "/" + name;
     }
 
+    private static @Nullable String decode(@Nullable String value) {
+        if (value == null) {
+            return null;
+        }
+
+        try {
+            return URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException illegalArgumentException) {
+            throw invalidRepository();
+        }
+    }
+
     private static ConfigurationException invalidRepository() {
         return new ConfigurationException(
             "Enter a GitHub repository as owner/name or as its https://github.com address",
@@ -121,5 +140,9 @@ public record GitHubLocation(String owner, String name, @Nullable String branch,
         Matcher matcher = pattern.matcher(value);
 
         return matcher.matches();
+    }
+
+    private static @Nullable String removeBranch(String treePath, String branch, @Nullable String defaultPath) {
+        return treePath.startsWith(branch + "/") ? treePath.substring(branch.length() + 1) : defaultPath;
     }
 }

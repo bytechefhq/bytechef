@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  */
 public interface AiSkillImportFacade {
 
-    AiSkill acceptAiSkillUpdate(long id, String commitSha);
+    AiSkill acceptAiSkillUpdate(long id, String commitSha, int version);
 
     AiSkillSource checkAiSkillUpdate(long id);
 

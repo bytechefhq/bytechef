@@ -56,6 +56,8 @@ import org.springframework.transaction.annotation.Transactional;
 class AiSkillImportFacadeImpl implements AiSkillImportFacade {
 
     private static final int MAX_CANDIDATES = 100;
+    private static final int MAX_IMPORTED_FILES = 500;
+    private static final int MAX_IMPORTED_SIZE = 50 * 1024 * 1024;
     private static final int MAX_IMPORTED_SKILLS = 20;
 
     private final AiSkillFacade aiSkillFacade;
@@ -77,7 +79,7 @@ class AiSkillImportFacadeImpl implements AiSkillImportFacade {
     }
 
     @Override
-    public AiSkill acceptAiSkillUpdate(long id, String commitSha) {
+    public AiSkill acceptAiSkillUpdate(long id, String commitSha, int version) {
         GitHubLocation.validateCommitSha(commitSha);
 
         AiSkillSource aiSkillSource = getSource(id);
@@ -85,7 +87,7 @@ class AiSkillImportFacadeImpl implements AiSkillImportFacade {
         SkillContent skillContent = readSkillContent(
             toLocation(aiSkillSource), commitSha, aiSkillSource.getPath(), aiSkillSource.getConnectionId());
 
-        return aiSkillSourceWriter.updateSkill(id, commitSha, skillContent);
+        return aiSkillSourceWriter.updateSkill(id, commitSha, version, skillContent);
     }
 
     @Override
@@ -127,17 +129,21 @@ class AiSkillImportFacadeImpl implements AiSkillImportFacade {
 
         String commitSha = gitHubSkillReader.getCommitSha(gitHubLocation, aiSkillSource.getBranch(), connectionId);
 
-        SkillContent skillContent = readSkillContent(
+        SkillContent repositoryContent = readSkillContent(
             gitHubLocation, commitSha, aiSkillSource.getPath(), connectionId);
 
-        Map<String, byte[]> currentFiles = AiSkillArchive.readEntries(aiSkillFacade.getAiSkillDownload(id));
+        aiSkillSourceWriter.markChecked(id, repositoryContent.treeSha());
 
         int latestVersion = aiSkillVersionService.fetchLatestVersion(id)
             .map(AiSkillVersion::getVersion)
             .orElseThrow();
 
+        Map<String, byte[]> currentFiles = AiSkillArchive.readEntries(aiSkillFacade.getAiSkillDownload(id));
+        SkillContent skillContent = aiSkillSourceWriter.prepareContent(
+            aiSkillFacade.getAiSkill(id), repositoryContent);
+
         return new AiSkillUpdateDTO(
-            commitSha, skillContent.name(), skillContent.description(),
+            commitSha, latestVersion, skillContent.name(), skillContent.description(),
             latestVersion != aiSkillSource.getAiSkillVersion(), getChangedFiles(currentFiles, skillContent.files()));
     }
 
@@ -161,7 +167,7 @@ class AiSkillImportFacadeImpl implements AiSkillImportFacade {
         List<GitHubSkillFolder> gitHubSkillFolders = gitHubSkillReader.getSkillFolders(
             gitHubLocation, importRequest.commitSha(), importRequest.connectionId());
 
-        List<SkillContent> skillContents = new ArrayList<>();
+        List<GitHubSkillFolder> importedSkillFolders = new ArrayList<>();
 
         for (String path : paths) {
             GitHubSkillFolder gitHubSkillFolder = findSkillFolder(gitHubSkillFolders, path)
@@ -169,10 +175,16 @@ class AiSkillImportFacadeImpl implements AiSkillImportFacade {
                     () -> getSkillFolder(
                         gitHubLocation, importRequest.commitSha(), path, importRequest.connectionId()));
 
-            skillContents.add(
-                readSkillContent(
-                    gitHubLocation, importRequest.commitSha(), gitHubSkillFolder, importRequest.connectionId()));
+            importedSkillFolders.add(gitHubSkillFolder);
         }
+
+        checkImportLimits(importedSkillFolders);
+
+        List<SkillContent> skillContents = importedSkillFolders.stream()
+            .map(
+                gitHubSkillFolder -> readSkillContent(
+                    gitHubLocation, importRequest.commitSha(), gitHubSkillFolder, importRequest.connectionId()))
+            .toList();
 
         return aiSkillSourceWriter.importSkills(importRequest, skillContents);
     }
@@ -208,6 +220,25 @@ class AiSkillImportFacadeImpl implements AiSkillImportFacade {
 
         return new AiSkillImportPreviewDTO(
             gitHubLocation.owner(), gitHubLocation.name(), resolvedBranch, commitSha, candidates);
+    }
+
+    private static void checkImportLimits(List<GitHubSkillFolder> gitHubSkillFolders) {
+        int fileCount = 0;
+        long size = 0;
+
+        for (GitHubSkillFolder gitHubSkillFolder : gitHubSkillFolders) {
+            List<GitHubFile> files = gitHubSkillFolder.files();
+
+            fileCount += files.size();
+            size += gitHubSkillFolder.size();
+        }
+
+        if (fileCount > MAX_IMPORTED_FILES || size > MAX_IMPORTED_SIZE) {
+            throw new ConfigurationException(
+                "One import can have up to %s files and %s MB. Choose fewer skills.".formatted(
+                    MAX_IMPORTED_FILES, MAX_IMPORTED_SIZE / 1024 / 1024),
+                AiSkillErrorType.IMPORT_SKILL);
+        }
     }
 
     private static @Nullable String findProblem(SkillMetadata skillMetadata) {

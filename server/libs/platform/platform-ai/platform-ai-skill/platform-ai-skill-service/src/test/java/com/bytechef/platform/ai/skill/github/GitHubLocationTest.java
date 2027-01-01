@@ -45,6 +45,31 @@ class GitHubLocationTest {
     }
 
     @Test
+    void testEncodedFolderAddress() {
+        assertThat(GitHubLocation.of("https://github.com/acme/skills/tree/v1+2/refund%20rules/a+b", null, null))
+            .isEqualTo(new GitHubLocation("acme", "skills", "v1+2", "refund rules/a+b"));
+        assertThat(GitHubLocation.of("https://github.com/acme/skills/tree/feature%2Fx/a", null, null))
+            .isEqualTo(new GitHubLocation("acme", "skills", "feature/x", "a"));
+    }
+
+    @Test
+    void testFolderAddressWithABranchThatHasASlash() {
+        assertThat(GitHubLocation.of("https://github.com/acme/skills/tree/feature/x/a/b", "feature/x", null))
+            .isEqualTo(new GitHubLocation("acme", "skills", "feature/x", "a/b"));
+        assertThat(GitHubLocation.of("https://github.com/acme/skills/tree/feature/x", "feature/x", null))
+            .isEqualTo(new GitHubLocation("acme", "skills", "feature/x", ""));
+    }
+
+    @Test
+    void testEncodedUnsafeFolderAddress() {
+        assertThatThrownBy(
+            () -> GitHubLocation.of("https://github.com/acme/skills/tree/main/a/%2e%2e/b", null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> GitHubLocation.of("https://github.com/acme/skills/tree/main/%zz", null, null))
+            .isInstanceOf(ConfigurationException.class);
+    }
+
+    @Test
     void testGivenBranchAndPathWin() {
         assertThat(GitHubLocation.of("https://github.com/acme/skills/tree/main/a", "feature/x", "/b/"))
             .isEqualTo(new GitHubLocation("acme", "skills", "feature/x", "b"));

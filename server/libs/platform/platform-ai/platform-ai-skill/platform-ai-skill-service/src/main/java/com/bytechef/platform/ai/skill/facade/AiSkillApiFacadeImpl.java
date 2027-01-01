@@ -227,10 +227,10 @@ class AiSkillApiFacadeImpl implements AiSkillApiFacade {
     }
 
     @Override
-    public AiSkill acceptAiSkillUpdate(long id, String commitSha) {
+    public AiSkill acceptAiSkillUpdate(long id, String commitSha, int version) {
         checkOwnerOrAdmin(id);
 
-        return aiSkillImportFacade.acceptAiSkillUpdate(id, commitSha);
+        return aiSkillImportFacade.acceptAiSkillUpdate(id, commitSha, version);
     }
 
     @Override

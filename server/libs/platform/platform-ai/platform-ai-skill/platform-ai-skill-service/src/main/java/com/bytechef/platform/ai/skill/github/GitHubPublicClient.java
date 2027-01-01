@@ -18,6 +18,7 @@ package com.bytechef.platform.ai.skill.github;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.PrivateAddressGuardedHttpClient;
+import com.bytechef.platform.ai.skill.github.dto.GitHubResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -45,10 +46,19 @@ public class GitHubPublicClient {
     private static final String RAW_HOST = "raw.githubusercontent.com";
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
-    private final HttpClient httpClient = new PrivateAddressGuardedHttpClient(
-        HttpClient.newBuilder()
-            .connectTimeout(CONNECT_TIMEOUT),
-        Set.of());
+    private final HttpClient httpClient;
+
+    public GitHubPublicClient() {
+        this(
+            new PrivateAddressGuardedHttpClient(
+                HttpClient.newBuilder()
+                    .connectTimeout(CONNECT_TIMEOUT),
+                Set.of()));
+    }
+
+    GitHubPublicClient(HttpClient httpClient) {
+        this.httpClient = httpClient;
+    }
 
     public GitHubResponse get(String path, Map<String, String> queryParameters) {
         HttpResponse<byte[]> httpResponse = send(API_HOST, path, queryParameters);

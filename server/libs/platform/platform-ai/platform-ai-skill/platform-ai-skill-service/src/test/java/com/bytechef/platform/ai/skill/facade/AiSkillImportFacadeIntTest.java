@@ -23,12 +23,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.component.definition.Context.Http.Response;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.ai.skill.config.AiSkillIntTestConfiguration;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
@@ -42,7 +40,7 @@ import com.bytechef.platform.ai.skill.dto.AiSkillUpdateFileDTO.ChangeType;
 import com.bytechef.platform.ai.skill.facade.AiSkillImportFacade.ImportRequest;
 import com.bytechef.platform.ai.skill.github.GitHubLocation;
 import com.bytechef.platform.ai.skill.github.GitHubPublicClient;
-import com.bytechef.platform.ai.skill.github.GitHubResponse;
+import com.bytechef.platform.ai.skill.github.dto.GitHubResponse;
 import com.bytechef.platform.ai.skill.github.facade.GitHubConnectionFacade;
 import com.bytechef.platform.ai.skill.repository.AiSkillRepository;
 import com.bytechef.platform.ai.skill.repository.AiSkillSourceRepository;
@@ -77,6 +75,7 @@ class AiSkillImportFacadeIntTest {
 
     private static final String FIRST_COMMIT = "a".repeat(40);
     private static final String SECOND_COMMIT = "b".repeat(40);
+    private static final String THIRD_COMMIT = "c".repeat(40);
 
     @Autowired
     private AiSkillFacade aiSkillFacade;
@@ -115,16 +114,7 @@ class AiSkillImportFacadeIntTest {
                 return new GitHubResponse(200, content.getBytes(StandardCharsets.UTF_8));
             });
         when(gitHubConnectionFacade.get(anyLong(), anyString(), anyMap()))
-            .thenAnswer(invocation -> {
-                GitHubResponse gitHubResponse = Objects.requireNonNull(respond(invocation.getArgument(1)));
-
-                Response response = mock(Response.class);
-
-                when(response.getBody()).thenReturn(gitHubResponse.body());
-                when(response.getStatusCode()).thenReturn(gitHubResponse.statusCode());
-
-                return response;
-            });
+            .thenAnswer(invocation -> respond(invocation.getArgument(1)));
 
         addFile(FIRST_COMMIT, "README.md", "Readme", "100644");
         addSkill(FIRST_COMMIT, "skills/refunds", "refunds", "Refund rules", "tree-1");
@@ -179,6 +169,8 @@ class AiSkillImportFacadeIntTest {
     @Test
     void testPreviewNamesProblems() {
         addFile(FIRST_COMMIT, "skills/refunds/link", "/etc/passwd", "120000");
+        addSkill(FIRST_COMMIT, "bad/module", "module", "x", "tree-6");
+        addEntry(FIRST_COMMIT, "bad/module/library", "160000", "commit", "c".repeat(40), 0);
         addSkill(FIRST_COMMIT, "bad/name", "not_valid!", "x", "tree-3");
         addSkill(FIRST_COMMIT, "bad/path", "path", "x", "tree-4");
         addFile(FIRST_COMMIT, "bad/path/../../x", "x", "100644");
@@ -198,6 +190,7 @@ class AiSkillImportFacadeIntTest {
 
         assertThat(problems.get("skills/refunds")).contains("symbolic link");
         assertThat(problems.get("skills/shipping")).isNull();
+        assertThat(problems.get("bad/module")).contains("Git submodule");
         assertThat(problems.get("bad/name")).contains("must contain only letters");
         assertThat(problems.get("bad/path")).contains("unsafe path");
         assertThat(problems.get("bad/many")).contains("more than 200 files");
@@ -301,7 +294,8 @@ class AiSkillImportFacadeIntTest {
                 tuple("SKILL.md", ChangeType.CHANGED), tuple("notes.md", ChangeType.ADDED),
                 tuple("scripts/run.sh", ChangeType.REMOVED));
 
-        AiSkill updatedAiSkill = aiSkillImportFacade.acceptAiSkillUpdate(aiSkill.getId(), update.commitSha());
+        AiSkill updatedAiSkill = aiSkillImportFacade.acceptAiSkillUpdate(
+            aiSkill.getId(), update.commitSha(), update.version());
 
         assertThat(updatedAiSkill.getDescription()).isEqualTo("New rules");
         assertThat(aiSkillFacade.getAiSkillFilePaths(aiSkill.getId()))
@@ -334,9 +328,95 @@ class AiSkillImportFacadeIntTest {
         importSkills(false, "skills/shipping");
         addSkill(SECOND_COMMIT, "skills/refunds", "shipping", "New rules", "tree-9");
 
-        AiSkill updatedAiSkill = aiSkillImportFacade.acceptAiSkillUpdate(aiSkill.getId(), SECOND_COMMIT);
+        headCommit = SECOND_COMMIT;
+
+        AiSkillUpdateDTO update = aiSkillImportFacade.getAiSkillUpdate(aiSkill.getId());
+
+        assertThat(update.name()).isEqualTo("refunds");
+        assertThat(update.files())
+            .filteredOn(file -> "SKILL.md".equals(file.path()))
+            .singleElement()
+            .extracting(AiSkillUpdateFileDTO::newContent)
+            .asString()
+            .contains("name: \"refunds\"", "New rules");
+
+        AiSkill updatedAiSkill = aiSkillImportFacade.acceptAiSkillUpdate(
+            aiSkill.getId(), SECOND_COMMIT, update.version());
 
         assertThat(updatedAiSkill.getName()).isEqualTo("refunds");
+    }
+
+    @Test
+    void testUpdateIsRefusedWhenTheSkillChangedDuringTheReview() {
+        AiSkill aiSkill = importSkills(true, "skills/refunds").getFirst();
+
+        addSkill(SECOND_COMMIT, "skills/refunds", "refunds", "New rules", "tree-9");
+
+        headCommit = SECOND_COMMIT;
+
+        AiSkillUpdateDTO update = aiSkillImportFacade.getAiSkillUpdate(aiSkill.getId());
+
+        aiSkillFacade.updateAiSkillContent(aiSkill.getId(), "scripts/run.sh", "echo 2");
+
+        assertThatThrownBy(
+            () -> aiSkillImportFacade.acceptAiSkillUpdate(aiSkill.getId(), update.commitSha(), update.version()))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("changed in the meantime");
+
+        assertThat(aiSkillFacade.getAiSkillFileContent(aiSkill.getId(), "scripts/run.sh")).isEqualTo("echo 2");
+        assertThat(getSource(aiSkill).getTreeSha()).isEqualTo("tree-1");
+    }
+
+    @Test
+    void testANewerUpdateStaysAvailableAfterAnOlderOneIsAccepted() {
+        AiSkill aiSkill = importSkills(true, "skills/refunds").getFirst();
+
+        addSkill(SECOND_COMMIT, "skills/refunds", "refunds", "New rules", "tree-9");
+        addSkill(THIRD_COMMIT, "skills/refunds", "refunds", "Newest rules", "tree-10");
+
+        headCommit = SECOND_COMMIT;
+
+        AiSkillUpdateDTO update = aiSkillImportFacade.getAiSkillUpdate(aiSkill.getId());
+
+        headCommit = THIRD_COMMIT;
+
+        aiSkillImportFacade.checkAiSkillUpdate(aiSkill.getId());
+        aiSkillImportFacade.acceptAiSkillUpdate(aiSkill.getId(), update.commitSha(), update.version());
+
+        assertThat(getSource(aiSkill).getTreeSha()).isEqualTo("tree-9");
+        assertThat(getSource(aiSkill).isUpdateAvailable()).isTrue();
+    }
+
+    @Test
+    void testImportIsLimitedInTotal() {
+        List<String> paths = new ArrayList<>();
+
+        for (int skillIndex = 0; skillIndex < 3; skillIndex++) {
+            String path = "large/skill-" + skillIndex;
+
+            addSkill(FIRST_COMMIT, path, "skill-" + skillIndex, "x", "tree-large-" + skillIndex);
+
+            for (int fileIndex = 0; fileIndex < 180; fileIndex++) {
+                addFile(FIRST_COMMIT, path + "/" + fileIndex + ".md", "x", "100644");
+            }
+
+            paths.add(path);
+        }
+
+        assertThatThrownBy(() -> importSkills(true, paths.toArray(String[]::new)))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("up to 500 files and 50 MB");
+
+        verify(gitHubPublicClient, never()).getFile(any(), anyString(), anyString());
+    }
+
+    @Test
+    void testRenamedRepository() {
+        when(gitHubConnectionFacade.get(anyLong(), anyString(), anyMap())).thenReturn(new GitHubResponse(301, null));
+
+        assertThatThrownBy(() -> aiSkillImportFacade.previewAiSkillImport("acme/old", null, null, 7L))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("moved or renamed");
     }
 
     @Test

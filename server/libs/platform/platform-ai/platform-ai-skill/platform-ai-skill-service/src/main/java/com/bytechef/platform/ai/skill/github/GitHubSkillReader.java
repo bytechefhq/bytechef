@@ -18,10 +18,10 @@ package com.bytechef.platform.ai.skill.github;
 
 import static com.bytechef.platform.ai.skill.util.AiSkillArchive.SKILL_MD_FILENAME;
 
-import com.bytechef.component.definition.Context.Http.Response;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.ai.skill.exception.AiSkillErrorType;
 import com.bytechef.platform.ai.skill.github.GitHubSkillFolder.GitHubFile;
+import com.bytechef.platform.ai.skill.github.dto.GitHubResponse;
 import com.bytechef.platform.ai.skill.github.facade.GitHubConnectionFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
@@ -153,6 +153,7 @@ public class GitHubSkillReader {
         }
 
         String message = switch (statusCode) {
+            case 301, 302, 307, 308 -> "The repository was moved or renamed. Use its new address.";
             case 401 -> "GitHub did not accept the connection. Sign in to GitHub again.";
             case 403, 429 -> connected
                 ? "GitHub refused the request. The connection has no access, or its request limit is used up."
@@ -196,7 +197,7 @@ public class GitHubSkillReader {
     private Map<?, ?> getMap(String path, Map<String, String> queryParameters, @Nullable Long connectionId) {
         GitHubResponse gitHubResponse = connectionId == null
             ? gitHubPublicClient.get(path, queryParameters)
-            : toGitHubResponse(gitHubConnectionFacade.get(connectionId, path, queryParameters));
+            : gitHubConnectionFacade.get(connectionId, path, queryParameters);
 
         checkStatus(gitHubResponse, connectionId != null);
 
@@ -251,10 +252,6 @@ public class GitHubSkillReader {
     private static boolean isUnsafePath(String path) {
         return path.contains("..") || path.startsWith("/") || path.contains("\\") || path.chars()
             .anyMatch(Character::isISOControl);
-    }
-
-    private static GitHubResponse toGitHubResponse(Response response) {
-        return new GitHubResponse(response.getStatusCode(), response.getBody());
     }
 
     private static GitHubSkillFolder toSkillFolder(

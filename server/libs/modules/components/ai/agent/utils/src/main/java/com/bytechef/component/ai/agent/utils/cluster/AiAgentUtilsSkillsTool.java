@@ -70,6 +70,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springaicommunity.agent.tools.SkillsTool;
 import org.springframework.ai.tool.ToolCallback;
@@ -359,6 +360,7 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
     private static SkillExtraction extractSkillResources(byte[] zipBytes, long skillId, Context context) {
         String skillName = "";
         String skillDescription = "";
+        int skillMdDepth = Integer.MAX_VALUE;
         List<ScriptEntry> scriptEntries = new ArrayList<>();
 
         try {
@@ -418,7 +420,11 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
 
                         Files.write(targetPath, entryBytes);
 
-                        if (entryName.endsWith(SKILL_MD_FILENAME)) {
+                        int depth = StringUtils.countMatches(entryName, '/');
+
+                        if (depth < skillMdDepth && isSkillMd(entryName)) {
+                            skillMdDepth = depth;
+
                             String content = new String(entryBytes, StandardCharsets.UTF_8);
 
                             skillName = extractFrontmatterField(content, FRONTMATTER_NAME_PATTERN);
@@ -474,6 +480,10 @@ public class AiAgentUtilsSkillsTool implements AiAgentUtilsClusterElementContrib
         }
 
         return null;
+    }
+
+    private static boolean isSkillMd(String entryName) {
+        return entryName.equals(SKILL_MD_FILENAME) || entryName.endsWith("/" + SKILL_MD_FILENAME);
     }
 
     private static AiSkillVersionSelector toSelector(Context context) {

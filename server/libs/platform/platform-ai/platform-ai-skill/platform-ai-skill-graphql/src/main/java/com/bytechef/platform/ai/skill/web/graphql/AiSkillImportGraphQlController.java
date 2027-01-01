@@ -45,8 +45,8 @@ class AiSkillImportGraphQlController {
     }
 
     @MutationMapping
-    AiSkill acceptAiSkillUpdate(@Argument long id, @Argument String commitSha) {
-        return aiSkillApiFacade.acceptAiSkillUpdate(id, commitSha);
+    AiSkill acceptAiSkillUpdate(@Argument long id, @Argument String commitSha, @Argument int version) {
+        return aiSkillApiFacade.acceptAiSkillUpdate(id, commitSha, version);
     }
 
     @QueryMapping

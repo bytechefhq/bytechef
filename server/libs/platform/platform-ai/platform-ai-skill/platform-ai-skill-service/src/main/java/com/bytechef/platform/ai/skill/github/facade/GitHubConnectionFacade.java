@@ -17,12 +17,16 @@
 package com.bytechef.platform.ai.skill.github.facade;
 
 import com.bytechef.component.definition.Context.Http.Response;
+import com.bytechef.component.exception.ProviderException;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.ai.skill.exception.AiSkillErrorType;
+import com.bytechef.platform.ai.skill.github.dto.GitHubResponse;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import java.util.Map;
+import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
@@ -47,8 +51,8 @@ public class GitHubConnectionFacade {
         this.connectionServiceProvider = connectionServiceProvider;
     }
 
-    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'WORKFLOW_VIEW')")
-    public Response get(long connectionId, String path, Map<String, String> queryParameters) {
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'WORKFLOW_EDIT')")
+    public GitHubResponse get(long connectionId, String path, Map<String, String> queryParameters) {
         ConnectionService connectionService = connectionServiceProvider.getObject();
 
         Connection connection = connectionService.fetchConnection(connectionId)
@@ -59,13 +63,32 @@ public class GitHubConnectionFacade {
 
         ActionDefinitionFacade actionDefinitionFacade = actionDefinitionFacadeProvider.getObject();
 
-        Object result = actionDefinitionFacade.executePerform(
-            GITHUB, connection.getConnectionVersion(), CUSTOM_ACTION, null, null, null, null, null,
-            Map.of("method", "GET", "path", path, "queryParameters", queryParameters),
-            Map.of(GITHUB, connectionId), Map.of(), null, null, false, null, null, null);
+        try {
+            Object result = actionDefinitionFacade.executePerform(
+                GITHUB, connection.getConnectionVersion(), CUSTOM_ACTION, null, null, null, null, null,
+                Map.of("method", "GET", "path", path, "queryParameters", queryParameters),
+                Map.of(GITHUB, connectionId), Map.of(), null, null, false, null, null, null);
 
+            return toGitHubResponse(result);
+        } catch (RuntimeException runtimeException) {
+            ProviderException providerException = ExceptionUtils.throwableOfType(
+                runtimeException, ProviderException.class);
+
+            if (providerException == null || providerException.getStatusCode() == null) {
+                throw runtimeException;
+            }
+
+            return new GitHubResponse(providerException.getStatusCode(), null);
+        }
+    }
+
+    private static GitHubResponse toGitHubResponse(@Nullable Object result) {
         if (result instanceof Response response) {
-            return response;
+            return new GitHubResponse(response.getStatusCode(), response.getBody());
+        }
+
+        if (result instanceof Map<?, ?> map && map.get("statusCode") instanceof Number statusCode) {
+            return new GitHubResponse(statusCode.intValue(), map.get("body"));
         }
 
         throw new IllegalStateException("Unexpected response of the GitHub component");

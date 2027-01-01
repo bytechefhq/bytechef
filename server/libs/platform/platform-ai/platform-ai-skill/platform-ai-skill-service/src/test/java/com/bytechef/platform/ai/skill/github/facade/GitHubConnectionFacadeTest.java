@@ -26,7 +26,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.Context.Http.Response;
+import com.bytechef.component.exception.ProviderException;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.ai.skill.github.dto.GitHubResponse;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
@@ -35,6 +37,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.OngoingStubbing;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
 
@@ -65,15 +68,45 @@ class GitHubConnectionFacadeTest {
 
         Response response = mock(Response.class);
 
-        when(
-            actionDefinitionFacade.executePerform(
-                eq("github"), eq(1), eq("customAction"), any(), any(), any(), any(), any(),
-                eq(Map.of("method", "GET", "path", "/repos/a/b", "queryParameters", Map.of("recursive", "1"))),
-                eq(Map.of("github", 7L)), any(), any(), any(), anyBoolean(), any(), any(), any()))
-                    .thenReturn(response);
+        when(response.getBody()).thenReturn(Map.of("sha", "abc"));
+        when(response.getStatusCode()).thenReturn(200);
+
+        whenPerformed().thenReturn(response);
 
         assertThat(gitHubConnectionFacade.get(7, "/repos/a/b", Map.of("recursive", "1")))
-            .isSameAs(response);
+            .isEqualTo(new GitHubResponse(200, Map.of("sha", "abc")));
+    }
+
+    @Test
+    void testGetReadsTheResponseOfARemoteWorker() {
+        mockConnection("github");
+
+        whenPerformed().thenReturn(Map.of("headers", Map.of(), "statusCode", 200, "body", Map.of("sha", "abc")));
+
+        assertThat(gitHubConnectionFacade.get(7, "/repos/a/b", Map.of("recursive", "1")))
+            .isEqualTo(new GitHubResponse(200, Map.of("sha", "abc")));
+    }
+
+    @Test
+    void testGetReturnsTheStatusOfAFailedRequest() {
+        mockConnection("github");
+
+        whenPerformed().thenThrow(new IllegalStateException(new ProviderException(404, "Not Found")));
+
+        assertThat(gitHubConnectionFacade.get(7, "/repos/a/b", Map.of("recursive", "1")))
+            .isEqualTo(new GitHubResponse(404, null));
+    }
+
+    @Test
+    void testGetKeepsOtherFailures() {
+        mockConnection("github");
+
+        IllegalStateException exception = new IllegalStateException("failed");
+
+        whenPerformed().thenThrow(exception);
+
+        assertThatThrownBy(() -> gitHubConnectionFacade.get(7, "/repos/a/b", Map.of("recursive", "1")))
+            .isSameAs(exception);
     }
 
     @Test
@@ -92,7 +125,7 @@ class GitHubConnectionFacadeTest {
 
         PreAuthorize preAuthorize = method.getAnnotation(PreAuthorize.class);
 
-        assertThat(preAuthorize.value()).isEqualTo("hasPermission(#connectionId, 'Connection', 'WORKFLOW_VIEW')");
+        assertThat(preAuthorize.value()).isEqualTo("hasPermission(#connectionId, 'Connection', 'WORKFLOW_EDIT')");
     }
 
     private void mockConnection(String componentName) {
@@ -101,5 +134,13 @@ class GitHubConnectionFacadeTest {
         when(connection.getComponentName()).thenReturn(componentName);
         when(connection.getConnectionVersion()).thenReturn(1);
         when(connectionService.fetchConnection(7)).thenReturn(Optional.of(connection));
+    }
+
+    private OngoingStubbing<Object> whenPerformed() {
+        return when(
+            actionDefinitionFacade.executePerform(
+                eq("github"), eq(1), eq("customAction"), any(), any(), any(), any(), any(),
+                eq(Map.of("method", "GET", "path", "/repos/a/b", "queryParameters", Map.of("recursive", "1"))),
+                eq(Map.of("github", 7L)), any(), any(), any(), anyBoolean(), any(), any(), any()));
     }
 }

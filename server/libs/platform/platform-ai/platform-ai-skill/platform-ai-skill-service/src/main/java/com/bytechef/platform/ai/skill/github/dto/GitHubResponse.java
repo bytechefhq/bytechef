@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.ai.skill.github;
+package com.bytechef.platform.ai.skill.github.dto;
 
 import org.jspecify.annotations.Nullable;
 

@@ -25,6 +25,6 @@ import org.jspecify.annotations.Nullable;
  */
 @SuppressFBWarnings("EI")
 public record AiSkillUpdateDTO(
-    String commitSha, String name, @Nullable String description, boolean editedSinceImport,
+    String commitSha, int version, String name, @Nullable String description, boolean editedSinceImport,
     List<AiSkillUpdateFileDTO> files) {
 }
