@@ -156,6 +156,13 @@ describe('AgentSkillsCard', () => {
         expect(updateAgentElementMutate).toHaveBeenCalledWith({input: {id: 'element-1', parameters: {}}});
     });
 
+    it('selects a version that was saved as text', () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        wrap(<AgentSkillsCard agentId="agent-1" elements={[{...SKILL_ELEMENT, parameters: {version: '2'}}] as any} />);
+
+        expect(screen.getByLabelText('Version of Refunds')).toHaveTextContent(/^V2$/);
+    });
+
     it('says that a chosen version was deleted', () => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         wrap(<AgentSkillsCard agentId="agent-1" elements={[{...SKILL_ELEMENT, parameters: {version: 9}}] as any} />);
@@ -163,14 +170,15 @@ describe('AgentSkillsCard', () => {
         expect(screen.getByLabelText('Version of Refunds')).toHaveTextContent('V9 (deleted)');
     });
 
-    it('says that a skill no longer exists and lets it be removed', async () => {
+    it('says that a skill is unavailable, keeps its version and lets it be removed', async () => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         mockUseAiSkillsQuery.mockReturnValue({data: {aiSkills: []}} as any);
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        wrap(<AgentSkillsCard agentId="agent-1" elements={[SKILL_ELEMENT] as any} />);
+        wrap(<AgentSkillsCard agentId="agent-1" elements={[{...SKILL_ELEMENT, parameters: {version: 2}}] as any} />);
 
-        expect(screen.getByText('Skill no longer exists')).toBeInTheDocument();
+        expect(screen.getByText('Skill unavailable: deleted, or you have no access to it')).toBeInTheDocument();
+        expect(screen.getByText('V2')).toBeInTheDocument();
         expect(screen.queryByLabelText(/^Version of/)).not.toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('button', {name: 'Delete skill'}));

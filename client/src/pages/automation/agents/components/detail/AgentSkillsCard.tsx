@@ -126,11 +126,19 @@ const AgentSkillsCard = ({agentId, elements}: AgentSkillsCardProps) => {
                                     {skill || !data ? (
                                         <span className="font-medium">{skill?.name ?? element.referenceId}</span>
                                     ) : (
-                                        <span className="text-content-destructive-primary">Skill no longer exists</span>
+                                        <span className="text-content-destructive-primary">
+                                            Skill unavailable: deleted, or you have no access to it
+                                        </span>
                                     )}
                                 </div>
 
                                 <div className="flex items-center gap-2">
+                                    {!skill && element.parameters?.version != null && (
+                                        <span className="text-sm text-content-neutral-secondary">
+                                            {`V${element.parameters.version}`}
+                                        </span>
+                                    )}
+
                                     {skill && (
                                         <AgentSkillVersionSelect
                                             element={element}

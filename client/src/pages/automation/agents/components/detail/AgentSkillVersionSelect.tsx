@@ -22,7 +22,7 @@ const AgentSkillVersionSelect = ({element, skillId, skillName}: AgentSkillVersio
         onSuccess: () => invalidateAgentQueries(queryClient),
     });
 
-    const pinnedVersion: number | undefined = element.parameters?.version ?? undefined;
+    const pinnedVersion = element.parameters?.version == null ? undefined : Number(element.parameters.version);
 
     const versions = data?.aiSkillVersions.map(({version}) => version) ?? [];
 
