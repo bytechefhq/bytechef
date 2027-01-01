@@ -38,6 +38,14 @@ class AiSkillPinUtilsTest {
     }
 
     @Test
+    void testReadsWholeNumbersWithADecimalPoint() {
+        Map<String, Object> parameters = Map.of(
+            "skillVersions", List.of(Map.of("skillId", 1.0, "version", 3.0)));
+
+        assertThat(AiSkillPinUtils.getPinnedVersions(parameters)).isEqualTo(Map.of(1L, 3));
+    }
+
+    @Test
     void testIsEmptyWithoutVersions() {
         assertThat(AiSkillPinUtils.getPinnedVersions(Map.of("skills", List.of(1)))).isEmpty();
     }
@@ -47,7 +55,8 @@ class AiSkillPinUtilsTest {
         List<Object> unreadableEntries = List.of(
             Map.of(), Map.of("skillId", 1), Map.of("version", 3), "text", Map.of("skillId", "a", "version", 3),
             Map.of("skillId", 1, "version", "latest"), Map.of("skillId", 1, "version", 0),
-            Map.of("skillId", 1, "version", 3_000_000_000L));
+            Map.of("skillId", 1, "version", 3_000_000_000L), Map.of("skillId", 1, "version", 2.5),
+            Map.of("skillId", 1.5, "version", 2), Map.of("skillId", 1, "version", Double.NaN));
 
         for (Object unreadableEntry : unreadableEntries) {
             Map<String, Object> parameters = Map.of(

@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.ai.skill.util;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -94,7 +95,13 @@ public final class AiSkillPinUtils {
 
     static @Nullable Long toLong(@Nullable Object value) {
         if (value instanceof Number number) {
-            return number.longValue();
+            try {
+                BigDecimal bigDecimal = new BigDecimal(number.toString());
+
+                return bigDecimal.longValueExact();
+            } catch (ArithmeticException | NumberFormatException exception) {
+                return null;
+            }
         }
 
         if (value instanceof String string) {
