@@ -115,13 +115,13 @@ Expand a version to see which files changed since the version before it, and cli
 
 | Action | Description |
 |---|---|
-| **Compare with latest** | Shows the added, removed and changed files side by side. You can choose any two versions in the dialog. A binary file is only marked as changed. |
+| **Compare with latest** | Shows the added, removed and changed files side by side. You can choose any two versions in the dialog. A binary file, or a file over 10 MB, is only marked as changed. |
 | **Restore** | Creates a new latest version with the files, name and description of the chosen version. No version is lost. If another skill uses the old name by now, the skill keeps its current name. |
 | **Delete** | Deletes one version. Published workflows that use it keep working. The latest version cannot be deleted. |
 
 ![Compare versions dialog showing the changed files and the difference in SKILL.md](skills/skills-version-compare.png)
 
-**Used by**, below the versions, lists the published workflows and drafts that use the skill, and the version each one runs. **Behind the latest** marks a published workflow that runs an older version. Publish its project again to move it to the latest one. Workflows you have no access to are only counted.
+**Used by**, below the versions, lists the published workflows and drafts that use the skill, and the version each one runs. **Behind the latest** marks a published workflow that runs an older version. Publish its project again and change its deployment to the new version to move to the latest one. Older published versions of the project stay in the list, because a deployment can still run them. Workflows you have no access to are only counted.
 
 ### Skill Actions
 
