@@ -1,6 +1,8 @@
 dependencies {
     implementation("org.springframework:spring-context")
     implementation("tools.jackson.core:jackson-databind")
+    implementation(project(":server:libs:atlas:atlas-coordinator:atlas-coordinator-api"))
+    implementation(project(":server:libs:atlas:atlas-execution:atlas-execution-api"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-open-question:platform-open-question-api"))
 

@@ -9,8 +9,10 @@ package com.bytechef.ee.coordinator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageService;
+import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import io.grpc.BindableService;
 import java.util.List;
@@ -50,6 +52,9 @@ public class CoordinatorApplicationIntTest {
     @Autowired
     private ObjectProvider<JdbcDataStorageService> jdbcDataStorageServiceProvider;
 
+    @Autowired
+    private ObjectProvider<OpenQuestionService> openQuestionServiceProvider;
+
     @Test
     void testAuditEventsAreSentToExecutionApp() {
         AuditEventRepository auditEventRepository = auditEventRepositoryProvider.getIfAvailable();
@@ -77,6 +82,25 @@ public class CoordinatorApplicationIntTest {
         assertThat(jdbcDataStorageServiceClass.getName()).isEqualTo(
             "com.bytechef.ee.platform.data.storage.db.remote.client.service.RemoteJdbcDataStorageServiceClient");
         assertThat(dataStorageProvider.getIfAvailable()).isNotNull();
+    }
+
+    @Test
+    void testOpenQuestionsOfAnEndedJobAreClosedInExecutionApp() {
+        OpenQuestionService openQuestionService = openQuestionServiceProvider.getIfAvailable();
+
+        assertThat(openQuestionService).isNotNull();
+
+        Class<?> openQuestionServiceClass = AopUtils.getTargetClass(openQuestionService);
+
+        assertThat(openQuestionServiceClass.getName()).isEqualTo(
+            "com.bytechef.ee.platform.openquestion.remote.client.service.RemoteOpenQuestionServiceClient");
+        assertThat(applicationContext.getBeansOfType(ApplicationEventListener.class)
+            .values())
+                .extracting(
+                    applicationEventListener -> AopUtils.getTargetClass(applicationEventListener)
+                        .getName())
+                .contains(
+                    "com.bytechef.ee.platform.openquestion.remote.client.listener.RemoteOpenQuestionCloseListener");
     }
 
     @Test
