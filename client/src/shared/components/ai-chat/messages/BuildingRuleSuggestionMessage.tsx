@@ -2,7 +2,10 @@ import Button from '@/components/Button/Button';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
-import {MAX_BUILDING_RULE_LENGTH} from '@/pages/automation/ai/building-rules/utils/buildingRuleLimits';
+import {
+    MAX_BUILDING_RULES,
+    MAX_BUILDING_RULE_LENGTH,
+} from '@/pages/automation/ai/building-rules/utils/buildingRuleLimits';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useBuildingRuleSuggestionStore} from '@/shared/components/ai-chat/stores/useBuildingRuleSuggestionStore';
 import {
@@ -73,6 +76,7 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
     const isError = projectId === undefined && isWorkspaceError;
 
     const createBuildingRuleMutation = useCreateBuildingRuleMutation({
+        onError: () => queryClient.invalidateQueries({queryKey: ['buildingRuleGroups']}),
         onSuccess: () => {
             setOutcome(data.suggestionId, 'saved');
 
@@ -88,6 +92,10 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
 
     const scope =
         selectedScope ?? editableScopes.find((editableScope) => editableScope === data.scope) ?? BuildingRuleScope.User;
+
+    const scopeBuildingRuleGroup = buildingRuleGroups.find((buildingRuleGroup) => buildingRuleGroup.scope === scope);
+
+    const full = (scopeBuildingRuleGroup?.buildingRules.length ?? 0) >= MAX_BUILDING_RULES;
 
     const saved =
         outcome === 'saved' ||
@@ -171,6 +179,22 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
                 </div>
             )}
 
+            {full && (
+                <div className="flex flex-wrap gap-1 text-xs text-destructive">
+                    <span>{`There are already ${MAX_BUILDING_RULES} rules here. Delete or combine some first:`}</span>
+
+                    <Link className="underline" to={BUILDING_RULES_SETTINGS_PATH}>
+                        Building rules
+                    </Link>
+                </div>
+            )}
+
+            {createBuildingRuleMutation.isError && !full && (
+                <p className="text-xs text-destructive" role="alert">
+                    The rule could not be saved. Try again.
+                </p>
+            )}
+
             {isError && (
                 <div className="flex flex-wrap gap-1 text-xs text-destructive">
                     <span>The rules could not be loaded. Add this one here:</span>
@@ -184,7 +208,11 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
             <div className="flex gap-2">
                 <Button
                     disabled={
-                        !text.trim() || editableScopes.length === 0 || createBuildingRuleMutation.isPending || isError
+                        !text.trim() ||
+                        editableScopes.length === 0 ||
+                        createBuildingRuleMutation.isPending ||
+                        full ||
+                        isError
                     }
                     label="Save rule"
                     onClick={handleSaveClick}

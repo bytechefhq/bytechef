@@ -15,6 +15,7 @@ const hoisted = vi.hoisted(() => ({
     groupsQuery: vi.fn(),
     isError: false,
     isProjectError: false,
+    isSaveError: false,
     mutate: vi.fn(),
 }));
 
@@ -32,6 +33,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
         return {data: isError ? undefined : {buildingRuleGroups: hoisted.groups}, isError};
     },
     useCreateBuildingRuleMutation: ({onSuccess}: {onSuccess: () => void}) => ({
+        isError: hoisted.isSaveError,
         isPending: false,
         mutate: (variables: unknown) => {
             hoisted.mutate(variables);
@@ -67,6 +69,7 @@ beforeEach(() => {
 
     hoisted.isError = false;
     hoisted.isProjectError = false;
+    hoisted.isSaveError = false;
     hoisted.groups = [
         getGroup(BuildingRuleScope.User, true),
         getGroup(BuildingRuleScope.Project, true),
@@ -106,6 +109,40 @@ describe('BuildingRuleSuggestionMessage', () => {
         expect(hoisted.mutate).toHaveBeenCalledWith({
             input: {projectId: undefined, scope: 'USER', text: 'Post errors to #alerts', workspaceId: undefined},
         });
+    });
+
+    it('explains that the chosen owner has no room for another rule', async () => {
+        hoisted.groups = [
+            getGroup(BuildingRuleScope.User, true),
+            getGroup(
+                BuildingRuleScope.Workspace,
+                true,
+                Array.from({length: 20}, (_, index) => `Rule ${index}`)
+            ),
+        ];
+
+        renderSuggestion();
+
+        expect(screen.getByText(/There are already 20 rules here/)).toBeVisible();
+        expect(screen.getByRole('button', {name: 'Save rule'})).toBeDisabled();
+
+        window.HTMLElement.prototype.hasPointerCapture = vi.fn();
+        window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+        await userEvent.click(screen.getByRole('combobox', {name: 'Applies to'}));
+        await userEvent.click(screen.getByRole('option', {name: 'Only me'}));
+
+        expect(screen.queryByText(/There are already 20 rules here/)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Save rule'})).toBeEnabled();
+    });
+
+    it('says when the rule could not be saved', () => {
+        hoisted.isSaveError = true;
+
+        renderSuggestion();
+
+        expect(screen.getByRole('alert')).toHaveTextContent('The rule could not be saved. Try again.');
+        expect(screen.getByRole('button', {name: 'Save rule'})).toBeEnabled();
     });
 
     it('shows the rule as saved when it already exists', () => {
