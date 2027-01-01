@@ -633,6 +633,7 @@ describe('useSwitchChat', () => {
             kind: 'building-rule-suggestion',
             projectId: 5,
             scope: 'PROJECT',
+            suggestionId: 'suggestion-1',
             text: 'Post errors to #alerts',
         };
 

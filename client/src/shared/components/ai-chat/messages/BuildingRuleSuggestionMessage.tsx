@@ -4,6 +4,7 @@ import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import {MAX_BUILDING_RULE_LENGTH} from '@/pages/automation/ai/building-rules/utils/buildingRuleLimits';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {useBuildingRuleSuggestionStore} from '@/shared/components/ai-chat/stores/useBuildingRuleSuggestionStore';
 import {
     BuildingRuleScope,
     useBuildingRuleGroupsQuery,
@@ -20,6 +21,7 @@ export interface BuildingRuleSuggestionDataI {
     kind: 'building-rule-suggestion';
     projectId?: number;
     scope: string;
+    suggestionId: string;
     text: string;
 }
 
@@ -40,26 +42,42 @@ const SCOPES = [
 const normalizeText = (text: string) => text.trim().replace(/\s+/g, ' ');
 
 const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRuleSuggestionDataI>) => {
-    const [dismissed, setDismissed] = useState(false);
     const [selectedScope, setSelectedScope] = useState<BuildingRuleScope>();
     const [text, setText] = useState(data.text);
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
+    const outcome = useBuildingRuleSuggestionStore((state) => state.outcomes[data.suggestionId]);
+    const setOutcome = useBuildingRuleSuggestionStore((state) => state.setOutcome);
+
     const queryClient = useQueryClient();
 
     const fieldIdPrefix = useId();
 
-    const projectId = data.projectId?.toString();
+    const suggestedProjectId = data.projectId?.toString();
     const workspaceId = currentWorkspaceId?.toString();
 
-    const {data: buildingRuleGroupsData, isError} = useBuildingRuleGroupsQuery(
-        {projectId, workspaceId: workspaceId ?? ''},
-        {enabled: workspaceId !== undefined}
+    const {data: projectRuleGroupsData, isError: isProjectError} = useBuildingRuleGroupsQuery(
+        {projectId: suggestedProjectId, workspaceId: workspaceId ?? ''},
+        {enabled: workspaceId !== undefined && suggestedProjectId !== undefined}
     );
 
+    const projectId = isProjectError ? undefined : suggestedProjectId;
+
+    const {data: workspaceRuleGroupsData, isError: isWorkspaceError} = useBuildingRuleGroupsQuery(
+        {workspaceId: workspaceId ?? ''},
+        {enabled: workspaceId !== undefined && projectId === undefined}
+    );
+
+    const buildingRuleGroupsData = projectId === undefined ? workspaceRuleGroupsData : projectRuleGroupsData;
+    const isError = projectId === undefined && isWorkspaceError;
+
     const createBuildingRuleMutation = useCreateBuildingRuleMutation({
-        onSuccess: () => queryClient.invalidateQueries({queryKey: ['buildingRuleGroups']}),
+        onSuccess: () => {
+            setOutcome(data.suggestionId, 'saved');
+
+            return queryClient.invalidateQueries({queryKey: ['buildingRuleGroups']});
+        },
     });
 
     const buildingRuleGroups = buildingRuleGroupsData?.buildingRuleGroups ?? [];
@@ -72,11 +90,13 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
         selectedScope ?? editableScopes.find((editableScope) => editableScope === data.scope) ?? BuildingRuleScope.User;
 
     const saved =
-        createBuildingRuleMutation.isSuccess ||
-        buildingRuleGroups.some((buildingRuleGroup) =>
-            buildingRuleGroup.buildingRules.some(
-                (buildingRule) => normalizeText(buildingRule.text) === normalizeText(data.text)
-            )
+        outcome === 'saved' ||
+        buildingRuleGroups.some(
+            (buildingRuleGroup) =>
+                buildingRuleGroup.scope === data.scope &&
+                buildingRuleGroup.buildingRules.some(
+                    (buildingRule) => normalizeText(buildingRule.text) === normalizeText(data.text)
+                )
         );
 
     if (saved) {
@@ -93,7 +113,7 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
         );
     }
 
-    if (dismissed) {
+    if (outcome === 'dismissed') {
         return <div className="mt-2 text-sm text-muted-foreground">Rule not saved.</div>;
     }
 
@@ -170,7 +190,7 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
                     onClick={handleSaveClick}
                 />
 
-                <Button label="Dismiss" onClick={() => setDismissed(true)} variant="outline" />
+                <Button label="Dismiss" onClick={() => setOutcome(data.suggestionId, 'dismissed')} variant="outline" />
             </div>
         </fieldset>
     );

@@ -3,6 +3,7 @@ import BuildingRuleSuggestionMessage, {
     BuildingRuleSuggestionDataI,
 } from '@/shared/components/ai-chat/messages/BuildingRuleSuggestionMessage';
 import {aiChatDataComponents} from '@/shared/components/ai-chat/messages/aiChatDataComponents';
+import {useBuildingRuleSuggestionStore} from '@/shared/components/ai-chat/stores/useBuildingRuleSuggestionStore';
 import {BuildingRuleScope} from '@/shared/middleware/graphql';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {DataMessagePartProps} from '@assistant-ui/react';
@@ -13,24 +14,38 @@ const hoisted = vi.hoisted(() => ({
     groups: [] as Array<Record<string, unknown>>,
     groupsQuery: vi.fn(),
     isError: false,
-    isSuccess: false,
+    isProjectError: false,
     mutate: vi.fn(),
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    useBuildingRuleGroupsQuery: (variables: unknown) => {
+    useBuildingRuleGroupsQuery: (variables: {projectId?: string}, {enabled}: {enabled: boolean}) => {
+        if (!enabled) {
+            return {data: undefined, isError: false};
+        }
+
         hoisted.groupsQuery(variables);
 
-        return {data: hoisted.isError ? undefined : {buildingRuleGroups: hoisted.groups}, isError: hoisted.isError};
+        const isError = hoisted.isError || (hoisted.isProjectError && variables.projectId !== undefined);
+
+        return {data: isError ? undefined : {buildingRuleGroups: hoisted.groups}, isError};
     },
-    useCreateBuildingRuleMutation: () => ({isPending: false, isSuccess: hoisted.isSuccess, mutate: hoisted.mutate}),
+    useCreateBuildingRuleMutation: ({onSuccess}: {onSuccess: () => void}) => ({
+        isPending: false,
+        mutate: (variables: unknown) => {
+            hoisted.mutate(variables);
+
+            onSuccess();
+        },
+    }),
 }));
 
 const DATA: BuildingRuleSuggestionDataI = {
     kind: 'building-rule-suggestion',
     projectId: 5,
     scope: 'WORKSPACE',
+    suggestionId: 'suggestion-1',
     text: 'Post errors to #alerts',
 };
 
@@ -51,7 +66,7 @@ beforeEach(() => {
     vi.clearAllMocks();
 
     hoisted.isError = false;
-    hoisted.isSuccess = false;
+    hoisted.isProjectError = false;
     hoisted.groups = [
         getGroup(BuildingRuleScope.User, true),
         getGroup(BuildingRuleScope.Project, true),
@@ -59,6 +74,7 @@ beforeEach(() => {
         getGroup(BuildingRuleScope.Organization, false),
     ];
 
+    useBuildingRuleSuggestionStore.setState({outcomes: {}});
     useWorkspaceStore.setState({currentWorkspaceId: 7});
 });
 
@@ -93,12 +109,68 @@ describe('BuildingRuleSuggestionMessage', () => {
     });
 
     it('shows the rule as saved when it already exists', () => {
-        hoisted.groups = [getGroup(BuildingRuleScope.User, true, ['Post  errors to #alerts'])];
+        hoisted.groups = [getGroup(BuildingRuleScope.Workspace, true, ['Post  errors to #alerts'])];
 
         renderSuggestion();
 
         expect(screen.getByText(/Rule saved/)).toBeVisible();
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('still offers the rule when only another owner has it', () => {
+        hoisted.groups = [
+            getGroup(BuildingRuleScope.User, true, ['Post errors to #alerts']),
+            getGroup(BuildingRuleScope.Workspace, true),
+        ];
+
+        renderSuggestion();
+
+        expect(screen.getByRole('button', {name: 'Save rule'})).toBeEnabled();
+    });
+
+    it('remembers a rule that was edited before it was saved', async () => {
+        const {unmount} = renderSuggestion();
+
+        await userEvent.type(screen.getByRole('textbox', {name: 'Rule'}), ' and #ops');
+        await userEvent.click(screen.getByRole('button', {name: 'Save rule'}));
+
+        unmount();
+
+        renderSuggestion();
+
+        expect(screen.getByText('Rule saved.')).toBeVisible();
+    });
+
+    it('remembers a dismissed suggestion, but offers the next one', async () => {
+        const {unmount} = renderSuggestion();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Dismiss'}));
+
+        unmount();
+
+        const {unmount: unmountAgain} = renderSuggestion();
+
+        expect(screen.getByText('Rule not saved.')).toBeVisible();
+
+        unmountAgain();
+
+        renderSuggestion({...DATA, suggestionId: 'suggestion-2'});
+
+        expect(screen.getByRole('button', {name: 'Save rule'})).toBeEnabled();
+    });
+
+    it('can still save the rule when the suggested project cannot be used', async () => {
+        hoisted.isProjectError = true;
+        hoisted.groups = [getGroup(BuildingRuleScope.User, true)];
+
+        renderSuggestion({...DATA, scope: 'PROJECT'});
+
+        await userEvent.click(screen.getByRole('button', {name: 'Save rule'}));
+
+        expect(hoisted.groupsQuery).toHaveBeenCalledWith({workspaceId: '7'});
+        expect(hoisted.mutate).toHaveBeenCalledWith({
+            input: {projectId: undefined, scope: 'USER', text: 'Post errors to #alerts', workspaceId: undefined},
+        });
     });
 
     it('saves nothing when the suggestion is dismissed', async () => {

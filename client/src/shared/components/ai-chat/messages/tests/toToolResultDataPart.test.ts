@@ -312,12 +312,19 @@ describe('toToolResultDataPart', () => {
                 nextStep: 'Wait for the user.',
                 projectId: 5,
                 scope: 'PROJECT',
+                suggestionId: 'suggestion-1',
                 text: 'Post errors to #alerts',
             })
         );
 
         expect(result).toEqual({
-            data: {kind: 'building-rule-suggestion', projectId: 5, scope: 'PROJECT', text: 'Post errors to #alerts'},
+            data: {
+                kind: 'building-rule-suggestion',
+                projectId: 5,
+                scope: 'PROJECT',
+                suggestionId: 'suggestion-1',
+                text: 'Post errors to #alerts',
+            },
             ok: true,
             type: 'data-building-rule-suggestion',
         });
