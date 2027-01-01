@@ -68,6 +68,16 @@ describe('Agents', () => {
         expect(screen.getByTestId('rules')).toHaveTextContent('workspace');
     });
 
+    it('lists Building Rules after Agent Rules', () => {
+        renderPage();
+
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+            'Memories',
+            'Agent Rules',
+            'Building Rules',
+        ]);
+    });
+
     it('marks the whole page as Beta instead of the Agent Rules tab', () => {
         renderPage();
 

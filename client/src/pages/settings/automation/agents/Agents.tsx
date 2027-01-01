@@ -38,8 +38,8 @@ const TAB_PATHS: Record<AgentsTabType, string> = {
 
 const TABS: {label: string; value: AgentsTabType}[] = [
     {label: 'Memories', value: 'memories'},
-    {label: 'Building Rules', value: 'building-rules'},
     {label: 'Agent Rules', value: 'rules'},
+    {label: 'Building Rules', value: 'building-rules'},
 ];
 
 interface AgentsProps {
