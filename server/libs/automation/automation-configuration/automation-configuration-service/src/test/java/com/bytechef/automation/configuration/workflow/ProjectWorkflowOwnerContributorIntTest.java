@@ -17,7 +17,6 @@
 package com.bytechef.automation.configuration.workflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -82,6 +81,7 @@ class ProjectWorkflowOwnerContributorIntTest {
     private WorkspaceRepository workspaceRepository;
 
     private long projectId;
+    private long workspaceId;
     private String publishedWorkflowId;
     private String draftWorkflowId;
 
@@ -99,6 +99,8 @@ class ProjectWorkflowOwnerContributorIntTest {
     @BeforeEach
     void beforeEach() {
         Workspace workspace = workspaceRepository.save(new Workspace("test"));
+
+        workspaceId = Validate.notNull(workspace.getId(), "id");
 
         Project project = projectRepository.save(
             Project.builder()
@@ -149,7 +151,7 @@ class ProjectWorkflowOwnerContributorIntTest {
     private ProjectWorkflowOwnerContributor contributor(boolean granted) {
         PermissionService permissionService = mock(PermissionService.class);
 
-        when(permissionService.hasWorkflowScope(anyString(), eq("WORKFLOW_VIEW"))).thenReturn(granted);
+        when(permissionService.hasWorkspaceScope(eq(workspaceId), eq("WORKFLOW_VIEW"))).thenReturn(granted);
 
         StaticListableBeanFactory beanFactory = new StaticListableBeanFactory(
             Map.of("permissionService", permissionService));

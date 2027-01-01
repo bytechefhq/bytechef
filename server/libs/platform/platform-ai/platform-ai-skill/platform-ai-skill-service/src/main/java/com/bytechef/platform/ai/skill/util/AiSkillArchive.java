@@ -50,6 +50,7 @@ public final class AiSkillArchive {
     public static final String SKILL_MD_FILENAME = "SKILL.md";
 
     private static final int BUFFER_SIZE = 8192;
+    private static final long MAX_LISTED_SIZE = 20L * MAX_ZIP_ENTRY_SIZE;
     private static final Pattern FRONTMATTER_BLOCK_PATTERN = Pattern.compile("^---\n([\\s\\S]*?)\n---\n([\\s\\S]*)$");
 
     private AiSkillArchive() {
@@ -61,6 +62,7 @@ public final class AiSkillArchive {
         try (ZipInputStream zipInputStream = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
             ZipEntry zipEntry;
             int entryCount = 0;
+            long remainingSize = MAX_LISTED_SIZE;
 
             while ((zipEntry = zipInputStream.getNextEntry()) != null) {
                 if (++entryCount > MAX_ZIP_ENTRIES) {
@@ -71,7 +73,11 @@ public final class AiSkillArchive {
                 String entryName = zipEntry.getName();
 
                 if (!zipEntry.isDirectory() && !entryName.contains("..") && !entryName.startsWith("/")) {
-                    files.add(readFile(zipInputStream, entryName));
+                    ListedFile listedFile = readFile(zipInputStream, entryName, remainingSize);
+
+                    files.add(listedFile.file());
+
+                    remainingSize -= listedFile.size();
                 }
             }
         } catch (IOException ioException) {
@@ -247,18 +253,18 @@ public final class AiSkillArchive {
         }
     }
 
-    private static AiSkillVersionFileDTO readFile(ZipInputStream zipInputStream, String path) throws IOException {
+    private static ListedFile readFile(ZipInputStream zipInputStream, String path, long maxSize) throws IOException {
         MessageDigest messageDigest = getMessageDigest();
         byte[] buffer = new byte[BUFFER_SIZE];
         boolean binary = false;
-        int length = 0;
+        long length = 0;
         int count;
 
         while ((count = zipInputStream.read(buffer)) >= 0) {
             length += count;
 
-            if (length > MAX_ZIP_ENTRY_SIZE) {
-                throw new IllegalArgumentException("File exceeds maximum allowed size: " + path);
+            if (length > maxSize) {
+                throw new IllegalArgumentException("Skill archive exceeds maximum allowed size");
             }
 
             messageDigest.update(buffer, 0, count);
@@ -270,7 +276,10 @@ public final class AiSkillArchive {
 
         HexFormat hexFormat = HexFormat.of();
 
-        return new AiSkillVersionFileDTO(path, hexFormat.formatHex(messageDigest.digest()), binary);
+        AiSkillVersionFileDTO aiSkillVersionFileDTO = new AiSkillVersionFileDTO(
+            path, hexFormat.formatHex(messageDigest.digest()), binary || length > MAX_ZIP_ENTRY_SIZE);
+
+        return new ListedFile(aiSkillVersionFileDTO, length);
     }
 
     private static String applyFrontmatterFields(String content, String name, @Nullable String description) {
@@ -375,5 +384,8 @@ public final class AiSkillArchive {
 
     private static String toFrontmatterLine(String key, String value) {
         return key + ": \"" + escapeYamlValue(value) + "\"";
+    }
+
+    private record ListedFile(AiSkillVersionFileDTO file, long size) {
     }
 }

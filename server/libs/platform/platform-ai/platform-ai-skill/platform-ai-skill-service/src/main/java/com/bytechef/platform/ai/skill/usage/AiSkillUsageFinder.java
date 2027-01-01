@@ -84,8 +84,14 @@ public class AiSkillUsageFinder {
     }
 
     private List<AiSkillReference> getAiSkillReferences(Workflow workflow) {
+        String definition = workflow.getDefinition();
+
+        if (!AiSkillReferenceCollector.mayContainReferences(definition)) {
+            return List.of();
+        }
+
         try {
-            return AiSkillReferenceCollector.collect(workflow.getDefinition(), workflow.getFormat());
+            return AiSkillReferenceCollector.collect(definition, workflow.getFormat());
         } catch (RuntimeException exception) {
             log.warn("Unable to look for skills in the draft workflow {}", workflow.getId(), exception);
 
@@ -134,10 +140,15 @@ public class AiSkillUsageFinder {
         Set<WorkflowReference> workflowReferences = new LinkedHashSet<>();
 
         for (WorkflowAiSkillVersion workflowAiSkillVersion : aiSkillVersionService.getWorkflowVersions(aiSkillId)) {
+            Integer version = versions.get(workflowAiSkillVersion.getAiSkillVersionId());
+
+            if (version == null) {
+                continue;
+            }
+
             workflowReferences.add(
                 new WorkflowReference(
-                    workflowAiSkillVersion.getWorkflowId(), versions.get(workflowAiSkillVersion.getAiSkillVersionId()),
-                    workflowAiSkillVersion.getPinnedVersion() != 0));
+                    workflowAiSkillVersion.getWorkflowId(), version, workflowAiSkillVersion.getPinnedVersion() != 0));
         }
 
         return workflowReferences;

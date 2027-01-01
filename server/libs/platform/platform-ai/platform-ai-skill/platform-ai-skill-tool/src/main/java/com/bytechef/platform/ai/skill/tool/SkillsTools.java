@@ -18,8 +18,8 @@ package com.bytechef.platform.ai.skill.tool;
 
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.exception.AiSkillErrorType;
+import com.bytechef.platform.ai.skill.facade.AiSkillApiFacade;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
-import com.bytechef.platform.ai.skill.facade.AiSkillVersionFacade;
 import com.bytechef.platform.ai.skill.facade.AiSkillVersionFacade.RestoreResult;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -40,13 +40,13 @@ import org.springframework.stereotype.Component;
 public class SkillsTools {
     private static final Logger log = LoggerFactory.getLogger(SkillsTools.class);
 
+    private final AiSkillApiFacade aiSkillApiFacade;
     private final AiSkillFacade aiSkillFacade;
-    private final AiSkillVersionFacade aiSkillVersionFacade;
 
     @SuppressFBWarnings("EI")
-    public SkillsTools(AiSkillFacade aiSkillFacade, AiSkillVersionFacade aiSkillVersionFacade) {
+    public SkillsTools(AiSkillApiFacade aiSkillApiFacade, AiSkillFacade aiSkillFacade) {
+        this.aiSkillApiFacade = aiSkillApiFacade;
         this.aiSkillFacade = aiSkillFacade;
-        this.aiSkillVersionFacade = aiSkillVersionFacade;
     }
 
     @Tool(
@@ -177,7 +177,7 @@ public class SkillsTools {
         @ToolParam(description = "The ID of the skill") long id) {
 
         try {
-            List<AiSkillVersionInfo> aiSkillVersionInfos = aiSkillVersionFacade.getAiSkillVersions(id)
+            List<AiSkillVersionInfo> aiSkillVersionInfos = aiSkillApiFacade.getAiSkillVersions(id)
                 .stream()
                 .map(
                     aiSkillVersion -> new AiSkillVersionInfo(
@@ -245,7 +245,7 @@ public class SkillsTools {
         @ToolParam(description = "The number of the version to restore, from getAiSkillVersions") int version) {
 
         try {
-            RestoreResult restoreResult = aiSkillVersionFacade.restoreAiSkillVersion(id, version);
+            RestoreResult restoreResult = aiSkillApiFacade.restoreAiSkillVersion(id, version);
 
             if (log.isDebugEnabled()) {
                 log.debug("restoreAiSkillVersion({}): Restored version {}", id, version);

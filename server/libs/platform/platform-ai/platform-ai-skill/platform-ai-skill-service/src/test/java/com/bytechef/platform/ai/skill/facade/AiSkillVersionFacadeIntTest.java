@@ -27,6 +27,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.platform.ai.skill.SkillArchiveConstants;
 import com.bytechef.platform.ai.skill.config.AiSkillIntTestConfiguration;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
@@ -50,10 +51,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -260,6 +263,63 @@ class AiSkillVersionFacadeIntTest {
         assertThat(aiSkillFacade.getAiSkillFileContent(aiSkillId, "SKILL.md"))
             .contains("name: \"renamed\"")
             .contains("description: \"Description\"");
+    }
+
+    @Test
+    void testAFileOverTheSizeLimitIsListedButNotShown() throws IOException {
+        byte[] largeBytes = new byte[SkillArchiveConstants.MAX_ZIP_ENTRY_SIZE + 1];
+
+        Arrays.fill(largeBytes, (byte) 'a');
+
+        AiSkill aiSkill = aiSkillFacade.createAiSkill(
+            "orders", "Orders", "orders.skill",
+            zip(
+                Map.of(
+                    "SKILL.md", "---\nname: orders\ndescription: Orders\n---\n\nbody".getBytes(StandardCharsets.UTF_8),
+                    "orders.csv", largeBytes)));
+
+        long aiSkillId = aiSkill.getId();
+
+        Map<String, AiSkillVersionFileDTO> files = getFiles(aiSkillId, 1);
+
+        assertThat(files.get("orders.csv")
+            .binary()).isTrue();
+        assertThat(files.get("SKILL.md")
+            .binary()).isFalse();
+
+        assertThatThrownBy(() -> aiSkillFacade.updateAiSkill(aiSkillId, "orders", "Changed"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("orders.csv");
+        assertThat(aiSkillVersionFacade.getAiSkillVersions(aiSkillId)).hasSize(1);
+
+        aiSkillFacade.removeFileInSkill(aiSkillId, "orders.csv");
+        aiSkillFacade.updateAiSkill(aiSkillId, "invoices", "Invoices");
+
+        createAiSkill("orders", 1);
+
+        assertThatThrownBy(() -> aiSkillVersionFacade.restoreAiSkillVersion(aiSkillId, 1))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("orders.csv");
+        assertThat(aiSkillVersionFacade.getAiSkillVersions(aiSkillId)).hasSize(3);
+    }
+
+    @Test
+    void testRestoreAndEditAtTheSameTimeBothBecomeVersions() {
+        long aiSkillId = createAiSkill("notes", 2);
+
+        CompletableFuture<Void> restoreFuture = CompletableFuture.runAsync(
+            () -> aiSkillVersionFacade.restoreAiSkillVersion(aiSkillId, 1));
+        CompletableFuture<Void> editFuture = CompletableFuture.runAsync(
+            () -> aiSkillFacade.updateAiSkillContent(
+                aiSkillId, "SKILL.md", "---\nname: notes\ndescription: Notes\n---\n\nedited meanwhile"));
+
+        CompletableFuture<Void> allFutures = CompletableFuture.allOf(restoreFuture, editFuture);
+
+        allFutures.join();
+
+        assertThat(aiSkillVersionFacade.getAiSkillVersions(aiSkillId))
+            .extracting(AiSkillVersion::getVersion)
+            .containsExactly(4, 3, 2, 1);
     }
 
     @Test

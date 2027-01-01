@@ -20,9 +20,11 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
 import com.bytechef.platform.ai.skill.file.storage.AiSkillFileStorage;
+import com.bytechef.platform.ai.skill.util.AiSkillArchive;
 import com.bytechef.platform.ai.skill.util.AiSkillContentHash;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.SQLException;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -151,6 +153,25 @@ public class AiSkillWriter {
         });
 
         return fileEntry;
+    }
+
+    @SuppressFBWarnings(
+        value = "UNSAFE_HASH_EQUALS",
+        justification = "The content hash detects unchanged saves and is not a secret")
+    public AiSkill saveEntries(
+        AiSkill lockedAiSkill, Map<String, byte[]> entries, String latestContentHash,
+        @Nullable Integer restoredFromVersion) {
+
+        byte[] zipBytes = AiSkillArchive.writeEntries(entries);
+
+        String contentHash = AiSkillContentHash.of(
+            lockedAiSkill.getName(), lockedAiSkill.getDescription(), zipBytes);
+
+        if (!contentHash.equals(latestContentHash)) {
+            entries.forEach(AiSkillArchive::validateEntrySize);
+        }
+
+        return saveContent(lockedAiSkill, zipBytes, latestContentHash, restoredFromVersion);
     }
 
     private AiSkill saveExistingAiSkill(

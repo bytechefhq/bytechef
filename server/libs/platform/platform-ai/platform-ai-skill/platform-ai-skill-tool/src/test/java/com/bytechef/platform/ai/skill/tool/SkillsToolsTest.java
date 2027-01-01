@@ -24,8 +24,8 @@ import static org.mockito.Mockito.when;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
+import com.bytechef.platform.ai.skill.facade.AiSkillApiFacade;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
-import com.bytechef.platform.ai.skill.facade.AiSkillVersionFacade;
 import com.bytechef.platform.ai.skill.facade.AiSkillVersionFacade.RestoreResult;
 import com.bytechef.platform.ai.skill.tool.SkillsTools.AiSkillVersionInfo;
 import java.util.List;
@@ -36,8 +36,8 @@ import org.junit.jupiter.api.Test;
  */
 class SkillsToolsTest {
 
-    private final AiSkillVersionFacade aiSkillVersionFacade = mock(AiSkillVersionFacade.class);
-    private final SkillsTools skillsTools = new SkillsTools(mock(AiSkillFacade.class), aiSkillVersionFacade);
+    private final AiSkillApiFacade aiSkillApiFacade = mock(AiSkillApiFacade.class);
+    private final SkillsTools skillsTools = new SkillsTools(aiSkillApiFacade, mock(AiSkillFacade.class));
 
     @Test
     void testGetAiSkillVersions() {
@@ -47,7 +47,7 @@ class SkillsToolsTest {
         when(aiSkillVersion.getName()).thenReturn("notes");
         when(aiSkillVersion.getRestoredFromVersion()).thenReturn(1);
         when(aiSkillVersion.getCreatedBy()).thenReturn("ana");
-        when(aiSkillVersionFacade.getAiSkillVersions(7)).thenReturn(List.of(aiSkillVersion));
+        when(aiSkillApiFacade.getAiSkillVersions(7)).thenReturn(List.of(aiSkillVersion));
 
         assertThat(skillsTools.getAiSkillVersions(7)).containsExactly(
             new AiSkillVersionInfo(2, "notes", null, 1, "ana", null));
@@ -57,15 +57,15 @@ class SkillsToolsTest {
     void testRestoreAiSkillVersion() {
         RestoreResult restoreResult = new RestoreResult(mock(AiSkill.class), 3, true);
 
-        when(aiSkillVersionFacade.restoreAiSkillVersion(7, 1)).thenReturn(restoreResult);
+        when(aiSkillApiFacade.restoreAiSkillVersion(7, 1)).thenReturn(restoreResult);
 
         assertThat(skillsTools.restoreAiSkillVersion(7, 1)).isSameAs(restoreResult);
     }
 
     @Test
     void testFailuresBecomeToolErrors() {
-        when(aiSkillVersionFacade.getAiSkillVersions(7)).thenThrow(new IllegalArgumentException("AiSkill not found"));
-        when(aiSkillVersionFacade.restoreAiSkillVersion(7, 9))
+        when(aiSkillApiFacade.getAiSkillVersions(7)).thenThrow(new IllegalArgumentException("AiSkill not found"));
+        when(aiSkillApiFacade.restoreAiSkillVersion(7, 9))
             .thenThrow(new IllegalArgumentException("Version 9 does not exist"));
 
         assertThatThrownBy(() -> skillsTools.getAiSkillVersions(7))

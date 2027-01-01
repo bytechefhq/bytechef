@@ -431,7 +431,7 @@ class AiSkillFacadeImpl implements AiSkillFacade {
                 "Skill archive exceeds maximum allowed number of entries (" + MAX_ZIP_ENTRIES + ")");
         }
 
-        return aiSkillWriter.saveContent(aiSkill, AiSkillArchive.writeEntries(entries), latestContentHash, null);
+        return aiSkillWriter.saveEntries(aiSkill, entries, latestContentHash, null);
     }
 
     private String getJobWorkflowId(long jobId, String unknownWorkflowMessage) {

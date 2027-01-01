@@ -82,6 +82,7 @@ public class ProjectWorkflowOwnerContributor implements WorkflowOwnerContributor
 
         List<WorkflowOwner> workflowOwners = new ArrayList<>();
         PermissionService permissionService = permissionServiceProvider.getObject();
+        Map<Long, Boolean> workspaceVisibilities = new HashMap<>();
 
         for (ProjectWorkflow projectWorkflow : projectWorkflows) {
             Project project = projects.get(projectWorkflow.getProjectId());
@@ -93,11 +94,15 @@ public class ProjectWorkflowOwnerContributor implements WorkflowOwnerContributor
             String workflowId = projectWorkflow.getWorkflowId();
             int projectVersion = projectWorkflow.getProjectVersion();
 
+            boolean visible = workspaceVisibilities.computeIfAbsent(
+                project.getWorkspaceId(),
+                workspaceId -> permissionService.hasWorkspaceScope(workspaceId, WORKFLOW_VIEW));
+
             workflowOwners.add(
                 new WorkflowOwner(
                     workflowId, workflowLabels.getOrDefault(workflowId, workflowId), OWNER_TYPE, project.getName(),
                     projectVersion, projectVersion == project.getLastProjectVersion(),
-                    permissionService.hasWorkflowScope(workflowId, WORKFLOW_VIEW)));
+                    visible));
         }
 
         return workflowOwners;

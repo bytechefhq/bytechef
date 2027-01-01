@@ -129,20 +129,22 @@ class AiSkillVersionFacadeImpl implements AiSkillVersionFacade {
 
         byte[] zipBytes = aiSkillFileStorage.readAiSkillFileBytes(aiSkillVersion.getSkillFile());
 
-        if (nameKept) {
-            Map<String, byte[]> entries = AiSkillArchive.readEntries(zipBytes);
-
-            AiSkillArchive.syncSkillMdFrontmatter(entries, restoredName, aiSkillVersion.getDescription());
-
-            zipBytes = AiSkillArchive.writeEntries(entries);
-        }
-
         String latestContentHash = aiSkillWriter.getLatestContentHash(aiSkill);
 
         aiSkill.setName(restoredName);
         aiSkill.setDescription(aiSkillVersion.getDescription());
 
-        AiSkill restoredAiSkill = aiSkillWriter.saveContent(aiSkill, zipBytes, latestContentHash, version);
+        AiSkill restoredAiSkill;
+
+        if (nameKept) {
+            Map<String, byte[]> entries = AiSkillArchive.readEntries(zipBytes);
+
+            AiSkillArchive.syncSkillMdFrontmatter(entries, restoredName, aiSkillVersion.getDescription());
+
+            restoredAiSkill = aiSkillWriter.saveEntries(aiSkill, entries, latestContentHash, version);
+        } else {
+            restoredAiSkill = aiSkillWriter.saveContent(aiSkill, zipBytes, latestContentHash, version);
+        }
 
         int latestVersion = aiSkillVersionService.fetchLatestVersion(id)
             .map(AiSkillVersion::getVersion)
