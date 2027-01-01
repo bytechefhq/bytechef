@@ -1,6 +1,7 @@
 query aiSkillUpdate($id: ID!) {
     aiSkillUpdate(id: $id) {
         commitSha
+        version
         name
         description
         editedSinceImport

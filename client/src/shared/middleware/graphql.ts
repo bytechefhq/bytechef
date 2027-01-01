@@ -493,6 +493,7 @@ export type UpdateAiAutoMemoryMutation = { updateAiAutoMemory: { id: string, wor
 export type AcceptAiSkillUpdateMutationVariables = Exact<{
   id: string | number;
   commitSha: string;
+  version: number;
 }>;
 
 
@@ -545,7 +546,7 @@ export type AiSkillUpdateQueryVariables = Exact<{
 }>;
 
 
-export type AiSkillUpdateQuery = { aiSkillUpdate: { commitSha: string, name: string, description: string | null, editedSinceImport: boolean, files: Array<{ path: string, changeType: Types.AiSkillFileChangeType, binary: boolean, currentContent: string | null, newContent: string | null }> } };
+export type AiSkillUpdateQuery = { aiSkillUpdate: { commitSha: string, version: number, name: string, description: string | null, editedSinceImport: boolean, files: Array<{ path: string, changeType: Types.AiSkillFileChangeType, binary: boolean, currentContent: string | null, newContent: string | null }> } };
 
 export type AiSkillUsagesQueryVariables = Exact<{
   id: string | number;
@@ -5791,8 +5792,8 @@ export const useUpdateAiAutoMemoryMutation = <
     )};
 
 export const AcceptAiSkillUpdateDocument = new TypedDocumentString(`
-    mutation acceptAiSkillUpdate($id: ID!, $commitSha: String!) {
-  acceptAiSkillUpdate(id: $id, commitSha: $commitSha) {
+    mutation acceptAiSkillUpdate($id: ID!, $commitSha: String!, $version: Int!) {
+  acceptAiSkillUpdate(id: $id, commitSha: $commitSha, version: $version) {
     id
     name
   }
@@ -5985,6 +5986,7 @@ export const AiSkillUpdateDocument = new TypedDocumentString(`
     query aiSkillUpdate($id: ID!) {
   aiSkillUpdate(id: $id) {
     commitSha
+    version
     name
     description
     editedSinceImport

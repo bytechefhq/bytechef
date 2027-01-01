@@ -727,6 +727,8 @@ export type AiSkillUpdate = {
   editedSinceImport: Scalars['Boolean']['output'];
   files: Array<AiSkillUpdateFile>;
   name: Scalars['String']['output'];
+  /** The version of the skill that the changes were compared with */
+  version: Scalars['Int']['output'];
 };
 
 export type AiSkillUpdateFile = {
@@ -3549,6 +3551,7 @@ export type Mutation = {
 export type MutationAcceptAiSkillUpdateArgs = {
   commitSha: Scalars['String']['input'];
   id: Scalars['ID']['input'];
+  version: Scalars['Int']['input'];
 };
 
 
