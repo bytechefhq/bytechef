@@ -17,6 +17,7 @@
 package com.bytechef.automation.ai.building.rule.tool;
 
 import com.bytechef.automation.ai.building.rule.domain.BuildingRule;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -49,10 +50,13 @@ public class SuggestBuildingRuleTools {
             required = false,
             description = "The id of the project this chat is about, when there is one") @Nullable Long projectId) {
 
-        return new BuildingRuleSuggestion(KIND, rule.strip(), scope, projectId, NEXT_STEP);
+        String suggestionId = String.valueOf(UUID.randomUUID());
+
+        return new BuildingRuleSuggestion(KIND, suggestionId, rule.strip(), scope, projectId, NEXT_STEP);
     }
 
     public record BuildingRuleSuggestion(
-        String kind, String text, BuildingRule.Scope scope, @Nullable Long projectId, String nextStep) {
+        String kind, String suggestionId, String text, BuildingRule.Scope scope, @Nullable Long projectId,
+        String nextStep) {
     }
 }

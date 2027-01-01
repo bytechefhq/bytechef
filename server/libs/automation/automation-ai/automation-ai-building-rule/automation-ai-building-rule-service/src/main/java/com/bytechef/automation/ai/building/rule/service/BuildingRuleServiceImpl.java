@@ -36,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class BuildingRuleServiceImpl implements BuildingRuleService {
 
+    private static final Pattern INVISIBLE_PATTERN = Pattern.compile("[\\p{Cf}&&[^\\x{200C}\\x{200D}]]");
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("[\\s\\p{Z}\\p{Cc}]+");
 
     private final BuildingRuleRepository buildingRuleRepository;
@@ -125,7 +126,9 @@ public class BuildingRuleServiceImpl implements BuildingRuleService {
     }
 
     private static String normalizeText(String text) {
-        Matcher matcher = WHITESPACE_PATTERN.matcher(text);
+        Matcher invisibleMatcher = INVISIBLE_PATTERN.matcher(text);
+
+        Matcher matcher = WHITESPACE_PATTERN.matcher(invisibleMatcher.replaceAll(""));
 
         String normalizedText = matcher.replaceAll(" ")
             .strip();

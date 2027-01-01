@@ -155,6 +155,11 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
         return systemMessage;
     }
 
+    @Override
+    protected SystemMessage createSystemMessage(State state, List<Context> contexts) {
+        return buildSystemMessage(state, contexts);
+    }
+
     protected SystemMessage buildSystemMessage(State state, List<Context> contexts, String... sections) {
         return toSystemMessage(systemMessageContent(state, contexts, sections));
     }

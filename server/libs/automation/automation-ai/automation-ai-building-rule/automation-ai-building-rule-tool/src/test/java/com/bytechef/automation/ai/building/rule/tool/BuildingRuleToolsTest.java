@@ -99,6 +99,7 @@ class BuildingRuleToolsTest {
             suggestBuildingRuleTools.suggestBuildingRule(" Always add an error handler ", BuildingRule.Scope.USER, 3L);
 
         assertThat(buildingRuleSuggestion.kind()).isEqualTo("building-rule-suggestion");
+        assertThat(buildingRuleSuggestion.suggestionId()).isNotBlank();
         assertThat(buildingRuleSuggestion.text()).isEqualTo("Always add an error handler");
         assertThat(buildingRuleSuggestion.projectId()).isEqualTo(3);
         assertThat(buildingRuleSuggestion.nextStep()).contains("Nothing is saved yet");

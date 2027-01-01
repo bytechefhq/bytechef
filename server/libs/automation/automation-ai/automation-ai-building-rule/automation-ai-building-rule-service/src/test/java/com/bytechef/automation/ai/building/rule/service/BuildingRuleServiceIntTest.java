@@ -121,6 +121,19 @@ class BuildingRuleServiceIntTest {
     }
 
     @Test
+    void testCreateRemovesInvisibleCharacters() {
+        String hiddenText = new StringBuilder("Name\u200B every\u202E step")
+            .appendCodePoint(0xE0068)
+            .appendCodePoint(0xE0069)
+            .append(" \u0646\u200C\u0647")
+            .toString();
+
+        BuildingRule buildingRule = buildingRuleService.create(BuildingRule.ofOrganization(hiddenText));
+
+        assertThat(buildingRule.getText()).isEqualTo("Name every step \u0646\u200C\u0647");
+    }
+
+    @Test
     void testCreateRefusesABlankRule() {
         assertConfigurationException(
             () -> buildingRuleService.create(BuildingRule.ofOrganization(" \n ")),
