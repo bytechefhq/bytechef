@@ -159,7 +159,7 @@ class AgentToolCatalogTest {
         assertThat(projectWorkflowAgent.capturedChatClient).isSameAs(ruledChatClient);
 
         verify(chatClientBuilder).defaultAdvisors(any(BuildingRulesAdvisor.class));
-        verify(chatClientBuilder).defaultTools(toolCallbacks);
+        verify(chatClientBuilder).defaultTools(toolCallbacks.toArray());
     }
 
     @Test

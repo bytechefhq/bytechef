@@ -163,9 +163,11 @@ public class AgentToolCatalogImpl implements AgentToolCatalog {
             return chatClient;
         }
 
+        List<ToolCallback> toolCallbacks = buildingRuleToolCallbacks.getSubAgentToolCallbacks();
+
         return chatClient.mutate()
             .defaultAdvisors(new BuildingRulesAdvisor(buildingRulePromptProvider))
-            .defaultTools(buildingRuleToolCallbacks.getSubAgentToolCallbacks())
+            .defaultTools(toolCallbacks.toArray())
             .build();
     }
 
