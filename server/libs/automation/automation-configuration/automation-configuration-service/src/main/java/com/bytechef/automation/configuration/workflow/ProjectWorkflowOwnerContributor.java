@@ -96,7 +96,8 @@ public class ProjectWorkflowOwnerContributor implements WorkflowOwnerContributor
 
             boolean visible = workspaceVisibilities.computeIfAbsent(
                 project.getWorkspaceId(),
-                workspaceId -> permissionService.hasWorkspaceScope(workspaceId, WORKFLOW_VIEW));
+                workspaceId -> workspaceId != null &&
+                    permissionService.hasWorkspaceScope(workspaceId, WORKFLOW_VIEW));
 
             workflowOwners.add(
                 new WorkflowOwner(

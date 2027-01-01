@@ -139,6 +139,23 @@ class ProjectWorkflowOwnerContributorIntTest {
             .containsExactly(false);
     }
 
+    @Test
+    void testOwnerIsNotVisibleWhenTheProjectHasNoWorkspace() {
+        Project project = new Project();
+
+        project.setId(projectId);
+        project.setName("Support");
+
+        ProjectService projectServiceWithoutWorkspace = mock(ProjectService.class);
+
+        when(projectServiceWithoutWorkspace.getProjects(List.of(projectId))).thenReturn(List.of(project));
+
+        assertThat(
+            contributor(true, projectServiceWithoutWorkspace).getWorkflowOwners(List.of(publishedWorkflowId)))
+                .extracting(WorkflowOwner::visible)
+                .containsExactly(false);
+    }
+
     private String addWorkflow(int projectVersion, String label) {
         Workflow workflow = workflowService.create(
             "{\"label\":\"" + label + "\",\"tasks\":[]}", Workflow.Format.JSON, Workflow.SourceType.JDBC);
@@ -149,6 +166,10 @@ class ProjectWorkflowOwnerContributorIntTest {
     }
 
     private ProjectWorkflowOwnerContributor contributor(boolean granted) {
+        return contributor(granted, projectService);
+    }
+
+    private ProjectWorkflowOwnerContributor contributor(boolean granted, ProjectService projectService) {
         PermissionService permissionService = mock(PermissionService.class);
 
         when(permissionService.hasWorkspaceScope(eq(workspaceId), eq("WORKFLOW_VIEW"))).thenReturn(granted);
