@@ -38,7 +38,7 @@ const AiSkillFileDiff = ({baseVersion, change, skillId, version}: AiSkillFileDif
     } = useAiSkillVersionFileContentQuery({id: skillId, path, version}, {enabled: !binary && changeType !== 'removed'});
 
     if (binary) {
-        return <p className="p-4 text-sm text-content-neutral-secondary">{`Binary file ${changeType}`}</p>;
+        return <p className="p-4 text-sm text-content-neutral-secondary">{`Binary or large file ${changeType}`}</p>;
     }
 
     if (isOriginalError || isModifiedError) {

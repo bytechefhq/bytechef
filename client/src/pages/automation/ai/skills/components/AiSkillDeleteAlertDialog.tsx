@@ -14,7 +14,7 @@ interface AiSkillDeleteAlertDialogProps {
 const AiSkillDeleteAlertDialog = ({isPending, onClose, onDelete, skillId, version}: AiSkillDeleteAlertDialogProps) => {
     const {data, isError, isFetching} = useAiSkillUsagesQuery(
         version === undefined ? {id: skillId} : {id: skillId, version},
-        {retry: false, staleTime: 0}
+        {refetchOnWindowFocus: false, retry: false, staleTime: 0}
     );
 
     const usages = isFetching ? undefined : data?.aiSkillUsages;

@@ -33,7 +33,11 @@ export default function useAiSkillVersionHistory({onRestored, skillId}: UseAiSki
         isLoading: isVersionsLoading,
     } = useAiSkillVersionsQuery({id: skillId});
 
-    const {data: usagesData, isError: isUsagesError, isLoading: isUsagesLoading} = useAiSkillUsagesQuery({id: skillId});
+    const {
+        data: usagesData,
+        isError: isUsagesError,
+        isLoading: isUsagesLoading,
+    } = useAiSkillUsagesQuery({id: skillId}, {refetchOnWindowFocus: false});
 
     const versions = useMemo(() => versionsData?.aiSkillVersions ?? [], [versionsData]);
 
@@ -41,6 +45,10 @@ export default function useAiSkillVersionHistory({onRestored, skillId}: UseAiSki
 
     const restoreAiSkillVersionMutation = useRestoreAiSkillVersionMutation({
         onError: (error: Error) => {
+            setRestoreCandidateVersion(undefined);
+
+            invalidateSkillQueries(queryClient);
+
             toast.error('Failed to restore the version', {description: error.message});
         },
         onSuccess: ({restoreAiSkillVersion}, variables) => {
@@ -71,6 +79,10 @@ export default function useAiSkillVersionHistory({onRestored, skillId}: UseAiSki
 
     const deleteAiSkillVersionMutation = useDeleteAiSkillVersionMutation({
         onError: (error: Error) => {
+            setDeleteCandidateVersion(undefined);
+
+            invalidateSkillQueries(queryClient);
+
             toast.error('Failed to delete the version', {description: error.message});
         },
         onSuccess: (_data, variables) => {

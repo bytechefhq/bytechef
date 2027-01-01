@@ -15,7 +15,10 @@ const {
 } = vi.hoisted(() => ({
     deleteMutate: vi.fn(),
     invalidateSkillQueries: vi.fn(),
-    mutationOptions: {} as Record<string, {onSuccess: (data: unknown, variables: unknown) => void}>,
+    mutationOptions: {} as Record<
+        string,
+        {onError: (error: Error) => void; onSuccess: (data: unknown, variables: unknown) => void}
+    >,
     restoreMutate: vi.fn(),
     toast: {error: vi.fn(), info: vi.fn(), success: vi.fn()},
     useAiSkillUsagesQuery: vi.fn(),
@@ -188,6 +191,18 @@ describe('AiSkillVersionHistorySheet', () => {
         expect(toast[type]).toHaveBeenCalledWith(message);
         expect(invalidateSkillQueries).toHaveBeenCalled();
         expect(onRestored).toHaveBeenCalled();
+    });
+
+    it.each([
+        ['restore', 'Failed to restore the version'],
+        ['delete', 'Failed to delete the version'],
+    ])('loads the versions again after a failed %s', (operation, message) => {
+        renderSheet();
+
+        act(() => mutationOptions[operation].onError(new Error('Version 2 of the skill no longer exists')));
+
+        expect(toast.error).toHaveBeenCalledWith(message, {description: 'Version 2 of the skill no longer exists'});
+        expect(invalidateSkillQueries).toHaveBeenCalled();
     });
 
     it('deletes a version after the usage check', async () => {

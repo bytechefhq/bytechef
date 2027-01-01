@@ -83,7 +83,7 @@ describe('AiSkillVersionCompareDialog', () => {
         renderDialog();
 
         expect(screen.getByRole('button', {name: 'Changed logo.png'})).toHaveAttribute('aria-current', 'true');
-        expect(screen.getByText('Binary file changed')).toBeInTheDocument();
+        expect(screen.getByText('Binary or large file changed')).toBeInTheDocument();
         expect(screen.queryByTestId('diff')).not.toBeInTheDocument();
     });
 
