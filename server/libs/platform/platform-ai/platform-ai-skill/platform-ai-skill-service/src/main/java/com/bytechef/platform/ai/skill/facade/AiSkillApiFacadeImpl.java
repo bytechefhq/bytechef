@@ -27,6 +27,7 @@ import com.bytechef.platform.tag.domain.Tag;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -181,7 +182,15 @@ class AiSkillApiFacadeImpl implements AiSkillApiFacade {
     public RestoreResult restoreAiSkillVersion(long id, int version) {
         checkOwnerOrAdmin(id);
 
-        return aiSkillVersionFacade.restoreAiSkillVersion(id, version);
+        try {
+            return aiSkillVersionFacade.restoreAiSkillVersion(id, version);
+        } catch (IllegalArgumentException illegalArgumentException) {
+            if (!(illegalArgumentException.getCause() instanceof DataIntegrityViolationException)) {
+                throw illegalArgumentException;
+            }
+
+            return aiSkillVersionFacade.restoreAiSkillVersion(id, version);
+        }
     }
 
     @Override
