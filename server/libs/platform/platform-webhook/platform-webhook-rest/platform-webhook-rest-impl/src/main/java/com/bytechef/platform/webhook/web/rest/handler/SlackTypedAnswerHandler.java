@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -47,6 +48,7 @@ import org.springframework.web.client.RestClient;
  */
 public class SlackTypedAnswerHandler {
 
+    private static final String AUTH_TEST = "auth.test";
     private static final String COMPONENT_NAME = "slack";
     private static final String DIRECT_MESSAGE = "im";
     private static final int LAST_RETRY_NUMBER = 3;
@@ -127,10 +129,16 @@ public class SlackTypedAnswerHandler {
             return verification.enumerationFailed() ? toFailedLookupResult(retryNumber) : Result.PASSED_ON;
         }
 
+        String text = unescape(removeBotMention(typedMessage, verifiedOpenQuestions, verifiedConnections));
+
+        if (text.isBlank()) {
+            return Result.PASSED_ON;
+        }
+
         return typedAnswerResolver.resolve(
             new TypedAnswer(
                 COMPONENT_NAME, typedMessage.conversationId(), typedMessage.messageId(),
-                unescape(typedMessage.text()), typedMessage.userId(), retryNumber >= LAST_RETRY_NUMBER),
+                text, typedMessage.userId(), retryNumber >= LAST_RETRY_NUMBER),
             verifiedOpenQuestions, new SlackMessenger(typedMessage, verifiedConnections));
     }
 
@@ -171,6 +179,37 @@ public class SlackTypedAnswerHandler {
                 "Could not call Slack {} for the open question {} of job {}: {}", slackMethod, openQuestion.getId(),
                 openQuestion.getJobId(), getClassName(exception));
         }
+    }
+
+    private @Nullable String fetchBotUserId(Connection connection) {
+        String botToken = SlackRequestVerifier.fetchBotToken(connection);
+
+        if (botToken == null) {
+            return null;
+        }
+
+        try {
+            Map<String, ?> response = asMap(
+                restClient.post()
+                    .uri(SLACK_API_URL + AUTH_TEST)
+                    .header("Authorization", "Bearer " + botToken)
+                    .retrieve()
+                    .body(Map.class));
+
+            if (response != null && Boolean.TRUE.equals(response.get("ok"))) {
+                return fetchText(response, "user_id");
+            }
+
+            log.warn(
+                "Slack refused {} for connection {}: {}", AUTH_TEST, connection.getId(),
+                response == null ? "with an empty body" : response.get("error"));
+        } catch (Exception exception) {
+            log.warn(
+                "Could not call Slack {} for connection {}: {}", AUTH_TEST, connection.getId(),
+                getClassName(exception));
+        }
+
+        return null;
     }
 
     private static @Nullable String fetchText(Map<String, ?> map, String name) {
@@ -283,6 +322,24 @@ public class SlackTypedAnswerHandler {
 
         callSlack(
             openQuestion, connection, POST_MESSAGE, body);
+    }
+
+    private String removeBotMention(
+        TypedMessage typedMessage, List<OpenQuestion> openQuestions, Map<Long, Connection> connections) {
+
+        String text = typedMessage.text();
+
+        if (!text.contains("<@")) {
+            return text;
+        }
+
+        return openQuestions.stream()
+            .filter(openQuestion -> isAskedInPlace(openQuestion, typedMessage))
+            .findFirst()
+            .map(openQuestion -> fetchBotUserId(connections.get(openQuestion.getConnectionId())))
+            .map(botUserId -> text.replaceAll("<@" + Pattern.quote(botUserId) + "(\\|[^>]*)?>", ""))
+            .map(String::strip)
+            .orElse(text);
     }
 
     private static Result toFailedLookupResult(int retryNumber) {
