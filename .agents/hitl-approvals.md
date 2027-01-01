@@ -612,6 +612,15 @@ fails after `OK` is only logged. When the connections cannot be read and nothing
     restarted run stays open.
   - `JobDeletedEvent`: all rows of the job. A resume of a deleted job answers `GONE`.
   - `StopJobEvent` and a job status of COMPLETED, FAILED, STOPPED or CANCELLED: all rows of the job.
+- **Rows on distributed EE.** `OpenQuestionCloseListener` runs in execution-app and sees only the events published
+  there. `RemoteOpenQuestionCloseListener` covers coordinator-app: it is an `ApplicationEventListener`, so
+  `TaskCoordinator` calls it for every job status that arrives over the broker, and on an end status it closes the rows of
+  the job through `RemoteOpenQuestionServiceClient`. That is one call for every run that ends. worker-app and
+  webhook-app have the bean too, but nothing calls it there.
+- **The mention of the bot** is removed from the answer (`SlackTypedAnswerHandler.removeBotMention`), so "@Agent
+  Production" picks the option "Production". The bot's user ID comes from `auth.test`, which is called only for a message
+  that has a mention and is in the place of an open question. When the call fails, the answer keeps the mention. A
+  message with only the mention passes on.
 - **Rows are deleted** by `OpenQuestionCleanupMonitor`, every hour in every tenant, one day after `expires_at`. An
   expired row takes no new answer, so a row that stayed open does no harm after that.
 - **Cost.** Every signed Slack `message` event of a tenant does one indexed row lookup, and every job that ends does one
@@ -619,9 +628,6 @@ fails after `OK` is only logged. When the connections cannot be read and nothing
 - **Known limits:**
   - On distributed EE, while the row lookup fails, every Slack message of the verified app gets `RETRY` and starts its
     run only on Slack's third retry, about six minutes later.
-  - Distributed EE does not close rows on COMPLETED, on an ordinary FAILED, on a stop raised in coordinator-app or when
-    the coordinator's sweep fails an approval, because coordinator-app publishes those events and the listener runs in
-    execution-app. The rows expire. Until then a leftover row can cause the "more than one open question" note.
   - A question that is stored after its run was stopped keeps its row until it expires.
   - A message written just after the question was posted, but before the person saw it, counts as the answer.
   - A typed message that has claimed the row and then loses to a click is dropped: it neither answers nor starts a run.
@@ -674,6 +680,11 @@ question. It works as in Slack except for what follows. Not tried with a real nu
 
 - **The person is the chat.** The trigger declares `personId(conversationId)`, and both are the sender's number as
   digits. Group messages (`group_id`) pass on.
+- **People with a hidden number.** Meta leaves out `from` for a person who has a username and whose number it does not
+  share, and sends only `from_user_id`, such as `US.13491208655302741918`. That ID is then the conversation and the
+  person. A message to it has `recipient` in place of `to`. It is never reduced to digits, and in Who Can Answer it
+  matches only itself. Meta can send the number in one message and leave it out in another, so a typed answer looks for
+  questions under both ids.
 - **The receipt** is returned for every question with a `questionPersonId` when the connection has an `appSecret`, also
   when the message has only the link, so typing answers it too.
 - **Buttons.** `WhatsAppQuestionChoices` turns one single-choice question into up to 3 reply buttons (up to 20
@@ -694,6 +705,8 @@ question. It works as in Slack except for what follows. Not tried with a real nu
 - **Nothing is edited** after an answer. The notes are text messages. With more than one open question, the note asks the
   person to reply to the question.
 - **Known limits:**
+  - When Meta starts or stops sharing a person's number, the trigger starts a new conversation for that person.
+  - The Who Can Answer field warns that a user ID is not a phone number, but saves it.
   - The question needs an open 24-hour window. The question channel has no Reply Template.
   - A typed answer or a press does not reach the trigger, so `WhatsAppConversationUtils` does not count it as the
     person's last message. A reply sent more than 24 hours after the last message that reached the trigger uses the Reply
