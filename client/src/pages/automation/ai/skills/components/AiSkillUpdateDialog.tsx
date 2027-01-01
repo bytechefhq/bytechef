@@ -35,13 +35,19 @@ const AiSkillUpdateDialog = ({onClose, onUpdated, skillId, unsavedChanges}: AiSk
 
     const queryClient = useQueryClient();
 
-    const {data, error, isFetching} = useAiSkillUpdateQuery(
+    const {data, error, isFetching, refetch} = useAiSkillUpdateQuery(
         {id: skillId},
         {gcTime: 0, refetchOnWindowFocus: false, retry: false, staleTime: 0}
     );
 
     const acceptAiSkillUpdateMutation = useAcceptAiSkillUpdateMutation({
-        onError: (acceptError: Error) => toast.error('Failed to update the skill', {description: acceptError.message}),
+        onError: (acceptError: Error) => {
+            toast.error('Failed to update the skill', {description: acceptError.message});
+
+            invalidateSkillQueries(queryClient);
+
+            void refetch();
+        },
         onSuccess: () => {
             invalidateSkillQueries(queryClient);
 
@@ -153,7 +159,12 @@ const AiSkillUpdateDialog = ({onClose, onUpdated, skillId, unsavedChanges}: AiSk
                             disabled={!update || acceptAiSkillUpdateMutation.isPending}
                             label={acceptAiSkillUpdateMutation.isPending ? 'Updating...' : 'Accept update'}
                             onClick={() =>
-                                update && acceptAiSkillUpdateMutation.mutate({commitSha: update.commitSha, id: skillId})
+                                update &&
+                                acceptAiSkillUpdateMutation.mutate({
+                                    commitSha: update.commitSha,
+                                    id: skillId,
+                                    version: update.version,
+                                })
                             }
                         />
                     </DialogFooter>
