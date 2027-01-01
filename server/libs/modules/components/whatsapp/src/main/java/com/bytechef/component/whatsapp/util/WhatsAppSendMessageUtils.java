@@ -18,7 +18,6 @@ package com.bytechef.component.whatsapp.util;
 
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.MESSAGING_PRODUCT;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.PHONE_NUMBER_ID;
-import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.RECEIVE_USER;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.RECIPIENT_TYPE;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.TYPE;
 
@@ -57,7 +56,7 @@ public class WhatsAppSendMessageUtils {
                     Http.Body.of(
                         MESSAGING_PRODUCT, "whatsapp",
                         RECIPIENT_TYPE, "individual",
-                        RECEIVE_USER, to,
+                        WhatsAppConversationUtils.getRecipientField(to), to.trim(),
                         TYPE, type,
                         type, content))
                 .configuration(Http.responseType(Http.ResponseType.JSON))

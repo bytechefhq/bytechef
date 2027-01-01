@@ -25,6 +25,8 @@ The **Message Received** trigger registers its own address with Meta when you en
 - The system user needs access to the WhatsApp Business Account, and its token the `whatsapp_business_management` and `whatsapp_business_messaging` permissions.
 - A phone number sends its messages to one address. Use one enabled workflow or agent per phone number.
 
+WhatsApp hides the phone number of some people who have a username. Their messages arrive with a user ID, such as `US.13491208655302741918`, in place of the number. You can use that ID wherever the component asks for a phone number.
+
 Photos, documents, videos and audio arrive as attachments. Files larger than 25 MB are skipped.
 
 ## Reply after 24 hours

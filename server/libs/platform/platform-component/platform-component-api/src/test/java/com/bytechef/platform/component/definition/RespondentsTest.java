@@ -319,6 +319,14 @@ class RespondentsTest {
     }
 
     @Test
+    void testAWhatsAppUserIdMatchesOnlyItself() {
+        assertThat(matches(Place.WHATSAPP, "HR.385912345678", "HR.385912345678")).isTrue();
+        assertThat(matches(Place.WHATSAPP, "HR.385912345678", "US.385912345678")).isFalse();
+        assertThat(matches(Place.WHATSAPP, "+385 91 234 5678", "HR.385912345678")).isFalse();
+        assertThat(matches(Place.WHATSAPP, "HR.385912345678", "385912345678")).isFalse();
+    }
+
+    @Test
     void testTheSameIdInAnotherPlaceDoesNotMatch() {
         assertThat(matches(Place.TELEGRAM, "42", "42")).isTrue();
         assertThat(Respondents.matches(List.of(new Respondent(Place.TELEGRAM, "42", null)), Place.DISCORD, "42"))

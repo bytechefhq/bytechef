@@ -17,6 +17,8 @@
 package com.bytechef.component.whatsapp.util;
 
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.PHONE_NUMBER_ID;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.RECEIVE_USER;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.RECIPIENT;
 
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
@@ -27,6 +29,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,11 +46,20 @@ public class WhatsAppConversationUtils {
     private static final int MAX_MESSAGE_IDS = 20;
     private static final String MESSAGE_IDS = "messageIds";
     private static final Duration REPLY_WINDOW = Duration.ofHours(24);
+    private static final Pattern USER_ID_PATTERN = Pattern.compile("[A-Z]{2}\\.[A-Za-z0-9.]+");
 
     private WhatsAppConversationUtils() {
     }
 
-    public static String getDigits(@Nullable Object phoneNumber) {
+    public static String getConversationId(@Nullable String phoneNumberOrUserId) {
+        return isUserId(phoneNumberOrUserId) ? phoneNumberOrUserId.trim() : getDigits(phoneNumberOrUserId);
+    }
+
+    public static String getRecipientField(String phoneNumberOrUserId) {
+        return isUserId(phoneNumberOrUserId) ? RECIPIENT : RECEIVE_USER;
+    }
+
+    private static String getDigits(@Nullable Object phoneNumber) {
         String string = phoneNumber == null ? "" : phoneNumber.toString();
 
         return string.replaceAll("\\D", "");
@@ -132,8 +145,18 @@ public class WhatsAppConversationUtils {
         return now.getEpochSecond();
     }
 
-    private static String getKey(String phoneNumber, Parameters connectionParameters) {
+    private static String getKey(String phoneNumberOrUserId, Parameters connectionParameters) {
         return "conversation:" + connectionParameters.getRequiredString(PHONE_NUMBER_ID) + ":" +
-            getDigits(phoneNumber);
+            getConversationId(phoneNumberOrUserId);
+    }
+
+    private static boolean isUserId(@Nullable String phoneNumberOrUserId) {
+        if (phoneNumberOrUserId == null) {
+            return false;
+        }
+
+        Matcher matcher = USER_ID_PATTERN.matcher(phoneNumberOrUserId.trim());
+
+        return matcher.matches();
     }
 }

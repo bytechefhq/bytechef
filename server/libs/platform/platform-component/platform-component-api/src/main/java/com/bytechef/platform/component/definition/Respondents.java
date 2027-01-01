@@ -38,6 +38,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -56,6 +58,7 @@ public final class Respondents {
     private static final String ID = "id";
     private static final String NAME = "name";
     private static final String PLACE = "place";
+    private static final Pattern WHATSAPP_USER_ID_PATTERN = Pattern.compile("[A-Z]{2}\\.[A-Za-z0-9.]+");
 
     private Respondents() {
     }
@@ -249,10 +252,20 @@ public final class Respondents {
             .anyMatch(place -> place == Place.BYTECHEF || channelPlaces.contains(place));
     }
 
+    private static boolean isWhatsAppUserId(String id) {
+        Matcher matcher = WHATSAPP_USER_ID_PATTERN.matcher(id);
+
+        return matcher.matches();
+    }
+
     private static boolean matchesId(Place place, String listedId, String id) {
         return switch (place) {
             case BYTECHEF, MICROSOFT_TEAMS_BOT -> listedId.equalsIgnoreCase(id);
             case WHATSAPP -> {
+                if (isWhatsAppUserId(listedId) || isWhatsAppUserId(id)) {
+                    yield listedId.equals(id);
+                }
+
                 String listedDigits = toDigits(listedId);
 
                 yield !listedDigits.isEmpty() && listedDigits.equals(toDigits(id));

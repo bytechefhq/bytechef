@@ -218,6 +218,18 @@ class WhatsAppApprovalChannelTest {
     }
 
     @Test
+    void testAUserIdIsSentAsTheRecipient() throws Exception {
+        givenResponse(Map.of("messages", List.of(Map.of("id", "wamid.1"))));
+
+        Map<String, Object> userId = Map.of("to", "US.13491208655302741918");
+
+        assertThat(perform(question(List.of("A"), userId), "app-secret"))
+            .isEqualTo(new DeliveryReceipt("US.13491208655302741918", null, "wamid.1"));
+        assertThat(bodyContent()).containsEntry("recipient", "US.13491208655302741918")
+            .doesNotContainKey("to");
+    }
+
+    @Test
     void testAQuestionWithAPersonReturnsAReceipt() throws Exception {
         givenResponse(Map.of("messages", List.of(Map.of("id", "wamid.1"))));
 

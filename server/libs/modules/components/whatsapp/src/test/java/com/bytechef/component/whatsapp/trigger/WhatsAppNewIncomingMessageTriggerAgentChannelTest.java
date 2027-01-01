@@ -236,6 +236,51 @@ class WhatsAppNewIncomingMessageTriggerAgentChannelTest {
     }
 
     @Test
+    void testAPersonWithoutAPhoneNumberFiresWithTheirUserId() {
+        Map<String, Object> message = Map.of(
+            "from_user_id", "US.13491208655302741918", "id", "wamid.1", "timestamp", "1765540000", "type", "text",
+            "text", Map.of("body", "Hi"));
+
+        Map<String, Object> payload = getPayload(Map.of(MESSAGES, List.of(message)));
+
+        List<?> requests = webhookRequest(payload);
+
+        assertEquals(1, requests.size());
+
+        Map<?, ?> request = assertInstanceOf(Map.class, requests.getFirst());
+
+        assertEquals("US.13491208655302741918", request.get("conversationId"));
+        assertTrue(accountData.containsKey("conversation:" + PHONE_NUMBER_ID + ":US.13491208655302741918"));
+    }
+
+    @Test
+    void testThePhoneNumberIsUsedWhenBothIdsAreSent() {
+        Map<String, Object> message = Map.of(
+            "from", "385915555555", "from_user_id", "HR.13491208655302741918", "type", "text", "text",
+            Map.of("body", "Hi"));
+
+        Map<?, ?> request = assertInstanceOf(
+            Map.class, webhookRequest(getPayload(Map.of(MESSAGES, List.of(message)))).getFirst());
+
+        assertEquals("385915555555", request.get("conversationId"));
+    }
+
+    @Test
+    void testSenderNumberCanBeAUserId() {
+        Map<String, Object> payload = getPayload(
+            Map.of(
+                MESSAGES, List.of(
+                    Map.of("from_user_id", "HR.385915555555", "type", "text", "text", Map.of("body", "Hi")),
+                    Map.of(
+                        "from", "385910000000", "from_user_id", "HR.1", "type", "text", "text",
+                        Map.of("body", "Hi")))));
+
+        assertEquals(1, webhookRequest(payload, Map.of("senderNumber", "HR.385915555555")).size());
+        assertEquals(1, webhookRequest(payload, Map.of("senderNumber", "HR.1")).size());
+        assertEquals(List.of(), webhookRequest(payload, Map.of("senderNumber", "+385 91 555 5555")));
+    }
+
+    @Test
     void testApprovalButtonRepliesDoNotFire() {
         Map<String, Object> value = Map.of(
             MESSAGES, List.of(

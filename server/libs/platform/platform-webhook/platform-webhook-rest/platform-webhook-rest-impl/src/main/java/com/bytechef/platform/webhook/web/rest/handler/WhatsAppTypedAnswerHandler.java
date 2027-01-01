@@ -98,6 +98,12 @@ public class WhatsAppTypedAnswerHandler {
             date.isAfter(createdDate.minus(MAX_CLOCK_DIFFERENCE));
     }
 
+    private static boolean isSentByBusiness(
+        @Nullable Object quotedSenderId, @Nullable Object senderPhoneNumber, List<String> senderIds) {
+
+        return quotedSenderId == null ? senderPhoneNumber != null : !senderIds.contains(quotedSenderId);
+    }
+
     private static @Nullable Instant parseDate(@Nullable Object timestamp) {
         try {
             return timestamp == null ? null : Instant.ofEpochSecond(Long.parseLong(String.valueOf(timestamp)));
@@ -124,9 +130,14 @@ public class WhatsAppTypedAnswerHandler {
 
         if (date == null || phoneNumberId == null || text == null || !Objects.equals(content.get("type"), TEXT) ||
             content.get("group_id") != null || !(text.get("body") instanceof String body) || body.isBlank() ||
-            !(content.get("from") instanceof String from) || from.isBlank() ||
             !(content.get("id") instanceof String messageId) || messageId.isBlank()) {
 
+            return null;
+        }
+
+        List<String> senderIds = WhatsAppPayloadUtils.getSenderIds(content);
+
+        if (senderIds.isEmpty()) {
             return null;
         }
 
@@ -135,24 +146,45 @@ public class WhatsAppTypedAnswerHandler {
         String quotedMessageId = context != null && context.get("id") instanceof String id ? id : null;
 
         return new TypedMessage(
-            date, from, messageId, phoneNumberId, quotedMessageId,
-            quotedMessageId != null && !Objects.equals(context.get("from"), from), body,
-            WhatsAppPayloadUtils.fetchContactName(value, from));
+            date, messageId, phoneNumberId, quotedMessageId,
+            quotedMessageId != null && isSentByBusiness(context.get("from"), content.get("from"), senderIds),
+            senderIds, body, WhatsAppPayloadUtils.fetchContactName(value, senderIds.getFirst()));
+    }
+
+    private Conversation fetchConversation(List<String> senderIds) {
+        Conversation conversation = null;
+
+        for (String senderId : senderIds) {
+            List<OpenQuestion> openQuestions = openQuestionService.getConversationOpenQuestions(
+                COMPONENT_NAME, senderId);
+
+            if (openQuestions.stream()
+                .anyMatch(openQuestion -> !openQuestion.isClosed())) {
+
+                return new Conversation(openQuestions, senderId);
+            }
+
+            if (conversation == null || conversation.isEmpty()) {
+                conversation = new Conversation(openQuestions, senderId);
+            }
+        }
+
+        return Objects.requireNonNull(conversation);
     }
 
     private @Nullable Result resolve(
         TypedMessage typedMessage, String rawBody, String signature, boolean lastAttempt,
         Consumer<OpenQuestion> failedResumeConsumer) {
 
-        List<OpenQuestion> openQuestions;
+        Conversation conversation;
         List<OpenQuestion> unverifiedOpenQuestions = new ArrayList<>();
         Map<Long, Optional<Connection>> connections = new HashMap<>();
         Map<Long, Connection> verifiedConnections = new HashMap<>();
 
         try {
-            openQuestions = openQuestionService.getConversationOpenQuestions(COMPONENT_NAME, typedMessage.from());
+            conversation = fetchConversation(typedMessage.senderIds());
 
-            for (OpenQuestion openQuestion : openQuestions) {
+            for (OpenQuestion openQuestion : conversation.openQuestions()) {
                 Optional<Connection> connectionOptional = connections.computeIfAbsent(
                     openQuestion.getConnectionId(), connectionService::fetchConnection);
 
@@ -178,7 +210,10 @@ public class WhatsAppTypedAnswerHandler {
             return null;
         }
 
-        List<OpenQuestion> verifiedOpenQuestions = openQuestions.stream()
+        String senderId = conversation.senderId();
+
+        List<OpenQuestion> verifiedOpenQuestions = conversation.openQuestions()
+            .stream()
             .filter(openQuestion -> verifiedConnections.containsKey(openQuestion.getConnectionId()))
             .toList();
 
@@ -188,10 +223,9 @@ public class WhatsAppTypedAnswerHandler {
 
         Result result = typedAnswerResolver.resolve(
             new TypedAnswer(
-                COMPONENT_NAME, typedMessage.from(), typedMessage.messageId(), typedMessage.text(),
-                typedMessage.from(), lastAttempt),
+                COMPONENT_NAME, senderId, typedMessage.messageId(), typedMessage.text(), senderId, lastAttempt),
             quotedOpenQuestions.isEmpty() ? verifiedOpenQuestions : quotedOpenQuestions,
-            new WhatsAppMessenger(failedResumeConsumer, typedMessage, verifiedConnections));
+            new WhatsAppMessenger(failedResumeConsumer, senderId, typedMessage, verifiedConnections));
 
         if (result == Result.PASSED_ON) {
             unverifiedOpenQuestions.forEach(openQuestion -> log.warn(
@@ -215,14 +249,16 @@ public class WhatsAppTypedAnswerHandler {
     private final class WhatsAppMessenger implements Messenger {
 
         private final Consumer<OpenQuestion> failedResumeConsumer;
+        private final String senderId;
         private final TypedMessage typedMessage;
         private final Map<Long, Connection> verifiedConnections;
 
         private WhatsAppMessenger(
-            Consumer<OpenQuestion> failedResumeConsumer, TypedMessage typedMessage,
+            Consumer<OpenQuestion> failedResumeConsumer, String senderId, TypedMessage typedMessage,
             Map<Long, Connection> verifiedConnections) {
 
             this.failedResumeConsumer = failedResumeConsumer;
+            this.senderId = senderId;
             this.typedMessage = typedMessage;
             this.verifiedConnections = verifiedConnections;
         }
@@ -261,19 +297,26 @@ public class WhatsAppTypedAnswerHandler {
             };
 
             whatsAppGraphClient.sendText(
-                verifiedConnections.get(openQuestion.getConnectionId()), typedMessage.from(), text);
+                verifiedConnections.get(openQuestion.getConnectionId()), senderId, text);
         }
 
         @Override
         public Responder toResponder(OpenQuestion openQuestion) {
             return Responder.whatsApp(
-                typedMessage.from(), typedMessage.userName(), Set.of(openQuestion.getConnectionId()));
+                senderId, typedMessage.userName(), Set.of(openQuestion.getConnectionId()));
+        }
+    }
+
+    private record Conversation(List<OpenQuestion> openQuestions, String senderId) {
+
+        private boolean isEmpty() {
+            return openQuestions.isEmpty();
         }
     }
 
     private record TypedMessage(
-        Instant date, String from, String messageId, String phoneNumberId, @Nullable String quotedMessageId,
-        boolean quotesBusiness, String text, @Nullable String userName) {
+        Instant date, String messageId, String phoneNumberId, @Nullable String quotedMessageId,
+        boolean quotesBusiness, List<String> senderIds, String text, @Nullable String userName) {
 
         private boolean isWrittenAfter(OpenQuestion openQuestion) {
             Instant createdDate = openQuestion.getCreatedDate();

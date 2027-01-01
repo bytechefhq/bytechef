@@ -55,7 +55,9 @@ final class WhatsAppPayloadUtils {
         List<Map<String, ?>> contacts = asMaps(value.get("contacts"));
 
         Map<String, ?> contact = contacts.stream()
-            .filter(curContact -> sender != null && sender.equals(curContact.get("wa_id")))
+            .filter(
+                curContact -> sender != null &&
+                    (sender.equals(curContact.get("wa_id")) || sender.equals(curContact.get("user_id"))))
             .findFirst()
             .orElseGet(() -> contacts.isEmpty() ? null : contacts.getFirst());
 
@@ -69,6 +71,18 @@ final class WhatsAppPayloadUtils {
 
         return metadata != null && metadata.get("phone_number_id") instanceof String phoneNumberId
             ? phoneNumberId : null;
+    }
+
+    static List<String> getSenderIds(Map<String, ?> content) {
+        List<String> senderIds = new ArrayList<>();
+
+        for (String name : List.of("from", "from_user_id")) {
+            if (content.get(name) instanceof String senderId && !senderId.isBlank()) {
+                senderIds.add(senderId);
+            }
+        }
+
+        return senderIds;
     }
 
     static List<Message> getMessages(String rawBody) {

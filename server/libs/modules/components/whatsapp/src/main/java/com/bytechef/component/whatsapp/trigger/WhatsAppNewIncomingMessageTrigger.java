@@ -37,7 +37,7 @@ import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.ID;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.MESSAGES;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.PHONE_NUMBER_ID;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.SENDER_NUMBER;
-import static com.bytechef.component.whatsapp.util.WhatsAppConversationUtils.getDigits;
+import static com.bytechef.component.whatsapp.util.WhatsAppConversationUtils.getConversationId;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.Parameters;
@@ -51,6 +51,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Luka Ljubić
@@ -70,7 +71,8 @@ public class WhatsAppNewIncomingMessageTrigger {
                 .description(
                     "Only trigger on messages from this phone number. Leave empty to accept messages from everyone. " +
                         "For some countries, e.g. Mexico, Argentina and Brazil, WhatsApp reports the number with or " +
-                        "without an extra digit; use the number from a received message.")
+                        "without an extra digit; use the number from a received message. For a person whose phone " +
+                        "number WhatsApp hides, use the user ID from a received message.")
                 .required(false),
             string(FALLBACK_TEMPLATE_NAME)
                 .label("Reply Template")
@@ -117,7 +119,7 @@ public class WhatsAppNewIncomingMessageTrigger {
         Map<String, Object> content = body.getContent(new TypeReference<>() {});
 
         List<Map<String, Object>> requests = new ArrayList<>();
-        String senderNumber = getDigits(inputParameters.getString(SENDER_NUMBER));
+        String senderNumber = getConversationId(inputParameters.getString(SENDER_NUMBER));
 
         List<?> changeValues = WhatsAppWebhookUtils.getChangeValues(
             content, connectionParameters.getRequiredString(PHONE_NUMBER_ID));
@@ -137,11 +139,16 @@ public class WhatsAppNewIncomingMessageTrigger {
         List<Map<String, Object>> requests, Map<?, ?> message, String senderNumber, Parameters connectionParameters,
         TriggerContext context) {
 
-        if (!(message.get("from") instanceof String from)) {
+        String phoneNumber = getSenderId(message, "from");
+        String userId = getSenderId(message, "from_user_id");
+
+        String from = phoneNumber == null ? userId : phoneNumber;
+
+        if (from == null) {
             return;
         }
 
-        if (!senderNumber.isEmpty() && !senderNumber.equals(getDigits(from))) {
+        if (!senderNumber.isEmpty() && !senderNumber.equals(getConversationId(from)) && !senderNumber.equals(userId)) {
             return;
         }
 
@@ -167,6 +174,10 @@ public class WhatsAppNewIncomingMessageTrigger {
         request.put(MESSAGE_ID, messageId == null ? "" : messageId);
 
         requests.add(request);
+    }
+
+    private static @Nullable String getSenderId(Map<?, ?> message, String name) {
+        return message.get(name) instanceof String senderId && !senderId.isBlank() ? senderId : null;
     }
 
     protected static WebhookEnableOutput webhookEnable(

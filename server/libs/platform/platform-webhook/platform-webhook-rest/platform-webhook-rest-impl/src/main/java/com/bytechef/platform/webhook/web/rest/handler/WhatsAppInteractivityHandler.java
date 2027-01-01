@@ -298,7 +298,9 @@ public class WhatsAppInteractivityHandler {
     }
 
     private static @Nullable String fetchSender(Map<String, ?> content) {
-        return content.get("from") instanceof String from && !from.isBlank() ? from : null;
+        List<String> senderIds = WhatsAppPayloadUtils.getSenderIds(content);
+
+        return senderIds.isEmpty() ? null : senderIds.getFirst();
     }
 
     private String toQuestionReplyText(String resumeId, JobResumeOutcome outcome) {

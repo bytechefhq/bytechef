@@ -48,7 +48,10 @@ public class WhatsAppSendTemplateMessageAction {
         .properties(
             string(RECEIVE_USER)
                 .label("Send Message To")
-                .description("Phone number to send the message. It must start with \"+\" sign")
+                .description(
+                    "Phone number to send the message. It must start with \"+\" sign. For a person whose phone number "
+                        +
+                        "WhatsApp hides, use the user ID from a received message.")
                 .required(true),
             string(TEMPLATE_NAME)
                 .label("Template Name")
