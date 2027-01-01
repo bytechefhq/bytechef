@@ -37,6 +37,7 @@ import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
+import com.bytechef.platform.ai.skill.service.AiSkillVersionService;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
@@ -99,6 +100,11 @@ public class AutomationAiAgentIntTestConfiguration {
     @Bean
     ProjectCallback projectCallback() {
         return new ProjectCallback();
+    }
+
+    @Bean
+    AiSkillVersionService aiSkillVersionService() {
+        return Mockito.mock(AiSkillVersionService.class);
     }
 
     @Bean

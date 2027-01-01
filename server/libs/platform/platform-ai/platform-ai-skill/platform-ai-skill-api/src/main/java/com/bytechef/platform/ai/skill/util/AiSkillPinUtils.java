@@ -34,22 +34,62 @@ public final class AiSkillPinUtils {
     }
 
     public static Map<Long, Integer> getPinnedVersions(Map<?, ?> parameters) {
+        if (hasUnreadableVersions(parameters)) {
+            throw new IllegalArgumentException(
+                "Skill Versions has an entry without a skill or without a version number. Complete the entry or " +
+                    "remove it.");
+        }
+
+        return getReadablePinnedVersions(parameters);
+    }
+
+    public static Map<Long, Integer> getReadablePinnedVersions(Map<?, ?> parameters) {
         Map<Long, Integer> pinnedVersions = new HashMap<>();
 
         if (parameters.get(SKILL_VERSIONS) instanceof List<?> skillVersions) {
             for (Object skillVersion : skillVersions) {
-                if (skillVersion instanceof Map<?, ?> skillVersionMap) {
-                    Long aiSkillId = toLong(skillVersionMap.get(SKILL_ID));
-                    Long version = toLong(skillVersionMap.get(VERSION));
-
-                    if (aiSkillId != null && version != null) {
-                        pinnedVersions.put(aiSkillId, Math.toIntExact(version));
-                    }
+                if (isReadable(skillVersion) && skillVersion instanceof Map<?, ?> skillVersionMap) {
+                    pinnedVersions.put(toLong(skillVersionMap.get(SKILL_ID)), toVersion(skillVersionMap.get(VERSION)));
                 }
             }
         }
 
         return pinnedVersions;
+    }
+
+    public static boolean hasUnreadableVersions(Map<?, ?> parameters) {
+        Object value = parameters.get(SKILL_VERSIONS);
+
+        if (value == null) {
+            return false;
+        }
+
+        if (!(value instanceof List<?> skillVersions)) {
+            return true;
+        }
+
+        for (Object skillVersion : skillVersions) {
+            if (!isReadable(skillVersion)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static @Nullable Integer toVersion(@Nullable Object value) {
+        Long version = toLong(value);
+
+        if (version == null || version < 1 || version > Integer.MAX_VALUE) {
+            return null;
+        }
+
+        return version.intValue();
+    }
+
+    private static boolean isReadable(@Nullable Object skillVersion) {
+        return skillVersion instanceof Map<?, ?> skillVersionMap && toLong(skillVersionMap.get(SKILL_ID)) != null &&
+            toVersion(skillVersionMap.get(VERSION)) != null;
     }
 
     static @Nullable Long toLong(@Nullable Object value) {

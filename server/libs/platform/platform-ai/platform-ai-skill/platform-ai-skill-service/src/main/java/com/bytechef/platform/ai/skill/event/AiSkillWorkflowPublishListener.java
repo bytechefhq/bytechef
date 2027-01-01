@@ -103,6 +103,23 @@ public class AiSkillWorkflowPublishListener implements WorkflowPublishListener {
         Workflow workflow, AiSkillReference aiSkillReference, Set<Long> existingAiSkillIds,
         boolean failOnMissingReference) {
 
+        String label = workflow.getLabel() == null ? workflow.getId() : workflow.getLabel();
+        String workflowNodeName = aiSkillReference.workflowNodeName();
+
+        if (aiSkillReference.unreadableVersions()) {
+            if (failOnMissingReference) {
+                throw new ConfigurationException(
+                    ("Workflow \"%s\" has an entry without a skill or without a version number in the Skill Versions " +
+                        "of step \"%s\". Complete the entry or remove it, and publish again.").formatted(
+                            label, workflowNodeName),
+                    AiSkillErrorType.SKILL_VERSIONS_INVALID);
+            }
+
+            log.warn(
+                "Published workflow {} has an unreadable entry in the skill versions of step {}", workflow.getId(),
+                workflowNodeName);
+        }
+
         long aiSkillId = aiSkillReference.aiSkillId();
         Integer pinnedVersion = aiSkillReference.pinnedVersion();
 
@@ -116,9 +133,6 @@ public class AiSkillWorkflowPublishListener implements WorkflowPublishListener {
                 return;
             }
         }
-
-        String label = workflow.getLabel() == null ? workflow.getId() : workflow.getLabel();
-        String workflowNodeName = aiSkillReference.workflowNodeName();
 
         if (aiSkillExists && pinnedVersion != null) {
             if (failOnMissingReference) {

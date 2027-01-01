@@ -17,6 +17,7 @@
 package com.bytechef.platform.ai.skill.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Map;
@@ -42,10 +43,26 @@ class AiSkillPinUtilsTest {
     }
 
     @Test
-    void testIgnoresIncompleteEntries() {
-        Map<String, Object> parameters = Map.of(
-            "skillVersions", List.of(Map.of("skillId", 1), Map.of("version", 3), "text", Map.of("skillId", "a")));
+    void testRejectsUnreadableEntries() {
+        List<Object> unreadableEntries = List.of(
+            Map.of(), Map.of("skillId", 1), Map.of("version", 3), "text", Map.of("skillId", "a", "version", 3),
+            Map.of("skillId", 1, "version", "latest"), Map.of("skillId", 1, "version", 0),
+            Map.of("skillId", 1, "version", 3_000_000_000L));
 
-        assertThat(AiSkillPinUtils.getPinnedVersions(parameters)).isEmpty();
+        for (Object unreadableEntry : unreadableEntries) {
+            Map<String, Object> parameters = Map.of(
+                "skillVersions", List.of(Map.of("skillId", 2, "version", 4), unreadableEntry));
+
+            assertThat(AiSkillPinUtils.hasUnreadableVersions(parameters)).isTrue();
+            assertThat(AiSkillPinUtils.getReadablePinnedVersions(parameters)).isEqualTo(Map.of(2L, 4));
+            assertThatThrownBy(() -> AiSkillPinUtils.getPinnedVersions(parameters))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("without a version number");
+        }
+    }
+
+    @Test
+    void testRejectsVersionsThatAreNotAList() {
+        assertThat(AiSkillPinUtils.hasUnreadableVersions(Map.of("skillVersions", "text"))).isTrue();
     }
 }

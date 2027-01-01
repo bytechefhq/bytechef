@@ -96,7 +96,7 @@ public class SkillComponentConnectionFactory implements ClusterElementConnection
         }
 
         AiSkillVersionSelector aiSkillVersionSelector = new AiSkillVersionSelector(workflowId, null, null);
-        Map<Long, Integer> pinnedVersions = AiSkillPinUtils.getPinnedVersions(parameters);
+        Map<Long, Integer> pinnedVersions = AiSkillPinUtils.getReadablePinnedVersions(parameters);
         Set<String> uniqueComponentNames = new LinkedHashSet<>();
 
         for (Long skillId : skillIds) {

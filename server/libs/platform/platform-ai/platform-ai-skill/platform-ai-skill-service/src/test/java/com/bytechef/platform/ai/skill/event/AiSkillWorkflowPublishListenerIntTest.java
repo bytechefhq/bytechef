@@ -194,6 +194,25 @@ class AiSkillWorkflowPublishListenerIntTest {
     }
 
     @Test
+    void testUnreadablePinnedVersionStopsThePublish(CapturedOutput capturedOutput) {
+        long aiSkillId = createAiSkillWithTwoVersions("first");
+
+        String task = pinnedSkillsTask("skills_1", aiSkillId, 1);
+
+        whenWorkflow(WORKFLOW_ID, task.replaceAll("\"version\"\\s*:\\s*1", "\"version\": \"latest\""));
+
+        assertPublishStops(
+            "Workflow \"Label of workflow\" has an entry without a skill or without a version number in the Skill " +
+                "Versions of step \"skills_1\". Complete the entry or remove it, and publish again.",
+            AiSkillErrorType.SKILL_VERSIONS_INVALID);
+
+        publish(false, WORKFLOW_ID);
+
+        assertThat(capturedOutput.getAll())
+            .contains("Published workflow workflow has an unreadable entry in the skill versions of step skills_1");
+    }
+
+    @Test
     void testMissingSkillIsLoggedWhenThePublishMustNotFail(CapturedOutput capturedOutput) {
         long aiSkillId = createAiSkillWithTwoVersions("first");
         long deletedAiSkillId = createAiSkillWithTwoVersions("second");

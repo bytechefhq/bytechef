@@ -120,14 +120,16 @@ public final class AiSkillReferenceCollector {
             return;
         }
 
-        Map<Long, Integer> pinnedVersions = AiSkillPinUtils.getPinnedVersions(parameters);
+        Map<Long, Integer> pinnedVersions = AiSkillPinUtils.getReadablePinnedVersions(parameters);
+        boolean unreadableVersions = AiSkillPinUtils.hasUnreadableVersions(parameters);
 
         for (Object skill : skills) {
             Long aiSkillId = AiSkillPinUtils.toLong(skill);
 
             if (aiSkillId != null) {
                 aiSkillReferences.add(
-                    new AiSkillReference(aiSkillId, pinnedVersions.get(aiSkillId), workflowNodeName, disabled));
+                    new AiSkillReference(
+                        aiSkillId, pinnedVersions.get(aiSkillId), workflowNodeName, disabled, unreadableVersions));
             }
         }
     }
