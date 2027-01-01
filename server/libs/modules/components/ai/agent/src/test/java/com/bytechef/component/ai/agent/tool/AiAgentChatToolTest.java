@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
@@ -76,6 +77,7 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.ai.tool.util.ToolNameUtils;
 import com.bytechef.platform.component.ComponentConnection;
@@ -1288,7 +1290,10 @@ class AiAgentChatToolTest {
             }
         }
 
-        when(aiSkillFacade.getAiSkillDownload(SKILL_ID)).thenReturn(byteArrayOutputStream.toByteArray());
+        AiSkillVersionDownload aiSkillVersionDownload = new AiSkillVersionDownload(
+            "refunds", "Refunds an order", 1, byteArrayOutputStream.toByteArray());
+
+        when(aiSkillFacade.getAiSkillVersionDownload(eq(SKILL_ID), any())).thenReturn(aiSkillVersionDownload);
 
         toolInputs.put("refunds_pause", "{\"input\": {}}");
 
