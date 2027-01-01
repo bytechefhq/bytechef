@@ -69,6 +69,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-data-storage:platform-data-storage-jdbc:platform-data-storage-jdbc-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-notification:platform-notification-remote-client"))
+    implementation(project(":server:ee:libs:platform:platform-open-question:platform-open-question-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-scheduler:platform-scheduler-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-workflow:platform-workflow-task-dispatcher:platform-workflow-task-dispatcher-registry:platform-workflow-task-dispatcher-registry-remote-grpc"))
@@ -87,10 +88,12 @@ dependencies {
     implementation(project(":server:libs:modules:task-dispatchers:suspend"))
 
     testImplementation("io.grpc:grpc-api")
+    testImplementation(project(":server:libs:atlas:atlas-coordinator:atlas-coordinator-api"))
     testImplementation(project(":server:libs:core:message:message-broker:message-broker-memory"))
     testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:platform:platform-data-storage:platform-data-storage-api"))
     testImplementation(project(":server:libs:platform:platform-data-storage:platform-data-storage-jdbc:platform-data-storage-jdbc-api"))
+    testImplementation(project(":server:libs:platform:platform-open-question:platform-open-question-api"))
     testImplementation(project(":server:ee:libs:core:tenant:tenant-remote-client"))
     testImplementation(project(":server:libs:test:test-int-support"))
 }
