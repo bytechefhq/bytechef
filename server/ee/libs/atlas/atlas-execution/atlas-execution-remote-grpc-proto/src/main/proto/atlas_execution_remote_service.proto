@@ -24,6 +24,7 @@ service JobRemoteService {
   rpc FetchTaskExecutionJob(IdRequest) returns (JobResult);
   rpc GetChildJobIds(IdRequest) returns (Int64ListResponse);
   rpc GetJob(IdRequest) returns (RemoteJob);
+  rpc GetJobs(JobIdsRequest) returns (RemoteJobs);
   rpc GetStaleJobs(StaleJobsRequest) returns (RemoteJobs);
   rpc GetTaskExecutionJob(IdRequest) returns (RemoteJob);
   rpc RestartToStatusStarted(IdRequest) returns (RemoteJob);
@@ -106,6 +107,10 @@ message BoolResponse {
 
 message Int64ListResponse {
   repeated int64 values = 1;
+}
+
+message JobIdsRequest {
+  repeated int64 ids = 1;
 }
 
 message StaleJobsRequest {

@@ -12,6 +12,7 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.Int64ListResponse;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobIdsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobResult;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJob;
@@ -73,6 +74,12 @@ public class JobRemoteServiceGrpcServer extends JobRemoteServiceGrpc.JobRemoteSe
     }
 
     @Override
+    public void getJobs(JobIdsRequest request, StreamObserver<RemoteJobs> responseObserver) {
+        responseObserver.onNext(toRemoteJobs(jobService.getJobs(request.getIdsList())));
+        responseObserver.onCompleted();
+    }
+
+    @Override
     public void getStaleJobs(StaleJobsRequest request, StreamObserver<RemoteJobs> responseObserver) {
         Timestamp lastModifiedDateBefore = request.getLastModifiedDateBefore();
 
@@ -80,13 +87,7 @@ public class JobRemoteServiceGrpcServer extends JobRemoteServiceGrpc.JobRemoteSe
             Job.Status.valueOf(request.getStatus()),
             Instant.ofEpochSecond(lastModifiedDateBefore.getSeconds(), lastModifiedDateBefore.getNanos()));
 
-        RemoteJobs.Builder builder = RemoteJobs.newBuilder();
-
-        for (Job staleJob : staleJobs) {
-            builder.addJobs(atlasExecutionProtoMapper.toProto(staleJob));
-        }
-
-        responseObserver.onNext(builder.build());
+        responseObserver.onNext(toRemoteJobs(staleJobs));
         responseObserver.onCompleted();
     }
 
@@ -155,6 +156,16 @@ public class JobRemoteServiceGrpcServer extends JobRemoteServiceGrpc.JobRemoteSe
         JobResult.Builder builder = JobResult.newBuilder();
 
         jobOptional.ifPresent(job -> builder.setJob(atlasExecutionProtoMapper.toProto(job)));
+
+        return builder.build();
+    }
+
+    private RemoteJobs toRemoteJobs(List<Job> jobs) {
+        RemoteJobs.Builder builder = RemoteJobs.newBuilder();
+
+        for (Job job : jobs) {
+            builder.addJobs(atlasExecutionProtoMapper.toProto(job));
+        }
 
         return builder.build();
     }

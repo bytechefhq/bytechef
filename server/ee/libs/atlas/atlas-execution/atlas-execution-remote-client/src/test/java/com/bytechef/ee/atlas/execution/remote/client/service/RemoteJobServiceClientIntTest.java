@@ -9,6 +9,7 @@ package com.bytechef.ee.atlas.execution.remote.client.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -321,6 +322,19 @@ class RemoteJobServiceClientIntTest {
 
         assertThat(remoteJobServiceClient.getChildJobIds(parentJobId)).containsExactly(childJobId);
         assertThat(remoteJobServiceClient.getChildJobIds(childJobId)).isEmpty();
+    }
+
+    @Test
+    void testGetJobsReturnsTheJobsOfTheIds() {
+        long firstJobId = saveJob("workflow-1", Job.Status.STARTED);
+        long secondJobId = saveJob("workflow-2", Job.Status.COMPLETED);
+
+        saveJob("workflow-3", Job.Status.STARTED);
+
+        assertThat(remoteJobServiceClient.getJobs(List.of(firstJobId, secondJobId)))
+            .extracting(Job::getId, Job::getStatus)
+            .containsExactlyInAnyOrder(
+                tuple(firstJobId, Job.Status.STARTED), tuple(secondJobId, Job.Status.COMPLETED));
     }
 
     @Test

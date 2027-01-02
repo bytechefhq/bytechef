@@ -17,6 +17,7 @@
 package com.bytechef.platform.webhook.executor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -30,6 +31,7 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.webhook.executor.StreamedRunWaitDetector.WaitState;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +60,15 @@ class StreamedRunWaitDetectorTest {
     void beforeEach() {
         jobService = mock(JobService.class);
         taskExecutionService = mock(TaskExecutionService.class);
+
+        when(jobService.getJobs(anyList())).thenAnswer(invocation -> {
+            List<Long> jobIds = invocation.getArgument(0);
+
+            return jobIds.stream()
+                .map(jobService::fetchJob)
+                .flatMap(Optional::stream)
+                .toList();
+        });
 
         streamedRunWaitDetector = new StreamedRunWaitDetector(jobService, taskExecutionService);
 
@@ -208,14 +219,17 @@ class StreamedRunWaitDetectorTest {
     }
 
     @Test
-    void testARunWithTooManyCalledWorkflows() {
-        List<Long> calledJobIds = LongStream.rangeClosed(CALLED_JOB_ID, 300)
-            .boxed()
-            .toList();
+    void testARunWithManyFinishedCalls() {
+        givenCallsBeforeTheWaitingOne(Job.Status.COMPLETED);
 
-        when(jobService.getChildJobIds(ROOT_JOB_ID)).thenReturn(calledJobIds);
+        assertThat(getWaitState()).isEqualTo(WaitState.ONLY_PEOPLE);
+    }
 
-        assertThat(isWaitingOnlyForPeople()).isFalse();
+    @Test
+    void testARunWithTooManyOpenCallsIsCheckedAgain() {
+        givenCallsBeforeTheWaitingOne(Job.Status.STARTED);
+
+        assertThat(getWaitState()).isEqualTo(WaitState.ALSO_PEOPLE);
     }
 
     @Test
@@ -274,6 +288,22 @@ class StreamedRunWaitDetectorTest {
 
     private WaitState getWaitState() {
         return streamedRunWaitDetector.getWaitState(ROOT_JOB_ID);
+    }
+
+    private void givenCallsBeforeTheWaitingOne(Job.Status status) {
+        List<Long> jobIds = LongStream.rangeClosed(1000, 1500)
+            .boxed()
+            .toList();
+
+        for (long jobId : jobIds) {
+            addJob(jobId, CALL_TASK_ID, status, Map.of());
+        }
+
+        List<Long> calledJobIds = new ArrayList<>(jobIds);
+
+        calledJobIds.add(CALLED_JOB_ID);
+
+        when(jobService.getChildJobIds(ROOT_JOB_ID)).thenReturn(calledJobIds);
     }
 
     private void addAgentThatWaitsFor(long calledJobId) {
