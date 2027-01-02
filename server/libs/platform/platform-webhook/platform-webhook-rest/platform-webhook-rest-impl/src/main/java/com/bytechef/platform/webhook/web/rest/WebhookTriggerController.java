@@ -25,6 +25,10 @@ import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.ratelimit.RateLimitDecision;
+import com.bytechef.platform.ratelimit.RequestLimitType;
+import com.bytechef.platform.ratelimit.RequestLimiter;
+import com.bytechef.platform.ratelimit.web.RequestLimitResponses;
 import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.rest.AbstractWebhookTriggerController;
@@ -92,6 +96,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
 
     private final ObjectProvider<MicrosoftTeamsBotInteractivityHandler> microsoftTeamsBotHandlerObjectProvider;
     private final ObjectProvider<MicrosoftTeamsBotTypedAnswerHandler> microsoftTeamsBotTypedAnswerHandlerObjectProvider;
+    private final RequestLimiter requestLimiter;
     private final ObjectProvider<SlackTypedAnswerHandler> slackTypedAnswerHandlerObjectProvider;
     private final ObjectProvider<TelegramInteractivityHandler> telegramInteractivityHandlerObjectProvider;
     private final ObjectProvider<TelegramTypedAnswerHandler> telegramTypedAnswerHandlerObjectProvider;
@@ -102,7 +107,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
     @SuppressFBWarnings("EI")
     public WebhookTriggerController(
         ApplicationProperties applicationProperties, TempFileStorage tempFileStorage,
-        WebhookWorkflowExecutor webhookWorkflowExecutor,
+        WebhookWorkflowExecutor webhookWorkflowExecutor, RequestLimiter requestLimiter,
         ObjectProvider<MicrosoftTeamsBotInteractivityHandler> microsoftTeamsBotHandlerObjectProvider,
         ObjectProvider<MicrosoftTeamsBotTypedAnswerHandler> microsoftTeamsBotTypedAnswerHandlerObjectProvider,
         ObjectProvider<SlackTypedAnswerHandler> slackTypedAnswerHandlerObjectProvider,
@@ -115,6 +120,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
 
         this.microsoftTeamsBotHandlerObjectProvider = microsoftTeamsBotHandlerObjectProvider;
         this.microsoftTeamsBotTypedAnswerHandlerObjectProvider = microsoftTeamsBotTypedAnswerHandlerObjectProvider;
+        this.requestLimiter = requestLimiter;
         this.slackTypedAnswerHandlerObjectProvider = slackTypedAnswerHandlerObjectProvider;
         this.telegramInteractivityHandlerObjectProvider = telegramInteractivityHandlerObjectProvider;
         this.telegramTypedAnswerHandlerObjectProvider = telegramTypedAnswerHandlerObjectProvider;
@@ -269,6 +275,12 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
                         .build();
                 }
             } else {
+                RateLimitDecision rateLimitDecision = tryConsumeRequest(workflowExecutionId);
+
+                if (!rateLimitDecision.allowed()) {
+                    return RequestLimitResponses.toResponseEntity(rateLimitDecision);
+                }
+
                 responseEntity = doProcessTrigger(
                     workflowExecutionId, signedWebhookRequest, httpServletRequest, httpServletResponse);
             }
@@ -332,6 +344,14 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
 
                     return null;
                 }
+            }
+
+            RateLimitDecision rateLimitDecision = tryConsumeStreamingRequest(workflowExecutionId);
+
+            if (!rateLimitDecision.allowed()) {
+                RequestLimitResponses.write(rateLimitDecision, httpServletResponse);
+
+                return null;
             }
 
             webhookWorkflowExecutor.stream(workflowExecutionId, webhookRequest, bridge);
@@ -454,6 +474,26 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
             rawContent, httpServletRequest.getHeader(SLACK_TIMESTAMP_HEADER),
             httpServletRequest.getHeader(SLACK_SIGNATURE_HEADER),
             NumberUtils.toInt(httpServletRequest.getHeader(SLACK_RETRY_NUMBER_HEADER), 0));
+    }
+
+    private RateLimitDecision tryConsumeRequest(WorkflowExecutionId workflowExecutionId) {
+        if (!requestLimiter.isLimited(RequestLimitType.SYNC)) {
+            return RateLimitDecision.ALLOWED;
+        }
+
+        webhookWorkflowExecutor.getWebhookTriggerFlags(workflowExecutionId);
+
+        return requestLimiter.tryConsume(RequestLimitType.SYNC);
+    }
+
+    private RateLimitDecision tryConsumeStreamingRequest(WorkflowExecutionId workflowExecutionId) {
+        if (requestLimiter.isLimited(RequestLimitType.SYNC) &&
+            !webhookWorkflowExecutor.isWorkflowDisabled(workflowExecutionId)) {
+
+            return requestLimiter.tryConsume(RequestLimitType.SYNC);
+        }
+
+        return RateLimitDecision.ALLOWED;
     }
 
     private @Nullable String fetchTelegramSecretToken(

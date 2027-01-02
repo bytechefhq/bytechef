@@ -32,6 +32,9 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.ratelimit.RateLimitDecision;
+import com.bytechef.platform.ratelimit.RequestLimitType;
+import com.bytechef.platform.ratelimit.RequestLimiter;
 import com.bytechef.platform.webhook.exception.WebhookErrorType;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -65,6 +68,7 @@ class WebhookWebSocketHandlerTest {
     private static final String TRIGGER_NAME = "trigger_1";
     private static final String WORKFLOW_UUID = "workflow-uuid";
 
+    private final RequestLimiter requestLimiter = mock(RequestLimiter.class);
     private final WebhookWorkflowExecutor webhookWorkflowExecutor = mock(WebhookWorkflowExecutor.class);
 
     private WebhookWebSocketHandler webhookWebSocketHandler;
@@ -74,7 +78,7 @@ class WebhookWebSocketHandlerTest {
         webhookWebSocketHandler = new WebhookWebSocketHandler(
             JsonMapper.builder()
                 .build(),
-            webhookWorkflowExecutor);
+            requestLimiter, webhookWorkflowExecutor);
     }
 
     @Test
@@ -175,6 +179,64 @@ class WebhookWebSocketHandlerTest {
 
         assertThat(streamTenantIdReference.get()).isEqualTo("tenant1");
         assertThat(TenantContext.getCurrentTenantId()).isEqualTo("public");
+    }
+
+    @Test
+    void testExecuteAboveTheLimitIsAnsweredWithAnErrorWithoutRun() throws Exception {
+        AtomicReference<String> chargedTenantIdReference = new AtomicReference<>();
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
+
+        when(requestLimiter.isLimited(RequestLimitType.SYNC)).thenReturn(true);
+        when(requestLimiter.tryConsume(RequestLimitType.SYNC)).thenAnswer(invocation -> {
+            chargedTenantIdReference.set(TenantContext.getCurrentTenantId());
+
+            return RateLimitDecision.refused(Duration.ofSeconds(7));
+        });
+
+        webhookWebSocketHandler.handleTextMessage(
+            webSocketSession,
+            new TextMessage(
+                "{\"action\":\"execute\",\"workflowExecutionId\":\"" + createWebhookId("tenant1") + "\"}"));
+
+        assertThat(chargedTenantIdReference.get()).isEqualTo("tenant1");
+        assertThat(getSentMessages(webSocketSession)).containsExactly(
+            Map.of("event", "start", "message", "Workflow execution started", "webhookId", "webhook-1"),
+            Map.of("event", "error", "message", "Request limit reached. Try again in 7 seconds."));
+
+        verify(webhookWorkflowExecutor, never()).stream(any(), any(), any());
+    }
+
+    @Test
+    void testExecuteOfADisabledWorkflowDoesNotUseTheLimitOfTheTenant() throws Exception {
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
+
+        when(requestLimiter.isLimited(RequestLimitType.SYNC)).thenReturn(true);
+        when(webhookWorkflowExecutor.isWorkflowDisabled(any())).thenReturn(true);
+
+        webhookWebSocketHandler.handleTextMessage(
+            webSocketSession,
+            new TextMessage(
+                "{\"action\":\"execute\",\"workflowExecutionId\":\"" + createWebhookId("tenant1") + "\"}"));
+
+        verify(requestLimiter, never()).tryConsume(any());
+        verify(webhookWorkflowExecutor).stream(any(), any(), any());
+    }
+
+    @Test
+    void testExecuteWithAForgedIdDoesNotUseTheLimitOfTheTenant() throws Exception {
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
+
+        when(requestLimiter.isLimited(RequestLimitType.SYNC)).thenReturn(true);
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any()))
+            .thenThrow(new IllegalArgumentException("Workflow does not exist"));
+
+        webhookWebSocketHandler.handleTextMessage(
+            webSocketSession,
+            new TextMessage(
+                "{\"action\":\"execute\",\"workflowExecutionId\":\"" + createWebhookId("tenant1") + "\"}"));
+
+        verify(requestLimiter, never()).tryConsume(any());
+        verify(webhookWorkflowExecutor, never()).stream(any(), any(), any());
     }
 
     @Test

@@ -577,6 +577,20 @@ bytechef:
     tracing:
       enabled: false
       endpoint: http://localhost:4318/v1/traces
+  plan:
+    enforcement:
+      # Where request counts are kept (LOCAL | REDIS). LOCAL counts on each node, so N nodes admit up to N times the
+      # limit; REDIS shares one count between the nodes and allows requests that cannot be checked in Redis
+      provider: LOCAL
+    limits:
+      # Public API requests (/api/automation/v1, /api/embedded/v1, /api/platform/v1) per minute and tenant; at least 1,
+      # not set means no limit
+      # api-requests-per-minute: 600
+      # Requests a tenant may send in one burst, as a multiple of the limit per minute
+      burst-multiplier: 2
+      # Webhook and API Platform (/api/o) requests per minute and tenant; at least 1, not set means no limit. The same
+      # number applies to MCP tool calls and to A2A requests, each counted on its own
+      # sync-requests-per-minute: 300
   public-url: http://127.0.0.1:5173
   remote:
     grpc:

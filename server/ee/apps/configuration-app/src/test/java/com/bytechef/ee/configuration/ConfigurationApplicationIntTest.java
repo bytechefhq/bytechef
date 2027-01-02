@@ -26,6 +26,7 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.ratelimit.web.RequestLimitFilter;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
@@ -52,6 +53,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.actuate.audit.AuditEventRepository;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
@@ -119,6 +121,14 @@ public class ConfigurationApplicationIntTest {
 
         registry.add(
             "bytechef.remote.grpc.targets.api-gateway-app", () -> "localhost:" + gatewayServer.getPort());
+    }
+
+    @Test
+    void testRequestLimitFilterIsRegistered() {
+        FilterRegistrationBean<?> filterRegistrationBean = applicationContext.getBean(
+            "requestLimitFilterRegistrationBean", FilterRegistrationBean.class);
+
+        assertThat(filterRegistrationBean.getFilter()).isInstanceOf(RequestLimitFilter.class);
     }
 
     @Test

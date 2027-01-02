@@ -150,6 +150,8 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-notification:platform-notification-remote-grpc"))
     implementation(project(":server:libs:platform:platform-oauth2-authorization-server"))
     implementation(project(":server:libs:platform:platform-oauth2:platform-oauth2-service"))
+    implementation(project(":server:libs:platform:platform-plan:platform-plan-service"))
+    implementation(project(":server:libs:platform:platform-rate-limit"))
     implementation(project(":server:libs:platform:platform-security-web:platform-security-web-impl"))
     implementation(project(":server:libs:platform:platform-security:platform-security-graphql"))
     implementation(project(":server:libs:platform:platform-security:platform-security-service"))

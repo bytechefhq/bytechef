@@ -20,6 +20,9 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.ratelimit.RateLimitDecision;
+import com.bytechef.platform.ratelimit.RequestLimitType;
+import com.bytechef.platform.ratelimit.RequestLimiter;
 import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -66,13 +69,17 @@ public class WebhookWebSocketHandler extends TextWebSocketHandler {
     private static final int SEND_TIME_LIMIT = 10 * 1000;
 
     private final ObjectMapper objectMapper;
+    private final RequestLimiter requestLimiter;
     private final WebhookWorkflowExecutor webhookWorkflowExecutor;
 
     private final Map<String, WebSocketSession> concurrentSessions = new ConcurrentHashMap<>();
 
     @SuppressFBWarnings("EI")
-    public WebhookWebSocketHandler(ObjectMapper objectMapper, WebhookWorkflowExecutor webhookWorkflowExecutor) {
+    public WebhookWebSocketHandler(
+        ObjectMapper objectMapper, RequestLimiter requestLimiter, WebhookWorkflowExecutor webhookWorkflowExecutor) {
+
         this.objectMapper = objectMapper;
+        this.requestLimiter = requestLimiter;
         this.webhookWorkflowExecutor = webhookWorkflowExecutor;
     }
 
@@ -160,6 +167,18 @@ public class WebhookWebSocketHandler extends TextWebSocketHandler {
             TenantContext.setCurrentTenantId(workflowExecutionId.getTenantId());
 
             try {
+                RateLimitDecision rateLimitDecision = tryConsumeRequest(workflowExecutionId);
+
+                if (!rateLimitDecision.allowed()) {
+                    Map<String, Object> error = new LinkedHashMap<>();
+                    error.put("event", "error");
+                    error.put("message", rateLimitDecision.getRefusalMessage());
+
+                    sendMessage(session, error);
+
+                    return;
+                }
+
                 webhookWorkflowExecutor.stream(workflowExecutionId, webhookRequest, streamBridge);
             } finally {
                 TenantContext.setCurrentTenantId(currentTenantId);
@@ -201,6 +220,20 @@ public class WebhookWebSocketHandler extends TextWebSocketHandler {
         } catch (RuntimeException exception) {
             throw new IllegalArgumentException("workflowExecutionId is invalid", exception);
         }
+    }
+
+    private RateLimitDecision tryConsumeRequest(WorkflowExecutionId workflowExecutionId) {
+        if (!requestLimiter.isLimited(RequestLimitType.SYNC)) {
+            return RateLimitDecision.ALLOWED;
+        }
+
+        webhookWorkflowExecutor.getWebhookTriggerFlags(workflowExecutionId);
+
+        if (webhookWorkflowExecutor.isWorkflowDisabled(workflowExecutionId)) {
+            return RateLimitDecision.ALLOWED;
+        }
+
+        return requestLimiter.tryConsume(RequestLimitType.SYNC);
     }
 
     private WebhookRequest buildWebhookRequest(Map<String, Object> request) {

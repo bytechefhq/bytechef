@@ -358,30 +358,21 @@ Changing the provider does not move what Quartz already scheduled: those schedul
 Scheduled OAuth2 token refreshes are not moved either. A connection's refresh is scheduled again when
 the connection is reconnected. Switching back to `QUARTZ` follows the same steps the other way round.
 
-## Plan-limit enforcement in HA
+## Request rate limits in HA
 
-<Callout type="warn" title="Coming soon">
-    Plan-limit enforcement is on the upcoming release track and is not yet available in the latest
-    released version of ByteChef.
-</Callout>
-
-If you configure a plan tier (`bytechef.plan.tier`), rate limits and concurrency slots are
-enforced per node by default - an N-node deployment admits up to N× the budget. For strict
-global limits set:
+[Request rate limits](/platform/use-bytechef/self-hosted/configuration/plan-limits) are counted on each
+node by default, so N nodes admit up to N times the limit. For one count across all nodes set:
 
 ```yaml
 bytechef:
   plan:
     enforcement:
-      provider: redis
+      provider: REDIS
 ```
 
-on every app that admits work (the gateway-fronted domain apps and the coordinator). This moves
-the token buckets and the per-tenant concurrency counters onto the shared Redis instance; both
-fail open if Redis is briefly unreachable, so an enforcement hiccup never blocks traffic.
-
-The monthly-cost cap and the quota checks (workspaces, members, storage) read shared database
-state, so they are naturally global and need no Redis provider.
+on every app that receives limited requests: the configuration, execution and webhook apps. Set the same
+limits on each of them. Requests that cannot be checked in Redis are allowed, so an outage of Redis does not
+block traffic.
 
 ## Broker redelivery
 

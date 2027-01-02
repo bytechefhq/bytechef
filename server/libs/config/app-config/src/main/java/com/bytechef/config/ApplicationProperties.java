@@ -213,6 +213,11 @@ public class ApplicationProperties implements InitializingBean {
     private Observability observability = new Observability();
 
     /**
+     * Plan limits configuration
+     */
+    private Plan plan = new Plan();
+
+    /**
      * Public URL for the application
      */
     private String publicUrl;
@@ -442,6 +447,10 @@ public class ApplicationProperties implements InitializingBean {
         return observability;
     }
 
+    public Plan getPlan() {
+        return plan;
+    }
+
     public String getPublicUrl() {
         return publicUrl;
     }
@@ -632,6 +641,10 @@ public class ApplicationProperties implements InitializingBean {
 
     public void setObservability(Observability observability) {
         this.observability = observability;
+    }
+
+    public void setPlan(Plan plan) {
+        this.plan = plan;
     }
 
     public void setPublicUrl(String publicUrl) {
@@ -6088,6 +6101,101 @@ public class ApplicationProperties implements InitializingBean {
 
             public void setClientSecret(String clientSecret) {
                 this.clientSecret = clientSecret;
+            }
+        }
+    }
+
+    /**
+     * Plan limits configuration.
+     */
+    public static class Plan {
+
+        private Enforcement enforcement = new Enforcement();
+
+        /**
+         * Limits that apply to every tenant
+         */
+        private Limits limits = new Limits();
+
+        public Enforcement getEnforcement() {
+            return enforcement;
+        }
+
+        public Limits getLimits() {
+            return limits;
+        }
+
+        public void setEnforcement(Enforcement enforcement) {
+            this.enforcement = enforcement;
+        }
+
+        public void setLimits(Limits limits) {
+            this.limits = limits;
+        }
+
+        public static class Enforcement {
+
+            public enum Provider {
+                LOCAL, REDIS
+            }
+
+            /**
+             * Where request counts are kept: LOCAL counts on each node, REDIS shares one count between nodes
+             */
+            private Provider provider;
+
+            public Provider getProvider() {
+                return provider;
+            }
+
+            public void setProvider(Provider provider) {
+                this.provider = provider;
+            }
+        }
+
+        /**
+         * Plan limits; an unset limit is not enforced.
+         */
+        public static class Limits {
+
+            /**
+             * Public API requests a tenant may send per minute; must be at least 1
+             */
+            private Integer apiRequestsPerMinute;
+
+            /**
+             * Requests a tenant may send in one burst, as a multiple of the limit per minute; must be at least 1
+             */
+            private int burstMultiplier;
+
+            /**
+             * Webhook and API Platform requests a tenant may send per minute, MCP tool calls and A2A requests are
+             * counted separately against the same limit; must be at least 1
+             */
+            private Integer syncRequestsPerMinute;
+
+            public Integer getApiRequestsPerMinute() {
+                return apiRequestsPerMinute;
+            }
+
+            public int getBurstMultiplier() {
+                return burstMultiplier;
+            }
+
+            public Integer getSyncRequestsPerMinute() {
+                return syncRequestsPerMinute;
+            }
+
+            public void setApiRequestsPerMinute(Integer apiRequestsPerMinute) {
+                this.apiRequestsPerMinute = apiRequestsPerMinute;
+            }
+
+            public void setBurstMultiplier(int burstMultiplier) {
+                this.burstMultiplier = burstMultiplier;
+            }
+
+            public void setSyncRequestsPerMinute(Integer syncRequestsPerMinute) {
+                this.syncRequestsPerMinute = syncRequestsPerMinute;
             }
         }
     }
