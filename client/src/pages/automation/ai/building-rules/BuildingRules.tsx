@@ -30,12 +30,13 @@ const LEVEL_SCOPES: Record<BuildingRulesLevelType, BuildingRuleScope[]> = {
         BuildingRuleScope.Organization,
     ],
     personal: [BuildingRuleScope.User],
-    workspace: [BuildingRuleScope.Project, BuildingRuleScope.Workspace],
+    workspace: [BuildingRuleScope.Project, BuildingRuleScope.Workspace, BuildingRuleScope.Organization],
 };
 
 const LEVEL_DESCRIPTIONS: Partial<Record<BuildingRulesLevelType, string>> = {
     personal: 'Only you see these rules. They apply in every workspace.',
-    workspace: 'These rules are for this workspace and its projects. Organization and personal rules apply here too.',
+    workspace:
+        'These rules apply in this workspace, together with your personal rules. Organization rules are read only here.',
 };
 
 interface BuildingRulesProps {
@@ -57,10 +58,19 @@ const BuildingRules = ({level}: BuildingRulesProps) => {
     const scopes = LEVEL_SCOPES[level];
 
     const isOnLevel = ({scope, workspaceId}: BuildingRuleOwnerType) =>
-        scopes.includes(scope) && (level !== 'workspace' || workspaceId === currentWorkspaceId?.toString());
+        scopes.includes(scope) &&
+        (level !== 'workspace' ||
+            scope === BuildingRuleScope.Organization ||
+            workspaceId === currentWorkspaceId?.toString());
 
-    const buildingRules = (rulesData?.buildingRules ?? []).filter(isOnLevel);
-    const owners = (ownersData?.buildingRuleOwners ?? []).filter(isOnLevel);
+    const isReadOnly = ({scope}: BuildingRuleOwnerType) =>
+        level === 'workspace' && scope === BuildingRuleScope.Organization;
+
+    const buildingRules = (rulesData?.buildingRules ?? [])
+        .filter(isOnLevel)
+        .map((buildingRule) => (isReadOnly(buildingRule) ? {...buildingRule, editable: false} : buildingRule));
+
+    const owners = (ownersData?.buildingRuleOwners ?? []).filter((owner) => isOnLevel(owner) && !isReadOnly(owner));
 
     const workspaceNames = new Map<string, string>();
     const ruleCounts: Record<string, number> = {};

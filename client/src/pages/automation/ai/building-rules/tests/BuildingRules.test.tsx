@@ -209,10 +209,13 @@ describe('BuildingRules', () => {
         expect(hoisted.settingMutate).toHaveBeenCalledWith({enabled: false});
     });
 
-    it('shows only the rules of the current workspace and its projects on the workspace level', async () => {
+    it('shows the rules of the current workspace and, read only, of the organization on the workspace level', async () => {
         renderRules('workspace');
 
-        expect(getTexts()).toEqual(['Amounts are in EUR']);
+        expect(getTexts()).toEqual(['Use the shared connections', 'Amounts are in EUR']);
+        expect(screen.getAllByText('Read only')).toHaveLength(1);
+        expect(screen.queryByRole('button', {name: 'Edit rule: Use the shared connections'})).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Edit rule: Amounts are in EUR'})).toBeVisible();
         expect(screen.getByText('Project: Invoices', {selector: 'li *'})).toBeVisible();
         expect(screen.queryByRole('switch')).not.toBeInTheDocument();
         expect(screen.queryByRole('combobox', {name: 'Filter by workspace'})).not.toBeInTheDocument();
@@ -227,6 +230,7 @@ describe('BuildingRules', () => {
             'All scopes',
             'Project',
             'Workspace',
+            'Organization',
         ]);
     });
 
@@ -236,6 +240,9 @@ describe('BuildingRules', () => {
         renderRules('workspace');
 
         await userEvent.type(screen.getByRole('textbox', {name: 'New rule'}), 'Explain each step');
+
+        expect(screen.queryByText('Organization', {selector: 'button *'})).not.toBeInTheDocument();
+
         await userEvent.click(screen.getByRole('button', {name: 'Add rule'}));
 
         expect(hoisted.createMutateAsync).toHaveBeenCalledWith({
