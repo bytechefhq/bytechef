@@ -4,7 +4,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {parseLinkAddress} from '../shared/linkAddress';
 import {createWorkerSource} from '../worker/workerSource';
 import {LinkDialog} from './LinkDialog';
-import {SaveBar} from './SaveBar';
+import {PARTIAL_FILE_TEXT, SaveBar} from './SaveBar';
 import {ViewerBar} from './ViewerBar';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from './appSession';
 import {SessionEndedError, createCallSender} from './callSender';
@@ -25,6 +25,7 @@ export interface ViewerPageProps {
 interface PreparedFileI {
     file: DownloadFileI;
     id: number;
+    isPartial: boolean;
 }
 
 interface ReportsI {
@@ -253,7 +254,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                     focusApp();
                 }
 
-                setPreparedFile({file, id: ++fileCountRef.current});
+                setPreparedFile({file, id: ++fileCountRef.current, isPartial: 'isPartial' in content});
             },
             onEnd: (end) => {
                 previewRun?.reportEnd(end);
@@ -319,12 +320,17 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             />
 
             <p aria-live="polite" className="sr-only" role="status">
-                {shownFile && <span key={shownFile.id}>{`The app prepared a file: ${shownFile.file.name}`}</span>}
+                {shownFile && (
+                    <span key={shownFile.id}>
+                        {`The app prepared a file: ${shownFile.file.name}${shownFile.isPartial ? `. ${PARTIAL_FILE_TEXT}` : ''}`}
+                    </span>
+                )}
             </p>
 
             {shownFile && (
                 <SaveBar
                     fileName={shownFile.file.name}
+                    isPartial={shownFile.isPartial}
                     key={shownFile.id}
                     onDismiss={dismissFile}
                     onSave={savePreparedFile}

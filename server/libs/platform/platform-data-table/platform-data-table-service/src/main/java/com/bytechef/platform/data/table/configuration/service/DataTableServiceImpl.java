@@ -33,8 +33,10 @@ import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.platform.data.table.domain.ReservedColumns;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -351,6 +353,51 @@ public class DataTableServiceImpl implements DataTableService {
 
     @Override
     @Transactional(readOnly = true)
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    public List<DataTableInfo> getDataTableInfos(Collection<Long> dataTableIds, long environmentId) {
+        if (dataTableIds.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, List<DataTableLinkColumn>> linkColumnsMap = getLinkColumns(dataTableIds, environmentId).stream()
+            .collect(Collectors.groupingBy(DataTableLinkColumn::getDataTableId));
+        Map<String, List<ColumnSpec>> columnSpecsMap = listTableColumns(
+            dataTableIds.stream()
+                .map(dataTableId -> DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId))
+                .toList());
+
+        String sql = "SELECT id, name, workspace_id, description, last_modified_date FROM data_table WHERE id IN (" +
+            getPlaceholders(dataTableIds) + ")";
+
+        List<DataTableInfo> dataTableInfos = new ArrayList<>();
+
+        jdbcTemplate.query(
+            sql,
+            resultSet -> {
+                long dataTableId = resultSet.getLong("id");
+
+                List<ColumnSpec> columnSpecs = columnSpecsMap.get(
+                    DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId));
+
+                if (columnSpecs != null) {
+                    List<DataTableLinkColumn> linkColumns = linkColumnsMap.getOrDefault(dataTableId, List.of());
+                    Timestamp lastModifiedDate = resultSet.getTimestamp("last_modified_date");
+
+                    dataTableInfos.add(
+                        new DataTableInfo(
+                            dataTableId, resultSet.getString("name"), resultSet.getObject("workspace_id", Long.class),
+                            resultSet.getString("description"),
+                            toUserColumns(overlayLinkColumns(columnSpecs, linkColumns)),
+                            lastModifiedDate.toInstant()));
+                }
+            },
+            dataTableIds.toArray());
+
+        return dataTableInfos;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<DataTable> getWorkspaceDataTables(long workspaceId) {
         return dataTableRepository.findAllByWorkspaceIdOrderByName(workspaceId);
     }
@@ -559,6 +606,10 @@ public class DataTableServiceImpl implements DataTableService {
         }
 
         return physicalName;
+    }
+
+    private static String getPlaceholders(Collection<?> values) {
+        return String.join(", ", Collections.nCopies(values.size(), "?"));
     }
 
     private boolean hasAnyPhysicalTable(long dataTableId) {
@@ -791,7 +842,11 @@ public class DataTableServiceImpl implements DataTableService {
     }
 
     private List<ColumnSpec> listUserColumns(long dataTableId, long environmentId) {
-        return listColumns(dataTableId, environmentId).stream()
+        return toUserColumns(listColumns(dataTableId, environmentId));
+    }
+
+    private static List<ColumnSpec> toUserColumns(List<ColumnSpec> columnSpecs) {
+        return columnSpecs.stream()
             .filter(columnSpec -> !ReservedColumns.isReserved(columnSpec.name()))
             .toList();
     }
@@ -819,11 +874,17 @@ public class DataTableServiceImpl implements DataTableService {
         List<ColumnSpec> columnSpecs =
             listColumns(DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId));
 
+        return overlayLinkColumns(
+            columnSpecs,
+            dataTableLinkColumnRepository.findAllByDataTableIdAndEnvironmentId(dataTableId, environmentId));
+    }
+
+    private static List<ColumnSpec> overlayLinkColumns(
+        List<ColumnSpec> columnSpecs, List<DataTableLinkColumn> dataTableLinkColumns) {
+
         Map<String, DataTableLinkColumn> linkColumnMap = new HashMap<>();
 
-        for (DataTableLinkColumn dataTableLinkColumn : dataTableLinkColumnRepository
-            .findAllByDataTableIdAndEnvironmentId(dataTableId, environmentId)) {
-
+        for (DataTableLinkColumn dataTableLinkColumn : dataTableLinkColumns) {
             linkColumnMap.put(dataTableLinkColumn.getColumnName(), dataTableLinkColumn);
         }
 
@@ -857,6 +918,31 @@ public class DataTableServiceImpl implements DataTableService {
 
             return new ColumnSpec(name, mapType(dataType));
         });
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private Map<String, List<ColumnSpec>> listTableColumns(List<String> physicalNames) {
+        String sql = "SELECT columns.table_name, columns.column_name, columns.data_type " +
+            "FROM information_schema.columns columns JOIN information_schema.tables tables " +
+            "ON tables.table_schema = columns.table_schema AND tables.table_name = columns.table_name " +
+            "WHERE columns.table_schema = current_schema() AND tables.table_type = 'BASE TABLE' " +
+            "AND columns.table_name IN (" + getPlaceholders(physicalNames) + ") " +
+            "ORDER BY columns.table_name, columns.ordinal_position";
+
+        Map<String, List<ColumnSpec>> columnSpecsMap = new HashMap<>();
+
+        jdbcTemplate.query(
+            sql,
+            resultSet -> {
+                List<ColumnSpec> columnSpecs = columnSpecsMap.computeIfAbsent(
+                    resultSet.getString("table_name"), tableName -> new ArrayList<>());
+
+                columnSpecs.add(
+                    new ColumnSpec(resultSet.getString("column_name"), mapType(resultSet.getString("data_type"))));
+            },
+            physicalNames.toArray());
+
+        return columnSpecsMap;
     }
 
     private ColumnType mapType(String pgType) {

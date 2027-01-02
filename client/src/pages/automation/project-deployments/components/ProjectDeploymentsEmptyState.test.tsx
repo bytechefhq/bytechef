@@ -126,6 +126,37 @@ describe('ProjectDeploymentsEmptyState', () => {
         expect(steps[3]).toHaveAttribute('aria-current', 'step');
     });
 
+    it('speaks of apps when the projects contain only apps', () => {
+        hoisted.projectsResult = {
+            data: [draftProject, {...publishedProject, projectWorkflowIds: [], publishable: true}],
+            error: null,
+            isLoading: false,
+        };
+
+        renderEmptyState();
+
+        expect(
+            screen.getByText(
+                'A deployment runs a published version of a project. Choose the version, then set up its apps and switch them on.'
+            )
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/workflow/)).not.toBeInTheDocument();
+        expect(screen.getByText('Build an app')).toBeInTheDocument();
+    });
+
+    it('speaks of workflows when only one of the projects contains only apps', () => {
+        hoisted.projectsResult = {
+            data: [publishedProject, {...publishedProject, id: 5, projectWorkflowIds: [], publishable: true}],
+            error: null,
+            isLoading: false,
+        };
+
+        renderEmptyState();
+
+        expect(screen.getByText(/pick which workflows to enable, and connect their accounts/)).toBeInTheDocument();
+        expect(screen.getByText('Build and test a workflow')).toBeInTheDocument();
+    });
+
     it('offers no deployment to create without the deployment create scopes', () => {
         hoisted.projectsResult = {data: [publishedProject], error: null, isLoading: false};
 

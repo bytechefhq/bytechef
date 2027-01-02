@@ -11,6 +11,7 @@ import {createActionsApi, createConnectionsApi} from './connections';
 import {type ContextApiI, createContextApi} from './context';
 import {createProxyApi} from './proxy';
 import {createRequester} from './request';
+import {createTablesApi, type TablesApi} from './tables';
 import {createToolsApi} from './tools';
 import {createWorkflowsApi, type WorkflowsApi} from './workflows';
 
@@ -21,6 +22,7 @@ export interface BytechefClient {
     connections: ReturnType<typeof createConnectionsApi>;
     context: ContextApiI;
     proxy: ReturnType<typeof createProxyApi>;
+    tables: TablesApi;
     tools: ReturnType<typeof createToolsApi>;
     workflows: WorkflowsApi;
 }
@@ -45,6 +47,7 @@ export function createBytechefClient(options: BytechefClientOptions = {}): Bytec
         connections: createConnectionsApi(request),
         context,
         proxy: createProxyApi(request),
+        tables: createTablesApi(request),
         tools: createToolsApi(request),
         workflows: createWorkflowsApi(request, () => getConfig().timeoutMs),
     };

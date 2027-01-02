@@ -15,6 +15,7 @@ export type {ApiApi, ApiCallOptionsI, ApiResponseI} from './core/api';
 export type {ContextApiI} from './core/context';
 export {BytechefAppError, isSignInRequired, type BytechefAppErrorOptions} from './core/errors';
 export {isSameState} from './core/pkce';
+export type {TableCalls, TablesApi} from './core/tables';
 export {TOOL_LISTING_TTL_MS} from './core/tools';
 export {
     DEFAULT_POLL_DELAYS_MS,
@@ -30,6 +31,7 @@ export type {
     AppBinding,
     AppContext,
     AppCurrentUser,
+    AppTable,
     AppTool,
     AppUserAuthMode,
     AppWorkflow,
@@ -37,6 +39,15 @@ export type {
     ProxyBody,
     ProxyRequest,
     ProxyResult,
+    RowId,
+    TableOption,
+    TableOptions,
+    TableOptionsQuery,
+    TablePage,
+    TableQuery,
+    TableRow,
+    TableSummary,
+    TableSummaryQuery,
     WorkflowRun,
     WorkflowRunStatus,
 } from './core/types';

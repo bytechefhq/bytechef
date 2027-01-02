@@ -13,6 +13,8 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.facade.AppDataTableBindingRules;
 import com.bytechef.ee.automation.app.facade.AppLinkedTables;
@@ -26,6 +28,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
+import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
@@ -81,6 +84,7 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
     private static final String TABLE = "table";
     private static final String WORKFLOW = "workflow";
 
+    private final AppInstanceClients appInstanceClients;
     private final AppInstanceService appInstanceService;
     private final AppLinkedTables appLinkedTables;
     private final AppNeedFillings appNeedFillings;
@@ -93,11 +97,13 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
 
     @SuppressFBWarnings("EI")
     public AppProjectDeploymentPromotionExtension(
-        AppInstanceService appInstanceService, AppLinkedTables appLinkedTables, AppNeedFillings appNeedFillings,
+        AppInstanceClients appInstanceClients, AppInstanceService appInstanceService, AppLinkedTables appLinkedTables,
+        AppNeedFillings appNeedFillings,
         AppProjectDeployments appProjectDeployments, AppService appService, AppVersionService appVersionService,
         ObjectProvider<DataTableService> dataTableServiceProvider, ProjectDeploymentService projectDeploymentService,
         ProjectService projectService) {
 
+        this.appInstanceClients = appInstanceClients;
         this.appInstanceService = appInstanceService;
         this.appLinkedTables = appLinkedTables;
         this.appNeedFillings = appNeedFillings;
@@ -158,7 +164,7 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
                 getConfirmedNeeds(app.getId(), sourceProjectDeploymentId),
                 targetAppInstance == null ? emptyConfirmedNeeds() : appNeedFillings.getConfirmedNeeds(
                     targetAppInstance.getId()),
-                needContext);
+                needContext, getTableVisitors(app, targetAppInstance));
 
             if (targetAppInstance == null || !Objects.equals(targetProjectVersion, projectVersion)) {
                 changes.add(
@@ -248,9 +254,10 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
             App app = appService.getApp(appInstance.getAppId());
 
             fingerprints.add(
-                "%s|%s|enabled=%s|inVersion=%s|live=%s/%s|confirmed=%s".formatted(
+                "%s|%s|enabled=%s|inVersion=%s|userAuth=%s|live=%s/%s|confirmed=%s".formatted(
                     APP, app.getUuid(), appInstance.isEnabled(), appInstance.isInVersion(),
-                    appInstance.getProjectVersion(), appInstance.getCurrentAppDeploymentId(),
+                    appInstance.getUserAuthMode(), appInstance.getProjectVersion(),
+                    appInstance.getCurrentAppDeploymentId(),
                     hashConfirmedNeeds(appNeedFillings.getConfirmedNeeds(appInstance.getId()))));
         }
 
@@ -271,7 +278,7 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
 
     private NeedStates getNeedStates(
         AppNeeds needs, AppNeeds targetNeeds, ConfirmedNeeds sourceConfirmedNeeds,
-        ConfirmedNeeds targetConfirmedNeeds, NeedContext needContext) {
+        ConfirmedNeeds targetConfirmedNeeds, NeedContext needContext, AppTableVisitors tableVisitors) {
 
         UUID appProjectUuid = needContext.appProjectUuid();
         Environment targetEnvironment = needContext.targetEnvironment();
@@ -293,19 +300,26 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
             needStates, WORKFLOW, needs.workflows(), targetNeeds.workflows(), AppNeedRules::isWithin,
             sourceConfirmedNeeds.workflows(),
             (need, confirmedNeeds) -> AppNeedRules.match(need, confirmedNeeds, appProjectUuid),
-            (need, sourceFilling) -> suggestDeployment(sourceFilling, needContext));
+            (need, sourceFilling) -> suggestDeployment(sourceFilling, needContext), tableVisitors);
         addNeedStates(
             needStates, TABLE, needs.tables(), targetNeeds.tables(), AppNeedRules::isWithin,
             sourceConfirmedNeeds.tables(), AppNeedRules::match,
-            (need, sourceFilling) -> suggestTable(need, sourceFilling, needContext));
+            (need, sourceFilling) -> suggestTable(need, sourceFilling, needContext), tableVisitors);
         addNeedStates(
             needStates, CONNECTION, needs.connections(), targetNeeds.connections(), AppNeedRules::isWithin,
-            sourceConfirmedNeeds.connections(), AppNeedRules::match, (need, sourceFilling) -> null);
+            sourceConfirmedNeeds.connections(), AppNeedRules::match, (need, sourceFilling) -> null, tableVisitors);
         addNeedStates(
             needStates, API_COLLECTION, needs.apiCollections(), targetNeeds.apiCollections(), AppNeedRules::isWithin,
-            sourceConfirmedNeeds.apiCollections(), AppNeedRules::match, (need, sourceFilling) -> null);
+            sourceConfirmedNeeds.apiCollections(), AppNeedRules::match, (need, sourceFilling) -> null, tableVisitors);
 
         return needStates;
+    }
+
+    private AppTableVisitors getTableVisitors(App app, @Nullable AppInstance targetAppInstance) {
+        AppUserAuthMode userAuthMode = targetAppInstance == null
+            ? appInstanceClients.getDefaultUserAuthMode() : targetAppInstance.getUserAuthMode();
+
+        return new AppTableVisitors(app.getKind() == AppKind.STANDALONE, userAuthMode == AppUserAuthMode.NONE);
     }
 
     private @Nullable Integer getProjectVersion(@Nullable Long projectDeploymentId) {
@@ -396,12 +410,13 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
         NeedStates needStates, String kind, Map<String, T> needs, Map<String, T> targetNeeds,
         BiPredicate<T, T> isWithin, Map<String, List<Confirmed<T>>> sourceConfirmedNeeds,
         BiFunction<T, List<Confirmed<T>>, Optional<Confirmed<T>>> match,
-        BiFunction<T, Confirmed<T>, @Nullable String> suggest) {
+        BiFunction<T, Confirmed<T>, @Nullable String> suggest, AppTableVisitors tableVisitors) {
 
         for (Map.Entry<String, T> entry : new TreeMap<>(needs).entrySet()) {
             T need = entry.getValue();
             String label = kind + " " + entry.getKey();
-            String description = need instanceof TableNeed tableNeed ? describeTableNeed(label, tableNeed) : label;
+            String description = need instanceof TableNeed tableNeed
+                ? describeTableNeed(label, tableNeed, tableVisitors) : label;
 
             if (needStates.isMissing(label)) {
                 Optional<Confirmed<T>> sourceFilling = match.apply(
@@ -506,9 +521,9 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
         return lowerCaseName.equals(otherName.toLowerCase(Locale.ROOT));
     }
 
-    static String describeTableNeed(String label, TableNeed need) {
+    static String describeTableNeed(String label, TableNeed need, AppTableVisitors tableVisitors) {
         Set<AppDataTableOperation> operations = need.operations();
-        List<String> openedLinks = new ArrayList<>();
+        List<String> openings = new ArrayList<>(tableVisitors.describeRows(need));
 
         for (Map.Entry<String, LinkNeed> entry : new TreeMap<>(need.links()).entrySet()) {
             String linkColumn = entry.getKey();
@@ -517,19 +532,19 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
             String linkedColumns = joinLinkedColumns(link);
 
             if (operations.contains(AppDataTableOperation.READ)) {
-                openedLinks.add(
+                openings.add(
                     "column %s also shows %s of its entry in \"%s\"".formatted(
                         linkColumn, linkedColumns, link.tableName()));
             }
 
             if (AppDataTableBindingRules.isWritable(need, linkColumn)) {
-                openedLinks.add(
-                    "everyone who can use the app can search and see every entry in \"%s\": %s".formatted(
-                        link.tableName(), linkedColumns));
+                openings.add(
+                    "%s can search and see every entry in \"%s\": %s".formatted(
+                        tableVisitors.describeSearchers(need), link.tableName(), linkedColumns));
             }
         }
 
-        return openedLinks.isEmpty() ? label : "%s (%s)".formatted(label, String.join("; ", openedLinks));
+        return openings.isEmpty() ? label : "%s (%s)".formatted(label, String.join("; ", openings));
     }
 
     private static String joinLinkedColumns(LinkNeed link) {

@@ -1,7 +1,7 @@
 export type CellType = boolean | null | number | string;
 
 export type DownloadContentType =
-    {columns: string[]; fileName: string; rows: CellType[][]} | {fileName: string; text: string};
+    {columns: string[]; fileName: string; isPartial?: true; rows: CellType[][]} | {fileName: string; text: string};
 
 export const DOWNLOAD_TOO_LARGE_MESSAGE = 'This file is too large to save';
 export const MAXIMUM_DOWNLOAD_BYTES = 5_242_880;
@@ -53,7 +53,13 @@ function isText(value: unknown): value is string {
     return typeof value === 'string';
 }
 
-function readContent({columns, fileName, rows, text}: Record<string, unknown>): DownloadContentType | undefined {
+function readContent({
+    columns,
+    fileName,
+    isPartial,
+    rows,
+    text,
+}: Record<string, unknown>): DownloadContentType | undefined {
     if (!isText(fileName) || fileName === '' || fileName.length > MAXIMUM_FILE_NAME_LENGTH) {
         return undefined;
     }
@@ -80,7 +86,7 @@ function readContent({columns, fileName, rows, text}: Record<string, unknown>): 
         readRows.push(cells);
     }
 
-    return {columns: readColumns, fileName, rows: readRows};
+    return {columns: readColumns, fileName, ...(isPartial === true && {isPartial}), rows: readRows};
 }
 
 function readList<ItemType>(

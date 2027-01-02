@@ -114,6 +114,11 @@ public class RemoteDataTableServiceClient extends AbstractRemoteDataTableClient 
     }
 
     @Override
+    public List<DataTableInfo> getDataTableInfos(Collection<Long> dataTableIds, long environmentId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public List<DataTable> getWorkspaceDataTables(long workspaceId) {
         throw new UnsupportedOperationException();
     }

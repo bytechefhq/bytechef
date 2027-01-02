@@ -6,7 +6,18 @@ import useProjectDeploymentApps, {
     ProjectDeploymentAppInstanceType,
     ProjectDeploymentRefI,
 } from '@/pages/automation/apps/hooks/useProjectDeploymentApps';
-import {describeMissingAppNeed, getMissingNeedLinkTexts} from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {
+    describeMissingAppNeed,
+    getMissingNeedLinkTexts,
+    getMissingNeedVisitorTexts,
+} from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {
+    TABLE_VISITORS_LABEL,
+    getNeededTableSignInTexts,
+    getOpenedOwnRowsTexts,
+    toTableVisitorContext,
+} from '@/pages/automation/apps/utils/appTableVisitorTexts';
+import getLiveProjectVersions from '@/pages/automation/apps/utils/getLiveProjectVersions';
 import hasSameCallableInputSchema from '@/pages/automation/apps/utils/hasSameCallableInputSchema';
 import {toEnvironmentName} from '@/shared/constants';
 import {Workflow} from '@/shared/middleware/automation/configuration';
@@ -19,7 +30,7 @@ import {
     useAppVersionsQuery,
 } from '@/shared/middleware/graphql';
 import {useGetProjectVersionWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
 
 const toReviewStateKey = (appInstanceId: string, projectVersion: number) => `${appInstanceId}:${projectVersion}`;
 
@@ -110,21 +121,21 @@ const AppReviewItem = ({
         comparesInputSchemas
     );
 
+    const newAppVersion = appVersionsData?.appVersions.find(
+        (appVersion) => appVersion.projectVersion === newProjectVersion
+    );
+
     const switchedOffWorkflowUuids = useMemo(() => {
         if (!appInstance.enabled || !projectUuid) {
             return [];
         }
-
-        const newAppVersion = appVersionsData?.appVersions.find(
-            (appVersion) => appVersion.projectVersion === newProjectVersion
-        );
 
         const neededWorkflowUuids = (newAppVersion?.neededWorkflows ?? []).flatMap((neededWorkflow) =>
             neededWorkflow.projectUuid === projectUuid ? [neededWorkflow.workflowUuid] : []
         );
 
         return [...new Set(neededWorkflowUuids)].filter((workflowUuid) => disabledWorkflowUuids.includes(workflowUuid));
-    }, [appInstance.enabled, appVersionsData, disabledWorkflowUuids, newProjectVersion, projectUuid]);
+    }, [appInstance.enabled, disabledWorkflowUuids, newAppVersion, projectUuid]);
 
     const {workflowLabel} = useAppWorkflowNames(
         appInstance.workspaceId,
@@ -140,11 +151,11 @@ const AppReviewItem = ({
         workflowUuids.map((workflowUuid) => workflowLabel({projectUuid: projectUuid!, workflowUuid})).join(', ');
 
     const checking =
-        appInstance.enabled &&
-        ((inNewVersion === undefined && !appVersionsError) ||
-            (inNewVersion === true && missingNeedsData === undefined && !missingNeedsError) ||
-            (checksOnlineScreen && confirmedNeedsData === undefined && !confirmedNeedsError) ||
-            (comparesInputSchemas && onlineWorkflows === undefined && !onlineWorkflowsError));
+        (inNewVersion === undefined && !appVersionsError) ||
+        (appInstance.enabled &&
+            ((inNewVersion === true && missingNeedsData === undefined && !missingNeedsError) ||
+                (checksOnlineScreen && confirmedNeedsData === undefined && !confirmedNeedsError) ||
+                (comparesInputSchemas && onlineWorkflows === undefined && !onlineWorkflowsError)));
 
     const checkFailed =
         (appVersionsError && appVersionsData === undefined) ||
@@ -165,15 +176,51 @@ const AppReviewItem = ({
 
     const leavesDeployment = appInstance.inVersion && inNewVersion === false;
 
+    const environmentName = toEnvironmentName(Number(appInstance.environmentId));
+
+    const visitorContext = toTableVisitorContext(appInstance);
+
+    const liveProjectVersions = getLiveProjectVersions(appInstance);
+
+    const ownedTableKeys = (appVersionsData?.appVersions ?? [])
+        .filter(({projectVersion}) => liveProjectVersions.includes(projectVersion))
+        .flatMap(({neededTables}) => neededTables.filter(({ownerColumn}) => ownerColumn).map(({key}) => key));
+
+    const describeOpenedOwnRows = (tableKey: string) => {
+        const neededTable = newAppVersion?.neededTables.find(({key}) => key === tableKey);
+
+        return neededTable && ownedTableKeys.includes(tableKey)
+            ? getOpenedOwnRowsTexts({
+                  hostingTarget: appInstance.hostingTarget,
+                  isSwitchedOff: !appInstance.enabled,
+                  neededTable,
+                  projectVersion: newProjectVersion,
+                  userAuthMode: appInstance.userAuthMode,
+              })
+            : [];
+    };
+
+    const describedTables = (newAppVersion?.neededTables ?? [])
+        .filter(
+            ({key}) => !missingNeeds.some(({key: missingKey, kind}) => kind === AppNeedKind.Table && missingKey === key)
+        )
+        .map((neededTable) => ({
+            key: neededTable.key,
+            texts: [
+                ...describeOpenedOwnRows(neededTable.key),
+                ...getNeededTableSignInTexts(neededTable, {...visitorContext, isSwitchedOff: !appInstance.enabled}),
+            ],
+        }))
+        .filter(({texts}) => texts.length > 0);
+
     const visible =
         leavesDeployment ||
         checkFailed ||
         missingNeeds.length > 0 ||
         droppedWorkflowUuids.length > 0 ||
         changedWorkflowUuids.length > 0 ||
-        switchedOffWorkflowUuids.length > 0;
-
-    const environmentName = toEnvironmentName(Number(appInstance.environmentId));
+        switchedOffWorkflowUuids.length > 0 ||
+        describedTables.length > 0;
 
     useEffect(() => {
         onStateChange(toReviewStateKey(appInstance.id, newProjectVersion), {
@@ -216,19 +263,48 @@ const AppReviewItem = ({
                 </p>
             )}
 
+            {describedTables.map(({key, texts}) => {
+                const tableLabel = describeMissingAppNeed({key, kind: AppNeedKind.Table});
+
+                return (
+                    <Fragment key={key}>
+                        <p className="text-sm font-medium">{tableLabel}</p>
+
+                        <AppLinkTexts ariaLabel={`${TABLE_VISITORS_LABEL} of ${tableLabel}`} texts={texts} />
+                    </Fragment>
+                );
+            })}
+
             {missingNeeds.length > 0 && (
                 <div className="space-y-2">
                     <p className="text-content-destructive-primary">
                         {`${appInstance.app.name} needs what nobody confirmed in ${environmentName} yet: ${missingNeeds.map(describeMissingAppNeed).join(', ')}`}
                     </p>
 
-                    {missingNeeds.map((missingNeed) => (
-                        <AppLinkTexts
-                            ariaLabel={`What the links of ${describeMissingAppNeed(missingNeed)} open`}
-                            key={`${missingNeed.kind}:${missingNeed.key}`}
-                            texts={getMissingNeedLinkTexts(missingNeed)}
-                        />
-                    ))}
+                    {missingNeeds.map((missingNeed) => {
+                        const visitorTexts = [
+                            ...(missingNeed.kind === AppNeedKind.Table ? describeOpenedOwnRows(missingNeed.key) : []),
+                            ...getMissingNeedVisitorTexts(missingNeed, visitorContext),
+                        ];
+
+                        return (
+                            <Fragment key={`${missingNeed.kind}:${missingNeed.key}`}>
+                                {visitorTexts.length > 0 && (
+                                    <p className="text-sm font-medium">{describeMissingAppNeed(missingNeed)}</p>
+                                )}
+
+                                <AppLinkTexts
+                                    ariaLabel={`${TABLE_VISITORS_LABEL} of ${describeMissingAppNeed(missingNeed)}`}
+                                    texts={visitorTexts}
+                                />
+
+                                <AppLinkTexts
+                                    ariaLabel={`What the links of ${describeMissingAppNeed(missingNeed)} open`}
+                                    texts={getMissingNeedLinkTexts(missingNeed, visitorContext.isStandalone)}
+                                />
+                            </Fragment>
+                        );
+                    })}
 
                     <Button
                         label={canManage ? 'Confirm needs' : 'Who can confirm'}

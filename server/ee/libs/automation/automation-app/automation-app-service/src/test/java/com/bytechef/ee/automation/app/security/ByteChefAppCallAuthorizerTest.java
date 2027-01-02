@@ -21,7 +21,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.user.domain.User;
@@ -55,7 +55,7 @@ class ByteChefAppCallAuthorizerTest {
     private ByteChefAppCallAuthorizer byteChefAppCallAuthorizer;
 
     @Mock
-    private ByteChefAppCallRateLimiter byteChefAppCallRateLimiter;
+    private AppCallRateLimiter appCallRateLimiter;
 
     @Mock
     private AppProjectAccess appProjectAccess;
@@ -69,7 +69,7 @@ class ByteChefAppCallAuthorizerTest {
     @BeforeEach
     void beforeEach() {
         byteChefAppCallAuthorizer = new ByteChefAppCallAuthorizerImpl(
-            appInstanceService, appProjectAccess, byteChefAppCallRateLimiter, permissionService, userService);
+            appInstanceService, appProjectAccess, appCallRateLimiter, permissionService, userService);
 
         user.setActivated(true);
         user.setId(5L);
@@ -92,7 +92,7 @@ class ByteChefAppCallAuthorizerTest {
             new AppPrincipal(
                 "000042", 1L, APP_INSTANCE_ID, 7L, Environment.PRODUCTION, new AppUser(5L, "viewer")));
 
-        verify(byteChefAppCallRateLimiter).countCall(appPrincipal);
+        verify(appCallRateLimiter).countCall(appPrincipal);
     }
 
     @Test
@@ -138,7 +138,7 @@ class ByteChefAppCallAuthorizerTest {
 
         assertThat(appPrincipal.environment()).isEqualTo(Environment.DEVELOPMENT);
 
-        verify(byteChefAppCallRateLimiter).countCall(appPrincipal);
+        verify(appCallRateLimiter).countCall(appPrincipal);
     }
 
     @Test
@@ -200,10 +200,10 @@ class ByteChefAppCallAuthorizerTest {
 
     @Test
     void testRefusesACallOverTheLimit() {
-        doThrow(new ByteChefAppCallLimitExceededException(30)).when(byteChefAppCallRateLimiter)
+        doThrow(new AppCallLimitExceededException(30)).when(appCallRateLimiter)
             .countCall(any());
 
-        assertThatExceptionOfType(ByteChefAppCallLimitExceededException.class)
+        assertThatExceptionOfType(AppCallLimitExceededException.class)
             .isThrownBy(() -> byteChefAppCallAuthorizer.authorize(APP_INSTANCE_ID));
     }
 
@@ -232,7 +232,7 @@ class ByteChefAppCallAuthorizerTest {
 
         assertThat(throwable).isInstanceOf(AccessDeniedException.class);
 
-        verifyNoInteractions(byteChefAppCallRateLimiter);
+        verifyNoInteractions(appCallRateLimiter);
 
         return throwable;
     }

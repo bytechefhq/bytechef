@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.public_.web.rest;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.facade.AppPreviewFacade;
+import com.bytechef.ee.automation.app.needs.AppPreviewChoices;
 import com.bytechef.ee.automation.app.public_.web.rest.management.AppPreviewApi;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceSecretKeyModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceUserAuthUpdateModel;
@@ -70,8 +71,11 @@ public class AppPreviewApiController extends AbstractAppApiController implements
         return ResponseEntity.ok(
             AppNeedsModels.toModel(
                 appPreviewFacade.setChoices(
-                    id, AppNeedsModels.toChoices(appPreviewChoicesUpdateModel.getChoices()),
-                    appPreviewChoicesUpdateModel.getWorkflowProjectDeploymentId())));
+                    id,
+                    new AppPreviewChoices(
+                        AppNeedsModels.toChoices(appPreviewChoicesUpdateModel.getChoices()),
+                        appPreviewChoicesUpdateModel.getWorkflowProjectDeploymentId(), false,
+                        appPreviewChoicesUpdateModel.getAcceptedNeedsSha256()))));
     }
 
     @Override

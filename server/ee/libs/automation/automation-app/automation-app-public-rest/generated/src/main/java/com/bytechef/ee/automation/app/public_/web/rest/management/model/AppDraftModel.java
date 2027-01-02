@@ -27,7 +27,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppDraft", description = "The draft of an app and what was accepted last.")
 @JsonTypeName("AppDraft")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-25T12:11:27.824383+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppDraftModel {
 
   private @Nullable Long appId;
@@ -46,6 +46,8 @@ public class AppDraftModel {
   private @Nullable Boolean needsAccepted;
 
   private @Nullable AppNeedsModel acceptedNeeds;
+
+  private @Nullable String acceptedNeedsSha256;
 
   private @Nullable String sourceSha256;
 
@@ -229,6 +231,27 @@ public class AppDraftModel {
     this.acceptedNeeds = acceptedNeeds;
   }
 
+  public AppDraftModel acceptedNeedsSha256(@Nullable String acceptedNeedsSha256) {
+    this.acceptedNeedsSha256 = acceptedNeedsSha256;
+    return this;
+  }
+
+  /**
+   * The hash of the accepted needs, which setAppPreviewChoices takes.
+   * @return acceptedNeedsSha256
+   */
+  
+  @Schema(name = "acceptedNeedsSha256", description = "The hash of the accepted needs, which setAppPreviewChoices takes.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("acceptedNeedsSha256")
+  public @Nullable String getAcceptedNeedsSha256() {
+    return acceptedNeedsSha256;
+  }
+
+  @JsonProperty("acceptedNeedsSha256")
+  public void setAcceptedNeedsSha256(@Nullable String acceptedNeedsSha256) {
+    this.acceptedNeedsSha256 = acceptedNeedsSha256;
+  }
+
   public AppDraftModel sourceSha256(@Nullable String sourceSha256) {
     this.sourceSha256 = sourceSha256;
     return this;
@@ -393,6 +416,7 @@ public class AppDraftModel {
         Objects.equals(this.needsSha256, appDraft.needsSha256) &&
         Objects.equals(this.needsAccepted, appDraft.needsAccepted) &&
         Objects.equals(this.acceptedNeeds, appDraft.acceptedNeeds) &&
+        Objects.equals(this.acceptedNeedsSha256, appDraft.acceptedNeedsSha256) &&
         Objects.equals(this.sourceSha256, appDraft.sourceSha256) &&
         Objects.equals(this.sourceAccepted, appDraft.sourceAccepted) &&
         Objects.equals(this.acceptedSourceSha256, appDraft.acceptedSourceSha256) &&
@@ -404,7 +428,7 @@ public class AppDraftModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(appId, kind, accepted, acceptedDate, needs, needsSha256, needsAccepted, acceptedNeeds, sourceSha256, sourceAccepted, acceptedSourceSha256, gitRef, gitCommitSha, acceptedGitRef, acceptedGitCommitSha);
+    return Objects.hash(appId, kind, accepted, acceptedDate, needs, needsSha256, needsAccepted, acceptedNeeds, acceptedNeedsSha256, sourceSha256, sourceAccepted, acceptedSourceSha256, gitRef, gitCommitSha, acceptedGitRef, acceptedGitCommitSha);
   }
 
   @Override
@@ -419,6 +443,7 @@ public class AppDraftModel {
     sb.append("    needsSha256: ").append(toIndentedString(needsSha256)).append("\n");
     sb.append("    needsAccepted: ").append(toIndentedString(needsAccepted)).append("\n");
     sb.append("    acceptedNeeds: ").append(toIndentedString(acceptedNeeds)).append("\n");
+    sb.append("    acceptedNeedsSha256: ").append(toIndentedString(acceptedNeedsSha256)).append("\n");
     sb.append("    sourceSha256: ").append(toIndentedString(sourceSha256)).append("\n");
     sb.append("    sourceAccepted: ").append(toIndentedString(sourceAccepted)).append("\n");
     sb.append("    acceptedSourceSha256: ").append(toIndentedString(acceptedSourceSha256)).append("\n");

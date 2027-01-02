@@ -5,7 +5,7 @@ ByteChef, and an instance can sign its users in through ByteChef. An administrat
 connections it can use and the actions, tools and proxy requests on each connection. Everything else is refused by
 ByteChef, whatever the app asks for. The key stays on your server and never reaches the browser.
 
-- **Core client** - API Platform endpoints, workflows, actions, tools, and a proxy for raw API calls, from any
+- **Core client** - API Platform endpoints, workflows, actions, tools, data tables, and a proxy for raw API calls, from any
   server-side JavaScript, plus `context` (the instance's settings) and `auth` (the sign-in flow).
 - **TanStack Start** - a middleware (`@bytechef/app/tanstack-start`) and ready-made server functions
   (`@bytechef/app/tanstack-start/server-fns`).
@@ -31,7 +31,7 @@ npm install ai @ai-sdk/anthropic zod
 
 | Variable                  | Value                                                                                                                          |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `BYTECHEF_URL`            | The ByteChef server URL, for example `https://app.example.com`.                                                                |
+| `BYTECHEF_URL`            | The ByteChef server URL, for example `https://app.example.com`: http or https, without a user, a password or a query.          |
 | `BYTECHEF_APP_KEY`        | The app's key.                                                                                                                 |
 | `BYTECHEF_SESSION_SECRET` | Seals the sign-in cookies (TanStack Start sign-in only). At least 32 random characters, for example `openssl rand -base64 48`. |
 
@@ -45,6 +45,7 @@ Create the key on the app instance in ByteChef with **Rotate key** (or `bytechef
 The variables are read when the first request is made. Options passed to `createBytechefClient` (`url`, `appKey`,
 `timeoutMs`, `contextTtlMs`, `userToken`, `fetch`) take precedence over the environment. The SDK reads no variable for
 the app's public URL: pass `appUrl` to the TanStack Start sign-in options (the scaffolded app reads `APP_URL` itself).
+A `fetch` of your own must honor `redirect: 'manual'`, or it may send the key and the user token to another server.
 
 ## Core client
 
@@ -170,6 +171,147 @@ A run's `status` is `RUNNING`, `APPROVAL_REQUIRED`, `COMPLETED`, `FAILED` or `CA
 completed, `error.message` when it failed, and `approvalFormUrl` (when the server has a public URL) when it waits for a
 person.
 
+### Data tables
+
+`bytechef.tables` reads and writes the ByteChef data tables that were confirmed for the app. Every call says whose rows
+it means: `tables.own` for the rows of the signed-in person, `tables.all` for the rows of everybody. There is no
+`tables.list`, so the choice can't be forgotten, and ByteChef refuses a choice that does not fit the table.
+
+```ts
+const tables = await bytechef.tables.describe(); // keys, columns, operations, `available`, `needsUser`; no rows
+
+const {rows, total} = await bytechef.tables.all.list('products', {
+    conditions: [[{column: 'price', operation: 'LESS', value: 100}]],
+    limit: 20,
+    offset: 0,
+    sorts: [{column: 'name', direction: 'ASC'}],
+});
+
+const {groups} = await bytechef.tables.all.summarize('products', {
+    groupBy: [{column: 'created', unit: 'MONTH'}, {column: 'category'}],
+    measures: [{column: 'price', function: 'AVERAGE', name: 'averagePrice'}],
+    timeZone: 'Europe/Zagreb',
+});
+// groups[0]: {keys: {created: '2026-12-01', category: 'Office'}, values: {averagePrice: 49.5}}
+
+// `own` needs the token of the signed-in person: one client per person, never shared.
+const signedIn = createBytechefClient({userToken});
+
+const {options} = await signedIn.tables.own.options('requests', {column: 'customer', search: 'Ana'});
+const [customer] = options;
+
+if (!customer) {
+    throw new Error('No customer found');
+}
+
+const request = await signedIn.tables.own.insert('requests', {customer: customer.id, title: 'New laptop'});
+
+await signedIn.tables.own.update('requests', request.id, {title: 'New laptop, 16 inches'});
+await signedIn.tables.own.delete('requests', request.id);
+```
+
+`userToken` is the person's access token: the [auth](#sign-in-context-and-auth) calls give it to you. With the TanStack Start
+[sign-in](#sign-in) middleware, `context.bytechef` is already such a client.
+
+| Call                              | Resolves to                                                                               |
+| --------------------------------- | ----------------------------------------------------------------------------------------- |
+| `list(tableKey, query?)`          | `{rows, total}`: one page of rows, 50 unless `limit` says otherwise (at most 200)         |
+| `insert(tableKey, values)`        | the new row                                                                               |
+| `update(tableKey, rowId, values)` | the row after the update; columns you leave out keep their value                          |
+| `delete(tableKey, rowId)`         | nothing                                                                                   |
+| `summarize(tableKey, query)`      | `{groups, isTruncated, timeZone}`: a count, sum, average, minimum or maximum per group    |
+| `options(tableKey, query)`        | `{options, isTruncated}`: the rows a link column may point to, for a choice in a form     |
+| `tables.describe()`               | the tables the app may use, one entry per key and kind of rows; needs no signed-in person |
+
+`conditions` is a list of groups: a row fits when it fits every condition of at least one group. No conditions means
+every row. A link column comes as `null` or `{id, label, values}`; to write it or to compare with it, send only the
+`id`. When the app may not read a table, `insert` and `update` resolve to a row with only its `id`.
+
+`summarize` returns 100 groups unless `limit` says otherwise (at most 500). `timeZone` is the zone in which the days,
+weeks and months of a date and time column start. Without it, or with a name the server doesn't know, they start in UTC;
+the `timeZone` of the answer says which one was used. ByteChef computes at most 4 summaries of an app instance at the
+same time, and 10 on one server. A call that finds no free place in time throws `APP_CALL_LIMIT_EXCEEDED` (429), so keep
+a result for a while instead of asking for each visitor.
+
+`options` returns at most 50 rows, with an `offset` of up to 10,000; narrow the choice with `search`. `isTruncated` says
+that there are more.
+
+Dates come as text, `2026-12-24` for a date and `2026-12-24T10:15:30Z` for a date and time, and are written as ISO text
+the same way. A JavaScript `Date` is sent as its UTC time, so a date column stores its UTC day, which can be the day before
+or after the local one.
+
+A server function that lists the requests of the signed-in person, in an app with the [sign-in](#sign-in) middleware.
+`src/start.ts` must import this `requestMiddleware` and register it, instead of creating its own as shown there:
+
+```ts
+import {bytechefRequestMiddleware} from '@bytechef/app/tanstack-start';
+import {createServerFn} from '@tanstack/react-start';
+
+export const requestMiddleware = bytechefRequestMiddleware();
+
+const [, withUser] = requestMiddleware;
+
+interface RequestSummary {
+    id: number | string;
+    title: string;
+}
+
+export const listMyRequests = createServerFn({method: 'GET'})
+    .middleware([withUser])
+    .handler(async ({context}): Promise<RequestSummary[]> => {
+        if (!context.user) {
+            throw new Error('Sign in to see your requests');
+        }
+
+        const {rows} = await context.bytechef.tables.own.list('requests', {
+            sorts: [{column: 'title', direction: 'ASC'}],
+        });
+
+        return rows.map((row) => ({id: row.id, title: String(row.title ?? '')}));
+    });
+```
+
+Before you publish an app that uses data tables:
+
+- **Your server decides who may call.** A server function that lists rows is open to everyone who can reach the app,
+  unless it checks who is signed in.
+- **Use `own` for rows that belong to a person.** It needs the token of that person (`userToken`); without one it throws
+  `APP_USER_REQUIRED` (401), for which `isSignInRequired` is true. An app whose sign-in is switched off can't use `own`
+  at all: nobody can sign in there, so look at `userAuthMode` from `context.get()` before you send someone to sign in.
+  `all` also needs a signed-in person when ByteChef stores the caller's id in new rows; `needsUser` in `describe()`
+  says so.
+- **When a new version adds an owner column, change the code from `all` to `own` in the same commit.** Until that
+  version is live in ByteChef, `own` is refused (`APP_DATA_TABLE_REQUEST_INVALID`), and from then on `all` is. That is
+  on purpose: the new code never shows everybody's rows.
+- **Without a deployment connection, adding or removing an owner column on a table in use stops its calls** between the
+  two steps, new code and new version. To avoid the gap, add a second key for the same table with the owner column,
+  switch the version in ByteChef first, then the code, and remove the old key in a later version. The old key must not
+  write the owner column, or its callers could choose the owner of a row. It still opens all rows until the version
+  without it is live.
+- **Rows written before a table got its owner column have no owner,** so nobody sees them through `own` until somebody
+  fills the column.
+- **`own.options` returns all rows of the linked table,** not only those of the person.
+- **All visitors without a sign-in share one limit of calls per minute,** 600 for each app instance unless your ByteChef
+  server sets another; a signed-in person has a limit of their own. Keep what a public page shows for a while instead of
+  asking for each visitor. A call over the limit throws `APP_CALL_LIMIT_EXCEEDED` (429), and `error.retryAfterSeconds`
+  says how long to wait.
+- **Call `tables.describe()` once and keep the answer for a while,** for example in a variable of the server module. It
+  changes when another version of the app goes live, a need is confirmed, connected to another table or withdrawn, or a
+  data table changes, so load it again from time to time. Each call reads the tables from the database, so don't call it
+  for every visit.
+- **Check column names, conditions and row ids that come from a browser** before you pass them on. The app may ask for
+  everything that was confirmed for it, so ByteChef does not refuse them for you.
+
+**Large ids and numbers.** JavaScript holds whole numbers exactly only up to 9007199254740991. A larger id or number
+comes as text, so an `id` is a number or a string. A decimal number with more digits than JavaScript can hold comes as
+text too, such as `"1234567890.123456789"`, so any number in a row can be a string. Keep it as it came: don't call
+`Number(id)`, and compare ids as `String(first) === String(second)`. Pass it back the same way, as a row id, as the
+value of a link or in a condition; text is accepted for number columns too. A number that JavaScript can't hold exactly,
+`NaN` and `Infinity` throw a `RangeError`, and nothing is sent.
+
+Nothing is retried. After a `TIMEOUT`, `NETWORK_ERROR`, `INVALID_RESPONSE` or `HTTP_ERROR` a row may have been written all
+the same, so look before you insert it again.
+
 ### Sign-in: `context` and `auth`
 
 Both are on the client and run on the server only.
@@ -209,22 +351,26 @@ const user = await signedIn.auth.getCurrentUser(); // GET /me
 
 ## Errors
 
-Every failure is a `BytechefAppError` with `code`, `message`, and, when known, `status` (the HTTP status) and `runId`.
+Every failure is a `BytechefAppError` with `code`, `message`, and, when known, `status` (the HTTP status), `runId` and
+`retryAfterSeconds` (how long to wait, when the answer named it in whole seconds; the token requests of `auth` do not set
+it).
 
 Codes the client raises itself:
 
-| Code                    | Meaning                                                                                                                                                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `NETWORK_ERROR`         | ByteChef could not be reached, or reading its answer failed.                                                                                                                                                       |
-| `TIMEOUT`               | ByteChef did not answer within `timeoutMs`.                                                                                                                                                                        |
-| `ABORTED`               | The `signal` you passed was aborted. Carries `runId` when a workflow wait was aborted.                                                                                                                             |
-| `HTTP_ERROR`            | An error status without a ByteChef error body (a proxy or gateway in between); `status` is set.                                                                                                                    |
-| `INVALID_RESPONSE`      | A success status whose body is empty, not JSON, or not the JSON array or object the endpoint returns, or a proxy body marked `BASE64` that is not base64; check that `BYTECHEF_URL` points at the ByteChef server. |
-| `APP_TOOL_NOT_FOUND`    | `tools.executeByName` found no tool of that name that the app may use.                                                                                                                                             |
-| `SIGN_IN_UNAVAILABLE`   | The instance has no OAuth2 client (no URL, or sign-in off), so `auth` cannot start a sign-in.                                                                                                                      |
-| `SESSION_ENDED`         | The authorization server refused the code or the refresh token (`invalid_grant`): the user signs in again.                                                                                                         |
-| `SIGN_IN_MISCONFIGURED` | The token endpoint refused the client or the request (`invalid_client`, a redirect URI mismatch, ...) or answered with a redirect, which is never followed. Signing in again does not help.                        |
-| `RATE_LIMITED`          | The token endpoint answered 429.                                                                                                                                                                                   |
+| Code                    | Meaning                                                                                                                                                                                                                                                              |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NETWORK_ERROR`         | ByteChef could not be reached, or reading its answer failed.                                                                                                                                                                                                         |
+| `TIMEOUT`               | ByteChef did not answer within `timeoutMs`.                                                                                                                                                                                                                          |
+| `ABORTED`               | The `signal` you passed was aborted. Carries `runId` when a workflow wait was aborted.                                                                                                                                                                               |
+| `HTTP_ERROR`            | An error status without a ByteChef error body (a proxy or gateway in between); `status` is set.                                                                                                                                                                      |
+| `INVALID_RESPONSE`      | A success status whose body is empty, not JSON, or not the JSON array or object the endpoint returns, or a proxy body marked `BASE64` that is not base64; check that `BYTECHEF_URL` points at the ByteChef server.                                                   |
+| `INVALID_PATH`          | An API path has a `.` or `..` segment, or a table key or row id is empty, `.` or `..`; nothing was sent.                                                                                                                                                             |
+| `REDIRECTED`            | ByteChef's address answered with a redirect. The SDK follows none, so the key and the user token reach no other server: correct `BYTECHEF_URL`, for example https instead of http. From `api.call` it can also be a redirect the endpoint's workflow answers itself. |
+| `APP_TOOL_NOT_FOUND`    | `tools.executeByName` found no tool of that name that the app may use.                                                                                                                                                                                               |
+| `SIGN_IN_UNAVAILABLE`   | The instance has no OAuth2 client (no URL, or sign-in off), so `auth` cannot start a sign-in.                                                                                                                                                                        |
+| `SESSION_ENDED`         | The authorization server refused the code or the refresh token (`invalid_grant`): the user signs in again.                                                                                                                                                           |
+| `SIGN_IN_MISCONFIGURED` | The token endpoint refused the client or the request (`invalid_client`, a redirect URI mismatch, ...) or answered with a redirect, which is never followed. Signing in again does not help.                                                                          |
+| `RATE_LIMITED`          | The token endpoint answered 429.                                                                                                                                                                                                                                     |
 
 Refusals and failures from ByteChef arrive with the server's own `code`, `message` and `status`:
 
@@ -234,6 +380,11 @@ Refusals and failures from ByteChef arrive with the server's own `code`, `messag
   the `APP_PROXY_*` family.
 - `APP_USER_REQUIRED` (401, the instance requires a signed-in user), `APP_USER_TOKEN_INVALID` (401, the token is
   expired, revoked or not for this instance) and `APP_USER_FORBIDDEN` (403, the user may not use the instance).
+- For data tables: `APP_DATA_TABLE_NOT_FOUND` (no table under this key), `APP_DATA_TABLE_ROW_NOT_FOUND` (no such row, or
+  with `own` a row of someone else), `APP_DATA_TABLE_REQUEST_INVALID` (a column, value, condition or kind of rows that does
+  not fit), `APP_CALL_INVALID` and `APP_CALL_TOO_LARGE` (the request itself), `APP_DATA_TABLE_UNAVAILABLE` (the table is gone
+  or changed), `APP_DATA_TABLE_LINKED_ROW_NOT_FOUND`, `APP_DATA_TABLE_ROW_IN_USE`, `APP_DATA_TABLE_DELETE_NOT_ALLOWED`,
+  `APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED`, `APP_DATA_TABLE_TIMEOUT` and `APP_CALL_LIMIT_EXCEEDED`.
 - `UNAUTHORIZED` - ByteChef rejected the app key (`APP_DISABLED` when the app is disabled).
 - `COMPONENT_ERROR` - the action or tool itself failed.
 - `PROVIDER_ERROR` - the external service behind the connection answered with an error.
@@ -487,7 +638,7 @@ How outcomes reach the model:
 - An HTTP 401 (a rotated or disabled app key) and a 403 `APP_DISABLED` or 403 without a code are rethrown, so they
   reach you instead of the model. A 403 `APP_OPERATION_NOT_ALLOWED` reaches the model, since its message lists the
   allowed operations.
-- When ByteChef cannot be reached (`NETWORK_ERROR`, `TIMEOUT`, `HTTP_ERROR`, `INVALID_RESPONSE`), the original error is
+- When ByteChef cannot be reached (`NETWORK_ERROR`, `TIMEOUT`, `HTTP_ERROR`, `INVALID_RESPONSE`, `REDIRECTED`), the original error is
   logged with `console.error` and the model sees only `Error <CODE>: ByteChef is unavailable`, with no host details. A
   workflow tool's `TIMEOUT` instead tells the model the run may already have started (with its run id when known) and
   must not be retried blindly.

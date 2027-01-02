@@ -1,11 +1,14 @@
 export interface BytechefAppErrorOptions {
     cause?: unknown;
+    retryAfterSeconds?: number;
     runId?: string;
     status?: number;
 }
 
 export class BytechefAppError extends Error {
     readonly code: string;
+    /** How long to wait before the next call, when the answer named it in whole seconds (`Retry-After`). */
+    readonly retryAfterSeconds?: number;
     readonly runId?: string;
     readonly status?: number;
 
@@ -16,6 +19,7 @@ export class BytechefAppError extends Error {
         this.code = code;
         this.status = options.status;
         this.runId = options.runId;
+        this.retryAfterSeconds = options.retryAfterSeconds;
     }
 }
 

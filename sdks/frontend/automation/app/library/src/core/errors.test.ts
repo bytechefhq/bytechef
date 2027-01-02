@@ -16,6 +16,11 @@ describe('BytechefAppError', () => {
         expect(error.message).toBe('fetch failed');
     });
 
+    it('carries how long to wait only when it is known', () => {
+        expect(new BytechefAppError('X', 'm', {retryAfterSeconds: 12}).retryAfterSeconds).toBe(12);
+        expect(new BytechefAppError('X', 'm').retryAfterSeconds).toBeUndefined();
+    });
+
     it('tells which errors end the user session', () => {
         expect(isSignInRequired(new BytechefAppError('APP_USER_REQUIRED', 'm'))).toBe(true);
         expect(isSignInRequired(new BytechefAppError('APP_USER_TOKEN_INVALID', 'm'))).toBe(true);

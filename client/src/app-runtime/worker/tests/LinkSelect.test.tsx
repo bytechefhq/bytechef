@@ -701,6 +701,25 @@ describe('LinkSelect', () => {
             expect(getShownTexts()).toEqual(['No entry', 'smith']);
         });
 
+        it('says that searching is not available and keeps the entries selectable', async () => {
+            const {onChange} = renderPicker();
+
+            await answer(calls[0], [ADAMS, SMITH], true);
+
+            type('ad');
+
+            await advance(300);
+            await refuse(calls[1], 'This list cannot be searched.');
+
+            expect(screen.getByRole('alert')).toHaveTextContent('This list cannot be searched.');
+            expect(screen.queryByText('No entries found')).not.toBeInTheDocument();
+            expect(getShownTexts()).toEqual(['No entry', 'adams', 'smith']);
+
+            choose('1');
+
+            expect(onChange).toHaveBeenCalledExactlyOnceWith(1, SMITH);
+        });
+
         it('belongs to no form, and tells the elements around it nothing about its text and the Enter key', async () => {
             const onChange = vi.fn();
             const onKeyDown = vi.fn();

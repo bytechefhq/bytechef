@@ -59,6 +59,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -546,6 +547,12 @@ public class AppNeedFillings {
         DataTableInfo dataTableInfo = AppDataTableBindingRules.getBindableDataTableInfo(
             appInstance, dataTableService, dataTableId);
 
+        boolean rightsNeeded = chosen && !AppInstanceAccessChecks.isByteChef(appInstance);
+
+        if (rightsNeeded && !isTableAllowed(need, dataTableId)) {
+            throw AppDataTableBindingRules.newNotFoundException(dataTableId);
+        }
+
         AppDataTableBindingRules.checkColumns(dataTableInfo, need.columns());
 
         AppDataTableBindingRules.normalize(
@@ -558,7 +565,25 @@ public class AppNeedFillings {
         }
 
         return appLinkedTables.resolve(
-            appInstance.getWorkspaceId(), appInstance.getEnvironmentId(), dataTableInfo, need, confirmed, chosen);
+            appInstance.getWorkspaceId(), appInstance.getEnvironmentId(), dataTableInfo, need, confirmed, chosen,
+            linkedDataTableId -> !rightsNeeded || hasDataTableScope(linkedDataTableId, "DATA_TABLE_VIEW"));
+    }
+
+    private boolean hasDataTableScope(long dataTableId, String scope) {
+        return permissionService.hasResourceScope(dataTableId, "DataTable", scope);
+    }
+
+    private boolean isTableAllowed(TableNeed need, long dataTableId) {
+        if (!hasDataTableScope(dataTableId, "DATA_TABLE_VIEW")) {
+            return false;
+        }
+
+        Set<AppDataTableOperation> operations = need.operations();
+
+        boolean writing = operations.stream()
+            .anyMatch(operation -> operation != AppDataTableOperation.READ);
+
+        return !writing || hasDataTableScope(dataTableId, "DATA_TABLE_EDIT");
     }
 
     private static void checkDeleteClearsNoLinks(
@@ -779,7 +804,7 @@ public class AppNeedFillings {
 
         otherRows.remove(row);
 
-        boolean used = false;
+        Set<Map<String, ?>> usedLiveNeeds = new LinkedHashSet<>();
         boolean coveredByOtherRow = true;
 
         for (AppNeeds needs : liveNeeds) {
@@ -797,14 +822,14 @@ public class AppNeedFillings {
                 continue;
             }
 
-            used = true;
+            usedLiveNeeds.add(JsonUtils.readMap(JsonUtils.write(liveNeed)));
 
             coveredByOtherRow = coveredByOtherRow && match.apply(liveNeed, otherRows)
                 .filter(otherRow -> AppNeedRules.isSameFilling(liveNeed, otherRow, row))
                 .isPresent();
         }
 
-        return new LiveUse(used, used && coveredByOtherRow);
+        return new LiveUse(List.copyOf(usedLiveNeeds), !usedLiveNeeds.isEmpty() && coveredByOtherRow);
     }
 
     private static ConfirmedNeedDTO toConfirmedNeedDTO(
@@ -813,7 +838,7 @@ public class AppNeedFillings {
 
         return new ConfirmedNeedDTO(
             kind, key, needHash, JsonUtils.readMap(need), fillingId, liveUse.used(), liveUse.coveredByOtherRow(),
-            movedLinkColumns);
+            movedLinkColumns, liveUse.liveNeeds());
     }
 
     @FunctionalInterface
@@ -822,6 +847,10 @@ public class AppNeedFillings {
         void confirm(String key, T need, Confirmed<T> confirmed);
     }
 
-    private record LiveUse(boolean used, boolean coveredByOtherRow) {
+    private record LiveUse(List<Map<String, ?>> liveNeeds, boolean coveredByOtherRow) {
+
+        boolean used() {
+            return !liveNeeds.isEmpty();
+        }
     }
 }

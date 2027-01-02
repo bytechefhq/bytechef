@@ -40,7 +40,20 @@ describe('createBytechefClient', () => {
         expect(calls).toHaveLength(1);
     });
 
-    it('exposes the eight namespaces', () => {
+    it('reads the rows of the signed-in person with the key and the token', async () => {
+        const {calls, fetch} = mockFetch(jsonResponse({body: {rows: [], total: 0}}));
+        const client = createBytechefClient({appKey: 'k', fetch, url: 'https://x', userToken: 't'});
+
+        await expect(client.tables.own.list('requests')).resolves.toEqual({rows: [], total: 0});
+
+        const sent = lastRequest(calls);
+
+        expect(sent.url).toBe('https://x/api/app/v1/tables/requests/rows/query?rows=OWN');
+        expect(sent.headers.get('authorization')).toBe('Bearer k');
+        expect(sent.headers.get('x-bytechef-user-token')).toBe('t');
+    });
+
+    it('exposes the nine namespaces', () => {
         const client = createBytechefClient({appKey: 'k', url: 'https://x'});
 
         expect(Object.keys(client).sort()).toEqual([
@@ -50,6 +63,7 @@ describe('createBytechefClient', () => {
             'connections',
             'context',
             'proxy',
+            'tables',
             'tools',
             'workflows',
         ]);

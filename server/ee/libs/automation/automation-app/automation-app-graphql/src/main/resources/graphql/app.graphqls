@@ -51,7 +51,13 @@ extend type Mutation {
     setAppCommit(appId: ID!, gitRef: String, gitCommitSha: String!): AppCommit!
     setAppFavorite(appId: ID!, favorite: Boolean!): Boolean!
     setAppInstanceVisibility(workspaceId: ID!, appInstanceId: ID!, visibility: ResourceVisibility!): Boolean!
-    setAppPreviewChoices(appId: ID!, choices: AppNeedChoicesInput!, workflowProjectDeploymentId: ID): AppPreview!
+    setAppPreviewChoices(
+        appId: ID!
+        choices: AppNeedChoicesInput!
+        "Left out or null keeps the saved deployment."
+        workflowProjectDeploymentId: ID
+        acceptedNeedsSha256: String
+    ): AppPreview!
     setByteChefAppSourceDraft(appId: ID!, assetFileId: ID!): Boolean!
     updateApp(id: ID!, input: AppUpdateInput!): App!
     undoByteChefAppSource(appId: ID!, expectedSha256: String!): String!
@@ -196,8 +202,16 @@ type AppVersion {
     gitRef: String
     gitCommitSha: String
     neededWorkflows: [AppNeededWorkflow!]!
+    neededTables: [AppNeededTable!]!
     createdBy: String
     createdDate: String
+}
+
+type AppNeededTable {
+    key: String!
+    operations: [AppDataTableOperation!]!
+    ownerColumn: String
+    callerIdColumns: [String!]!
 }
 
 type AppNeededWorkflow {
@@ -319,6 +333,7 @@ type AppDraft {
     needsSha256: String!
     needsAccepted: Boolean!
     acceptedNeeds: AppNeeds
+    acceptedNeedsSha256: String!
     sourceSha256: String
     sourceAccepted: Boolean!
     acceptedSourceSha256: String
@@ -604,6 +619,7 @@ type AppConfirmedNeed {
     usedByLiveVersion: Boolean!
     coveredByOtherRow: Boolean!
     movedLinkColumns: [String!]!
+    liveNeeds: [Map!]!
 }
 
 type AppMovedLink {

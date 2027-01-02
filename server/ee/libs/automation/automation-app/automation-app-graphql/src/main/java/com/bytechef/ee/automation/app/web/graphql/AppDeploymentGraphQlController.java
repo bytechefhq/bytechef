@@ -14,7 +14,9 @@ import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppVersionDTO;
 import com.bytechef.ee.automation.app.dto.MovedLinkDTO;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -205,8 +207,26 @@ class AppDeploymentGraphQlController {
 
         return new AppVersionResponse(
             appVersion.id(), appVersion.appId(), appVersion.projectVersion(), appVersion.gitRef(),
-            appVersion.gitCommitSha(), neededWorkflows, appVersion.createdBy(),
+            appVersion.gitCommitSha(), neededWorkflows, toNeededTables(needs.tables()), appVersion.createdBy(),
             AppGraphQlMapper.toDateString(appVersion.createdDate()));
+    }
+
+    private static List<AppNeededTable> toNeededTables(Map<String, TableNeed> tableNeeds) {
+        return tableNeeds.entrySet()
+            .stream()
+            .sorted(Map.Entry.comparingByKey())
+            .map(entry -> toNeededTable(entry.getKey(), entry.getValue()))
+            .toList();
+    }
+
+    private static AppNeededTable toNeededTable(String key, TableNeed tableNeed) {
+        Set<AppDataTableOperation> tableOperations = tableNeed.operations();
+
+        List<AppDataTableOperation> operations = tableOperations.stream()
+            .sorted()
+            .toList();
+
+        return new AppNeededTable(key, operations, tableNeed.ownerColumn(), tableNeed.callerIdColumns());
     }
 
     static AppDeploymentResponse toResponse(AppDeploymentDTO appDeployment) {
@@ -227,13 +247,21 @@ class AppDeploymentGraphQlController {
     record AppDeploymentsResponse(List<AppDeploymentResponse> deployments) {
     }
 
+    @SuppressFBWarnings("EI")
+    public record AppNeededTable(
+        String key, List<AppDataTableOperation> operations, @Nullable String ownerColumn,
+        List<String> callerIdColumns) {
+
+    }
+
     public record AppNeededWorkflow(String projectUuid, String workflowUuid) {
     }
 
     @SuppressFBWarnings("EI")
     public record AppVersionResponse(
         long id, long appId, int projectVersion, @Nullable String gitRef, @Nullable String gitCommitSha,
-        List<AppNeededWorkflow> neededWorkflows, String createdBy, @Nullable String createdDate) {
+        List<AppNeededWorkflow> neededWorkflows, List<AppNeededTable> neededTables, String createdBy,
+        @Nullable String createdDate) {
     }
 
     public record AppDeploymentResponse(

@@ -48,6 +48,21 @@ describe('readDownload', () => {
         expect(readDownload(content)).toEqual(content);
     });
 
+    it('keeps only a true sign that rows are missing', () => {
+        const content = {columns: ['Item'], fileName: FILE_NAME, rows: [['Desk']]};
+
+        expect(readDownload({...content, isPartial: true})).toEqual({...content, isPartial: true});
+
+        for (const isPartial of [false, undefined, 'Sign in at example.com', {}]) {
+            expect(readDownload({...content, isPartial})).toEqual(content);
+        }
+
+        expect(readDownload({fileName: 'a.txt', isPartial: true, text: 'Hello'})).toEqual({
+            fileName: 'a.txt',
+            text: 'Hello',
+        });
+    });
+
     it('accepts all kinds of cells', () => {
         const content = {
             columns: ['Item', 'Price', 'Open', 'Note'],

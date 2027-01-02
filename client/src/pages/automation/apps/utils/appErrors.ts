@@ -29,7 +29,15 @@ export const isAppPublishRefusal = async (error: unknown): Promise<boolean> => {
 
 export const APP_SOURCE_CHANGED_ERROR_KEY = 174;
 
-export const isAppDraftChangedError = (error: unknown): boolean =>
+export const APP_NEEDS_CHANGED_ERROR_KEY = 197;
+
+const isAppGraphQLError = (error: unknown, errorKey: number): boolean =>
     error instanceof GraphQLResponseError &&
     error.extensions?.entityClass === 'App' &&
-    Number(error.extensions?.errorKey) === APP_SOURCE_CHANGED_ERROR_KEY;
+    Number(error.extensions?.errorKey) === errorKey;
+
+export const isAppDraftChangedError = (error: unknown): boolean =>
+    isAppGraphQLError(error, APP_SOURCE_CHANGED_ERROR_KEY);
+
+export const isAppNeedsChangedError = (error: unknown): boolean =>
+    isAppGraphQLError(error, APP_NEEDS_CHANGED_ERROR_KEY);

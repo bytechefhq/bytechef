@@ -16,14 +16,20 @@ import useAppNeedListScopes from '@/pages/automation/apps/hooks/useAppNeedListSc
 import useAppWorkflowNames from '@/pages/automation/apps/hooks/useAppWorkflowNames';
 import useInvalidateAppDeploymentQueries from '@/pages/automation/apps/hooks/useInvalidateAppDeploymentQueries';
 import {ProjectDeploymentAppInstanceType} from '@/pages/automation/apps/hooks/useProjectDeploymentApps';
-import {fromConfirmedAppNeed} from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {fromConfirmedAppNeed, getUsedNeeds} from '@/pages/automation/apps/utils/appDeployedNeeds';
 import {
     AppLinkTextI,
     describeConfirmAgain,
     describeMovedLinks,
     getTableLinkTexts,
+    toDistinctTexts,
 } from '@/pages/automation/apps/utils/appLinkTexts';
 import {AppTableNeedType, describeAppNeed} from '@/pages/automation/apps/utils/appNeeds';
+import {
+    TABLE_VISITORS_LABEL,
+    getTableVisitorTexts,
+    toTableVisitorContext,
+} from '@/pages/automation/apps/utils/appTableVisitorTexts';
 import {
     AppConfirmedNeedsFieldsFragment,
     AppConfirmedNeedsQuery,
@@ -182,7 +188,7 @@ const DeployedAppPanel = ({
             ?.name;
     };
 
-    const getLinkTexts = (confirmedNeed: ConfirmedNeedType, tableNeed: AppTableNeedType): AppLinkTextI[] => {
+    const getLinkTexts = (confirmedNeed: ConfirmedNeedType, tableNeeds: AppTableNeedType[]): AppLinkTextI[] => {
         const {movedLinkColumns, usedByLiveVersion} = confirmedNeed;
 
         return [
@@ -190,19 +196,33 @@ const DeployedAppPanel = ({
             ...(movedLinkColumns.length > 0 && usedByLiveVersion
                 ? [{text: describeConfirmAgain(appInstance.environmentId, canManage), warning: true}]
                 : []),
-            ...getTableLinkTexts(tableNeed, movedLinkColumns),
+            ...toDistinctTexts(
+                tableNeeds.flatMap((tableNeed) => getTableLinkTexts(tableNeed, movedLinkColumns, !hostedByByteChef))
+            ),
         ];
     };
 
     const describeConfirmedNeed = (confirmedNeed: ConfirmedNeedType) => {
         const {group, need} = fromConfirmedAppNeed(confirmedNeed.kind, confirmedNeed.need);
 
+        const tableNeeds =
+            group === 'tables'
+                ? (hostedByByteChef ? [confirmedNeed.need] : getUsedNeeds(confirmedNeed)).map(
+                      (usedNeed) => fromConfirmedAppNeed(confirmedNeed.kind, usedNeed).need as AppTableNeedType
+                  )
+                : [];
+
         const [title, ...details] = describeAppNeed(group, need, {workflowLabel}).map(toVisibleName);
 
         return {
             details,
-            linkTexts: group === 'tables' ? getLinkTexts(confirmedNeed, need as AppTableNeedType) : [],
+            linkTexts: group === 'tables' ? getLinkTexts(confirmedNeed, tableNeeds) : [],
             title,
+            visitorTexts: toDistinctTexts(
+                tableNeeds.flatMap((tableNeed) =>
+                    getTableVisitorTexts({...toTableVisitorContext(appInstance), tableNeed})
+                )
+            ),
         };
     };
 
@@ -354,7 +374,8 @@ const DeployedAppPanel = ({
                         {confirmedNeeds.length > 0 && (
                             <ul className="space-y-2">
                                 {confirmedNeeds.map((confirmedNeed) => {
-                                    const {details, linkTexts, title} = describeConfirmedNeed(confirmedNeed);
+                                    const {details, linkTexts, title, visitorTexts} =
+                                        describeConfirmedNeed(confirmedNeed);
                                     const fillingName = getFillingName(confirmedNeed);
 
                                     return (
@@ -373,6 +394,8 @@ const DeployedAppPanel = ({
                                                         {detail}
                                                     </bdi>
                                                 ))}
+
+                                                <AppLinkTexts ariaLabel={TABLE_VISITORS_LABEL} texts={visitorTexts} />
 
                                                 <AppLinkTexts texts={linkTexts} />
 

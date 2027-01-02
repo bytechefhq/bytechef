@@ -52,6 +52,8 @@ public interface DataTableService {
 
     DataTable getDataTable(long dataTableId);
 
+    List<DataTableInfo> getDataTableInfos(Collection<Long> dataTableIds, long environmentId);
+
     List<DataTable> getWorkspaceDataTables(long workspaceId);
 
     List<DataTableLinkColumn> getLinkColumns(Collection<Long> dataTableIds, long environmentId);

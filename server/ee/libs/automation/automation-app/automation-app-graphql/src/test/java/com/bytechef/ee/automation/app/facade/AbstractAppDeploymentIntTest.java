@@ -20,6 +20,7 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.Depl
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
@@ -42,6 +43,7 @@ import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -102,6 +104,20 @@ abstract class AbstractAppDeploymentIntTest extends AbstractAppProjectIntTest {
                     .isEqualTo(appErrorType.getErrorKey()));
     }
 
+    static void assertDataTableNotFound(ThrowingCallable throwingCallable, long dataTableId) {
+        ConfigurationException notFoundException = AppDataTableBindingRules.newNotFoundException(dataTableId);
+
+        assertErrorType(throwingCallable, AppErrorType.APP_DATA_TABLE_NOT_FOUND);
+        assertThatThrownBy(throwingCallable).hasMessage(notFoundException.getMessage());
+    }
+
+    static void assertLinkedTableNotFound(ThrowingCallable throwingCallable) {
+        assertErrorType(throwingCallable, AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+        assertThatThrownBy(throwingCallable).hasMessage(
+            "The link column 'customer' of data table 'requests' links to a table that was not found in the "
+                + "workspace and environment of the app");
+    }
+
     static AppNeeds chatNeeds(String... actionNames) {
         return new AppNeeds(
             Map.of(), Map.of(),
@@ -156,6 +172,20 @@ abstract class AbstractAppDeploymentIntTest extends AbstractAppProjectIntTest {
             .orElseThrow();
     }
 
+    void denyDataTableScope(long dataTableId, String scope) {
+        when(permissionService.hasResourceScope(eq(dataTableId), eq("DataTable"), eq(scope))).thenReturn(false);
+    }
+
+    long publishStandaloneTableNeeds(Map<String, TableNeed> tableNeeds) {
+        long appId = createStandaloneApp("Portal");
+
+        appDraftFacade.updateNeeds(appId, new AppNeeds(Map.of(), tableNeeds, Map.of(), Map.of()));
+
+        publishProject();
+
+        return appId;
+    }
+
     void grantAppDeployOnly() {
         when(permissionService.hasResourceScopeInEnvironment(any(), anyString(), eq("APP_MANAGE"), any()))
             .thenReturn(false);
@@ -192,6 +222,12 @@ abstract class AbstractAppDeploymentIntTest extends AbstractAppProjectIntTest {
         return new AppNeedChoices(Map.of(), Map.of(), Map.of(), Map.of(ORDERS, apiCollectionId));
     }
 
+    static TableNeed writingItemsNeed(AppDataTableOperation operation) {
+        return new TableNeed(
+            ITEMS, Map.of("name", ColumnType.STRING), Set.of(AppDataTableOperation.READ, operation), null,
+            List.of("name"), Map.of());
+    }
+
     void stubDataTable(long dataTableId, long dataTableWorkspaceId, ColumnType nameColumnType) {
         when(dataTableService.fetchDataTableInfo(eq(dataTableId), anyLong()))
             .thenReturn(
@@ -199,6 +235,16 @@ abstract class AbstractAppDeploymentIntTest extends AbstractAppProjectIntTest {
                     new DataTableInfo(
                         dataTableId, "Items", dataTableWorkspaceId, null,
                         List.of(new ColumnSpec("name", nameColumnType, null)), Instant.now())));
+    }
+
+    static List<Object> toLiveOwnerColumns(ConfirmedNeedDTO confirmedNeed) {
+        List<Object> ownerColumns = new ArrayList<>();
+
+        for (Map<String, ?> liveNeed : confirmedNeed.liveNeeds()) {
+            ownerColumns.add(liveNeed.get("ownerColumn"));
+        }
+
+        return ownerColumns;
     }
 
     static ColumnSpec linkColumn(String name, long targetDataTableId) {

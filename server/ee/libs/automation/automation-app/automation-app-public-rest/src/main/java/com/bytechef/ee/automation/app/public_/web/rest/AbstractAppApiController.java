@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.public_.web.rest;
 
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorStatuses;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.AbstractException;
@@ -20,10 +21,13 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
@@ -63,6 +67,18 @@ public abstract class AbstractAppApiController {
         return toResponse(HttpStatus.FORBIDDEN, "ACCESS_DENIED", accessDeniedException.getMessage());
     }
 
+    @ExceptionHandler(AppCallLimitExceededException.class)
+    public ResponseEntity<ErrorBody> handleAppCallLimitExceededException(
+        AppCallLimitExceededException appCallLimitExceededException) {
+
+        ResponseEntity<ErrorBody> response = translate(appCallLimitExceededException);
+
+        return ResponseEntity.status(response.getStatusCode())
+            .headers(response.getHeaders())
+            .header(HttpHeaders.RETRY_AFTER, String.valueOf(appCallLimitExceededException.getRetryAfterSeconds()))
+            .body(response.getBody());
+    }
+
     @ExceptionHandler(ConfigurationException.class)
     public ResponseEntity<ErrorBody> handleConfigurationException(ConfigurationException configurationException) {
         return translate(configurationException);
@@ -73,6 +89,14 @@ public abstract class AbstractAppApiController {
     })
     public ResponseEntity<ErrorBody> handleExecutionException(AbstractException abstractException) {
         return translate(abstractException);
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ErrorBody> handleHttpMediaTypeNotSupportedException(
+        HttpMediaTypeNotSupportedException httpMediaTypeNotSupportedException) {
+
+        return toResponse(
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE, "INVALID_REQUEST", "The content type of the body is not supported");
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -143,6 +167,7 @@ public abstract class AbstractAppApiController {
     static ResponseEntity<ErrorBody> toResponse(HttpStatus status, String code, String message) {
         return ResponseEntity.status(status)
             .header(APP_ERROR_HEADER, "true")
+            .contentType(MediaType.APPLICATION_JSON)
             .body(new ErrorBody(code, message));
     }
 

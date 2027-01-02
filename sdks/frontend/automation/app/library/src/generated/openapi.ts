@@ -203,6 +203,130 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/tables": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Lists the data tables of the calling app
+         * @description Lists the data tables the calling app may reach, one entry per key and kind of rows. Needs only the instance key and names no person, no id and no name of a table. It does not count towards the limit of calls per minute.
+         */
+        readonly get: operations["getTables"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/tables/{tableKey}/options": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Lists the rows a link column may point to
+         * @description Lists the rows a writable link column may point to, for a choice in a form.
+         */
+        readonly post: operations["getTableOptions"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/tables/{tableKey}/rows": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Inserts a row into a data table
+         * @description Inserts a row into a data table. Without the operation READ the answer holds only the id.
+         */
+        readonly post: operations["insertTableRow"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/tables/{tableKey}/rows/{rowId}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post?: never;
+        /**
+         * Deletes a row of a data table
+         * @description Deletes a row of a data table.
+         */
+        readonly delete: operations["deleteTableRow"];
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Updates a row of a data table
+         * @description Updates the sent columns of a row. Without the operation READ the answer holds only the id.
+         */
+        readonly patch: operations["updateTableRow"];
+        readonly trace?: never;
+    };
+    readonly "/tables/{tableKey}/rows/query": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Lists rows of a data table
+         * @description Lists rows of a data table by conditions, sorted and in pages. The conditions are in the body, so no value of a row ends up in an address.
+         */
+        readonly post: operations["queryTableRows"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/tables/{tableKey}/summary": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Summarizes the rows of a data table
+         * @description Groups the rows of a data table and computes a count, a sum, an average, a minimum or a maximum per group.
+         */
+        readonly post: operations["summarizeTableRows"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/tools": {
         readonly parameters: {
             readonly query?: never;
@@ -379,6 +503,146 @@ export type components = {
             /** @description The user's built-in workspace role in the instance's environment (ADMIN, EDITOR or VIEWER); null when the user holds a custom role there or none. */
             readonly workspaceRole?: string | null;
         };
+        /** @description A data table the calling app may reach, for one kind of rows. */
+        readonly AppTable: {
+            /** @description False when the table is gone or no longer fits what was confirmed for the app; calls then fail with 409. */
+            readonly available: boolean;
+            /** @description The columns that 'list' returns, with their types. Without the operation READ, the columns the app named. */
+            readonly columns: {
+                readonly [key: string]: components["schemas"]["AppTableColumnType"];
+            };
+            /** @description What the app sees of the row a link column points to, by link column. */
+            readonly links: {
+                readonly [key: string]: components["schemas"]["AppTableLink"];
+            };
+            /** @description True when the calls need a signed-in person; without one they fail with 401 APP_USER_REQUIRED. */
+            readonly needsUser: boolean;
+            readonly operations: readonly components["schemas"]["AppTableOperation"][];
+            readonly rows: components["schemas"]["AppTableRows"];
+            readonly tableKey: string;
+            readonly writableColumns: readonly string[];
+        };
+        /** @enum {string} */
+        readonly AppTableColumnType: "STRING" | "NUMBER" | "INTEGER" | "DATE" | "DATE_TIME" | "BOOLEAN" | "LINK";
+        readonly AppTableCondition: {
+            readonly column: string;
+            /** @enum {string} */
+            readonly operation: "EQUALS" | "EQUALS_IGNORE_CASE" | "NOT_EQUALS" | "CONTAINS" | "CONTAINS_IGNORE_CASE" | "NOT_CONTAINS" | "STARTS_WITH" | "ENDS_WITH" | "GREATER" | "GREATER_EQUALS" | "LESS" | "LESS_EQUALS" | "IN" | "BETWEEN" | "EMPTY" | "NOT_EMPTY";
+            /** @description A single value; a list for IN, a list of two for BETWEEN, nothing for EMPTY and NOT_EMPTY. */
+            readonly value?: unknown;
+        };
+        readonly AppTableGroup: {
+            /** @description The value per group column; for a link an object with id and label. */
+            readonly keys: {
+                readonly [key: string]: unknown;
+            };
+            /** @description The result per measure. */
+            readonly values: {
+                readonly [key: string]: unknown;
+            };
+        };
+        readonly AppTableGroupBy: {
+            readonly column: string;
+            /**
+             * @description The unit a date column is grouped by.
+             * @enum {string|null}
+             */
+            readonly unit?: "DAY" | "WEEK" | "MONTH" | "QUARTER" | "YEAR" | null;
+        };
+        readonly AppTableLink: {
+            readonly columns: {
+                readonly [key: string]: components["schemas"]["AppTableColumnType"];
+            };
+            readonly labelColumn: string;
+        };
+        readonly AppTableMeasure: {
+            /** @description Required for every function but COUNT, which takes none. */
+            readonly column?: string | null;
+            /** @enum {string} */
+            readonly function: "AVERAGE" | "COUNT" | "MAXIMUM" | "MINIMUM" | "SUM";
+            readonly name: string;
+        };
+        /** @enum {string} */
+        readonly AppTableOperation: "READ" | "CREATE" | "UPDATE" | "DELETE";
+        readonly AppTableOption: {
+            /** @description An integer, or a string when the id is beyond plus or minus 9007199254740991. */
+            readonly id: unknown;
+            readonly label: string;
+            readonly values: {
+                readonly [key: string]: unknown;
+            };
+        };
+        readonly AppTableOptions: {
+            /** @description True when there are more rows to choose from. */
+            readonly isTruncated: boolean;
+            readonly options: readonly components["schemas"]["AppTableOption"][];
+        };
+        readonly AppTableOptionsQuery: {
+            /** @description A writable link column. */
+            readonly column: string;
+            /** @default 50 */
+            readonly limit: number;
+            /** @default 0 */
+            readonly offset: number;
+            /** @description Text the label must contain. */
+            readonly search?: string | null;
+        };
+        readonly AppTablePage: {
+            readonly rows: readonly components["schemas"]["AppTableRow"][];
+            /** @description The number of rows that fit the conditions, on all pages. An integer, or a string when it is beyond plus or minus 9007199254740991. */
+            readonly total: unknown;
+        };
+        readonly AppTableQuery: {
+            /** @description Groups of conditions: a row fits when it fits every condition of at least one group. */
+            readonly conditions?: readonly (readonly components["schemas"]["AppTableCondition"][])[];
+            /** @default 50 */
+            readonly limit: number;
+            /** @default 0 */
+            readonly offset: number;
+            readonly sorts?: readonly components["schemas"]["AppTableSort"][];
+        };
+        /** @description A row: its id and the columns the app may read. A date is text, a whole number beyond plus or minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, and a link is null or an object with id, label and values. */
+        readonly AppTableRow: {
+            /** @description An integer, or a string when the id is beyond plus or minus 9007199254740991. */
+            readonly id: unknown;
+        } & {
+            readonly [key: string]: unknown;
+        };
+        /**
+         * @description Whose rows: ALL or only those of the signed-in person.
+         * @enum {string}
+         */
+        readonly AppTableRows: "ALL" | "OWN";
+        readonly AppTableRowValues: {
+            /** @description The values by writable column. A link takes the id of a row or null. */
+            readonly values: {
+                readonly [key: string]: unknown;
+            };
+        };
+        readonly AppTableSort: {
+            readonly column: string;
+            /** @enum {string} */
+            readonly direction: "ASC" | "DESC";
+        };
+        readonly AppTableSummary: {
+            readonly groups: readonly components["schemas"]["AppTableGroup"][];
+            /** @description True when there are more groups than the limit. */
+            readonly isTruncated: boolean;
+            /** @description The time zone that was used. */
+            readonly timeZone: string;
+        };
+        readonly AppTableSummaryQuery: {
+            /** @description Groups of conditions: a row fits when it fits every condition of at least one group. */
+            readonly conditions?: readonly (readonly components["schemas"]["AppTableCondition"][])[];
+            readonly groupBy?: readonly components["schemas"]["AppTableGroupBy"][];
+            /** @default 100 */
+            readonly limit: number;
+            readonly measures: readonly components["schemas"]["AppTableMeasure"][];
+            /** @description Sorts by a group column or by the name of a measure. */
+            readonly sorts?: readonly components["schemas"]["AppTableSort"][];
+            /** @description The time zone date and time columns are grouped in; UTC when omitted or unknown. */
+            readonly timeZone?: string | null;
+        };
         /** @description A tool the calling app may execute. */
         readonly AppTool: {
             readonly bindingKey: string;
@@ -527,6 +791,16 @@ export type components = {
                 readonly "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description Insufficient storage */
+        readonly insufficientStorage: {
+            headers: {
+                readonly "X-ByteChef-App-Error": components["headers"]["AppError"];
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Internal server error */
         readonly internalServerError: {
             headers: {
@@ -540,6 +814,17 @@ export type components = {
         /** @description Not found */
         readonly notFound: {
             headers: {
+                readonly "X-ByteChef-App-Error": components["headers"]["AppError"];
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Too many requests */
+        readonly tooManyRequests: {
+            headers: {
+                readonly "Retry-After": components["headers"]["RetryAfter"];
                 readonly "X-ByteChef-App-Error": components["headers"]["AppError"];
                 readonly [name: string]: unknown;
             };
@@ -567,12 +852,31 @@ export type components = {
                 readonly "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description Unsupported media type */
+        readonly unsupportedMediaType: {
+            headers: {
+                readonly "X-ByteChef-App-Error": components["headers"]["AppError"];
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/json": components["schemas"]["Error"];
+            };
+        };
     };
-    parameters: never;
+    parameters: {
+        /** @description The key of a data table, as GET /tables lists it. */
+        readonly tableKey: string;
+        /** @description The id of a row, a whole number of 64 bits. */
+        readonly tableRowId: string;
+        /** @description Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows. */
+        readonly tableRows: components["schemas"]["AppTableRows"];
+    };
     requestBodies: never;
     headers: {
         /** @description Present with the value true on an error ByteChef itself answers with; absent on a status, headers and body an endpoint's workflow chose, even when that body looks like an error. */
         readonly AppError: "true";
+        /** @description The number of seconds to wait before the next call. */
+        readonly RetryAfter: number;
     };
     pathItems: never;
 };
@@ -1050,6 +1354,268 @@ export interface operations {
             readonly 401: components["responses"]["unauthorized"];
             readonly 403: components["responses"]["forbidden"];
             readonly 500: components["responses"]["internalServerError"];
+        };
+    };
+    readonly getTables: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The data tables. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": readonly components["schemas"]["AppTable"][];
+                };
+            };
+            readonly 400: components["responses"]["badRequest"];
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 500: components["responses"]["internalServerError"];
+        };
+    };
+    readonly getTableOptions: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows. */
+                readonly rows: components["parameters"]["tableRows"];
+            };
+            readonly header?: never;
+            readonly path: {
+                /** @description The key of a data table, as GET /tables lists it. */
+                readonly tableKey: components["parameters"]["tableKey"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["AppTableOptionsQuery"];
+            };
+        };
+        readonly responses: {
+            /** @description The rows to choose from. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AppTableOptions"];
+                };
+            };
+            readonly 400: components["responses"]["badRequest"];
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 413: components["responses"]["contentTooLarge"];
+            readonly 415: components["responses"]["unsupportedMediaType"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+            readonly 504: components["responses"]["gatewayTimeout"];
+        };
+    };
+    readonly insertTableRow: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows. */
+                readonly rows: components["parameters"]["tableRows"];
+            };
+            readonly header?: never;
+            readonly path: {
+                /** @description The key of a data table, as GET /tables lists it. */
+                readonly tableKey: components["parameters"]["tableKey"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["AppTableRowValues"];
+            };
+        };
+        readonly responses: {
+            /** @description The new row. */
+            readonly 201: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AppTableRow"];
+                };
+            };
+            readonly 400: components["responses"]["badRequest"];
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 413: components["responses"]["contentTooLarge"];
+            readonly 415: components["responses"]["unsupportedMediaType"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+            readonly 504: components["responses"]["gatewayTimeout"];
+            readonly 507: components["responses"]["insufficientStorage"];
+        };
+    };
+    readonly deleteTableRow: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows. */
+                readonly rows: components["parameters"]["tableRows"];
+            };
+            readonly header?: never;
+            readonly path: {
+                /** @description The id of a row, a whole number of 64 bits. */
+                readonly rowId: components["parameters"]["tableRowId"];
+                /** @description The key of a data table, as GET /tables lists it. */
+                readonly tableKey: components["parameters"]["tableKey"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The row is deleted. */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            readonly 400: components["responses"]["badRequest"];
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+            readonly 504: components["responses"]["gatewayTimeout"];
+        };
+    };
+    readonly updateTableRow: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows. */
+                readonly rows: components["parameters"]["tableRows"];
+            };
+            readonly header?: never;
+            readonly path: {
+                /** @description The id of a row, a whole number of 64 bits. */
+                readonly rowId: components["parameters"]["tableRowId"];
+                /** @description The key of a data table, as GET /tables lists it. */
+                readonly tableKey: components["parameters"]["tableKey"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["AppTableRowValues"];
+            };
+        };
+        readonly responses: {
+            /** @description The row after the update. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AppTableRow"];
+                };
+            };
+            readonly 400: components["responses"]["badRequest"];
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 413: components["responses"]["contentTooLarge"];
+            readonly 415: components["responses"]["unsupportedMediaType"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+            readonly 504: components["responses"]["gatewayTimeout"];
+            readonly 507: components["responses"]["insufficientStorage"];
+        };
+    };
+    readonly queryTableRows: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows. */
+                readonly rows: components["parameters"]["tableRows"];
+            };
+            readonly header?: never;
+            readonly path: {
+                /** @description The key of a data table, as GET /tables lists it. */
+                readonly tableKey: components["parameters"]["tableKey"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["AppTableQuery"];
+            };
+        };
+        readonly responses: {
+            /** @description A page of rows. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AppTablePage"];
+                };
+            };
+            readonly 400: components["responses"]["badRequest"];
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 413: components["responses"]["contentTooLarge"];
+            readonly 415: components["responses"]["unsupportedMediaType"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+            readonly 504: components["responses"]["gatewayTimeout"];
+        };
+    };
+    readonly summarizeTableRows: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows. */
+                readonly rows: components["parameters"]["tableRows"];
+            };
+            readonly header?: never;
+            readonly path: {
+                /** @description The key of a data table, as GET /tables lists it. */
+                readonly tableKey: components["parameters"]["tableKey"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["AppTableSummaryQuery"];
+            };
+        };
+        readonly responses: {
+            /** @description The groups. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AppTableSummary"];
+                };
+            };
+            readonly 400: components["responses"]["badRequest"];
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 413: components["responses"]["contentTooLarge"];
+            readonly 415: components["responses"]["unsupportedMediaType"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+            readonly 504: components["responses"]["gatewayTimeout"];
         };
     };
     readonly getTools: {

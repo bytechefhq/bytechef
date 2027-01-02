@@ -11,12 +11,17 @@ import {
 import {Input} from '@/components/Input/Input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
+import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppUserAuthModeSelect from '@/pages/automation/apps/components/AppUserAuthModeSelect';
 import {HOSTING_TARGET_LABELS} from '@/pages/automation/apps/constants';
+import {describeMissingAppNeed, getConfirmedTableVisitors} from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {TABLE_VISITORS_LABEL} from '@/pages/automation/apps/utils/appTableVisitorTexts';
 import {
     AppHostingTarget,
     AppInstance,
+    AppNeedKind,
     AppUserAuthMode,
+    useAppConfirmedNeedsQuery,
     useUpdateAppInstanceMutation,
     useUpdateAppInstanceUserAuthMutation,
 } from '@/shared/middleware/graphql';
@@ -66,6 +71,20 @@ const AppInstanceDialog = ({appInstance, onOpenChange, open}: AppInstanceDialogP
 
     const selectedHostingTarget = useWatch({control, name: 'hostingTarget'});
 
+    const selectedUserAuthMode = useWatch({control, name: 'userAuthMode'});
+
+    const byteChefSelected = selectedHostingTarget === AppHostingTarget.Bytechef;
+
+    const opensTables =
+        !byteChefSelected &&
+        selectedUserAuthMode !== AppUserAuthMode.Required &&
+        selectedUserAuthMode !== appInstance.userAuthMode;
+
+    const {data: confirmedNeedsData, isError: confirmedNeedsError} = useAppConfirmedNeedsQuery(
+        {appInstanceId: appInstance.id},
+        {enabled: opensTables}
+    );
+
     const updateAppInstanceUserAuthMutation = useUpdateAppInstanceUserAuthMutation({
         onSuccess: () => {
             void queryClient.invalidateQueries({queryKey: ['app']});
@@ -94,7 +113,15 @@ const AppInstanceDialog = ({appInstance, onOpenChange, open}: AppInstanceDialogP
         },
     });
 
-    const byteChefSelected = selectedHostingTarget === AppHostingTarget.Bytechef;
+    const tableVisitors = useMemo(
+        () =>
+            opensTables
+                ? getConfirmedTableVisitors(confirmedNeedsData?.appConfirmedNeeds.needs ?? [], selectedUserAuthMode)
+                : [],
+        [confirmedNeedsData, opensTables, selectedUserAuthMode]
+    );
+
+    const checkingTables = opensTables && !confirmedNeedsData && !confirmedNeedsError;
 
     const editingByteChefInstance = appInstance.hostingTarget === AppHostingTarget.Bytechef;
 
@@ -177,6 +204,33 @@ const AppInstanceDialog = ({appInstance, onOpenChange, open}: AppInstanceDialogP
                                         />
                                     )}
 
+                                    {checkingTables && (
+                                        <p className="text-sm text-content-neutral-secondary" role="status">
+                                            Checking the tables of this app...
+                                        </p>
+                                    )}
+
+                                    {opensTables && !confirmedNeedsData && confirmedNeedsError && (
+                                        <p className="text-sm text-content-destructive-primary">
+                                            The tables of this app could not be checked.
+                                        </p>
+                                    )}
+
+                                    {tableVisitors.map(({key, texts}) => {
+                                        const tableLabel = describeMissingAppNeed({key, kind: AppNeedKind.Table});
+
+                                        return (
+                                            <div className="space-y-1" key={key}>
+                                                <p className="text-sm font-medium">{tableLabel}</p>
+
+                                                <AppLinkTexts
+                                                    ariaLabel={`${TABLE_VISITORS_LABEL} of ${tableLabel}`}
+                                                    texts={texts}
+                                                />
+                                            </div>
+                                        );
+                                    })}
+
                                     {!byteChefSelected && (
                                         <FormField
                                             control={control}
@@ -202,6 +256,7 @@ const AppInstanceDialog = ({appInstance, onOpenChange, open}: AppInstanceDialogP
 
                                 <Button
                                     disabled={
+                                        checkingTables ||
                                         updateAppInstanceMutation.isPending ||
                                         updateAppInstanceUserAuthMutation.isPending
                                     }

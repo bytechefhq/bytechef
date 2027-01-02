@@ -50,14 +50,17 @@ const AUTOMATION_JOURNEY_STEP_LABELS: Record<AutomationJourneyStepIdType, string
     publish: 'Publish a version',
 };
 
+const BUILD_APP_LABEL = 'Build an app';
+
 /* Attaches currentStepContent (an action, a description) to whichever step is current. */
 export const getAutomationJourneySteps = (
     stepStatuses: Record<AutomationJourneyStepIdType, JourneyStepStatusType>,
-    currentStepContent?: Pick<JourneyStepI, 'action' | 'description'>
+    currentStepContent?: Pick<JourneyStepI, 'action' | 'description'>,
+    onlyApps = false
 ): JourneyStepI[] =>
     AUTOMATION_JOURNEY_STEP_IDS.map((stepId) => ({
         ...(stepStatuses[stepId] === 'current' ? currentStepContent : undefined),
         id: stepId,
-        label: AUTOMATION_JOURNEY_STEP_LABELS[stepId],
+        label: onlyApps && stepId === 'buildWorkflow' ? BUILD_APP_LABEL : AUTOMATION_JOURNEY_STEP_LABELS[stepId],
         status: stepStatuses[stepId],
     }));

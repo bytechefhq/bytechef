@@ -243,7 +243,7 @@ describe('toAiSdkTools', () => {
         }
     });
 
-    it.each(['HTTP_ERROR', 'INVALID_RESPONSE', 'TIMEOUT'])(
+    it.each(['HTTP_ERROR', 'INVALID_RESPONSE', 'REDIRECTED', 'TIMEOUT'])(
         'logs a %s from a component tool and tells the model ByteChef is unavailable',
         async (code) => {
             const {bytechef, executeByName} = fakeClient();

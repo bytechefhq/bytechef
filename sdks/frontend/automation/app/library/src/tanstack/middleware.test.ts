@@ -25,7 +25,7 @@ describe('bytechefMiddleware', () => {
         delete (globalThis as {window?: unknown}).window;
     });
 
-    it('puts a client with the eight namespaces on context.bytechef', () => {
+    it('puts a client with the nine namespaces on context.bytechef', () => {
         const context = runServer(bytechefMiddleware({appKey: 'k', url: 'https://x'}));
 
         expect(Object.keys(context.bytechef).sort()).toEqual([
@@ -35,6 +35,7 @@ describe('bytechefMiddleware', () => {
             'connections',
             'context',
             'proxy',
+            'tables',
             'tools',
             'workflows',
         ]);

@@ -8,6 +8,7 @@ export type AutomationJourneyStepIdType = 'createProject' | 'buildWorkflow' | 'p
 export interface AutomationJourneyI {
     /* The one project the user can publish next, set only in the publish stage when exactly one qualifies. */
     nextProject?: Project;
+    onlyApps?: boolean;
     stage: AutomationJourneyStageType;
     stepStatuses: Record<AutomationJourneyStepIdType, JourneyStepStatusType>;
 }
@@ -39,6 +40,14 @@ const getStepStatus = (stepIndex: number, currentStepIndex: number): JourneyStep
 const hasWorkflows = (project: Project) => (project.projectWorkflowIds?.length ?? 0) > 0;
 
 const hasOnlyApps = (project: Project) => !!project.publishable && !hasWorkflows(project);
+
+const haveOnlyApps = (projects: Project[]) => {
+    const projectsWithContent = projects.filter(
+        (project) => hasWorkflows(project) || hasOnlyApps(project) || project.lastPublishedDate != null
+    );
+
+    return projectsWithContent.length > 0 && projectsWithContent.every(hasOnlyApps);
+};
 
 // Triggers fire only for a workflow that is enabled inside an enabled deployment.
 const canRun = (projectDeployment: ProjectDeployment) =>
@@ -119,14 +128,14 @@ const getStageFromSignals = (signals: AutomationJourneyStageSignalsI): Automatio
     return signals.projectCreated ? 'buildWorkflow' : 'createProject';
 };
 
-const toJourney = (stage: AutomationJourneyStageType, nextProject?: Project): AutomationJourneyI => {
+const toJourney = (stage: AutomationJourneyStageType, onlyApps = false, nextProject?: Project): AutomationJourneyI => {
     const currentStepIndex = getCurrentStepIndex(stage);
 
     const stepStatuses = Object.fromEntries(
         AUTOMATION_JOURNEY_STEP_IDS.map((stepId, index) => [stepId, getStepStatus(index, currentStepIndex)])
     ) as Record<AutomationJourneyStepIdType, JourneyStepStatusType>;
 
-    return {nextProject, stage, stepStatuses};
+    return {nextProject, onlyApps, stage, stepStatuses};
 };
 
 export const getAutomationJourney = (
@@ -141,7 +150,11 @@ export const getAutomationJourney = (
             ? projects.filter((project) => hasWorkflows(project) || (countApps && hasOnlyApps(project)))
             : [];
 
-    return toJourney(stage, publishableProjects.length === 1 ? publishableProjects[0] : undefined);
+    return toJourney(
+        stage,
+        countApps && haveOnlyApps(projects),
+        publishableProjects.length === 1 ? publishableProjects[0] : undefined
+    );
 };
 
 export const getAutomationJourneyFromSignals = (signals: AutomationJourneyStageSignalsI): AutomationJourneyI =>

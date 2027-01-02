@@ -36,6 +36,7 @@ import {
     toAppNeedsInput,
     validateAppNeeds,
 } from '@/pages/automation/apps/utils/appNeeds';
+import {TABLE_VISITORS_LABEL, getTableVisitorTexts} from '@/pages/automation/apps/utils/appTableVisitorTexts';
 import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {
@@ -145,6 +146,7 @@ interface LinkNeedEditorProps {
     dataTable?: DataTablesQuery['dataTables'][number];
     dataTables: DataTablesQuery['dataTables'];
     idPrefix: string;
+    isStandalone: boolean;
     link: AppLinkNeedType;
     onChange: (link: AppLinkNeedType) => void;
     onUsedChange: (used: boolean) => void;
@@ -156,6 +158,7 @@ const LinkNeedEditor = ({
     dataTable,
     dataTables,
     idPrefix,
+    isStandalone,
     link,
     onChange,
     onUsedChange,
@@ -219,14 +222,18 @@ const LinkNeedEditor = ({
                         </p>
                     )}
 
-                    <AppLinkTexts texts={getTableLinkTexts({...tableNeed, links: [link]})} />
+                    <AppLinkTexts texts={getTableLinkTexts({...tableNeed, links: [link]}, [], isStandalone)} />
                 </div>
             )}
         </div>
     );
 };
 
-const TableNeedEditor = ({idPrefix, need, onChange, workspaceId}: NeedEditorProps<AppTableNeedType>) => {
+interface TableNeedEditorProps extends NeedEditorProps<AppTableNeedType> {
+    isStandalone: boolean;
+}
+
+const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: TableNeedEditorProps) => {
     const {data} = useDataTablesQuery({environmentId: String(DEVELOPMENT_ENVIRONMENT), workspaceId});
 
     const dataTables = useMemo(() => data?.dataTables ?? [], [data]);
@@ -328,6 +335,7 @@ const TableNeedEditor = ({idPrefix, need, onChange, workspaceId}: NeedEditorProp
                             dataTable={needDataTable}
                             dataTables={dataTables}
                             idPrefix={idPrefix}
+                            isStandalone={isStandalone}
                             key={link.column}
                             link={link}
                             onChange={(changedLink) =>
@@ -377,6 +385,11 @@ const TableNeedEditor = ({idPrefix, need, onChange, workspaceId}: NeedEditorProp
                     {`Set by the server: ${need.serverSetValues.map((serverSetValue) => serverSetValue.column).join(', ')}`}
                 </p>
             )}
+
+            <AppLinkTexts
+                ariaLabel={TABLE_VISITORS_LABEL}
+                texts={getTableVisitorTexts({isStandalone, tableNeed: need})}
+            />
         </>
     );
 };
@@ -644,9 +657,11 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
 
     const savable = !!editedNeeds || data?.appDraft.needsAccepted === false;
 
+    const isStandalone = app.kind === AppKind.Standalone;
+
     const savedChanges = useMemo(
-        () => (savable ? diffAppNeeds(acceptedNeeds, needs, {workflowLabel}) : []),
-        [acceptedNeeds, needs, savable, workflowLabel]
+        () => (savable ? diffAppNeeds(acceptedNeeds, needs, {isStandalone, workflowLabel}) : []),
+        [acceptedNeeds, isStandalone, needs, savable, workflowLabel]
     );
 
     const allowedGroups = getAllowedNeedGroups(app.kind);
@@ -689,6 +704,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
             return (
                 <TableNeedEditor
                     idPrefix={idPrefix}
+                    isStandalone={isStandalone}
                     need={need as AppTableNeedType}
                     onChange={onChange}
                     workspaceId={app.workspaceId}

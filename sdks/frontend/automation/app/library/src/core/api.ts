@@ -1,6 +1,6 @@
 import type {CallOptions} from './connections';
 import {BytechefAppError} from './errors';
-import type {Requester} from './request';
+import {parseRetryAfterSeconds, type Requester, withoutLoginAndQuery} from './request';
 import {expectArray} from './response';
 import type {AppApiCollection} from './types';
 
@@ -24,7 +24,7 @@ export interface ApiApi {
      * Calls an endpoint of an API collection bound to the app. The status, headers and body the endpoint's workflow
      * chose are returned as data, a 4xx or 5xx included. Throws `BytechefAppError` for every error ByteChef itself
      * answers (marked `X-ByteChef-App-Error: true`): an unknown endpoint, an unavailable collection, a disabled app, a
-     * bad key, a failed or timed-out workflow, and for a transport failure.
+     * bad key, a failed or timed-out workflow, for a transport failure and for every redirect.
      */
     call<T = unknown>(options: ApiCallOptionsI): Promise<ApiResponseI<T>>;
     list(options?: CallOptions): Promise<AppApiCollection[]>;
@@ -36,7 +36,10 @@ function encodePath(path: string): string {
     const segments = path.replace(/^\/+/, '').split('/');
 
     if (segments.some((segment) => segment === '.' || segment === '..')) {
-        throw new BytechefAppError('INVALID_PATH', `The API path must not contain '.' or '..' segments: ${path}`);
+        throw new BytechefAppError(
+            'INVALID_PATH',
+            `The API path must not contain '.' or '..' segments: ${withoutLoginAndQuery(path)}`
+        );
     }
 
     return segments.map((segment) => encodeURIComponent(segment)).join('/');
@@ -57,7 +60,7 @@ function appError(body: unknown, headers: Record<string, string>, status: number
     return new BytechefAppError(
         typeof code === 'string' ? code : 'HTTP_ERROR',
         typeof message === 'string' ? message : `ByteChef answered ${status}`,
-        {status}
+        {retryAfterSeconds: parseRetryAfterSeconds(headers['retry-after']), status}
     );
 }
 

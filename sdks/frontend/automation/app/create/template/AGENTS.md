@@ -1,7 +1,7 @@
 # Working in this ByteChef app
 
 This app calls external systems only through ByteChef, using the app key in `BYTECHEF_APP_KEY`. An admin decides in
-ByteChef which API collections, connections, actions, tools, proxy methods and workflows this app may use.
+ByteChef which API collections, connections, actions, tools, proxy methods, workflows and data tables this app may use.
 
 ## Rules
 
@@ -13,8 +13,10 @@ ByteChef which API collections, connections, actions, tools, proxy methods and w
       runs its own LLM.
    4. **Proxy** — last resort, for a raw API call no action covers.
 
-   Periodic work is a scheduled ByteChef workflow writing to a data table; the app reads the results through an API
-   endpoint. Business logic in a ByteChef workflow can be changed, disabled and reused without redeploying the app;
+   Rows of a data table that the app only shows or changes need none of these: a table need reads and writes them
+   directly (`tables.own.list`, `tables.all.list` and so on), without a reason. Logic, checks and side effects stay in a
+   workflow behind an API endpoint. Periodic work is a scheduled ByteChef workflow writing to a data table; the app
+   reads the results through a table need or an API endpoint. Business logic in a ByteChef workflow can be changed, disabled and reused without redeploying the app;
    the same logic as a chain of actions in this app's code cannot. You write every workflow yourself, as a file in
    this repository: a visual workflow (see "Visual workflow files"), or a code workflow when the logic needs code or
    the human asks for it (step 6 of "Setting up the app with ByteChef"). When a workflow needs an API no ByteChef
@@ -24,7 +26,8 @@ ByteChef which API collections, connections, actions, tools, proxy methods and w
    app's automation profile does not hold.
 2. **Every third-party system goes through `@bytechef/app`.** Never add an API key, OAuth client or vendor SDK for a
    system this app reaches through ByteChef, and never call such a system's API directly.
-3. **Discover before building.** Run `npm run -s bytechef:status` and use only the operations it lists. Its
+3. **Discover before building.** Run `npm run -s bytechef:status` and use only the operations it lists. It does not list
+   data tables: `bytechef automation app status` does. Its
    `apiCollections` give the `v{n}/{contextPath}` path of each collection the app may call, `available` and endpoints (`METHOD path`);
    `api.list()` adds each endpoint's request and response schemas. Action input schemas come from the component's full
    property definition; a field shown as an open object depends on the connection — ask the human what to send.
@@ -150,9 +153,10 @@ looking up components, deploying, test connections, and API collections and endp
 4. **Scheduled work** (the app shows results of periodic work): `createAppDataTable` (on a re-run it refuses an
    existing `baseName`; reuse that table) → a workflow file with `"kind": "SCHEDULED"` (a schedule trigger writing
    with `dataTable/v1/createRecords` or `dataTable/v1/updateRecord`, `table` = the table's `baseName`) and one with
-   `"kind": "API_ENDPOINT"` for the endpoint that reads it with `dataTable/v1/findRecords` → `workflow apply` →
+   `"kind": "API_ENDPOINT"` for the endpoint that reads it with `dataTable/v1/findRecords` (leave this one out when the
+   app reads the table through a table need, step 8) → `workflow apply` →
    `project publish` → `deployProject` with the scheduled workflow's `workflowUuid` in `enabledWorkflows` →
-   collection, endpoint and need as in step 3. The app never starts a scheduled workflow.
+   collection, endpoint and need as in step 3, or the table need. The app never starts a scheduled workflow.
 5. **Workflows, only for long-running, approval or background runs.** A workflow file with `"kind": "APP_CALLABLE"`
    (the `workflow/v1/newWorkflowCall` trigger with an `inputSchema`) → `workflow apply` → `project publish` →
    `deployProject`. Declare the workflow as a workflow need of the app under the key your code passes to
@@ -230,9 +234,8 @@ looking up components, deploying, test connections, and API collections and endp
    `bytechef automation connection list --component-name hubspot` lists the connections; those with
    `"usable": true` can fill a need. Declare a connection need of the app (for example key `crm`, component `hubspot`,
    actions for this app's code, tools for this app's own AI) and choose the connection for the preview.
-8. **The app's needs.** The needs are what the app's code calls, each under a key: workflows, connections
-   and API collections. (Data table needs are only for apps that run in ByteChef; this app reads tables through API
-   endpoints.) Write them to a JSON file keyed like the code:
+8. **The app's needs.** The needs are what the app's code calls, each under a key: workflows, connections,
+   API collections and data tables. Write them to a JSON file keyed like the code:
 
    ```json
    {
@@ -255,9 +258,27 @@ looking up components, deploying, test connections, and API collections and endp
          "name": "Orders",
          "endpoints": ["getOrders"]
        }
+     },
+     "tables": {
+       "requests": {
+         "tableName": "requests",
+         "columns": {"title": "STRING", "status": "STRING"},
+         "operations": ["READ", "CREATE"],
+         "ownerColumn": "owner",
+         "writableColumns": ["title"]
+       }
      }
    }
    ```
+
+   A table need names the columns the app may read, the operations (`READ`, `CREATE`, `UPDATE`, `DELETE`) and the columns
+   it may write. As soon as rows belong to a person, name an `ownerColumn` (a `STRING` or `NUMBER` column that is not in
+   `writableColumns`) and call `tables.own`: ByteChef writes the signed-in person's id into it and shows each person only
+   their own rows. That needs sign-in, so it does not work with the sign-in mode `NONE`. Without an `ownerColumn` the
+   code calls `tables.all`, and whoever the app lets in can see the rows when the need allows `READ`, and add, change or
+   delete them when it allows `CREATE`, `UPDATE` or `DELETE`. Tell the human this, with the table and the operations,
+   and wait for their answer before you pass `--accept`. When a table in use gets an owner column later, follow "Data
+   tables" in the README of `@bytechef/app`: a second key for the same table avoids a gap.
 
    `listAppCallableWorkflows` gives a workflow's `projectUuid` and `workflowUuid`. Set the file on the app's draft with
    `bytechef automation app needs set --file needs.json`. `--connection crm=hubspot:1` declares a connection need without
@@ -267,16 +288,18 @@ looking up components, deploying, test connections, and API collections and endp
    accepted: an app that was never accepted is left out of the version, and one that changed since stops the publish.
    Then fill each need for the preview, by key, with
    `bytechef automation app preview set --connection crm=<connection id>` and its options `--deployment`
-   (a workflow of another project) and `--api-collection`; what you do not pass stays as it is. Once the needs are
+   (a workflow of another project), `--api-collection` and `--table` (`bytechef automation data-table list` shows the
+   ids); what you do not pass stays as it is. Once the needs are
    accepted, set the commit the next version ships with
    `bytechef automation app commit set --sha <full sha> --ref main`; a commit set before that waits in the draft.
    In each project deployment a person confirms the needs, in ByteChef or with
    `bytechef automation app confirm --app-id <id> --project-deployment <id> --version <project version>`, and then
    switches the app on, on the **Apps** tab of the deployment. No command switches an app on. Outside DEVELOPMENT both
    stay their decision.
-9. **Check.** `npm run -s bytechef:status` shows what the app may now call; `bytechef automation app status` shows the
-   app and its instances as ByteChef sees them.
-10. **Use it from the app** with the recipes below: API endpoints and workflows from server functions; actions only
+9. **Check.** `npm run -s bytechef:status` shows what the app may now call, except data tables; `bytechef automation app
+   status` shows the app and its instances as ByteChef sees them, with its data tables and a warning for each one that
+   visitors can reach. Pass these warnings on to the human.
+10. **Use it from the app** with the recipes below: API endpoints, data tables and workflows from server functions; actions only
    for a single operation; tools, and optionally workflows, for an in-app agent through `toAiSdkTools`.
 11. **Loop rules.** Never print or echo `BYTECHEF_APP_KEY`: pass `--env-file .env.local` so the CLI writes the key
     there and never prints it; `bytechef automation app key rotate --preview --env-file .env.local` replaces it the
@@ -419,10 +442,61 @@ export const listOrders = createServerFn({method: 'GET'})
 
 For a `POST`, `PUT` or `PATCH`, pass the validated input as `body`.
 
+### Rows of a data table
+
+For rows the app shows or changes without further logic. `tables.own` is for the rows of the signed-in person and needs
+an `ownerColumn` in the table need, `tables.all` is for the rows of everybody and needs a table need without one. The
+server function decides who may call, so check `context.user` first. Check row ids, column names and conditions that come
+from the browser before you pass them on.
+
+```ts
+import {createServerFn} from '@tanstack/react-start';
+
+import {bytechef} from './bytechef';
+
+interface RequestSummary {
+    id: string;
+    title: string;
+}
+
+export const listMyRequests = createServerFn({method: 'GET'})
+    .middleware([bytechef])
+    .handler(async ({context}): Promise<RequestSummary[]> => {
+        if (!context.user) {
+            throw new Error('Sign in to see your requests');
+        }
+
+        const {rows} = await context.bytechef.tables.own.list('requests', {
+            limit: 50,
+            sorts: [{column: 'title', direction: 'ASC'}],
+        });
+
+        return rows.map((row) => ({id: String(row.id), title: String(row.title ?? '')}));
+    });
+
+export const addRequest = createServerFn({method: 'POST'})
+    .middleware([bytechef])
+    .validator((input: unknown) => ({title: String((input as {title?: unknown}).title ?? '')}))
+    .handler(async ({context, data}): Promise<{id: string}> => {
+        if (!context.user) {
+            throw new Error('Sign in to add a request');
+        }
+
+        const row = await context.bytechef.tables.own.insert('requests', {title: data.title});
+
+        return {id: String(row.id)};
+    });
+```
+
+All visitors without a sign-in share one limit of calls per minute. Keep the rows a public page shows for a while in this
+server instead of asking ByteChef for each visitor. A call over the limit throws `APP_CALL_LIMIT_EXCEEDED`, and
+`error.retryAfterSeconds` says how long to wait.
+
 ### Show results of scheduled work
 
-A scheduled ByteChef workflow writes its results to a data table; an endpoint whose workflow reads the table with
-`dataTable/v1/findRecords` serves them. The app calls that endpoint like any other and never starts the schedule.
+A scheduled ByteChef workflow writes its results to a data table. The app reads them with `tables.all.list` through a
+table need with `READ` alone, as above, or through an endpoint whose workflow reads the table with
+`dataTable/v1/findRecords`, as here. It never starts the schedule.
 The data is as fresh as the last scheduled run: have the workflow write a timestamp column and show it.
 
 ```ts
@@ -557,7 +631,7 @@ export async function runOnboarding(email: string, signal: AbortSignal, maxAttem
 A one-off job the app starts and does not wait for: `waitSeconds: 0` answers at once with the run's `runId`. Return
 the id and poll the run as in "A workflow run" above, with a `getRun` server function that refuses runs of other
 workflows. A result that is large or must outlive run retention is written by the workflow to a data table and read
-through an API endpoint instead.
+through a table need or an API endpoint instead.
 
 ```ts
 import {createServerFn} from '@tanstack/react-start';

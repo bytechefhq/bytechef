@@ -5,6 +5,12 @@ query appVersions($appId: ID!) {
         projectVersion
         gitRef
         gitCommitSha
+        neededTables {
+            key
+            operations
+            ownerColumn
+            callerIdColumns
+        }
         neededWorkflows {
             projectUuid
             workflowUuid

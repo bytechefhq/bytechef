@@ -540,6 +540,23 @@ describe('ViewerPage', () => {
             expect(savedFiles).toEqual([]);
         });
 
+        it('shows and announces that rows are missing in the file', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            prepareFile(options, {...REQUESTS, isPartial: true});
+
+            expect(screen.getByRole('status')).toHaveTextContent(
+                /^The app prepared a file: requests\.csv\. There are more rows than this file holds\.$/
+            );
+            expect(screen.getByText('There are more rows than this file holds.')).toBeInTheDocument();
+
+            clickButton('Save requests.csv');
+
+            expect(savedFiles).toHaveLength(1);
+        });
+
         it('saves the file and removes the bar', async () => {
             renderPage();
 

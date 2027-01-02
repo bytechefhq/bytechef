@@ -29,7 +29,11 @@ import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
 import com.bytechef.ee.automation.app.exception.AppDeploymentStartException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeedChoices;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.reach.AppReach;
 import com.bytechef.ee.automation.app.reach.AppReach.ConnectionReach;
 import com.bytechef.ee.automation.app.reach.AppReachResolver;
@@ -37,11 +41,14 @@ import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -547,6 +554,56 @@ class AppReleaseIntTest extends AbstractAppDeploymentIntTest {
     }
 
     @Test
+    void testAConfirmedTableNamesTheNeedsOfBothLiveVersions() {
+        long dataTableId = 71L;
+
+        stubTable(
+            dataTableId, "requests", new ColumnSpec("requester", ColumnType.STRING),
+            new ColumnSpec("title", ColumnType.STRING));
+
+        appId = createStandaloneApp("Portal");
+
+        int openVersion = publishRequestsVersion(FIRST_COMMIT, null);
+
+        projectDeploymentId = deploy(openVersion, Environment.PRODUCTION);
+        appInstanceId = getAppInstance(appId, projectDeploymentId).getId();
+
+        appInstanceFacade.updateAppInstance(appInstanceId, AppHostingTarget.VERCEL, null);
+        appInstanceService.updateDeploymentSettings(appInstanceId, createDeploymentConnection(), Map.of());
+        appConfirmedNeedsFacade.confirm(
+            appInstanceId, openVersion,
+            new AppNeedChoices(Map.of("requests", dataTableId), Map.of(), Map.of(), Map.of()));
+
+        recordingAppDeploymentProvider.setStartStatus(AppDeploymentStatus.READY);
+
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        awaitOnline(FIRST_COMMIT);
+
+        recordingAppDeploymentProvider.setStartStatus(AppDeploymentStatus.BUILDING);
+
+        changeVersion(projectDeploymentId, publishRequestsVersion(SECOND_COMMIT, "requester"));
+
+        awaitAsserted(() -> assertThat(getReleases()).extracting(AppDeployment::getStatus)
+            .containsExactly(AppDeploymentStatus.BUILDING, AppDeploymentStatus.READY));
+
+        ConfirmedNeedDTO ownedRow = getConfirmedRequests().stream()
+            .filter(confirmedNeed -> confirmedNeed.need()
+                .get("ownerColumn") != null)
+            .findFirst()
+            .orElseThrow();
+
+        assertThat(toLiveOwnerColumns(ownedRow)).containsExactly("requester");
+
+        appConfirmedNeedsFacade.withdraw(
+            appInstanceId, AppNeedFillings.TABLE, ownedRow.key(), ownedRow.needHash());
+
+        assertThat(getConfirmedRequests()).singleElement()
+            .satisfies(openRow -> assertThat(toLiveOwnerColumns(openRow))
+                .containsExactlyInAnyOrder(null, "requester"));
+    }
+
+    @Test
     void testASecondDeployWaitsAThirdReplacesItAndTheLastOneRuns() {
         deployApp(FIRST_COMMIT, AppHostingTarget.VERCEL);
 
@@ -826,6 +883,12 @@ class AppReleaseIntTest extends AbstractAppDeploymentIntTest {
         return java.util.Optional.of(appDeploymentService.getAppDeployment(currentAppDeploymentId));
     }
 
+    private List<ConfirmedNeedDTO> getConfirmedRequests() {
+        ConfirmedNeedsDTO confirmedNeeds = appConfirmedNeedsFacade.getConfirmedNeeds(appInstanceId);
+
+        return confirmedNeeds.needs();
+    }
+
     private List<AppDeployment> getReleases() {
         return appDeploymentService.getAppDeployments(appInstanceId, 50);
     }
@@ -868,6 +931,17 @@ class AppReleaseIntTest extends AbstractAppDeploymentIntTest {
 
     private int publishVersion(String gitCommitSha, String... actionNames) {
         appDraftFacade.updateNeeds(appId, chatNeeds(actionNames));
+
+        return publishVersion(gitCommitSha);
+    }
+
+    private int publishRequestsVersion(String gitCommitSha, @Nullable String ownerColumn) {
+        TableNeed requestsNeed = new TableNeed(
+            "requests", Map.of("requester", ColumnType.STRING, "title", ColumnType.STRING),
+            Set.of(AppDataTableOperation.READ), ownerColumn, List.of(), Map.of());
+
+        appDraftFacade.updateNeeds(
+            appId, new AppNeeds(Map.of(), Map.of("requests", requestsNeed), Map.of(), Map.of()));
 
         return publishVersion(gitCommitSha);
     }

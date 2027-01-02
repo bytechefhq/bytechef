@@ -19,9 +19,10 @@ import ProjectDeploymentWorkflowList from '../project-deployment-workflow-list/P
 export type ProjectDeploymentListTabType = 'agents' | 'apps' | 'dataSyncs' | 'workflows';
 
 interface ProjectDeploymentTabsProps {
-    activeTab: ProjectDeploymentListTabType;
+    activeTab?: ProjectDeploymentListTabType;
     className?: string;
     componentDefinitions?: ComponentDefinitionBasic[];
+    defaultActiveTab: ProjectDeploymentListTabType;
     hideOpenWorkflowInProject?: boolean;
     onActiveTabChange: (activeTab: ProjectDeploymentListTabType) => void;
     project: Project;
@@ -33,6 +34,7 @@ const ProjectDeploymentTabs = ({
     activeTab,
     className,
     componentDefinitions,
+    defaultActiveTab,
     hideOpenWorkflowInProject,
     onActiveTabChange,
     project,
@@ -95,11 +97,14 @@ const ProjectDeploymentTabs = ({
             )
     );
 
+    const opensOnApps =
+        defaultActiveTab === 'workflows' && projectDeploymentWorkflows.length === 0 && appInstances.length > 0;
+
     return (
         <Tabs
             className={className}
             onValueChange={(value) => onActiveTabChange(value as ProjectDeploymentListTabType)}
-            value={activeTab}
+            value={activeTab ?? (opensOnApps ? 'apps' : defaultActiveTab)}
         >
             <TabsList>
                 <TabsTrigger value="workflows">Workflows ({ordinaryProjectDeploymentWorkflows.length})</TabsTrigger>

@@ -16,13 +16,16 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionEndpointService;
 import com.bytechef.ee.automation.app.facade.AppApiExecutionFacade;
+import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.public_.web.rest.AppApiCollectionApiController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppApiEndpointController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppConnectionApiController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppContextApiController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppProxyApiController;
+import com.bytechef.ee.automation.app.public_.web.rest.AppTableApiController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppToolApiController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppWorkflowApiController;
+import com.bytechef.ee.automation.app.security.AppCallRateLimiter;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
@@ -44,8 +47,8 @@ import org.springframework.context.annotation.Import;
 @Configuration
 @Import({
     AppApiCollectionApiController.class, AppApiEndpointController.class, AppConnectionApiController.class,
-    AppContextApiController.class,
-    AppProxyApiController.class, AppToolApiController.class, AppWorkflowApiController.class,
+    AppContextApiController.class, AppProxyApiController.class, AppTableApiController.class,
+    AppToolApiController.class, AppWorkflowApiController.class,
     GlobalResponseEntityExceptionHandler.class, JacksonConfiguration.class
 })
 public class AppExecutionRestTestConfiguration {
@@ -61,8 +64,18 @@ public class AppExecutionRestTestConfiguration {
     }
 
     @Bean
+    AppCallRateLimiter appCallRateLimiter() {
+        return mock(AppCallRateLimiter.class);
+    }
+
+    @Bean
     ApplicationProperties applicationProperties() {
         return mock(ApplicationProperties.class);
+    }
+
+    @Bean
+    AppTableExecutionFacade appTableExecutionFacade() {
+        return mock(AppTableExecutionFacade.class);
     }
 
     @Bean

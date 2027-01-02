@@ -67,6 +67,30 @@ describe('request', () => {
         expect(error).toMatchObject({code: 'NETWORK_ERROR', status: undefined});
     });
 
+    it.each([
+        ['a text', 'boom', 'boom'],
+        ['nothing', undefined, 'undefined'],
+        ['an object', {code: 1}, '[object Object]'],
+    ])('maps a fetch that rejects with %s to NETWORK_ERROR', async (_name, reason, expected) => {
+        const {fetch} = mockFetch(() => Promise.reject(reason));
+        const request = createRequester(configWith(fetch));
+
+        await expect(request({method: 'GET', path: '/tools'})).rejects.toMatchObject({
+            code: 'NETWORK_ERROR',
+            message: `ByteChef could not be reached: ${expected}`,
+        });
+    });
+
+    it('keeps the reason of a failed connection when the user token is blank', async () => {
+        const {fetch} = mockFetch(new TypeError('fetch failed'));
+        const request = createRequester(() => ({...configWith(fetch)(), userToken: '  '}));
+
+        await expect(request({method: 'GET', path: '/tools'})).rejects.toMatchObject({
+            code: 'NETWORK_ERROR',
+            message: 'ByteChef could not be reached: fetch failed',
+        });
+    });
+
     it('aborts with TIMEOUT when the timeout elapses', async () => {
         const {fetch} = mockFetch(
             (_input, init) =>
@@ -196,6 +220,172 @@ describe('request', () => {
 
         await expect(request({body: circular, method: 'POST', path: '/workflows/k'})).rejects.toBeInstanceOf(TypeError);
         expect(calls).toHaveLength(0);
+    });
+
+    it('reads the seconds of a Retry-After and sends nothing a second time', async () => {
+        const {calls, fetch} = mockFetch(
+            jsonResponse({
+                body: {code: 'APP_CALL_LIMIT_EXCEEDED', message: 'Too many calls'},
+                headers: {'retry-after': '12'},
+                status: 429,
+            })
+        );
+        const request = createRequester(configWith(fetch));
+
+        await expect(request({method: 'GET', path: '/tools'})).rejects.toMatchObject({
+            code: 'APP_CALL_LIMIT_EXCEEDED',
+            retryAfterSeconds: 12,
+            status: 429,
+        });
+        expect(calls).toHaveLength(1);
+    });
+
+    it.each([undefined, 'Wed, 21 Oct 2026 07:28:00 GMT', 'abc', '-1', '1.5', '99999999999999999999'])(
+        'leaves retryAfterSeconds undefined when the Retry-After is %s',
+        async (retryAfter) => {
+            const headers = retryAfter === undefined ? undefined : {'retry-after': retryAfter};
+            const {calls, fetch} = mockFetch(jsonResponse({body: {code: 'X', message: 'no'}, headers, status: 429}));
+            const request = createRequester(configWith(fetch));
+            const error = await request({method: 'GET', path: '/tools'}).catch((caught: unknown) => caught);
+
+            expect(error).toMatchObject({code: 'X', status: 429});
+            expect((error as BytechefAppError).retryAfterSeconds).toBeUndefined();
+            expect(calls).toHaveLength(1);
+        }
+    );
+
+    it.each([
+        ['key', {appKey: 'sec\nret-key'}, 'ret-key'],
+        ['key with a line break at its end', {appKey: 'sec\nret-key\n'}, 'ret-key'],
+        ['user token', {userToken: 'sec\nret-token'}, 'ret-token'],
+        ['user token with a line break at its end', {userToken: 'sec\nret-token\n'}, 'ret-token'],
+    ])('keeps a %s that no header can carry out of the error', async (_name, secrets, secret) => {
+        const request = createRequester(() => ({
+            appKey: 'key-1',
+            baseUrl: 'http://127.0.0.1:1',
+            fetch: globalThis.fetch,
+            timeoutMs: 5_000,
+            ...secrets,
+        }));
+        const error = (await request({method: 'GET', path: '/tools'}).catch((caught: unknown) => caught)) as Error;
+
+        expect(error).toMatchObject({code: 'NETWORK_ERROR'});
+        expect([error.message, error.stack, String(error.cause)].join('\n')).not.toContain(secret);
+    });
+
+    describe('addresses in the errors of fetch', () => {
+        const query = {email: 'ada@secret.example'};
+        const address = 'https://bc.example/api/app/v1/tools?email=ada%40secret.example';
+
+        const textOf = (error: Error) =>
+            [error.message, error.stack, JSON.stringify(error), String(error.cause)].join('\n');
+
+        it.each([
+            [
+                'the query of the request',
+                `request to ${address} failed, reason: ECONNREFUSED`,
+                'request to https://bc.example/api/app/v1/tools failed, reason: ECONNREFUSED',
+            ],
+            [
+                'the query of a path',
+                'GET /api/app/v1/tools?email=ada%40secret.example failed',
+                'GET /api/app/v1/tools failed',
+            ],
+            ['a login', 'bad proxy http://user:secret@proxy.example:3128', 'bad proxy http://proxy.example:3128'],
+        ])('leaves out %s and the cause that shows it', async (_name, message, expected) => {
+            const {fetch} = mockFetch(new TypeError(message));
+            const request = createRequester(configWith(fetch));
+            const error = (await request({method: 'GET', path: '/tools', query}).catch(
+                (caught: unknown) => caught
+            )) as Error;
+
+            expect(error).toMatchObject({code: 'NETWORK_ERROR', message: `ByteChef could not be reached: ${expected}`});
+            expect(error.cause).toBeUndefined();
+            expect(textOf(error)).not.toContain('secret');
+        });
+
+        it.each([
+            ['an address with a query', `connect failed for ${address}`],
+            ['the app key', 'bad header Bearer key-1'],
+        ])('leaves out a cause whose own cause shows %s', async (_name, message) => {
+            const {fetch} = mockFetch(new TypeError('fetch failed', {cause: new Error(message)}));
+            const request = createRequester(configWith(fetch));
+            const error = (await request({method: 'GET', path: '/tools', query}).catch(
+                (caught: unknown) => caught
+            )) as Error;
+
+            expect(error).toMatchObject({code: 'NETWORK_ERROR'});
+            expect(error.cause).toBeUndefined();
+        });
+
+        it.each([
+            ['the code of an inner cause', ['ECONNREFUSED'], ' (ECONNREFUSED)'],
+            ['every code once', ['UND_ERR_SOCKET', 'ECONNRESET', 'ECONNRESET'], ' (UND_ERR_SOCKET, ECONNRESET)'],
+            ['no code with a space or small letters', ['see https://x/?a=secret', 'secret', 'Bearer SECRET'], ''],
+            ['no code with digits', ['AKIA1234567890'], ''],
+            ['no code that is not a text', [20, null, {code: 'SECRET'}], ''],
+            ['no code that is very long', ['A'.repeat(65)], ''],
+            ['no code that shows the app key', ['PLAIN_KEY'], ''],
+        ])('keeps %s of a dropped cause', async (_name, codes, expected) => {
+            const cause = codes.reduceRight<Error | undefined>(
+                (inner, code) => Object.assign(new Error('inner', {cause: inner}), {code}),
+                undefined
+            );
+            const {fetch} = mockFetch(new Error(`Request failed: GET ${address}`, {cause}));
+            const request = createRequester(() => ({...configWith(fetch)(), appKey: 'PLAIN_KEY'}));
+            const error = (await request({method: 'GET', path: '/tools', query}).catch(
+                (caught: unknown) => caught
+            )) as Error;
+
+            expect(error.message).toBe(
+                `ByteChef could not be reached: Request failed: GET https://bc.example/api/app/v1/tools${expected}`
+            );
+            expect(error.cause).toBeUndefined();
+        });
+
+        it('does not repeat a code the message already has', async () => {
+            const {fetch} = mockFetch(
+                Object.assign(new Error(`request to ${address} failed, reason: ECONNREFUSED`), {code: 'ECONNREFUSED'})
+            );
+            const request = createRequester(configWith(fetch));
+
+            await expect(request({method: 'GET', path: '/tools', query})).rejects.toMatchObject({
+                message:
+                    'ByteChef could not be reached: request to https://bc.example/api/app/v1/tools failed, reason: ECONNREFUSED',
+            });
+        });
+
+        it('keeps a cause that shows none', async () => {
+            const cause = new TypeError('fetch failed', {
+                cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), {code: 'ECONNREFUSED'}),
+            });
+            const {fetch} = mockFetch(cause);
+            const request = createRequester(configWith(fetch));
+
+            await expect(request({method: 'GET', path: '/tools', query})).rejects.toMatchObject({
+                cause,
+                message: 'ByteChef could not be reached: fetch failed',
+            });
+        });
+
+        it('leaves out the query when reading the answer fails', async () => {
+            const response = Object.assign(new Response('x', {status: 200}), {
+                text: () => Promise.reject(new TypeError(`Invalid response body while fetching ${address}`)),
+            });
+            const {fetch} = mockFetch(() => response);
+            const request = createRequester(configWith(fetch));
+            const error = (await request({method: 'GET', path: '/tools', query}).catch(
+                (caught: unknown) => caught
+            )) as Error;
+
+            expect(error).toMatchObject({
+                code: 'NETWORK_ERROR',
+                message:
+                    'Reading the ByteChef answer failed: Invalid response body while fetching https://bc.example/api/app/v1/tools',
+                status: 200,
+            });
+            expect(textOf(error)).not.toContain('secret');
+        });
     });
 
     describe('cleanup', () => {

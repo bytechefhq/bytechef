@@ -30,6 +30,18 @@ export interface Requester {
     <T>(options: RequestOptions): Promise<RequestResult<T>>;
 }
 
+const REDIRECT_STATUSES: readonly number[] = [301, 302, 303, 307, 308];
+
+const MAX_CAUSES = 10;
+
+const ERROR_CODE = /^[A-Z][A-Z_]{1,63}$/;
+
+const REDIRECT_HELP =
+    'correct the ByteChef address in BYTECHEF_URL or the url option, for example https instead of http';
+
+const API_CALL_REDIRECT_HELP =
+    "either the ByteChef address in BYTECHEF_URL or the url option is wrong, for example http instead of https, or the endpoint's workflow answers with a redirect itself";
+
 interface ErrorBody {
     code?: unknown;
     message?: unknown;
@@ -64,6 +76,117 @@ export function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promi
             }
         );
     });
+}
+
+export function parseRetryAfterSeconds(value: string | null | undefined): number | undefined {
+    if (!value || !/^\d+$/.test(value)) {
+        return undefined;
+    }
+
+    const seconds = Number(value);
+
+    return Number.isSafeInteger(seconds) ? seconds : undefined;
+}
+
+function messageOf(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+}
+
+function chainOf(error: unknown): unknown[] {
+    const chain = [error];
+    let current = error instanceof Error ? error.cause : undefined;
+
+    while (current !== undefined && chain.length < MAX_CAUSES) {
+        chain.push(current);
+        current = current instanceof Error ? current.cause : undefined;
+    }
+
+    return chain;
+}
+
+export function withoutLoginAndQuery(text: string): string {
+    return text.replace(/\/\/[^\s/?#]*@/g, '//').replace(/(\/[^\s?#]*)[?#]\S*/g, '$1');
+}
+
+function hasSecret(text: string, {appKey, userToken}: ResolvedConfig): boolean {
+    return [appKey, userToken]
+        .map((secret) => secret?.trim())
+        .some((secret) => secret !== undefined && secret !== '' && text.includes(secret));
+}
+
+function codesOf(chain: unknown[], message: string, config: ResolvedConfig): string[] {
+    const codes = chain
+        .map((error) => (error instanceof Error ? (error as {code?: unknown}).code : undefined))
+        .filter((code): code is string => typeof code === 'string' && ERROR_CODE.test(code))
+        .filter((code) => !message.includes(code) && !hasSecret(code, config));
+
+    return [...new Set(codes)];
+}
+
+export function unreachableError(
+    message: string,
+    error: unknown,
+    config: ResolvedConfig,
+    status?: number
+): BytechefAppError {
+    const chain = chainOf(error);
+    const isCauseSafe = chain
+        .map(messageOf)
+        .every((text) => !hasSecret(text, config) && withoutLoginAndQuery(text) === text);
+
+    if (isCauseSafe) {
+        return new BytechefAppError('NETWORK_ERROR', message, {cause: error, status});
+    }
+
+    const codes = codesOf(chain, message, config);
+
+    return new BytechefAppError('NETWORK_ERROR', codes.length === 0 ? message : `${message} (${codes.join(', ')})`, {
+        status,
+    });
+}
+
+function networkError(failure: string, error: unknown, config: ResolvedConfig, status?: number): BytechefAppError {
+    const message = messageOf(error);
+
+    return unreachableError(
+        hasSecret(message, config)
+            ? `${failure}: the app key or the user token has a character that no header can carry`
+            : `${failure}: ${withoutLoginAndQuery(message)}`,
+        error,
+        config,
+        status
+    );
+}
+
+function isRedirect(response: Response): boolean {
+    return response.type === 'opaqueredirect' || REDIRECT_STATUSES.includes(response.status);
+}
+
+export function discardBody(response: Response): void {
+    response.body?.cancel?.()?.catch(() => undefined);
+}
+
+function redirectHost(location: string | null, baseUrl: string): string | undefined {
+    if (!location || !/^([a-z][a-z\d+.-]*:)?\/\//i.test(location)) {
+        return undefined;
+    }
+
+    try {
+        return new URL(location, baseUrl).host || undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+function redirectError(response: Response, baseUrl: string, help: string): BytechefAppError {
+    const status = response.status || undefined;
+    const host = redirectHost(response.headers.get('location'), baseUrl);
+
+    return new BytechefAppError(
+        'REDIRECTED',
+        `ByteChef answered ${status ? `${status} ` : ''}with a redirect${host ? ` to ${host}` : ''}, which is not followed; ${help}`,
+        {status}
+    );
 }
 
 function parseErrorBody(text: string): ErrorBody | undefined {
@@ -165,6 +288,7 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                     body: payload,
                     headers,
                     method,
+                    redirect: 'manual',
                     signal: controller.signal,
                 });
             } catch (error) {
@@ -172,13 +296,13 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                     throw abortError(controller.signal);
                 }
 
-                throw new BytechefAppError(
-                    'NETWORK_ERROR',
-                    `ByteChef could not be reached: ${(error as Error).message}`,
-                    {
-                        cause: error,
-                    }
-                );
+                throw networkError('ByteChef could not be reached', error, config);
+            }
+
+            if (isRedirect(response)) {
+                discardBody(response);
+
+                throw redirectError(response, config.baseUrl, rawResponse ? API_CALL_REDIRECT_HELP : REDIRECT_HELP);
             }
 
             let text: string;
@@ -191,14 +315,7 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                 }
 
                 if (response.ok) {
-                    throw new BytechefAppError(
-                        'NETWORK_ERROR',
-                        `Reading the ByteChef answer failed: ${(error as Error).message}`,
-                        {
-                            cause: error,
-                            status: response.status,
-                        }
-                    );
+                    throw networkError('Reading the ByteChef answer failed', error, config, response.status);
                 }
 
                 text = '';
@@ -220,7 +337,10 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                 const message =
                     typeof errorBody?.message === 'string' ? errorBody.message : `ByteChef answered ${response.status}`;
 
-                throw new BytechefAppError(code, message, {status: response.status});
+                throw new BytechefAppError(code, message, {
+                    retryAfterSeconds: parseRetryAfterSeconds(response.headers.get('retry-after')),
+                    status: response.status,
+                });
             }
 
             if (text === '') {

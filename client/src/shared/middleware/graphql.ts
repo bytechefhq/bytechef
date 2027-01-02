@@ -790,16 +790,16 @@ export type AppConfirmedNeedsQueryVariables = Exact<{
 }>;
 
 
-export type AppConfirmedNeedsQuery = { appConfirmedNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
+export type AppConfirmedNeedsQuery = { appConfirmedNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, liveNeeds: Array<any>, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
 
-export type AppConfirmedNeedsFieldsFragment = { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> };
+export type AppConfirmedNeedsFieldsFragment = { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, liveNeeds: Array<any>, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> };
 
 export type AppDraftQueryVariables = Exact<{
   appId: string | number;
 }>;
 
 
-export type AppDraftQuery = { appDraft: { appId: string, kind: Types.AppKind, accepted: boolean, acceptedDate: string | null, needsSha256: string, needsAccepted: boolean, sourceSha256: string | null, sourceAccepted: boolean, acceptedSourceSha256: string | null, gitRef: string | null, gitCommitSha: string | null, acceptedGitRef: string | null, acceptedGitCommitSha: string | null, needs: { workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }>, links: Array<{ column: string, tableName: string, labelColumn: string, columns: Array<{ name: string, type: Types.ColumnType }> }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> }, acceptedNeeds: { workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }>, links: Array<{ column: string, tableName: string, labelColumn: string, columns: Array<{ name: string, type: Types.ColumnType }> }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> } | null } };
+export type AppDraftQuery = { appDraft: { appId: string, kind: Types.AppKind, accepted: boolean, acceptedDate: string | null, needsSha256: string, needsAccepted: boolean, acceptedNeedsSha256: string, sourceSha256: string | null, sourceAccepted: boolean, acceptedSourceSha256: string | null, gitRef: string | null, gitCommitSha: string | null, acceptedGitRef: string | null, acceptedGitCommitSha: string | null, needs: { workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }>, links: Array<{ column: string, tableName: string, labelColumn: string, columns: Array<{ name: string, type: Types.ColumnType }> }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> }, acceptedNeeds: { workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }>, links: Array<{ column: string, tableName: string, labelColumn: string, columns: Array<{ name: string, type: Types.ColumnType }> }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> } | null } };
 
 export type AppNeedsFieldsFragment = { workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }>, links: Array<{ column: string, tableName: string, labelColumn: string, columns: Array<{ name: string, type: Types.ColumnType }> }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> };
 
@@ -876,7 +876,7 @@ export type AppVersionsQueryVariables = Exact<{
 }>;
 
 
-export type AppVersionsQuery = { appVersions: Array<{ id: string, appId: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, neededWorkflows: Array<{ projectUuid: string, workflowUuid: string }> }> };
+export type AppVersionsQuery = { appVersions: Array<{ id: string, appId: string, projectVersion: number, gitRef: string | null, gitCommitSha: string | null, createdBy: string | null, createdDate: string | null, neededTables: Array<{ key: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, callerIdColumns: Array<string> }>, neededWorkflows: Array<{ projectUuid: string, workflowUuid: string }> }> };
 
 export type AppsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -946,7 +946,7 @@ export type ConfirmAppNeedsMutationVariables = Exact<{
 }>;
 
 
-export type ConfirmAppNeedsMutation = { confirmAppNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
+export type ConfirmAppNeedsMutation = { confirmAppNeeds: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, liveNeeds: Array<any>, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
 
 export type CreateAppMutationVariables = Exact<{
   projectId: string | number;
@@ -1084,6 +1084,7 @@ export type SetAppPreviewChoicesMutationVariables = Exact<{
   appId: string | number;
   choices: Types.AppNeedChoicesInput;
   workflowProjectDeploymentId?: string | number | null | undefined;
+  acceptedNeedsSha256?: string | null | undefined;
 }>;
 
 
@@ -1185,7 +1186,7 @@ export type WithdrawAppNeedMutationVariables = Exact<{
 }>;
 
 
-export type WithdrawAppNeedMutation = { withdrawAppNeed: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
+export type WithdrawAppNeedMutation = { withdrawAppNeed: { appInstanceId: string, needs: Array<{ kind: Types.AppNeedKind, key: string, needHash: string, need: any, coveredByOtherRow: boolean, fillingId: string | null, liveNeeds: Array<any>, movedLinkColumns: Array<string>, usedByLiveVersion: boolean }> } };
 
 export type WorkspaceAppsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -4782,6 +4783,7 @@ export const AppConfirmedNeedsFieldsFragmentDoc = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    liveNeeds
     movedLinkColumns
     usedByLiveVersion
   }
@@ -7690,6 +7692,7 @@ export const AppConfirmedNeedsDocument = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    liveNeeds
     movedLinkColumns
     usedByLiveVersion
   }
@@ -7726,6 +7729,7 @@ export const AppDraftDocument = new TypedDocumentString(`
     acceptedNeeds {
       ...AppNeedsFields
     }
+    acceptedNeedsSha256
     sourceSha256
     sourceAccepted
     acceptedSourceSha256
@@ -8099,6 +8103,12 @@ export const AppVersionsDocument = new TypedDocumentString(`
     projectVersion
     gitRef
     gitCommitSha
+    neededTables {
+      key
+      operations
+      ownerColumn
+      callerIdColumns
+    }
     neededWorkflows {
       projectUuid
       workflowUuid
@@ -8513,6 +8523,7 @@ export const ConfirmAppNeedsDocument = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    liveNeeds
     movedLinkColumns
     usedByLiveVersion
   }
@@ -9042,11 +9053,12 @@ export const useSetAppInstanceVisibilityMutation = <
     )};
 
 export const SetAppPreviewChoicesDocument = new TypedDocumentString(`
-    mutation setAppPreviewChoices($appId: ID!, $choices: AppNeedChoicesInput!, $workflowProjectDeploymentId: ID) {
+    mutation setAppPreviewChoices($appId: ID!, $choices: AppNeedChoicesInput!, $workflowProjectDeploymentId: ID, $acceptedNeedsSha256: String) {
   setAppPreviewChoices(
     appId: $appId
     choices: $choices
     workflowProjectDeploymentId: $workflowProjectDeploymentId
+    acceptedNeedsSha256: $acceptedNeedsSha256
   ) {
     ...AppPreviewFields
   }
@@ -9502,6 +9514,7 @@ export const WithdrawAppNeedDocument = new TypedDocumentString(`
     need
     coveredByOtherRow
     fillingId
+    liveNeeds
     movedLinkColumns
     usedByLiveVersion
   }

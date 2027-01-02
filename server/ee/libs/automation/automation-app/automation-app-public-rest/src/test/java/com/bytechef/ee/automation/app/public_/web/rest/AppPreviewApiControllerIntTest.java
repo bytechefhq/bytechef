@@ -27,6 +27,7 @@ import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
 import com.bytechef.ee.automation.app.facade.AppPreviewFacade;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
+import com.bytechef.ee.automation.app.needs.AppPreviewChoices;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -87,7 +88,9 @@ class AppPreviewApiControllerIntTest {
         AppNeedChoices choices = new AppNeedChoices(
             Map.of("orders", 5L), Map.of("crm", 6L), Map.of("lookup", 12L), Map.of());
 
-        when(appPreviewFacade.setChoices(1L, choices, 12L)).thenReturn(previewDto());
+        AppPreviewChoices previewChoices = new AppPreviewChoices(choices, 12L, false, "shown-needs-hash");
+
+        when(appPreviewFacade.setChoices(1L, previewChoices)).thenReturn(previewDto());
 
         mockMvc
             .perform(
@@ -95,11 +98,28 @@ class AppPreviewApiControllerIntTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         "{\"choices\":{\"tables\":{\"orders\":5},\"connections\":{\"crm\":6},"
-                            + "\"projectDeployments\":{\"lookup\":12}},\"workflowProjectDeploymentId\":12}"))
+                            + "\"projectDeployments\":{\"lookup\":12}},\"workflowProjectDeploymentId\":12,"
+                            + "\"acceptedNeedsSha256\":\"shown-needs-hash\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.appInstance.id").value(30));
 
-        verify(appPreviewFacade).setChoices(1L, choices, 12L);
+        verify(appPreviewFacade).setChoices(1L, previewChoices);
+    }
+
+    @Test
+    void testSetAppPreviewChoicesWithoutAHashOrAWorkflowDeploymentClearsTheDeployment() throws Exception {
+        AppPreviewChoices previewChoices = new AppPreviewChoices(AppNeedChoices.empty(), null, false, null);
+
+        when(appPreviewFacade.setChoices(1L, previewChoices)).thenReturn(previewDto());
+
+        mockMvc
+            .perform(
+                put("/v1/apps/1/preview/choices").header("X-Environment", "DEVELOPMENT")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"choices\":{}}"))
+            .andExpect(status().isOk());
+
+        verify(appPreviewFacade).setChoices(1L, previewChoices);
     }
 
     @Test
@@ -156,8 +176,8 @@ class AppPreviewApiControllerIntTest {
             30L,
             List.of(
                 new ConfirmedNeedDTO("apiCollection", "catalog", "hash-1", Map.of("name", "Catalog"), 4L, true, false,
-                    List.of()),
+                    List.of(), List.of(Map.of("name", "Catalog"))),
                 new ConfirmedNeedDTO("table", "orders", "hash-2", Map.of("tableName", "orders"), 5L, false, false,
-                    List.of("customer"))));
+                    List.of("customer"), List.of())));
     }
 }

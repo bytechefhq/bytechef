@@ -47,6 +47,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
+import org.springframework.shell.core.command.CommandContext;
+import org.springframework.shell.core.command.CommandOption;
 import org.springframework.shell.core.command.annotation.Command;
 import org.springframework.shell.core.command.annotation.Option;
 
@@ -69,13 +72,14 @@ public class AutomationAppNeedsCommand {
         description = "Replace the needs of the app's draft, in DEVELOPMENT, from a needs file and --connection "
             + "options. The needs stay unaccepted unless --accept is passed, which needs APP_MANAGE.")
     public void needsSet(
+        CommandContext commandContext,
         @Option(
             longName = "file",
             description = "A JSON file with the needs: workflows, tables, connections and apiCollections, each keyed "
                 + "by its key. - reads standard input.") String file,
         @Option(
             longName = "connection",
-            description = "Connection needs as key=component:version, comma separated.") String connection,
+            description = "Connection needs as key=component:version, comma separated or repeated.") String connection,
         @Option(longName = "accept", defaultValue = "false") boolean accept,
         @Option(longName = "app-id") Long appId,
         @Option(longName = "profile") String profile,
@@ -83,6 +87,15 @@ public class AutomationAppNeedsCommand {
         @Option(longName = "token") String token,
         @Option(longName = "environment") String environment,
         @Option(longName = "output", defaultValue = "json") String output) {
+
+        needsSet(
+            file, joinValues(commandContext, "connection"), accept, appId, profile, host, token, environment,
+            output);
+    }
+
+    void needsSet(
+        String file, String connection, boolean accept, Long appId, String profile, String host, String token,
+        String environment, String output) {
 
         if (file == null && connection == null) {
             throw new CliException(1, "Pass --file with the needs, --connection, or both.");
@@ -175,16 +188,18 @@ public class AutomationAppNeedsCommand {
             + "uses, and its sign-in, in DEVELOPMENT. Only accepted needs can be filled. Choices not passed stay as "
             + "they are.")
     public void previewSet(
-        @Option(longName = "table", description = "Tables as key=dataTableId, comma separated.") String table,
+        CommandContext commandContext,
+        @Option(
+            longName = "table", description = "Tables as key=dataTableId, comma separated or repeated.") String table,
         @Option(
             longName = "deployment",
-            description = "Workflows of other projects as key=projectDeploymentId, comma separated.") String deployment,
+            description = "Workflows of other projects as key=projectDeploymentId, comma separated or repeated.") String deployment,
         @Option(
             longName = "connection",
-            description = "Connections as key=connectionId, comma separated.") String connection,
+            description = "Connections as key=connectionId, comma separated or repeated.") String connection,
         @Option(
             longName = "api-collection",
-            description = "API collections as key=apiCollectionId, comma separated.") String apiCollection,
+            description = "API collections as key=apiCollectionId, comma separated or repeated.") String apiCollection,
         @Option(
             longName = "workflow-deployment",
             description = "The project deployment whose workflows the preview calls.") Long workflowDeployment,
@@ -195,6 +210,16 @@ public class AutomationAppNeedsCommand {
         @Option(longName = "token") String token,
         @Option(longName = "environment") String environment,
         @Option(longName = "output", defaultValue = "json") String output) {
+
+        previewSet(
+            joinValues(commandContext, "table"), joinValues(commandContext, "deployment"),
+            joinValues(commandContext, "connection"), joinValues(commandContext, "api-collection"),
+            workflowDeployment, signIn, appId, profile, host, token, environment, output);
+    }
+
+    void previewSet(
+        String table, String deployment, String connection, String apiCollection, Long workflowDeployment,
+        String signIn, Long appId, String profile, String host, String token, String environment, String output) {
 
         CliConfig config = AppCommandSupport.resolveDevelopment(
             configPath, environmentVariables, profile, host, token, environment, null);
@@ -262,24 +287,37 @@ public class AutomationAppNeedsCommand {
         description = "Confirm the needs of the app in a project deployment for a project version, filling each need "
             + "with what --table, --deployment, --connection and --api-collection choose.")
     public void confirm(
+        CommandContext commandContext,
         @Option(longName = "project-deployment", required = true) Long projectDeploymentId,
         @Option(longName = "version", required = true, description = "The project version.") Integer version,
-        @Option(longName = "table", description = "Tables as key=dataTableId, comma separated.") String table,
+        @Option(
+            longName = "table", description = "Tables as key=dataTableId, comma separated or repeated.") String table,
         @Option(
             longName = "deployment",
-            description = "Workflows of other projects as key=projectDeploymentId, comma separated.") String deployment,
+            description = "Workflows of other projects as key=projectDeploymentId, comma separated or repeated.") String deployment,
         @Option(
             longName = "connection",
-            description = "Connections as key=connectionId, comma separated.") String connection,
+            description = "Connections as key=connectionId, comma separated or repeated.") String connection,
         @Option(
             longName = "api-collection",
-            description = "API collections as key=apiCollectionId, comma separated.") String apiCollection,
+            description = "API collections as key=apiCollectionId, comma separated or repeated.") String apiCollection,
         @Option(longName = "app-id") Long appId,
         @Option(longName = "profile") String profile,
         @Option(longName = "host") String host,
         @Option(longName = "token") String token,
         @Option(longName = "environment") String environment,
         @Option(longName = "output", defaultValue = "json") String output) {
+
+        confirm(
+            projectDeploymentId, version, joinValues(commandContext, "table"),
+            joinValues(commandContext, "deployment"), joinValues(commandContext, "connection"),
+            joinValues(commandContext, "api-collection"), appId, profile, host, token, environment, output);
+    }
+
+    void confirm(
+        Long projectDeploymentId, Integer version, String table, String deployment, String connection,
+        String apiCollection, Long appId, String profile, String host, String token, String environment,
+        String output) {
 
         CliConfig config = AppCommandSupport.resolve(
             configPath, environmentVariables, profile, host, token, environment, null);
@@ -308,6 +346,8 @@ public class AutomationAppNeedsCommand {
         new OutputRenderer(out).render(
             toConfirmedNeedSummaries(AppCommandSupport.required(appConfirmedNeedsModel, "the confirmed needs")),
             output);
+
+        warnAboutTables(config, instanceId, AppTableStatuses.getTableRows(appConfirmedNeedsModel));
     }
 
     void setConfigPath(Path configPath) {
@@ -359,6 +399,41 @@ public class AutomationAppNeedsCommand {
         }
     }
 
+    private void warnAboutTables(CliConfig config, long instanceId, List<AppConfirmedNeedModel> tableRows) {
+        if (tableRows.isEmpty()) {
+            return;
+        }
+
+        AppInstanceModel appInstanceModel;
+
+        try {
+            appInstanceModel = AppCommandSupport.required(
+                AutomationClientFactory.appInstanceApi(config)
+                    .getAppInstance(instanceId, null),
+                "app instance " + instanceId);
+        } catch (ApiException exception) {
+            err.println(
+                "Notice: the needs were confirmed, but who reaches the tables could not be checked: the app could not "
+                    + "be read (HTTP " + exception.getCode() + ").");
+
+            return;
+        }
+
+        for (AppConfirmedNeedModel tableRow : tableRows) {
+            String usedByLiveVersion =
+                Boolean.TRUE.equals(tableRow.getUsedByLiveVersion()) ? ", used by the live version" : "";
+            List<String> warnings = AppTableWarnings.describe(
+                AppTableStatuses.getDescribedNeeds(config, tableRow), appInstanceModel.getHostingTarget(),
+                appInstanceModel.getUserAuthMode());
+
+            for (String warning : warnings) {
+                err.println(
+                    "Warning: table '" + tableRow.getKey() + "' (data table " + tableRow.getFillingId()
+                        + usedByLiveVersion + "): " + warning);
+            }
+        }
+    }
+
     private AppNeedsModel readNeeds(CliConfig config, String file) {
         Map<String, Object> needs = JsonFiles.read("--file", file, in, new TypeReference<>() {});
         ObjectMapper clientObjectMapper = AutomationClientFactory.appApiClient(config)
@@ -405,6 +480,17 @@ public class AutomationAppNeedsCommand {
             "the preview of app " + appId);
 
         return appPreviewModel.getWorkflowProjectDeploymentId();
+    }
+
+    private static String joinValues(CommandContext commandContext, String longName) {
+        return commandContext.parsedInput()
+            .options()
+            .stream()
+            .filter(commandOption -> longName.equals(commandOption.longName()))
+            .map(CommandOption::value)
+            .filter(value -> value != null && !value.isBlank())
+            .collect(Collectors.collectingAndThen(
+                Collectors.joining(","), values -> values.isEmpty() ? null : values));
     }
 
     private static Map<String, Long> parseIds(String optionName, String value) {

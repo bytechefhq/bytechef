@@ -282,6 +282,54 @@ describe('ProjectDeploymentList', () => {
         expect(screen.getByTestId('app-list')).toHaveTextContent('50 off');
     });
 
+    it('opens on the Apps tab when the deployment has apps and no workflows', async () => {
+        const user = userEvent.setup();
+
+        hoisted.appInstances = [{id: '11'}];
+        hoisted.appsEnabled = true;
+
+        renderList([{...projectDeployment, projectDeploymentWorkflows: []} as ProjectDeployment]);
+
+        expect(screen.getByTestId('tabs-content-apps')).toBeInTheDocument();
+        expect(screen.queryByText('No Workflows')).not.toBeInTheDocument();
+
+        await user.click(screen.getByTestId('tabs-trigger-workflows'));
+
+        expect(screen.getByTestId('tabs-content-workflows')).toBeInTheDocument();
+        expect(screen.queryByTestId('tabs-content-apps')).not.toBeInTheDocument();
+    });
+
+    it('opens on Workflows when the deployment has apps and only the workflow of an agent', () => {
+        hoisted.appInstances = [{id: '11'}];
+        hoisted.appsEnabled = true;
+
+        renderList([
+            {
+                ...projectDeployment,
+                projectDeploymentWorkflows: [{enabled: true, workflowId: 'agent-workflow'}],
+            } as ProjectDeployment,
+        ]);
+
+        expect(screen.getByTestId('tabs-content-workflows')).toBeInTheDocument();
+    });
+
+    it('opens on Workflows when the deployment has apps and workflows, or neither', () => {
+        hoisted.appInstances = [{id: '11'}];
+        hoisted.appsEnabled = true;
+
+        const {unmount} = renderList();
+
+        expect(screen.getByTestId('tabs-content-workflows')).toBeInTheDocument();
+
+        unmount();
+
+        hoisted.appInstances = [];
+
+        renderList([{...projectDeployment, projectDeploymentWorkflows: []} as ProjectDeployment]);
+
+        expect(screen.getByText('No Workflows')).toBeInTheDocument();
+    });
+
     it('shows no Apps tab to a member who may not see apps', () => {
         renderList();
 

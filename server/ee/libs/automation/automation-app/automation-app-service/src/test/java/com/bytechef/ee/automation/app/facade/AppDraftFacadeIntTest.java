@@ -646,12 +646,51 @@ class AppDraftFacadeIntTest {
                     Map.of(), Map.of(), Map.of(),
                     Map.of("billing", new ApiCollectionNeed("billing", List.of("GET /invoices"))))),
             AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
-        assertErrorType(
-            () -> appDraftFacade.updateNeeds(
-                standaloneAppId, tableNeeds(newTableNeed(COLUMNS, null, List.of("item"), Map.of()))),
-            AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
 
         AppDraftDTO appDraft = appDraftFacade.getDraft(appId);
+
+        assertThat(appDraft.needs()).isEqualTo(AppNeeds.empty());
+    }
+
+    @Test
+    void testAStandaloneAppNeedsATableAConnectionAndAWorkflow() {
+        stubWorkflow("newWorkflowCall", OPEN_SCHEMA);
+
+        AppNeeds workflowNeeds = workflowNeeds(PROJECT_UUID);
+        AppNeeds connectionNeeds = connectionNeeds("sendMessage");
+        TableNeed tableNeed = new TableNeed(
+            "Stock", COLUMNS, Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), null, List.of("item"),
+            Map.of());
+
+        AppDraftDTO appDraft = appDraftFacade.updateNeeds(
+            standaloneAppId,
+            new AppNeeds(
+                workflowNeeds.workflows(), Map.of("stock", tableNeed), connectionNeeds.connections(), Map.of()));
+
+        AppNeeds expectedNeeds = new AppNeeds(
+            workflowNeeds.workflows(), Map.of("stock", newTableNeed(COLUMNS, null, List.of("item"), Map.of())),
+            connectionNeeds.connections(), Map.of());
+
+        App app = appService.getApp(standaloneAppId);
+
+        assertThat(appDraft.accepted()).isTrue();
+        assertThat(appDraft.needs()).isEqualTo(expectedNeeds);
+        assertThat(app.getAcceptedNeeds()).isEqualTo(expectedNeeds);
+    }
+
+    @Test
+    void testATableNeedOfAStandaloneAppIsCheckedLikeOneOfAByteChefApp() {
+        assertErrorType(
+            () -> appDraftFacade.updateNeeds(
+                standaloneAppId, tableNeeds(newTableNeed(COLUMNS, null, List.of("price"), Map.of()))),
+            AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+        assertErrorType(
+            () -> appDraftFacade.updateNeeds(
+                standaloneAppId,
+                tableNeeds(newTableNeed(COLUMNS, "requester", List.of("item", "requester"), Map.of()))),
+            AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+
+        AppDraftDTO appDraft = appDraftFacade.getDraft(standaloneAppId);
 
         assertThat(appDraft.needs()).isEqualTo(AppNeeds.empty());
     }

@@ -8,7 +8,7 @@
 package com.bytechef.ee.automation.app.security;
 
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -27,7 +28,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnEEVersion
-public class ByteChefAppCallRateLimiter {
+public class AppCallRateLimiterImpl implements AppCallRateLimiter {
 
     private static final long MAX_TRACKED_CALLERS = 100_000;
     private static final long WINDOW_MILLIS = 60_000;
@@ -38,12 +39,12 @@ public class ByteChefAppCallRateLimiter {
 
     @Autowired
     @SuppressFBWarnings("EI")
-    public ByteChefAppCallRateLimiter(ApplicationProperties applicationProperties) {
+    public AppCallRateLimiterImpl(ApplicationProperties applicationProperties) {
         this(applicationProperties, Clock.systemUTC(), MAX_TRACKED_CALLERS);
     }
 
     @SuppressFBWarnings("EI")
-    ByteChefAppCallRateLimiter(ApplicationProperties applicationProperties, Clock clock, long maxTrackedCallers) {
+    AppCallRateLimiterImpl(ApplicationProperties applicationProperties, Clock clock, long maxTrackedCallers) {
         this.applicationProperties = applicationProperties;
         this.callerWindowCache = Caffeine.newBuilder()
             .executor(Runnable::run)
@@ -54,13 +55,8 @@ public class ByteChefAppCallRateLimiter {
         this.clock = clock;
     }
 
+    @Override
     public void countCall(AppPrincipal appPrincipal) {
-        AppUser appUser = appPrincipal.user();
-
-        if (appUser == null) {
-            throw new IllegalArgumentException("A call is counted for a user");
-        }
-
         ApplicationProperties.App app = applicationProperties.getApp();
 
         ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
@@ -68,13 +64,13 @@ public class ByteChefAppCallRateLimiter {
         ConcurrentMap<Caller, Window> callerWindows = callerWindowCache.asMap();
 
         Window window = callerWindows.compute(
-            new Caller(appPrincipal.tenantId(), appUser.id(), appPrincipal.appInstanceId()),
+            new Caller(appPrincipal.tenantId(), appPrincipal.userId(), appPrincipal.appInstanceId()),
             (caller, currentWindow) -> nextWindow(currentWindow, clock.millis()));
 
         if (window.callCount() > bytechefHosting.getCallsPerMinute()) {
             long remainingMillis = window.startMillis() + WINDOW_MILLIS - clock.millis();
 
-            throw new ByteChefAppCallLimitExceededException(Math.clamp(Math.ceilDiv(remainingMillis, 1000L), 1L, 60L));
+            throw new AppCallLimitExceededException(Math.clamp(Math.ceilDiv(remainingMillis, 1000L), 1L, 60L));
         }
     }
 
@@ -98,7 +94,7 @@ public class ByteChefAppCallRateLimiter {
         return new Window(currentWindow.startMillis(), currentWindow.callCount() + 1);
     }
 
-    private record Caller(String tenantId, long userId, long appInstanceId) {
+    private record Caller(String tenantId, @Nullable Long userId, long appInstanceId) {
     }
 
     private record Window(long startMillis, long callCount) {

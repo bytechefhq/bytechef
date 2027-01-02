@@ -359,6 +359,30 @@ describe('auth', () => {
         expect(isSignInRequired(error)).toBe(false);
     });
 
+    it.each([
+        ['shows none', 'connect ECONNREFUSED 127.0.0.1:1', true, ''],
+        ['shows a query', 'request to https://bc.example/oauth2/token?tenant=secret failed', false, ' (ECONNREFUSED)'],
+    ])('keeps the cause of an unreachable token endpoint only when it %s', async (_name, message, isKept, code) => {
+        const cause = Object.assign(new TypeError(message), {code: 'ECONNREFUSED'});
+        const {fetch} = mockFetch((input) => {
+            if (String(input).endsWith('/context')) {
+                return jsonResponse({body: CONTEXT});
+            }
+
+            throw cause;
+        });
+        const client = createBytechefClient({appKey: 'key-1', fetch, url: 'https://bc.example'});
+        const error = (await client.auth
+            .exchangeCode({code: 'code-1', codeVerifier: 'verifier-1', redirectUri: 'https://crm.example/cb'})
+            .catch((caught: unknown) => caught)) as Error;
+
+        expect(error).toMatchObject({
+            code: 'NETWORK_ERROR',
+            message: `The authorization server could not be reached${code}`,
+        });
+        expect(error.cause).toBe(isKept ? cause : undefined);
+    });
+
     it('does not follow a redirect from the token endpoint', async () => {
         const {calls, fetch} = mockFetch(
             routes(new Response(null, {headers: {location: 'https://elsewhere.example/token'}, status: 307}))
@@ -374,5 +398,17 @@ describe('auth', () => {
         expect(lastRequest(calls).url).toBe('https://bc.example/oauth2/token');
         expect(calls[calls.length - 1]!.init?.redirect).toBe('manual');
         expect(calls).toHaveLength(2);
+    });
+
+    it('names a redirect from the token endpoint too when its body cannot be cancelled', async () => {
+        const answer = {body: {}, headers: new Headers(), ok: false, status: 307, type: 'default'};
+        const {fetch} = mockFetch((input) =>
+            String(input).endsWith('/context') ? jsonResponse({body: CONTEXT}) : (answer as unknown as Response)
+        );
+        const client = createBytechefClient({appKey: 'key-1', fetch, url: 'https://bc.example'});
+
+        await expect(
+            client.auth.exchangeCode({code: 'c', codeVerifier: 'v', redirectUri: 'https://crm.example/cb'})
+        ).rejects.toMatchObject({code: 'SIGN_IN_MISCONFIGURED', status: 307});
     });
 });

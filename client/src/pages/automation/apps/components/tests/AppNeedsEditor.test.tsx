@@ -157,7 +157,7 @@ describe('AppNeedsEditor', () => {
         hoisted.needsAccepted = true;
     });
 
-    it('offers workflows and data tables to an app ByteChef runs, and connections and API collections to a standalone app', () => {
+    it('offers workflows and data tables to every app, and connections and API collections to a standalone app only', () => {
         const {unmount} = render(<AppNeedsEditor app={byteChefApp} />);
 
         expect(screen.getByRole('button', {name: 'Add data table'})).toBeInTheDocument();
@@ -168,7 +168,7 @@ describe('AppNeedsEditor', () => {
 
         render(<AppNeedsEditor app={standaloneApp} />);
 
-        expect(screen.queryByRole('button', {name: 'Add data table'})).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Add data table'})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Add connection'})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Add API collection'})).toBeInTheDocument();
     });
@@ -206,6 +206,47 @@ describe('AppNeedsEditor', () => {
                 workflows: [],
             },
         });
+    });
+
+    it('says under a table of a standalone app who reaches its rows, as the need changes', async () => {
+        render(<AppNeedsEditor app={standaloneApp} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Add data table'}));
+        await chooseOption('Data table', 'requests');
+
+        const tableSection = within(screen.getByRole('region', {name: 'Data table'}));
+
+        expect(tableSection.queryByRole('list', {name: 'Who reaches the rows'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
+        await userEvent.click(screen.getByRole('checkbox', {name: 'Delete'}));
+
+        const sentence = 'Whoever the app lets in can see and delete these rows.';
+
+        expect(tableSection.getByText(sentence).parentElement).toHaveClass('text-content-warning-primary');
+        expect(
+            within(screen.getByRole('region', {name: 'What saving accepts'})).getByText(sentence)
+        ).toBeInTheDocument();
+        expect(
+            tableSection
+                .getByText(sentence)
+                .compareDocumentPosition(screen.getByRole('button', {name: 'Save and accept needs'}))
+        ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+        await chooseOption('Owner column', 'owner_id');
+
+        expect(screen.queryByText(/Whoever the app lets in/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/needs sign-in/)).not.toBeInTheDocument();
+    });
+
+    it('says nothing about visitors under a table of an app ByteChef runs', async () => {
+        render(<AppNeedsEditor app={byteChefApp} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Add data table'}));
+        await chooseOption('Data table', 'requests');
+        await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
+
+        expect(screen.queryByText(/Whoever the app lets in/)).not.toBeInTheDocument();
     });
 
     it('fills a workflow need from the workflows of the workspace, this project or another', async () => {
@@ -567,6 +608,21 @@ describe('AppNeedsEditor', () => {
             await userEvent.click(screen.getByRole('checkbox', {name: 'Writable customer'}));
 
             expect(within(links).queryByText(writeSentence)).not.toBeInTheDocument();
+        });
+
+        it('says that whoever a standalone app lets in can search the linked table', () => {
+            useOrdersNeed({operations: ['READ', 'CREATE'], writableColumns: ['customer']});
+
+            render(<AppNeedsEditor app={standaloneApp} />);
+
+            const links = within(screen.getByRole('group', {name: 'Linked columns'}));
+
+            expect(
+                links.getByText(
+                    "Whoever the app lets in can search and see every entry in 'customers' (name), to choose one."
+                )
+            ).toBeInTheDocument();
+            expect(links.queryByText(writeSentence)).not.toBeInTheDocument();
         });
 
         it('offers no link column as the owner column', async () => {

@@ -93,7 +93,10 @@ public class CliApplication {
     static final Map<String, Set<String>> UNDECLARED_REPEATABLE_OPTIONS = Map.of(
         "automation api-collection endpoint create", Set.of("connection"),
         "automation api-collection endpoint update", Set.of("connection"),
+        "automation app confirm", Set.of("api-collection", "connection", "deployment", "table"),
         "automation app instance deployment-settings set", Set.of("setting"),
+        "automation app needs set", Set.of("connection"),
+        "automation app preview set", Set.of("api-collection", "connection", "deployment", "table"),
         "automation data-table create", Set.of("column", "tag"),
         "automation data-table update", Set.of("tag"),
         "automation data-table row list", Set.of("filter", "sort"));

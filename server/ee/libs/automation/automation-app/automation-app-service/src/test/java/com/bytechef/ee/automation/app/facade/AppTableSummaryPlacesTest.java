@@ -11,8 +11,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
-import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -160,7 +160,7 @@ class AppTableSummaryPlacesTest {
         assertThat(Duration.ofNanos(System.nanoTime() - release)).isLessThan(maxWait);
         assertThat(nextOnServerCall.ran).isTrue();
         assertThat(waitingCall.ran).isFalse();
-        assertThat(waitingCall.throwableReference.get()).isInstanceOf(ByteChefAppCallLimitExceededException.class);
+        assertThat(waitingCall.throwableReference.get()).isInstanceOf(AppCallLimitExceededException.class);
     }
 
     @Test
@@ -183,6 +183,24 @@ class AppTableSummaryPlacesTest {
         occupyPlaces(appTableSummaryPlaces, "tenant1", 1, 4);
 
         assertThat(appTableSummaryPlaces.<String>runWithPlace("tenant2", 1, () -> "ran")).isEqualTo("ran");
+    }
+
+    @Test
+    void testTenantsShareThePlacesOfTheServer() throws InterruptedException {
+        AppTableSummaryPlaces appTableSummaryPlaces = new AppTableSummaryPlaces(LONG_WAIT);
+
+        occupyPlaces(appTableSummaryPlaces, "tenant1", 1, 4);
+        occupyPlaces(appTableSummaryPlaces, "tenant2", 1, 4);
+        occupyPlaces(appTableSummaryPlaces, "tenant3", 1, 2);
+
+        WaitingCall eleventhCall = startWaitingCall(appTableSummaryPlaces, 1);
+
+        assertThat(eleventhCall.ran).isFalse();
+
+        finishLatch.countDown();
+        eleventhCall.thread.join();
+
+        assertThat(eleventhCall.ran).isTrue();
     }
 
     private void assertAppHasFourPlacesAfterFinish(AppTableSummaryPlaces appTableSummaryPlaces)
@@ -230,14 +248,14 @@ class AppTableSummaryPlacesTest {
         assertThat(waitingCall.interrupted).isTrue();
         assertThat(waitingCall.throwableReference.get())
             .isInstanceOfSatisfying(
-                ByteChefAppCallLimitExceededException.class,
+                AppCallLimitExceededException.class,
                 exception -> assertThat(exception.getRetryAfterSeconds()).isEqualTo(2));
     }
 
     private static void assertRefused(AppTableSummaryPlaces appTableSummaryPlaces, long appInstanceId) {
         AtomicBoolean ran = new AtomicBoolean();
 
-        assertThatExceptionOfType(ByteChefAppCallLimitExceededException.class)
+        assertThatExceptionOfType(AppCallLimitExceededException.class)
             .isThrownBy(
                 () -> appTableSummaryPlaces.runWithPlace(
                     TENANT_ID, appInstanceId,

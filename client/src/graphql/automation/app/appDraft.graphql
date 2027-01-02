@@ -12,6 +12,7 @@ query appDraft($appId: ID!) {
         acceptedNeeds {
             ...AppNeedsFields
         }
+        acceptedNeedsSha256
         sourceSha256
         sourceAccepted
         acceptedSourceSha256
