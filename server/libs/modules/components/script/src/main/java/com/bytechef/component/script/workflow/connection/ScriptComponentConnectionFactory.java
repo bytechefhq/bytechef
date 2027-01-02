@@ -60,12 +60,9 @@ class ScriptComponentConnectionFactory
 
         List<ComponentConnection> declaredComponentConnections = ComponentConnection.of(
             extensions, workflowNodeName,
-            (name, version) -> {
-                ComponentDefinition curComponentDefinition = componentDefinitionService.getComponentDefinition(
-                    name, version);
-
-                return curComponentDefinition.isConnectionRequired();
-            });
+            (name, version) -> componentDefinitionService.fetchComponentDefinition(name, version)
+                .map(ComponentDefinition::isConnectionRequired)
+                .orElse(true));
 
         List<ComponentConnection> componentConnections = new ArrayList<>();
 

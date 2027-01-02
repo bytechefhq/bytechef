@@ -134,12 +134,9 @@ class ClusterRootComponentConnectionFactory
                     // TODO add behind ClusterElementConnectionFactory
                     ComponentConnection.of(
                         clusterElement.getExtensions(), workflowNodeName,
-                        (name, version) -> {
-                            ComponentDefinition curComponentDefinition =
-                                componentDefinitionService.getComponentDefinition(name, version);
-
-                            return curComponentDefinition.isConnectionRequired();
-                        }));
+                        (name, version) -> componentDefinitionService.fetchComponentDefinition(name, version)
+                            .map(ComponentDefinition::isConnectionRequired)
+                            .orElse(true)));
 
                 componentConnections.addAll(
                     getComponentConnections(ClusterElementMap.of(clusterElement.getExtensions()), workflowNodeName));

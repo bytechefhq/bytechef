@@ -17,8 +17,8 @@
 package com.bytechef.platform.mcp.web.graphql;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
-import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.dto.McpServerCatalogEntryDTO;
 import com.bytechef.platform.mcp.domain.McpComponent;
@@ -49,7 +49,6 @@ import org.springframework.stereotype.Controller;
 @ConditionalOnCoordinator
 public class McpComponentGraphQlController {
 
-    private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final ComponentDefinitionService componentDefinitionService;
     private final McpComponentService mcpComponentService;
     private final McpServerFacade mcpServerFacade;
@@ -57,11 +56,9 @@ public class McpComponentGraphQlController {
 
     @SuppressFBWarnings("EI")
     public McpComponentGraphQlController(
-        ClusterElementDefinitionService clusterElementDefinitionService,
         ComponentDefinitionService componentDefinitionService, McpComponentService mcpComponentService,
         McpServerFacade mcpServerFacade, McpToolService mcpToolService) {
 
-        this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.componentDefinitionService = componentDefinitionService;
         this.mcpComponentService = mcpComponentService;
         this.mcpServerFacade = mcpServerFacade;
@@ -149,10 +146,17 @@ public class McpComponentGraphQlController {
     public String mcpToolTitle(McpTool mcpTool) {
         McpComponent mcpComponent = mcpComponentService.getMcpComponent(mcpTool.getMcpComponentId());
 
-        return clusterElementDefinitionService
-            .getClusterElementDefinition(
-                mcpComponent.getComponentName(), mcpComponent.getComponentVersion(), mcpTool.getName())
-            .getTitle();
+        String toolName = mcpTool.getName();
+
+        return componentDefinitionService
+            .fetchComponentDefinition(mcpComponent.getComponentName(), mcpComponent.getComponentVersion())
+            .stream()
+            .map(ComponentDefinition::getClusterElements)
+            .flatMap(List::stream)
+            .filter(clusterElementDefinition -> toolName.equalsIgnoreCase(clusterElementDefinition.getName()))
+            .findFirst()
+            .map(ClusterElementDefinition::getTitle)
+            .orElse(toolName);
     }
 
     @BatchMapping
