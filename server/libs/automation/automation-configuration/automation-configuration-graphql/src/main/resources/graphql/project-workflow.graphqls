@@ -3,13 +3,13 @@ extend type Query {
     projectVersionWorkflowChange(projectId: ID!, projectVersion: Int!, workflowUuid: String!): VersionWorkflowChange!
     projectVersionWorkflowChanges(projectId: ID!, projectVersion: Int!): VersionWorkflowChanges!
     sharedWorkflow(workflowUuid: String!): SharedWorkflow
-    workflowTemplate(id: String!, sharedWorkflow: Boolean!): WorkflowTemplate
+    workflowTemplate(id: String!, source: TemplateSource!): WorkflowTemplate
 }
 
 extend type Mutation {
     deleteSharedWorkflow(workflowId: String!): Boolean!
     exportSharedWorkflow(workflowId: String!, description: String): Boolean!
-    importWorkflowTemplate(id: String!, projectId: ID!, sharedWorkflow: Boolean!): ID!
+    importWorkflowTemplate(id: String!, projectId: ID!, source: TemplateSource!): ID!
 }
 
 type ProjectWorkflow {

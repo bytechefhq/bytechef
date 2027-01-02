@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="20261217120000" author="Ivica Cardic">
+        <createTable tableName="organization_template">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="uuid" type="${uuid_type}">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uk_organization_template_uuid"/>
+            </column>
+            <column name="type" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(256)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="categories" type="TEXT"/>
+            <column name="source_project_id" type="BIGINT"/>
+            <column name="source_workflow_uuid" type="${uuid_type}"/>
+            <column name="source_project_version" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="snapshot_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="component_names" type="TEXT"/>
+            <column name="workflow_count" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="template" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addForeignKeyConstraint
+            baseTableName="organization_template"
+            baseColumnNames="source_project_id"
+            constraintName="fk_organization_template_project"
+            referencedTableName="project"
+            referencedColumnNames="id"
+            onDelete="SET NULL"/>
+
+        <sql dbms="postgresql">
+            CREATE UNIQUE INDEX uk_organization_template_project ON organization_template (source_project_id)
+            WHERE type = 'PROJECT' AND source_project_id IS NOT NULL
+        </sql>
+
+        <sql dbms="postgresql">
+            CREATE UNIQUE INDEX uk_organization_template_workflow
+            ON organization_template (source_project_id, source_workflow_uuid)
+            WHERE type = 'WORKFLOW' AND source_project_id IS NOT NULL
+        </sql>
+    </changeSet>
+
+    <changeSet id="20261217120000-2" author="Ivica Cardic" dbms="h2">
+        <sql>
+            ALTER TABLE organization_template
+            ADD COLUMN source_key VARCHAR(256) GENERATED ALWAYS AS (
+                CASE type
+                    WHEN 'PROJECT' THEN type || ':' || source_project_id
+                    ELSE type || ':' || source_project_id || ':' || source_workflow_uuid
+                END)
+        </sql>
+
+        <createIndex tableName="organization_template" indexName="uk_organization_template_source" unique="true">
+            <column name="source_key"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

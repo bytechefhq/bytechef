@@ -1,8 +1,11 @@
 import {DropdownMenuItem} from '@/components/DropdownMenu/DropdownMenu';
+import PublishToOrganizationMenuItem from '@/pages/automation/project/components/PublishToOrganizationMenuItem';
 import {WorkflowShareDialog} from '@/pages/automation/project/components/WorkflowShareDialog';
 import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
 import WorkflowListItemDropdownMenu from '@/shared/components/workflow/WorkflowListItemDropdownMenu';
+import EEVersion from '@/shared/edition/EEVersion';
 import {Project, Workflow} from '@/shared/middleware/automation/configuration';
+import {OrganizationTemplateType} from '@/shared/middleware/graphql';
 import {
     useDeleteWorkflowMutation,
     useDuplicateWorkflowMutation,
@@ -15,9 +18,13 @@ import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowT
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {CopyPlusIcon, DownloadIcon, Share2Icon} from 'lucide-react';
-import {useState} from 'react';
+import {Suspense, lazy, useState} from 'react';
 import {useNavigate, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
+
+const OrganizationTemplatePublishDialog = lazy(
+    () => import('@/ee/pages/automation/project/components/OrganizationTemplatePublishDialog')
+);
 
 interface WorkflowsListItemDropdownMenuProps {
     currentWorkflowId: string;
@@ -27,6 +34,7 @@ interface WorkflowsListItemDropdownMenuProps {
 
 const WorkflowsListItemDropdownMenu = ({currentWorkflowId, project, workflow}: WorkflowsListItemDropdownMenuProps) => {
     const [showEditWorkflowDialog, setShowEditWorkflowDialog] = useState(false);
+    const [showOrganizationTemplateDialog, setShowOrganizationTemplateDialog] = useState(false);
     const [showWorkflowShareDialog, setShowWorkflowShareDialog] = useState(false);
 
     const templatesSubmissionForm = useApplicationInfoStore((state) => state.templatesSubmissionForm.workflows);
@@ -120,6 +128,20 @@ const WorkflowsListItemDropdownMenu = ({currentWorkflowId, project, workflow}: W
                         />
                     )}
 
+                    {showOrganizationTemplateDialog && (
+                        <EEVersion hidden={true}>
+                            <Suspense fallback={null}>
+                                <OrganizationTemplatePublishDialog
+                                    defaultName={workflow.label ?? ''}
+                                    onClose={() => setShowOrganizationTemplateDialog(false)}
+                                    projectId={projectId}
+                                    type={OrganizationTemplateType.Workflow}
+                                    workflowUuid={workflow.workflowUuid!}
+                                />
+                            </Suspense>
+                        </EEVersion>
+                    )}
+
                     {showWorkflowShareDialog && (
                         <WorkflowShareDialog
                             onOpenChange={() => setShowWorkflowShareDialog(false)}
@@ -147,6 +169,10 @@ const WorkflowsListItemDropdownMenu = ({currentWorkflowId, project, workflow}: W
             />
 
             <DropdownMenuItem icon={<Share2Icon />} label="Share" onClick={() => setShowWorkflowShareDialog(true)} />
+
+            {!project.codeWorkflow && (
+                <PublishToOrganizationMenuItem onSelect={() => setShowOrganizationTemplateDialog(true)} />
+            )}
 
             {templatesSubmissionForm && (
                 <DropdownMenuItem

@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.configuration.service;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,11 +28,16 @@ public interface ProjectCodeWorkflowInfoSupplier {
 
     Optional<CodeWorkflowInfo> fetchCodeWorkflowInfo(long projectId);
 
+    boolean containsWorkflowOutsideCodeWorkflowSource(
+        long projectId, int projectVersion, Collection<String> workflowUuids);
+
     List<Long> getCodeWorkflowProjectIds();
 
     Map<Long, String> getCodeWorkflowLanguages();
 
     Optional<CodeWorkflowSource> fetchCodeWorkflowSource(long projectId);
+
+    Optional<CodeWorkflowSource> fetchCodeWorkflowSource(long projectId, int projectVersion);
 
     void deployCodeWorkflowSource(long projectId, String language, String source);
 

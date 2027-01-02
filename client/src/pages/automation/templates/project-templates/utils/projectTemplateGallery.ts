@@ -30,6 +30,15 @@ export interface GalleryProjectTemplateI {
     workflowLabels: string[];
 }
 
+export interface SearchableTemplateI {
+    apps: Pick<GalleryTemplateAppI, 'title'>[];
+    categoryLabels: string[];
+    description?: string | null;
+    name: string;
+}
+
+export type CategorizedTemplateType = Pick<GalleryProjectTemplateI, 'categoryIds' | 'categoryLabels'>;
+
 export interface GalleryCategoryI {
     /** Templates in this category that match the current search. */
     count: number;
@@ -85,7 +94,7 @@ const normalize = (text: string) =>
  * Matches at the start of a word in the template's name, description, categories or apps, so "ai" finds the AI
  * category and not every "Gmail".
  */
-export const matchesTemplateQuery = (template: GalleryProjectTemplateI, query?: string) => {
+export const matchesTemplateQuery = (template: SearchableTemplateI, query?: string) => {
     const needle = normalize(query ?? '');
 
     if (!needle) {
@@ -105,8 +114,8 @@ export const matchesTemplateQuery = (template: GalleryProjectTemplateI, query?: 
  * alphabetically so the list doesn't reshuffle as the catalog grows.
  */
 export const getGalleryCategories = (
-    templates: GalleryProjectTemplateI[],
-    searchMatches: GalleryProjectTemplateI[]
+    templates: CategorizedTemplateType[],
+    searchMatches: CategorizedTemplateType[]
 ): GalleryCategoryI[] => {
     const labels = new Map<string, string>();
 

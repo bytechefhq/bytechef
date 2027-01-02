@@ -24,6 +24,7 @@ public final class ProjectWorkflowAuditEvents {
     public static final String WORKFLOW_CREATED = "WORKFLOW_CREATED";
     public static final String WORKFLOW_DELETED = "WORKFLOW_DELETED";
     public static final String WORKFLOW_DUPLICATED = "WORKFLOW_DUPLICATED";
+    public static final String WORKFLOW_TEMPLATE_IMPORTED = "WORKFLOW_TEMPLATE_IMPORTED";
     public static final String WORKFLOW_VERSION_RESTORED = "WORKFLOW_VERSION_RESTORED";
 
     private ProjectWorkflowAuditEvents() {

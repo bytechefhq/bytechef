@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.configuration.remote.client.facade;
 
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.TemplateSource;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
 import com.bytechef.automation.configuration.dto.WorkflowTemplateDTO;
@@ -119,7 +120,7 @@ public class RemoteProjectWorkflowFacadeClient implements ProjectWorkflowFacade 
     }
 
     @Override
-    public WorkflowTemplateDTO getWorkflowTemplate(String id, boolean sharedWorkflow) {
+    public WorkflowTemplateDTO getWorkflowTemplate(String id, TemplateSource source) {
         throw new UnsupportedOperationException();
     }
 
@@ -138,7 +139,7 @@ public class RemoteProjectWorkflowFacadeClient implements ProjectWorkflowFacade 
     }
 
     @Override
-    public long importWorkflowTemplate(long projectId, String id, boolean sharedWorkflow) {
+    public long importWorkflowTemplate(long projectId, String id, TemplateSource source) {
         throw new UnsupportedOperationException();
     }
 

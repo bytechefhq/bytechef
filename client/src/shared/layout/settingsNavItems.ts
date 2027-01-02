@@ -151,6 +151,10 @@ export function getSettingsNavItems(mode: PlatformType): SettingsNavItemI[] {
             href: `${AUTOMATION_SETTINGS_PATH}/workspaces`,
             title: 'Workspaces',
         },
+        {
+            href: `${AUTOMATION_SETTINGS_PATH}/organization-templates`,
+            title: 'Templates',
+        },
         ...organizationNavItems,
     ];
 }

@@ -656,6 +656,16 @@ describe('AutomationGettingStarted', () => {
         expect(screen.queryByRole('link', {name: 'Workflow Templates'})).not.toBeInTheDocument();
     });
 
+    it('keeps Workflow Templates in next steps in EE when workflow templates are turned off', () => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}, workflowTemplates: {enabled: false}});
+
+        rememberGuide();
+
+        renderPage();
+
+        expect(screen.getByRole('link', {name: 'Workflow Templates'})).toBeInTheDocument();
+    });
+
     it('renders next steps and the help card', () => {
         renderPage();
 

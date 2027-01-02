@@ -33,6 +33,7 @@ import com.bytechef.automation.ai.mcp.security.McpServerOwnershipResolver;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerServiceImpl;
 import com.bytechef.automation.configuration.callback.ProjectCallback;
 import com.bytechef.automation.configuration.callback.ProjectWorkflowCallback;
+import com.bytechef.automation.configuration.facade.OrganizationTemplateReader;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacadeImpl;
@@ -48,6 +49,7 @@ import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
 import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -61,6 +63,7 @@ import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowServiceImpl;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
+import com.bytechef.automation.configuration.service.TemplateArchiveService;
 import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
 import com.bytechef.commons.data.jdbc.converter.EncryptedMapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.EncryptedStringToMapWrapperConverter;
@@ -290,6 +293,7 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
 
     @Bean
     ProjectFacade projectFacade(
+        ObjectProvider<OrganizationTemplateReader> organizationTemplateReaderProvider,
         ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider,
         ProjectDeploymentService projectDeploymentService, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
@@ -303,7 +307,9 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
             Mockito.mock(ProjectWorkflowFacade.class),
             Mockito.mock(SharedTemplateFileStorage.class), Mockito.mock(SharedTemplateService.class),
             Mockito.mock(TagService.class), workflowService, Mockito.mock(WorkflowTestConfigurationService.class),
-            Mockito.mock(WorkflowNodeTestOutputService.class), List.of(), List.of(), List.of());
+            Mockito.mock(WorkflowNodeTestOutputService.class), List.of(), List.of(), List.of(),
+            Mockito.mock(TemplateArchiveService.class), organizationTemplateReaderProvider,
+            Mockito.mock(PermissionService.class));
     }
 
     @Bean

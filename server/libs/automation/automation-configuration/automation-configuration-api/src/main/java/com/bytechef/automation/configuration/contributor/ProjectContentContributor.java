@@ -17,6 +17,7 @@
 package com.bytechef.automation.configuration.contributor;
 
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @author Ivica Cardic
@@ -28,6 +29,8 @@ public interface ProjectContentContributor {
     void onProjectDuplicated(long sourceProjectId, long duplicateProjectId);
 
     Map<String, byte[]> exportProjectContent(long projectId, int projectVersion);
+
+    Set<String> getImportWorkspaceScopes();
 
     void importProjectContent(long projectId, long workspaceId, Map<String, byte[]> files);
 

@@ -1,0 +1,22 @@
+query organizationTemplateBySource($type: OrganizationTemplateType!, $projectId: ID!, $workflowUuid: String) {
+    organizationTemplateBySource(type: $type, projectId: $projectId, workflowUuid: $workflowUuid) {
+        categories
+        componentNames
+        createdBy
+        description
+        lastModifiedDate
+        name
+        republishable
+        snapshotDate
+        sourceLastPublishedVersion
+        sourceProjectId
+        sourceProjectName
+        sourceProjectVersion
+        sourceWorkflowUuid
+        sourceWorkspaceId
+        sourceWorkspaceName
+        type
+        uuid
+        workflowCount
+    }
+}

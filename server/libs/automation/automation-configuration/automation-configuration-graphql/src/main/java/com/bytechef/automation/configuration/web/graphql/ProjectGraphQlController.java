@@ -18,6 +18,7 @@ package com.bytechef.automation.configuration.web.graphql;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.TemplateSource;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.SharedProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
@@ -83,8 +84,8 @@ public class ProjectGraphQlController {
     }
 
     @QueryMapping(name = "projectTemplate")
-    public ProjectTemplateDTO projectTemplate(@Argument String id, @Argument boolean sharedProject) {
-        return projectFacade.getProjectTemplate(id, sharedProject);
+    public ProjectTemplateDTO projectTemplate(@Argument String id, @Argument TemplateSource source) {
+        return projectFacade.getProjectTemplate(id, source);
     }
 
     @QueryMapping(name = "preBuiltProjectTemplates")
@@ -94,9 +95,9 @@ public class ProjectGraphQlController {
 
     @MutationMapping(name = "importProjectTemplate")
     public Long importProjectTemplate(
-        @Argument String id, @Argument Long workspaceId, @Argument boolean sharedProject) {
+        @Argument String id, @Argument Long workspaceId, @Argument TemplateSource source) {
 
-        return projectFacade.importProjectTemplate(id, workspaceId, sharedProject);
+        return projectFacade.importProjectTemplate(id, workspaceId, source);
     }
 
     @QueryMapping(name = "project")

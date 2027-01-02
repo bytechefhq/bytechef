@@ -1,0 +1,22 @@
+query organizationTemplates($type: OrganizationTemplateType!, $query: String, $category: String) {
+    organizationTemplates(type: $type, query: $query, category: $category) {
+        categories
+        componentNames
+        createdBy
+        description
+        lastModifiedDate
+        name
+        republishable
+        snapshotDate
+        sourceLastPublishedVersion
+        sourceProjectId
+        sourceProjectName
+        sourceProjectVersion
+        sourceWorkflowUuid
+        sourceWorkspaceId
+        sourceWorkspaceName
+        type
+        uuid
+        workflowCount
+    }
+}

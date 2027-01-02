@@ -1,7 +1,7 @@
-import Button from '@/components/Button/Button';
-import EmptyList from '@/components/EmptyList';
 import {Skeleton} from '@/components/ui/skeleton';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import OrganizationTemplateNotFound from '@/pages/automation/template/components/OrganizationTemplateNotFound';
+import TemplateLoadError from '@/pages/automation/template/components/TemplateLoadError';
 import WorkflowTemplatePreview from '@/pages/automation/template/components/WorkflowTemplatePreview';
 import ProjectTemplateBeforeImport, {
     RequiredConnectionI,
@@ -12,47 +12,70 @@ import ProjectTemplateWorkflowList, {
     getWorkflowTabId,
 } from '@/pages/automation/template/project-template/components/ProjectTemplateWorkflowList';
 import {useProjectTemplateImport} from '@/pages/automation/template/project-template/hooks/useProjectTemplateImport';
+import {isCodeWorkflowTemplate} from '@/pages/automation/template/utils/isCodeWorkflowTemplate';
+import {DATA_SYNCS_DIRECTORY, getContentLabel} from '@/pages/automation/template/utils/templateContents';
 import {toPreviewWorkflow} from '@/pages/automation/template/utils/toPreviewWorkflow';
-import {useProjectTemplateQuery} from '@/shared/middleware/graphql';
+import {TemplateSource, useProjectTemplateQuery} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {CircleAlertIcon, LayoutTemplateIcon, Loader2Icon, RefreshCwIcon} from 'lucide-react';
+import {isOrganizationTemplateNotFoundError} from '@/shared/util/organizationTemplateErrors';
 import {useId, useMemo, useState} from 'react';
-import {Link, useLocation, useParams} from 'react-router-dom';
+import {useLocation, useParams} from 'react-router-dom';
 
 const TEMPLATES_PATH = '/automation/projects/templates';
 
 const MANUAL_TRIGGER_NAME = 'manual';
 
-const ProjectTemplateDetail = () => {
+const MAX_LOAD_RETRIES = 1;
+
+interface ProjectTemplateDetailProps {
+    source: TemplateSource;
+}
+
+const ProjectTemplateDetail = ({source}: ProjectTemplateDetailProps) => {
     const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | undefined>();
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const environments = useEnvironmentStore((state) => state.environments);
 
-    const {id} = useParams();
+    const {id, uuid} = useParams();
     const {state: locationState} = useLocation();
     const workflowsHeadingId = useId();
     const previewPanelId = useId();
+
+    const organizationSource = source === TemplateSource.Organization;
+
+    const templateId = organizationSource ? uuid! : id!;
 
     const {
         data: {projectTemplate} = {},
         error,
         isError,
         isFetching,
-        isLoading,
+        isPending,
         refetch,
-    } = useProjectTemplateQuery({id: id!, sharedProject: false}, {retry: 1});
+    } = useProjectTemplateQuery(
+        {id: templateId, source},
+        {
+            retry: (failureCount, error) =>
+                failureCount < MAX_LOAD_RETRIES && !(organizationSource && isOrganizationTemplateNotFoundError(error)),
+        }
+    );
 
     const projectName = projectTemplate?.project?.name;
 
-    const {currentWorkspaceName, importPending, importProjectTemplate} = useProjectTemplateImport({
-        projectName,
-        sharedProject: false,
-        templateId: id!,
+    const codeWorkflow = organizationSource && isCodeWorkflowTemplate(projectTemplate?.workflows ?? []);
+
+    const createdProjectName = codeWorkflow ? undefined : projectName;
+
+    const {currentWorkspaceName, importPending, importProjectTemplate, importRefusal} = useProjectTemplateImport({
+        contents: projectTemplate?.contents,
+        projectName: createdProjectName,
+        source,
+        templateId,
         workflowCount: projectTemplate?.workflows.length ?? 0,
     });
 
@@ -136,8 +159,8 @@ const ProjectTemplateDetail = () => {
         return [...requiredConnectionsByComponentName.values()];
     }, [projectTemplate, workspaceConnections]);
 
-    const existingProjectCount = projectName
-        ? (workspaceProjects?.filter((project) => project.name === projectName).length ?? 0)
+    const existingProjectCount = createdProjectName
+        ? (workspaceProjects?.filter((project) => project.name === createdProjectName).length ?? 0)
         : 0;
 
     const environmentName = environments.find((environment) => environment.id === currentEnvironmentId)?.name;
@@ -154,51 +177,29 @@ const ProjectTemplateDetail = () => {
         return templateWorkflow ? toPreviewWorkflow(templateWorkflow.workflow) : undefined;
     }, [previewedWorkflowId, projectTemplate]);
 
-    if (isLoading) {
+    if (isPending) {
         return <ProjectTemplateDetailSkeleton />;
+    }
+
+    if (organizationSource && isOrganizationTemplateNotFoundError(error)) {
+        return <OrganizationTemplateNotFound backLabel="Back to project templates" backTo={backTo} />;
     }
 
     // A failed background refetch keeps the template already shown; the error state is only for a page with nothing to show.
     if (!projectTemplate) {
-        const errorMessage = error instanceof Error && error.message ? error.message.replace(/\.$/, '') : undefined;
-
         return (
-            <div className="flex size-full items-center justify-center bg-surface-main p-6">
-                <EmptyList
-                    button={
-                        <div className="flex flex-wrap items-center justify-center gap-3">
-                            {isError && (
-                                <Button
-                                    disabled={isFetching}
-                                    icon={isFetching ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-                                    label={isFetching ? 'Trying again…' : 'Try again'}
-                                    onClick={() => void refetch()}
-                                    variant="outline"
-                                />
-                            )}
-
-                            <Link className="text-sm text-content-brand-primary hover:underline" to={backTo}>
-                                Back to project templates
-                            </Link>
-                        </div>
-                    }
-                    icon={
-                        isError ? (
-                            <CircleAlertIcon className="size-10 text-content-destructive-primary" />
-                        ) : (
-                            <LayoutTemplateIcon className="size-10 text-content-neutral-secondary" />
-                        )
-                    }
-                    message={
-                        isError
-                            ? `${errorMessage ? `${errorMessage}. ` : ''}Check your connection and try again.`
-                            : 'It may have been removed or renamed.'
-                    }
-                    title={isError ? "Couldn't load this template" : 'Template not found'}
-                />
-            </div>
+            <TemplateLoadError
+                backLabel="Back to project templates"
+                backTo={backTo}
+                error={error}
+                isError={isError}
+                isFetching={isFetching}
+                onRetry={() => void refetch()}
+            />
         );
     }
+
+    const {contents} = projectTemplate;
 
     return (
         <div className="flex size-full flex-col overflow-y-auto bg-surface-main md:overflow-hidden">
@@ -206,6 +207,7 @@ const ProjectTemplateDetail = () => {
                 authorName={projectTemplate.authorName}
                 backTo={backTo}
                 importPending={importPending}
+                importRefusal={importRefusal}
                 onImport={importProjectTemplate}
                 projectName={projectName}
                 workflowCount={workflows.length}
@@ -226,6 +228,27 @@ const ProjectTemplateDetail = () => {
                         projectName={projectName}
                         requiredConnections={requiredConnections}
                     />
+
+                    {organizationSource && (contents.length > 0 || codeWorkflow) && (
+                        <div className="flex flex-col gap-1 text-sm text-content-neutral-secondary">
+                            {contents.map((content) => (
+                                <p key={content.directory}>{`Also creates: ${getContentLabel(content)}`}</p>
+                            ))}
+
+                            {contents.some(({directory}) => directory === DATA_SYNCS_DIRECTORY) && (
+                                <p>
+                                    Data syncs were taken when the template was published, not from the project&apos;s
+                                    published version.
+                                </p>
+                            )}
+
+                            {codeWorkflow && (
+                                <p>
+                                    This project is a code workflow: importing creates the project from its source only.
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     <section className="flex flex-col gap-2">
                         <h2

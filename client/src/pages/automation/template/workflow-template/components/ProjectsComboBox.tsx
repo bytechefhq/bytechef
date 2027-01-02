@@ -13,7 +13,13 @@ const ProjectLabel = ({project}: {project: Project}) => (
     </div>
 );
 
-const ProjectsComboBox = ({onChange, value}: {onChange: (item?: ComboBoxItemType) => void; value?: number}) => {
+interface ProjectsComboBoxProps {
+    disabled?: boolean;
+    onChange: (item?: ComboBoxItemType) => void;
+    value?: number;
+}
+
+const ProjectsComboBox = ({disabled, onChange, value}: ProjectsComboBoxProps) => {
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const {data: projects} = useGetWorkspaceProjectsQuery({
@@ -23,6 +29,7 @@ const ProjectsComboBox = ({onChange, value}: {onChange: (item?: ComboBoxItemType
 
     return projects ? (
         <ComboBox
+            disabled={disabled}
             emptyMessage="No projects found. Create a project first."
             items={projects.map(
                 (project) =>

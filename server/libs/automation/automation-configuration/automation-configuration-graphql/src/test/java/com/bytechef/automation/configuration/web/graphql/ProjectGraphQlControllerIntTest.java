@@ -25,8 +25,10 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.TemplateSource;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.SharedProjectDTO;
+import com.bytechef.automation.configuration.dto.TemplateContentDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.web.graphql.config.AutomationConfigurationGraphQlConfigurationSharedMocks;
@@ -221,7 +223,7 @@ public class ProjectGraphQlControllerIntTest {
     @Test
     void testImportProjectTemplate() {
         // Given
-        when(projectFacade.importProjectTemplate(anyString(), anyLong(), eq(true))).thenReturn(456L);
+        when(projectFacade.importProjectTemplate(anyString(), anyLong(), eq(TemplateSource.SHARED))).thenReturn(456L);
 
         // When & Then
         this.graphQlTester
@@ -238,8 +240,8 @@ public class ProjectGraphQlControllerIntTest {
     void testProjectTemplate() {
         // Given
         ProjectTemplateDTO dto = new ProjectTemplateDTO(
-            "Alice", "alice@example.com", "DEV", null, List.of("cat1"), List.of(), "PT Desc", true, "tpl-1",
-            Instant.now(),
+            "Alice", "alice@example.com", "DEV", null, List.of("cat1"), List.of(),
+            List.of(new TemplateContentDTO("agents", 2)), "PT Desc", true, "tpl-1", Instant.now(),
             new ProjectTemplateDTO.ProjectInfo("Proj One", "Proj Desc"), 1, "http://public-url",
             List.of(
                 new ProjectTemplateDTO.WorkflowInfo(
@@ -252,19 +254,20 @@ public class ProjectGraphQlControllerIntTest {
                             Workflow.Format.JSON),
                         List.of(), List.of()))));
 
-        when(projectFacade.getProjectTemplate(eq("tpl-1"), eq(true))).thenReturn(dto);
+        when(projectFacade.getProjectTemplate(eq("tpl-1"), eq(TemplateSource.SHARED))).thenReturn(dto);
 
         // When & Then
         this.graphQlTester
             .document("""
                 query {
-                    projectTemplate(id: \"tpl-1\", sharedProject: true) {
+                    projectTemplate(id: \"tpl-1\", source: SHARED) {
                         id
                         description
                         featured
                         projectVersion
                         project { name }
                         workflows { id workflow { label } }
+                        contents { directory count }
                     }
                 }
                 """)
@@ -286,17 +289,23 @@ public class ProjectGraphQlControllerIntTest {
             .isEqualTo(1)
             .path("projectTemplate.project.name")
             .entity(String.class)
-            .isEqualTo("Proj One");
+            .isEqualTo("Proj One")
+            .path("projectTemplate.contents[0].directory")
+            .entity(String.class)
+            .isEqualTo("agents")
+            .path("projectTemplate.contents[0].count")
+            .entity(Integer.class)
+            .isEqualTo(2);
     }
 
     @Test
     void testPreBuiltProjectTemplates() {
         // Given
         ProjectTemplateDTO dto1 = new ProjectTemplateDTO(
-            null, null, null, null, List.of(), List.of(), "Desc 1", false, "tpl-1", Instant.now(),
+            null, null, null, null, List.of(), List.of(), List.of(), "Desc 1", false, "tpl-1", Instant.now(),
             new ProjectTemplateDTO.ProjectInfo("P1", null), 1, null, List.of());
         ProjectTemplateDTO dto2 = new ProjectTemplateDTO(
-            null, null, null, null, List.of(), List.of(),
+            null, null, null, null, List.of(), List.of(), List.of(),
             "Desc 2", false, "tpl-2", Instant.now(),
             new ProjectTemplateDTO.ProjectInfo("P2", null), 1, null,
             List.of());
