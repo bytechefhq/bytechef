@@ -18,14 +18,19 @@ package com.bytechef.security.web.oauth2;
 
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.dto.SocialUserDTO;
+import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.security.web.authentication.TenantUser;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +46,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
@@ -60,13 +66,17 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
     private static final Logger log = LoggerFactory.getLogger(CustomOAuth2UserService.class);
 
     private static final String GITHUB_EMAILS_PATH = "/emails";
+    private static final Set<String> SOCIAL_REGISTRATION_IDS = Set.of("GITHUB", "GOOGLE");
 
     private final AuthorityService authorityService;
     private final RestTemplate restTemplate;
+    private final UserRegistrationFacade userRegistrationFacade;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
-    public CustomOAuth2UserService(AuthorityService authorityService, UserService userService) {
+    public CustomOAuth2UserService(
+        AuthorityService authorityService, UserRegistrationFacade userRegistrationFacade, UserService userService) {
+
         this.authorityService = authorityService;
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
@@ -75,6 +85,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         requestFactory.setReadTimeout(Duration.ofSeconds(5));
 
         this.restTemplate = new RestTemplate(requestFactory);
+        this.userRegistrationFacade = userRegistrationFacade;
         this.userService = userService;
     }
 
@@ -92,7 +103,18 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
 
         Map<String, Object> attributes = new LinkedHashMap<>(oAuth2User.getAttributes());
 
-        String email = extractEmail(registrationId, attributes, userRequest);
+        String email;
+        boolean emailUnavailable = false;
+
+        try {
+            email = extractEmail(registrationId, attributes, userRequest);
+        } catch (RestClientException restClientException) {
+            log.warn("Failed to retrieve email from GitHub", restClientException);
+
+            email = null;
+            emailUnavailable = true;
+        }
+
         String firstName = extractFirstName(registrationId, attributes);
         String lastName = extractLastName(registrationId, attributes);
         String imageUrl = extractImageUrl(registrationId, attributes);
@@ -102,6 +124,25 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
             attributes.remove("email");
         } else {
             attributes.put("email", email);
+        }
+
+        if (SOCIAL_REGISTRATION_IDS.contains(registrationId)) {
+            try {
+                TenantUser tenantUser = SocialUserResolver.resolveSocialUser(
+                    authorityService, userRegistrationFacade,
+                    new SocialUserDTO(registrationId, providerId, email, firstName, lastName, imageUrl));
+
+                return new SocialOAuth2User(tenantUser, attributes);
+            } catch (OAuth2AuthenticationException oAuth2AuthenticationException) {
+                if (emailUnavailable && isEmailMissing(oAuth2AuthenticationException)) {
+                    throw new OAuth2AuthenticationException(
+                        new OAuth2Error(SocialLoginErrorCode.EMAIL_UNAVAILABLE.getCode()),
+                        "The email address could not be retrieved",
+                        oAuth2AuthenticationException);
+                }
+
+                throw oAuth2AuthenticationException;
+            }
         }
 
         User user;
@@ -218,31 +259,31 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
 
         headers.setBearerAuth(accessToken);
 
-        try {
-            ResponseEntity<List<Map<String, Object>>> response = restTemplate.exchange(
-                userInfoEndpoint.getUri() + GITHUB_EMAILS_PATH, HttpMethod.GET, new HttpEntity<>(headers),
-                new ParameterizedTypeReference<>() {});
+        ResponseEntity<List<Map<String, Object>>> response = restTemplate.exchange(
+            userInfoEndpoint.getUri() + GITHUB_EMAILS_PATH, HttpMethod.GET, new HttpEntity<>(headers),
+            new ParameterizedTypeReference<>() {});
 
-            List<Map<String, Object>> emails = response.getBody();
+        List<Map<String, Object>> emails = response.getBody();
 
-            if (emails == null) {
-                return null;
-            }
-
-            for (Map<String, Object> emailEntry : emails) {
-                Boolean primary = (Boolean) emailEntry.get("primary");
-                Boolean verified = (Boolean) emailEntry.get("verified");
-
-                if (Boolean.TRUE.equals(primary) && Boolean.TRUE.equals(verified)) {
-                    return (String) emailEntry.get("email");
-                }
-            }
-
-            return null;
-        } catch (RestClientException restClientException) {
-            log.warn("Failed to retrieve email from GitHub", restClientException);
-
+        if (emails == null) {
             return null;
         }
+
+        for (Map<String, Object> emailEntry : emails) {
+            Boolean primary = (Boolean) emailEntry.get("primary");
+            Boolean verified = (Boolean) emailEntry.get("verified");
+
+            if (Boolean.TRUE.equals(primary) && Boolean.TRUE.equals(verified)) {
+                return (String) emailEntry.get("email");
+            }
+        }
+
+        return null;
+    }
+
+    private static boolean isEmailMissing(OAuth2AuthenticationException oAuth2AuthenticationException) {
+        OAuth2Error oAuth2Error = oAuth2AuthenticationException.getError();
+
+        return Objects.equals(oAuth2Error.getErrorCode(), SocialLoginErrorCode.EMAIL_NOT_VERIFIED.getCode());
     }
 }

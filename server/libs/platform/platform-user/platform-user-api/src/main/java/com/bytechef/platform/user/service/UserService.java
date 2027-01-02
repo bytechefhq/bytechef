@@ -18,6 +18,7 @@ package com.bytechef.platform.user.service;
 
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.SocialUserStatus;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -31,8 +32,6 @@ import org.springframework.data.domain.Pageable;
 public interface UserService {
 
     Optional<User> activateInvitation(String key, String newPassword);
-
-    Optional<User> activatePendingUser(long id);
 
     Optional<User> activateRegistration(String key);
 
@@ -74,6 +73,8 @@ public interface UserService {
 
     String generateTotpSecret(String login);
 
+    SocialUserStatus getSocialUserStatus(String authProvider, String providerId, @Nullable String email);
+
     Page<User> getAllActiveUsers(Pageable pageable);
 
     Page<User> getAllManagedUsers(Pageable pageable);
@@ -87,6 +88,8 @@ public interface UserService {
     List<User> getUsersByExternalId(String externalId);
 
     List<User> getUsersBySimilarEmail(String email);
+
+    boolean isRegistrationPending(String activationKey);
 
     boolean isUserActivated(String login);
 

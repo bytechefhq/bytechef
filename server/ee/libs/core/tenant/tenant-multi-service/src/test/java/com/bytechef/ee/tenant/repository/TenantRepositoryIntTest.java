@@ -319,6 +319,27 @@ class TenantRepositoryIntTest {
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    @Test
+    void testFindTenantIdsByUserProvider() {
+        for (String tenantId : List.of("000002", "000003")) {
+            jdbcTemplate.execute("CREATE SCHEMA bytechef_" + tenantId);
+            jdbcTemplate.execute(
+                "CREATE TABLE bytechef_" + tenantId + ".\"user\" (auth_provider VARCHAR, provider_id VARCHAR)");
+        }
+
+        jdbcTemplate.execute("INSERT INTO bytechef_000002.\"user\" VALUES ('GOOGLE', '1'), ('LOCAL', NULL)");
+        jdbcTemplate.execute("INSERT INTO bytechef_000003.\"user\" VALUES ('GITHUB', '1'), ('GOOGLE', '2')");
+
+        jdbcTemplate.execute("CREATE SCHEMA bytechef_000004");
+        jdbcTemplate.execute("CREATE TABLE bytechef_000004.\"user\" (auth_provider VARCHAR)");
+
+        assertThat(tenantRepository.findTenantIdsByUserProvider("GOOGLE", "1")).containsExactly("000002");
+        assertThat(tenantRepository.findTenantIdsByUserProvider("GITHUB", "1")).containsExactly("000003");
+        assertThat(tenantRepository.findTenantIdsByUserProvider("GOOGLE", "2")).containsExactly("000003");
+        assertThat(tenantRepository.findTenantIdsByUserProvider("GITHUB", "2")).isEmpty();
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private void createUserTenant(String tenantId, String email, String login) {
         String schema = "bytechef_" + tenantId;
 

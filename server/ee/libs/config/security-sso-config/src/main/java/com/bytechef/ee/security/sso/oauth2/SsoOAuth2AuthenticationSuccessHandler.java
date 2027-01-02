@@ -11,9 +11,11 @@ import com.bytechef.ee.platform.user.util.SsoRegistration;
 import com.bytechef.ee.platform.user.util.SsoTenants;
 import com.bytechef.ee.security.sso.SsoSecurityContextUtils;
 import com.bytechef.ee.security.sso.SsoTenantUserResolver;
+import com.bytechef.platform.security.web.authentication.TenantPrincipal;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TenantUser;
+import com.bytechef.security.web.oauth2.SignedInSession;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -27,6 +29,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.RememberMeServices;
 
@@ -50,7 +53,7 @@ public class SsoOAuth2AuthenticationSuccessHandler implements AuthenticationSucc
         UserService userService) {
 
         this.rememberMeServices = rememberMeServices;
-        this.ssoTenantUserResolver = new SsoTenantUserResolver(authorityService, tenantService, userService);
+        this.ssoTenantUserResolver = new SsoTenantUserResolver(authorityService, tenantService);
         this.tenantService = tenantService;
         this.userService = userService;
     }
@@ -80,6 +83,8 @@ public class SsoOAuth2AuthenticationSuccessHandler implements AuthenticationSucc
     }
 
     private void rejectSignIn(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        SignedInSession.end(request);
+
         rememberMeServices.loginFail(request, response);
 
         SecurityContextHolder.clearContext();
@@ -101,15 +106,25 @@ public class SsoOAuth2AuthenticationSuccessHandler implements AuthenticationSucc
         return Optional.empty();
     }
 
+    private static Optional<TenantUser> fetchSocialTenantUser(Authentication authentication) {
+        if (authentication.getPrincipal() instanceof OAuth2User oAuth2User &&
+            oAuth2User instanceof TenantPrincipal tenantPrincipal) {
+
+            return Optional.of(
+                new TenantUser(oAuth2User.getName(), "", oAuth2User.getAuthorities(), tenantPrincipal.getTenantId()));
+        }
+
+        return Optional.empty();
+    }
+
     private Optional<TenantUser> resolveTenantUser(Authentication authentication) {
-        String login = authentication.getName();
         Optional<SsoRegistration> ssoRegistrationOptional = fetchSsoRegistration(authentication);
 
         if (ssoRegistrationOptional.isEmpty()) {
-            return userService.fetchUserByLogin(login)
-                .flatMap(ssoTenantUserResolver::resolveTenantUser);
+            return fetchSocialTenantUser(authentication);
         }
 
+        String login = authentication.getName();
         SsoRegistration ssoRegistration = ssoRegistrationOptional.get();
 
         String tenantId = ssoRegistration.tenantId();

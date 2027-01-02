@@ -17,6 +17,8 @@
 package com.bytechef.platform.user.facade;
 
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.SocialUserDTO;
+import com.bytechef.platform.user.dto.TenantUserDTO;
 
 /**
  * @author Ivica Cardic
@@ -30,4 +32,6 @@ public interface UserRegistrationFacade {
     void registerUser(AdminUserDTO userDTO, String password);
 
     void sendActivationEmail(String email);
+
+    TenantUserDTO signInSocialUser(SocialUserDTO socialUserDTO, boolean registration);
 }

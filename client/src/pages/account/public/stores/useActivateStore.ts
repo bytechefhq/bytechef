@@ -16,14 +16,18 @@ export interface ActivateI {
 
 const ACTIVATION_KEY_NOT_FOUND_MESSAGE = 'This link is no longer valid. If you already activated your account, log in.';
 
-const USER_NOT_FOUND_ERROR_KEY = 100;
+const ORGANIZATION_ALREADY_EXISTS_MESSAGE =
+    'This ByteChef installation already has an organization. Ask its administrator for an invitation.';
+
+const ACTIVATION_ERROR_MESSAGES = new Map<number, string>([
+    [100, ACTIVATION_KEY_NOT_FOUND_MESSAGE],
+    [101, ORGANIZATION_ALREADY_EXISTS_MESSAGE],
+]);
 
 const getActivationErrorMessage = async (response: Response): Promise<string> => {
     const data = await response.json().catch(() => undefined);
 
-    return data?.entityClass === 'AdminUserDTO' && data?.errorKey === USER_NOT_FOUND_ERROR_KEY
-        ? ACTIVATION_KEY_NOT_FOUND_MESSAGE
-        : '';
+    return data?.entityClass === 'AdminUserDTO' ? (ACTIVATION_ERROR_MESSAGES.get(data.errorKey) ?? '') : '';
 };
 
 const fetchActivate = async (key: string | null) => {

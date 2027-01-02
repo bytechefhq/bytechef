@@ -36,6 +36,8 @@ public interface TenantService {
 
     List<String> getTenantIdsByUserLogin(String login);
 
+    List<String> getTenantIdsByUserProvider(String authProvider, String providerId);
+
     String getTenantIdByUserResetKey(String key);
 
     List<String> getTenantIds();

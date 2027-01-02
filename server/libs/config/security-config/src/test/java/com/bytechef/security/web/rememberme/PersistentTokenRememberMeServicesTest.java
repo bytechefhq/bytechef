@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -39,6 +40,7 @@ import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.config.RememberMeKey;
 import com.bytechef.security.web.authentication.LoginUserDetailsLoader;
 import com.bytechef.security.web.authentication.TenantUser;
+import com.bytechef.security.web.oauth2.SocialOAuth2User;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
@@ -48,21 +50,28 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.rememberme.AbstractRememberMeServices;
 import org.springframework.security.web.authentication.rememberme.RememberMeAuthenticationException;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 
 /**
  * @author Ivica Cardic
@@ -267,6 +276,20 @@ class PersistentTokenRememberMeServicesTest {
     }
 
     @Test
+    void testLoginSuccessIssuesTheTokenInTheTenantOfASocialUser() {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        SocialOAuth2User socialOAuth2User = new SocialOAuth2User(
+            new TenantUser(LOGIN, "", List.of(), SECOND_TENANT_ID), Map.of());
+
+        persistentTokenRememberMeServices.loginSuccess(
+            createRememberMeRequest(), response, createAuthentication(socialOAuth2User));
+
+        assertThat(savedTokenTenantIds).containsExactly(SECOND_TENANT_ID);
+        assertThat(getRememberMeCookieTenantId(response)).isEqualTo(SECOND_TENANT_ID);
+    }
+
+    @Test
     void testLoginSuccessUsesTheSessionTenantWhenThePrincipalCarriesNone() {
         MockHttpServletRequest request = createRememberMeRequest();
 
@@ -316,6 +339,25 @@ class PersistentTokenRememberMeServicesTest {
         assertThat(savedTokens).hasSize(1);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testLoginSuccessSurvivesAFailureToSaveTheToken(boolean multiTenantEnabled) {
+        when(tenantService.isMultiTenantEnabled()).thenReturn(multiTenantEnabled);
+
+        doThrow(new DataAccessResourceFailureException("Connection lost")).when(persistentTokenService)
+            .save(any(PersistentToken.class));
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        persistentTokenRememberMeServices.loginSuccess(
+            createRememberMeRequest(), response,
+            createAuthentication(new TenantUser(LOGIN, "", List.of(), FIRST_TENANT_ID)));
+
+        assertThat(getRememberMeCookies(response)).isEmpty();
+    }
+
     @Test
     void testLoginFailAfterLoginSuccessDeletesTheIssuedTokenAndCancelsTheCookie() {
         MockHttpServletRequest request = createRememberMeRequest();
@@ -333,6 +375,44 @@ class PersistentTokenRememberMeServicesTest {
         persistentTokenRememberMeServices.loginFail(request, response);
 
         verify(persistentTokenService).delete(persistentToken.getSeries());
+
+        assertThat(getRememberMeCookies(response).getLast()
+            .getMaxAge()).isZero();
+    }
+
+    @Test
+    void testLoginFailKeepsTheCookieOfASignedInPersonAfterAFailedSocialSignIn() {
+        MockHttpServletRequest request = createRememberMeRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        HttpSession session = Objects.requireNonNull(request.getSession());
+
+        session.setAttribute(
+            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+            new SecurityContextImpl(createAuthentication(new TenantUser(LOGIN, "", List.of(), FIRST_TENANT_ID))));
+
+        request.setRequestURI("/login/oauth2/code/google");
+
+        persistentTokenRememberMeServices.loginFail(request, response);
+
+        assertThat(getRememberMeCookies(response)).isEmpty();
+
+        request.setRequestURI("/login/oauth2/code/sso-000001-1");
+
+        persistentTokenRememberMeServices.loginFail(request, response);
+
+        assertThat(getRememberMeCookies(response).getLast()
+            .getMaxAge()).isZero();
+    }
+
+    @Test
+    void testLoginFailCancelsTheCookieWhenNobodyIsSignedIn() {
+        MockHttpServletRequest request = createRememberMeRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        request.setRequestURI("/login/oauth2/code/google");
+
+        persistentTokenRememberMeServices.loginFail(request, response);
 
         assertThat(getRememberMeCookies(response).getLast()
             .getMaxAge()).isZero();

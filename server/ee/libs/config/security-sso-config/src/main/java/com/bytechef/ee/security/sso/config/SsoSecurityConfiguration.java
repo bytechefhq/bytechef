@@ -27,6 +27,8 @@ import com.bytechef.platform.security.web.config.SpaWebFilterContributor;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.oauth2.CustomOAuth2UserService;
+import com.bytechef.security.web.oauth2.SocialRegistrationAuthorizationRequestRepository;
+import com.bytechef.security.web.oauth2.SocialRegistrationAuthorizationRequestResolver;
 import com.bytechef.tenant.service.TenantService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -41,6 +43,7 @@ import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.HttpSecurityBuilder;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.saml2.provider.service.authentication.AbstractSaml2AuthenticationRequest;
 import org.springframework.security.saml2.provider.service.web.Saml2AuthenticationRequestRepository;
@@ -95,11 +98,15 @@ class SsoSecurityConfiguration {
 
     @Bean
     OAuth2LoginCustomizer ssoOAuth2LoginCustomizer(
-        AuthorityService authorityService, CustomOAuth2UserService customOAuth2UserService,
-        CustomOidcUserService customOidcUserService, RememberMeServices rememberMeServices,
-        TenantService tenantService, UserService userService) {
+        AuthorityService authorityService, ClientRegistrationRepository clientRegistrationRepository,
+        CustomOAuth2UserService customOAuth2UserService, CustomOidcUserService customOidcUserService,
+        RememberMeServices rememberMeServices, TenantService tenantService, UserService userService) {
 
         return http -> http.oauth2Login(oauth2 -> oauth2
+            .authorizationEndpoint(endpoint -> endpoint
+                .authorizationRequestRepository(new SocialRegistrationAuthorizationRequestRepository())
+                .authorizationRequestResolver(
+                    new SocialRegistrationAuthorizationRequestResolver(clientRegistrationRepository)))
             .userInfoEndpoint(endpoint -> endpoint
                 .userService(customOAuth2UserService)
                 .oidcUserService(customOidcUserService))

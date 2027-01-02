@@ -119,6 +119,20 @@ public class TenantRepository {
         return getTenantIds(filterSameIdentifier(findUsersBySimilarLogin(login), login));
     }
 
+    public List<String> findTenantIdsByUserProvider(String authProvider, String providerId) {
+        List<String[]> rows = findTenantIdsByQueryWithParam(
+            findTenantIdsWithColumn("user", "provider_id"),
+            tenantId -> "SELECT '%s', u.auth_provider FROM %s.user u WHERE u.provider_id = ?".formatted(
+                tenantId, TenantUtils.getDatabaseSchema(tenantId)),
+            providerId,
+            2);
+
+        return getTenantIds(
+            rows.stream()
+                .filter(row -> authProvider.equals(row[1]))
+                .toList());
+    }
+
     public List<Tenant> findTenants() {
         List<String[]> rows =
             findTenantIdsByColumnNames(
@@ -261,6 +275,12 @@ public class TenantRepository {
         return null;
     }
 
+    protected List<String[]> findTenantIdsByQueryWithParam(
+        String tableName, Function<String, String> query, String param, int columns) {
+
+        return findTenantIdsByQueryWithParam(findTenantIdsWithTable(tableName), query, param, columns);
+    }
+
     /**
      * Executes a parameterized query across all tenant schemas using PreparedStatement. This method prevents SQL
      * injection by using parameter binding for user input.
@@ -276,11 +296,10 @@ public class TenantRepository {
      * @return list of result rows
      */
     @SuppressFBWarnings("SQL_INJECTION_JDBC")
-    protected List<String[]> findTenantIdsByQueryWithParam(
-        String tableName, Function<String, String> queryTemplate, String parameter, int columns) {
+    private List<String[]> findTenantIdsByQueryWithParam(
+        List<String> tenantIds, Function<String, String> queryTemplate, String parameter, int columns) {
 
         List<String[]> rows = new ArrayList<>();
-        List<String> tenantIds = findTenantIdsWithTable(tableName);
 
         if (tenantIds.isEmpty()) {
             return Collections.emptyList();
@@ -403,7 +422,21 @@ public class TenantRepository {
             .collect(Collectors.toList());
     }
 
+    private List<String> findTenantIdsWithColumn(String tableName, String columnName) {
+        return findTenantIdsBySchemaQuery(
+            "SELECT table_schema FROM information_schema.columns WHERE table_schema = ANY (?) AND table_name = ? AND " +
+                "column_name = ?",
+            tableName, columnName);
+    }
+
     private List<String> findTenantIdsWithTable(String tableName) {
+        return findTenantIdsBySchemaQuery(
+            "SELECT table_schema FROM information_schema.tables WHERE table_schema = ANY (?) AND table_name = ?",
+            tableName);
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_JDBC")
+    private List<String> findTenantIdsBySchemaQuery(String query, String... params) {
         List<String> tenantIds = new ArrayList<>();
         List<String> schemaNames = findTenantIds().stream()
             .map(TenantUtils::getDatabaseSchema)
@@ -414,11 +447,13 @@ public class TenantRepository {
         }
 
         try (Connection connection = dataSource.getConnection();
-            PreparedStatement preparedStatement = connection.prepareStatement(
-                "SELECT table_schema FROM information_schema.tables WHERE table_name = ? AND table_schema = ANY (?)")) {
+            PreparedStatement preparedStatement = connection.prepareStatement(query)) {
 
-            preparedStatement.setString(1, tableName);
-            preparedStatement.setArray(2, connection.createArrayOf("varchar", schemaNames.toArray()));
+            preparedStatement.setArray(1, connection.createArrayOf("varchar", schemaNames.toArray()));
+
+            for (int i = 0; i < params.length; i++) {
+                preparedStatement.setString(i + 2, params[i]);
+            }
 
             try (ResultSet resultSet = preparedStatement.executeQuery()) {
                 Set<String> readySchemaNames = new HashSet<>();

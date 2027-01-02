@@ -189,3 +189,22 @@ it('should navigate to the verify email page after a successful registration', a
 
     vi.restoreAllMocks();
 });
+
+it.each([
+    ['Continue with Google', '/oauth2/authorization/google?registration=true'],
+    ['Continue with Github', '/oauth2/authorization/github?registration=true'],
+])('should open the provider from the Register page with %s', async (label, url) => {
+    const location = {href: ''};
+
+    vi.stubGlobal('location', location);
+
+    (useFeatureFlagsStore as unknown as Mock).mockReturnValue((featureFlag: string) => featureFlag === 'ff-1874');
+
+    renderRegisterPage();
+
+    await userEvent.click(screen.getByText(label));
+
+    expect(location.href).toBe(url);
+
+    vi.unstubAllGlobals();
+});

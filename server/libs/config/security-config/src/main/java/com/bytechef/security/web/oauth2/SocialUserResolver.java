@@ -17,13 +17,25 @@
 package com.bytechef.security.web.oauth2;
 
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.dto.SocialUserDTO;
+import com.bytechef.platform.user.dto.TenantUserDTO;
+import com.bytechef.platform.user.exception.AccountResourceException;
+import com.bytechef.platform.user.exception.InvalidEmailException;
+import com.bytechef.platform.user.facade.UserRegistrationFacade;
+import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.util.UserIdentifierUtils;
+import com.bytechef.security.web.authentication.TenantUser;
+import com.bytechef.tenant.TenantContext;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 
@@ -118,6 +130,60 @@ public final class SocialUserResolver {
         } catch (RuntimeException runtimeException) {
             throw new OAuth2AuthenticationException(
                 new OAuth2Error(SIGN_IN_FAILED_ERROR_CODE), "The sign-in failed", runtimeException);
+        }
+    }
+
+    public static TenantUser resolveSocialUser(
+        AuthorityService authorityService, UserRegistrationFacade userRegistrationFacade,
+        SocialUserDTO socialUserDTO) {
+
+        try {
+            TenantUserDTO tenantUserDTO = userRegistrationFacade.signInSocialUser(
+                socialUserDTO, SocialRegistrationAuthorizationRequestRepository.isRegistration());
+
+            return TenantContext.callWithTenantId(
+                tenantUserDTO.tenantId(),
+                () -> createTenantUser(authorityService, tenantUserDTO.user(), tenantUserDTO.tenantId()));
+        } catch (AccountResourceException accountResourceException) {
+            String errorCode = SocialLoginErrorCode.fetchByErrorKey(accountResourceException.getErrorKey())
+                .map(SocialLoginErrorCode::getCode)
+                .orElse(SIGN_IN_FAILED_ERROR_CODE);
+
+            log.info(
+                "Refusing a {} sign-in: {}", socialUserDTO.authProvider(), accountResourceException.getMessage());
+
+            throw new OAuth2AuthenticationException(
+                new OAuth2Error(errorCode), "The sign-in was refused", accountResourceException);
+        } catch (RuntimeException runtimeException) {
+            logFailure(socialUserDTO.authProvider(), runtimeException);
+
+            throw new OAuth2AuthenticationException(
+                new OAuth2Error(SIGN_IN_FAILED_ERROR_CODE), "The sign-in failed", runtimeException);
+        }
+    }
+
+    private static TenantUser createTenantUser(AuthorityService authorityService, User user, String tenantId) {
+        List<SimpleGrantedAuthority> grantedAuthorities = user.getAuthorityIds()
+            .stream()
+            .map(authorityId -> authorityService.fetchAuthority(authorityId)
+                .orElseThrow(() -> new IllegalStateException(
+                    "Unknown authority id " + authorityId + " for user " + user.getId())))
+            .map(Authority::getName)
+            .map(SimpleGrantedAuthority::new)
+            .toList();
+
+        return new TenantUser(user.getLogin(), "", grantedAuthorities, tenantId);
+    }
+
+    private static void logFailure(String authProvider, RuntimeException runtimeException) {
+        Throwable cause = NestedExceptionUtils.getMostSpecificCause(runtimeException);
+
+        if (cause instanceof IllegalStateException) {
+            log.warn("Refusing a {} sign-in: {}", authProvider, cause.getMessage());
+        } else if (cause instanceof InvalidEmailException) {
+            log.warn("Refusing a {} sign-in: its email address or domain is not accepted", authProvider);
+        } else {
+            log.error("A {} sign-in failed", authProvider, runtimeException);
         }
     }
 

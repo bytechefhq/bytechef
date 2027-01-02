@@ -1019,7 +1019,7 @@ class MultiTenantAccountControllerIntTest {
             assertThat(unchangedUser.isActivated()).isFalse();
             assertThat(passwordEncoder.matches(password, unchangedUser.getPassword())).isTrue();
 
-            userService.activatePendingUser(tenantUser.getId());
+            userService.findOrCreateSocialUser(email, "Some", "One", null, "SSO", "two-rows", false, null, null);
 
             assertActivatedWithoutPassword(tenantUser.getId(), password);
         });

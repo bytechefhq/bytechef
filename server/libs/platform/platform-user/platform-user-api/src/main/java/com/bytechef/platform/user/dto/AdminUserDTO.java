@@ -45,10 +45,10 @@ public class AdminUserDTO {
     @Size(min = 1, max = UserConstants.LOGIN_MAX_LENGTH)
     private String login;
 
-    @Size(max = 50)
+    @Size(max = UserConstants.NAME_MAX_LENGTH)
     private String firstName;
 
-    @Size(max = 50)
+    @Size(max = UserConstants.NAME_MAX_LENGTH)
     private String lastName;
 
     @Email
@@ -60,7 +60,7 @@ public class AdminUserDTO {
     @Size(max = 255)
     private String externalId;
 
-    @Size(max = 256)
+    @Size(max = UserConstants.IMAGE_URL_MAX_LENGTH)
     private String imageUrl;
 
     private boolean activated = false;

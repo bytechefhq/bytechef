@@ -11,7 +11,6 @@ import com.bytechef.ee.platform.user.util.SsoTenants;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
-import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
@@ -33,43 +32,11 @@ public final class SsoTenantUserResolver {
 
     private final AuthorityService authorityService;
     private final TenantService tenantService;
-    private final UserService userService;
 
     @SuppressFBWarnings("EI")
-    public SsoTenantUserResolver(
-        AuthorityService authorityService, TenantService tenantService, UserService userService) {
-
+    public SsoTenantUserResolver(AuthorityService authorityService, TenantService tenantService) {
         this.authorityService = authorityService;
         this.tenantService = tenantService;
-        this.userService = userService;
-    }
-
-    public Optional<TenantUser> resolveTenantUser(User signedInUser) {
-        if (!tenantService.isMultiTenantEnabled()) {
-            return createTenantUser(signedInUser);
-        }
-
-        String email = signedInUser.getEmail();
-        String login = signedInUser.getLogin();
-
-        if (email == null) {
-            return Optional.empty();
-        }
-
-        List<String> tenantIds = tenantService.getTenantIdsByUserEmail(email);
-
-        if (tenantIds.size() != 1) {
-            log.warn("Refusing the SSO sign-in of {}: it matches users in {} tenants", login, tenantIds.size());
-
-            return Optional.empty();
-        }
-
-        return TenantContext.callWithTenantId(
-            tenantIds.getFirst(),
-            () -> userService.fetchUserByEmail(email)
-                .filter(user -> login.equals(user.getLogin()))
-                .flatMap(this::activateUser)
-                .flatMap(this::createTenantUser));
     }
 
     public Optional<TenantUser> resolveTenantUser(User signedInUser, String tenantId) {
@@ -88,22 +55,6 @@ public final class SsoTenantUserResolver {
         }
 
         return SsoTenants.callInTenant(tenantId, () -> createTenantUser(signedInUser));
-    }
-
-    private Optional<User> activateUser(User user) {
-        if (user.isActivated()) {
-            return Optional.of(user);
-        }
-
-        Optional<User> activatedUser = userService.activatePendingUser(user.getId());
-
-        if (activatedUser.isEmpty()) {
-            log.warn(
-                "Refusing the SSO sign-in of user {} of tenant {}: the user is deactivated", user.getId(),
-                TenantContext.getCurrentTenantId());
-        }
-
-        return activatedUser;
     }
 
     private Optional<TenantUser> createTenantUser(User user) {

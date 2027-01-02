@@ -634,7 +634,7 @@ When a runner is configured both in a YAML file and through environment variable
 | Environment Variable | Description | Default Value |
 |---|---|---|
 | `BYTECHEF_SIGN_UP_ACTIVATION_REQUIRED` | Require account activation | `false` |
-| `BYTECHEF_SIGN_UP_ENABLED` | Enable sign up | `true` |
+| `BYTECHEF_SIGN_UP_ENABLED` | Enable sign up with an email address, Google or GitHub | `true` |
 
 ## Tenant Configuration
 

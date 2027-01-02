@@ -18,6 +18,7 @@ package com.bytechef.security.web.oauth2;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -29,6 +30,11 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.dto.SocialUserDTO;
+import com.bytechef.platform.user.exception.AccountErrorType;
+import com.bytechef.platform.user.exception.AccountResourceException;
+import com.bytechef.platform.user.facade.UserRegistrationFacade;
+import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import java.util.HashMap;
 import java.util.Map;
@@ -92,6 +98,24 @@ class SocialUserResolverTest {
             .as("unused while auto-provisioning is off, but pinned so that turning provisioning on here has to be a "
                 + "reviewed change rather than a silent grant of %s", AuthorityConstants.ADMIN)
             .isEqualTo(AuthorityConstants.ADMIN);
+    }
+
+    @Test
+    void testBusyRegistrationKeepsItsReason() {
+        UserRegistrationFacade userRegistrationFacade = mock(UserRegistrationFacade.class);
+
+        when(userRegistrationFacade.signInSocialUser(any(), anyBoolean()))
+            .thenThrow(new AccountResourceException("Registration is busy", AccountErrorType.REGISTRATION_BUSY));
+
+        SocialUserDTO socialUserDTO = new SocialUserDTO("GOOGLE", "provider-id", EMAIL, null, null, null);
+
+        assertThatThrownBy(
+            () -> SocialUserResolver.resolveSocialUser(
+                mock(AuthorityService.class), userRegistrationFacade, socialUserDTO))
+                    .isInstanceOfSatisfying(
+                        OAuth2AuthenticationException.class,
+                        exception -> assertThat(exception.getError()
+                            .getErrorCode()).isEqualTo("registration_busy"));
     }
 
     @Test

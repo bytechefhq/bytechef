@@ -53,7 +53,7 @@ import com.bytechef.platform.user.web.rest.config.UserIntTestConfiguration;
 import com.bytechef.platform.user.web.rest.config.UserIntTestConfigurationSharedMocks;
 import com.bytechef.platform.user.web.rest.vm.KeyAndPasswordVM;
 import com.bytechef.platform.user.web.rest.vm.ManagedUserVM;
-import com.bytechef.platform.user.web.rest.webhook.SignUpWebhook;
+import com.bytechef.platform.user.webhook.SignUpWebhook;
 import dev.samstevens.totp.code.DefaultCodeGenerator;
 import dev.samstevens.totp.time.SystemTimeProvider;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;

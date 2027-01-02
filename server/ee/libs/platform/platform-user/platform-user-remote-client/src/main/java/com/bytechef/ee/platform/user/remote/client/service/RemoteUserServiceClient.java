@@ -19,6 +19,7 @@ import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.SocialUserStatus;
 import com.bytechef.platform.user.exception.UserNotFoundException;
 import com.bytechef.platform.user.service.UserService;
 import io.grpc.Status;
@@ -49,11 +50,6 @@ public class RemoteUserServiceClient implements UserService {
 
     @Override
     public Optional<User> activateInvitation(String key, String newPassword) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public Optional<User> activatePendingUser(long id) {
         throw new UnsupportedOperationException();
     }
 
@@ -206,7 +202,17 @@ public class RemoteUserServiceClient implements UserService {
     }
 
     @Override
+    public SocialUserStatus getSocialUserStatus(String authProvider, String providerId, @Nullable String email) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public String generateTotpSecret(String login) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public boolean isRegistrationPending(String activationKey) {
         throw new UnsupportedOperationException();
     }
 

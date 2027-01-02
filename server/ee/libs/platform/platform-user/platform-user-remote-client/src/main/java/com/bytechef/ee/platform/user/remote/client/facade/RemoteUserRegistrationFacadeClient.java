@@ -8,6 +8,8 @@
 package com.bytechef.ee.platform.user.remote.client.facade;
 
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.SocialUserDTO;
+import com.bytechef.platform.user.dto.TenantUserDTO;
 import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import org.springframework.stereotype.Component;
 
@@ -36,6 +38,11 @@ public class RemoteUserRegistrationFacadeClient implements UserRegistrationFacad
 
     @Override
     public void sendActivationEmail(String email) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public TenantUserDTO signInSocialUser(SocialUserDTO socialUserDTO, boolean registration) {
         throw new UnsupportedOperationException();
     }
 }

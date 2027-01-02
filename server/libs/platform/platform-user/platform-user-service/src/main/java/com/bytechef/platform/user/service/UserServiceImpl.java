@@ -26,6 +26,7 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.SocialUserStatus;
 import com.bytechef.platform.user.event.UserDeletingEvent;
 import com.bytechef.platform.user.exception.AccountErrorType;
 import com.bytechef.platform.user.exception.AccountResourceException;
@@ -168,25 +169,6 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public Optional<User> activatePendingUser(long id) {
-        return userRepository.findLockedById(id)
-            .filter(user -> user.isActivated() || isActivationPending(user))
-            .map(user -> {
-                if (user.isActivated()) {
-                    return user;
-                }
-
-                activatePendingUser(user);
-
-                User savedUser = userRepository.save(user);
-
-                clearUserCaches(savedUser);
-
-                return savedUser;
-            });
-    }
-
-    @Override
     public Optional<User> activateRegistration(String key) {
         log.debug("Activating user for activation key {}", key);
 
@@ -266,6 +248,8 @@ public class UserServiceImpl implements UserService {
                 user.setResetDate(null);
 
                 user = userRepository.save(user);
+
+                persistentTokenRepository.deleteAllByUserId(Objects.requireNonNull(user.getId()));
 
                 this.clearUserCaches(user);
 
@@ -468,7 +452,7 @@ public class UserServiceImpl implements UserService {
         String email, String firstName, String lastName, String imageUrl, String authProvider, String providerId,
         boolean autoProvision, String defaultAuthority, @Nullable Long identityProviderId) {
 
-        if (identityProviderId != null && email != null) {
+        if (email != null && (autoProvision || identityProviderId != null)) {
             reserveIdentity(email);
         }
 
@@ -581,6 +565,31 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public SocialUserStatus getSocialUserStatus(String authProvider, String providerId, @Nullable String email) {
+        Optional<User> linkedUserOptional = userRepository.findByAuthProviderAndProviderId(authProvider, providerId);
+
+        if (linkedUserOptional.isPresent()) {
+            return getSocialUserStatus(linkedUserOptional.get());
+        }
+
+        if (email == null) {
+            return SocialUserStatus.NOT_FOUND;
+        }
+
+        List<User> similarEmailUsers = userRepository.findAllByEmailIgnoreCaseOrderById(
+            UserIdentifierUtils.normalize(email));
+
+        if (similarEmailUsers.isEmpty()) {
+            return SocialUserStatus.NOT_FOUND;
+        }
+
+        return fetchSameEmailUser(similarEmailUsers, email)
+            .map(user -> user.isActivated() ? SocialUserStatus.UNLINKED : getSocialUserStatus(user))
+            .orElse(SocialUserStatus.EXISTING);
+    }
+
+    @Override
     @Transactional
     public String generateTotpSecret(String login) {
         Optional<User> optionalUser = userRepository.findStoredByLogin(login);
@@ -618,6 +627,14 @@ public class UserServiceImpl implements UserService {
     public User getCurrentUser() {
         return fetchCurrentUser()
             .orElseThrow(UserNotFoundException::new);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isRegistrationPending(String activationKey) {
+        return userRepository.findByActivationKey(activationKey)
+            .filter(user -> !user.isInvited())
+            .isPresent();
     }
 
     @Override
@@ -1136,6 +1153,11 @@ public class UserServiceImpl implements UserService {
     private static boolean isActivationOrAuthorityLost(boolean activated, List<Long> authorityIds, User user) {
         return (activated && !user.isActivated()) || !user.getAuthorityIds()
             .containsAll(authorityIds);
+    }
+
+    private static SocialUserStatus getSocialUserStatus(User user) {
+        return isActivationPending(user) && !user.isInvited()
+            ? SocialUserStatus.PENDING_REGISTRATION : SocialUserStatus.EXISTING;
     }
 
     private static boolean isActivationPending(User user) {

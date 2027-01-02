@@ -141,6 +141,12 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
 
     @Override
     @Transactional(readOnly = true)
+    public List<String> getTenantIdsByUserProvider(String authProvider, String providerId) {
+        return tenantRepository.findTenantIdsByUserProvider(authProvider, providerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public String getTenantIdByUserResetKey(String key) {
         return tenantRepository.findTenantIdByUserResetKey(key);
     }

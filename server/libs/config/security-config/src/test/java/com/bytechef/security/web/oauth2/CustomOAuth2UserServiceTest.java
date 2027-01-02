@@ -19,23 +19,30 @@ package com.bytechef.security.web.oauth2;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withForbiddenRequest;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.bytechef.platform.security.web.authentication.TenantPrincipal;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.dto.SocialUserDTO;
+import com.bytechef.platform.user.dto.TenantUserDTO;
+import com.bytechef.platform.user.exception.AccountErrorType;
+import com.bytechef.platform.user.exception.AccountResourceException;
+import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import java.time.Instant;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -67,9 +74,10 @@ class CustomOAuth2UserServiceTest {
     private static final String USER_INFO_URI = "https://provider.example.com/user";
     private static final String VERIFIED_EMAIL = "verified@example.com";
 
+    private final UserRegistrationFacade userRegistrationFacade = mock(UserRegistrationFacade.class);
     private final UserService userService = mock(UserService.class);
     private final CustomOAuth2UserService customOAuth2UserService = new CustomOAuth2UserService(
-        mock(AuthorityService.class), userService);
+        mock(AuthorityService.class), userRegistrationFacade, userService);
 
     private MockRestServiceServer emailsServer;
     private MockRestServiceServer userInfoServer;
@@ -99,6 +107,9 @@ class CustomOAuth2UserServiceTest {
 
         assertThat(oAuth2User.getName()).isEqualTo("someone");
         assertThat(oAuth2User.<String>getAttribute("email")).isEqualTo(VERIFIED_EMAIL);
+        assertThat(oAuth2User).isInstanceOfSatisfying(
+            TenantPrincipal.class,
+            tenantPrincipal -> assertThat(tenantPrincipal.getTenantId()).isEqualTo("000001"));
     }
 
     @ParameterizedTest
@@ -130,6 +141,49 @@ class CustomOAuth2UserServiceTest {
     }
 
     @Test
+    void testUnavailableGitHubEmailsAreNotReportedAsUnverified() {
+        mockUserInfo(GITHUB_USER);
+        mockGitHubEmails(withServerError());
+        mockRefusal();
+
+        assertThatThrownBy(() -> customOAuth2UserService.loadUser(createUserRequest("github", "id")))
+            .isInstanceOfSatisfying(
+                OAuth2AuthenticationException.class,
+                exception -> assertThat(exception.getError()
+                    .getErrorCode()).isEqualTo("email_unavailable"));
+    }
+
+    @Test
+    void testRefusalOfALinkedUserIsKeptWhenTheGitHubEmailsAreUnavailable() {
+        mockUserInfo(GITHUB_USER);
+        mockGitHubEmails(withServerError());
+
+        when(userRegistrationFacade.signInSocialUser(any(), eq(false)))
+            .thenThrow(new IllegalStateException("The account is deactivated"));
+
+        assertThatThrownBy(() -> customOAuth2UserService.loadUser(createUserRequest("github", "id")))
+            .isInstanceOfSatisfying(
+                OAuth2AuthenticationException.class,
+                exception -> assertThat(exception.getError()
+                    .getErrorCode()).isEqualTo("sign_in_failed"));
+    }
+
+    @Test
+    void testUnexpectedFailureIsLogged(CapturedOutput capturedOutput) {
+        mockUserInfo("{\"sub\": \"subject\", \"email\": \"" + VERIFIED_EMAIL + "\", \"email_verified\": true}");
+
+        when(userRegistrationFacade.signInSocialUser(any(), eq(false)))
+            .thenThrow(new UnsupportedOperationException("Tenant creation failed"));
+
+        assertThatThrownBy(() -> customOAuth2UserService.loadUser(createUserRequest("google", "sub")))
+            .isInstanceOf(OAuth2AuthenticationException.class);
+
+        assertThat(capturedOutput.getAll()).contains("ERROR")
+            .contains("Tenant creation failed")
+            .doesNotContain(VERIFIED_EMAIL);
+    }
+
+    @Test
     void testGoogleSignInUsesAVerifiedEmail() {
         mockUserInfo("{\"sub\": \"subject\", \"email\": \"" + VERIFIED_EMAIL + "\", \"email_verified\": true}");
         mockSignIn(VERIFIED_EMAIL, "GOOGLE", "subject");
@@ -156,8 +210,6 @@ class CustomOAuth2UserServiceTest {
     @Test
     void testRefusalOfAnEmailTheProviderCallsUnverifiedIsLogged(CapturedOutput capturedOutput) {
         mockUserInfo("{\"sub\": \"subject\", \"email\": \"" + VERIFIED_EMAIL + "\", \"email_verified\": false}");
-        mockSignIn(null, "SSO-1", "subject");
-
         assertThatThrownBy(() -> customOAuth2UserService.loadUser(createUserRequest("sso-1", "sub")))
             .isInstanceOf(OAuth2AuthenticationException.class);
 
@@ -166,7 +218,28 @@ class CustomOAuth2UserServiceTest {
             .contains("email_verified")
             .doesNotContain(VERIFIED_EMAIL);
 
-        verifyNoInteractions(userService);
+        verifyNoInteractions(userRegistrationFacade, userService);
+    }
+
+    @Test
+    void testCompanyProviderSignInKeepsItsOwnPath() {
+        mockUserInfo("{\"sub\": \"subject\", \"email\": \"" + VERIFIED_EMAIL + "\", \"email_verified\": true}");
+
+        User user = new User();
+
+        user.setLogin("someone");
+
+        when(
+            userService.findOrCreateSocialUser(
+                eq(VERIFIED_EMAIL), any(), any(), any(), eq("SSO-1"), eq("subject"), eq(false), any(), isNull()))
+                    .thenReturn(user);
+
+        OAuth2User oAuth2User = customOAuth2UserService.loadUser(createUserRequest("sso-1", "sub"));
+
+        assertThat(oAuth2User).isExactlyInstanceOf(CustomOAuth2User.class);
+        assertThat(oAuth2User.getName()).isEqualTo("someone");
+
+        verifyNoInteractions(userRegistrationFacade);
     }
 
     private static OAuth2UserRequest createUserRequest(String registrationId, String userNameAttributeName) {
@@ -195,9 +268,8 @@ class CustomOAuth2UserServiceTest {
 
     private void mockRefusal() {
         when(
-            userService.findOrCreateSocialUser(
-                isNull(), any(), any(), any(), anyString(), anyString(), eq(false), any(), any()))
-                    .thenThrow(new IllegalStateException("No verified email"));
+            userRegistrationFacade.signInSocialUser(argThat(socialUserDTO -> hasEmail(socialUserDTO, null)), eq(false)))
+                .thenThrow(new AccountResourceException("No verified email", AccountErrorType.EMAIL_NOT_VERIFIED));
     }
 
     private void mockSignIn(String email, String authProvider, String providerId) {
@@ -206,9 +278,17 @@ class CustomOAuth2UserServiceTest {
         user.setLogin("someone");
 
         when(
-            userService.findOrCreateSocialUser(
-                eq(email), any(), any(), any(), eq(authProvider), eq(providerId), eq(false), any(), any()))
-                    .thenReturn(user);
+            userRegistrationFacade.signInSocialUser(
+                argThat(
+                    socialUserDTO -> hasEmail(socialUserDTO, email) &&
+                        authProvider.equals(socialUserDTO.authProvider()) &&
+                        providerId.equals(socialUserDTO.providerId())),
+                eq(false)))
+                    .thenReturn(new TenantUserDTO(user, "000001"));
+    }
+
+    private static boolean hasEmail(SocialUserDTO socialUserDTO, String email) {
+        return socialUserDTO != null && Objects.equals(socialUserDTO.verifiedEmail(), email);
     }
 
     private void mockUserInfo(String userInfo) {
@@ -217,7 +297,9 @@ class CustomOAuth2UserServiceTest {
     }
 
     private void verifyNoEmailWasUsed() {
-        verify(userService, never()).findOrCreateSocialUser(
-            anyString(), any(), any(), any(), any(), any(), anyBoolean(), any(), any());
+        verify(userRegistrationFacade).signInSocialUser(
+            argThat(socialUserDTO -> hasEmail(socialUserDTO, null)), eq(false));
+        verifyNoMoreInteractions(userRegistrationFacade);
+        verifyNoInteractions(userService);
     }
 }

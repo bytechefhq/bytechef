@@ -32,6 +32,7 @@ import com.bytechef.platform.user.config.UserIntTestConfiguration;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.SocialUserStatus;
 import com.bytechef.platform.user.event.UserDeletingEvent;
 import com.bytechef.platform.user.exception.AccountResourceException;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
@@ -533,7 +534,10 @@ class UserServiceIntTest {
 
         long userId = Objects.requireNonNull(savedUser.getId());
 
+        generateUserToken(savedUser, "1111-1111", LocalDate.now());
+
         assertThat(userService.completePasswordReset(NEW_PASSWORD, resetKey)).isPresent();
+        assertThat(persistentTokenRepository.findAllByUserId(userId)).isEmpty();
         assertThat(userService.completePasswordReset("attacker-password", resetKey)).isEmpty();
 
         User resetUser = userRepository.findById(userId)
@@ -1012,44 +1016,6 @@ class UserServiceIntTest {
     }
 
     @Test
-    void testActivatePendingUserActivatesAnInvitedUser() {
-        user.setPassword(passwordEncoder.encode(NEW_PASSWORD));
-
-        long userId = saveInvitee(Instant.now(), true);
-
-        assertThat(userService.activatePendingUser(userId)).map(User::isActivated)
-            .contains(true);
-
-        User storedUser = userRepository.findById(userId)
-            .orElseThrow();
-
-        assertThat(storedUser.getActivationKey()).isNull();
-        assertThat(storedUser.isActivated()).isTrue();
-        assertThat(storedUser.isInvited()).isFalse();
-        assertThat(passwordEncoder.matches(NEW_PASSWORD, storedUser.getPassword())).isFalse();
-    }
-
-    @Test
-    void testActivatePendingUserKeepsADeactivatedUserOut() {
-        long userId = saveDeactivatedUser();
-
-        assertThat(userService.activatePendingUser(userId)).isEmpty();
-        assertThat(userRepository.findById(userId)).map(User::isActivated)
-            .contains(false);
-    }
-
-    @Test
-    void testActivatePendingUserKeepsThePasswordOfAnActivatedUser() {
-        user.setPassword(passwordEncoder.encode(NEW_PASSWORD));
-
-        User savedUser = userRepository.save(user);
-
-        assertThat(userService.activatePendingUser(Objects.requireNonNull(savedUser.getId())))
-            .map(User::getPassword)
-            .hasValueSatisfying(password -> assertThat(passwordEncoder.matches(NEW_PASSWORD, password)).isTrue());
-    }
-
-    @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void testSocialSignInClearsTheCachesAfterTheCommit() {
         Cache usersByLoginCache = Objects.requireNonNull(cacheManager.getCache(UserRepository.USERS_BY_LOGIN_CACHE));
@@ -1071,6 +1037,32 @@ class UserServiceIntTest {
         } finally {
             userRepository.deleteById(Objects.requireNonNull(sister.getId()));
         }
+    }
+
+    @Test
+    void testSocialUserStatusTellsALinkedUserFromAnUnlinkedOne() {
+        userRepository.save(user);
+
+        assertThat(userService.getSocialUserStatus("GOOGLE", PROVIDER_ID, DEFAULT_EMAIL))
+            .isEqualTo(SocialUserStatus.UNLINKED);
+
+        signIn(DEFAULT_EMAIL, false);
+
+        assertThat(userService.getSocialUserStatus("GOOGLE", PROVIDER_ID, DEFAULT_EMAIL))
+            .isEqualTo(SocialUserStatus.EXISTING);
+        assertThat(userService.getSocialUserStatus("GITHUB", PROVIDER_ID, DEFAULT_EMAIL))
+            .isEqualTo(SocialUserStatus.UNLINKED);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "false,true", "true,false"
+    })
+    void testRegistrationPendingIgnoresAnInvitation(boolean invited, boolean pending) {
+        saveInvitee(Instant.now(), invited);
+
+        assertThat(userService.isRegistrationPending(user.getActivationKey())).isEqualTo(pending);
+        assertThat(userService.isRegistrationPending("unknown-key")).isFalse();
     }
 
     @Test

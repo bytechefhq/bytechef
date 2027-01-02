@@ -10,6 +10,7 @@ package com.bytechef.ee.security.sso.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -32,6 +33,7 @@ import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.web.security.config.UserAuthorizeHttpRequestContributor;
@@ -152,6 +154,9 @@ class SsoMultiTenantSignInIntTest {
     @MockitoBean
     private UserDetailsService userDetailsService;
 
+    @MockitoBean
+    private UserRegistrationFacade userRegistrationFacade;
+
     @Autowired
     private UserRepository userRepository;
 
@@ -169,6 +174,8 @@ class SsoMultiTenantSignInIntTest {
 
     @AfterEach
     void afterEach() {
+        verifyNoInteractions(userRegistrationFacade);
+
         assertThat(TenantContext.getCurrentTenantId()).isEqualTo(TenantContext.DEFAULT_TENANT_ID);
 
         testIdentityProviderServer.close();
@@ -216,6 +223,20 @@ class SsoMultiTenantSignInIntTest {
         assertThat(getUsers(FIRST_TENANT_ID))
             .extracting(User::getLogin, User::getAuthProvider)
             .containsExactly(tuple("jane", protocol.authProviderPrefix + identityProviderId));
+    }
+
+    @Test
+    void testExistingUserIsLinkedByAProviderWithoutTheOpenidScope() {
+        saveUser(FIRST_TENANT_ID, "jane", "jane@example.com");
+
+        callInTenant(
+            FIRST_TENANT_ID, () -> userService.findOrCreateSocialUser(
+                "jane@example.com", "Jane", "Doe", null, "SSO-000001-1", "subject", false, AuthorityConstants.ADMIN,
+                null));
+
+        assertThat(getUsers(FIRST_TENANT_ID))
+            .extracting(User::getAuthProvider, User::getPassword)
+            .containsExactly(tuple("SSO-000001-1", "x".repeat(60)));
     }
 
     @ParameterizedTest

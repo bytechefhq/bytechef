@@ -17,14 +17,21 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.domain.IdentityProviderDomain;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.web.authentication.TenantPrincipal;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.dto.SocialUserDTO;
+import com.bytechef.platform.user.dto.TenantUserDTO;
+import com.bytechef.platform.user.exception.AccountErrorType;
+import com.bytechef.platform.user.exception.AccountResourceException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
+import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
@@ -59,29 +66,47 @@ class CustomOidcUserServiceTest {
 
     private final AuthorityService authorityService = mock(AuthorityService.class);
     private final IdentityProviderService identityProviderService = mock(IdentityProviderService.class);
+    private final UserRegistrationFacade userRegistrationFacade = mock(UserRegistrationFacade.class);
     private final UserService userService = mock(UserService.class);
 
     private final CustomOidcUserService customOidcUserService = new CustomOidcUserService(
-        authorityService, identityProviderService, userService);
+        authorityService, identityProviderService, userRegistrationFacade, userService);
 
     @Test
     void testSocialSignInRejectsUnknownEmail() {
-        mockUnknownEmail();
+        when(userRegistrationFacade.signInSocialUser(createSocialUserDTO(EMAIL), false))
+            .thenThrow(new AccountResourceException("No account was found", AccountErrorType.ACCOUNT_NOT_FOUND));
 
         assertThatThrownBy(() -> customOidcUserService.loadUser(createOidcUserRequest("google", true)))
-            .isInstanceOf(OAuth2AuthenticationException.class);
+            .isInstanceOfSatisfying(
+                OAuth2AuthenticationException.class,
+                exception -> assertThat(exception.getError()
+                    .getErrorCode()).isEqualTo("account_not_found"));
+
+        verifyNoInteractions(userService);
     }
 
     @ParameterizedTest
     @NullSource
     @ValueSource(booleans = false)
-    void testSocialSignInDoesNotIdentifyAUserByAnUnverifiedEmail(Boolean emailVerified) {
-        mockUnverifiedEmail("GOOGLE");
+    void testSocialSignInOfALinkedUserHidesAnUnverifiedEmail(Boolean emailVerified) {
+        User user = new User();
 
-        assertThatThrownBy(() -> customOidcUserService.loadUser(createOidcUserRequest("google", emailVerified)))
-            .isInstanceOf(OAuth2AuthenticationException.class);
+        user.setLogin("someone");
 
-        verifyNoEmailWasUsed();
+        when(userRegistrationFacade.signInSocialUser(createSocialUserDTO(null), false))
+            .thenReturn(new TenantUserDTO(user, "000003"));
+
+        OidcUser oidcUser = customOidcUserService.loadUser(createOidcUserRequest("google", emailVerified));
+
+        assertThat(oidcUser.getName()).isEqualTo("someone");
+        assertThat(oidcUser.getEmail()).isNull();
+        assertThat(oidcUser.<String>getAttribute("email")).isNull();
+        assertThat(oidcUser).isInstanceOfSatisfying(
+            TenantPrincipal.class,
+            tenantPrincipal -> assertThat(tenantPrincipal.getTenantId()).isEqualTo("000003"));
+
+        verifyNoInteractions(userService);
     }
 
     @Test
@@ -107,24 +132,6 @@ class CustomOidcUserServiceTest {
             .contains("sso-1")
             .contains("email_verified")
             .doesNotContain(EMAIL);
-    }
-
-    @Test
-    void testSocialSignInOfALinkedUserHidesAnUnverifiedEmail() {
-        User user = new User();
-
-        user.setLogin("someone");
-
-        when(
-            userService.findOrCreateSocialUser(
-                isNull(), any(), any(), any(), eq("GOOGLE"), eq("subject"), anyBoolean(), any(), any()))
-                    .thenReturn(user);
-
-        OidcUser oidcUser = customOidcUserService.loadUser(createOidcUserRequest("google", false));
-
-        assertThat(oidcUser.getName()).isEqualTo("someone");
-        assertThat(oidcUser.getEmail()).isNull();
-        assertThat(oidcUser.<String>getAttribute("email")).isNull();
     }
 
     @Test
@@ -219,6 +226,10 @@ class CustomOidcUserServiceTest {
     private void verifyNoEmailWasUsed() {
         verify(userService, never()).findOrCreateSocialUser(
             anyString(), any(), any(), any(), any(), any(), anyBoolean(), any(), any());
+    }
+
+    private static SocialUserDTO createSocialUserDTO(String email) {
+        return new SocialUserDTO("GOOGLE", "subject", email, "Some", "One", "https://example.com/avatar.png");
     }
 
     private static OidcUserRequest createOidcUserRequest(String registrationId, Boolean emailVerified) {

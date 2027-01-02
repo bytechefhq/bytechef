@@ -18,6 +18,7 @@ package com.bytechef.security.web.rememberme;
 
 import com.bytechef.commons.util.RandomUtils;
 import com.bytechef.platform.security.exception.UserNotActivatedException;
+import com.bytechef.platform.security.web.authentication.TenantPrincipal;
 import com.bytechef.platform.security.web.authentication.TenantWebAuthenticationDetails;
 import com.bytechef.platform.security.web.config.TwoFactorAuthenticationCustomizer;
 import com.bytechef.platform.user.domain.PersistentToken;
@@ -26,8 +27,8 @@ import com.bytechef.platform.user.service.PersistentTokenService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.config.RememberMeKey;
 import com.bytechef.security.web.authentication.LoginUserDetailsLoader;
-import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.security.web.authentication.TwoFactorSuccessHandler;
+import com.bytechef.security.web.oauth2.SignedInSession;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
@@ -240,6 +241,13 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
     }
 
     @Override
+    public void loginFail(HttpServletRequest request, HttpServletResponse response) {
+        if (!SignedInSession.isKeptAfterFailure(request)) {
+            super.loginFail(request, response);
+        }
+    }
+
+    @Override
     public void loginSuccess(
         HttpServletRequest request, HttpServletResponse response, Authentication successfulAuthentication) {
 
@@ -340,24 +348,21 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
         token.setTwoFactorVerified(twoFactorVerified);
         token.setUserAgent(request.getHeader("User-Agent"));
 
+        if (multiTenantEnabled) {
+            TenantContext.runWithTenantId(tenantId, () -> issueToken(token, request, response));
+        } else {
+            issueToken(token, request, response);
+        }
+    }
+
+    private void issueToken(PersistentToken token, HttpServletRequest request, HttpServletResponse response) {
         try {
-            if (multiTenantEnabled) {
-                TenantContext.runWithTenantId(tenantId, () -> {
-                    persistentTokenService.save(token);
+            persistentTokenService.save(token);
 
-                    addCookie(token, TenantContext.getCurrentTenantId(), request, response);
+            addCookie(token, TenantContext.getCurrentTenantId(), request, response);
 
-                    request.setAttribute(
-                        ISSUED_TOKEN_ATTRIBUTE, new IssuedToken(token.getSeries(), TenantContext.getCurrentTenantId()));
-                });
-            } else {
-                persistentTokenService.save(token);
-
-                addCookie(token, TenantContext.getCurrentTenantId(), request, response);
-
-                request.setAttribute(
-                    ISSUED_TOKEN_ATTRIBUTE, new IssuedToken(token.getSeries(), TenantContext.getCurrentTenantId()));
-            }
+            request.setAttribute(
+                ISSUED_TOKEN_ATTRIBUTE, new IssuedToken(token.getSeries(), TenantContext.getCurrentTenantId()));
         } catch (DataAccessException e) {
             log.error("Failed to save persistent token ", e);
         }
@@ -523,8 +528,8 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
     private Optional<String> fetchAuthenticatedTenantId(
         HttpServletRequest request, Authentication authentication, String login) {
 
-        if (authentication.getPrincipal() instanceof TenantUser tenantUser) {
-            return Optional.of(tenantUser.getTenantId());
+        if (authentication.getPrincipal() instanceof TenantPrincipal tenantPrincipal) {
+            return Optional.of(tenantPrincipal.getTenantId());
         }
 
         HttpSession session = request.getSession(false);
