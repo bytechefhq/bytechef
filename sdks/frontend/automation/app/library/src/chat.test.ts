@@ -9,7 +9,7 @@ import {type BuiltEntryI, buildEntry, SOURCE} from './test/builtEntry';
 
 const FORBIDDEN_LIST = /^const FORBIDDEN = \[([^\]]+)\];$/m;
 
-const MAXIMUM_BYTES = 30_000;
+const MAXIMUM_BYTES = 63_000;
 
 describe('the entry point of the chat', () => {
     let builtEntry: BuiltEntryI;
@@ -24,7 +24,7 @@ describe('the entry point of the chat', () => {
         expect(modules).toContain('chat/useAgentChat.ts');
         expect(modules).toContain('generated/chat/appChat.ts');
         expect(
-            modules.filter((module) => !/^(chat\.ts$|chat\/|files\/fileTexts\.ts$|generated\/chat\/)/.test(module))
+            modules.filter((module) => !/^(chat\.ts$|chat\/|files\/|generated\/(chat|pictures)\/)/.test(module))
         ).toEqual([]);
         expect(imports).toEqual(['react']);
     });

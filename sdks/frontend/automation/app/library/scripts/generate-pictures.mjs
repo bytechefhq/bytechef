@@ -10,6 +10,7 @@ const REPAIR = 'run "npm run generate:pictures" in sdks/frontend/automation/app/
 const SETS = [
     {
         files: [
+            'chatFiles',
             'fileChecks',
             'fileMessages',
             'fileNames',
@@ -24,7 +25,7 @@ const SETS = [
         targetFolder: 'pictures',
     },
     {
-        files: ['appChat', 'callErrors', 'chatTexts', 'chatTypes', 'followAnswer'],
+        files: ['addedFiles', 'appChat', 'callErrors', 'chatTexts', 'chatTypes', 'followAnswer'],
         sourceFolder: 'chat',
         targetFolder: 'chat',
     },

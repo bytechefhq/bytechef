@@ -100,6 +100,13 @@ public class AppChatFileFacadeImpl implements AppChatFileFacade {
     }
 
     @Override
+    public void requireAgent(String agentKey) {
+        Caller caller = getCaller();
+
+        checkAgent(caller.appInstance(), agentKey);
+    }
+
+    @Override
     public AppChatFileDTO uploadFile(
         String agentKey, String name, OptionalLong announcedLength, InputStream inputStream) {
 

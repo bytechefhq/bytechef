@@ -5,6 +5,7 @@
  */
 package com.bytechef.ee.automation.app.public_.web.rest;
 
+import com.bytechef.ee.automation.app.public_.web.rest.model.AppChatFileModel;
 import com.bytechef.ee.automation.app.public_.web.rest.model.AppChatModel;
 import com.bytechef.ee.automation.app.public_.web.rest.model.AppConversationMessageModel;
 import com.bytechef.ee.automation.app.public_.web.rest.model.AppConversationModel;
@@ -39,7 +40,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-31T08:56:25.148764+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-31T09:31:59.260473+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "app-chat", description = "The App Chat Public API")
 public interface AppChatApi {
@@ -47,6 +48,82 @@ public interface AppChatApi {
     default Optional<NativeWebRequest> getRequest() {
         return Optional.empty();
     }
+
+    String PATH_DELETE_CHAT_FILE = "/agents/{agentKey}/files/{fileId}";
+    /**
+     * DELETE /agents/{agentKey}/files/{fileId} : Deletes a file that was not sent
+     * Deletes a file that no message has taken yet.
+     *
+     * @param agentKey The key under which an agent is bound to the app. (required)
+     * @param fileId The id of a file, from the answer of the upload or from a message. (required)
+     * @return The file is deleted. (status code 204)
+     *         or Unauthorized (status code 401)
+     *         or Forbidden (status code 403)
+     *         or Not found (status code 404)
+     *         or Internal server error (status code 500)
+     */
+    @Operation(
+        operationId = "deleteChatFile",
+        summary = "Deletes a file that was not sent",
+        description = "Deletes a file that no message has taken yet.",
+        tags = { "app-chat" },
+        responses = {
+            @ApiResponse(responseCode = "204", description = "The file is deleted."),
+            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "404", description = "Not found", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            })
+        },
+        security = {
+            @SecurityRequirement(name = "userToken"),
+            @SecurityRequirement(name = "bearerAuth")
+        }
+    )
+    @RequestMapping(
+        method = RequestMethod.DELETE,
+        value = AppChatApi.PATH_DELETE_CHAT_FILE,
+        produces = { "application/json" }
+    )
+    default ResponseEntity<Void> deleteChatFile(
+        @Parameter(name = "agentKey", description = "The key under which an agent is bound to the app.", required = true, in = ParameterIn.PATH) @PathVariable("agentKey") String agentKey,
+        @Parameter(name = "fileId", description = "The id of a file, from the answer of the upload or from a message.", required = true, in = ParameterIn.PATH) @PathVariable("fileId") String fileId
+    ) {
+        getRequest().ifPresent(request -> {
+            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+            }
+        });
+        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
+
+    }
+
 
     String PATH_DELETE_CONVERSATION = "/agents/{agentKey}/conversations/{conversationId}";
     /**
@@ -535,6 +612,99 @@ public interface AppChatApi {
     }
 
 
+    String PATH_READ_CHAT_FILE = "/agents/{agentKey}/files/{fileId}";
+    /**
+     * GET /agents/{agentKey}/files/{fileId} : Reads a file of a chat
+     * Returns a file the signed-in person sent or uploaded, always as an attachment.
+     *
+     * @param agentKey The key under which an agent is bound to the app. (required)
+     * @param fileId The id of a file, from the answer of the upload or from a message. (required)
+     * @return The file. An app that sends the file on to a browser passes Content-Type, Content-Disposition, X-Content-Type-Options and Content-Security-Policy on unchanged. (status code 200)
+     *         or Unauthorized (status code 401)
+     *         or Forbidden (status code 403)
+     *         or Not found (status code 404)
+     *         or Too many requests (status code 429)
+     *         or Internal server error (status code 500)
+     */
+    @Operation(
+        operationId = "readChatFile",
+        summary = "Reads a file of a chat",
+        description = "Returns a file the signed-in person sent or uploaded, always as an attachment.",
+        tags = { "app-chat" },
+        responses = {
+            @ApiResponse(responseCode = "200", description = "The file. An app that sends the file on to a browser passes Content-Type, Content-Disposition, X-Content-Type-Options and Content-Security-Policy on unchanged.", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = org.springframework.core.io.Resource.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = org.springframework.core.io.Resource.class))
+            }),
+            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "404", description = "Not found", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "429", description = "Too many requests", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            })
+        },
+        security = {
+            @SecurityRequirement(name = "userToken"),
+            @SecurityRequirement(name = "bearerAuth")
+        }
+    )
+    @RequestMapping(
+        method = RequestMethod.GET,
+        value = AppChatApi.PATH_READ_CHAT_FILE,
+        produces = { "*/*", "application/json" }
+    )
+    default ResponseEntity<org.springframework.core.io.Resource> readChatFile(
+        @Parameter(name = "agentKey", description = "The key under which an agent is bound to the app.", required = true, in = ParameterIn.PATH) @PathVariable("agentKey") String agentKey,
+        @Parameter(name = "fileId", description = "The id of a file, from the answer of the upload or from a message.", required = true, in = ParameterIn.PATH) @PathVariable("fileId") String fileId
+    ) {
+        getRequest().ifPresent(request -> {
+            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+            }
+        });
+        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
+
+    }
+
+
     String PATH_SEND_MESSAGE = "/agents/{agentKey}/conversations/{conversationId}/messages";
     /**
      * POST /agents/{agentKey}/conversations/{conversationId}/messages : Sends a message
@@ -719,6 +889,146 @@ public interface AppChatApi {
     ) {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+            }
+        });
+        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
+
+    }
+
+
+    String PATH_UPLOAD_CHAT_FILE = "/agents/{agentKey}/files";
+    /**
+     * POST /agents/{agentKey}/files : Uploads a file for a chat
+     * Stores a file for a message to the agent. The body is the file itself: a JPEG or PNG picture, or a text file (.txt, .md or .csv) in UTF-8. The answer has the id that a message names in fileIds. A file that no message takes is removed later. It does not count towards the limit of calls per minute, but uploads have limits of their own (429).
+     *
+     * @param agentKey The key under which an agent is bound to the app. (required)
+     * @param xByteChefFileName The name of the file, percent-encoded as UTF-8. (required)
+     * @param body  (required)
+     * @return The file. (status code 201)
+     *         or Bad request (status code 400)
+     *         or Unauthorized (status code 401)
+     *         or Forbidden (status code 403)
+     *         or Not found (status code 404)
+     *         or Conflict (status code 409)
+     *         or Content too large (status code 413)
+     *         or Unsupported media type (status code 415)
+     *         or Too many requests (status code 429)
+     *         or Internal server error (status code 500)
+     *         or Insufficient storage (status code 507)
+     */
+    @Operation(
+        operationId = "uploadChatFile",
+        summary = "Uploads a file for a chat",
+        description = "Stores a file for a message to the agent. The body is the file itself: a JPEG or PNG picture, or a text file (.txt, .md or .csv) in UTF-8. The answer has the id that a message names in fileIds. A file that no message takes is removed later. It does not count towards the limit of calls per minute, but uploads have limits of their own (429).",
+        tags = { "app-chat" },
+        responses = {
+            @ApiResponse(responseCode = "201", description = "The file.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = AppChatFileModel.class))
+            }),
+            @ApiResponse(responseCode = "400", description = "Bad request", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "404", description = "Not found", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "409", description = "Conflict", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "413", description = "Content too large", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "415", description = "Unsupported media type", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "429", description = "Too many requests", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "507", description = "Insufficient storage", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            })
+        },
+        security = {
+            @SecurityRequirement(name = "userToken"),
+            @SecurityRequirement(name = "bearerAuth")
+        }
+    )
+    @RequestMapping(
+        method = RequestMethod.POST,
+        value = AppChatApi.PATH_UPLOAD_CHAT_FILE,
+        produces = { "application/json" },
+        consumes = { "application/octet-stream" }
+    )
+    default ResponseEntity<AppChatFileModel> uploadChatFile(
+        @Parameter(name = "agentKey", description = "The key under which an agent is bound to the app.", required = true, in = ParameterIn.PATH) @PathVariable("agentKey") String agentKey,
+        @NotNull @Parameter(name = "X-ByteChef-File-Name", description = "The name of the file, percent-encoded as UTF-8.", required = true, in = ParameterIn.HEADER) @RequestHeader(value = "X-ByteChef-File-Name", required = true) String xByteChefFileName,
+        @Parameter(name = "body", description = "", required = true) @Valid @RequestBody org.springframework.core.io.Resource body
+    ) {
+        getRequest().ifPresent(request -> {
+            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
                     String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);

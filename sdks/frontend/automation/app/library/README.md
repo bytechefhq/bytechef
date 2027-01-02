@@ -375,6 +375,8 @@ const conversationId = conversation?.id ?? crypto.randomUUID();
 
 await bytechef.agents.sendMessage('support', conversationId, {clientMessageId: crypto.randomUUID(), text: 'Hello'});
 
+const {id} = await bytechef.agents.uploadFile('support', new File(['a;b'], 'list.csv')); // goes into fileIds of a message
+
 const events = await bytechef.agents.openEvents('support', conversationId, {signal}); // a ReadableStream of bytes
 ```
 
@@ -919,7 +921,16 @@ second of the two middleware it returns.
   second tab. `newChat` starts another conversation, `loadConversations` fills `conversations`, and `openConversation` and
   `deleteConversation` take an id from there. `send` resolves with `false` when the message was not sent; keep the text then.
   `getEndText(message)` says why an answer ended early.
-- **Approvals, questions and files** are not part of this chat yet. When the agent needs an approval or asks a question, the
+- **Files** go with a message. Give `addFiles` the files of an `<input accept={ACCEPTED_FILES} multiple type="file">`: JPEG, PNG and
+  WebP pictures, which are made smaller when they are too large, and `.txt`, `.md` and `.csv` files. They are sent at once, one after
+  the other. `files` lists them with `percent`, an `error` of their own, and `storedFile` once they are ready; `removeFile(key)`
+  takes one out, but not while the message is being sent. `send` takes the files along and does nothing while one is not ready or has an error, which `fileError` says.
+  `message.files` are the files of a sent message, and `downloadFile(file)` saves one. `agent.fileLimits` has the limits.
+- **A person reads only their own files,** through every agent of the app that they may use. ByteChef deletes a file that was not
+  sent, and the files of a conversation with it.
+- **The largest file** is ByteChef's limit, never above 10 MB, and 4 MB when the variable `VERCEL` is set. `maxFileSizeBytes` in the options of
+  `chatHandler` replaces the 4 MB. The files share the memory and the places of the [file routes](#file-routes).
+- **Approvals and questions** are not part of this chat yet. When the agent needs an approval or asks a question, the
   answer stops, and `getEndText` says so.
 - **A host that ends long requests** does no harm: the hook connects again and shows the text so far. If the host holds the
   answer back until its end, the hook reads the conversation every five seconds instead.
@@ -931,19 +942,20 @@ second of the two middleware it returns.
 - Errors are `{code, message}`. Those a person can act on keep ByteChef's code, which begins with `APP_`. The handler adds these
   of its own:
 
-| Code                     | Status | Meaning                                                                        |
-| ------------------------ | ------ | ------------------------------------------------------------------------------ |
-| `NO_SIGN_IN`             | 401    | The app has no sign-in, and a chat needs one                                   |
-| `ORIGIN_NOT_ALLOWED`     | 403    | The request does not come from the app itself                                  |
-| `NOT_FOUND`              | 404    | The chat has no such address                                                   |
-| `METHOD_NOT_ALLOWED`     | 405    | The address takes another method, which the header `Allow` names               |
-| `REQUEST_INVALID`        | 400    | The JSON of a message is not valid                                             |
-| `REQUEST_NOT_RECEIVED`   | 408    | The JSON of a message did not arrive completely                                |
-| `REQUEST_TOO_LARGE`      | 413    | The JSON of a message has more than 64 KB                                      |
-| `UNSUPPORTED_MEDIA_TYPE` | 415    | The `Content-Type` of a message is another than `application/json`             |
-| `CHAT_SERVICE_FAILED`    | 502    | Everything else that goes wrong at ByteChef; the code is in the log of the app |
+| Code                           | Status | Meaning                                                                                                                       |
+| ------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `NO_SIGN_IN`                   | 401    | The app has no sign-in, and a chat needs one                                                                                  |
+| `ORIGIN_NOT_ALLOWED`           | 403    | The request does not come from the app itself                                                                                 |
+| `NOT_FOUND`                    | 404    | The chat has no such address                                                                                                  |
+| `METHOD_NOT_ALLOWED`           | 405    | The address takes another method, which the header `Allow` names                                                              |
+| `REQUEST_INVALID`              | 400    | The JSON of a message is not valid                                                                                            |
+| `REQUEST_NOT_RECEIVED`         | 408    | The JSON of a message did not arrive completely                                                                               |
+| `REQUEST_TOO_LARGE`            | 413    | The JSON of a message has more than 64 KB                                                                                     |
+| `UNSUPPORTED_MEDIA_TYPE`       | 415    | The `Content-Type` of a message is another than `application/json`, or that of a file another than `application/octet-stream` |
+| `APP_CHAT_FILES_NOT_SUPPORTED` | 404    | This version of ByteChef takes no files from an app on its own host                                                           |
+| `CHAT_SERVICE_FAILED`          | 502    | Everything else that goes wrong at ByteChef; the code is in the log of the app                                                |
 
-The log of the app never holds a message, an answer or the name of a person.
+The log of the app never holds a message, an answer, the name of a file or the name of a person.
 
 ## Vercel AI SDK
 

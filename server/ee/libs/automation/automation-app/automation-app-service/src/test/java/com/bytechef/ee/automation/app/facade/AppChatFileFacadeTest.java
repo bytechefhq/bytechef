@@ -210,8 +210,16 @@ class AppChatFileFacadeTest {
         when(appReach.getAgents(AGENT_KEY)).thenReturn(List.of());
 
         assertError(() -> upload("dot.png", PNG), AppErrorType.APP_AGENT_NOT_FOUND);
+        assertError(() -> appChatFileFacade.requireAgent(AGENT_KEY), AppErrorType.APP_AGENT_NOT_FOUND);
 
         verifyNoInteractions(appFileStorage);
+    }
+
+    @Test
+    void testAgentOfTheAppIsAccepted() {
+        appChatFileFacade.requireAgent(AGENT_KEY);
+
+        verify(appReach).getAgents(AGENT_KEY);
     }
 
     @Test
@@ -241,6 +249,7 @@ class AppChatFileFacadeTest {
         assertError(() -> upload("dot.png", PNG), AppErrorType.APP_USER_REQUIRED);
         assertError(() -> appChatFileFacade.getFile(FILE_ID), AppErrorType.APP_USER_REQUIRED);
         assertError(() -> appChatFileFacade.deleteFile(FILE_ID), AppErrorType.APP_USER_REQUIRED);
+        assertError(() -> appChatFileFacade.requireAgent(AGENT_KEY), AppErrorType.APP_USER_REQUIRED);
     }
 
     private static void assertError(ThrowingCallable throwingCallable, AppErrorType appErrorType) {

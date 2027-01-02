@@ -11,7 +11,6 @@ import {EarlyInputGuardContext} from './earlyInputGuardContext';
 import {useAppChat} from './useAppChat';
 import {useChatFiles} from './useChatFiles';
 
-import type {ChatFileI} from '../../shared/chat/chatTypes';
 import type {ChatOpeningI} from '../../shared/chatRequest';
 
 export interface ChatPaneProps {
@@ -82,6 +81,7 @@ const ChatPane = ({
         dropFiles,
         error: fileError,
         files,
+        getReadyFiles,
         markFilesMissing,
         removeFile,
     } = useChatFiles({agentKey, instanceId, limits: agent?.fileLimits, onSessionEnded});
@@ -141,7 +141,11 @@ const ChatPane = ({
     };
 
     const sendDraft = async () => {
-        const sentFiles = files.map(({storedFile}) => storedFile).filter((file): file is ChatFileI => !!file);
+        const sentFiles = getReadyFiles();
+
+        if (!sentFiles) {
+            return;
+        }
 
         const isSent = await send(draft.text, sentFiles);
 

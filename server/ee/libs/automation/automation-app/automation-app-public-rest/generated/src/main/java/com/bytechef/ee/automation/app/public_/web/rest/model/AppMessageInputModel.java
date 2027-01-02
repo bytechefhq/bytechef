@@ -5,6 +5,9 @@ import java.util.Objects;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonTypeName;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.lang.Nullable;
 import org.openapitools.jackson.nullable.JsonNullable;
@@ -22,10 +25,12 @@ import jakarta.annotation.Generated;
  */
 
 @JsonTypeName("AppMessageInput")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-31T08:56:25.148764+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-31T09:31:59.260473+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppMessageInputModel {
 
   private UUID clientMessageId;
+
+  private List<UUID> fileIds = new ArrayList<>();
 
   private String text;
 
@@ -62,6 +67,35 @@ public class AppMessageInputModel {
     this.clientMessageId = clientMessageId;
   }
 
+  public AppMessageInputModel fileIds(List<UUID> fileIds) {
+    this.fileIds = fileIds;
+    return this;
+  }
+
+  public AppMessageInputModel addFileIdsItem(UUID fileIdsItem) {
+    if (this.fileIds == null) {
+      this.fileIds = new ArrayList<>();
+    }
+    this.fileIds.add(fileIdsItem);
+    return this;
+  }
+
+  /**
+   * The ids of uploaded files that go with the message.
+   * @return fileIds
+   */
+  
+  @Schema(name = "fileIds", description = "The ids of uploaded files that go with the message.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("fileIds")
+  public List<UUID> getFileIds() {
+    return fileIds;
+  }
+
+  @JsonProperty("fileIds")
+  public void setFileIds(List<UUID> fileIds) {
+    this.fileIds = fileIds;
+  }
+
   public AppMessageInputModel text(String text) {
     this.text = text;
     return this;
@@ -93,12 +127,13 @@ public class AppMessageInputModel {
     }
     AppMessageInputModel appMessageInput = (AppMessageInputModel) o;
     return Objects.equals(this.clientMessageId, appMessageInput.clientMessageId) &&
+        Objects.equals(this.fileIds, appMessageInput.fileIds) &&
         Objects.equals(this.text, appMessageInput.text);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(clientMessageId, text);
+    return Objects.hash(clientMessageId, fileIds, text);
   }
 
   @Override
@@ -106,6 +141,7 @@ public class AppMessageInputModel {
     StringBuilder sb = new StringBuilder();
     sb.append("class AppMessageInputModel {\n");
     sb.append("    clientMessageId: ").append(toIndentedString(clientMessageId)).append("\n");
+    sb.append("    fileIds: ").append(toIndentedString(fileIds)).append("\n");
     sb.append("    text: ").append(toIndentedString(text)).append("\n");
     sb.append("}");
     return sb.toString();

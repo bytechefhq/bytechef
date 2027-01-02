@@ -6,8 +6,16 @@ const COPIES_FOLDER = path.join(
     import.meta.dirname,
     '../../../../../sdks/frontend/automation/app/library/src/generated'
 );
-const CHAT_FILE_NAMES = ['appChat.ts', 'callErrors.ts', 'chatTexts.ts', 'chatTypes.ts', 'followAnswer.ts'];
+const CHAT_FILE_NAMES = [
+    'addedFiles.ts',
+    'appChat.ts',
+    'callErrors.ts',
+    'chatTexts.ts',
+    'chatTypes.ts',
+    'followAnswer.ts',
+];
 const PICTURE_FILE_NAMES = [
+    'chatFiles.ts',
     'fileChecks.ts',
     'fileMessages.ts',
     'fileNames.ts',

@@ -1078,6 +1078,121 @@ paths:
           $ref: "#/components/responses/tooManyRequests"
         "500":
           $ref: "#/components/responses/internalServerError"
+  /agents/{agentKey}/files:
+    post:
+      description: "Stores a file for a message to the agent. The body is the file itself: a JPEG or PNG picture, or a text\
+        \ file (.txt, .md or .csv) in UTF-8. The answer has the id that a message names in fileIds. A file that no\
+        \ message takes is removed later. It does not count towards the limit of calls per minute, but uploads have\
+        \ limits of their own (429)."
+      summary: "Uploads a file for a chat"
+      tags:
+        - "app-chat"
+      operationId: "uploadChatFile"
+      security:
+        - bearerAuth: []
+          userToken: []
+      parameters:
+        - $ref: "#/components/parameters/agentKey"
+        - name: "X-ByteChef-File-Name"
+          description: "The name of the file, percent-encoded as UTF-8."
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: "string"
+              format: "binary"
+      responses:
+        "201":
+          description: "The file."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppChatFile"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "413":
+          $ref: "#/components/responses/contentTooLarge"
+        "415":
+          $ref: "#/components/responses/unsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+        "507":
+          $ref: "#/components/responses/insufficientStorage"
+  /agents/{agentKey}/files/{fileId}:
+    get:
+      description: "Returns a file the signed-in person sent or uploaded, always as an attachment."
+      summary: "Reads a file of a chat"
+      tags:
+        - "app-chat"
+      operationId: "readChatFile"
+      security:
+        - bearerAuth: []
+          userToken: []
+      parameters:
+        - $ref: "#/components/parameters/agentKey"
+        - $ref: "#/components/parameters/chatFileId"
+      responses:
+        "200":
+          description: "The file. An app that sends the file on to a browser passes Content-Type, Content-Disposition,\
+            \ X-Content-Type-Options and Content-Security-Policy on unchanged."
+          headers:
+            Content-Disposition:
+              description: "attachment, with the name of the file."
+              schema:
+                type: "string"
+          content:
+            '*/*':
+              schema:
+                type: "string"
+                format: "binary"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+    delete:
+      description: "Deletes a file that no message has taken yet."
+      summary: "Deletes a file that was not sent"
+      tags:
+        - "app-chat"
+      operationId: "deleteChatFile"
+      security:
+        - bearerAuth: []
+          userToken: []
+      parameters:
+        - $ref: "#/components/parameters/agentKey"
+        - $ref: "#/components/parameters/chatFileId"
+      responses:
+        "204":
+          description: "The file is deleted."
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "500":
+          $ref: "#/components/responses/internalServerError"
   /api/{path}:
     parameters:
       - name: "path"
@@ -1311,6 +1426,13 @@ components:
     agentKey:
       name: "agentKey"
       description: "The key under which an agent is bound to the app."
+      in: "path"
+      required: true
+      schema:
+        type: "string"
+    chatFileId:
+      name: "fileId"
+      description: "The id of a file, from the answer of the upload or from a message."
       in: "path"
       required: true
       schema:
@@ -2419,6 +2541,12 @@ components:
           description: "A UUID the app makes for this message. Send the same one when the same message is sent again."
           type: "string"
           format: "uuid"
+        fileIds:
+          description: "The ids of uploaded files that go with the message."
+          type: "array"
+          items:
+            type: "string"
+            format: "uuid"
         text:
           description: "The message of the person."
           type: "string"

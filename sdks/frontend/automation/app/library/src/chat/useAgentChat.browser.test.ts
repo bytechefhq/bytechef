@@ -37,8 +37,16 @@ vi.mock('../core/config', async (importOriginal) => {
     };
 });
 
+interface FileI {
+    id: string;
+    name: string;
+    size: number;
+    type: string;
+}
+
 interface MessageI {
     endReason: string | null;
+    files?: FileI[];
     id: string;
     role: string;
     state: string;
@@ -51,6 +59,8 @@ interface RecordedChatI {
     stream: {data: {message?: MessageI}; event: string}[];
     text: string;
 }
+
+const LIMITS = {maxCount: 2, maxPictureSizeBytes: 1000, maxTextSizeBytes: 10};
 
 const RECORDED_CHATS_PATH = resolve(
     import.meta.dirname,
@@ -68,11 +78,12 @@ class FakeAgent {
     answerEvents: () => Promise<Response> | Response = () => this.openStream();
     conversations = new Map<string, MessageI[]>();
     end: () => void = () => undefined;
+    readonly files = new Map<string, FileI>();
     lastConversationId: string | undefined;
     refuse: ((path: string, method: string) => Response | undefined) | undefined;
     sendEvent: (event: string, data: unknown) => void = () => undefined;
 
-    readonly answer: AnswerAgentCallType = (path, {body, method}) => {
+    readonly answer: AnswerAgentCallType = (path, {body, method}, init) => {
         const refusal = this.refuse?.(path, method);
 
         if (refusal !== undefined) {
@@ -88,11 +99,15 @@ class FakeAgent {
                 body: {
                     agentLabel: 'Support',
                     conversation: id === undefined ? null : {id, messages: this.conversations.get(id)},
-                    files: {maxCount: 5, maxPictureSizeBytes: 1, maxTextSizeBytes: 1},
+                    files: LIMITS,
                     maxMessageLength: 100,
                     remembers: true,
                 },
             });
+        }
+
+        if (collection === 'files') {
+            return this.answerFile(conversationId, method, init);
         }
 
         if (conversationId === '') {
@@ -107,8 +122,18 @@ class FakeAgent {
         }
 
         if (action === 'messages') {
-            const {clientMessageId, text} = JSON.parse(body) as {clientMessageId: string; text: string};
-            const question = {endReason: null, id: clientMessageId, role: 'USER', state: 'COMPLETED', text};
+            const {
+                clientMessageId,
+                fileIds = [],
+                text,
+            } = JSON.parse(body) as {clientMessageId: string; fileIds?: string[]; text: string};
+
+            if (fileIds.some((fileId) => !this.files.has(fileId))) {
+                return errorResponse(404, 'APP_FILE_NOT_FOUND');
+            }
+
+            const files = fileIds.map((fileId) => this.files.get(fileId)!);
+            const question = {endReason: null, files, id: clientMessageId, role: 'USER', state: 'COMPLETED', text};
             const running = {endReason: null, id: 'm2', role: 'ASSISTANT', state: 'RUNNING', text: ''};
 
             this.conversations.set(conversationId, [question, running]);
@@ -135,6 +160,34 @@ class FakeAgent {
 
         return new Response(null, {status: 204});
     };
+
+    answerFile(fileId: string, method: string, init?: RequestInit): Response {
+        if (method === 'POST') {
+            const {size} = init!.body as Blob;
+            const name = decodeURIComponent(new Headers(init!.headers).get('x-bytechef-file-name')!);
+            const file = {id: `00000000-0000-4000-8000-00000000000${this.files.size + 1}`, name, size, type: 'TEXT'};
+
+            this.files.set(file.id, file);
+
+            return jsonResponse({body: file, status: 201});
+        }
+
+        if (method === 'DELETE') {
+            this.files.delete(fileId);
+
+            return new Response(null, {status: 204});
+        }
+
+        return this.files.has(fileId)
+            ? new Response('a;b', {
+                  headers: {
+                      'content-disposition': 'attachment; filename="list.csv"',
+                      'content-security-policy': 'sandbox',
+                      'x-content-type-options': 'nosniff',
+                  },
+              })
+            : errorResponse(404, 'APP_FILE_NOT_FOUND', 'The file does not exist');
+    }
 
     change(message: Partial<MessageI>): MessageI {
         const messages = this.conversations.get(this.lastConversationId!)!;
@@ -278,7 +331,7 @@ describe('useAgentChat with the handler of the app', () => {
         await startApp();
         await show();
 
-        expect(chat.agent).toEqual({label: 'Support', maxMessageLength: 100, remembers: true});
+        expect(chat.agent).toEqual({fileLimits: LIMITS, label: 'Support', maxMessageLength: 100, remembers: true});
         expect(chat.messages).toEqual([]);
 
         await sendText('How are you?');
@@ -532,5 +585,176 @@ describe('useAgentChat with the handler of the app', () => {
         await act(async () => root.unmount());
 
         expect(FakeEventSource.open).toEqual([]);
+    });
+
+    describe('with files', () => {
+        const addFiles = async (...files: File[]) => {
+            await act(async () => chat.addFiles(files));
+        };
+
+        const addStoredFile = async (name = 'list.csv') => {
+            await addFiles(new File(['a;b'], name));
+            await waitFor(() => expect(chat.files.at(-1)!.storedFile).toBeDefined());
+        };
+
+        it('sends a message with its files and shows them under it', async () => {
+            await startApp();
+            await show();
+            await addFiles(new File(['a;b'], 'list.csv'), new File(['Hi'], 'note.md'));
+
+            expect(chat.files.map(({name}) => name)).toEqual(['list.csv', 'note.md']);
+
+            await act(async () => {
+                expect(await chat.send('Read them')).toBe(false);
+            });
+
+            expect(chat.fileError).toBe('Wait until the files are added.');
+
+            await waitFor(() => expect(chat.files.every(({storedFile}) => storedFile)).toBe(true));
+
+            await sendText('Read them');
+
+            expect(chat.files).toEqual([]);
+            expect(chat.fileError).toBeUndefined();
+            expect(chat.messages[0]!.files!.map(({name}) => name)).toEqual(['list.csv', 'note.md']);
+            expect(agent.conversations.get(chat.conversationId!)![0]!.files).toHaveLength(2);
+
+            const uploads = requests.filter(({url}) => url === '/api/chat/support/files');
+
+            expect(uploads.map(({method}) => method)).toEqual(['GET', 'POST', 'GET', 'POST']);
+            expect(uploads[0]!.headers).toEqual({'X-ByteChef-File-Upload': '1'});
+        });
+
+        it('says why a file was refused and sends nothing until it is removed', async () => {
+            await startApp();
+            await show();
+            await addFiles(new File(['MZ'], 'app.exe'), new File(['a'.repeat(11)], 'long.txt'));
+            await waitFor(() => expect(chat.files.every(({error}) => error)).toBe(true));
+
+            expect(chat.files.map(({error}) => error)).toEqual([
+                'Only JPEG, PNG and WebP pictures, text files and CSV files can be sent.',
+                'The file is larger than 10 bytes',
+            ]);
+            expect(agent.files.size).toBe(0);
+
+            await act(async () => {
+                expect(await chat.send('Hi')).toBe(false);
+            });
+
+            expect(chat.fileError).toBe('Remove the files that could not be added.');
+
+            await act(async () => chat.files.forEach(({key}) => chat.removeFile(key)));
+            await sendText();
+
+            expect(chat.messages[0]!.files).toEqual([]);
+        });
+
+        it('deletes a removed file, and the unsent ones when the chat is closed', async () => {
+            await startApp();
+            await show();
+            await addStoredFile('a.txt');
+            await act(async () => chat.removeFile(chat.files[0]!.key));
+            await waitFor(() => expect(agent.files.size).toBe(0));
+
+            await addStoredFile('b.txt');
+            await act(async () => root.unmount());
+            await waitFor(() => expect(agent.files.size).toBe(0));
+
+            root = createRoot(document.createElement('div'));
+        });
+
+        it('keeps the files of a message that was refused and marks those that are gone', async () => {
+            await startApp();
+            await show();
+            await addStoredFile();
+
+            agent.files.clear();
+
+            await act(async () => {
+                expect(await chat.send('Read it')).toBe(false);
+            });
+
+            expect(chat.files[0]!.error).toBe('This file is no longer available. Remove it and add it again.');
+        });
+
+        it('sends every file that was there, and removes none while the message is on its way', async () => {
+            await startApp();
+            await show();
+            await addStoredFile();
+
+            await act(async () => {
+                const sending = chat.send('Read it');
+
+                chat.removeFile(chat.files[0]!.key);
+
+                expect(await sending).toBe(true);
+            });
+
+            expect(chat.messages[0]!.files).toHaveLength(1);
+            expect(agent.files.size).toBe(1);
+        });
+
+        it('stores nothing of a file that is removed during its upload', async () => {
+            await startApp();
+            await show();
+            await act(async () => {
+                chat.addFiles([new File(['a'], 'a.txt'), new File(['b'], 'b.txt')]);
+            });
+            await act(async () => chat.removeFile(chat.files[0]!.key));
+            await waitFor(() => expect(chat.files[0]!.storedFile).toBeDefined());
+
+            expect(chat.files.map(({name}) => name)).toEqual(['b.txt']);
+
+            await waitFor(() => expect([...agent.files.values()].map(({name}) => name)).toEqual(['b.txt']));
+        });
+
+        it('asks for the sign-in when it ends before an upload', async () => {
+            await startApp();
+            await show();
+
+            cookie = undefined;
+
+            await addFiles(new File(['a'], 'a.txt'));
+            await waitFor(() => expect(chat.needsSignIn).toBe(true));
+
+            expect(chat.files[0]!.error).toBe('You are not signed in. Sign in, then try again.');
+        });
+
+        it('saves a file of a message, and says why it could not', async () => {
+            const createObjectURL = vi.fn(() => 'blob:1');
+            const names: string[] = [];
+
+            vi.stubGlobal('URL', Object.assign(URL, {createObjectURL, revokeObjectURL: vi.fn()}));
+            vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+                names.push(this.download);
+            });
+
+            await startApp();
+            await show();
+            await addStoredFile();
+            await sendText();
+
+            const [file] = chat.messages[0]!.files!;
+
+            await act(async () => await chat.downloadFile(file!));
+
+            expect(names).toEqual(['list.csv']);
+
+            agent.files.clear();
+
+            await act(async () => await chat.downloadFile(file!));
+
+            expect(chat.fileError).toBe('The file does not exist');
+            expect(names).toHaveLength(1);
+        });
+
+        it('uploads a file once in the strict mode of React', async () => {
+            await startApp();
+            await act(async () => root.render(createElement(StrictMode, null, createElement(Chat))));
+            await waitFor(() => expect(chat.isLoading).toBe(false));
+            await addStoredFile();
+
+            expect(agent.files.size).toBe(1);
+        });
     });
 });

@@ -1,4 +1,4 @@
-import {getEndText, useAgentChat} from '@bytechef/app/chat';
+import {ACCEPTED_FILES, formatFileSize, getEndText, useAgentChat} from '@bytechef/app/chat';
 import {createFileRoute} from '@tanstack/react-router';
 import {type FormEvent, useState} from 'react';
 
@@ -6,11 +6,15 @@ export const Route = createFileRoute('/chat')({component: Chat});
 
 function Chat() {
     const {
+        addFiles,
         agent,
         conversationId,
         conversations,
         deleteConversation,
+        downloadFile,
         error,
+        fileError,
+        files,
         isConnecting,
         isLoading,
         isWorking,
@@ -21,6 +25,7 @@ function Chat() {
         newChat,
         openConversation,
         reload,
+        removeFile,
         send,
         stop,
     } = useAgentChat('support');
@@ -43,6 +48,11 @@ function Chat() {
                     <li data-role={message.role} data-state={message.state} key={message.id}>
                         <pre>{message.text}</pre>
                         <small>{getEndText(message)}</small>
+                        {message.files?.map((file) => (
+                            <button key={file.id} onClick={() => downloadFile(file)} type="button">
+                                {file.name}
+                            </button>
+                        ))}
                     </li>
                 ))}
             </ol>
@@ -56,6 +66,28 @@ function Chat() {
             )}
             <form onSubmit={submit}>
                 <textarea aria-label="Message" onChange={({target}) => setText(target.value)} value={text} />
+                <input
+                    accept={ACCEPTED_FILES}
+                    aria-label="Files"
+                    multiple
+                    onChange={({target}) => {
+                        addFiles([...(target.files ?? [])]);
+
+                        target.value = '';
+                    }}
+                    type="file"
+                />
+                <ul id="files">
+                    {files.map(({error: problem, key, name, percent, size, storedFile}) => (
+                        <li data-ready={storedFile !== undefined && !problem} key={key}>
+                            {name} {problem ?? (storedFile ? formatFileSize(size) : `${percent} %`)}
+                            <button aria-label={`Remove ${name}`} onClick={() => removeFile(key)} type="button">
+                                Remove
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+                <p id="file-error">{fileError}</p>
                 <button type="submit">Send</button>
                 <button disabled={!isWorking} onClick={stop} type="button">
                     Stop

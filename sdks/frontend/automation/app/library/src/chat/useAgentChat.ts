@@ -1,9 +1,18 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import {type AppChatType, createAppChat, INITIAL_CHAT_STATE} from '../generated/chat/appChat';
+import {SessionEndedError} from '../generated/chat/callErrors';
 import {getErrorText} from '../generated/chat/chatTexts';
-import type {ChatMessageI, ChatSummaryI} from '../generated/chat/chatTypes';
+import type {ChatFileI, ChatFileLimitsI, ChatMessageI, ChatSummaryI} from '../generated/chat/chatTypes';
+import {createTurns} from '../files/turns';
+import {
+    type AddedFileI,
+    type AddedFilesType,
+    createAddedFiles,
+    INITIAL_ADDED_FILES_STATE,
+} from '../generated/chat/addedFiles';
 import {createChatClient} from './chatClient';
+import {type ChatFileClientI, createChatFileClient} from './chatFiles';
 import {CHAT_SIGN_IN_MESSAGE} from './chatRefusals';
 import {generateUuid} from './uuid';
 
@@ -13,6 +22,8 @@ export interface UseAgentChatOptionsI {
 }
 
 export interface ChatAgentInfoI {
+    /** The most files of a message, and the largest picture and text file. Undefined until ByteChef names them. */
+    fileLimits?: ChatFileLimitsI;
     label: string;
     maxMessageLength: number;
     /** Whether the agent remembers earlier messages of the conversation. */
@@ -20,6 +31,11 @@ export interface ChatAgentInfoI {
 }
 
 export interface AgentChatI {
+    /**
+     * Adds files to the next message: JPEG, PNG and WebP pictures, which are made smaller when they are too large, and `.txt`,
+     * `.md` and `.csv` files. They are sent to ByteChef at once, one after the other.
+     */
+    addFiles: (files: File[]) => void;
     /** Undefined until the chat is loaded. */
     agent?: ChatAgentInfoI;
     conversationId?: string;
@@ -27,8 +43,14 @@ export interface AgentChatI {
     conversations?: ChatSummaryI[];
     /** Resolves with whether the conversation is gone. When it was open, a new one starts. */
     deleteConversation: (conversationId: string) => Promise<boolean>;
+    /** Loads a file of a message and lets the browser save it. */
+    downloadFile: (file: ChatFileI) => Promise<void>;
     /** A text for the person about the open conversation. */
     error?: string;
+    /** A text for the person about the files as a whole. A file that failed has its own `error`. */
+    fileError?: string;
+    /** The files of the next message. One is ready once it has a `storedFile`. */
+    files: AddedFileI[];
     /** Whether the connection to a running answer is lost and is being made again. */
     isConnecting: boolean;
     isLoading: boolean;
@@ -47,9 +69,14 @@ export interface AgentChatI {
     newChat: () => void;
     /** Resolves with whether the conversation is open now. */
     openConversation: (conversationId: string) => Promise<boolean>;
+    /** Takes a file out of the next message, by its `key`. Does nothing while the message is being sent. */
+    removeFile: (key: number) => void;
     /** Loads the chat again, for example after an error. */
     reload: () => void;
-    /** Resolves with whether the message was sent, so keep the text of the person when it was not. */
+    /**
+     * Sends the text with the files. Resolves with whether the message was sent, so keep the text of the person when it was
+     * not, for example because a file is still on its way.
+     */
     send: (text: string) => Promise<boolean>;
     stop: () => void;
 }
@@ -64,7 +91,13 @@ export function useAgentChat(agentKey: string, {basePath = DEFAULT_BASE_PATH}: U
     const [needsSignIn, setNeedsSignIn] = useState(false);
     const [state, setState] = useState(INITIAL_CHAT_STATE);
 
+    const [addedFiles, setAddedFiles] = useState(INITIAL_ADDED_FILES_STATE);
+    const [downloadError, setDownloadError] = useState<string | undefined>(undefined);
+
+    const addedFilesRef = useRef<AddedFilesType | undefined>(undefined);
     const chatRef = useRef<AppChatType | undefined>(undefined);
+    const sendingFilesRef = useRef<AddedFilesType | undefined>(undefined);
+    const downloadRef = useRef<((file: ChatFileI) => Promise<void>) | undefined>(undefined);
 
     const deleteConversation = useCallback(
         async (conversationId: string) => (await chatRef.current?.deleteConversation(conversationId)) ?? false,
@@ -81,10 +114,75 @@ export function useAgentChat(agentKey: string, {basePath = DEFAULT_BASE_PATH}: U
 
         void chatRef.current?.open();
     }, []);
-    const send = useCallback(async (text: string) => (await chatRef.current?.send(text)) ?? false, []);
+    const removeFile = useCallback((key: number) => {
+        const files = addedFilesRef.current;
+
+        if (files !== undefined && files !== sendingFilesRef.current) {
+            setDownloadError(undefined);
+
+            files.removeFile(key);
+        }
+    }, []);
+    const downloadFile = useCallback(async (file: ChatFileI) => await downloadRef.current?.(file), []);
+    const send = useCallback(async (text: string) => {
+        const files = addedFilesRef.current;
+        const readyFiles = files?.getReadyFiles();
+
+        if (readyFiles === undefined || files === sendingFilesRef.current) {
+            return false;
+        }
+
+        sendingFilesRef.current = files;
+
+        try {
+            if (!(await chatRef.current?.send(text, readyFiles))) {
+                return false;
+            }
+        } finally {
+            if (sendingFilesRef.current === files) {
+                sendingFilesRef.current = undefined;
+            }
+        }
+
+        files?.dropFiles(readyFiles);
+
+        setDownloadError(undefined);
+
+        return true;
+    }, []);
     const stop = useCallback(() => void chatRef.current?.stop(), []);
 
+    const download = useCallback(async (fileClient: ChatFileClientI, fileId: string, signal: AbortSignal) => {
+        setDownloadError(undefined);
+
+        try {
+            await fileClient.download(fileId, signal);
+        } catch (error) {
+            if (signal.aborted) {
+                return;
+            }
+
+            if (error instanceof SessionEndedError) {
+                setNeedsSignIn(true);
+            } else {
+                setDownloadError(getErrorText(error));
+            }
+        }
+    }, []);
+
     useEffect(() => {
+        const fileClient = createChatFileClient(agentKey, basePath);
+        const downloads = new AbortController();
+        const uploadTurns = createTurns();
+
+        const files = createAddedFiles({
+            onChange: setAddedFiles,
+            onSessionEnded: () => setNeedsSignIn(true),
+            remove: fileClient.remove,
+            upload: (file, limits, onProgress, signal) =>
+                uploadTurns.run(() => fileClient.upload(file, limits, onProgress, signal), signal),
+        });
+
         const chat = createAppChat({
             agentKey,
             client: createChatClient(agentKey, basePath),
@@ -92,13 +190,17 @@ export function useAgentChat(agentKey: string, {basePath = DEFAULT_BASE_PATH}: U
             getErrorText,
             onAnswered: () => undefined,
             onChange: setState,
-            onFilesMissing: () => undefined,
+            onFilesMissing: () => files.markFilesMissing(),
             onSessionEnded: () => setNeedsSignIn(true),
         });
 
+        addedFilesRef.current = files;
         chatRef.current = chat;
+        downloadRef.current = ({id}) => download(fileClient, id, downloads.signal);
 
         setNeedsSignIn(false);
+        setAddedFiles(INITIAL_ADDED_FILES_STATE);
+        setDownloadError(undefined);
         setState(INITIAL_CHAT_STATE);
 
         void chat.open();
@@ -111,25 +213,44 @@ export function useAgentChat(agentKey: string, {basePath = DEFAULT_BASE_PATH}: U
             window.removeEventListener('focus', refresh);
 
             chat.close();
+            downloads.abort();
+            files.close();
         };
-    }, [agentKey, basePath]);
+    }, [agentKey, basePath, download]);
 
     const agent = useMemo(() => {
         if (state.agent === undefined) {
             return undefined;
         }
 
-        const {label, maxMessageLength, remembers} = state.agent;
+        const {fileLimits, label, maxMessageLength, remembers} = state.agent;
 
-        return {label, maxMessageLength, remembers};
+        return {fileLimits, label, maxMessageLength, remembers};
     }, [state.agent]);
 
+    const fileLimits = agent?.fileLimits;
+
+    const addFiles = useCallback(
+        (newFiles: File[]) => {
+            setDownloadError(undefined);
+
+            if (fileLimits !== undefined) {
+                addedFilesRef.current?.addFiles(newFiles, fileLimits);
+            }
+        },
+        [fileLimits]
+    );
+
     return {
+        addFiles,
         agent,
         conversationId: state.conversationId,
         conversations: state.conversations,
         deleteConversation,
+        downloadFile,
         error: needsSignIn ? CHAT_SIGN_IN_MESSAGE : state.error,
+        fileError: downloadError ?? addedFiles.error,
+        files: addedFiles.files,
         isConnecting: state.isConnecting,
         isLoading: state.isLoading,
         isLoadingConversations: state.isLoadingConversations,
@@ -142,6 +263,7 @@ export function useAgentChat(agentKey: string, {basePath = DEFAULT_BASE_PATH}: U
         newChat,
         openConversation,
         reload,
+        removeFile,
         send,
         stop,
     };

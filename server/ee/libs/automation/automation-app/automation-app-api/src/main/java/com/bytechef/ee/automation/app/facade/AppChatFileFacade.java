@@ -23,5 +23,7 @@ public interface AppChatFileFacade {
 
     AppChatFileContentDTO getFile(String fileId);
 
+    void requireAgent(String agentKey);
+
     AppChatFileDTO uploadFile(String agentKey, String name, OptionalLong announcedLength, InputStream inputStream);
 }

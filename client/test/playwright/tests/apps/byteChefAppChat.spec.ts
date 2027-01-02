@@ -399,7 +399,9 @@ test.describe('The chat of an app run by ByteChef', () => {
 
         await chooseFiles([{buffer: Buffer.from('%PDF-1.7'), mimeType: 'application/pdf', name: 'manual.pdf'}]);
 
-        await expect(chat.getByText('Only JPEG and PNG pictures, text files and CSV files can be sent.')).toBeVisible();
+        await expect(
+            chat.getByText('Only JPEG, PNG and WebP pictures, text files and CSV files can be sent.')
+        ).toBeVisible();
 
         await waitForGuard(page);
 
