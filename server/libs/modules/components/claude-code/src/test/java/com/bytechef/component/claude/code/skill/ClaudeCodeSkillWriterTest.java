@@ -158,10 +158,26 @@ class ClaudeCodeSkillWriterTest {
             .containsExactly(tuple("Release Notes", 1L));
     }
 
+    @Test
+    void testWriteAsksForThePinnedVersionOfASkill() throws Exception {
+        byte[] bytes = zip(Map.of("SKILL.md", "pinned"));
+
+        when(aiSkillFacade.getAiSkillVersionDownload(1L, new AiSkillVersionSelector("workflow", 5L, 3)))
+            .thenReturn(new AiSkillVersionDownload("pinned", null, 3, bytes));
+        mockSkill(2L, "latest", zip(Map.of("SKILL.md", "latest")));
+
+        ClaudeCodeSkillWriter claudeCodeSkillWriter = new ClaudeCodeSkillWriter(aiSkillFacade);
+
+        claudeCodeSkillWriter.write(List.of(1L, 2L), Map.of(1L, 3), SELECTOR, skillsDirectory);
+
+        assertThat(skillsDirectory.resolve("pinned/SKILL.md")).hasContent("pinned");
+        assertThat(skillsDirectory.resolve("latest/SKILL.md")).hasContent("latest");
+    }
+
     private void apply(List<Long> skillIds) throws Exception {
         ClaudeCodeSkillWriter claudeCodeSkillWriter = new ClaudeCodeSkillWriter(aiSkillFacade);
 
-        claudeCodeSkillWriter.write(skillIds, SELECTOR, skillsDirectory);
+        claudeCodeSkillWriter.write(skillIds, Map.of(), SELECTOR, skillsDirectory);
     }
 
     private void mockSkill(long id, String name, byte[] bytes) {

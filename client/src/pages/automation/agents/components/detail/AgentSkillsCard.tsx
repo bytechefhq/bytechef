@@ -3,6 +3,7 @@ import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/c
 import {Label} from '@/components/ui/label';
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import AgentSection from '@/pages/automation/agents/components/detail/AgentSection';
+import AgentSkillVersionSelect from '@/pages/automation/agents/components/detail/AgentSkillVersionSelect';
 import invalidateAgentQueries from '@/pages/automation/agents/utils/invalidateAgentQueries';
 import {
     AiAgentElement,
@@ -122,16 +123,38 @@ const AgentSkillsCard = ({agentId, elements}: AgentSkillsCardProps) => {
                                 <div className="flex items-center gap-2">
                                     <SparklesIcon aria-hidden className="size-3.5 text-content-neutral-tertiary" />
 
-                                    <span className="font-medium">{skill?.name ?? element.referenceId}</span>
+                                    {skill || !data ? (
+                                        <span className="font-medium">{skill?.name ?? element.referenceId}</span>
+                                    ) : (
+                                        <span className="text-content-destructive-primary">
+                                            Skill unavailable: deleted, or you have no access to it
+                                        </span>
+                                    )}
                                 </div>
 
-                                <Button
-                                    aria-label={`Delete ${skill?.name ?? 'skill'}`}
-                                    icon={<Trash2Icon />}
-                                    onClick={() => deleteAiAgentElementMutation.mutate({id: element.id})}
-                                    size="iconSm"
-                                    variant="destructiveGhost"
-                                />
+                                <div className="flex items-center gap-2">
+                                    {!skill && element.parameters?.version != null && (
+                                        <span className="text-sm text-content-neutral-secondary">
+                                            {`V${element.parameters.version}`}
+                                        </span>
+                                    )}
+
+                                    {skill && (
+                                        <AgentSkillVersionSelect
+                                            element={element}
+                                            skillId={skill.id}
+                                            skillName={skill.name}
+                                        />
+                                    )}
+
+                                    <Button
+                                        aria-label={`Delete ${skill?.name ?? 'skill'}`}
+                                        icon={<Trash2Icon />}
+                                        onClick={() => deleteAiAgentElementMutation.mutate({id: element.id})}
+                                        size="iconSm"
+                                        variant="destructiveGhost"
+                                    />
+                                </div>
                             </li>
                         );
                     })}

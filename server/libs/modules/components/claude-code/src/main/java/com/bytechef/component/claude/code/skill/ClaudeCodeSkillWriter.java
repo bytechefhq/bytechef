@@ -70,13 +70,17 @@ public class ClaudeCodeSkillWriter {
         return options;
     }
 
-    public void write(List<Long> skillIds, AiSkillVersionSelector selector, Path skillsDirectory) throws IOException {
+    public void write(
+        List<Long> skillIds, Map<Long, Integer> pinnedVersions, AiSkillVersionSelector selector, Path skillsDirectory)
+        throws IOException {
+
         for (Long skillId : skillIds) {
             if (skillId == null) {
                 throw new IllegalArgumentException("Unexpected null skill item in configuration");
             }
 
-            AiSkillVersionDownload aiSkillVersionDownload = aiSkillFacade.getAiSkillVersionDownload(skillId, selector);
+            AiSkillVersionDownload aiSkillVersionDownload = aiSkillFacade.getAiSkillVersionDownload(
+                skillId, selector.withPinnedVersion(pinnedVersions.get(skillId)));
 
             String skillName = aiSkillVersionDownload.name();
 

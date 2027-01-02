@@ -22,5 +22,12 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public record AiSkillReference(
-    long aiSkillId, @Nullable Integer pinnedVersion, String workflowNodeName, boolean disabled) {
+    long aiSkillId, @Nullable Integer pinnedVersion, String workflowNodeName, boolean disabled,
+    boolean unreadableVersions) {
+
+    public AiSkillReference(
+        long aiSkillId, @Nullable Integer pinnedVersion, String workflowNodeName, boolean disabled) {
+
+        this(aiSkillId, pinnedVersion, workflowNodeName, disabled, false);
+    }
 }

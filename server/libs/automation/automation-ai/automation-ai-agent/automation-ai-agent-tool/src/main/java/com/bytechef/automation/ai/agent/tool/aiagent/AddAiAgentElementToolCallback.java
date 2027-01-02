@@ -74,7 +74,8 @@ public class AddAiAgentElementToolCallback implements ToolCallback {
               those tools anyway. Leave knownReadOnlyTools out: it is filled from the server, and a tool
               that is not on it counts as a write tool.
             - SKILL: referenceId is the skill's id from searchAiAgentReferences. Works only while
-              settings.builtInTools.skills is on.
+              settings.builtInTools.skills is on. Optional parameters.version integer fixes the skill to one
+              version from its history; leave it out to use the latest one.
             - SUB_AGENT: referenceId is another agent's id from listAiAgents, callable as a tool from this
               agent. Cycles (including self-reference) are rejected.
             - KNOWLEDGE_BASE: referenceId is the knowledge base id from searchAiAgentReferences.

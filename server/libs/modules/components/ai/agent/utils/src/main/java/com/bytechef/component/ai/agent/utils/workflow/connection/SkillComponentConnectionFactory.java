@@ -24,6 +24,7 @@ import com.bytechef.component.ai.agent.utils.util.AiAgentUtilsUtils;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
 import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
 import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
+import com.bytechef.platform.ai.skill.util.AiSkillPinUtils;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.ConnectionDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
@@ -95,6 +96,7 @@ public class SkillComponentConnectionFactory implements ClusterElementConnection
         }
 
         AiSkillVersionSelector aiSkillVersionSelector = new AiSkillVersionSelector(workflowId, null, null);
+        Map<Long, Integer> pinnedVersions = AiSkillPinUtils.getReadablePinnedVersions(parameters);
         Set<String> uniqueComponentNames = new LinkedHashSet<>();
 
         for (Long skillId : skillIds) {
@@ -104,7 +106,7 @@ public class SkillComponentConnectionFactory implements ClusterElementConnection
 
             try {
                 AiSkillVersionDownload aiSkillVersionDownload = aiSkillFacade.getAiSkillVersionDownload(
-                    skillId, aiSkillVersionSelector);
+                    skillId, aiSkillVersionSelector.withPinnedVersion(pinnedVersions.get(skillId)));
 
                 uniqueComponentNames.addAll(getComponentNames(aiSkillVersionDownload.bytes()));
             } catch (RuntimeException runtimeException) {

@@ -87,6 +87,15 @@ class AiSkillReferenceCollectorTest {
     }
 
     @Test
+    void testMarksTheSkillsOfAStepWithAnUnreadableVersion() {
+        Map<String, Object> node = skillsTool(
+            "skillsTool_1", Map.of("skills", List.of(12), "skillVersions", List.of(Map.of("skillId", 12))));
+
+        assertThat(AiSkillReferenceCollector.collect(Map.of("tasks", List.of(node))))
+            .containsExactly(new AiSkillReference(12, null, "skillsTool_1", false, true));
+    }
+
+    @Test
     void testIgnoresPinForASkillThatIsNotSelected() {
         Map<String, Object> node = skillsTool(
             "skillsTool_1",

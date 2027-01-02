@@ -73,6 +73,9 @@ import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
+import com.bytechef.platform.ai.skill.service.AiSkillVersionService;
+import com.bytechef.platform.ai.skill.util.AiSkillPinUtils;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.component.definition.Respondents;
@@ -211,6 +214,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private final AiAgentChannelService agentChannelService;
     private final AiAgentElementService agentElementService;
     private final AiAgentVersionService agentVersionService;
+    private final AiSkillVersionService aiSkillVersionService;
     private final ClusterElementDefinitionFacade clusterElementDefinitionFacade;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final ComponentDefinitionService componentDefinitionService;
@@ -240,6 +244,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         AiAgentService agentService, AgentChannelResolver agentChannelResolver,
         AiAgentChannelService agentChannelService,
         AiAgentElementService agentElementService, AiAgentVersionService agentVersionService,
+        AiSkillVersionService aiSkillVersionService,
         ClusterElementDefinitionFacade clusterElementDefinitionFacade,
         ClusterElementDefinitionService clusterElementDefinitionService,
         ComponentDefinitionService componentDefinitionService, ConnectionService connectionService,
@@ -264,6 +269,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         this.agentChannelService = agentChannelService;
         this.agentElementService = agentElementService;
         this.agentVersionService = agentVersionService;
+        this.aiSkillVersionService = aiSkillVersionService;
         this.clusterElementDefinitionFacade = clusterElementDefinitionFacade;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.componentDefinitionService = componentDefinitionService;
@@ -1728,6 +1734,10 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             validateModel(parameters);
         }
 
+        if (AiAgentElement.KIND_SKILL.equals(kind)) {
+            validateSkillVersion(referenceId, parameters);
+        }
+
         validateConnectionComponent(kind, parameters, connectionId);
 
         AiAgentElement element = new AiAgentElement(agentId, kind);
@@ -1801,6 +1811,10 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             !isSameModel(element.getParameters(), effectiveParameters)) {
 
             validateModel(effectiveParameters);
+        }
+
+        if (AiAgentElement.KIND_SKILL.equals(element.getKind())) {
+            validateSkillVersion(element.getReferenceId(), parameters);
         }
 
         if (parameters != null || connectionId != null) {
@@ -2969,6 +2983,30 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
                 validateModel(parameters);
             }
         }
+    }
+
+    private void validateSkillVersion(@Nullable Long aiSkillId, @Nullable Map<String, ?> parameters) {
+        Object value = parameters == null ? null : parameters.get(AiAgentConstants.SKILL_VERSION_PARAMETER);
+
+        if (aiSkillId == null || value == null) {
+            return;
+        }
+
+        Integer version = AiSkillPinUtils.toVersion(value);
+
+        if (version != null) {
+            Optional<AiSkillVersion> selectableVersion = aiSkillVersionService.fetchSelectableVersion(
+                aiSkillId, version);
+
+            if (selectableVersion.isPresent()) {
+                return;
+            }
+        }
+
+        throw new ConfigurationException(
+            ("The skill with id %s has no version '%s'. Choose a version from its version history, or leave the " +
+                "version out to use the latest one.").formatted(aiSkillId, value),
+            AiAgentErrorType.SKILL_VERSION_NOT_FOUND);
     }
 
     private void validateModel(@Nullable Map<String, ?> parameters) {

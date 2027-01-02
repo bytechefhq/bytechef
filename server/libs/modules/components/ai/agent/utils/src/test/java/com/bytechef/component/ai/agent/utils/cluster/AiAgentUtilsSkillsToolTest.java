@@ -17,6 +17,7 @@
 package com.bytechef.component.ai.agent.utils.cluster;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -44,6 +45,7 @@ import com.bytechef.component.ai.llm.tool.ClusterElementConnections;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.Property;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
 import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
@@ -383,6 +385,40 @@ class AiAgentUtilsSkillsToolTest {
         assertThat(applyAndGetSelector(context)).isEqualTo(new AiSkillVersionSelector("workflow", null, null));
 
         verify(context, never()).getJobId();
+    }
+
+    @Test
+    void testApplyAsksForThePinnedVersion() throws Exception {
+        when(context.getWorkflowId()).thenReturn("workflow");
+        when(context.getJobId()).thenReturn(5L);
+        when(inputParameters.get("skillVersions"))
+            .thenReturn(List.of(Map.of("skillId", 42, "version", 3), Map.of("skillId", 43, "version", 1)));
+
+        assertThat(applyAndGetSelector(context)).isEqualTo(new AiSkillVersionSelector("workflow", 5L, 3));
+    }
+
+    @Test
+    void testApplyStopsAtAnUnreadablePinnedVersion() {
+        when(inputParameters.getList("skills", Long.class, List.of())).thenReturn(List.of(42L));
+        when(inputParameters.get("skillVersions")).thenReturn(List.of(Map.of("skillId", 42)));
+
+        assertThatThrownBy(this::invokeApply)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("without a version number");
+    }
+
+    @Test
+    void testDefinitionOffersTheFixedVersionsOfSkills() {
+        List<? extends Property> properties = agentUtilsSkillsTool.getClusterElementDefinition()
+            .getProperties();
+
+        Property skillVersionsProperty = properties.stream()
+            .filter(property -> "skillVersions".equals(property.getName()))
+            .findFirst()
+            .orElseThrow();
+
+        assertThat(skillVersionsProperty.getAdvancedOption()).isTrue();
+        assertThat(skillVersionsProperty.getExpressionEnabled()).isFalse();
     }
 
     @Test

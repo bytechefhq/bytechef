@@ -86,6 +86,8 @@ public class AiAgentErrorType extends AbstractErrorType {
 
     public static final AiAgentErrorType RESPONDENTS_CHANGED = new AiAgentErrorType(133);
 
+    public static final AiAgentErrorType SKILL_VERSION_NOT_FOUND = new AiAgentErrorType(134);
+
     public AiAgentErrorType(int errorKey) {
         super(AiAgentFacade.class, errorKey);
     }

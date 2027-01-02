@@ -17,6 +17,7 @@
 package com.bytechef.component.claude.code.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -135,6 +136,23 @@ class ClaudeCodeChatIntTest {
     }
 
     @Test
+    void testPerformWritesTheFixedVersionOfASkill() throws Exception {
+        AiSkill aiSkill = aiSkillFacade.createAiSkill(
+            "Release Notes", null, "release-notes.zip",
+            zip(Map.of("SKILL.md", "Group by type.", "notes.txt", "First")));
+
+        aiSkillFacade.updateAiSkillContent(aiSkill.getId(), "notes.txt", "Second");
+
+        Map<String, Object> skillVersion = Map.of("skillId", aiSkill.getId(), "version", 1);
+
+        assertThat(getNotes(aiSkill.getId(), List.of(skillVersion), testRunContext())).isEqualTo("First");
+        assertThatThrownBy(
+            () -> getNotes(aiSkill.getId(), List.of(Map.of("skillId", aiSkill.getId())), testRunContext()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("without a version number");
+    }
+
+    @Test
     void testPerformRunsWithoutSkillsWhenNoneAreSelected() throws Exception {
         Map<String, String> skillFiles = new TreeMap<>();
 
@@ -174,6 +192,13 @@ class ClaudeCodeChatIntTest {
     }
 
     private String getNotes(long aiSkillId, ActionContextAware actionContextAware) throws Exception {
+        return getNotes(aiSkillId, List.of(), actionContextAware);
+    }
+
+    private String getNotes(
+        long aiSkillId, List<Map<String, Object>> skillVersions, ActionContextAware actionContextAware)
+        throws Exception {
+
         ClaudeCodeChat claudeCodeChat = new ClaudeCodeChat(
             mock(ClusterElementDefinitionService.class), new ClaudeCodeSkillWriter(aiSkillFacade),
             new ClaudeCodeWorkspaceResolver(basedir.toString(), 0),
@@ -181,8 +206,9 @@ class ClaudeCodeChatIntTest {
                 workingDirectory.resolve(".claude/skills/release-notes/notes.txt")));
 
         return claudeCodeChat.perform(
-            ParametersFactory.create(Map.of("script", "hello", "skills", List.of(aiSkillId))), Map.of(),
-            ParametersFactory.create(Map.of()), actionContextAware);
+            ParametersFactory.create(
+                Map.of("script", "hello", "skills", List.of(aiSkillId), "skillVersions", skillVersions)),
+            Map.of(), ParametersFactory.create(Map.of()), actionContextAware);
     }
 
     private void recordFirstVersion(String workflowId, long aiSkillId) {
