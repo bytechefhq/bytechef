@@ -17,10 +17,9 @@ interface BuildingRuleItemProps {
     buildingRule: BuildingRuleDetails;
     owners: BuildingRuleOwnerType[];
     ruleCounts: Record<string, number>;
-    withWorkspace: boolean;
 }
 
-const BuildingRuleItem = ({buildingRule, owners, ruleCounts, withWorkspace}: BuildingRuleItemProps) => {
+const BuildingRuleItem = ({buildingRule, owners, ruleCounts}: BuildingRuleItemProps) => {
     const [deleting, setDeleting] = useState(false);
     const [editing, setEditing] = useState(false);
 
@@ -45,7 +44,6 @@ const BuildingRuleItem = ({buildingRule, owners, ruleCounts, withWorkspace}: Bui
                     pending={updateBuildingRuleMutation.isPending}
                     ruleCounts={ruleCounts}
                     submitLabel="Save"
-                    withWorkspace={withWorkspace}
                 />
             </li>
         );
@@ -55,11 +53,7 @@ const BuildingRuleItem = ({buildingRule, owners, ruleCounts, withWorkspace}: Bui
         <li className="flex items-center gap-3 px-3 py-2">
             <span className="min-w-0 flex-1 text-sm break-words">{buildingRule.text}</span>
 
-            <Badge
-                label={getBuildingRuleOwnerLabel(buildingRule, withWorkspace)}
-                styleType="secondary-filled"
-                weight="regular"
-            />
+            <Badge label={getBuildingRuleOwnerLabel(buildingRule)} styleType="secondary-filled" weight="regular" />
 
             {buildingRule.editable ? (
                 <div className="flex w-18 shrink-0 justify-end gap-1">

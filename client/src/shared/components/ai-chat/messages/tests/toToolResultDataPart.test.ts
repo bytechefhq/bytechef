@@ -310,8 +310,7 @@ describe('toToolResultDataPart', () => {
             JSON.stringify({
                 kind: 'building-rule-suggestion',
                 nextStep: 'Wait for the user.',
-                projectId: 5,
-                scope: 'PROJECT',
+                scope: 'WORKSPACE',
                 suggestionId: 'suggestion-1',
                 text: 'Post errors to #alerts',
             })
@@ -320,8 +319,7 @@ describe('toToolResultDataPart', () => {
         expect(result).toEqual({
             data: {
                 kind: 'building-rule-suggestion',
-                projectId: 5,
-                scope: 'PROJECT',
+                scope: 'WORKSPACE',
                 suggestionId: 'suggestion-1',
                 text: 'Post errors to #alerts',
             },

@@ -23,14 +23,9 @@ const ALL = 'all';
 export type BuildingRulesLevelType = 'organization' | 'personal' | 'workspace';
 
 const LEVEL_SCOPES: Record<BuildingRulesLevelType, BuildingRuleScope[]> = {
-    organization: [
-        BuildingRuleScope.User,
-        BuildingRuleScope.Project,
-        BuildingRuleScope.Workspace,
-        BuildingRuleScope.Organization,
-    ],
+    organization: [BuildingRuleScope.User, BuildingRuleScope.Workspace, BuildingRuleScope.Organization],
     personal: [BuildingRuleScope.User],
-    workspace: [BuildingRuleScope.Project, BuildingRuleScope.Workspace, BuildingRuleScope.Organization],
+    workspace: [BuildingRuleScope.Workspace, BuildingRuleScope.Organization],
 };
 
 const LEVEL_DESCRIPTIONS: Partial<Record<BuildingRulesLevelType, string>> = {
@@ -87,8 +82,6 @@ const BuildingRules = ({level}: BuildingRulesProps) => {
         ruleCounts[ownerKey] = (ruleCounts[ownerKey] ?? 0) + 1;
     });
 
-    const withWorkspace = workspaceNames.size > 1;
-
     const visibleBuildingRules = buildingRules.filter(
         ({scope, workspaceId}) =>
             (scopeFilter === ALL || scope === scopeFilter) &&
@@ -125,7 +118,6 @@ const BuildingRules = ({level}: BuildingRulesProps) => {
                         pending={createBuildingRuleMutation.isPending}
                         ruleCounts={ruleCounts}
                         submitLabel="Add rule"
-                        withWorkspace={withWorkspace}
                     />
                 )}
 
@@ -149,7 +141,7 @@ const BuildingRules = ({level}: BuildingRulesProps) => {
                             </Select>
                         )}
 
-                        {withWorkspace && (
+                        {workspaceNames.size > 1 && (
                             <Select onValueChange={setWorkspaceFilter} value={workspaceFilter}>
                                 <SelectTrigger aria-label="Filter by workspace" className="w-48">
                                     <SelectValue />
@@ -180,7 +172,6 @@ const BuildingRules = ({level}: BuildingRulesProps) => {
                                     key={buildingRule.id}
                                     owners={owners}
                                     ruleCounts={ruleCounts}
-                                    withWorkspace={withWorkspace}
                                 />
                             ))}
                         </ul>

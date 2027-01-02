@@ -631,8 +631,7 @@ describe('useSwitchChat', () => {
     it('restores the building rule suggestion after the user has written again', async () => {
         const suggestion = {
             kind: 'building-rule-suggestion',
-            projectId: 5,
-            scope: 'PROJECT',
+            scope: 'WORKSPACE',
             suggestionId: 'suggestion-1',
             text: 'Post errors to #alerts',
         };

@@ -69,7 +69,6 @@ interface AskUserQuestionResultI {
 
 interface BuildingRuleSuggestionResultI {
     kind: 'building-rule-suggestion';
-    projectId?: number | null;
     scope: string;
     suggestionId: string;
     text: string;
@@ -216,7 +215,6 @@ export function toToolResultDataPart(toolCallName: string, eventContent: string)
         return {
             data: {
                 kind: parsed.kind,
-                projectId: parsed.projectId ?? undefined,
                 scope: parsed.scope,
                 suggestionId: parsed.suggestionId,
                 text: parsed.text,

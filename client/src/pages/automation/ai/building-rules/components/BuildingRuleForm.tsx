@@ -10,7 +10,6 @@ import {
     getBuildingRuleOwnerKey,
     getBuildingRuleOwnerLabel,
 } from '@/pages/automation/ai/building-rules/utils/buildingRuleOwners';
-import {BuildingRuleScope} from '@/shared/middleware/graphql';
 import {FormEvent, useState} from 'react';
 
 interface BuildingRuleFormProps {
@@ -23,7 +22,6 @@ interface BuildingRuleFormProps {
     pending: boolean;
     ruleCounts: Record<string, number>;
     submitLabel: string;
-    withWorkspace: boolean;
 }
 
 const BuildingRuleForm = ({
@@ -36,7 +34,6 @@ const BuildingRuleForm = ({
     pending,
     ruleCounts,
     submitLabel,
-    withWorkspace,
 }: BuildingRuleFormProps) => {
     const initialOwnerKey = initialOwner && getBuildingRuleOwnerKey(initialOwner);
 
@@ -48,13 +45,8 @@ const BuildingRuleForm = ({
             ? [initialOwner, ...owners]
             : owners;
 
-    const defaultOwner =
-        selectableOwners.length === 1 || selectableOwners[0]?.scope !== BuildingRuleScope.Project
-            ? selectableOwners[0]
-            : undefined;
-
     const selectedOwner =
-        selectableOwners.find((owner) => getBuildingRuleOwnerKey(owner) === selectedOwnerKey) ?? defaultOwner;
+        selectableOwners.find((owner) => getBuildingRuleOwnerKey(owner) === selectedOwnerKey) ?? selectableOwners[0];
 
     const ownerKey = selectedOwner && getBuildingRuleOwnerKey(selectedOwner);
     const trimmedText = text.trim();
@@ -109,11 +101,10 @@ const BuildingRuleForm = ({
                                 aria-label="Scope"
                                 emptyMessage="No scope found."
                                 items={selectableOwners.map((owner) => ({
-                                    label: getBuildingRuleOwnerLabel(owner, withWorkspace),
+                                    label: getBuildingRuleOwnerLabel(owner),
                                     value: getBuildingRuleOwnerKey(owner),
                                 }))}
                                 onChange={(item) => setSelectedOwnerKey(item?.value)}
-                                placeholder="Choose a scope"
                                 value={ownerKey}
                             />
                         </div>
@@ -121,7 +112,7 @@ const BuildingRuleForm = ({
 
                     {selectableOwners.length === 1 && (
                         <span className="text-sm text-muted-foreground">
-                            {getBuildingRuleOwnerLabel(selectableOwners[0], withWorkspace)}
+                            {getBuildingRuleOwnerLabel(selectableOwners[0])}
                         </span>
                     )}
 

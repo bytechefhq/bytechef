@@ -23,7 +23,6 @@ import {Link} from 'react-router-dom';
 
 export interface BuildingRuleSuggestionDataI {
     kind: 'building-rule-suggestion';
-    projectId?: number;
     scope: string;
     suggestionId: string;
     text: string;
@@ -31,17 +30,11 @@ export interface BuildingRuleSuggestionDataI {
 
 const SCOPE_LABELS: Record<BuildingRuleScope, string> = {
     [BuildingRuleScope.Organization]: 'Everybody in the organization',
-    [BuildingRuleScope.Project]: 'Everybody in this project',
     [BuildingRuleScope.User]: 'Only me',
     [BuildingRuleScope.Workspace]: 'Everybody in this workspace',
 };
 
-const SCOPES = [
-    BuildingRuleScope.User,
-    BuildingRuleScope.Project,
-    BuildingRuleScope.Workspace,
-    BuildingRuleScope.Organization,
-];
+const SCOPES = [BuildingRuleScope.User, BuildingRuleScope.Workspace, BuildingRuleScope.Organization];
 
 const normalizeText = (text: string) => text.trim().replace(/\s+/g, ' ');
 
@@ -58,23 +51,12 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
 
     const fieldIdPrefix = useId();
 
-    const suggestedProjectId = data.projectId?.toString();
     const workspaceId = currentWorkspaceId?.toString();
 
-    const {data: projectRuleGroupsData, isError: isProjectError} = useBuildingRuleGroupsQuery(
-        {projectId: suggestedProjectId, workspaceId: workspaceId ?? ''},
-        {enabled: workspaceId !== undefined && suggestedProjectId !== undefined}
-    );
-
-    const projectId = isProjectError ? undefined : suggestedProjectId;
-
-    const {data: workspaceRuleGroupsData, isError: isWorkspaceError} = useBuildingRuleGroupsQuery(
+    const {data: buildingRuleGroupsData, isError} = useBuildingRuleGroupsQuery(
         {workspaceId: workspaceId ?? ''},
-        {enabled: workspaceId !== undefined && projectId === undefined}
+        {enabled: workspaceId !== undefined}
     );
-
-    const buildingRuleGroupsData = projectId === undefined ? workspaceRuleGroupsData : projectRuleGroupsData;
-    const isError = projectId === undefined && isWorkspaceError;
 
     const createBuildingRuleMutation = useCreateBuildingRuleMutation({
         onError: () => queryClient.invalidateQueries({queryKey: ['buildingRuleGroups']}),
@@ -131,7 +113,6 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
     const handleSaveClick = () =>
         createBuildingRuleMutation.mutate({
             input: {
-                projectId: scope === BuildingRuleScope.Project ? projectId : undefined,
                 scope,
                 text: text.trim(),
                 workspaceId: scope === BuildingRuleScope.Workspace ? workspaceId : undefined,

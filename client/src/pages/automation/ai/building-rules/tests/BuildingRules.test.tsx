@@ -31,14 +31,14 @@ const FINANCE = {workspaceId: '2', workspaceName: 'Finance'};
 const MARKETING = {workspaceId: '1', workspaceName: 'Marketing'};
 
 const ORGANIZATION_OWNER = {scope: BuildingRuleScope.Organization};
-const PROJECT_OWNER = {...FINANCE, projectId: '5', projectName: 'Invoices', scope: BuildingRuleScope.Project};
+const FINANCE_OWNER = {...FINANCE, scope: BuildingRuleScope.Workspace};
 const USER_OWNER = {scope: BuildingRuleScope.User};
-const WORKSPACE_OWNER = {...MARKETING, scope: BuildingRuleScope.Workspace};
+const MARKETING_OWNER = {...MARKETING, scope: BuildingRuleScope.Workspace};
 
 const getRules = (editable: boolean) => [
     {...ORGANIZATION_OWNER, editable, id: '1', text: 'Use the shared connections'},
-    {...WORKSPACE_OWNER, editable, id: '2', text: 'Post errors to #alerts'},
-    {...PROJECT_OWNER, editable, id: '3', text: 'Amounts are in EUR'},
+    {...MARKETING_OWNER, editable, id: '2', text: 'Post errors to #alerts'},
+    {...FINANCE_OWNER, editable, id: '3', text: 'Amounts are in EUR'},
     {...USER_OWNER, editable: true, id: '4', text: 'Name steps in English'},
 ];
 
@@ -72,7 +72,7 @@ beforeEach(() => {
     hoisted.createMutateAsync.mockResolvedValue({});
     hoisted.updateMutateAsync.mockResolvedValue({});
 
-    hoisted.owners = [USER_OWNER, WORKSPACE_OWNER, PROJECT_OWNER, ORGANIZATION_OWNER];
+    hoisted.owners = [USER_OWNER, MARKETING_OWNER, FINANCE_OWNER, ORGANIZATION_OWNER];
     hoisted.rules = getRules(true);
     hoisted.tenantAdmin = true;
 
@@ -94,7 +94,7 @@ describe('BuildingRules', () => {
 
         expect(list.getByText('Organization')).toBeVisible();
         expect(list.getByText('Workspace: Marketing')).toBeVisible();
-        expect(list.getByText('Project: Invoices (Finance)')).toBeVisible();
+        expect(list.getByText('Workspace: Finance')).toBeVisible();
         expect(list.getByText('Only me')).toBeVisible();
         expect(screen.getByText('4 rules')).toBeVisible();
     });
@@ -115,10 +115,10 @@ describe('BuildingRules', () => {
     it('filters by scope', async () => {
         renderRules();
 
-        await selectFilter('Filter by scope', 'Project');
+        await selectFilter('Filter by scope', 'Workspace');
 
-        expect(getTexts()).toEqual(['Amounts are in EUR']);
-        expect(screen.getByText('1 rule')).toBeVisible();
+        expect(getTexts()).toEqual(['Post errors to #alerts', 'Amounts are in EUR']);
+        expect(screen.getByText('2 rules')).toBeVisible();
     });
 
     it('keeps the rules that apply everywhere when it filters by workspace', async () => {
@@ -129,14 +129,13 @@ describe('BuildingRules', () => {
         expect(getTexts()).toEqual(['Use the shared connections', 'Amounts are in EUR', 'Name steps in English']);
     });
 
-    it('has no workspace filter and names no workspace of a project when there is only one', () => {
-        hoisted.owners = [USER_OWNER, PROJECT_OWNER];
-        hoisted.rules = [{...PROJECT_OWNER, editable: true, id: '3', text: 'Amounts are in EUR'}];
+    it('has no workspace filter when there is only one workspace', () => {
+        hoisted.owners = [USER_OWNER, FINANCE_OWNER];
+        hoisted.rules = [{...FINANCE_OWNER, editable: true, id: '3', text: 'Amounts are in EUR'}];
 
         renderRules();
 
         expect(screen.queryByRole('combobox', {name: 'Filter by workspace'})).not.toBeInTheDocument();
-        expect(screen.getByText('Project: Invoices')).toBeVisible();
     });
 
     it('adds a personal rule unless another scope is chosen', async () => {
@@ -146,7 +145,7 @@ describe('BuildingRules', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Add rule'}));
 
         expect(hoisted.createMutateAsync).toHaveBeenCalledWith({
-            input: {projectId: undefined, scope: 'USER', text: 'Explain each step', workspaceId: undefined},
+            input: {scope: 'USER', text: 'Explain each step', workspaceId: undefined},
         });
     });
 
@@ -156,11 +155,11 @@ describe('BuildingRules', () => {
         await selectFilter('Filter by scope', 'Personal');
 
         await userEvent.type(screen.getByRole('textbox', {name: 'New rule'}), 'Round the amounts');
-        await selectScope('Project: Invoices (Finance)');
+        await selectScope('Workspace: Finance');
         await userEvent.click(screen.getByRole('button', {name: 'Add rule'}));
 
         expect(hoisted.createMutateAsync).toHaveBeenCalledWith({
-            input: {projectId: '5', scope: 'PROJECT', text: 'Round the amounts', workspaceId: undefined},
+            input: {scope: 'WORKSPACE', text: 'Round the amounts', workspaceId: '2'},
         });
         expect(getTexts()).toHaveLength(4);
     });
@@ -170,14 +169,14 @@ describe('BuildingRules', () => {
 
         await userEvent.click(screen.getByRole('button', {name: 'Edit rule: Amounts are in EUR'}));
 
-        expect(screen.getAllByRole('combobox', {name: 'Scope'}).at(-1)).toHaveTextContent('Project: Invoices');
+        expect(screen.getAllByRole('combobox', {name: 'Scope'}).at(-1)).toHaveTextContent('Workspace: Finance');
 
         await selectScope('Workspace: Marketing');
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
         expect(hoisted.updateMutateAsync).toHaveBeenCalledWith({
             id: '3',
-            input: {projectId: undefined, scope: 'WORKSPACE', text: 'Amounts are in EUR', workspaceId: '1'},
+            input: {scope: 'WORKSPACE', text: 'Amounts are in EUR', workspaceId: '1'},
         });
     });
 
@@ -216,7 +215,7 @@ describe('BuildingRules', () => {
         expect(screen.getAllByText('Read only')).toHaveLength(1);
         expect(screen.queryByRole('button', {name: 'Edit rule: Use the shared connections'})).not.toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Edit rule: Amounts are in EUR'})).toBeVisible();
-        expect(screen.getByText('Project: Invoices', {selector: 'li *'})).toBeVisible();
+        expect(screen.getByText('Workspace: Finance', {selector: 'li *'})).toBeVisible();
         expect(screen.queryByRole('switch')).not.toBeInTheDocument();
         expect(screen.queryByRole('combobox', {name: 'Filter by workspace'})).not.toBeInTheDocument();
         expect(screen.getByRole('link', {name: 'See all rules'})).toHaveAttribute(
@@ -228,40 +227,25 @@ describe('BuildingRules', () => {
 
         expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
             'All scopes',
-            'Project',
             'Workspace',
             'Organization',
         ]);
     });
 
-    it('adds a workspace rule on the workspace level unless another scope is chosen', async () => {
+    it('adds only rules of the current workspace on the workspace level', async () => {
         useWorkspaceStore.setState({currentWorkspaceId: 1});
 
         renderRules('workspace');
 
         await userEvent.type(screen.getByRole('textbox', {name: 'New rule'}), 'Explain each step');
 
-        expect(screen.queryByText('Organization', {selector: 'button *'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('combobox', {name: 'Scope'})).not.toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('button', {name: 'Add rule'}));
 
         expect(hoisted.createMutateAsync).toHaveBeenCalledWith({
-            input: {projectId: undefined, scope: 'WORKSPACE', text: 'Explain each step', workspaceId: '1'},
+            input: {scope: 'WORKSPACE', text: 'Explain each step', workspaceId: '1'},
         });
-    });
-
-    it('preselects no project when there are several', async () => {
-        hoisted.owners = [PROJECT_OWNER, {...PROJECT_OWNER, projectId: '6', projectName: 'Payroll'}];
-
-        renderRules('workspace');
-
-        await userEvent.type(screen.getByRole('textbox', {name: 'New rule'}), 'Round the amounts');
-
-        expect(screen.getByRole('button', {name: 'Add rule'})).toBeDisabled();
-
-        await selectScope('Project: Payroll');
-
-        expect(screen.getByRole('button', {name: 'Add rule'})).toBeEnabled();
     });
 
     it('shows and adds only personal rules on the personal level', async () => {
@@ -274,7 +258,7 @@ describe('BuildingRules', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Add rule'}));
 
         expect(hoisted.createMutateAsync).toHaveBeenCalledWith({
-            input: {projectId: undefined, scope: 'USER', text: 'Explain each step', workspaceId: undefined},
+            input: {scope: 'USER', text: 'Explain each step', workspaceId: undefined},
         });
     });
 });
