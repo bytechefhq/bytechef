@@ -15,10 +15,11 @@ export const formSchema = z.object({
 });
 
 const AccountProfilePassword = () => {
-    const {changePassword, reset, updateSuccess} = usePasswordStore(
+    const {changePassword, reset, updateFailure, updateSuccess} = usePasswordStore(
         useShallow((state) => ({
             changePassword: state.changePassword,
             reset: state.reset,
+            updateFailure: state.updateFailure,
             updateSuccess: state.updateSuccess,
         }))
     );
@@ -48,6 +49,14 @@ const AccountProfilePassword = () => {
             toast('Password has been changed.');
         }
     }, [updateSuccess]);
+
+    useEffect(() => {
+        if (updateFailure) {
+            toast.error(
+                'The password was not changed. Check your current password, and that the new one has 8 to 100 characters with an uppercase letter and a digit. After several wrong passwords, the correct one may be refused for a while.'
+            );
+        }
+    }, [updateFailure]);
 
     return (
         <div className="py-12">

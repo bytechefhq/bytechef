@@ -198,7 +198,8 @@ class ScimMigrationIntTest {
 
         assertThat(jdbcTemplate.queryForList("SELECT * FROM authority ORDER BY id")).isEqualTo(authorities);
         assertThat(jdbcTemplate.queryForList("SELECT * FROM identity_provider")).isEqualTo(identityProviders);
-        assertThat(jdbcTemplate.queryForList("SELECT * FROM \"user\" ORDER BY id")).isEqualTo(users);
+        assertThat(jdbcTemplate.queryForList("SELECT * FROM \"user\" ORDER BY id"))
+            .zipSatisfy(users, (migratedUser, user) -> assertThat(migratedUser).containsAllEntriesOf(user));
         assertThat(count("scim_group")).isZero();
         assertThat(count("scim_group_member")).isZero();
     }

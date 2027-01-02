@@ -48,6 +48,15 @@ class BytechefProfileSecurityLimitsTest {
     }
 
     @Test
+    void testTheBytechefProfileLocksPasswordSignIn() throws IOException {
+        ApplicationProperties.Security.Login login = bind(
+            "bytechef.security.login", ApplicationProperties.Security.Login.class);
+
+        assertThat(login.getMaxFailedAttempts()).isEqualTo(10);
+        assertThat(login.getLockoutDuration()).isEqualTo(Duration.ofMinutes(15));
+    }
+
+    @Test
     void testTheBytechefProfileLocksTwoFactorVerification() throws IOException {
         ApplicationProperties.Security.TwoFactorAuthentication twoFactorAuthentication = bind(
             "bytechef.security.two-factor-authentication",

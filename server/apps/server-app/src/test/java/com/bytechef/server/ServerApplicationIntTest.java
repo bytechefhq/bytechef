@@ -77,6 +77,7 @@ import com.bytechef.platform.webhook.web.rest.JobResumeController;
 import com.bytechef.platform.webhook.web.rest.WebhookTriggerController;
 import com.bytechef.platform.webhook.web.websocket.WebhookWebSocketConfiguration;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
+import com.bytechef.security.web.authentication.AccountAuthenticationProvider;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -105,6 +106,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
+import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.rememberme.RememberMeAuthenticationFilter;
@@ -227,6 +229,16 @@ class ServerApplicationIntTest {
             .hasAtLeastOneElementOfType(UsernamePasswordAuthenticationFilter.class)
             .hasAtLeastOneElementOfType(RememberMeAuthenticationFilter.class);
         assertThat(applicationContext.containsBean("embeddedPageAuthorizeHttpRequestContributor")).isTrue();
+    }
+
+    @Test
+    void testAccountAuthenticationProviderIsTheOnlyAuthenticationProviderBean() {
+        Map<String, AuthenticationProvider> authenticationProviders = applicationContext.getBeansOfType(
+            AuthenticationProvider.class);
+
+        assertThat(authenticationProviders.values())
+            .singleElement()
+            .isInstanceOf(AccountAuthenticationProvider.class);
     }
 
     @Test

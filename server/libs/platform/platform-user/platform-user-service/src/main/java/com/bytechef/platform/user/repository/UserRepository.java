@@ -86,6 +86,27 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
     @Modifying
     @Query("""
         UPDATE "user"
+        SET failed_password_attempts =
+                CASE WHEN password_lockout_until IS NULL THEN failed_password_attempts + 1 ELSE 1 END,
+            password_lockout_until =
+                CASE
+                    WHEN CASE WHEN password_lockout_until IS NULL THEN failed_password_attempts + 1 ELSE 1 END
+                        >= :maxFailedAttempts
+                    THEN CAST(:lockoutUntil AS TIMESTAMP)
+                END
+        WHERE id = :id AND (password_lockout_until IS NULL OR password_lockout_until <= :now)
+        """)
+    int registerPasswordAttempt(
+        @Param("id") long id, @Param("maxFailedAttempts") int maxFailedAttempts, @Param("now") Instant now,
+        @Param("lockoutUntil") Instant lockoutUntil);
+
+    @Modifying
+    @Query("UPDATE \"user\" SET failed_password_attempts = 0, password_lockout_until = NULL WHERE id = :id")
+    void resetPasswordAttempts(@Param("id") long id);
+
+    @Modifying
+    @Query("""
+        UPDATE "user"
         SET version = version + 1,
             failed_totp_attempts = failed_totp_attempts + 1,
             totp_lockout_until =

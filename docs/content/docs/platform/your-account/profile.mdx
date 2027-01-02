@@ -29,6 +29,8 @@ Enter your **Current Password** and a **New Password**, then click **Change pass
 
 The server requires the new password to be **8 to 100 characters with at least one uppercase letter and at least one digit**. The form only checks for 4 to 50 characters, so a password the form accepts can still be rejected on save.
 
+If the password was not changed, a toast says so. A wrong current password counts as a wrong password at sign-in. After too many in a row, the correct one is refused as well until the lock ends. See [Wrong passwords](/platform/settings/identity-providers#wrong-passwords).
+
 A password change does not sign out your other sessions. To end them, use [Active Sessions](/platform/your-account/active-sessions).
 
 ## Two-Factor Authentication

@@ -27,7 +27,6 @@ import com.bytechef.platform.user.service.UserService;
 import dev.samstevens.totp.qr.QrData;
 import dev.samstevens.totp.qr.ZxingPngQrGenerator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 /**
@@ -37,12 +36,10 @@ import org.springframework.stereotype.Service;
 @ConditionalOnCoordinator
 public class UserMfaFacadeImpl implements UserMfaFacade {
 
-    private final PasswordEncoder passwordEncoder;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
-    public UserMfaFacadeImpl(PasswordEncoder passwordEncoder, UserService userService) {
-        this.passwordEncoder = passwordEncoder;
+    public UserMfaFacadeImpl(UserService userService) {
         this.userService = userService;
     }
 
@@ -50,7 +47,7 @@ public class UserMfaFacadeImpl implements UserMfaFacade {
     public void disableMfa(String code, String password) {
         User user = getCurrentUser();
 
-        if (!passwordEncoder.matches(password, user.getPassword())) {
+        if (!userService.verifyPassword(user.getLogin(), password)) {
             throw new AccountResourceException("Invalid password", AccountErrorType.INVALID_PASSWORD);
         }
 

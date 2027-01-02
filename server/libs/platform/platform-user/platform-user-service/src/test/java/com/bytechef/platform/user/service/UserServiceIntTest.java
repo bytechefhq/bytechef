@@ -36,6 +36,7 @@ import com.bytechef.platform.user.event.UserDeletingEvent;
 import com.bytechef.platform.user.exception.AccountResourceException;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
+import com.bytechef.platform.user.exception.InvalidPasswordException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
 import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.exception.UserDeactivatedException;
@@ -104,6 +105,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         CacheConfiguration.class, UserIntTestConfiguration.class
     },
     properties = {
+        "bytechef.security.login.lockout-duration=15m", "bytechef.security.login.max-failed-attempts=3",
         "bytechef.security.two-factor-authentication.lockout-duration=15m",
         "bytechef.security.two-factor-authentication.max-failed-attempts=3"
     })
@@ -119,6 +121,7 @@ class UserServiceIntTest {
     private static final String DEFAULT_LASTNAME = "doe";
     private static final String DEFAULT_IMAGEURL = "http://placehold.it/50x50";
     private static final String DEFAULT_LANGKEY = "dummy";
+    private static final String DEFAULT_PASSWORD = "current-password";
     private static final String INVALID_TOTP_CODE = "invalid";
     private static final String NEW_PASSWORD = "new-password";
     private static final String PROVIDER_ID = "provider-id";
@@ -128,6 +131,7 @@ class UserServiceIntTest {
     private static final String SISTER_EMAIL_WITH_LONG_S = "\u017Fister@example.com";
     private static final String KELVIN_EMAIL = "\u212Aelvin@example.com";
     private static final String TOTP_SECRET = "ABCDEFGHIJKLMNOP";
+    private static final String WRONG_PASSWORD = "wrong-password";
 
     @Autowired
     private AuthorityRepository authorityRepository;
@@ -2201,6 +2205,274 @@ class UserServiceIntTest {
         return userService.findOrCreateSocialUser(
             email, "Changed", "Name", "https://example.com/changed.png", AUTH_PROVIDER, PROVIDER_ID, true,
             AuthorityConstants.USER, identityProviderId);
+    }
+
+    @Test
+    void testVerifyPasswordLocksAfterMaxFailedAttempts() {
+        long userId = saveUserWithPassword(0, null);
+
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertThat(userService.isPasswordLocked(DEFAULT_LOGIN)).isFalse();
+            assertThat(userService.verifyPassword(DEFAULT_LOGIN, WRONG_PASSWORD)).isFalse();
+        }
+
+        User lockedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(lockedUser.getFailedPasswordAttempts()).isEqualTo(3);
+        assertThat(lockedUser.getPasswordLockoutUntil()).isBetween(
+            Instant.now()
+                .plus(14, ChronoUnit.MINUTES),
+            Instant.now()
+                .plus(15, ChronoUnit.MINUTES));
+        assertThat(userService.isPasswordLocked(DEFAULT_LOGIN)).isTrue();
+        assertThat(userService.verifyPassword(DEFAULT_LOGIN, DEFAULT_PASSWORD)).isFalse();
+    }
+
+    @Test
+    void testVerifyPasswordDoesNotExtendTheLock() {
+        Instant passwordLockoutUntil = Instant.now()
+            .plus(5, ChronoUnit.MINUTES)
+            .truncatedTo(ChronoUnit.MILLIS);
+
+        long userId = saveUserWithPassword(3, passwordLockoutUntil);
+
+        assertThat(userService.verifyPassword(DEFAULT_LOGIN, WRONG_PASSWORD)).isFalse();
+        assertThat(userService.registerPasswordAttempt(DEFAULT_LOGIN)).isFalse();
+
+        User lockedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(lockedUser.getFailedPasswordAttempts()).isEqualTo(3);
+        assertThat(lockedUser.getPasswordLockoutUntil()).isEqualTo(passwordLockoutUntil);
+    }
+
+    @Test
+    void testVerifyPasswordAfterTheLockExpiresAcceptsTheCorrectPassword() {
+        long userId = saveUserWithPassword(
+            3, Instant.now()
+                .minus(1, ChronoUnit.MINUTES));
+
+        assertThat(userService.isPasswordLocked(DEFAULT_LOGIN)).isFalse();
+        assertThat(userService.verifyPassword(DEFAULT_LOGIN, DEFAULT_PASSWORD)).isTrue();
+
+        assertPasswordAttempts(userId, 0);
+    }
+
+    @Test
+    void testVerifyPasswordAfterTheLockExpiresStartsCountingAgain() {
+        long userId = saveUserWithPassword(
+            3, Instant.now()
+                .minus(1, ChronoUnit.MINUTES));
+
+        assertThat(userService.verifyPassword(DEFAULT_LOGIN, WRONG_PASSWORD)).isFalse();
+
+        assertPasswordAttempts(userId, 1);
+
+        assertThat(userService.verifyPassword(DEFAULT_LOGIN, WRONG_PASSWORD)).isFalse();
+
+        assertPasswordAttempts(userId, 2);
+    }
+
+    @Test
+    void testVerifyPasswordWithTheCorrectPasswordResetsFailedAttempts() {
+        long userId = saveUserWithPassword(2, null);
+
+        assertThat(userService.verifyPassword(DEFAULT_LOGIN, DEFAULT_PASSWORD)).isTrue();
+
+        assertPasswordAttempts(userId, 0);
+    }
+
+    @Test
+    void testVerifyPasswordOfAnUnknownLoginIsRefused() {
+        assertThat(userService.verifyPassword("unknown", DEFAULT_PASSWORD)).isFalse();
+        assertThat(userService.registerPasswordAttempt("unknown")).isFalse();
+        assertThat(userService.isPasswordLocked("unknown")).isFalse();
+    }
+
+    @Test
+    void testVerifyPasswordOfADeactivatedUserIsRefused() {
+        long userId = saveUserWithPassword(0, null);
+
+        assertThat(userService.deactivate(userId)).isPresent();
+
+        assertThat(userService.verifyPassword(DEFAULT_LOGIN, DEFAULT_PASSWORD)).isFalse();
+
+        assertPasswordAttempts(userId, 0);
+    }
+
+    @Test
+    void testVerifyPasswordUsesTheStoredUserInsteadOfTheCachedOne() {
+        long userId = saveUserWithPassword(0, null);
+
+        assertThat(userService.fetchUserByLogin(DEFAULT_LOGIN)).isPresent();
+
+        jdbcTemplate.update(
+            "UPDATE \"user\" SET password_hash = ? WHERE id = ?", passwordEncoder.encode(NEW_PASSWORD), userId);
+
+        assertThat(userService.verifyPassword(DEFAULT_LOGIN, DEFAULT_PASSWORD)).isFalse();
+        assertThat(userService.verifyPassword(DEFAULT_LOGIN, NEW_PASSWORD)).isTrue();
+
+        jdbcTemplate.update("UPDATE \"user\" SET activated = FALSE WHERE id = ?", userId);
+
+        assertThat(userService.verifyPassword(DEFAULT_LOGIN, NEW_PASSWORD)).isFalse();
+    }
+
+    @Test
+    void testCompletePasswordResetClearsThePasswordLock() {
+        long userId = saveUserWithPassword(
+            3, Instant.now()
+                .plus(10, ChronoUnit.MINUTES));
+
+        userService.requestPasswordReset(DEFAULT_EMAIL);
+
+        User resetUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(userService.isPasswordLocked(DEFAULT_LOGIN)).isTrue();
+        assertThat(userService.completePasswordReset(NEW_PASSWORD, resetUser.getResetKey())).isPresent();
+
+        assertPasswordAttempts(userId, 0);
+
+        assertThat(userService.verifyPassword(DEFAULT_LOGIN, NEW_PASSWORD)).isTrue();
+    }
+
+    @Test
+    void testSavingAnOutdatedUserKeepsThePasswordLock() {
+        long userId = saveUserWithPassword(2, null);
+
+        User outdatedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(userService.verifyPassword(DEFAULT_LOGIN, WRONG_PASSWORD)).isFalse();
+
+        userRepository.save(outdatedUser);
+
+        assertThat(userService.isPasswordLocked(DEFAULT_LOGIN)).isTrue();
+    }
+
+    @Test
+    void testVerifyPasswordNeverLocksWhenTheLockoutIsDisabled() {
+        long userId = saveUserWithPassword(0, null);
+
+        UserService unlimitedUserService = createUserService(0, null);
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            assertThat(unlimitedUserService.registerPasswordAttempt(DEFAULT_LOGIN)).isTrue();
+            assertThat(unlimitedUserService.verifyPassword(DEFAULT_LOGIN, WRONG_PASSWORD)).isFalse();
+        }
+
+        assertPasswordAttempts(userId, 0);
+
+        assertThat(unlimitedUserService.isPasswordLocked(DEFAULT_LOGIN)).isFalse();
+        assertThat(unlimitedUserService.verifyPassword(DEFAULT_LOGIN, DEFAULT_PASSWORD)).isTrue();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+        "PT0S", "-PT1M"
+    })
+    void testPasswordLockoutWithoutAPositiveDurationIsRefused(Duration lockoutDuration) {
+        assertThatThrownBy(() -> createUserService(10, lockoutDuration))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("bytechef.security.login.lockout-duration");
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void testVerifyPasswordCountsParallelWrongPasswords() throws Exception {
+        long userId = saveUserWithPassword(0, null);
+
+        try (ExecutorService executorService = Executors.newFixedThreadPool(8)) {
+            List<Callable<Boolean>> attempts = Collections.nCopies(
+                20, () -> userService.registerPasswordAttempt(DEFAULT_LOGIN));
+
+            int allowedAttemptCount = 0;
+
+            for (Future<Boolean> attempt : executorService.invokeAll(attempts)) {
+                if (attempt.get()) {
+                    allowedAttemptCount++;
+                }
+            }
+
+            assertThat(allowedAttemptCount).isEqualTo(3);
+            assertThat(userService.isPasswordLocked(DEFAULT_LOGIN)).isTrue();
+        } finally {
+            userRepository.deleteById(userId);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void testChangePasswordKeepsTheCountOfWrongPasswords() {
+        long userId = saveUserWithPassword(0, null);
+
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(DEFAULT_LOGIN, null, List.of()));
+
+        SecurityContextHolder.setContext(securityContext);
+
+        try {
+            for (int attempt = 0; attempt < 3; attempt++) {
+                assertThatThrownBy(() -> userService.changePassword(WRONG_PASSWORD, NEW_PASSWORD))
+                    .isInstanceOf(InvalidPasswordException.class);
+            }
+
+            assertThat(userService.isPasswordLocked(DEFAULT_LOGIN)).isTrue();
+            assertThatThrownBy(() -> userService.changePassword(DEFAULT_PASSWORD, NEW_PASSWORD))
+                .isInstanceOf(InvalidPasswordException.class);
+
+            User lockedUser = userRepository.findById(userId)
+                .orElseThrow();
+
+            assertThat(passwordEncoder.matches(DEFAULT_PASSWORD, lockedUser.getPassword())).isTrue();
+        } finally {
+            SecurityContextHolder.clearContext();
+
+            userRepository.deleteById(userId);
+        }
+    }
+
+    private void assertPasswordAttempts(long userId, int failedPasswordAttempts) {
+        User unlockedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(unlockedUser.getFailedPasswordAttempts()).isEqualTo(failedPasswordAttempts);
+        assertThat(unlockedUser.getPasswordLockoutUntil()).isNull();
+    }
+
+    private UserService createUserService(int maxFailedAttempts, Duration lockoutDuration) {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+        ApplicationProperties.Security security = new ApplicationProperties.Security();
+
+        applicationProperties.setSecurity(security);
+
+        ApplicationProperties.Security.Login login = security.getLogin();
+
+        login.setLockoutDuration(lockoutDuration);
+        login.setMaxFailedAttempts(maxFailedAttempts);
+
+        return new UserServiceImpl(
+            applicationEventPublisher, applicationProperties, authorityRepository, cacheManager, passwordEncoder,
+            persistentTokenRepository, transactionManager, tenantService, userRepository);
+    }
+
+    private long saveUserWithPassword(int failedPasswordAttempts, Instant passwordLockoutUntil) {
+        user.setPassword(passwordEncoder.encode(DEFAULT_PASSWORD));
+
+        User savedUser = userRepository.save(user);
+
+        long userId = Objects.requireNonNull(savedUser.getId());
+
+        jdbcTemplate.update(
+            "UPDATE \"user\" SET failed_password_attempts = ?, password_lockout_until = ? WHERE id = ?",
+            failedPasswordAttempts, passwordLockoutUntil == null ? null : Timestamp.from(passwordLockoutUntil),
+            userId);
+
+        return userId;
     }
 
     private static String generateValidTotpCode() throws CodeGenerationException {

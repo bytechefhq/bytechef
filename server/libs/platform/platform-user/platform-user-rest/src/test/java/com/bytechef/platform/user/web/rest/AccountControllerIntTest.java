@@ -109,6 +109,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     classes = UserIntTestConfiguration.class,
     properties = {
+        "bytechef.security.login.lockout-duration=15m", "bytechef.security.login.max-failed-attempts=3",
         "bytechef.security.two-factor-authentication.lockout-duration=15m",
         "bytechef.security.two-factor-authentication.max-failed-attempts=3", "bytechef.tenant.mode=single"
     })
@@ -1338,6 +1339,93 @@ class AccountControllerIntTest {
         } finally {
             userService.delete("mfa-disable-user");
         }
+    }
+
+    @Test
+    @WithMockUser("mfa-disable-wrong-password")
+    void testDisableMfaLocksAfterRepeatedWrongPasswords() throws Exception {
+        String password = "correct-password";
+        User user = new User();
+
+        user.setPassword(passwordEncoder.encode(password));
+        user.setActivated(true);
+        user.setLogin("mfa-disable-wrong-password");
+        user.setEmail("mfa-disable-wrong-password@example.com");
+        user.setLangKey("en");
+        user.setTotpEnabled(true);
+        user.setTotpSecret("ABCDEFGHIJKLMNOP");
+
+        User savedUser = userRepository.save(user);
+
+        long userId = Objects.requireNonNull(savedUser.getId());
+
+        try {
+            String wrongPasswordContent = disableMfa("wrong", "wrong-password").andExpect(status().isBadRequest())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+            for (int attempt = 0; attempt < 2; attempt++) {
+                disableMfa("wrong", "wrong-password").andExpect(status().isBadRequest());
+            }
+
+            assertThat(userService.isPasswordLocked("mfa-disable-wrong-password")).isTrue();
+
+            String lockedContent = disableMfa("wrong", password).andExpect(status().isBadRequest())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+            assertThat(lockedContent).isEqualTo(wrongPasswordContent);
+
+            User lockedUser = userRepository.findById(userId)
+                .orElseThrow();
+
+            assertThat(lockedUser.isTotpEnabled()).isTrue();
+            assertThat(lockedUser.getFailedTotpAttempts()).isZero();
+        } finally {
+            userService.delete("mfa-disable-wrong-password");
+        }
+    }
+
+    @Test
+    @WithMockUser("change-password-locked")
+    void testChangePasswordLocksAfterRepeatedWrongPasswords() throws Exception {
+        String password = "Password1";
+        User user = new User();
+
+        user.setPassword(passwordEncoder.encode(password));
+        user.setActivated(true);
+        user.setLogin("change-password-locked");
+        user.setEmail("change-password-locked@example.com");
+        user.setLangKey("en");
+
+        userRepository.save(user);
+
+        try {
+            String wrongPasswordContent = changePassword("wrong-password");
+
+            changePassword("wrong-password");
+            changePassword("wrong-password");
+
+            assertThat(userService.isPasswordLocked("change-password-locked")).isTrue();
+            assertThat(changePassword(password)).isEqualTo(wrongPasswordContent);
+        } finally {
+            userService.delete("change-password-locked");
+        }
+    }
+
+    private String changePassword(String currentPassword) throws Exception {
+        return restAccountMockMvc
+            .perform(
+                post("/api/account/change-password")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsBytes(new PasswordChangeDTO(currentPassword, "NewPassword1")))
+                    .with(csrf()))
+            .andExpect(status().isBadRequest())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
     }
 
     private ResultActions disableMfa(String code, String password) throws Exception {

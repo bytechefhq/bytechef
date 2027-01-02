@@ -284,6 +284,26 @@ public class RemoteUserServiceClient implements UserService {
     }
 
     @Override
+    public boolean isPasswordLocked(String login) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public boolean registerPasswordAttempt(String login) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void resetPasswordAttempts(String login) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public boolean verifyPassword(String login, String password) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public boolean verifyTotpCode(String login, String code) {
         throw new UnsupportedOperationException();
     }

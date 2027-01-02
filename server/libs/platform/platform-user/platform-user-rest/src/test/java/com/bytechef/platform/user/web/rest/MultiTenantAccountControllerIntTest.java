@@ -18,6 +18,7 @@ package com.bytechef.platform.user.web.rest;
 
 import static com.bytechef.platform.user.web.rest.MultiTenantAccountControllerIntTest.MultiTenantAccountControllerConfiguration;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -45,6 +46,7 @@ import com.bytechef.platform.user.web.rest.config.UserIntTestConfiguration;
 import com.bytechef.platform.user.web.rest.config.UserIntTestConfigurationSharedMocks;
 import com.bytechef.platform.user.web.rest.vm.KeyAndPasswordVM;
 import com.bytechef.platform.user.web.rest.vm.ManagedUserVM;
+import com.bytechef.security.web.authentication.AccountAuthenticationProvider;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
@@ -81,8 +83,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextImpl;
@@ -102,13 +107,18 @@ import tools.jackson.databind.ObjectMapper;
 @AutoConfigureMockMvc
 @SpringBootTest(
     classes = {
-        UserIntTestConfiguration.class, MultiTenantAccountControllerConfiguration.class
+        AccountAuthenticationProvider.class, UserIntTestConfiguration.class,
+        MultiTenantAccountControllerConfiguration.class
     }, properties = {
+        "bytechef.security.login.lockout-duration=15m", "bytechef.security.login.max-failed-attempts=3",
         "bytechef.tenant.mode=multi", "bytechef.edition=EE", "spring.main.allow-bean-definition-overriding=true"
     })
 @UserIntTestConfigurationSharedMocks
 @SuppressFBWarnings("HARD_CODE_PASSWORD")
 class MultiTenantAccountControllerIntTest {
+
+    @Autowired
+    private AccountAuthenticationProvider accountAuthenticationProvider;
 
     @MockitoBean
     private MailService mailService;
@@ -1268,6 +1278,70 @@ class MultiTenantAccountControllerIntTest {
         user.setActivationKey(activationKey);
 
         return userRepository.save(user);
+    }
+
+    @Test
+    void testWrongPasswordsLockOnlyTheUserOfTheResolvedTenant() {
+        String firstTenantId = tenantService.createTenant();
+        String secondTenantId = tenantService.createTenant();
+
+        saveTenantUserWithPassword(firstTenantId, "alice");
+        saveTenantUserWithPassword(secondTenantId, "bob");
+
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertThatThrownBy(() -> authenticate("alice", "wrong-password"))
+                .isInstanceOf(AuthenticationException.class);
+        }
+
+        assertThatThrownBy(() -> authenticate("alice@example.com", "Password1"))
+            .isInstanceOf(LockedException.class);
+        assertThat(authenticate("bob", "Password1").isAuthenticated()).isTrue();
+        assertThat(TenantContext.callWithTenantId(firstTenantId, () -> userService.isPasswordLocked("alice")))
+            .isTrue();
+        assertThat(TenantContext.callWithTenantId(secondTenantId, () -> userService.isPasswordLocked("bob")))
+            .isFalse();
+    }
+
+    @Test
+    void testSignInMatchingUsersOfTwoTenantsCountsNoAttempt() {
+        String firstTenantId = tenantService.createTenant();
+        String secondTenantId = tenantService.createTenant();
+
+        saveTenantUserWithPassword(firstTenantId, "carol");
+        saveTenantUserWithPassword(secondTenantId, "carol");
+
+        for (int attempt = 0; attempt < 4; attempt++) {
+            assertThatThrownBy(() -> authenticate("carol@example.com", "wrong-password"))
+                .isInstanceOf(BadCredentialsException.class);
+        }
+
+        for (String tenantId : List.of(firstTenantId, secondTenantId)) {
+            TenantContext.runWithTenantId(tenantId, () -> {
+                User user = userRepository.findByLogin("carol")
+                    .orElseThrow();
+
+                assertThat(user.getFailedPasswordAttempts()).isZero();
+            });
+        }
+    }
+
+    private Authentication authenticate(String username, String password) {
+        return Objects.requireNonNull(
+            accountAuthenticationProvider.authenticate(
+                UsernamePasswordAuthenticationToken.unauthenticated(username, password)));
+    }
+
+    private void saveTenantUserWithPassword(String tenantId, String login) {
+        TenantContext.runWithTenantId(tenantId, () -> {
+            User user = new User();
+
+            user.setLogin(login);
+            user.setEmail(login + "@example.com");
+            user.setPassword(passwordEncoder.encode("Password1"));
+            user.setActivated(true);
+
+            userRepository.save(user);
+        });
     }
 
     @TestConfiguration
