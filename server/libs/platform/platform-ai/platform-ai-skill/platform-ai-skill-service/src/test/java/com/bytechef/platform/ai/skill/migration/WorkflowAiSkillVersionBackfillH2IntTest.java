@@ -24,7 +24,7 @@ import javax.sql.DataSource;
 /**
  * @author Ivica Cardic
  */
-class WorkflowAiSkillVersionBackfillMigratorH2IntTest extends AbstractWorkflowAiSkillVersionBackfillMigratorIntTest {
+class WorkflowAiSkillVersionBackfillH2IntTest extends AbstractWorkflowAiSkillVersionBackfillIntTest {
 
     @Override
     protected Connection openConnection() throws SQLException {

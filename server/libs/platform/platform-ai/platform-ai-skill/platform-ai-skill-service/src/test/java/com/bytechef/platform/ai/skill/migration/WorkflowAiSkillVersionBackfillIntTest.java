@@ -27,7 +27,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 /**
  * @author Ivica Cardic
  */
-class WorkflowAiSkillVersionBackfillMigratorIntTest extends AbstractWorkflowAiSkillVersionBackfillMigratorIntTest {
+class WorkflowAiSkillVersionBackfillIntTest extends AbstractWorkflowAiSkillVersionBackfillIntTest {
 
     private static final PostgreSQLContainer<?> POSTGRESQL_CONTAINER = new PostgreSQLContainer<>("postgres:14-alpine");
 

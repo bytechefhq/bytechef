@@ -17,25 +17,21 @@
 package com.bytechef.platform.ai.skill.migration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
-import com.bytechef.platform.ai.skill.migration.WorkflowAiSkillVersionBackfillMigrator.MigrationResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import liquibase.command.CommandScope;
+import liquibase.command.core.UpdateCommandStep;
+import liquibase.command.core.helpers.DbUrlConnectionArgumentsCommandStep;
 import liquibase.database.Database;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
+import liquibase.exception.LiquibaseException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
@@ -43,18 +39,18 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
-abstract class AbstractWorkflowAiSkillVersionBackfillMigratorIntTest {
+abstract class AbstractWorkflowAiSkillVersionBackfillIntTest {
 
+    private static final String CHANGELOG_FILE =
+        "config/liquibase/changelog/ai/skill/20261230000002_workflow_ai_skill_version_backfill.xml";
     private static final int DRAFT = 0;
     private static final int JSON = 0;
     private static final int PUBLISHED = 1;
-    private static final int YAML = 1;
 
     private Connection connection;
     private String defaultSchema;
     private JdbcTemplate jdbcTemplate;
     private String tenantSchema;
-    private WorkflowAiSkillVersionBackfillMigrator workflowAiSkillVersionBackfillMigrator;
 
     protected abstract Connection openConnection() throws SQLException;
 
@@ -65,7 +61,6 @@ abstract class AbstractWorkflowAiSkillVersionBackfillMigratorIntTest {
         jdbcTemplate = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
 
         defaultSchema = jdbcTemplate.queryForObject("SELECT current_schema()", String.class);
-        workflowAiSkillVersionBackfillMigrator = new WorkflowAiSkillVersionBackfillMigrator(jdbcTemplate);
 
         createSkillTables(defaultSchema);
     }
@@ -76,7 +71,7 @@ abstract class AbstractWorkflowAiSkillVersionBackfillMigratorIntTest {
     }
 
     @Test
-    void testPublishedProjectAndIntegrationWorkflowsGetRowsAndDraftsGetNone() {
+    void testPublishedProjectAndIntegrationWorkflowsGetRowsAndDraftsGetNone() throws LiquibaseException {
         createWorkflowTables(defaultSchema);
         insertSkill(defaultSchema, 12);
 
@@ -92,15 +87,14 @@ abstract class AbstractWorkflowAiSkillVersionBackfillMigratorIntTest {
         insertWorkflow(defaultSchema, "integration", 1, 1, "published-integration", JSON, definition("12"));
         insertWorkflow(defaultSchema, "integration", 1, 2, "draft-integration", JSON, definition("12"));
 
-        MigrationResult migrationResult = workflowAiSkillVersionBackfillMigrator.migrate(null);
+        runChangelog(defaultSchema);
 
-        assertThat(migrationResult).isEqualTo(new MigrationResult(2, 2, 0));
         assertThat(findRecordedVersions(defaultSchema)).containsExactly(
             "published-integration:12:0:1200", "published-project:12:0:1200");
     }
 
     @Test
-    void testReferenceNestedInALoopIsRecorded() {
+    void testReferenceNestedInALoopIsRecorded() throws LiquibaseException {
         createWorkflowTables(defaultSchema);
         insertSkill(defaultSchema, 12);
 
@@ -125,91 +119,25 @@ abstract class AbstractWorkflowAiSkillVersionBackfillMigratorIntTest {
                 }
                 """);
 
-        workflowAiSkillVersionBackfillMigrator.migrate(null);
+        runChangelog(defaultSchema);
 
         assertThat(findRecordedVersions(defaultSchema)).containsExactly("nested:12:0:1200");
     }
 
     @Test
-    void testYamlDefinitionIsRead() {
-        createWorkflowTables(defaultSchema);
-        insertSkill(defaultSchema, 12);
-
-        insertPublishedProjectWorkflow(
-            defaultSchema, "yaml", YAML,
-            """
-                label: Skills
-                tasks:
-                  - name: claudeCode_1
-                    type: claudeCode/v1/chat
-                    parameters:
-                      skills:
-                        - 12
-                """);
-
-        workflowAiSkillVersionBackfillMigrator.migrate(null);
-
-        assertThat(findRecordedVersions(defaultSchema)).containsExactly("yaml:12:0:1200");
-    }
-
-    @Test
-    void testUnreadableDefinitionsAreLoggedAndSkipped() {
-        createWorkflowTables(defaultSchema);
-        insertSkill(defaultSchema, 12);
-
-        insertPublishedProjectWorkflow(defaultSchema, "a-not-json", JSON, "{ not json");
-        insertPublishedProjectWorkflow(defaultSchema, "b-null", JSON, "null");
-        insertPublishedProjectWorkflow(defaultSchema, "c-tasks-text", JSON, "{\"tasks\": \"text\"}");
-        insertPublishedProjectWorkflow(defaultSchema, "d-unknown-property", JSON, "{\"unknownProperty\": 1}");
-        insertPublishedProjectWorkflow(defaultSchema, "e-unknown-format", 7, definition("12"));
-        insertPublishedProjectWorkflow(defaultSchema, "f-readable", JSON, definition("12"));
-
-        Logger logger = (Logger) LoggerFactory.getLogger(WorkflowAiSkillVersionBackfillMigrator.class);
-        ListAppender<ILoggingEvent> logAppender = new ListAppender<>();
-
-        logAppender.start();
-        logger.addAppender(logAppender);
-
-        MigrationResult migrationResult;
-
-        try {
-            migrationResult = workflowAiSkillVersionBackfillMigrator.migrate(null);
-        } finally {
-            logger.detachAppender(logAppender);
-        }
-
-        assertThat(migrationResult).isEqualTo(new MigrationResult(1, 1, 5));
-        assertThat(findRecordedVersions(defaultSchema)).containsExactly("f-readable:12:0:1200");
-
-        List<String> warnings = logAppender.list.stream()
-            .filter(loggingEvent -> loggingEvent.getLevel() == Level.WARN)
-            .map(ILoggingEvent::getFormattedMessage)
-            .toList();
-
-        assertThat(warnings).hasSize(5);
-
-        for (String workflowId : List.of(
-            "a-not-json", "b-null", "c-tasks-text", "d-unknown-property", "e-unknown-format")) {
-
-            assertThat(warnings).anyMatch(warning -> warning.contains(workflowId));
-        }
-    }
-
-    @Test
-    void testMissingSkillIsSkipped() {
+    void testMissingSkillIsSkipped() throws LiquibaseException {
         createWorkflowTables(defaultSchema);
         insertSkill(defaultSchema, 12);
 
         insertPublishedProjectWorkflow(defaultSchema, "workflow-1", JSON, definition("99, 12"));
 
-        MigrationResult migrationResult = workflowAiSkillVersionBackfillMigrator.migrate(null);
+        runChangelog(defaultSchema);
 
-        assertThat(migrationResult).isEqualTo(new MigrationResult(1, 1, 0));
         assertThat(findRecordedVersions(defaultSchema)).containsExactly("workflow-1:12:0:1200");
     }
 
     @Test
-    void testMissingIntegrationWorkflowTableIsSkipped() {
+    void testMissingIntegrationWorkflowTableIsSkipped() throws LiquibaseException {
         createWorkflowTables(defaultSchema);
         insertSkill(defaultSchema, 12);
 
@@ -217,35 +145,66 @@ abstract class AbstractWorkflowAiSkillVersionBackfillMigratorIntTest {
 
         insertPublishedProjectWorkflow(defaultSchema, "workflow-1", JSON, definition("12"));
 
-        workflowAiSkillVersionBackfillMigrator.migrate(null);
+        runChangelog(defaultSchema);
 
         assertThat(findRecordedVersions(defaultSchema)).containsExactly("workflow-1:12:0:1200");
     }
 
     @Test
-    void testDatabaseWithoutWorkflowTablesIsLeftAlone() {
-        MigrationResult migrationResult = workflowAiSkillVersionBackfillMigrator.migrate(null);
+    void testDatabaseWithoutWorkflowTablesIsLeftAlone() throws LiquibaseException {
+        runChangelog(defaultSchema);
 
-        assertThat(migrationResult).isEqualTo(new MigrationResult(0, 0, 0));
     }
 
     @Test
-    void testSecondRunAddsNothing() {
+    void testOnlyTheExactSkillIdIsRecorded() throws LiquibaseException {
+        createWorkflowTables(defaultSchema);
+
+        for (long aiSkillId : List.of(1L, 2L, 12L, 15L, 123L)) {
+            insertSkill(defaultSchema, aiSkillId);
+        }
+
+        insertPublishedProjectWorkflow(defaultSchema, "first", JSON, definition("12, 15"));
+        insertPublishedProjectWorkflow(defaultSchema, "last", JSON, definition("\n15,\n12\n"));
+        insertPublishedProjectWorkflow(defaultSchema, "text", JSON, definition("\"=skill\", \"123\""));
+        insertPublishedProjectWorkflow(defaultSchema, "empty", JSON, definition(""));
+
+        runChangelog(defaultSchema);
+
+        assertThat(findRecordedVersions(defaultSchema)).containsExactly(
+            "first:12:0:1200", "first:15:0:1500", "last:12:0:1200", "last:15:0:1500", "text:123:0:12300");
+    }
+
+    @Test
+    void testDefinitionsThatAreNotJsonDoNotStopTheUpgrade() throws LiquibaseException {
         createWorkflowTables(defaultSchema);
         insertSkill(defaultSchema, 12);
 
-        insertPublishedProjectWorkflow(defaultSchema, "workflow-1", JSON, definition("12"));
+        insertPublishedProjectWorkflow(defaultSchema, "a-not-json", JSON, "{ not json");
+        insertPublishedProjectWorkflow(defaultSchema, "b-null", JSON, "null");
+        insertPublishedProjectWorkflow(defaultSchema, "c-readable", JSON, definition("12"));
 
-        workflowAiSkillVersionBackfillMigrator.migrate(null);
+        runChangelog(defaultSchema);
 
-        MigrationResult migrationResult = workflowAiSkillVersionBackfillMigrator.migrate(null);
-
-        assertThat(migrationResult).isEqualTo(new MigrationResult(0, 0, 0));
-        assertThat(findRecordedVersions(defaultSchema)).containsExactly("workflow-1:12:0:1200");
+        assertThat(findRecordedVersions(defaultSchema)).containsExactly("c-readable:12:0:1200");
     }
 
     @Test
-    void testExistingRowIsLeftAlone() {
+    void testSkillsOfOtherComponentsAreIgnored() throws LiquibaseException {
+        createWorkflowTables(defaultSchema);
+        insertSkill(defaultSchema, 12);
+
+        insertPublishedProjectWorkflow(
+            defaultSchema, "other", JSON,
+            "{\"tasks\": [{\"name\": \"other_1\", \"type\": \"other/v1/chat\", \"parameters\": {\"skills\": [12]}}]}");
+
+        runChangelog(defaultSchema);
+
+        assertThat(findRecordedVersions(defaultSchema)).isEmpty();
+    }
+
+    @Test
+    void testExistingRowIsLeftAlone() throws LiquibaseException {
         createWorkflowTables(defaultSchema);
         insertSkill(defaultSchema, 12);
 
@@ -258,43 +217,23 @@ abstract class AbstractWorkflowAiSkillVersionBackfillMigratorIntTest {
 
         insertPublishedProjectWorkflow(defaultSchema, "workflow-1", JSON, definition("12"));
 
-        workflowAiSkillVersionBackfillMigrator.migrate(null);
+        runChangelog(defaultSchema);
 
         assertThat(findRecordedVersions(defaultSchema)).containsExactly("workflow-1:12:0:1201");
     }
 
     @Test
-    void testOnlyTheGivenSchemaIsMigrated() {
+    void testOnlyTheGivenSchemaIsMigrated() throws LiquibaseException {
         createTenantSchema();
 
-        workflowAiSkillVersionBackfillMigrator.migrate(tenantSchema);
+        runChangelog(tenantSchema);
 
         assertThat(findRecordedVersions(tenantSchema)).containsExactly("tenant-workflow:12:0:1200");
         assertThat(findRecordedVersions(defaultSchema)).isEmpty();
     }
 
     @Test
-    void testChangeMigratesTheSchemaOfTheLiquibaseDatabase() throws Exception {
-        createTenantSchema();
-
-        Database database = DatabaseFactory.getInstance()
-            .findCorrectDatabaseImplementation(new JdbcConnection(connection));
-
-        database.setDefaultSchemaName(tenantSchema);
-
-        WorkflowAiSkillVersionBackfillChange workflowAiSkillVersionBackfillChange =
-            new WorkflowAiSkillVersionBackfillChange();
-
-        workflowAiSkillVersionBackfillChange.execute(database);
-
-        assertThat(workflowAiSkillVersionBackfillChange.getConfirmationMessage()).isEqualTo(
-            "Recorded 1 skill versions for 1 published workflows and skipped 0 unreadable workflows");
-        assertThat(findRecordedVersions(tenantSchema)).containsExactly("tenant-workflow:12:0:1200");
-        assertThat(findRecordedVersions(defaultSchema)).isEmpty();
-    }
-
-    @Test
-    void testPinnedDisabledAndRepeatedReferencesGetOneUnpinnedRow() {
+    void testPinnedDisabledAndRepeatedReferencesGetOneUnpinnedRow() throws LiquibaseException {
         createWorkflowTables(defaultSchema);
         insertSkill(defaultSchema, 12);
         insertSkill(defaultSchema, 15);
@@ -320,24 +259,10 @@ abstract class AbstractWorkflowAiSkillVersionBackfillMigratorIntTest {
                 }
                 """);
 
-        MigrationResult migrationResult = workflowAiSkillVersionBackfillMigrator.migrate(null);
+        runChangelog(defaultSchema);
 
-        assertThat(migrationResult).isEqualTo(new MigrationResult(1, 2, 0));
         assertThat(findRecordedVersions(defaultSchema))
             .containsExactly("workflow-1:12:0:1200", "workflow-1:15:0:1500");
-    }
-
-    @Test
-    void testDatabaseErrorFailsTheMigration() {
-        createWorkflowTables(defaultSchema);
-        insertSkill(defaultSchema, 12);
-
-        insertPublishedProjectWorkflow(defaultSchema, "workflow-1", JSON, definition("12"));
-
-        jdbcTemplate.execute("DROP TABLE " + qualify(defaultSchema, "workflow_ai_skill_version"));
-
-        assertThatThrownBy(() -> workflowAiSkillVersionBackfillMigrator.migrate(null))
-            .isInstanceOf(BadSqlGrammarException.class);
     }
 
     private void createSkillTables(String schema) {
@@ -430,6 +355,18 @@ abstract class AbstractWorkflowAiSkillVersionBackfillMigratorIntTest {
             "INSERT INTO " + qualify(schema, owner + "_workflow") + " (" + owner + "_id, " + owner +
                 "_version, workflow_id) VALUES (?, ?, ?)",
             ownerId, version, workflowId);
+    }
+
+    private void runChangelog(String schema) throws LiquibaseException {
+        Database database = DatabaseFactory.getInstance()
+            .findCorrectDatabaseImplementation(new JdbcConnection(connection));
+
+        database.setDefaultSchemaName(schema);
+
+        new CommandScope(UpdateCommandStep.COMMAND_NAME)
+            .addArgumentValue(DbUrlConnectionArgumentsCommandStep.DATABASE_ARG, database)
+            .addArgumentValue(UpdateCommandStep.CHANGELOG_FILE_ARG, CHANGELOG_FILE)
+            .execute();
     }
 
     private static String qualify(String schema, String tableName) {
