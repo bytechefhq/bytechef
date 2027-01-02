@@ -67,6 +67,22 @@ class BuildingRuleAuditMapperTest {
     }
 
     @Test
+    void testUpdateRecordsWhereAMovedRuleWas() {
+        BuildingRule previousBuildingRule = BuildingRule.ofProject(3, SECRET_TEXT);
+
+        when(buildingRuleService.fetchBuildingRule(5)).thenReturn(Optional.of(previousBuildingRule));
+
+        BuildingRule buildingRule = BuildingRule.ofWorkspace(1, SECRET_TEXT);
+
+        buildingRule.setId(5L);
+
+        assertThat(map(Map.of("id", 5L, "text", SECRET_TEXT), buildingRule)).containsExactlyInAnyOrderEntriesOf(
+            Map.of(
+                "action", "updated", "ruleId", "5", "scope", "WORKSPACE", "workspaceId", "1", "previousScope",
+                "PROJECT", "previousProjectId", "3"));
+    }
+
+    @Test
     void testDeleteDescribesTheRuleThatWasThere() {
         BuildingRule buildingRule = BuildingRule.ofWorkspace(1, SECRET_TEXT);
 

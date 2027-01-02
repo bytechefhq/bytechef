@@ -37,9 +37,11 @@ public interface BuildingRuleService {
 
     List<Long> getProjectIds();
 
+    List<BuildingRule> getSharedBuildingRules();
+
     List<BuildingRule> getUserBuildingRules(long userId);
 
     List<BuildingRule> getWorkspaceBuildingRules(long workspaceId);
 
-    BuildingRule update(long id, String text);
+    BuildingRule update(long id, BuildingRule buildingRule);
 }

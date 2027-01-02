@@ -50,14 +50,7 @@ public class BuildingRuleServiceImpl implements BuildingRuleService {
     public BuildingRule create(BuildingRule buildingRule) {
         buildingRule.setText(normalizeText(buildingRule.getText()));
 
-        List<BuildingRule> ownerBuildingRules = getOwnerBuildingRules(buildingRule);
-
-        if (ownerBuildingRules.size() >= BuildingRule.MAX_RULES_PER_OWNER) {
-            throw new ConfigurationException(
-                "There can be at most %d rules here. Delete or combine some of them first.".formatted(
-                    BuildingRule.MAX_RULES_PER_OWNER),
-                BuildingRuleErrorType.TOO_MANY_BUILDING_RULES);
-        }
+        verifyOwnerHasRoom(buildingRule);
 
         return buildingRuleRepository.save(buildingRule);
     }
@@ -93,6 +86,12 @@ public class BuildingRuleServiceImpl implements BuildingRuleService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<BuildingRule> getSharedBuildingRules() {
+        return buildingRuleRepository.findAllByScopeNotOrderById(BuildingRule.Scope.USER.ordinal());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<BuildingRule> getUserBuildingRules(long userId) {
         return buildingRuleRepository.findAllByUserIdOrderById(userId);
     }
@@ -104,15 +103,21 @@ public class BuildingRuleServiceImpl implements BuildingRuleService {
     }
 
     @Override
-    public BuildingRule update(long id, String text) {
-        BuildingRule buildingRule = buildingRuleRepository.findById(id)
+    public BuildingRule update(long id, BuildingRule buildingRule) {
+        BuildingRule currentBuildingRule = buildingRuleRepository.findById(id)
             .orElseThrow(
                 () -> new ConfigurationException(
                     "The rule does not exist anymore.", BuildingRuleErrorType.BUILDING_RULE_NOT_FOUND));
 
-        buildingRule.setText(normalizeText(text));
+        currentBuildingRule.setText(normalizeText(buildingRule.getText()));
 
-        return buildingRuleRepository.save(buildingRule);
+        if (!currentBuildingRule.isSameOwner(buildingRule)) {
+            verifyOwnerHasRoom(buildingRule);
+
+            currentBuildingRule.setOwner(buildingRule);
+        }
+
+        return buildingRuleRepository.save(currentBuildingRule);
     }
 
     private List<BuildingRule> getOwnerBuildingRules(BuildingRule buildingRule) {
@@ -123,6 +128,17 @@ public class BuildingRuleServiceImpl implements BuildingRuleService {
                 Objects.requireNonNull(buildingRule.getWorkspaceId(), "workspaceId"));
             case ORGANIZATION -> getOrganizationBuildingRules();
         };
+    }
+
+    private void verifyOwnerHasRoom(BuildingRule buildingRule) {
+        List<BuildingRule> ownerBuildingRules = getOwnerBuildingRules(buildingRule);
+
+        if (ownerBuildingRules.size() >= BuildingRule.MAX_RULES_PER_OWNER) {
+            throw new ConfigurationException(
+                "There can be at most %d rules here. Delete or combine some of them first.".formatted(
+                    BuildingRule.MAX_RULES_PER_OWNER),
+                BuildingRuleErrorType.TOO_MANY_BUILDING_RULES);
+        }
     }
 
     private static String normalizeText(String text) {

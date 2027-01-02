@@ -20,7 +20,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.building.rule.domain.BuildingRule;
+import com.bytechef.automation.ai.building.rule.dto.BuildingRuleDetailsDTO;
 import com.bytechef.automation.ai.building.rule.dto.BuildingRuleGroupDTO;
+import com.bytechef.automation.ai.building.rule.dto.BuildingRuleOwnerDTO;
 import com.bytechef.automation.ai.building.rule.facade.BuildingRuleFacade;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -73,43 +75,32 @@ class BuildingRuleGraphQlControllerIntTest {
     }
 
     @Test
-    void testOrganizationBuildingRuleGroup() {
-        when(buildingRuleFacade.getOrganizationBuildingRuleGroup()).thenReturn(
-            new BuildingRuleGroupDTO(
-                BuildingRule.Scope.ORGANIZATION, true,
-                List.of(createBuildingRule(BuildingRule.ofOrganization("rule")))));
+    void testBuildingRulesAndOwners() {
+        when(buildingRuleFacade.getBuildingRules()).thenReturn(
+            List.of(
+                new BuildingRuleDetailsDTO(
+                    5, "rule", true, BuildingRule.Scope.PROJECT, 1L, "Finance", 3L, "Invoices")));
+        when(buildingRuleFacade.getBuildingRuleOwners()).thenReturn(
+            List.of(new BuildingRuleOwnerDTO(BuildingRule.Scope.USER, null, null, null, null)));
 
         graphQlTester.document("""
             query {
-                organizationBuildingRuleGroup {
-                    scope
-                    editable
-                    buildingRules { id scope text }
-                }
+                buildingRules { id text editable scope workspaceId workspaceName projectId projectName }
+                buildingRuleOwners { scope workspaceId }
             }
             """)
             .execute()
-            .path("organizationBuildingRuleGroup")
+            .path("buildingRules")
             .matchesJson("""
-                {
-                    "scope": "ORGANIZATION",
-                    "editable": true,
-                    "buildingRules": [{"id": "5", "scope": "ORGANIZATION", "text": "rule"}]
-                }
+                [{
+                    "id": "5", "text": "rule", "editable": true, "scope": "PROJECT", "workspaceId": "1",
+                    "workspaceName": "Finance", "projectId": "3", "projectName": "Invoices"
+                }]
+                """)
+            .path("buildingRuleOwners")
+            .matchesJson("""
+                [{"scope": "USER", "workspaceId": null}]
                 """);
-    }
-
-    @Test
-    void testUserBuildingRuleGroup() {
-        when(buildingRuleFacade.getUserBuildingRuleGroup()).thenReturn(
-            new BuildingRuleGroupDTO(
-                BuildingRule.Scope.USER, true, List.of(createBuildingRule(BuildingRule.ofUser(7, "rule")))));
-
-        graphQlTester.document("query { userBuildingRuleGroup { buildingRules { text } } }")
-            .execute()
-            .path("userBuildingRuleGroup.buildingRules[0].text")
-            .entity(String.class)
-            .isEqualTo("rule");
     }
 
     @Test
@@ -130,12 +121,12 @@ class BuildingRuleGraphQlControllerIntTest {
 
     @Test
     void testUpdateAndDeleteBuildingRule() {
-        when(buildingRuleFacade.updateBuildingRule(5, "changed"))
-            .thenReturn(createBuildingRule(BuildingRule.ofUser(7, "changed")));
+        when(buildingRuleFacade.updateBuildingRule(5, BuildingRule.Scope.WORKSPACE, 1L, null, "changed"))
+            .thenReturn(createBuildingRule(BuildingRule.ofWorkspace(1, "changed")));
 
         graphQlTester.document("""
             mutation {
-                updateBuildingRule(id: "5", text: "changed") { text }
+                updateBuildingRule(id: "5", input: {scope: WORKSPACE, workspaceId: "1", text: "changed"}) { text }
                 deleteBuildingRule(id: "5")
             }
             """)

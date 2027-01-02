@@ -1,14 +1,14 @@
 extend type Query {
     buildingRuleGroups(workspaceId: ID!, projectId: ID): [BuildingRuleGroup!]!
+    buildingRuleOwners: [BuildingRuleOwner!]!
+    buildingRules: [BuildingRuleDetails!]!
     buildingRuleSuggestionsEnabled: Boolean!
-    organizationBuildingRuleGroup: BuildingRuleGroup!
-    userBuildingRuleGroup: BuildingRuleGroup!
 }
 
 extend type Mutation {
-    createBuildingRule(input: CreateBuildingRuleInput!): BuildingRule!
+    createBuildingRule(input: BuildingRuleInput!): BuildingRule!
     deleteBuildingRule(id: ID!): Boolean!
-    updateBuildingRule(id: ID!, text: String!): BuildingRule!
+    updateBuildingRule(id: ID!, input: BuildingRuleInput!): BuildingRule!
     updateBuildingRuleSuggestionsEnabled(enabled: Boolean!): Boolean!
 }
 
@@ -16,6 +16,25 @@ type BuildingRule {
     id: ID!
     scope: BuildingRuleScope!
     text: String!
+}
+
+type BuildingRuleDetails {
+    id: ID!
+    text: String!
+    editable: Boolean!
+    scope: BuildingRuleScope!
+    workspaceId: ID
+    workspaceName: String
+    projectId: ID
+    projectName: String
+}
+
+type BuildingRuleOwner {
+    scope: BuildingRuleScope!
+    workspaceId: ID
+    workspaceName: String
+    projectId: ID
+    projectName: String
 }
 
 type BuildingRuleGroup {
@@ -31,7 +50,7 @@ enum BuildingRuleScope {
     ORGANIZATION
 }
 
-input CreateBuildingRuleInput {
+input BuildingRuleInput {
     scope: BuildingRuleScope!
     workspaceId: ID
     projectId: ID

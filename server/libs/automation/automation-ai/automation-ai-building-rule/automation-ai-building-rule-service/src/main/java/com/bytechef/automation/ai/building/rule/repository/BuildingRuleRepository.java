@@ -32,6 +32,8 @@ public interface BuildingRuleRepository extends ListCrudRepository<BuildingRule,
 
     List<BuildingRule> findAllByScopeOrderById(int scope);
 
+    List<BuildingRule> findAllByScopeNotOrderById(int scope);
+
     List<BuildingRule> findAllByUserIdOrderById(long userId);
 
     List<BuildingRule> findAllByWorkspaceIdOrderById(long workspaceId);

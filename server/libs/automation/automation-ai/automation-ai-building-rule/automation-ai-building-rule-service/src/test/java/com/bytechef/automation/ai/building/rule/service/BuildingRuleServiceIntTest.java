@@ -26,6 +26,7 @@ import com.bytechef.automation.ai.building.rule.repository.BuildingRuleRepositor
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
 import java.util.Objects;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
@@ -110,6 +111,8 @@ class BuildingRuleServiceIntTest {
         assertThat(buildingRuleService.getWorkspaceBuildingRules(workspaceId)).extracting(BuildingRule::getText)
             .containsExactly("workspace rule");
         assertThat(buildingRuleService.getProjectIds()).containsExactly(projectId);
+        assertThat(buildingRuleService.getSharedBuildingRules()).extracting(BuildingRule::getText)
+            .containsExactly("organization rule", "project rule", "workspace rule");
     }
 
     @Test
@@ -169,7 +172,7 @@ class BuildingRuleServiceIntTest {
     void testUpdateChangesOnlyTheText() {
         BuildingRule buildingRule = buildingRuleService.create(BuildingRule.ofProject(projectId, "before"));
 
-        buildingRuleService.update(buildingRule.getId(), " after ");
+        buildingRuleService.update(buildingRule.getId(), BuildingRule.ofProject(projectId, " after "));
 
         assertThat(buildingRuleService.fetchBuildingRule(buildingRule.getId())).hasValueSatisfying(
             updatedBuildingRule -> {
@@ -178,13 +181,48 @@ class BuildingRuleServiceIntTest {
                 assertThat(updatedBuildingRule.getProjectId()).isEqualTo(projectId);
             });
         assertConfigurationException(
-            () -> buildingRuleService.update(buildingRule.getId(), ""), BuildingRuleErrorType.TEXT_REQUIRED);
+            () -> buildingRuleService.update(buildingRule.getId(), BuildingRule.ofProject(projectId, "")),
+            BuildingRuleErrorType.TEXT_REQUIRED);
+    }
+
+    @Test
+    void testUpdateMovesTheRuleToAnotherOwner() {
+        BuildingRule buildingRule = buildingRuleService.create(BuildingRule.ofProject(projectId, "rule"));
+
+        buildingRuleService.update(buildingRule.getId(), BuildingRule.ofWorkspace(workspaceId, "rule"));
+
+        assertThat(buildingRuleService.getProjectBuildingRules(projectId)).isEmpty();
+        assertThat(buildingRuleService.getWorkspaceBuildingRules(workspaceId)).extracting(BuildingRule::getId)
+            .containsExactly(buildingRule.getId());
+    }
+
+    @Test
+    void testUpdateMovesNoRuleToAnOwnerWithoutRoom() {
+        for (int index = 0; index < BuildingRule.MAX_RULES_PER_OWNER; index++) {
+            buildingRuleService.create(BuildingRule.ofUser(userId, "rule " + index));
+        }
+
+        BuildingRule buildingRule = buildingRuleService.create(BuildingRule.ofOrganization("rule"));
+
+        assertConfigurationException(
+            () -> buildingRuleService.update(buildingRule.getId(), BuildingRule.ofUser(userId, "rule")),
+            BuildingRuleErrorType.TOO_MANY_BUILDING_RULES);
+
+        List<BuildingRule> buildingRules = buildingRuleService.getUserBuildingRules(userId);
+
+        BuildingRule firstBuildingRule = buildingRules.getFirst();
+
+        buildingRuleService.update(firstBuildingRule.getId(), BuildingRule.ofUser(userId, "changed"));
+
+        assertThat(buildingRuleService.fetchBuildingRule(firstBuildingRule.getId())).map(BuildingRule::getText)
+            .hasValue("changed");
     }
 
     @Test
     void testUpdateRefusesARuleThatIsGone() {
         assertConfigurationException(
-            () -> buildingRuleService.update(-1, "text"), BuildingRuleErrorType.BUILDING_RULE_NOT_FOUND);
+            () -> buildingRuleService.update(-1, BuildingRule.ofOrganization("text")),
+            BuildingRuleErrorType.BUILDING_RULE_NOT_FOUND);
     }
 
     @Test

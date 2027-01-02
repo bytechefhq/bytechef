@@ -165,8 +165,20 @@ public class BuildingRule {
         return version;
     }
 
+    public boolean isSameOwner(BuildingRule buildingRule) {
+        return scope == buildingRule.scope && Objects.equals(userId, buildingRule.userId) &&
+            Objects.equals(projectId, buildingRule.projectId) && Objects.equals(workspaceId, buildingRule.workspaceId);
+    }
+
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public void setOwner(BuildingRule buildingRule) {
+        this.scope = buildingRule.scope;
+        this.userId = buildingRule.userId;
+        this.projectId = buildingRule.projectId;
+        this.workspaceId = buildingRule.workspaceId;
     }
 
     public void setText(String text) {

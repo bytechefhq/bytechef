@@ -17,7 +17,9 @@
 package com.bytechef.automation.ai.building.rule.facade;
 
 import com.bytechef.automation.ai.building.rule.domain.BuildingRule;
+import com.bytechef.automation.ai.building.rule.dto.BuildingRuleDetailsDTO;
 import com.bytechef.automation.ai.building.rule.dto.BuildingRuleGroupDTO;
+import com.bytechef.automation.ai.building.rule.dto.BuildingRuleOwnerDTO;
 import com.bytechef.automation.ai.building.rule.dto.BuildingRuleProjectDTO;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -34,15 +36,16 @@ public interface BuildingRuleFacade {
 
     List<BuildingRuleGroupDTO> getBuildingRuleGroups(long workspaceId, @Nullable Long projectId);
 
+    List<BuildingRuleOwnerDTO> getBuildingRuleOwners();
+
     List<BuildingRuleProjectDTO> getBuildingRuleProjects(long workspaceId);
 
-    BuildingRuleGroupDTO getOrganizationBuildingRuleGroup();
-
-    BuildingRuleGroupDTO getUserBuildingRuleGroup();
+    List<BuildingRuleDetailsDTO> getBuildingRules();
 
     boolean isSuggestionsEnabled();
 
-    BuildingRule updateBuildingRule(long id, String text);
+    BuildingRule updateBuildingRule(
+        long id, BuildingRule.Scope scope, @Nullable Long workspaceId, @Nullable Long projectId, String text);
 
     boolean updateSuggestionsEnabled(boolean suggestionsEnabled);
 }

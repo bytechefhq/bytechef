@@ -17,7 +17,9 @@
 package com.bytechef.automation.ai.building.rule.web.graphql;
 
 import com.bytechef.automation.ai.building.rule.domain.BuildingRule;
+import com.bytechef.automation.ai.building.rule.dto.BuildingRuleDetailsDTO;
 import com.bytechef.automation.ai.building.rule.dto.BuildingRuleGroupDTO;
+import com.bytechef.automation.ai.building.rule.dto.BuildingRuleOwnerDTO;
 import com.bytechef.automation.ai.building.rule.facade.BuildingRuleFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -48,12 +50,22 @@ public class BuildingRuleGraphQlController {
     }
 
     @QueryMapping
+    public List<BuildingRuleOwnerDTO> buildingRuleOwners() {
+        return buildingRuleFacade.getBuildingRuleOwners();
+    }
+
+    @QueryMapping
+    public List<BuildingRuleDetailsDTO> buildingRules() {
+        return buildingRuleFacade.getBuildingRules();
+    }
+
+    @QueryMapping
     public boolean buildingRuleSuggestionsEnabled() {
         return buildingRuleFacade.isSuggestionsEnabled();
     }
 
     @MutationMapping
-    public BuildingRule createBuildingRule(@Argument CreateBuildingRuleInput input) {
+    public BuildingRule createBuildingRule(@Argument BuildingRuleInput input) {
         return buildingRuleFacade.createBuildingRule(
             input.scope(), input.workspaceId(), input.projectId(), input.text());
     }
@@ -65,14 +77,10 @@ public class BuildingRuleGraphQlController {
         return true;
     }
 
-    @QueryMapping
-    public BuildingRuleGroupDTO organizationBuildingRuleGroup() {
-        return buildingRuleFacade.getOrganizationBuildingRuleGroup();
-    }
-
     @MutationMapping
-    public BuildingRule updateBuildingRule(@Argument long id, @Argument String text) {
-        return buildingRuleFacade.updateBuildingRule(id, text);
+    public BuildingRule updateBuildingRule(@Argument long id, @Argument BuildingRuleInput input) {
+        return buildingRuleFacade.updateBuildingRule(
+            id, input.scope(), input.workspaceId(), input.projectId(), input.text());
     }
 
     @MutationMapping
@@ -80,12 +88,7 @@ public class BuildingRuleGraphQlController {
         return buildingRuleFacade.updateSuggestionsEnabled(enabled);
     }
 
-    @QueryMapping
-    public BuildingRuleGroupDTO userBuildingRuleGroup() {
-        return buildingRuleFacade.getUserBuildingRuleGroup();
-    }
-
-    public record CreateBuildingRuleInput(
+    public record BuildingRuleInput(
         BuildingRule.Scope scope, @Nullable Long workspaceId, @Nullable Long projectId, String text) {
     }
 }

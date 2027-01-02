@@ -29,16 +29,20 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.building.rule.domain.BuildingRule;
+import com.bytechef.automation.ai.building.rule.dto.BuildingRuleDetailsDTO;
 import com.bytechef.automation.ai.building.rule.dto.BuildingRuleGroupDTO;
+import com.bytechef.automation.ai.building.rule.dto.BuildingRuleOwnerDTO;
 import com.bytechef.automation.ai.building.rule.dto.BuildingRuleProjectDTO;
 import com.bytechef.automation.ai.building.rule.security.BuildingRuleAuthorizer;
 import com.bytechef.automation.ai.building.rule.service.BuildingRuleService;
 import com.bytechef.automation.ai.building.rule.service.BuildingRuleSettingsService;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.security.AutomationPermissionEvaluator;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.WorkspaceService;
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
@@ -88,6 +92,9 @@ class BuildingRuleFacadeTest {
     @Autowired
     private UserService userService;
 
+    @Autowired
+    private WorkspaceService workspaceService;
+
     @BeforeEach
     void beforeEach() {
         SecurityContextHolder.getContext()
@@ -106,7 +113,8 @@ class BuildingRuleFacadeTest {
         SecurityContextHolder.clearContext();
 
         reset(
-            buildingRuleService, buildingRuleSettingsService, permissionService, projectService, userService);
+            buildingRuleService, buildingRuleSettingsService, permissionService, projectService, userService,
+            workspaceService);
     }
 
     @Test
@@ -116,7 +124,7 @@ class BuildingRuleFacadeTest {
 
         assertThatNoException().isThrownBy(() -> {
             buildingRuleFacade.createBuildingRule(BuildingRule.Scope.USER, null, null, "rule");
-            buildingRuleFacade.updateBuildingRule(RULE_ID, "changed");
+            buildingRuleFacade.updateBuildingRule(RULE_ID, BuildingRule.Scope.USER, null, null, "changed");
             buildingRuleFacade.deleteBuildingRule(RULE_ID);
         });
 
@@ -129,7 +137,8 @@ class BuildingRuleFacadeTest {
         when(buildingRuleService.fetchBuildingRule(RULE_ID))
             .thenReturn(Optional.of(BuildingRule.ofUser(CURRENT_USER_ID + 1, "theirs")));
 
-        assertDenied(() -> buildingRuleFacade.updateBuildingRule(RULE_ID, "changed"));
+        assertDenied(
+            () -> buildingRuleFacade.updateBuildingRule(RULE_ID, BuildingRule.Scope.USER, null, null, "changed"));
         assertDenied(() -> buildingRuleFacade.deleteBuildingRule(RULE_ID));
     }
 
@@ -137,7 +146,8 @@ class BuildingRuleFacadeTest {
     void testARuleThatIsGoneIsDenied() {
         when(buildingRuleService.fetchBuildingRule(RULE_ID)).thenReturn(Optional.empty());
 
-        assertDenied(() -> buildingRuleFacade.updateBuildingRule(RULE_ID, "changed"));
+        assertDenied(
+            () -> buildingRuleFacade.updateBuildingRule(RULE_ID, BuildingRule.Scope.USER, null, null, "changed"));
         assertDenied(() -> buildingRuleFacade.deleteBuildingRule(RULE_ID));
     }
 
@@ -148,13 +158,14 @@ class BuildingRuleFacadeTest {
 
         assertDenied(
             () -> buildingRuleFacade.createBuildingRule(BuildingRule.Scope.PROJECT, null, PROJECT_ID, "rule"));
-        assertDenied(() -> buildingRuleFacade.updateBuildingRule(RULE_ID, "changed"));
+        assertDenied(() -> buildingRuleFacade.updateBuildingRule(RULE_ID, BuildingRule.Scope.PROJECT, null, PROJECT_ID,
+            "changed"));
 
         when(permissionService.hasWorkspaceScopeForProject(PROJECT_ID, "PROJECT_SETTINGS")).thenReturn(true);
 
         assertThatNoException().isThrownBy(() -> {
             buildingRuleFacade.createBuildingRule(BuildingRule.Scope.PROJECT, null, PROJECT_ID, "rule");
-            buildingRuleFacade.updateBuildingRule(RULE_ID, "changed");
+            buildingRuleFacade.updateBuildingRule(RULE_ID, BuildingRule.Scope.PROJECT, null, PROJECT_ID, "changed");
         });
         assertDenied(() -> buildingRuleFacade.createBuildingRule(BuildingRule.Scope.PROJECT, null, null, "rule"));
     }
@@ -188,33 +199,66 @@ class BuildingRuleFacadeTest {
     }
 
     @Test
-    void testOrganizationGroupNeedsATenantAdminAndNoWorkspace() {
-        when(buildingRuleService.getOrganizationBuildingRules())
-            .thenReturn(List.of(BuildingRule.ofOrganization("everybody")));
+    void testMovingARuleNeedsTheRightsOfBothOwners() {
+        when(buildingRuleService.fetchBuildingRule(RULE_ID))
+            .thenReturn(Optional.of(BuildingRule.ofProject(PROJECT_ID, "project")));
+        when(permissionService.hasWorkspaceScopeForProject(PROJECT_ID, "PROJECT_SETTINGS")).thenReturn(true);
 
-        assertDenied(() -> buildingRuleFacade.getOrganizationBuildingRuleGroup());
+        assertDenied(
+            () -> buildingRuleFacade.updateBuildingRule(
+                RULE_ID, BuildingRule.Scope.WORKSPACE, WORKSPACE_ID, null, "rule"));
 
-        when(permissionService.isTenantAdmin()).thenReturn(true);
+        when(permissionService.hasWorkspaceRole(WORKSPACE_ID, "ADMIN")).thenReturn(true);
 
-        BuildingRuleGroupDTO buildingRuleGroupDTO = buildingRuleFacade.getOrganizationBuildingRuleGroup();
+        assertThatNoException().isThrownBy(
+            () -> buildingRuleFacade.updateBuildingRule(
+                RULE_ID, BuildingRule.Scope.WORKSPACE, WORKSPACE_ID, null, "rule"));
 
-        assertThat(buildingRuleGroupDTO.scope()).isEqualTo(BuildingRule.Scope.ORGANIZATION);
-        assertThat(buildingRuleGroupDTO.editable()).isTrue();
-        assertThat(buildingRuleGroupDTO.buildingRules()).extracting(BuildingRule::getText)
-            .containsExactly("everybody");
+        when(permissionService.hasWorkspaceScopeForProject(PROJECT_ID, "PROJECT_SETTINGS")).thenReturn(false);
+
+        assertDenied(
+            () -> buildingRuleFacade.updateBuildingRule(
+                RULE_ID, BuildingRule.Scope.WORKSPACE, WORKSPACE_ID, null, "rule"));
     }
 
     @Test
-    void testEverybodyReadsTheirOwnGroupWithoutAWorkspace() {
-        when(buildingRuleService.getUserBuildingRules(CURRENT_USER_ID))
-            .thenReturn(List.of(BuildingRule.ofUser(CURRENT_USER_ID, "mine")));
+    void testAMemberSeesTheRulesOfTheirWorkspacesOnly() {
+        mockRulesOfTwoWorkspaces();
+        allowWorkspace();
 
-        BuildingRuleGroupDTO buildingRuleGroupDTO = buildingRuleFacade.getUserBuildingRuleGroup();
+        List<BuildingRuleDetailsDTO> buildingRuleDetailsDTOs = buildingRuleFacade.getBuildingRules();
 
-        assertThat(buildingRuleGroupDTO.scope()).isEqualTo(BuildingRule.Scope.USER);
-        assertThat(buildingRuleGroupDTO.editable()).isTrue();
-        assertThat(buildingRuleGroupDTO.buildingRules()).extracting(BuildingRule::getText)
-            .containsExactly("mine");
+        assertThat(buildingRuleDetailsDTOs).extracting(BuildingRuleDetailsDTO::text)
+            .containsExactly("organization", "workspace", "project", "mine");
+        assertThat(buildingRuleDetailsDTOs).extracting(BuildingRuleDetailsDTO::editable)
+            .containsExactly(false, false, false, true);
+        assertThat(buildingRuleDetailsDTOs.get(2)).isEqualTo(
+            new BuildingRuleDetailsDTO(
+                3, "project", false, BuildingRule.Scope.PROJECT, WORKSPACE_ID, "Workspace 1", PROJECT_ID,
+                "Project 3"));
+        assertThat(buildingRuleFacade.getBuildingRuleOwners()).extracting(BuildingRuleOwnerDTO::scope)
+            .containsExactly(BuildingRule.Scope.USER);
+    }
+
+    @Test
+    void testAnAdminSeesAndChoosesEveryLevelButNoPersonalRulesOfOthers() {
+        mockRulesOfTwoWorkspaces();
+
+        when(permissionService.isTenantAdmin()).thenReturn(true);
+        when(permissionService.hasWorkspaceRole(anyLong(), anyString())).thenReturn(true);
+        when(permissionService.hasWorkspaceScope(anyLong(), anyString())).thenReturn(true);
+        when(permissionService.hasWorkspaceScopeForProject(anyLong(), anyString())).thenReturn(true);
+
+        assertThat(buildingRuleFacade.getBuildingRules()).extracting(BuildingRuleDetailsDTO::text)
+            .containsExactly("organization", "workspace", "other workspace", "project", "other project", "mine");
+        assertThat(buildingRuleFacade.getBuildingRules()).allMatch(BuildingRuleDetailsDTO::editable);
+        assertThat(buildingRuleFacade.getBuildingRuleOwners()).containsExactly(
+            new BuildingRuleOwnerDTO(BuildingRule.Scope.USER, null, null, null, null),
+            new BuildingRuleOwnerDTO(BuildingRule.Scope.WORKSPACE, WORKSPACE_ID, "Workspace 1", null, null),
+            new BuildingRuleOwnerDTO(
+                BuildingRule.Scope.PROJECT, WORKSPACE_ID, "Workspace 1", PROJECT_ID, "Project 3"),
+            new BuildingRuleOwnerDTO(BuildingRule.Scope.WORKSPACE, WORKSPACE_ID + 1, "Workspace 2", null, null),
+            new BuildingRuleOwnerDTO(BuildingRule.Scope.ORGANIZATION, null, null, null, null));
     }
 
     @Test
@@ -283,7 +327,8 @@ class BuildingRuleFacadeTest {
 
         assertDenied(() -> buildingRuleFacade.getBuildingRuleGroups(WORKSPACE_ID, null));
         assertDenied(() -> buildingRuleFacade.getBuildingRuleProjects(WORKSPACE_ID));
-        assertDenied(() -> buildingRuleFacade.getUserBuildingRuleGroup());
+        assertDenied(() -> buildingRuleFacade.getBuildingRuleOwners());
+        assertDenied(() -> buildingRuleFacade.getBuildingRules());
         assertDenied(() -> buildingRuleFacade.createBuildingRule(BuildingRule.Scope.USER, null, null, "rule"));
         assertDenied(
             () -> buildingRuleFacade.createBuildingRule(BuildingRule.Scope.ORGANIZATION, null, null, "rule"));
@@ -298,8 +343,43 @@ class BuildingRuleFacadeTest {
         when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "WORKFLOW_VIEW")).thenReturn(true);
     }
 
+    private void mockRulesOfTwoWorkspaces() {
+        Project project = createProject(PROJECT_ID, WORKSPACE_ID);
+
+        when(workspaceService.getWorkspaces())
+            .thenReturn(List.of(createWorkspace(WORKSPACE_ID), createWorkspace(WORKSPACE_ID + 1)));
+        when(projectService.getProjects(List.of(PROJECT_ID, PROJECT_ID + 1)))
+            .thenReturn(List.of(project, createProject(PROJECT_ID + 1, WORKSPACE_ID + 1)));
+        when(projectService.getProjects(List.of(PROJECT_ID))).thenReturn(List.of(project));
+        when(projectService.getWorkspaceProjectIds(WORKSPACE_ID)).thenReturn(List.of(PROJECT_ID));
+        when(buildingRuleService.getSharedBuildingRules()).thenReturn(
+            List.of(
+                createBuildingRule(1, BuildingRule.ofOrganization("organization")),
+                createBuildingRule(2, BuildingRule.ofWorkspace(WORKSPACE_ID, "workspace")),
+                createBuildingRule(3, BuildingRule.ofProject(PROJECT_ID, "project")),
+                createBuildingRule(4, BuildingRule.ofWorkspace(WORKSPACE_ID + 1, "other workspace")),
+                createBuildingRule(5, BuildingRule.ofProject(PROJECT_ID + 1, "other project"))));
+        when(buildingRuleService.getUserBuildingRules(CURRENT_USER_ID))
+            .thenReturn(List.of(createBuildingRule(6, BuildingRule.ofUser(CURRENT_USER_ID, "mine"))));
+    }
+
     private static void assertDenied(ThrowingCallable throwingCallable) {
         assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(throwingCallable);
+    }
+
+    private static BuildingRule createBuildingRule(long id, BuildingRule buildingRule) {
+        buildingRule.setId(id);
+
+        return buildingRule;
+    }
+
+    private static Workspace createWorkspace(long id) {
+        Workspace workspace = new Workspace();
+
+        workspace.setId(id);
+        workspace.setName("Workspace " + id);
+
+        return workspace;
     }
 
     private static Project createProject(long id, long workspaceId) {
@@ -334,12 +414,12 @@ class BuildingRuleFacadeTest {
         @Bean
         BuildingRuleFacade buildingRuleFacade(
             BuildingRuleAuthorizer buildingRuleAuthorizer, BuildingRuleService buildingRuleService,
-            BuildingRuleSettingsService buildingRuleSettingsService, ProjectService projectService,
-            UserService userService) {
+            BuildingRuleSettingsService buildingRuleSettingsService, PermissionService permissionService,
+            ProjectService projectService, UserService userService, WorkspaceService workspaceService) {
 
             return new BuildingRuleFacadeImpl(
-                buildingRuleAuthorizer, buildingRuleService, buildingRuleSettingsService, projectService,
-                userService);
+                buildingRuleAuthorizer, buildingRuleService, buildingRuleSettingsService, permissionService,
+                projectService, userService, workspaceService);
         }
 
         @Bean
@@ -377,6 +457,11 @@ class BuildingRuleFacadeTest {
         @Bean
         UserService userService() {
             return mock(UserService.class);
+        }
+
+        @Bean
+        WorkspaceService workspaceService() {
+            return mock(WorkspaceService.class);
         }
     }
 }

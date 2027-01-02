@@ -64,6 +64,12 @@ public class BuildingRuleAuditMapper implements AuditMapper {
 
         if (auditInvocation.result() instanceof BuildingRule buildingRule) {
             putBuildingRule(data, buildingRule);
+
+            if (auditInvocation.captured() instanceof BuildingRule previousBuildingRule &&
+                !previousBuildingRule.isSameOwner(buildingRule)) {
+
+                putPreviousOwner(data, previousBuildingRule);
+            }
         } else if (auditInvocation.captured() instanceof BuildingRule buildingRule) {
             putBuildingRule(data, buildingRule);
         } else if (auditInvocation.argument("scope") instanceof BuildingRule.Scope scope) {
@@ -97,6 +103,24 @@ public class BuildingRuleAuditMapper implements AuditMapper {
 
         if (projectId != null) {
             data.put("projectId", String.valueOf(projectId));
+        }
+    }
+
+    private static void putPreviousOwner(Map<String, String> data, BuildingRule buildingRule) {
+        BuildingRule.Scope scope = buildingRule.getScope();
+
+        data.put("previousScope", scope.name());
+
+        Long workspaceId = buildingRule.getWorkspaceId();
+
+        if (workspaceId != null) {
+            data.put("previousWorkspaceId", String.valueOf(workspaceId));
+        }
+
+        Long projectId = buildingRule.getProjectId();
+
+        if (projectId != null) {
+            data.put("previousProjectId", String.valueOf(projectId));
         }
     }
 }
