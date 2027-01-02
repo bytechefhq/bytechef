@@ -581,7 +581,7 @@ describe('startAppSession', () => {
         receiveReady();
 
         receive({...chat, html: '<b>'});
-        receive({...chat, side: 'right'});
+        receive({...chat, side: 'top'});
         receive({...chat, version: 2});
         receive({kind: 'chatClosed', version: 1});
 

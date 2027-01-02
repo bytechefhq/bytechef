@@ -522,9 +522,19 @@ first messages, which a person sends or changes. When an answer ends, the app ca
 what the agent changed.
 
 A person sees their last conversation with the agent when they open the app again, also while an answer is still running.
-**Stop answer** ends the running answer. **New chat** starts an empty conversation. When its first message is sent, the
-earlier conversation is no longer shown. In a narrow window the page shows the app or the chat, and a button above switches
-between them.
+**Stop answer** ends the running answer. **New chat** starts an empty conversation.
+
+**Earlier chats** lists the person's last 50 conversations with the agent. A person can go on with one of them or delete
+it. When the app was given another agent since then, the next message starts a new conversation. Another conversation
+opens only when the shown answer has ended.
+
+The chat stands on the left, on the right or on the whole page, as the app asks for. A person can close it with the x and
+open it again with **Chat** above the app, and drag the line between the app and the chat to change the width. The browser
+remembers the width. In a narrow window the page shows the app or the chat, and **App** and **Chat** above switch between
+them. A dot on **Chat** means that an answer ended while the chat was closed.
+
+An app can open the chat with a suggested text, for example from a button in a row. The text is marked **Suggestion**, and
+nothing is sent until the person sends it.
 
 - **An agent without memory** doesn't know the earlier messages of the conversation. The empty chat says so. Add
   [memory](/platform/automation/build/ai-agents) to the agent when people should be able to ask further questions.
@@ -553,10 +563,11 @@ the conversations of others there. Each message also runs the agent as a workflo
 project's executions can read these messages**. The chat says this below the box. People who build workflows with the
 [Chat Memory](/reference/components/chat-memory_v2) component can read what an agent remembers there.
 
-**How long messages are kept.** Conversations are deleted 90 days after the last message, together with what the agent
-remembers of them. The workflow executions of these messages are not deleted with them. They follow the retention of your
-executions. Two things are not reached: what an agent that the agent calls keeps in its own memory, and a memory other than
-the Chat Memory component.
+**How long messages are kept.** Conversations are deleted 90 days after the last message, or when the person deletes
+them, together with what the agent remembers of them. A conversation that a person deletes disappears for them at once,
+and a running answer is stopped within about a minute. The rest is removed shortly after. The workflow executions of
+these messages are not deleted with them. They follow the retention of your executions. Two things are not reached: what
+an agent that the agent calls keeps in its own memory, and a memory other than the Chat Memory component.
 
 ### Preview
 

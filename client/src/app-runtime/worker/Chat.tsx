@@ -17,7 +17,7 @@ import {reportError} from './errors';
 
 export interface ChatProps {
     agent: string;
-    side?: 'full' | 'left';
+    side?: 'full' | 'left' | 'right';
     suggestions?: string[];
     width?: number;
 }
@@ -55,12 +55,8 @@ function findMistake({agent, side, suggestions, width}: {[Name in keyof ChatRequ
         return `${toShortText(agent)} is not the key of an agent, such as 'order-helper'.`;
     }
 
-    if (side === 'right') {
-        return "A chat on the right is not available yet. Use side: 'left' or 'full'.";
-    }
-
     if (!isChatSide(side)) {
-        return `The side of a chat is 'left' or 'full', not ${toShortText(side)}.`;
+        return `The side of a chat is 'left', 'right' or 'full', not ${toShortText(side)}.`;
     }
 
     if (!isChatWidth(width)) {
@@ -70,7 +66,7 @@ function findMistake({agent, side, suggestions, width}: {[Name in keyof ChatRequ
     if (!isSuggestions(suggestions)) {
         return (
             `'suggestions' takes at most ${MAXIMUM_CHAT_SUGGESTIONS} texts of up to ` +
-            `${MAXIMUM_CHAT_SUGGESTION_LENGTH} characters.`
+            `${MAXIMUM_CHAT_SUGGESTION_LENGTH} characters on one line.`
         );
     }
 

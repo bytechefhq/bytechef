@@ -25,8 +25,10 @@ import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -59,9 +61,26 @@ class AppConversationRetentionJobIntTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    private long userId;
+
+    @BeforeEach
+    void beforeEach() {
+        Long id = jdbcTemplate.queryForObject(
+            """
+                INSERT INTO "user" (login, password_hash, activated, created_by, created_date, last_modified_date, uuid)
+                     VALUES ('ana@example.com', 'hash', true, 'system', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
+                             gen_random_uuid())
+                  RETURNING id
+                """,
+            Long.class);
+
+        userId = Objects.requireNonNull(id);
+    }
+
     @AfterEach
     void afterEach() {
         jdbcTemplate.update("DELETE FROM app_conversation");
+        jdbcTemplate.update("DELETE FROM \"user\" WHERE id = ?", userId);
 
         reset(actionDefinitionFacade);
     }
@@ -114,6 +133,8 @@ class AppConversationRetentionJobIntTest {
 
         AppConversationMessage answer = startAnswer(appConversation);
 
+        assertThat(appConversationService.disown(appConversation.getId(), userId)).isTrue();
+
         appChatAnswerSweepJob.sweepAnswers();
 
         assertThat(getConversationIds()).containsExactly(appConversation.getId());
@@ -144,6 +165,7 @@ class AppConversationRetentionJobIntTest {
         appConversation.setMemoryKey("agent:2:live:" + memoryId);
         appConversation.setMemoryVersion(2);
         appConversation.setPublicId(String.valueOf(UUID.randomUUID()));
+        appConversation.setUserId(userId);
 
         return appConversationService.getOrCreateConversation(appConversation);
     }

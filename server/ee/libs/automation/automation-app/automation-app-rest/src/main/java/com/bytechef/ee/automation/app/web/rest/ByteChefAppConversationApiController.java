@@ -13,6 +13,7 @@ import com.bytechef.ee.automation.app.chat.AppChatListener;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
+import com.bytechef.ee.automation.app.dto.AppConversationSummaryDTO;
 import com.bytechef.ee.automation.app.facade.AppConversationFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizer;
@@ -22,6 +23,7 @@ import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.InputStream;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -30,6 +32,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -67,6 +70,21 @@ public class ByteChefAppConversationApiController extends AbstractByteChefAppApi
         this.byteChefAppCallRequestReader = new ByteChefAppCallRequestReader(applicationProperties, objectMapper);
     }
 
+    @DeleteMapping("/{id}/conversations/{conversationId}")
+    public ResponseEntity<Void> deleteConversation(@PathVariable long id, @PathVariable String conversationId) {
+        AppPrincipal appPrincipal = byteChefAppCallAuthorizer.authorizeWithoutCounting(id);
+
+        runAs(appPrincipal, () -> {
+            appConversationFacade.deleteConversation(conversationId);
+
+            return true;
+        });
+
+        return ResponseEntity.noContent()
+            .cacheControl(CacheControl.noStore())
+            .build();
+    }
+
     @GetMapping("/{id}/agents/{agentKey}/chat")
     public ResponseEntity<AppChatDTO> getChat(@PathVariable long id, @PathVariable String agentKey) {
         AppPrincipal appPrincipal = byteChefAppCallAuthorizer.authorize(id);
@@ -82,6 +100,16 @@ public class ByteChefAppConversationApiController extends AbstractByteChefAppApi
 
         return toJsonResponse(
             HttpStatus.OK, runAs(appPrincipal, () -> appConversationFacade.getConversation(conversationId)));
+    }
+
+    @GetMapping("/{id}/agents/{agentKey}/conversations")
+    public ResponseEntity<List<AppConversationSummaryDTO>> getConversations(
+        @PathVariable long id, @PathVariable String agentKey) {
+
+        AppPrincipal appPrincipal = byteChefAppCallAuthorizer.authorize(id);
+
+        return toJsonResponse(
+            HttpStatus.OK, runAs(appPrincipal, () -> appConversationFacade.getConversations(agentKey)));
     }
 
     @GetMapping(path = "/{id}/conversations/{conversationId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

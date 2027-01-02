@@ -17,15 +17,18 @@ import com.bytechef.ee.automation.app.chat.AppChatAnswerFinisher;
 import com.bytechef.ee.automation.app.chat.AppChatAnswerRegistry;
 import com.bytechef.ee.automation.app.chat.AppChatJobStopper;
 import com.bytechef.ee.automation.app.chat.AppChatListener;
+import com.bytechef.ee.automation.app.chat.AppChatTexts;
 import com.bytechef.ee.automation.app.domain.AppConversation;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.bytechef.ee.automation.app.domain.AppConversationSummary;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
+import com.bytechef.ee.automation.app.dto.AppConversationSummaryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.reach.AppReach;
@@ -62,6 +65,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -83,7 +87,10 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
 
     private static final Logger log = LoggerFactory.getLogger(AppConversationFacadeImpl.class);
 
+    private static final String DELETE_CONVERSATION = "delete conversation";
+    private static final int MAX_CONVERSATIONS = 50;
     private static final int MAX_MESSAGES = 200;
+    private static final int MAX_TITLE_LENGTH = 80;
 
     private final AppAgentResolver appAgentResolver;
     private final AppChatAgentReader appChatAgentReader;
@@ -152,6 +159,27 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     }
 
     @Override
+    public void deleteConversation(String conversationId) {
+        Caller caller = getCaller();
+
+        AppConversation appConversation = getConversation(caller, conversationId);
+
+        long id = appConversation.getId();
+
+        if (!appConversationService.disown(id, caller.userId())) {
+            throw newConversationNotFoundException();
+        }
+
+        List<AppConversationMessage> messages = appConversationService.getMessages(id, 1);
+
+        messages.stream()
+            .filter(message -> message.getState() == AppConversationMessageState.RUNNING)
+            .forEach(message -> stop(message.getId()));
+
+        record(newEventBuilder(caller, appConversation.getAgentKey(), DELETE_CONVERSATION));
+    }
+
+    @Override
     public AppChatDTO getChat(String agentKey) {
         Caller caller = getCaller();
         ReachedAgent reachedAgent = getReachedAgent(caller.appInstance(), agentKey);
@@ -174,6 +202,18 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     @Override
     public AppConversationDTO getConversation(String conversationId) {
         return toConversationDTO(getConversation(getCaller(), conversationId));
+    }
+
+    @Override
+    public List<AppConversationSummaryDTO> getConversations(String agentKey) {
+        Caller caller = getCaller();
+
+        List<AppConversationSummary> appConversationSummaries = appConversationService.getConversations(
+            caller.appInstanceId(), caller.userId(), agentKey, MAX_CONVERSATIONS);
+
+        return appConversationSummaries.stream()
+            .map(AppConversationFacadeImpl::toSummaryDTO)
+            .toList();
     }
 
     @Override
@@ -250,12 +290,7 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
             return;
         }
 
-        appConversationService.updateEndReason(answerId, AppConversationEndReason.PERSON);
-
-        appConversationService.fetchAnswer(answerId)
-            .filter(answer -> answer.getState() == AppConversationMessageState.RUNNING)
-            .map(AppConversationMessage::getJobId)
-            .ifPresent(appChatJobStopper::stop);
+        stop(answerId);
     }
 
     private void checkMessage(String conversationId, String clientMessageId, String text) {
@@ -414,25 +449,46 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         return new ConfigurationException(message, AppErrorType.APP_CHAT_MESSAGE_INVALID);
     }
 
+    private static ExternalInvocationEvent.Builder newEventBuilder(
+        Caller caller, String agentKey, String operationName) {
+
+        AppInstance appInstance = caller.appInstance();
+
+        return ExternalInvocationEvent
+            .builder(
+                PlatformType.AUTOMATION, ExternalInvocationSource.APP_AGENT, ExternalInvocationKind.WORKFLOW,
+                AppInvocationTexts.toName(agentKey))
+            .appId(appInstance.getAppId())
+            .appInstanceId(appInstance.getId())
+            .environment(appInstance.getEnvironmentId())
+            .operationName(operationName)
+            .status(ExternalInvocationStatus.SUCCESS)
+            .userId(caller.userId())
+            .workspaceId(appInstance.getWorkspaceId());
+    }
+
+    private void record(ExternalInvocationEvent.Builder builder) {
+        ExternalInvocationEvent externalInvocationEvent = builder.build();
+
+        try {
+            externalInvocationRecorder.record(externalInvocationEvent);
+        } catch (RuntimeException runtimeException) {
+            log.warn(
+                "Could not record '{}' of app instance {}", externalInvocationEvent.operationName(),
+                externalInvocationEvent.appInstanceId(), runtimeException);
+        }
+    }
+
     private void recordRun(
         Caller caller, String agentKey, @Nullable Long jobId, @Nullable RuntimeException runtimeException,
         long startNanoTime) {
 
-        AppInstance appInstance = caller.appInstance();
-        String name = AppInvocationTexts.toName(agentKey);
         Duration duration = Duration.ofNanos(System.nanoTime() - startNanoTime);
 
-        ExternalInvocationEvent.Builder builder = ExternalInvocationEvent
-            .builder(
-                PlatformType.AUTOMATION, ExternalInvocationSource.APP_AGENT, ExternalInvocationKind.WORKFLOW, name)
-            .appId(appInstance.getAppId())
-            .appInstanceId(appInstance.getId())
-            .durationMs(duration.toMillis())
-            .environment(appInstance.getEnvironmentId())
-            .operationName(name)
-            .status(runtimeException == null ? ExternalInvocationStatus.SUCCESS : ExternalInvocationStatus.ERROR)
-            .userId(caller.userId())
-            .workspaceId(appInstance.getWorkspaceId());
+        ExternalInvocationEvent.Builder builder = newEventBuilder(
+            caller, agentKey, AppInvocationTexts.toName(agentKey));
+
+        builder.durationMs(duration.toMillis());
 
         if (jobId != null) {
             builder.jobId(jobId);
@@ -441,15 +497,11 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         if (runtimeException != null) {
             Class<?> exceptionClass = runtimeException.getClass();
 
-            builder.errorType(exceptionClass.getName());
+            builder.errorType(exceptionClass.getName())
+                .status(ExternalInvocationStatus.ERROR);
         }
 
-        try {
-            externalInvocationRecorder.record(builder.build());
-        } catch (RuntimeException recordException) {
-            log.warn("Could not record a message to agent '{}' of app instance {}", name, appInstance.getId(),
-                recordException);
-        }
+        record(builder);
     }
 
     private void startRun(
@@ -480,6 +532,15 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         }
 
         recordRun(caller, agentKey, jobId, failure, startNanoTime);
+    }
+
+    private void stop(long answerId) {
+        appConversationService.updateEndReason(answerId, AppConversationEndReason.PERSON);
+
+        appConversationService.fetchAnswer(answerId)
+            .filter(answer -> answer.getState() == AppConversationMessageState.RUNNING)
+            .map(AppConversationMessage::getJobId)
+            .ifPresent(appChatJobStopper::stop);
     }
 
     private StoredMessage storeMessage(
@@ -549,6 +610,17 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
             appConversation.getPublicId(), messages.stream()
                 .map(AppConversationMessageDTO::new)
                 .toList());
+    }
+
+    private static AppConversationSummaryDTO toSummaryDTO(AppConversationSummary appConversationSummary) {
+        String firstText = Objects.requireNonNullElse(appConversationSummary.firstText(), "");
+
+        String title = StringUtils.normalizeSpace(firstText);
+
+        return new AppConversationSummaryDTO(
+            appConversationSummary.publicId(),
+            title.substring(0, AppChatTexts.getCutLength(title, MAX_TITLE_LENGTH)),
+            appConversationSummary.lastMessageDate(), appConversationSummary.runningMessageId() != null);
     }
 
     private record Caller(AppPrincipal appPrincipal, AppInstance appInstance, long userId) {

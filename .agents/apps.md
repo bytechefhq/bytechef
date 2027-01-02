@@ -625,6 +625,8 @@ text counts as one call, however long it stays open. A message and a stop do not
 | `GET /conversations/{conversationId}` | the conversation with its last 200 messages |
 | `GET /conversations/{conversationId}/events` | the live text of the running answer (**Live text**) |
 | `POST /conversations/{conversationId}/stop` | 204 |
+| `GET /agents/{agentKey}/conversations` | the last 50 conversations `{id, title, lastMessageDate, isRunning}` |
+| `DELETE /conversations/{conversationId}` | 204; does not count as a call |
 
 **Flow of a message** (`AppConversationFacadeImpl.sendMessage`):
 
@@ -705,10 +707,15 @@ opens the file for everybody who has it.
 
 **In the browser** the viewer page draws the chat (`viewer/chat`), never the frame. `<Chat>` of `@bytechef/app` draws nothing;
 it only sends the agent's key, the side, the width and the suggestions to the viewer, and `useChatAnswered` hears that an
-answer ended, without its text. The app never gets a message and cannot press anything: `useEarlyInputGuard` ignores
+answer ended, without its text. `openChat({draft})` travels in the same request as a counter (`opening`), so it cannot
+arrive before the chat. The app never gets a message and cannot press anything: `useEarlyInputGuard` ignores
 clicks and Enter in the chat for 500 ms after each change that the app can cause, so every button there is a
 `ChatButton`. `chatClient.ts` sends and reads, `useAppChat.ts` follows the live text and falls back to reading every 5
 seconds after three gaps, and `ChatText.tsx` shows pictures as links and HTML as text.
+
+**Moving the chat.** The iframe must never move in the page, because a moved iframe loads again. The chat is a portal into
+one `div` (`chatHost.ts`) that `ChatSlot` puts before or after the frame, and the host keeps the focus and the scroll
+position. `useShownView` keeps what the person chose for a panel and for the whole page apart.
 
 **Pauses.** Nobody can answer an approval or a question in this chat yet, so `AppChatPauseHandler` stops the answer with
 `APPROVAL` or `QUESTION`. A wait for a called agent or workflow and a timer go on. When a called job waits for a person,
@@ -729,10 +736,13 @@ on the row of the answer. `app_chat_usage` counts messages per day.
 (`ChatMemoryConversationKeys`), so that the memory can be deleted later. A memory of another kind, or one with its own
 conversation id, works in the chat but has no key.
 
-**Deletion.** When the person or the instance is deleted, the foreign key empties the conversation, and the sweep stops its
-answer and removes it. `AppConversationRetentionJob` removes old ones every night. `AppConversationRemover` deletes the
-memory first. When that fails, the messages go at once and the row stays (`deletion_start_date`) for the next night; after
-7 days it goes too, with a warning in the log. Not deleted: the executions of the agent, and what tools stored elsewhere.
+**Deletion.** When the person or the instance is deleted, the foreign key empties the conversation, and the sweep stops
+its answer and removes it. When a person deletes a conversation, `disown` empties `user_id` in the same way and its
+running answer is stopped at once, or by the sweep when its job was not linked yet; `startAnswer` refuses a conversation
+without a person. `AppConversationRetentionJob` removes old ones every night. `AppConversationRemover` deletes the
+memory first. When that fails, the messages go at once and the row stays (`deletion_start_date`) for the next night;
+after 7 days it goes too, with a warning in the log. Not deleted: the executions of the agent, and what tools stored
+elsewhere.
 
 ### Files of apps run by ByteChef
 

@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.repository;
 
 import com.bytechef.ee.automation.app.domain.AppConversation;
+import com.bytechef.ee.automation.app.domain.AppConversationSummary;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -57,6 +58,29 @@ public interface AppConversationRepository extends ListCrudRepository<AppConvers
     Optional<AppConversation> findLatest(
         @Param("appInstanceId") long appInstanceId, @Param("userId") long userId, @Param("agentKey") String agentKey,
         @Param("agentWorkflowUuid") String agentWorkflowUuid);
+
+    @Query("""
+        SELECT public_id, last_message_date, running_message_id,
+               (SELECT SUBSTRING(app_conversation_message.text, 1, 400) FROM app_conversation_message
+                 WHERE app_conversation_message.conversation_id = app_conversation.id
+                 ORDER BY app_conversation_message.id
+                 LIMIT 1) AS first_text
+          FROM app_conversation
+         WHERE user_id = :userId AND app_instance_id = :appInstanceId AND agent_key = :agentKey
+           AND deletion_start_date IS NULL
+         ORDER BY last_message_date DESC, id DESC
+         LIMIT :limit
+        """)
+    List<AppConversationSummary> findSummaries(
+        @Param("appInstanceId") long appInstanceId, @Param("userId") long userId, @Param("agentKey") String agentKey,
+        @Param("limit") int limit);
+
+    @Modifying
+    @Query("""
+        UPDATE app_conversation SET user_id = NULL, version = version + 1
+         WHERE id = :id AND user_id = :userId AND deletion_start_date IS NULL
+        """)
+    int clearUserId(@Param("id") long id, @Param("userId") long userId);
 
     @Modifying
     @Query("""

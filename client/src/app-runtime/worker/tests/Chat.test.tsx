@@ -9,7 +9,7 @@ vi.mock('../../frame/personEvents', () => ({isPersonEvent: () => true}));
 const startApp = async (content: string, code = '') => {
     const runtime = await startFrameRuntime(`
         import {useState} from 'react';
-        import {Button, Chat, useChatAnswered} from '@bytechef/app';
+        import {Button, Chat, openChat, useChatAnswered} from '@bytechef/app';
 
         export default function App() {
             const [count, setCount] = useState(0);
@@ -104,30 +104,16 @@ describe('Chat', () => {
         expect(getChatMessages().at(-1)).toMatchObject({suggestions: ['Which orders are late?'], width: 50});
     });
 
-    it('refuses the right side with a sentence', async () => {
-        const {getChatMessages, getErrors} = await startApp('<Chat agent="helper" side="right" />');
-
-        await waitFor(() =>
-            expect(getErrors()).toEqual([
-                expect.objectContaining({
-                    message: "A chat on the right is not available yet. Use side: 'left' or 'full'.",
-                    where: 'render',
-                }),
-            ])
-        );
-        expect(getChatMessages()).toEqual([]);
-    });
-
     it.each([
         ['agent={undefined}', "Add 'agent', the key of one of the app's agents."],
         ['agent="Order helper"', `"Order helper" is not the key of an agent, such as 'order-helper'.`],
-        ['agent="helper" side="top"', `The side of a chat is 'left' or 'full', not "top".`],
+        ['agent="helper" side="top"', `The side of a chat is 'left', 'right' or 'full', not "top".`],
         ['agent="helper" width={80}', "'width' is a percentage from 25 to 75, not 80."],
         [
             `agent="helper" suggestions={['a', 'b', 'c', 'd', 'e']}`,
-            "'suggestions' takes at most 4 texts of up to 200 characters.",
+            "'suggestions' takes at most 4 texts of up to 200 characters on one line.",
         ],
-        ['agent="helper" suggestions="a"', "'suggestions' takes at most 4 texts of up to 200 characters."],
+        ['agent="helper" suggestions="a"', "'suggestions' takes at most 4 texts of up to 200 characters on one line."],
     ])('names the wrong value: %s', async (attributes, message) => {
         const {getChatMessages, getErrors} = await startApp(`<Chat ${attributes} />`);
 
@@ -150,6 +136,77 @@ describe('Chat', () => {
         await next(1);
 
         await waitFor(() => expect(getChatMessages().at(-1)).toMatchObject({agent: 'helper'}));
+    });
+});
+
+describe('openChat', () => {
+    const click = async ({screen}: Awaited<ReturnType<typeof startApp>>, name: string) =>
+        void fireEvent.click(screen.getByRole('button', {name}));
+
+    afterEach(stopTestRuntime);
+
+    it('opens the chat with a draft, also one that the same click shows', async () => {
+        const runtime = await startApp(
+            `<Button onClick={() => { openChat({draft: 'What happened to 42?'}); setCount(1); }}>Ask</Button>
+            {count > 0 && <Chat agent={count === 1 ? 'helper' : 'seller'} side="right" />}`
+        );
+
+        await click(runtime, 'Ask');
+
+        await waitFor(() =>
+            expect(runtime.getChatMessages()).toEqual([
+                expect.objectContaining({
+                    agent: 'helper',
+                    opening: {count: 1, draft: 'What happened to 42?'},
+                    side: 'right',
+                }),
+            ])
+        );
+
+        await runtime.next(2);
+
+        await waitFor(() => expect(runtime.getChatMessages().at(-1)).toMatchObject({agent: 'seller'}));
+
+        expect(runtime.getChatMessages().at(-1)).not.toHaveProperty('opening');
+        expect(runtime.getErrors()).toEqual([]);
+    });
+
+    it('counts each opening', async () => {
+        const runtime = await startApp('<Button onClick={() => openChat()}>Ask</Button><Chat agent="helper" />');
+
+        await click(runtime, 'Ask');
+        await waitFor(() => expect(runtime.getChatMessages().at(-1)).toMatchObject({opening: {count: 1}}));
+
+        await click(runtime, 'Ask');
+        await waitFor(() => expect(runtime.getChatMessages().at(-1)).toMatchObject({opening: {count: 2}}));
+    });
+
+    it('reports a missing chat and a draft that is too long', async () => {
+        const runtime = await startApp(
+            `<Button onClick={() => openChat()}>Ask</Button>
+            <Button onClick={() => openChat({draft: 'x'.repeat(201)})}>Long</Button>`
+        );
+
+        await click(runtime, 'Ask');
+
+        await waitFor(
+            () =>
+                expect(runtime.getErrors()).toEqual([
+                    expect.objectContaining({
+                        message: 'There is no chat to open. Show a Chat on this page first.',
+                    }),
+                ]),
+            {timeout: 3000}
+        );
+
+        await click(runtime, 'Long');
+
+        await waitFor(() =>
+            expect(runtime.getErrors().at(-1)).toMatchObject({
+                message: 'The draft of a chat is a text of up to 200 characters on one line.',
+            })
+        );
+        expect(runtime.getChatMessages()).toEqual([]);
     });
 });
 

@@ -1,7 +1,7 @@
 import {generateUuid} from '@/shared/util/random-utils';
 
 import {CallError, SessionEndedError} from '../callSender';
-import {type ChatMessageI, createChatClient} from './chatClient';
+import {type ChatMessageI, type ChatSummaryI, createChatClient} from './chatClient';
 import {getErrorText, getTooLongText} from './chatMessages';
 
 export interface ChatAgentI {
@@ -12,9 +12,13 @@ export interface ChatAgentI {
 
 export interface AppChatStateI {
     agent?: ChatAgentI;
+    conversationId?: string;
+    conversations?: ChatSummaryI[];
     error?: string;
     isConnecting: boolean;
+    listError?: string;
     isLoading: boolean;
+    isLoadingConversations: boolean;
     isSending: boolean;
     messages: ChatMessageI[];
 }
@@ -33,6 +37,7 @@ export type AppChatType = ReturnType<typeof createAppChat>;
 export const INITIAL_CHAT_STATE: AppChatStateI = {
     isConnecting: false,
     isLoading: true,
+    isLoadingConversations: false,
     isSending: false,
     messages: [],
 };
@@ -50,6 +55,8 @@ export function createAppChat({
     let conversationId = generateUuid();
     let isClosed = false;
     let isRefreshing = false;
+    let lastListRead = 0;
+    let lastOpening = 0;
     let state = INITIAL_CHAT_STATE;
     let stopFollowing: (() => void) | undefined;
     let unsentMessage: {id: string; text: string} | undefined;
@@ -62,7 +69,7 @@ export function createAppChat({
         }
     };
 
-    const showError = (error: unknown) => {
+    const showError = (error: unknown, place: 'error' | 'listError' = 'error') => {
         if (isClosed) {
             return;
         }
@@ -70,7 +77,7 @@ export function createAppChat({
         if (error instanceof SessionEndedError) {
             onSessionEnded();
         } else {
-            change({error: getErrorText(error, {agentKey, isPreview, ...state.agent})});
+            change({[place]: getErrorText(error, {agentKey, isPreview, ...state.agent})});
         }
     };
 
@@ -102,6 +109,8 @@ export function createAppChat({
             onError: (error) => {
                 if (isConversationGone(error)) {
                     startConversation();
+
+                    onAnswered();
                 } else {
                     change({isConnecting: false});
 
@@ -116,9 +125,10 @@ export function createAppChat({
         stopFollowing?.();
 
         conversationId = generateUuid();
+        lastOpening++;
         unsentMessage = undefined;
 
-        change({error: undefined, isConnecting: false, messages: []});
+        change({conversationId, error: undefined, isConnecting: false, messages: []});
     };
 
     const open = async () => {
@@ -133,6 +143,7 @@ export function createAppChat({
 
             change({
                 agent: {label: agentLabel, maxMessageLength, remembers},
+                conversationId,
                 messages: conversation?.messages ?? [],
             });
 
@@ -178,10 +189,116 @@ export function createAppChat({
         } catch (error) {
             if (error instanceof SessionEndedError) {
                 showError(error);
+            } else if (isConversationGone(error) && state.messages === messages && !state.isSending) {
+                startConversation();
             }
         } finally {
             isRefreshing = false;
         }
+    };
+
+    const dropConversation = (id: string) => {
+        lastListRead++;
+
+        change({
+            conversations: state.conversations?.filter((conversation) => conversation.id !== id),
+            isLoadingConversations: false,
+        });
+    };
+
+    const loadConversations = async () => {
+        const listRead = ++lastListRead;
+
+        change({isLoadingConversations: true, listError: undefined});
+
+        try {
+            const conversations = await client.getConversations(agentKey);
+
+            if (listRead === lastListRead) {
+                change({conversations, isLoadingConversations: false});
+            }
+        } catch (error) {
+            if (listRead === lastListRead) {
+                change({isLoadingConversations: false});
+
+                showError(error, 'listError');
+            }
+        }
+    };
+
+    const openConversation = async (id: string) => {
+        if (id === conversationId) {
+            return true;
+        }
+
+        if (state.isSending || isWorking()) {
+            return false;
+        }
+
+        const opening = ++lastOpening;
+
+        change({listError: undefined});
+
+        try {
+            const {messages} = await client.getConversation(id);
+
+            if (isClosed || opening !== lastOpening || state.isSending || isWorking()) {
+                return false;
+            }
+
+            stopFollowing?.();
+
+            conversationId = id;
+            unsentMessage = undefined;
+
+            change({conversationId, error: undefined, isConnecting: false, messages});
+
+            follow();
+
+            return true;
+        } catch (error) {
+            if (isConversationGone(error)) {
+                dropConversation(id);
+            }
+
+            showError(error, 'listError');
+
+            return false;
+        }
+    };
+
+    const deleteConversation = async (id: string) => {
+        if (id === conversationId && state.isSending) {
+            return false;
+        }
+
+        lastOpening++;
+
+        change({listError: undefined});
+
+        try {
+            await client.deleteConversation(id);
+        } catch (error) {
+            if (!isConversationGone(error)) {
+                showError(error, 'listError');
+
+                return false;
+            }
+        }
+
+        dropConversation(id);
+
+        if (id === conversationId) {
+            const wasWorking = isWorking();
+
+            startConversation();
+
+            if (wasWorking && !isClosed) {
+                onAnswered();
+            }
+        }
+
+        return true;
     };
 
     const post = async (text: string): Promise<void> => {
@@ -268,12 +385,15 @@ export function createAppChat({
 
             stopFollowing?.();
         },
+        deleteConversation,
+        loadConversations,
         newChat: () => {
             if (!state.isSending && !isWorking()) {
                 startConversation();
             }
         },
         open,
+        openConversation,
         refresh,
         send,
         stop: async () => {

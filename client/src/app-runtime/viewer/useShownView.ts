@@ -1,36 +1,45 @@
 import {useCallback, useState, useSyncExternalStore} from 'react';
 
-import type {ChatSideType} from '../shared/chatRequest';
+import type {ChatRequestI} from '../shared/chatRequest';
 
 export type ShownViewType = 'app' | 'both' | 'chat';
 
 const NARROW_WINDOW_QUERY = '(max-width: 767px)';
 
-interface ChosenViewI {
-    side?: ChatSideType;
-    view?: 'app' | 'chat';
+const NO_CHOICES: ChoicesI = {};
+
+type ChosenViewType = 'app' | 'chat';
+
+interface ChoicesI {
+    openingCount?: number;
+    page?: ChosenViewType;
+    panel?: ChosenViewType;
 }
 
-export function useShownView(side: ChatSideType | undefined) {
+export function useShownView(chatRequest: ChatRequestI | undefined) {
     const isNarrow = useSyncExternalStore(followWindow, isWindowNarrow);
 
-    const [chosenView, setChosenView] = useState<ChosenViewI>({side});
+    const [choices, setChoices] = useState(NO_CHOICES);
 
-    if (chosenView.side !== side) {
-        setChosenView({side});
+    const openingCount = chatRequest?.opening?.count;
+    const place = chatRequest?.side === 'full' ? 'page' : 'panel';
+
+    if (openingCount !== undefined && openingCount !== choices.openingCount) {
+        setChoices({...choices, openingCount, [place]: 'chat'});
     }
 
-    const isBothShown = side === undefined || (side === 'left' && !isNarrow);
-    const firstView = side === 'full' ? 'chat' : 'app';
-
-    const shownView: ShownViewType = isBothShown ? 'both' : (chosenView.view ?? firstView);
-
-    const switchView = useCallback(
-        () => setChosenView({side, view: shownView === 'chat' ? 'app' : 'chat'}),
-        [shownView, side]
+    const chooseView = useCallback(
+        (view: ChosenViewType) => setChoices((currentChoices) => ({...currentChoices, [place]: view})),
+        [place]
     );
 
-    return {shownView, switchView};
+    const forgetChoices = useCallback(() => setChoices(NO_CHOICES), []);
+
+    const view = choices[place] ?? (isNarrow && place === 'panel' ? 'app' : 'chat');
+
+    const chatView: ShownViewType = place === 'panel' && !isNarrow ? 'both' : 'chat';
+
+    return {chooseView, forgetChoices, isNarrow, shownView: chatRequest && view === 'chat' ? chatView : 'app'};
 }
 
 function followWindow(onChange: () => void) {

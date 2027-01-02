@@ -5,6 +5,7 @@ import {ChatButton} from './ChatButton';
 import {EarlyInputGuardContext} from './earlyInputGuardContext';
 
 export interface ChatDraftI {
+    isEdited?: boolean;
     isSuggestion?: boolean;
     text: string;
 }
@@ -53,10 +54,16 @@ export const ChatBox = ({draft, isDisabled, isWorking, onChange, onSend, onStop}
                     aria-describedby={draft.isSuggestion ? 'chat-suggestion' : undefined}
                     aria-label="Message"
                     className="field-sizing-content max-h-40 min-h-10 w-full resize-none border-0 bg-transparent px-1 text-sm outline-none focus:ring-0"
-                    onChange={({target}) => onChange({text: target.value})}
+                    onChange={({target}) =>
+                        onChange({
+                            isEdited: true,
+                            isSuggestion: draft.isSuggestion && target.value !== '',
+                            text: target.value,
+                        })
+                    }
                     onKeyDown={sendWithEnter}
                     placeholder="Write a message"
-                    rows={2}
+                    rows={draft.isSuggestion ? 6 : 2}
                     value={draft.text}
                 />
 

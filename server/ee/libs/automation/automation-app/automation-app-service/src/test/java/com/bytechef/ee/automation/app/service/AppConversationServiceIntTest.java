@@ -19,6 +19,7 @@ import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.bytechef.ee.automation.app.domain.AppConversationSummary;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
@@ -445,6 +446,53 @@ class AppConversationServiceIntTest {
         jdbcTemplate.update("DELETE FROM \"user\" WHERE id = ?", userId);
 
         assertThat(appConversationService.getOwnerlessConversations(100)).isEmpty();
+    }
+
+    @Test
+    void testListHasOnlyTheOwnConversationsOfTheKeyNewestFirst() {
+        AppConversation firstConversation = createConversation(userId, AGENT_WORKFLOW_UUID);
+        AppConversation secondConversation = createConversation(userId, OTHER_AGENT_WORKFLOW_UUID);
+
+        createConversation(otherUserId, AGENT_WORKFLOW_UUID);
+
+        startAnswer(secondConversation, "Second");
+
+        AppConversationMessage answer = startAnswer(firstConversation, "First" + "x".repeat(500));
+
+        appConversationService.finishAnswer(answer.getId(), AppConversationMessageState.COMPLETED, "Answer");
+
+        List<AppConversationSummary> summaries = appConversationService.getConversations(
+            appInstanceId, userId, AGENT_KEY, 50);
+
+        assertThat(summaries).extracting(AppConversationSummary::publicId)
+            .containsExactly(firstConversation.getPublicId(), secondConversation.getPublicId());
+        assertThat(summaries).extracting(AppConversationSummary::firstText)
+            .containsExactly("First" + "x".repeat(395), "Second");
+        assertThat(summaries).extracting(summary -> summary.runningMessageId() != null)
+            .containsExactly(false, true);
+        assertThat(summaries).extracting(AppConversationSummary::lastMessageDate)
+            .doesNotContainNull();
+        assertThat(appConversationService.getConversations(appInstanceId, userId, AGENT_KEY, 1)).hasSize(1);
+        assertThat(appConversationService.getConversations(appInstanceId, userId, "other", 50)).isEmpty();
+    }
+
+    @Test
+    void testDisownedConversationIsClosedAndLeftToTheSweep() {
+        AppConversation appConversation = createConversation(userId, AGENT_WORKFLOW_UUID);
+
+        assertThat(appConversationService.disown(appConversation.getId(), otherUserId)).isFalse();
+        assertThat(appConversationService.disown(appConversation.getId(), userId)).isTrue();
+        assertThat(appConversationService.disown(appConversation.getId(), userId)).isFalse();
+
+        assertThat(appConversationService.fetchConversation(appConversation.getPublicId(), appInstanceId, userId))
+            .isEmpty();
+        assertThat(appConversationService.getConversations(appInstanceId, userId, AGENT_KEY, 50)).isEmpty();
+        assertThat(appConversationService.getOwnerlessConversations(10)).containsExactly(appConversation);
+        assertThatThrownBy(() -> startAnswer(appConversation, "Hello"))
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AppErrorType.APP_CONVERSATION_NOT_FOUND.getErrorKey()));
     }
 
     @Test

@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-final class AppChatTexts {
+public final class AppChatTexts {
 
     private static final String GUARDRAIL = "guardrail";
     private static final int MIN_COMMON_LENGTH = 20;
@@ -25,7 +25,7 @@ final class AppChatTexts {
     private AppChatTexts() {
     }
 
-    static int getCutLength(CharSequence text, int maxLength) {
+    public static int getCutLength(CharSequence text, int maxLength) {
         if (text.length() <= maxLength) {
             return text.length();
         }

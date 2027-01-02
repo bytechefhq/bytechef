@@ -12,6 +12,7 @@ import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.bytechef.ee.automation.app.domain.AppConversationSummary;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.repository.AppConversationMessageRepository;
 import com.bytechef.ee.automation.app.repository.AppConversationRepository;
@@ -67,6 +68,11 @@ public class AppConversationServiceImpl implements AppConversationService {
     }
 
     @Override
+    public boolean disown(long conversationId, long userId) {
+        return appConversationRepository.clearUserId(conversationId, userId) == 1;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<AppConversationMessage> fetchAnswer(long answerId) {
         return appConversationMessageRepository.findById(answerId);
@@ -113,6 +119,14 @@ public class AppConversationServiceImpl implements AppConversationService {
             answerId, state.ordinal(), withoutNul(text), Instant.now());
 
         return clearRunningMessage(answerId, updatedRows);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AppConversationSummary> getConversations(
+        long appInstanceId, long userId, String agentKey, int limit) {
+
+        return appConversationRepository.findSummaries(appInstanceId, userId, agentKey, limit);
     }
 
     @Override
@@ -177,8 +191,7 @@ public class AppConversationServiceImpl implements AppConversationService {
 
     @Override
     public AppConversationMessage startAnswer(long conversationId, String clientMessageId, String text) {
-        AppConversation appConversation = appConversationRepository.findById(conversationId)
-            .filter(storedConversation -> storedConversation.getDeletionStartDate() == null)
+        AppConversation appConversation = fetchOwnedConversation(conversationId)
             .orElseThrow(AppConversationServiceImpl::newConversationNotFoundException);
 
         if (appConversation.getRunningMessageId() != null) {
@@ -203,6 +216,10 @@ public class AppConversationServiceImpl implements AppConversationService {
         try {
             appConversationRepository.save(appConversation);
         } catch (OptimisticLockingFailureException optimisticLockingFailureException) {
+            if (fetchOwnedConversation(conversationId).isEmpty()) {
+                throw newConversationNotFoundException();
+            }
+
             throw newAnswerRunningException(optimisticLockingFailureException);
         }
 
@@ -233,6 +250,12 @@ public class AppConversationServiceImpl implements AppConversationService {
         appConversationRepository.clearRunningMessage(answerId);
 
         return true;
+    }
+
+    private Optional<AppConversation> fetchOwnedConversation(long conversationId) {
+        return appConversationRepository.findById(conversationId)
+            .filter(appConversation -> appConversation.getDeletionStartDate() == null)
+            .filter(appConversation -> appConversation.getUserId() != null);
     }
 
     private static boolean isOpenFor(
