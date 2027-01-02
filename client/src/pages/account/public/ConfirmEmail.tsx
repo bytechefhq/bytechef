@@ -1,6 +1,7 @@
 import Button from '@/components/Button/Button';
 import LoadingIcon from '@/components/LoadingIcon';
 import {Card, CardDescription, CardHeader, CardTitle} from '@/components/ui/card';
+import {EmailChangeFailureType, getEmailChangeFailure} from '@/pages/account/email-change-utils';
 import {buildLoginPath} from '@/shared/auth/login-redirect-utils';
 import PublicLayoutContainer from '@/shared/layout/PublicLayoutContainer';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
@@ -10,7 +11,7 @@ import {useEffect, useRef, useState} from 'react';
 import {Link, Navigate, useLocation, useSearchParams} from 'react-router-dom';
 import {useShallow} from 'zustand/react/shallow';
 
-type ConfirmationStatusType = 'confirmed' | 'emailUsed' | 'failed' | 'invalidLink' | 'pending';
+type ConfirmationStatusType = EmailChangeFailureType | 'confirmed' | 'pending';
 
 const CONFIRMATION_MESSAGES: Record<ConfirmationStatusType, {description: string; title: string}> = {
     confirmed: {
@@ -25,32 +26,15 @@ const CONFIRMATION_MESSAGES: Record<ConfirmationStatusType, {description: string
         description: 'Something went wrong. Open the link from the email again.',
         title: 'Email could not be confirmed',
     },
-    invalidLink: {
+    notFound: {
         description:
-            'The link is invalid, expired, already used or belongs to another account. Sign in to the account that asked for the change, or send a new link from your profile page.',
+            'The link is invalid, expired, already used or belongs to another account. Sign in to the account that asked for the change, or open your profile page to send the link again or change the email again.',
         title: 'Email could not be confirmed',
     },
     pending: {
         description: 'Please wait a moment.',
         title: 'Confirming your new email...',
     },
-};
-
-const EMAIL_ALREADY_USED_ERROR_KEY = 101;
-const EMAIL_CHANGE_NOT_FOUND_ERROR_KEY = 116;
-
-const getFailureStatus = async (response: Response): Promise<ConfirmationStatusType> => {
-    const error = await response.json().catch(() => undefined);
-
-    if (error?.entityClass === 'AdminUserDTO' && error.errorKey === EMAIL_CHANGE_NOT_FOUND_ERROR_KEY) {
-        return 'invalidLink';
-    }
-
-    if (error?.entityClass === 'User' && error.errorKey === EMAIL_ALREADY_USED_ERROR_KEY) {
-        return 'emailUsed';
-    }
-
-    return 'failed';
 };
 
 const ConfirmEmail = () => {
@@ -90,7 +74,7 @@ const ConfirmEmail = () => {
                 });
 
                 if (!response.ok) {
-                    setStatus(await getFailureStatus(response));
+                    setStatus(await getEmailChangeFailure(response));
 
                     return;
                 }

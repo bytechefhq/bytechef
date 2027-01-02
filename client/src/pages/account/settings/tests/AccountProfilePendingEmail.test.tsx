@@ -52,8 +52,22 @@ describe('AccountProfilePendingEmail', () => {
         expect(getAccountMock).toHaveBeenCalledOnce();
     });
 
-    it('should report a failure and stay usable', async () => {
-        fetchMock.mockResolvedValue({ok: false});
+    it.each([
+        ['User', 101, 'This address can no longer be used. Cancel the change and choose another one.'],
+        ['AdminUserDTO', 116, 'This email change is no longer waiting for confirmation.'],
+        ['AdminUserDTO', 117, 'Failed to send the confirmation email.'],
+    ])('should tell why %s error %i stopped the resend', async (entityClass, errorKey, message) => {
+        fetchMock.mockResolvedValue({json: () => Promise.resolve({entityClass, errorKey}), ok: false});
+
+        render(<AccountProfilePendingEmail pendingEmail="new@acme.com" />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Send again'}));
+
+        await waitFor(() => expect(hoisted.toastErrorMock).toHaveBeenCalledWith(message));
+    });
+
+    it('should report a network failure and stay usable', async () => {
+        fetchMock.mockRejectedValue(new Error('offline'));
 
         render(<AccountProfilePendingEmail pendingEmail="new@acme.com" />);
 

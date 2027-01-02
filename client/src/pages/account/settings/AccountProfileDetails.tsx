@@ -18,10 +18,11 @@ export const formSchema = z.object({
 });
 
 const AccountProfileDetails = () => {
-    const {reset, updateAccount, updateSuccess} = useAccountStore(
+    const {reset, updateAccount, updateFailure, updateSuccess} = useAccountStore(
         useShallow((state) => ({
             reset: state.reset,
             updateAccount: state.updateAccount,
+            updateFailure: state.updateFailure,
             updateSuccess: state.updateSuccess,
         }))
     );
@@ -47,9 +48,15 @@ const AccountProfileDetails = () => {
         let currentEmail: string | undefined = email;
 
         if (!dirtyFields.email) {
-            const currentAccount = await getAccount().catch(() => undefined);
+            try {
+                const currentAccount = await getAccount();
 
-            currentEmail = currentAccount?.email ?? email;
+                currentEmail = currentAccount?.email ?? email;
+            } catch {
+                toast.error('Failed to save your account. Try again.');
+
+                return;
+            }
         }
 
         updateAccount({
@@ -83,6 +90,14 @@ const AccountProfileDetails = () => {
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [updateSuccess]);
+
+    useEffect(() => {
+        if (updateFailure) {
+            getAccount().catch(() => undefined);
+        }
+
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [updateFailure]);
 
     return (
         <div className="pb-12">

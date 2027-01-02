@@ -7,7 +7,12 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import AccountProfileDetails from '../AccountProfileDetails';
 
 const hoisted = vi.hoisted(() => ({
+    toastErrorMock: vi.fn(),
     updateAccount: vi.fn(),
+}));
+
+vi.mock('sonner', () => ({
+    toast: Object.assign(vi.fn(), {error: hoisted.toastErrorMock}),
 }));
 
 const MANAGED_TEXT = 'Your identity provider manages this email.';
@@ -35,6 +40,16 @@ afterEach(() => {
 describe('AccountProfileDetails', () => {
     it('should lock the email of a managed user and still save the name', async () => {
         setAccount(true);
+
+        const account = {
+            activated: true,
+            email: 'jane@acme.com',
+            emailManaged: true,
+            firstName: 'Jane',
+            lastName: 'Doe',
+        };
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({json: () => Promise.resolve(account), status: 200}));
 
         render(<AccountProfileDetails />);
 
@@ -97,6 +112,44 @@ describe('AccountProfileDetails', () => {
                 expect.objectContaining({email: 'new@acme.com', firstName: 'Janet'})
             );
         });
+    });
+
+    it('should not save when the current email cannot be loaded', async () => {
+        setAccount(false);
+
+        const fetchMock = vi.fn().mockRejectedValue(new Error('offline'));
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        render(<AccountProfileDetails />);
+
+        await userEvent.type(screen.getByLabelText('First name'), 't');
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        await waitFor(() =>
+            expect(hoisted.toastErrorMock).toHaveBeenCalledWith('Failed to save your account. Try again.')
+        );
+
+        expect(hoisted.updateAccount).not.toHaveBeenCalled();
+    });
+
+    it('should load the account again after a failed save', async () => {
+        setAccount(false);
+
+        authenticationStore.setState((state) => ({account: {...state.account!, pendingEmail: 'old@acme.com'}}));
+
+        const account = {activated: true, email: 'jane@acme.com', firstName: 'Jane', lastName: 'Doe'};
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({json: () => Promise.resolve(account), status: 200}));
+
+        render(<AccountProfileDetails />);
+
+        expect(screen.getByText(/Waiting for confirmation of old@acme.com/)).toBeInTheDocument();
+
+        act(() => useAccountStore.setState({updateFailure: true}));
+
+        await waitFor(() => expect(screen.queryByText(/Waiting for confirmation/)).not.toBeInTheDocument());
     });
 
     it('should let other users change their email', () => {
