@@ -20,6 +20,7 @@ import static com.bytechef.component.definition.Authorization.CLIENT_ID;
 import static com.bytechef.component.definition.Authorization.CLIENT_SECRET;
 
 import com.bytechef.commons.util.CollectionUtils;
+import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.component.definition.Authorization;
 import com.bytechef.component.definition.Authorization.AuthorizationCallbackResponse;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
@@ -34,6 +35,7 @@ import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
 import com.bytechef.platform.domain.BaseProperty;
 import com.bytechef.platform.oauth2.domain.OAuth2AuthorizationContext;
 import com.bytechef.platform.oauth2.exception.OAuth2ErrorType;
@@ -128,7 +130,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
     @Override
     @Transactional(readOnly = true)
     public void checkDeletable(Long id) {
-        Connection connection = connectionService.getConnection(id);
+        Connection connection = getStoredConnection(id);
 
         validateOwnerOrAdmin(connection);
 
@@ -147,7 +149,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
 
     @Override
     public void replaceAuthorizationParameters(long id, Map<String, ?> parameters) {
-        validateOwnerOrAdmin(connectionService.getConnection(id));
+        validateOwnerOrAdmin(getStoredConnection(id));
 
         connectionService.replaceConnectionParameters(
             id, getResolvedAuthorizationParameters(id, parameters));
@@ -157,7 +159,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
 
     @Override
     public void replaceAuthorizationParameters(long id, Map<String, ?> parameters, int version) {
-        validateOwnerOrAdmin(connectionService.getConnection(id));
+        validateOwnerOrAdmin(getStoredConnection(id));
 
         connectionService.replaceConnectionParameters(
             id, getResolvedAuthorizationParameters(id, parameters), version);
@@ -167,7 +169,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
 
     @Override
     public void updateCredentials(long id, Map<String, ?> parameters, int version) {
-        Connection connection = connectionService.getConnection(id);
+        Connection connection = getStoredConnection(id);
 
         if (connection.getStatus() != ConnectionStatus.ACTIVE) {
             throw new ConfigurationException(
@@ -181,7 +183,30 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
                 ConnectionErrorType.INVALID_CONNECTION);
         }
 
+        if (parameters.isEmpty() && connectionService.isCredentialReadOnly(id)) {
+            validateOwnerOrAdmin(connection);
+
+            connectionService.reloadConnection(id);
+            connectionService.updateConnectionCredentialStatus(id, Connection.CredentialStatus.VALID);
+
+            return;
+        }
+
         replaceAuthorizationParameters(id, parameters, version);
+    }
+
+    private Connection getStoredConnection(long id) {
+        return OptionalUtils.get(connectionService.fetchConnection(id), "Connection does not exist for id=" + id);
+    }
+
+    private Connection getConnectionWithOptionalSecret(long id) {
+        try {
+            return connectionService.getConnection(id);
+        } catch (CredentialNotFoundException credentialNotFoundException) {
+            log.warn("The secret of connection id={} is missing: {}", id, credentialNotFoundException.getMessage());
+
+            return getStoredConnection(id);
+        }
     }
 
     private Map<String, ?> getResolvedAuthorizationParameters(long id, Map<String, ?> parameters) {
@@ -195,7 +220,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
     }
 
     private Connection getConnectionWithReplacedAuthorizationParameters(long id, Map<String, ?> parameters) {
-        Connection connection = connectionService.getConnection(id);
+        Connection connection = getConnectionWithOptionalSecret(id);
 
         ConnectionDefinition connectionDefinition = connectionDefinitionService.getConnectionConnectionDefinition(
             connection.getComponentName(), connection.getConnectionVersion());
@@ -478,7 +503,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
     @Override
     @Transactional(readOnly = true)
     public boolean isConnectionUsed(long id) {
-        Connection connection = connectionService.getConnection(id);
+        Connection connection = getStoredConnection(id);
 
         return isConnectionUsed(id, connection.getType());
     }
@@ -523,7 +548,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
     @Override
     @Transactional(readOnly = true)
     public Map<String, ?> getReauthorizationParameters(long id, String componentName, int connectionVersion) {
-        Connection connection = connectionService.getConnection(id);
+        Connection connection = getConnectionWithOptionalSecret(id);
 
         validateOwnerOrAdmin(connection);
 
@@ -553,7 +578,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
 
     @Override
     public void update(long id, List<Tag> tags) {
-        validateOwnerOrAdmin(connectionService.getConnection(id));
+        validateOwnerOrAdmin(getStoredConnection(id));
 
         tags = checkTags(tags);
 
@@ -562,7 +587,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
 
     @Override
     public void update(long id, String name, List<Tag> tags, int version) {
-        validateOwnerOrAdmin(connectionService.getConnection(id));
+        validateOwnerOrAdmin(getStoredConnection(id));
 
         tags = checkTags(tags);
 

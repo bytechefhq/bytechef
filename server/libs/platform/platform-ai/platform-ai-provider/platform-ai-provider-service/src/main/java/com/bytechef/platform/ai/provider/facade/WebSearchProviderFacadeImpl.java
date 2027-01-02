@@ -152,7 +152,10 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
 
         long environmentId = environment;
 
-        if (fetchProperty(webSearchProvider, environment).isEmpty()) {
+        List<Property> properties = propertyService.getProperties(
+            List.of(webSearchProvider.getKey()), Scope.PLATFORM, null, environmentId);
+
+        if (properties.isEmpty()) {
             propertyService.save(
                 webSearchProvider.getKey(), Map.of(API_KEY_FROM_PROPERTIES, true), Scope.PLATFORM, null,
                 environmentId);
@@ -210,10 +213,10 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
 
         WebSearchProvider webSearchProvider = WebSearchProvider.valueOfName(name);
 
-        Property property = fetchProperty(webSearchProvider, environment).orElse(null);
-
         String savedApiKey = StringUtils.isBlank(apiKey)
-            ? property == null ? null : getSavedValue(property, API_KEY)
+            ? fetchProperty(webSearchProvider, environment)
+                .map(property -> getSavedValue(property, API_KEY))
+                .orElse(null)
             : apiKey.strip();
 
         if (savedApiKey == null && getPropertiesApiKey(webSearchProvider) == null) {

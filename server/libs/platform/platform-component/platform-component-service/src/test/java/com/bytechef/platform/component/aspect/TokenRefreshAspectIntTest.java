@@ -173,7 +173,7 @@ class TokenRefreshAspectIntTest {
             .isInstanceOf(RuntimeException.class)
             .hasMessage("Refresh failed");
 
-        verify(connectionService).updateConnectionCredentialStatus(eq(1L), eq(Connection.CredentialStatus.INVALID));
+        verify(connectionService).updateConnectionCredentialStatus(1L, Connection.CredentialStatus.INVALID);
     }
 
     @Test
@@ -208,7 +208,7 @@ class TokenRefreshAspectIntTest {
                     startLatch.await();
 
                     tokenRefreshTestService.executeWithConnection("testComponent", 1, connection);
-                } catch (Exception exception) {
+                } catch (Exception _) {
                     failureCount.incrementAndGet();
                 } finally {
                     endLatch.countDown();
@@ -336,6 +336,8 @@ class TokenRefreshAspectIntTest {
                 anyString(), anyInt(), any(), any(), any());
 
         Connection updatedConnection = createMockConnection();
+
+        when(connectionService.getConnection(anyLong())).thenReturn(updatedConnection);
 
         when(connectionService.updateConnectionParameters(anyLong(), any()))
             .thenReturn(updatedConnection);
@@ -547,6 +549,8 @@ class TokenRefreshAspectIntTest {
                 .thenReturn(refreshResponse);
 
         Connection updatedConnection = createMockConnection();
+
+        when(connectionService.getConnection(anyLong())).thenReturn(updatedConnection);
 
         when(connectionService.updateConnectionParameters(anyLong(), any()))
             .thenReturn(updatedConnection);

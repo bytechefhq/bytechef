@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -40,6 +41,8 @@ import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.domain.Property.Scope;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.credential.store.CredentialStoreType;
+import com.bytechef.platform.credential.store.exception.CredentialNotFoundException;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
@@ -189,9 +192,6 @@ class WebSearchProviderFacadeTest {
     void testEnableWebSearchProviderCreatesTheProviderBeforeSwitchingIt() {
         String key = WebSearchProvider.FIRECRAWL.getKey();
 
-        when(propertyService.fetchProperty(key, Scope.PLATFORM, null, ENVIRONMENT))
-            .thenReturn(Optional.empty());
-
         webSearchProviderFacade.enableWebSearchProvider("firecrawl", false, (int) ENVIRONMENT);
 
         InOrder inOrder = inOrder(propertyService);
@@ -206,8 +206,8 @@ class WebSearchProviderFacadeTest {
     void testEnableWebSearchProviderSwitchesASavedProviderWithoutResavingIt() {
         String key = WebSearchProvider.BRAVE.getKey();
 
-        when(propertyService.fetchProperty(key, Scope.PLATFORM, null, ENVIRONMENT))
-            .thenReturn(Optional.of(property(true, "saved-key")));
+        when(propertyService.getProperties(List.of(key), Scope.PLATFORM, null, ENVIRONMENT))
+            .thenReturn(List.of(property(true, "saved-key")));
 
         webSearchProviderFacade.enableWebSearchProvider("brave", true, (int) ENVIRONMENT);
 
@@ -216,10 +216,32 @@ class WebSearchProviderFacadeTest {
     }
 
     @Test
-    void testUpdateWebSearchProviderSavesTheStrippedKeyAndBaseUrl() {
-        when(propertyService.fetchProperty(WebSearchProvider.FIRECRAWL.getKey(), Scope.PLATFORM, null, ENVIRONMENT))
-            .thenReturn(Optional.empty());
+    void testEnableWebSearchProviderSwitchesAProviderWhoseSecretIsMissing() {
+        String key = WebSearchProvider.BRAVE.getKey();
 
+        lenient()
+            .when(propertyService.fetchProperty(key, Scope.PLATFORM, null, ENVIRONMENT))
+            .thenThrow(new CredentialNotFoundException(CredentialStoreType.HASHICORP_VAULT, "missing-ref"));
+        when(propertyService.getProperties(List.of(key), Scope.PLATFORM, null, ENVIRONMENT))
+            .thenReturn(List.of(property(true, null)));
+
+        webSearchProviderFacade.enableWebSearchProvider("brave", false, (int) ENVIRONMENT);
+
+        verify(propertyService, never()).save(anyString(), anyMap(), eq(Scope.PLATFORM), isNull(), eq(ENVIRONMENT));
+        verify(propertyService).update(key, false, Scope.PLATFORM, null, ENVIRONMENT);
+    }
+
+    @Test
+    void testUpdateWebSearchProviderWithANewKeyDoesNotReadTheSavedOne() {
+        webSearchProviderFacade.updateWebSearchProvider("brave", "new-key", null, (int) ENVIRONMENT);
+
+        verify(propertyService, never()).fetchProperty(anyString(), any(), any(), any());
+        verify(propertyService).save(
+            WebSearchProvider.BRAVE.getKey(), Map.of("apiKey", "new-key"), Scope.PLATFORM, null, ENVIRONMENT);
+    }
+
+    @Test
+    void testUpdateWebSearchProviderSavesTheStrippedKeyAndBaseUrl() {
         webSearchProviderFacade.updateWebSearchProvider(
             "firecrawl", "  new-key  ", " " + FIRECRAWL_INTERNAL_URL + " ", (int) ENVIRONMENT);
 

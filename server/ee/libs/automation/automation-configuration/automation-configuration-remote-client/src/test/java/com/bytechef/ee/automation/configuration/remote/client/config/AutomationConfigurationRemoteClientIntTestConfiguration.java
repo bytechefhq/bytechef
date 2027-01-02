@@ -89,6 +89,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.connection.service.ConnectionServiceImpl;
+import com.bytechef.platform.credential.store.service.DatabaseCredentialStore;
 import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.user.callback.UserCallback;
@@ -198,7 +199,7 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
 
     @Bean
     ConnectionService connectionService(ConnectionRepository connectionRepository) {
-        return new ConnectionServiceImpl(connectionRepository);
+        return new ConnectionServiceImpl(List.of(new DatabaseCredentialStore()), connectionRepository);
     }
 
     @Bean

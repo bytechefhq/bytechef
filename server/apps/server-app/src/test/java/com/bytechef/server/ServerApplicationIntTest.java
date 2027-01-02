@@ -55,6 +55,8 @@ import com.bytechef.platform.component.ComponentDefinitionRegistry;
 import com.bytechef.platform.component.definition.ClusterRootComponentDefinition;
 import com.bytechef.platform.component.log.JdbcLogFileStorage;
 import com.bytechef.platform.component.log.LogFileStorage;
+import com.bytechef.platform.credential.store.CredentialStore;
+import com.bytechef.platform.credential.store.CredentialStoreType;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentChunkFacade;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentFacade;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentLoader;
@@ -112,10 +114,12 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.vault.core.VaultTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+import software.amazon.awssdk.services.secretsmanager.SecretsManagerClient;
 
 /**
  * @author Ivica Cardic
@@ -257,6 +261,15 @@ class ServerApplicationIntTest {
     }
 
     @Test
+    void testExternalCredentialStoresNotPresentByDefault() {
+        assertThat(applicationContext.getBeansOfType(CredentialStore.class)
+            .values()).extracting(CredentialStore::getType)
+                .containsExactly(CredentialStoreType.DATABASE);
+        assertThat(applicationContext.getBeanNamesForType(SecretsManagerClient.class)).isEmpty();
+        assertThat(applicationContext.getBeanNamesForType(VaultTemplate.class)).isEmpty();
+    }
+
+    @Test
     void testAutomationMethodSecurityExpressionHandlerIsRegistered() {
         assertThat(applicationContext.getBean(MethodSecurityExpressionHandler.class))
             .isInstanceOf(AutomationMethodSecurityExpressionHandler.class);
@@ -361,7 +374,7 @@ class ServerApplicationIntTest {
     class AuthorizationServerEnabled {
 
         @Autowired
-        private ApplicationContext applicationContext;
+        private ApplicationContext authorizationServerApplicationContext;
 
         @Test
         void testAppEventTriggerFacadeIsPresentInTheEnterpriseEdition() {
@@ -376,8 +389,9 @@ class ServerApplicationIntTest {
 
         @Test
         void testContextLoadsWithAuthorizationServerEnabled() {
-            assertThat(applicationContext.getBeanNamesForType(Oauth2AuthorizationServerConfiguration.class))
-                .isNotEmpty();
+            assertThat(
+                authorizationServerApplicationContext.getBeanNamesForType(Oauth2AuthorizationServerConfiguration.class))
+                    .isNotEmpty();
         }
     }
 
@@ -594,21 +608,21 @@ class ServerApplicationIntTest {
     class WebhookNode {
 
         @Autowired
-        private ApplicationContext applicationContext;
+        private ApplicationContext webhookNodeApplicationContext;
 
         @Autowired
-        private Scheduler scheduler;
+        private Scheduler webhookNodeScheduler;
 
         @Test
         void testSchedulerStaysInStandby() throws Exception {
-            assertThat(scheduler.isStarted()).isFalse();
-            assertThat(scheduler.isInStandbyMode()).isTrue();
+            assertThat(webhookNodeScheduler.isStarted()).isFalse();
+            assertThat(webhookNodeScheduler.isInStandbyMode()).isTrue();
         }
 
         @Test
         void testWebhookEndpointsArePresent() {
             for (Class<?> type : WEBHOOK_ENDPOINT_TYPES) {
-                assertThat(applicationContext.getBeanNamesForType(type)).as(type.getSimpleName())
+                assertThat(webhookNodeApplicationContext.getBeanNamesForType(type)).as(type.getSimpleName())
                     .isNotEmpty();
             }
         }
@@ -619,16 +633,16 @@ class ServerApplicationIntTest {
                 WebhookWorkflowExecutor.class, WebhookWorkflowSyncExecutor.class, PrincipalJobFacade.class,
                 TaskFileStorage.class, SseStreamBridgeRegistry.class, TaskHandlerRegistry.class
             }) {
-                assertThat(applicationContext.getBeanNamesForType(type)).as(type.getSimpleName())
+                assertThat(webhookNodeApplicationContext.getBeanNamesForType(type)).as(type.getSimpleName())
                     .isNotEmpty();
             }
 
-            assertThat(applicationContext.containsBean("sseStreamMessageBrokerConfigurer")).isTrue();
+            assertThat(webhookNodeApplicationContext.containsBean("sseStreamMessageBrokerConfigurer")).isTrue();
         }
 
         @Test
         void testCoordinatorControllersAreAbsent() {
-            assertThat(applicationContext.getBeanNamesForType(WorkflowApiController.class)).isEmpty();
+            assertThat(webhookNodeApplicationContext.getBeanNamesForType(WorkflowApiController.class)).isEmpty();
         }
     }
 
@@ -640,21 +654,21 @@ class ServerApplicationIntTest {
     class CoordinatorWithoutWebhooks {
 
         @Autowired
-        private ApplicationContext applicationContext;
+        private ApplicationContext coordinatorApplicationContext;
 
         @Test
         void testWebhookEndpointsAreAbsent() {
             for (Class<?> type : WEBHOOK_ENDPOINT_TYPES) {
-                assertThat(applicationContext.getBeanNamesForType(type)).as(type.getSimpleName())
+                assertThat(coordinatorApplicationContext.getBeanNamesForType(type)).as(type.getSimpleName())
                     .isEmpty();
             }
 
-            assertThat(applicationContext.containsBean("sseStreamMessageBrokerConfigurer")).isFalse();
+            assertThat(coordinatorApplicationContext.containsBean("sseStreamMessageBrokerConfigurer")).isFalse();
         }
 
         @Test
         void testCoordinatorControllersArePresent() {
-            assertThat(applicationContext.getBeanNamesForType(WorkflowApiController.class)).isNotEmpty();
+            assertThat(coordinatorApplicationContext.getBeanNamesForType(WorkflowApiController.class)).isNotEmpty();
         }
     }
 
@@ -667,11 +681,11 @@ class ServerApplicationIntTest {
     class ClusteredScheduler {
 
         @Autowired
-        private Scheduler scheduler;
+        private Scheduler clusteredScheduler;
 
         @Test
         void testSchedulerIsClustered() throws Exception {
-            assertThat(scheduler.getMetaData()
+            assertThat(clusteredScheduler.getMetaData()
                 .isJobStoreClustered()).isTrue();
         }
     }

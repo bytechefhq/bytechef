@@ -20,9 +20,12 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowSe
 import com.bytechef.component.definition.Authorization;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.event.ConnectionCredentialsInvalidatedEvent;
+import com.bytechef.platform.credential.store.CredentialStore;
+import com.bytechef.platform.credential.store.CredentialStoreType;
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
 import java.util.Objects;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.relational.core.conversion.AggregateChange;
@@ -42,15 +45,17 @@ public class ConnectionAfterSaveEventListener extends AbstractRelationalEventLis
 
     private final ApplicationEventPublisher applicationEventPublisher;
     private final ConnectionLifecycleFacade connectionLifecycleFacade;
+    private final List<CredentialStore> credentialStores;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
 
     @SuppressFBWarnings("EI")
     public ConnectionAfterSaveEventListener(
         ApplicationEventPublisher applicationEventPublisher, ConnectionLifecycleFacade connectionLifecycleFacade,
-        ProjectDeploymentWorkflowService projectDeploymentWorkflowService) {
+        List<CredentialStore> credentialStores, ProjectDeploymentWorkflowService projectDeploymentWorkflowService) {
 
         this.applicationEventPublisher = applicationEventPublisher;
         this.connectionLifecycleFacade = connectionLifecycleFacade;
+        this.credentialStores = credentialStores;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
     }
 
@@ -83,11 +88,9 @@ public class ConnectionAfterSaveEventListener extends AbstractRelationalEventLis
         aggregateChange.forEachAction(dbAction -> {
             switch (dbAction) {
                 case DbAction.Insert<?> a when credentialStatus == Connection.CredentialStatus.VALID ->
-                    connectionLifecycleFacade.scheduleConnectionRefresh(
-                        connection.getId(), connection.getParameters(), tenantId);
+                    scheduleConnectionRefresh(connection, tenantId);
                 case DbAction.InsertRoot<?> a when credentialStatus == Connection.CredentialStatus.VALID ->
-                    connectionLifecycleFacade.scheduleConnectionRefresh(
-                        connection.getId(), connection.getParameters(), tenantId);
+                    scheduleConnectionRefresh(connection, tenantId);
                 case DbAction.UpdateRoot<?> a -> {
                     if (!connection.isCredentialsStatusUpdated()) {
                         return;
@@ -95,8 +98,7 @@ public class ConnectionAfterSaveEventListener extends AbstractRelationalEventLis
 
                     switch (credentialStatus) {
                         case Connection.CredentialStatus.VALID ->
-                            connectionLifecycleFacade.scheduleConnectionRefresh(
-                                connection.getId(), connection.getParameters(), tenantId);
+                            scheduleConnectionRefresh(connection, tenantId);
                         case Connection.CredentialStatus.INVALID -> {
                             connectionLifecycleFacade.deleteScheduledConnectionRefresh(connection.getId(), tenantId);
 
@@ -122,5 +124,23 @@ public class ConnectionAfterSaveEventListener extends AbstractRelationalEventLis
         String tenantId = TenantContext.getCurrentTenantId();
 
         connectionLifecycleFacade.deleteScheduledConnectionRefresh((Long) connectionId.getValue(), tenantId);
+    }
+
+    private void scheduleConnectionRefresh(Connection connection, String tenantId) {
+        CredentialStoreType credentialStoreType = connection.getCredentialStoreType();
+
+        if (credentialStoreType == CredentialStoreType.DATABASE) {
+            connectionLifecycleFacade.scheduleConnectionRefresh(
+                connection.getId(), connection.getParameters(), tenantId);
+
+            return;
+        }
+
+        credentialStores.stream()
+            .filter(credentialStore -> credentialStore.getType() == credentialStoreType)
+            .filter(credentialStore -> !credentialStore.isReadOnly())
+            .findFirst()
+            .ifPresent(credentialStore -> connectionLifecycleFacade.scheduleConnectionRefresh(
+                connection.getId(), credentialStore.getSecret(connection), tenantId));
     }
 }

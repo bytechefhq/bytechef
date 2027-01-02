@@ -32,6 +32,7 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     testImplementation(project(":server:libs:platform:platform-configuration:platform-configuration-service"))
     testImplementation(project(":server:libs:platform:platform-connection:platform-connection-service"))
+    testImplementation(project(":server:libs:platform:platform-credential-store:platform-credential-store-service"))
     testImplementation(project(":server:libs:platform:platform-data-storage:platform-data-storage-api"))
     testImplementation(project(":server:libs:platform:platform-file-storage:platform-file-storage-impl"))
     testImplementation(project(":server:libs:platform:platform-oauth2:platform-oauth2-api"))

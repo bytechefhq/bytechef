@@ -29,6 +29,7 @@ import com.bytechef.platform.configuration.facade.WebhookTriggerTestFacade;
 import com.bytechef.platform.configuration.facade.WorkflowFacade;
 import com.bytechef.platform.configuration.facade.WorkflowFacadeImpl;
 import com.bytechef.platform.configuration.service.EnvironmentService;
+import com.bytechef.platform.credential.store.service.DatabaseCredentialStore;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import java.util.Arrays;
 import java.util.List;
@@ -49,7 +50,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 @EnableConfigurationProperties(ApplicationProperties.class)
 @EnableMethodSecurity
 @Import({
-    LiquibaseConfiguration.class, PromotionIntTestJdbcConfiguration.class
+    DatabaseCredentialStore.class, LiquibaseConfiguration.class, PromotionIntTestJdbcConfiguration.class
 })
 @TestConfiguration
 public class PromotionIntTestConfiguration {

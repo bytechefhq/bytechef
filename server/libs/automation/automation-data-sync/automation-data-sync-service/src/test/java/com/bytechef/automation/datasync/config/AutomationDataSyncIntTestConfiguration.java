@@ -60,6 +60,7 @@ import com.bytechef.platform.configuration.service.EnvironmentServiceImpl;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputServiceImpl;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServiceImpl;
 import com.bytechef.platform.connection.service.ConnectionServiceImpl;
+import com.bytechef.platform.credential.store.service.DatabaseCredentialStore;
 import com.bytechef.platform.scheduler.QuartzTriggerScheduler;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
@@ -94,7 +95,8 @@ import tools.jackson.databind.json.JsonMapper;
     LiquibaseConfiguration.class, JacksonConfiguration.class, ProjectServiceImpl.class,
     ProjectWorkflowServiceImpl.class, ProjectDeploymentServiceImpl.class, ProjectDeploymentWorkflowServiceImpl.class,
     ProjectWorkflowCallback.class, WorkflowTestConfigurationServiceImpl.class, WorkflowNodeTestOutputServiceImpl.class,
-    ProjectWorkflowConnectionAccessResolver.class, ConnectionServiceImpl.class, WorkspaceConnectionServiceImpl.class
+    ProjectWorkflowConnectionAccessResolver.class, ConnectionServiceImpl.class, WorkspaceConnectionServiceImpl.class,
+    DatabaseCredentialStore.class
 })
 @Configuration
 public class AutomationDataSyncIntTestConfiguration {

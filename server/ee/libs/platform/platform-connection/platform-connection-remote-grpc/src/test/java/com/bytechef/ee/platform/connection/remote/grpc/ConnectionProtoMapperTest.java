@@ -13,6 +13,7 @@ import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
+import com.bytechef.platform.credential.store.CredentialStoreType;
 import com.bytechef.platform.tag.domain.Tag;
 import java.time.Instant;
 import java.util.List;
@@ -46,7 +47,8 @@ class ConnectionProtoMapperTest {
         ConnectionDTO connectionDTO = new ConnectionDTO(
             true, AuthorizationType.API_KEY, Map.of("token", "abc"), "https://api.airtable.com", "airtable",
             Map.of("key", "secret"), 1, "admin@localhost.com", Instant.parse("2026-10-26T10:00:00Z"),
-            Connection.CredentialStatus.VALID, 2, 7L, "user@localhost.com", Instant.parse("2026-10-26T11:00:00Z"),
+            Connection.CredentialStatus.VALID, CredentialStoreType.HASHICORP_VAULT, 2, 7L, "user@localhost.com",
+            Instant.parse("2026-10-26T11:00:00Z"),
             "My Airtable", Map.of("key", "secret", "count", 5), ConnectionStatus.ACTIVE, List.of(tag(), tag()), 3);
 
         assertThat(connectionProtoMapper.toConnectionDTO(connectionProtoMapper.toProto(connectionDTO)))
@@ -79,7 +81,8 @@ class ConnectionProtoMapperTest {
         return JSON_MAPPER.readValue(
             """
                 {"authorizationType":"API_KEY","componentName":"airtable","connectionVersion":1,
-                "createdBy":"admin@localhost.com","createdDate":"2026-10-26T10:00:00Z","credentialStatus":"INVALID",
+                "createdBy":"admin@localhost.com","createdDate":"2026-10-26T10:00:00Z","credentialOwned":false,
+                "credentialRef":"connections/7","credentialStatus":"INVALID","credentialStoreType":"HASHICORP_VAULT",
                 "environmentId":2,"id":7,"lastModifiedBy":"user@localhost.com",
                 "lastModifiedDate":"2026-10-26T11:00:00Z","name":"My Airtable",
                 "parameters":{"key":"secret","count":5,"nested":{"a":[1,2]}},"status":"PENDING_REASSIGNMENT",

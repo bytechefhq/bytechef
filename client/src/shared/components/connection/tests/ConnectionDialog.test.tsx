@@ -3,7 +3,7 @@ import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatfor
 import {useCommandIntentStore} from '@/shared/command-bar/useCommandIntentStore';
 import ConnectionDialog from '@/shared/components/connection/ConnectionDialog';
 import OAuth2Button from '@/shared/components/connection/OAuth2Button';
-import {useMcpServerCatalogQuery} from '@/shared/middleware/graphql';
+import {useConnectionCredentialStoresQuery, useMcpServerCatalogQuery} from '@/shared/middleware/graphql';
 import {useGetConnectionDefinitionQuery} from '@/shared/queries/platform/connectionDefinitions.queries';
 import {
     useGetOAuth2AuthorizationParametersQuery,
@@ -11,20 +11,33 @@ import {
 } from '@/shared/queries/platform/oauth2.queries';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, render, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {ComponentProps, ReactNode} from 'react';
 import {Control, Controller} from 'react-hook-form';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 
+const hoisted = vi.hoisted(() => ({
+    createMutate: vi.fn(),
+    registerError: {current: null as Error | null},
+    registerMutate: vi.fn(),
+    removeQueries: vi.fn(),
+}));
+
+vi.mock('@/shared/mutations/automation/connections.mutations', () => ({
+    useRegisterExistingConnectionMutation: () => ({
+        error: hoisted.registerError.current,
+        isPending: false,
+        mutate: hoisted.registerMutate,
+        mutateAsync: hoisted.registerMutate,
+        reset: vi.fn(),
+    }),
+}));
+
 vi.mock('@/shared/queries/platform/connectionDefinitions.queries', () => ({
     useGetConnectionDefinitionQuery: vi.fn(() => ({data: undefined, error: null, isLoading: false})),
     useGetConnectionDefinitionsQuery: vi.fn(() => ({data: undefined})),
-}));
-
-const hoisted = vi.hoisted(() => ({
-    removeQueries: vi.fn(),
 }));
 
 vi.mock('@/shared/queries/platform/oauth2.queries', () => ({
@@ -34,7 +47,13 @@ vi.mock('@/shared/queries/platform/oauth2.queries', () => ({
 }));
 
 vi.mock('@/pages/platform/workflow-editor/components/properties/Properties', () => ({
-    default: ({control, properties}: {control: Control; properties?: Array<{name: string; required?: boolean}>}) => (
+    default: ({
+        control,
+        properties,
+    }: {
+        control: Control;
+        properties?: Array<{name: string; required?: boolean; type?: string}>;
+    }) => (
         <div data-testid="connection-properties">
             {properties?.map((property) => (
                 <span data-testid={`connection-property-${property.name}`} key={`marker-${property.name}`} />
@@ -49,6 +68,17 @@ vi.mock('@/pages/platform/workflow-editor/components/properties/Properties', () 
                         name={`parameters.${property.name}`}
                         render={() => <></>}
                         rules={{required: true}}
+                    />
+                ))}
+
+            {properties
+                ?.filter((property) => property.type === 'STRING')
+                .map((property) => (
+                    <Controller
+                        control={control}
+                        key={`input-${property.name}`}
+                        name={`parameters.${property.name}`}
+                        render={({field}) => <input aria-label={property.name} {...field} value={field.value ?? ''} />}
                     />
                 ))}
         </div>
@@ -590,6 +620,8 @@ describe('ConnectionDialog', () => {
         it('saves only the connection property values with the name and tags', async () => {
             const {updateConnectionMutate} = renderPropertiesDialog({connectionPropertiesEditable: true});
 
+            fireEvent.change(screen.getByLabelText('baseUri'), {target: {value: 'https://new.example.com'}});
+
             await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
             await waitFor(() => {
@@ -597,11 +629,39 @@ describe('ConnectionDialog', () => {
                     expect.objectContaining({
                         id: 9,
                         name: 'HTTP',
-                        parameters: {baseUri: 'https://old.example.com'},
+                        parameters: {baseUri: 'https://new.example.com'},
                         version: 3,
                     })
                 );
             });
+        });
+
+        it('saves a cleared connection property', async () => {
+            const {updateConnectionMutate} = renderPropertiesDialog({connectionPropertiesEditable: true});
+
+            fireEvent.change(screen.getByLabelText('baseUri'), {target: {value: ''}});
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+            await waitFor(() => {
+                expect(updateConnectionMutate).toHaveBeenCalledWith(
+                    expect.objectContaining({parameters: {baseUri: ''}})
+                );
+            });
+        });
+
+        it('saves no parameters when only the name changes', async () => {
+            const {updateConnectionMutate} = renderPropertiesDialog({connectionPropertiesEditable: true});
+
+            fireEvent.change(screen.getByLabelText(/^Name/), {target: {value: 'Renamed'}});
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+            await waitFor(() => {
+                expect(updateConnectionMutate).toHaveBeenCalledWith(expect.objectContaining({name: 'Renamed'}));
+            });
+
+            expect(updateConnectionMutate.mock.calls[0][0]).not.toHaveProperty('parameters');
         });
 
         it('saves no parameters while the connection definition is still loading', async () => {
@@ -1740,6 +1800,532 @@ describe('ConnectionDialog', () => {
                 expect.objectContaining({enabled: false})
             );
             expect(screen.queryByRole('combobox', {name: 'Choose a known server'})).not.toBeInTheDocument();
+        });
+    });
+
+    describe('credential store', () => {
+        const mockCredentialStores = (result: Record<string, unknown>) =>
+            vi.mocked(useConnectionCredentialStoresQuery).mockReturnValue(result as never);
+
+        const renderCreateDialog = (props: Partial<ComponentProps<typeof ConnectionDialog>> = {}) =>
+            renderDialog({
+                componentDefinition: {name: 'acme', title: 'Acme'} as never,
+                componentDefinitions: [{name: 'acme', title: 'Acme'}] as never,
+                useCreateConnectionMutation: (() => ({
+                    error: null,
+                    isPending: false,
+                    mutate: hoisted.createMutate,
+                    mutateAsync: hoisted.createMutate,
+                    reset: vi.fn(),
+                })) as never,
+                ...props,
+            });
+
+        beforeEach(() => {
+            hoisted.createMutate.mockClear();
+            hoisted.registerError.current = null;
+            hoisted.registerMutate.mockClear();
+        });
+
+        afterEach(() => {
+            hoisted.registerError.current = null;
+            usePlatformTypeStore.setState({currentType: PlatformType.AUTOMATION});
+            vi.mocked(useConnectionCredentialStoresQuery).mockReturnValue({data: undefined} as never);
+        });
+
+        it('shows the stored credential storage of an external connection in edit mode', () => {
+            mockCredentialStores({
+                data: {
+                    connectionCredentialStores: [
+                        {readOnly: false, type: 'DATABASE'},
+                        {readOnly: false, type: 'AWS_SECRETS_MANAGER'},
+                    ],
+                },
+                isLoading: false,
+            });
+
+            renderCreateDialog({
+                connection: {
+                    componentName: 'acme',
+                    connectionVersion: 1,
+                    credentialStoreType: 'AWS_SECRETS_MANAGER',
+                    environmentId: 0,
+                    id: 42,
+                    name: 'Existing Acme Connection',
+                    parameters: {},
+                    version: 1,
+                },
+            });
+
+            expect(screen.getByDisplayValue('AWS Secrets Manager')).toBeDisabled();
+        });
+
+        describe('updating the credentials of a connection in a read-only store', () => {
+            const renderCredentialsDialog = (readOnly: boolean) => {
+                const credentialsMutateAsync = vi.fn().mockResolvedValue(undefined);
+
+                mockCredentialStores({
+                    data: {
+                        connectionCredentialStores: [
+                            {readOnly: false, type: 'DATABASE'},
+                            {readOnly, type: 'HASHICORP_VAULT'},
+                        ],
+                    },
+                    isLoading: false,
+                });
+
+                vi.mocked(useGetConnectionDefinitionQuery).mockReturnValue({
+                    data: {
+                        authorizations: [
+                            {
+                                properties: [{name: 'token', required: true, type: 'STRING'}],
+                                type: 'BEARER_TOKEN',
+                            },
+                        ],
+                    },
+                    error: null,
+                    isLoading: false,
+                } as never);
+
+                renderDialog({
+                    connection: {
+                        authorizationType: 'BEARER_TOKEN',
+                        componentName: 'acme',
+                        connectionVersion: 1,
+                        credentialStatus: 'INVALID',
+                        credentialStoreType: 'HASHICORP_VAULT',
+                        environmentId: 0,
+                        id: 42,
+                        name: 'Acme',
+                        tags: [],
+                        version: 5,
+                    } as never,
+                    useCreateConnectionMutation: undefined,
+                    useUpdateConnectionCredentialsMutation: (() => ({
+                        isPending: false,
+                        mutateAsync: credentialsMutateAsync,
+                        reset: vi.fn(),
+                    })) as never,
+                    useUpdateConnectionMutation: (() => ({
+                        isPending: false,
+                        mutate: vi.fn(),
+                        reset: vi.fn(),
+                    })) as never,
+                });
+
+                return {credentialsMutateAsync};
+            };
+
+            it.each([PlatformType.AUTOMATION, PlatformType.EMBEDDED])(
+                'reads the credentials from the store again on platform type %s',
+                async (platformType) => {
+                    usePlatformTypeStore.setState({currentType: platformType});
+
+                    const {credentialsMutateAsync} = renderCredentialsDialog(true);
+
+                    expect(await screen.findByText(/Change the secret in HashiCorp Vault/)).toBeInTheDocument();
+                    expect(screen.queryByLabelText('token')).not.toBeInTheDocument();
+
+                    await userEvent.click(screen.getByRole('button', {name: 'Reload credentials'}));
+
+                    await waitFor(() => {
+                        expect(credentialsMutateAsync).toHaveBeenCalledWith({id: 42, parameters: {}, version: 5});
+                    });
+                }
+            );
+
+            it('asks for new credentials when the store is writable', async () => {
+                renderCredentialsDialog(false);
+
+                expect(await screen.findByLabelText('token')).toBeInTheDocument();
+                expect(screen.getByRole('button', {name: 'Update credentials'})).toBeInTheDocument();
+                expect(screen.queryByText(/Change the secret in HashiCorp Vault/)).not.toBeInTheDocument();
+            });
+        });
+
+        it('shows why registering an existing credential failed', () => {
+            hoisted.registerError.current = new Error('No secret found in HASHICORP_VAULT for credentialRef');
+
+            mockCredentialStores({
+                data: {
+                    connectionCredentialStores: [
+                        {readOnly: false, type: 'DATABASE'},
+                        {readOnly: false, type: 'HASHICORP_VAULT'},
+                    ],
+                },
+                isLoading: false,
+            });
+
+            renderCreateDialog();
+
+            expect(screen.getByText(/no secret found in hashicorp_vault/i)).toBeInTheDocument();
+        });
+
+        it('offers neither read-only stores nor registering an existing credential on Embedded', async () => {
+            usePlatformTypeStore.setState({currentType: PlatformType.EMBEDDED});
+
+            mockCredentialStores({
+                data: {
+                    connectionCredentialStores: [
+                        {readOnly: false, type: 'DATABASE'},
+                        {readOnly: false, type: 'HASHICORP_VAULT'},
+                        {readOnly: true, type: 'AWS_SECRETS_MANAGER'},
+                    ],
+                },
+                isLoading: false,
+            });
+
+            renderCreateDialog();
+
+            fireEvent.click(screen.getByRole('combobox', {name: /credential storage/i}));
+
+            fireEvent.click(await screen.findByText('HashiCorp Vault'));
+
+            expect(screen.queryByText('AWS Secrets Manager')).not.toBeInTheDocument();
+            expect(screen.queryByLabelText(/register existing credential/i)).not.toBeInTheDocument();
+        });
+
+        it('hides the credential storage picker when only DATABASE is registered', () => {
+            mockCredentialStores({
+                data: {connectionCredentialStores: [{readOnly: false, type: 'DATABASE'}]},
+                isLoading: false,
+            });
+
+            renderCreateDialog();
+
+            expect(screen.queryByText(/credential storage/i)).not.toBeInTheDocument();
+            expect(screen.queryByText('Beta')).not.toBeInTheDocument();
+        });
+
+        it('shows the credential storage picker when an external store is configured', () => {
+            mockCredentialStores({
+                data: {
+                    connectionCredentialStores: [
+                        {readOnly: false, type: 'DATABASE'},
+                        {readOnly: false, type: 'AWS_SECRETS_MANAGER'},
+                    ],
+                },
+                isLoading: false,
+            });
+
+            renderCreateDialog();
+
+            expect(screen.getByText('Credential storage')).toBeInTheDocument();
+            expect(screen.getByText('Beta')).toBeInTheDocument();
+        });
+
+        it('shows the register-existing toggle when an external read-write store is selected', async () => {
+            mockCredentialStores({
+                data: {
+                    connectionCredentialStores: [
+                        {readOnly: false, type: 'DATABASE'},
+                        {readOnly: false, type: 'AWS_SECRETS_MANAGER'},
+                    ],
+                },
+                isLoading: false,
+            });
+
+            renderCreateDialog();
+
+            const selectTrigger = screen.getByRole('combobox', {name: /credential storage/i});
+
+            fireEvent.click(selectTrigger);
+
+            fireEvent.click(await screen.findByText('AWS Secrets Manager'));
+
+            const toggle = await screen.findByLabelText(/register existing credential/i);
+
+            expect(toggle).toBeInTheDocument();
+            expect(toggle).not.toBeChecked();
+            expect(toggle).not.toBeDisabled();
+        });
+
+        it('auto-enables and locks the toggle when the selected external store is read-only', async () => {
+            mockCredentialStores({
+                data: {
+                    connectionCredentialStores: [
+                        {readOnly: false, type: 'DATABASE'},
+                        {readOnly: true, type: 'HASHICORP_VAULT'},
+                    ],
+                },
+                isLoading: false,
+            });
+
+            renderCreateDialog();
+
+            const selectTrigger = screen.getByRole('combobox', {name: /credential storage/i});
+
+            fireEvent.click(selectTrigger);
+
+            fireEvent.click(await screen.findByText('HashiCorp Vault'));
+
+            await waitFor(() => {
+                const toggle = screen.getByLabelText(/register existing credential/i);
+
+                expect(toggle).toBeChecked();
+                expect(toggle).toBeDisabled();
+            });
+
+            expect(screen.getByText(/configured read-only by your administrator/i)).toBeInTheDocument();
+        });
+
+        it('shows a disabled credential storage input with explanatory caption in edit mode', () => {
+            mockCredentialStores({
+                data: {
+                    connectionCredentialStores: [
+                        {readOnly: false, type: 'DATABASE'},
+                        {readOnly: false, type: 'AWS_SECRETS_MANAGER'},
+                    ],
+                },
+                isLoading: false,
+            });
+
+            renderCreateDialog({
+                connection: {
+                    componentName: 'acme',
+                    connectionVersion: 1,
+                    environmentId: 0,
+                    id: 42,
+                    name: 'Existing Acme Connection',
+                    parameters: {},
+                    version: 1,
+                },
+            });
+
+            expect(screen.getByText(/credential storage cannot be changed after creation/i)).toBeInTheDocument();
+            expect(screen.getByText('Beta')).toBeInTheDocument();
+
+            expect(screen.queryByLabelText(/register existing credential/i)).not.toBeInTheDocument();
+        });
+
+        it('calls useRegisterExistingConnectionMutation when the register-existing toggle is on at submit', async () => {
+            const user = userEvent.setup();
+
+            mockCredentialStores({
+                data: {
+                    connectionCredentialStores: [
+                        {readOnly: false, type: 'DATABASE'},
+                        {readOnly: false, type: 'HASHICORP_VAULT'},
+                    ],
+                },
+                isLoading: false,
+            });
+
+            renderCreateDialog();
+
+            const selectTrigger = screen.getByRole('combobox', {name: /credential storage/i});
+
+            fireEvent.click(selectTrigger);
+
+            fireEvent.click(await screen.findByText('HashiCorp Vault'));
+
+            const toggle = await screen.findByLabelText(/register existing credential/i);
+
+            await user.click(toggle);
+
+            expect(toggle).toBeChecked();
+
+            const nameInput = screen.getByPlaceholderText(/my connection/i);
+
+            await user.clear(nameInput);
+            await user.type(nameInput, 'My Vault Connection');
+
+            const credRefInput = await screen.findByPlaceholderText('salesforce-production');
+
+            await user.type(credRefInput, 'secret/bytechef/acme');
+
+            await user.type(screen.getByText('Select or type to create tags...'), 'crm{Enter}');
+
+            const saveButton = screen.getByRole('button', {name: /save/i});
+
+            await user.click(saveButton);
+
+            await waitFor(() => {
+                expect(hoisted.registerMutate).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        credentialRef: 'secret/bytechef/acme',
+                        credentialStoreType: 'HASHICORP_VAULT',
+                        name: 'My Vault Connection',
+                        tags: [{name: 'crm'}],
+                    })
+                );
+                expect(hoisted.createMutate).not.toHaveBeenCalled();
+            });
+        });
+
+        it('creates a new credential in the selected external store when register-existing is off', async () => {
+            const user = userEvent.setup();
+
+            mockCredentialStores({
+                data: {
+                    connectionCredentialStores: [
+                        {readOnly: false, type: 'DATABASE'},
+                        {readOnly: false, type: 'HASHICORP_VAULT'},
+                    ],
+                },
+                isLoading: false,
+            });
+
+            renderCreateDialog();
+
+            fireEvent.click(screen.getByRole('combobox', {name: /credential storage/i}));
+
+            fireEvent.click(await screen.findByText('HashiCorp Vault'));
+
+            const nameInput = screen.getByPlaceholderText(/my connection/i);
+
+            await user.clear(nameInput);
+            await user.type(nameInput, 'My Vault Connection');
+
+            await user.click(screen.getByRole('button', {name: /save/i}));
+
+            await waitFor(() => {
+                expect(hoisted.createMutate).toHaveBeenCalledWith(
+                    expect.objectContaining({credentialStoreType: 'HASHICORP_VAULT', name: 'My Vault Connection'})
+                );
+                expect(hoisted.registerMutate).not.toHaveBeenCalled();
+            });
+        });
+
+        it('leaves the credential store out of a new connection stored in the database', async () => {
+            const user = userEvent.setup();
+
+            mockCredentialStores({
+                data: {
+                    connectionCredentialStores: [
+                        {readOnly: false, type: 'DATABASE'},
+                        {readOnly: false, type: 'HASHICORP_VAULT'},
+                    ],
+                },
+                isLoading: false,
+            });
+
+            renderCreateDialog();
+
+            const nameInput = screen.getByPlaceholderText(/my connection/i);
+
+            await user.clear(nameInput);
+            await user.type(nameInput, 'My Database Connection');
+
+            await user.click(screen.getByRole('button', {name: /save/i}));
+
+            await waitFor(() => {
+                expect(hoisted.createMutate).toHaveBeenCalled();
+            });
+
+            expect(hoisted.createMutate.mock.calls[0][0]).not.toHaveProperty('credentialStoreType');
+        });
+
+        describe('with an OAuth2 component', () => {
+            beforeEach(() => {
+                mockCredentialStores({
+                    data: {
+                        connectionCredentialStores: [
+                            {readOnly: false, type: 'DATABASE'},
+                            {readOnly: false, type: 'HASHICORP_VAULT'},
+                        ],
+                    },
+                    isLoading: false,
+                });
+
+                vi.mocked(useGetConnectionDefinitionQuery).mockReturnValue({
+                    data: {
+                        authorizationRequired: true,
+                        authorizations: [
+                            {
+                                name: 'oauth2',
+                                properties: [{name: 'clientId', required: true}],
+                                type: 'OAUTH2_AUTHORIZATION_CODE',
+                            },
+                        ],
+                        componentName: 'acme',
+                        version: 1,
+                    },
+                    error: null,
+                    isLoading: false,
+                } as never);
+            });
+
+            const selectVaultStore = async () => {
+                fireEvent.click(screen.getByRole('combobox', {name: /credential storage/i}));
+
+                fireEvent.click(await screen.findByText('HashiCorp Vault'));
+
+                return screen.findByLabelText(/register existing credential/i);
+            };
+
+            it('saves an existing credential without the sign-in step', async () => {
+                const user = userEvent.setup();
+
+                renderCreateDialog();
+
+                await user.click(await selectVaultStore());
+
+                expect(screen.queryByRole('button', {name: 'Next'})).not.toBeInTheDocument();
+
+                await user.type(screen.getByPlaceholderText(/my connection/i), 'My Vault Connection');
+                await user.type(await screen.findByPlaceholderText('salesforce-production'), 'secret/bytechef/acme');
+
+                await user.click(screen.getByRole('button', {name: 'Save'}));
+
+                await waitFor(() =>
+                    expect(hoisted.registerMutate).toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            componentName: 'acme',
+                            credentialRef: 'secret/bytechef/acme',
+                            credentialStoreType: 'HASHICORP_VAULT',
+                        })
+                    )
+                );
+
+                expect(hoisted.createMutate).not.toHaveBeenCalled();
+            });
+
+            it('keeps the sign-in step for a new credential in an external store', async () => {
+                const user = userEvent.setup();
+
+                renderCreateDialog();
+
+                const toggle = await selectVaultStore();
+
+                await user.click(toggle);
+                await user.click(toggle);
+
+                expect(screen.getByRole('button', {name: 'Next'})).toBeInTheDocument();
+                expect(screen.queryByRole('button', {name: 'Save'})).not.toBeInTheDocument();
+            });
+
+            it('hides the predefined OAuth app link while registering an existing credential', async () => {
+                const user = userEvent.setup();
+
+                vi.mocked(useGetOAuth2PropertiesQuery).mockReturnValue({
+                    data: {predefinedApps: ['acme'], redirectUri: 'https://example.com/callback'},
+                    error: null,
+                    isLoading: false,
+                } as never);
+
+                renderCreateDialog();
+
+                const toggle = await selectVaultStore();
+
+                expect(screen.getByText(/I want to use .* app credentials/i)).toBeInTheDocument();
+
+                await user.click(toggle);
+
+                expect(screen.queryByText(/I want to use .* app credentials/i)).not.toBeInTheDocument();
+            });
+        });
+
+        it('falls back to no-picker DATABASE behavior when the stores query returns no data', () => {
+            mockCredentialStores({
+                data: undefined,
+                error: new Error('GraphQL network error'),
+                isLoading: false,
+            });
+
+            renderCreateDialog();
+
+            expect(screen.queryByText(/credential storage/i)).not.toBeInTheDocument();
         });
     });
 });
