@@ -160,12 +160,83 @@ describe('createViewBackend', () => {
             content: [
                 {
                     text:
-                        'In the view of the ByteChef app "Orders" (id 7) the person selected ' +
+                        'In the view of the ByteChef app with the id 7 the person selected ' +
                         'DataTable in Card, column "title", line 3. Their next message may be about this part.',
                     type: 'text',
                 },
             ],
         });
+    });
+
+    it('tells Claude only about the last of two selections', async () => {
+        const backend = createBackend();
+
+        await backend.loadApp();
+
+        let answerFirst: (result: unknown) => void = () => undefined;
+
+        callServerTool.mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve as never)));
+
+        const firstSelection = backend.saveSelection(SHA256, {...PART, line: 1});
+
+        await backend.saveSelection(SHA256, PART);
+
+        answerFirst({content: [{text: JSON.stringify({...PART, line: 1}), type: 'text'}]});
+
+        await firstSelection;
+
+        expect(updateModelContext).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(updateModelContext.mock.calls)).toContain('line 3');
+    });
+
+    it('takes the selection back from Claude when it is cleared or the source changes', async () => {
+        const backend = createBackend();
+
+        await backend.loadApp();
+        await backend.deleteSelection();
+
+        expect(updateModelContext).not.toHaveBeenCalled();
+
+        await backend.saveSelection(SHA256, PART);
+        await backend.deleteSelection();
+
+        expect(updateModelContext).toHaveBeenLastCalledWith({content: []});
+
+        await backend.saveSelection(SHA256, PART);
+        await backend.loadApp();
+
+        expect(updateModelContext).toHaveBeenCalledTimes(3);
+
+        answers.readAppView = {
+            ...VIEW,
+            source: '',
+            sourceSha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        };
+
+        await backend.loadApp();
+
+        expect(updateModelContext).toHaveBeenCalledTimes(4);
+        expect(updateModelContext).toHaveBeenLastCalledWith({content: []});
+    });
+
+    it('keeps the data of the newest load when an older one answers later', async () => {
+        const backend = createBackend();
+
+        let answerFirst: (result: unknown) => void = () => undefined;
+
+        callServerTool.mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve as never)));
+
+        const firstLoad = backend.loadApp();
+
+        const newestApp = await backend.loadApp();
+
+        answerFirst({content: [{text: JSON.stringify({...VIEW, tables: []}), type: 'text'}]});
+
+        await firstLoad;
+
+        backend.createCallSender();
+
+        expect(createSendCall.mock.lastCall?.[0]).toBe(newestApp);
     });
 
     it('tells Claude no column that the app made up', async () => {

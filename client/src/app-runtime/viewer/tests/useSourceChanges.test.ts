@@ -71,18 +71,18 @@ describe('useSourceChanges', () => {
         expect(onChange).toHaveBeenCalledTimes(1);
     });
 
-    it('compares with the first answer when nothing was loaded', async () => {
+    it('tells once about a source that is there although nothing was loaded', async () => {
         watch();
 
-        await wait(3.1);
+        await wait(6.2);
 
-        expect(onChange).not.toHaveBeenCalled();
+        expect(onChange).toHaveBeenCalledTimes(1);
 
         vi.mocked(loadSourceState).mockResolvedValue({isRefused: false, sha256: 'second'});
 
         await wait(3);
 
-        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledTimes(2);
     });
 
     it('tells about the first source of an app that had none', async () => {

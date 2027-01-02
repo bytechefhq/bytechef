@@ -77,6 +77,7 @@ export const AppViewRoot = ({frameDocument, runtimeScript, sampleData}: AppViewR
             frameDocument={frameDocument}
             host={host}
             isDark={isDark}
+            key={opening.openedApp.appId}
             openedApp={opening.openedApp}
             runtimeScript={runtimeScript}
             sampleData={sampleData}

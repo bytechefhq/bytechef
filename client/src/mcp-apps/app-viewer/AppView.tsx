@@ -52,7 +52,7 @@ export const AppView = ({
 
     const askForChange = async (part: SelectedPartI) => {
         const text =
-            `I selected a part of the ByteChef app ${JSON.stringify(name)} (id ${appId}): ` +
+            `I selected a part of the ByteChef app with the id ${appId}: ` +
             `${describeForClaude(part, NO_COLUMNS)}. Ask me what should change there.`;
 
         try {

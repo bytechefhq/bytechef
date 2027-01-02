@@ -47,7 +47,7 @@ export const useSourceChanges = ({isWatching, loadSourceState, onChange, sha256}
                 knownSha256Ref.current = sourceState.sha256;
             }
 
-            if (knownSha256 !== undefined && sourceState.sha256 && sourceState.sha256 !== knownSha256) {
+            if (sourceState.sha256 && sourceState.sha256 !== knownSha256) {
                 onChange();
             }
 

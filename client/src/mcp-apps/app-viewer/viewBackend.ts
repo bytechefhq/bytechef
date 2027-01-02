@@ -41,10 +41,23 @@ export function createViewBackend({
 
     let acceptedSha256: string | undefined;
     let lastActivityTime = performance.now();
+    let loadCount = 0;
     let loadedApp: ViewAppI | undefined;
+    let selectionCount = 0;
+    let toldSha256: string | undefined;
 
     const recordActivity = () => {
         lastActivityTime = performance.now();
+    };
+
+    const forgetSelection = () => {
+        selectionCount++;
+
+        if (toldSha256 !== undefined) {
+            toldSha256 = undefined;
+
+            void updateContext(host, []);
+        }
     };
 
     return {
@@ -69,7 +82,7 @@ export function createViewBackend({
             startRun: () => ({finish: () => undefined}),
         }),
         createFileTransfers: (_app, {send}) => createRefusingFileTransfers(send),
-        deleteSelection: async () => undefined,
+        deleteSelection: async () => forgetSelection(),
         id: String(appId),
         isExpectedError: isUnavailableError,
         loadApp: async () => {
@@ -77,9 +90,19 @@ export function createViewBackend({
 
             onFollowingChange(true);
 
-            loadedApp = toViewApp(await appTools.readApp());
+            const currentLoadCount = ++loadCount;
 
-            return loadedApp;
+            const app = toViewApp(await appTools.readApp());
+
+            if (currentLoadCount === loadCount) {
+                loadedApp = app;
+
+                if (toldSha256 !== app.sha256) {
+                    forgetSelection();
+                }
+            }
+
+            return app;
         },
         loadSelection: async () => undefined,
         loadSourceState: async () => {
@@ -96,10 +119,14 @@ export function createViewBackend({
         saveSelection: async (sha256, part) => {
             recordActivity();
 
+            const currentSelectionCount = ++selectionCount;
+
             const savedPart = toSavedPart(await appTools.select(sha256, part), part);
 
-            if (loadedApp) {
-                await tellAboutSelection(host, appId, loadedApp, savedPart);
+            if (loadedApp && currentSelectionCount === selectionCount) {
+                toldSha256 = sha256;
+
+                void updateContext(host, [describeSelection(appId, loadedApp, savedPart)]);
             }
 
             return savedPart;
@@ -167,18 +194,16 @@ function createRefusingFileTransfers(send: (message: FileAnswerType) => void): F
     };
 }
 
-async function tellAboutSelection(
-    host: Pick<HostType, 'updateModelContext'>,
-    appId: number,
-    {appName, columnNames}: ViewAppI,
-    part: SelectedPartI
-) {
-    const text =
-        `In the view of the ByteChef app ${JSON.stringify(appName)} (id ${appId}) the person selected ` +
-        `${describeForClaude(part, columnNames)}. Their next message may be about this part.`;
+function describeSelection(appId: number, {columnNames}: ViewAppI, part: SelectedPartI) {
+    return (
+        `In the view of the ByteChef app with the id ${appId} the person selected ` +
+        `${describeForClaude(part, columnNames)}. Their next message may be about this part.`
+    );
+}
 
+async function updateContext(host: Pick<HostType, 'updateModelContext'>, texts: string[]) {
     try {
-        await host.updateModelContext({content: [{text, type: 'text'}]});
+        await host.updateModelContext({content: texts.map((text) => ({text, type: 'text'}))});
     } catch {
         console.warn('Claude was not told about the selected part.');
     }
