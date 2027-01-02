@@ -65,6 +65,11 @@ public final class JobSuspends {
         return isWaitingOnSuspend(job) && isSuspendedForQuestion(job);
     }
 
+    public static boolean isAwaitingQuestionInStream(Job job) {
+        return isWaitingWithoutApproval(job) && !isSuspendedForSubflow(job) &&
+            Boolean.TRUE.equals(job.getMetadata(MetadataConstants.STREAMING_RESUME));
+    }
+
     public static boolean isSuspendedForQuestion(Job job) {
         return !isSuspendedForApproval(job) &&
             Boolean.TRUE.equals(job.getMetadata(MetadataConstants.QUESTION_RESUME));

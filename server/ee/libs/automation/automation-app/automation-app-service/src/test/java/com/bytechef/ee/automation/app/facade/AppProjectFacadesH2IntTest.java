@@ -29,6 +29,10 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppConversation;
+import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
+import com.bytechef.ee.automation.app.domain.AppConversationMessage;
+import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
@@ -59,6 +63,8 @@ import com.bytechef.ee.automation.app.repository.AppVersionRepository;
 import com.bytechef.ee.automation.app.repository.AppWorkflowRunRepository;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
+import com.bytechef.ee.automation.app.service.AppChatUsageService;
+import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -77,6 +83,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.h2.H2DataSourceConfiguration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -118,6 +125,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class AppProjectFacadesH2IntTest {
 
     private static final long ASSET_FILE_ID = 61L;
+    private static final long CHAT_USER_ID = 1001L;
     private static final long OTHER_ASSET_FILE_ID = 62L;
     private static final long OTHER_PROJECT_ID = 2L;
     private static final long PORTAL_USER_ID = 1000L;
@@ -127,7 +135,13 @@ class AppProjectFacadesH2IntTest {
     private static final long WORKSPACE_ID = 1L;
 
     @Autowired
+    private AppChatUsageService appChatUsageService;
+
+    @Autowired
     private AppConfirmedNeedsFacade appConfirmedNeedsFacade;
+
+    @Autowired
+    private AppConversationService appConversationService;
 
     @Autowired
     private AppDataTableService appDataTableService;
@@ -631,6 +645,78 @@ class AppProjectFacadesH2IntTest {
             .satisfies(appInstanceUsage -> assertThat(appInstanceUsage.useCount()).isEqualTo(1));
 
         appInstanceUsageRepository.deleteAllByUserIdAndAppInstanceIdIn(PORTAL_USER_ID, List.of(appInstanceId));
+    }
+
+    @Test
+    void testChatQueries() {
+        jdbcTemplate.update(
+            """
+                INSERT INTO "user" (
+                    id, login, password_hash, activated, created_by, created_date, last_modified_date, uuid)
+                VALUES (?, 'chat', 'hash', true, 'system', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?)
+                """,
+            CHAT_USER_ID, UUID.randomUUID());
+
+        long appInstanceId = insertAppInstance(createApp());
+        LocalDate today = LocalDate.of(2026, 12, 30);
+
+        assertThat(appChatUsageService.increment(CHAT_USER_ID, appInstanceId, today)).isEqualTo(1);
+        assertThat(appChatUsageService.increment(CHAT_USER_ID, appInstanceId, today)).isEqualTo(2);
+        assertThat(appChatUsageService.getTotal(appInstanceId, today)).isEqualTo(2);
+        assertThat(appChatUsageService.deleteUsages(today.plusDays(1))).isEqualTo(1);
+
+        AppConversation newConversation = new AppConversation();
+
+        newConversation.setAgentKey("support");
+        newConversation.setAgentWorkflowUuid(String.valueOf(UUID.randomUUID()));
+        newConversation.setAppInstanceId(appInstanceId);
+        newConversation.setLastMessageDate(Instant.now());
+        newConversation.setMemoryId(String.valueOf(UUID.randomUUID()));
+        newConversation.setPublicId(String.valueOf(UUID.randomUUID()));
+        newConversation.setUserId(CHAT_USER_ID);
+
+        AppConversation appConversation = appConversationService.getOrCreateConversation(newConversation);
+
+        long conversationId = appConversation.getId();
+
+        AppConversationMessage answer = appConversationService.startAnswer(
+            conversationId, String.valueOf(UUID.randomUUID()), "Hello");
+
+        appConversationService.linkJob(answer.getId(), 7L);
+
+        assertThat(appConversationService.countRunningAnswers(CHAT_USER_ID)).isEqualTo(1);
+        assertThat(appConversationService.getRunningAnswers()).containsExactly(answer);
+        assertThat(appConversationService.fetchAnswerByJobId(7L)).contains(answer);
+        assertThat(appConversationService.updateText(answer.getId(), "H", Instant.now())).isTrue();
+        assertThat(
+            appConversationService.updateEndReason(answer.getId(), AppConversationEndReason.TOO_LONG)).isTrue();
+        assertThat(
+            appConversationService.finishAnswer(answer.getId(), AppConversationMessageState.COMPLETED, "Hi")).isTrue();
+        assertThat(appConversationService.getMessages(conversationId, 200))
+            .extracting(AppConversationMessage::getText)
+            .containsExactly("Hello", "Hi");
+        assertThat(
+            appConversationService.fetchLatestConversation(
+                appInstanceId, CHAT_USER_ID, "support", appConversation.getAgentWorkflowUuid()))
+                    .contains(appConversation);
+
+        jdbcTemplate.update("DELETE FROM \"user\" WHERE id = ?", CHAT_USER_ID);
+
+        List<AppConversation> ownerlessConversations = appConversationService.getOwnerlessConversations(1);
+
+        assertThat(ownerlessConversations).containsExactly(appConversation);
+        assertThat(
+            appConversationService.getExpiredConversations(
+                Instant.now()
+                    .plusSeconds(60),
+                1)).containsExactly(appConversation);
+        assertThat(appConversationService.startDeletion(ownerlessConversations.getFirst(), Instant.now())).isTrue();
+        assertThat(appConversationService.getPartlyDeletedConversations()).containsExactly(appConversation);
+
+        appConversationService.deleteMessages(conversationId);
+        appConversationService.deleteConversation(conversationId);
+
+        assertThat(appConversationService.getPartlyDeletedConversations()).isEmpty();
     }
 
     @Test

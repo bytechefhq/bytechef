@@ -31,5 +31,6 @@ public enum ExternalInvocationSource {
     APP_PROXY,
     APP_WORKFLOW,
     APP_API,
-    APP_DATA_TABLE
+    APP_DATA_TABLE,
+    APP_AGENT
 }

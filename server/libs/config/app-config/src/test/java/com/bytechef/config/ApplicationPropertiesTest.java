@@ -705,6 +705,65 @@ class ApplicationPropertiesTest {
     }
 
     @Test
+    void testAppChatBindsWithoutUnboundElements() {
+        ApplicationProperties applicationProperties = bind(
+            new MapPropertySource(
+                "test",
+                Map.ofEntries(
+                    Map.entry("bytechef.app.chat.answer-time-limit", "10m"),
+                    Map.entry("bytechef.app.chat.event-concurrency-limit", "8"),
+                    Map.entry("bytechef.app.chat.max-answer-length", "200000"),
+                    Map.entry("bytechef.app.chat.max-message-length", "8000"),
+                    Map.entry("bytechef.app.chat.max-running-answers", "3"),
+                    Map.entry("bytechef.app.chat.messages-per-day", "200"),
+                    Map.entry("bytechef.app.chat.messages-per-day-of-app", "2000"),
+                    Map.entry("bytechef.app.chat.messages-per-minute", "10"),
+                    Map.entry("bytechef.app.chat.retention-cron", "0 45 2 * * *"),
+                    Map.entry("bytechef.app.chat.retention-days", "90"),
+                    Map.entry("bytechef.app.chat.sweep-cron", "20 * * * * *"))));
+
+        App app = applicationProperties.getApp();
+
+        App.Chat chat = app.getChat();
+
+        assertThat(chat.getAnswerTimeLimit()).isEqualTo(Duration.ofMinutes(10));
+        assertThat(chat.getEventConcurrencyLimit()).isEqualTo(8);
+        assertThat(chat.getMaxAnswerLength()).isEqualTo(200000);
+        assertThat(chat.getMaxMessageLength()).isEqualTo(8000);
+        assertThat(chat.getMaxRunningAnswers()).isEqualTo(3);
+        assertThat(chat.getMessagesPerDay()).isEqualTo(200);
+        assertThat(chat.getMessagesPerDayOfApp()).isEqualTo(2000);
+        assertThat(chat.getMessagesPerMinute()).isEqualTo(10);
+        assertThat(chat.getRetentionCron()).isEqualTo("0 45 2 * * *");
+        assertThat(chat.getRetentionDays()).isEqualTo(90);
+        assertThat(chat.getSweepCron()).isEqualTo("20 * * * * *");
+    }
+
+    @Test
+    void testAppChatDefaults() {
+        YamlPropertiesFactoryBean yamlPropertiesFactoryBean = new YamlPropertiesFactoryBean();
+
+        yamlPropertiesFactoryBean.setResources(
+            new FileSystemResource("../../../apps/server-app/src/main/resources/config/application-bytechef.yml"));
+
+        Properties properties = yamlPropertiesFactoryBean.getObject();
+
+        assertThat(properties).isNotNull();
+        assertThat(properties)
+            .containsEntry("bytechef.app.chat.answer-time-limit", "10m")
+            .containsEntry("bytechef.app.chat.event-concurrency-limit", 8)
+            .containsEntry("bytechef.app.chat.max-answer-length", 200000)
+            .containsEntry("bytechef.app.chat.max-message-length", 8000)
+            .containsEntry("bytechef.app.chat.max-running-answers", 3)
+            .containsEntry("bytechef.app.chat.messages-per-day", 200)
+            .containsEntry("bytechef.app.chat.messages-per-day-of-app", 2000)
+            .containsEntry("bytechef.app.chat.messages-per-minute", 10)
+            .containsEntry("bytechef.app.chat.retention-cron", "0 45 2 * * *")
+            .containsEntry("bytechef.app.chat.retention-days", 90)
+            .containsEntry("bytechef.app.chat.sweep-cron", "20 * * * * *");
+    }
+
+    @Test
     void testAppDataTableBindsWithoutUnboundElements() {
         ApplicationProperties applicationProperties = bind(
             new MapPropertySource("test", Map.of("bytechef.app.data-table.summary-timeout", "3s")));

@@ -38,7 +38,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 class ByteChefAppCallRequestReader {
 
-    private static final int MAX_PREVIEW_REPORT_BYTES = 65_536;
+    private static final int MAX_SMALL_BODY_BYTES = 65_536;
 
     private final ApplicationProperties applicationProperties;
     private final AppTableCallReader appTableCallReader;
@@ -122,8 +122,16 @@ class ByteChefAppCallRequestReader {
             readText(bodyJsonNode, "column"), readEnum(bodyJsonNode, "purpose", AppFilePurpose.class));
     }
 
+    ByteChefAppMessageRequest readMessageRequest(InputStream inputStream) {
+        JsonNode bodyJsonNode = appTableCallReader.readBody(inputStream, MAX_SMALL_BODY_BYTES);
+
+        requireFields(bodyJsonNode, Set.of("clientMessageId", "text"));
+
+        return new ByteChefAppMessageRequest(readText(bodyJsonNode, "clientMessageId"), readText(bodyJsonNode, "text"));
+    }
+
     ByteChefAppPreviewReportDTO readPreviewReport(InputStream inputStream) {
-        JsonNode bodyJsonNode = appTableCallReader.readBody(inputStream, MAX_PREVIEW_REPORT_BYTES);
+        JsonNode bodyJsonNode = appTableCallReader.readBody(inputStream, MAX_SMALL_BODY_BYTES);
 
         requireFields(bodyJsonNode, Set.of("sha256", "state", "errors"));
 

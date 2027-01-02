@@ -51,6 +51,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @EnableScheduling
 public class AsyncConfiguration implements AsyncConfigurer {
 
+    public static final String APP_CHAT_EXECUTOR = "appChatExecutor";
     public static final String APP_EXECUTOR = "appExecutor";
     public static final String DISCORD_GATEWAY_EXECUTOR = "discordGatewayExecutor";
     public static final String MESSAGE_EVENT_EXECUTOR = "messageEventExecutor";
@@ -100,6 +101,11 @@ public class AsyncConfiguration implements AsyncConfigurer {
         return createExecutor(
             taskExecutionProperties.getThreadNamePrefix(),
             concurrencyLimit == null ? SimpleAsyncTaskExecutor.UNBOUNDED_CONCURRENCY : concurrencyLimit);
+    }
+
+    @Bean(name = APP_CHAT_EXECUTOR)
+    AsyncTaskExecutor appChatExecutor() {
+        return createExecutor("app-chat-", SimpleAsyncTaskExecutor.UNBOUNDED_CONCURRENCY);
     }
 
     /**

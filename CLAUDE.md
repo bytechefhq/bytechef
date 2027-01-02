@@ -682,7 +682,7 @@ deployment.
     - Resolve collection dependencies via `context.beanProvider(Class).orderedStream().toList()` (replaces `beanFactory.getBeansOfType()`)
     - Resolve named beans via `context.bean("beanName", Class)` in supplier
     - Test `BeanRegistrar` specs by capturing `Consumer<Spec<T>>` with `ArgumentCaptor`, applying to mock `Spec`, and verifying fluent calls
-- **Seven executors, no queues.** `AsyncConfiguration` defines `taskExecutor` (default `@Async`, limit
+- **Eight executors, no queues.** `AsyncConfiguration` defines `taskExecutor` (default `@Async`, limit
   `bytechef.async.concurrency-limit`), `workerExecutor` (task handlers + trigger executions, limit
   `bytechef.worker.task.subscriptions.default`), `syncWorkerExecutor` (the API-Platform sync path and the editor's
   Test button, limit `bytechef.worker.task.sync-concurrency-limit`), `appExecutor` (the actions, tools and proxy calls
@@ -690,8 +690,11 @@ deployment.
   `server-app`'s `application-bytechef.yml` does), `messageEventExecutor` (Spring-event→broker
   bridge, unbounded), `testRunExecutor` (one thread per streamed editor or Playground test run, waiting for the run to
   end; unbounded), `webhookDeliveryExecutor` (outbound webhook POSTs: job status and task started webhooks,
-  notification webhooks, Slack; and removing files of data tables; unbounded) and `discordGatewayExecutor` (reading the bot list, connecting Discord bots
-  and starting runs from their messages; unbounded). The sync lane is a bulkhead, not extra capacity:
+  notification webhooks, Slack; and removing files of data tables; unbounded), `discordGatewayExecutor` (reading the
+  bot list, connecting Discord bots and starting runs from their messages; unbounded) and `appChatExecutor` (writes the
+  ends and pauses of answers in the chats of apps, one short task per ended or waiting job; unbounded, but at most
+  `bytechef.app.chat.event-concurrency-limit` tasks work at the same time and the others are left to the sweep).
+  The sync lane is a bulkhead, not extra capacity:
   without it a burst of scheduled runs saturates the worker lane and an interactive caller blocks on a permit while
   holding a request thread. The app lane is the same bulkhead one step further: apps are external, machine-driven
   callers, and on the sync lane a burst from them would starve the editor's Test button and the API-Platform sync
@@ -715,7 +718,7 @@ deployment.
   and each `JobSyncExecutor` builds a private instance whose latch waits on events from it, so a bound there can
   wedge the API-Platform sync path and the editor's Test button. Its per-route ordered executors (single thread,
   bounded queue, blocking put) are a separate, deliberate case and stay bounded. `AsyncConfigurationTest`
-  enumerates them, so it catches the decorator being dropped from `createExecutor`: a ninth executor built
+  enumerates them, so it catches the decorator being dropped from `createExecutor`: a tenth executor built
   outside that factory isn't covered; every executor must go through `createExecutor`. The one deliberate exception is
   `WorkflowSubflowSyncExecutorConfiguration`, which builds its own unbounded executor: subflows nest through a
   `SubflowTaskDispatcher`, so a parent holds a permit while its child needs one, and a shared bounded lane would

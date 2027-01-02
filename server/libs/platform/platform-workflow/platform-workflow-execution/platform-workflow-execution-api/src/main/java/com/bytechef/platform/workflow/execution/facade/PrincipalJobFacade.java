@@ -38,6 +38,10 @@ public interface PrincipalJobFacade {
     long createJobWithoutStarting(
         JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type, LongConsumer jobCreatedCallback);
 
+    long createJob(
+        JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType platformType,
+        LongConsumer jobCreatedCallback);
+
     long createPrincipalLinkedJob(long referenceJobId, JobParametersDTO jobParametersDTO, PlatformType platformType);
 
     /**

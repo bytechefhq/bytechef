@@ -66,11 +66,13 @@ describe('ExternalInvocationsTable', () => {
                         operationName: 'CREATE',
                         source: 'APP_DATA_TABLE',
                     },
+                    {...baseLog, componentName: null, id: '9', kind: 'WORKFLOW', source: 'APP_AGENT'},
                 ]}
             />
         );
 
         expect(screen.getByText('App (Action)')).toBeInTheDocument();
+        expect(screen.getByText('App (Agent)')).toBeInTheDocument();
         expect(screen.getByText('App (Tool)')).toBeInTheDocument();
         expect(screen.getByText('App (Proxy)')).toBeInTheDocument();
         expect(screen.getByText('App (Workflow)')).toBeInTheDocument();
@@ -95,6 +97,7 @@ describe('ExternalInvocationsTable', () => {
         ['API_ACTION', 'COMPONENT', 'Action'],
         ['A2A_SERVER', 'WORKFLOW', 'Skill'],
         ['APP_DATA_TABLE', 'COMPONENT', 'Data table'],
+        ['APP_AGENT', 'WORKFLOW', 'Agent'],
         ['API_TRIGGER', 'COMPONENT', 'Trigger'],
         ['MCP_SERVER', 'UNKNOWN_KIND', 'UNKNOWN_KIND'],
     ])('renders a %s %s call as %s in the Type column', (source, kind, expectedLabel) => {

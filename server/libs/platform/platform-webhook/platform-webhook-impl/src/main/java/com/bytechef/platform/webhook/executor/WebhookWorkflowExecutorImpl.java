@@ -39,6 +39,7 @@ import com.bytechef.platform.component.trigger.TriggerOutput;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.constant.JobInputConstants;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
@@ -166,6 +167,45 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, Map<String, ?> metadata) {
 
         return executeSync(workflowExecutionId, webhookRequest, metadata, jobId -> {});
+    }
+
+    @Override
+    public long executeStreamed(
+        String workflowId, long jobPrincipalId, PlatformType platformType, Map<String, ?> inputs,
+        Map<String, ?> metadata, SseStreamBridge sseStreamBridge, LongConsumer jobCreatedCallback) {
+
+        Map<String, Object> jobMetadata = new HashMap<>(metadata);
+
+        jobMetadata.put(MetadataConstants.STREAMED_EXECUTION, true);
+
+        AtomicReference<@Nullable Registration> registrationReference = new AtomicReference<>();
+        boolean started = false;
+
+        try {
+            long jobId = principalJobFacade.createJob(
+                new JobParametersDTO(workflowId, inputs, jobMetadata), jobPrincipalId, platformType,
+                createdJobId -> {
+                    registrationReference.set(sseStreamBridgeRegistry.register(createdJobId, sseStreamBridge));
+
+                    jobCreatedCallback.accept(createdJobId);
+                });
+
+            started = true;
+
+            Registration registration = Objects.requireNonNull(registrationReference.get(), "registration");
+
+            CompletionStage<Void> completion = registration.completion();
+
+            completion.whenComplete((result, throwable) -> registration.close());
+
+            return jobId;
+        } finally {
+            Registration registration = registrationReference.get();
+
+            if (!started && registration != null) {
+                registration.close();
+            }
+        }
     }
 
     private @Nullable Object executeSync(

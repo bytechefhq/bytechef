@@ -68,11 +68,13 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.LongConsumer;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
@@ -380,6 +382,126 @@ public class WebhookWorkflowExecutorTest {
                 () -> webhookWorkflowExecutor.stream(
                     workflowExecutionId, webhookRequest, mock(SseStreamBridge.class))))
                         .isEqualTo(Map.of(MetadataConstants.STREAMED_EXECUTION, true));
+    }
+
+    @Test
+    public void testExecuteStreamedMarksTheJobAsStreamed() {
+        givenStreamedJob(new Registration(mock(AutoCloseable.class), new CompletableFuture<>()));
+
+        long jobId = executeStreamed(Map.of(), createdJobId -> {});
+
+        JobParametersDTO jobParameters = captureStreamedJobParameters();
+
+        assertThat(jobId).isEqualTo(JOB_ID);
+        assertThat(jobParameters.getWorkflowId()).isEqualTo("workflow-id");
+        assertThat(jobParameters.getInputs()).isEqualTo(Map.of("trigger_1", "input"));
+        assertThat(jobParameters.getMetadata()).isEqualTo(Map.of(MetadataConstants.STREAMED_EXECUTION, true));
+
+        verifyNoInteractions(webhookWorkflowSyncExecutor);
+    }
+
+    @Test
+    public void testExecuteStreamedKeepsTheCallersMetadata() {
+        givenStreamedJob(new Registration(mock(AutoCloseable.class), new CompletableFuture<>()));
+
+        executeStreamed(Map.of("startedBy", "person"), createdJobId -> {});
+
+        JobParametersDTO jobParameters = captureStreamedJobParameters();
+
+        assertThat(jobParameters.getMetadata()).isEqualTo(
+            Map.of("startedBy", "person", MetadataConstants.STREAMED_EXECUTION, true));
+    }
+
+    @Test
+    public void testExecuteStreamedRegistersTheBridgeBeforeTheStart() {
+        List<String> steps = new ArrayList<>();
+
+        when(sseStreamBridgeRegistry.register(eq(JOB_ID), any())).thenAnswer(invocation -> {
+            steps.add("register");
+
+            return new Registration(mock(AutoCloseable.class), new CompletableFuture<>());
+        });
+        when(principalJobFacade.createJob(any(), eq(1L), eq(PlatformType.AUTOMATION), any())).thenAnswer(
+            invocation -> {
+                LongConsumer jobCreatedCallback = invocation.getArgument(3);
+
+                jobCreatedCallback.accept(JOB_ID);
+
+                steps.add("start");
+
+                return JOB_ID;
+            });
+
+        executeStreamed(Map.of(), createdJobId -> steps.add("callback " + createdJobId));
+
+        assertThat(steps).containsExactly("register", "callback " + JOB_ID, "start");
+    }
+
+    @Test
+    public void testExecuteStreamedClosesTheRegistrationWhenTheRunEnds() throws Exception {
+        AutoCloseable handle = mock(AutoCloseable.class);
+        CompletableFuture<Void> completion = new CompletableFuture<>();
+
+        givenStreamedJob(new Registration(handle, completion));
+
+        executeStreamed(Map.of(), createdJobId -> {});
+
+        verify(handle, never()).close();
+
+        completion.complete(null);
+
+        verify(handle).close();
+    }
+
+    @Test
+    public void testExecuteStreamedClosesTheRegistrationWhenTheCallbackFails() throws Exception {
+        AutoCloseable handle = mock(AutoCloseable.class);
+
+        givenStreamedJob(new Registration(handle, new CompletableFuture<>()));
+
+        assertThatThrownBy(() -> executeStreamed(Map.of(), createdJobId -> {
+            throw new IllegalStateException("link failed");
+        }))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("link failed");
+
+        verify(handle).close();
+    }
+
+    @Test
+    public void testExecuteStreamedClosesTheRegistrationWhenTheJobIsNotStarted() throws Exception {
+        AutoCloseable handle = mock(AutoCloseable.class);
+
+        when(sseStreamBridgeRegistry.register(eq(JOB_ID), any()))
+            .thenReturn(new Registration(handle, new CompletableFuture<>()));
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenAnswer(invocation -> {
+            LongConsumer jobCreatedCallback = invocation.getArgument(3);
+
+            jobCreatedCallback.accept(JOB_ID);
+
+            throw new IllegalStateException("commit failed");
+        });
+
+        assertThatThrownBy(() -> executeStreamed(Map.of(), createdJobId -> {}))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("commit failed");
+
+        verify(handle).close();
+    }
+
+    @Test
+    public void testExecuteStreamedSkipsTheCallbackWhenTheRegistrationFails() {
+        LongConsumer jobCreatedCallback = mock(LongConsumer.class);
+
+        givenStreamedJob(null);
+
+        when(sseStreamBridgeRegistry.register(anyLong(), any())).thenThrow(new IllegalStateException("not registered"));
+
+        assertThatThrownBy(() -> executeStreamed(Map.of(), jobCreatedCallback))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("not registered");
+
+        verify(jobCreatedCallback, never()).accept(anyLong());
     }
 
     @Test
@@ -1009,6 +1131,32 @@ public class WebhookWorkflowExecutorTest {
         when(workflowService.getWorkflow("workflow-id")).thenReturn(workflow);
 
         assertThat(webhookWorkflowExecutor.fetchPendingWebhookTriggerFlags(workflowExecutionId)).isEmpty();
+    }
+
+    private JobParametersDTO captureStreamedJobParameters() {
+        ArgumentCaptor<JobParametersDTO> jobParametersArgumentCaptor = ArgumentCaptor.forClass(JobParametersDTO.class);
+
+        verify(principalJobFacade).createJob(
+            jobParametersArgumentCaptor.capture(), eq(1L), eq(PlatformType.AUTOMATION), any());
+
+        return jobParametersArgumentCaptor.getValue();
+    }
+
+    private long executeStreamed(Map<String, ?> metadata, LongConsumer jobCreatedCallback) {
+        return webhookWorkflowExecutor.executeStreamed(
+            "workflow-id", 1L, PlatformType.AUTOMATION, Map.of("trigger_1", "input"), metadata,
+            mock(SseStreamBridge.class), jobCreatedCallback);
+    }
+
+    private void givenStreamedJob(@Nullable Registration registration) {
+        when(sseStreamBridgeRegistry.register(eq(JOB_ID), any())).thenReturn(registration);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenAnswer(invocation -> {
+            LongConsumer jobCreatedCallback = invocation.getArgument(3);
+
+            jobCreatedCallback.accept(JOB_ID);
+
+            return JOB_ID;
+        });
     }
 
     private void givenResumeThatRegisters(JobResumeOutcome outcome) {

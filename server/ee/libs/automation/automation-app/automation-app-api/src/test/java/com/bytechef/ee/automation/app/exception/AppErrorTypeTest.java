@@ -33,7 +33,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(98);
+        assertThat(constantCount).isEqualTo(103);
     }
 
     @Test
@@ -289,6 +289,25 @@ class AppErrorTypeTest {
         assertThat(AppErrorType.nameOf(208)).isEqualTo("APP_AGENT_NOT_BINDABLE");
         assertThat(AppErrorStatuses.toHttpStatus(207)).isEqualTo(HttpStatus.CONFLICT);
         assertThat(AppErrorStatuses.toHttpStatus(208)).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void testChatErrorsContinueTheNumbering() {
+        assertThat(AppErrorType.APP_AGENT_NOT_FOUND.getErrorKey()).isEqualTo(209);
+        assertThat(AppErrorType.nameOf(209)).isEqualTo("APP_AGENT_NOT_FOUND");
+        assertThat(AppErrorStatuses.toHttpStatus(209)).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(AppErrorType.APP_CONVERSATION_NOT_FOUND.getErrorKey()).isEqualTo(210);
+        assertThat(AppErrorType.nameOf(210)).isEqualTo("APP_CONVERSATION_NOT_FOUND");
+        assertThat(AppErrorStatuses.toHttpStatus(210)).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(AppErrorType.APP_CHAT_ANSWER_RUNNING.getErrorKey()).isEqualTo(211);
+        assertThat(AppErrorType.nameOf(211)).isEqualTo("APP_CHAT_ANSWER_RUNNING");
+        assertThat(AppErrorStatuses.toHttpStatus(211)).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(AppErrorType.APP_CHAT_MESSAGE_INVALID.getErrorKey()).isEqualTo(212);
+        assertThat(AppErrorType.nameOf(212)).isEqualTo("APP_CHAT_MESSAGE_INVALID");
+        assertThat(AppErrorStatuses.toHttpStatus(212)).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(AppErrorType.APP_CHAT_DAILY_LIMIT_REACHED.getErrorKey()).isEqualTo(213);
+        assertThat(AppErrorType.nameOf(213)).isEqualTo("APP_CHAT_DAILY_LIMIT_REACHED");
+        assertThat(AppErrorStatuses.toHttpStatus(213)).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
     }
 
     @Test

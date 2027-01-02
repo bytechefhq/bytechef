@@ -77,6 +77,7 @@ import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.AgentSubflowMessages;
+import com.bytechef.platform.component.definition.ai.agent.ChatMemoryConversationKeys;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
@@ -97,7 +98,6 @@ import com.bytechef.platform.component.util.ComponentRuleEnforcerUtils;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -149,7 +149,6 @@ public abstract class AbstractAiAgentChatAction {
             +
             "Approval Tasks, or a reviewer with the buttons of a Slack, Telegram, Discord or WhatsApp message.";
     private static final String APPROVED = "approved";
-    private static final int MAX_CONVERSATION_ID_LENGTH = 255;
     private static final String SELF_RULE_APPROVAL_REASON =
         "Not approved: a component rule requires this approval, and the person who started the run cannot approve " +
             "it. That request is closed. Calling the tool again raises a new one, which someone else must approve.";
@@ -1688,23 +1687,11 @@ public abstract class AbstractAiAgentChatAction {
             return conversationId;
         }
 
-        return getScopedConversationId(conversationScope, conversationId, (ActionContextAware) context);
-    }
+        ActionContextAware actionContextAware = (ActionContextAware) context;
 
-    private static String getScopedConversationId(
-        String conversationScope, String conversationId, ActionContextAware actionContextAware) {
-
-        String prefix = "%s:%s:%s:".formatted(
-            conversationScope, actionContextAware.getEnvironmentId(),
-            actionContextAware.isEditorEnvironment() ? "test" : "live");
-
-        String scopedConversationId = prefix + conversationId;
-
-        if (scopedConversationId.length() <= MAX_CONVERSATION_ID_LENGTH) {
-            return scopedConversationId;
-        }
-
-        return prefix + UUID.nameUUIDFromBytes(conversationId.getBytes(StandardCharsets.UTF_8));
+        return ChatMemoryConversationKeys.getKey(
+            conversationScope, actionContextAware.getEnvironmentId(), actionContextAware.isEditorEnvironment(),
+            conversationId);
     }
 
     private static @Nullable String getSubagentConversationId(
