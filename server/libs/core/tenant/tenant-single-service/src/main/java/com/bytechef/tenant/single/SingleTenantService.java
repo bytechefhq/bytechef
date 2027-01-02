@@ -57,6 +57,11 @@ public class SingleTenantService implements TenantService {
     }
 
     @Override
+    public List<String> getTenantIdsByUserIdentityIncludingPendingDeletion(String identity) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public List<String> getTenantIdsByUserLogin(String login) {
         throw new UnsupportedOperationException();
     }
@@ -69,6 +74,11 @@ public class SingleTenantService implements TenantService {
     @Override
     public List<String> getTenantIds() {
         return List.of(TenantContext.DEFAULT_TENANT_ID);
+    }
+
+    @Override
+    public List<String> getTenantIdsIncludingPendingDeletion() {
+        return getTenantIds();
     }
 
     @Override

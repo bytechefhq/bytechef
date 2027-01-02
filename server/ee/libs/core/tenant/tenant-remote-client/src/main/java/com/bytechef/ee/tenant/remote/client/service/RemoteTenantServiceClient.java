@@ -44,6 +44,16 @@ public class RemoteTenantServiceClient implements TenantService {
     }
 
     @Override
+    public List<String> getTenantIdsIncludingPendingDeletion() {
+        TenantRemoteServiceGrpc.TenantRemoteServiceBlockingStub stub = TenantRemoteServiceGrpc.newBlockingStub(
+            grpcChannels.getChannel(CONFIGURATION_APP));
+
+        return List.copyOf(
+            stub.getTenantIdsIncludingPendingDeletion(Empty.getDefaultInstance())
+                .getTenantIdsList());
+    }
+
+    @Override
     public boolean isMultiTenantEnabled() {
         return true;
     }
@@ -70,6 +80,11 @@ public class RemoteTenantServiceClient implements TenantService {
 
     @Override
     public List<String> getTenantIdsByUserEmail(String email) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<String> getTenantIdsByUserIdentityIncludingPendingDeletion(String identity) {
         throw new UnsupportedOperationException();
     }
 

@@ -1126,8 +1126,10 @@ class ScimUserFacadeIntTest {
     @Test
     void testAnEmailOfAnotherTenantIsRefused() {
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
-        when(tenantService.getTenantIdsByUserEmail("taken@example.com")).thenReturn(List.of("000002"));
-        when(tenantService.getTenantIdsByUserLogin("login@example.com")).thenReturn(List.of("000002"));
+        when(tenantService.getTenantIdsByUserIdentityIncludingPendingDeletion("taken@example.com"))
+            .thenReturn(List.of("000002"));
+        when(tenantService.getTenantIdsByUserIdentityIncludingPendingDeletion("login@example.com"))
+            .thenReturn(List.of("000002"));
 
         long userCount = userService.countUsers();
 
@@ -1163,7 +1165,7 @@ class ScimUserFacadeIntTest {
     @Test
     void testCreateUserAcceptsAnEmailOfTheCurrentTenant() {
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
-        when(tenantService.getTenantIdsByUserEmail("jane@example.com"))
+        when(tenantService.getTenantIdsByUserIdentityIncludingPendingDeletion("jane@example.com"))
             .thenReturn(List.of(TenantContext.DEFAULT_TENANT_ID));
 
         User account = createUnboundUser("jane", "jane@example.com");
@@ -1177,7 +1179,7 @@ class ScimUserFacadeIntTest {
         inOrder.verify(tenantService)
             .lockUserIdentity("jane@example.com");
         inOrder.verify(tenantService)
-            .getTenantIdsByUserEmail("jane@example.com");
+            .getTenantIdsByUserIdentityIncludingPendingDeletion("jane@example.com");
     }
 
     @ParameterizedTest

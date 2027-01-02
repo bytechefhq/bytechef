@@ -36,4 +36,15 @@ public class TenantRemoteServiceGrpcServer extends TenantRemoteServiceGrpc.Tenan
                 .build());
         responseObserver.onCompleted();
     }
+
+    @Override
+    public void getTenantIdsIncludingPendingDeletion(
+        Empty request, StreamObserver<TenantIdsResponse> responseObserver) {
+
+        responseObserver.onNext(
+            TenantIdsResponse.newBuilder()
+                .addAllTenantIds(tenantService.getTenantIdsIncludingPendingDeletion())
+                .build());
+        responseObserver.onCompleted();
+    }
 }

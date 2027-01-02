@@ -1,0 +1,152 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.tenant.repository;
+
+import com.bytechef.tenant.domain.TenantDeletion;
+import com.bytechef.tenant.domain.TenantDeletion.Status;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
+import javax.sql.DataSource;
+import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Reads and writes {@code public.tenant_deletion}. The table name is always qualified, because the current tenant's
+ * schema comes first in the search path.
+ *
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@DependsOnDatabaseInitialization
+@Repository
+public class TenantDeletionRepository {
+
+    private final DataSource dataSource;
+
+    @SuppressFBWarnings("EI")
+    public TenantDeletionRepository(DataSource dataSource) {
+        this.dataSource = dataSource;
+    }
+
+    public Optional<TenantDeletion> findByTenantId(String tenantId) {
+        String sql = "SELECT tenant_id, status, requested_by, requested_date, purge_after " +
+            "FROM public.tenant_deletion WHERE tenant_id = ?";
+
+        try (Connection connection = dataSource.getConnection();
+            PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
+
+            preparedStatement.setString(1, tenantId);
+
+            try (ResultSet resultSet = preparedStatement.executeQuery()) {
+                return resultSet.next() ? Optional.of(toTenantDeletion(resultSet)) : Optional.empty();
+            }
+        } catch (SQLException sqlException) {
+            throw new RuntimeException(sqlException.getMessage(), sqlException);
+        }
+    }
+
+    public Set<String> findInactiveTenantIds() {
+        String sql = "SELECT tenant_id FROM public.tenant_deletion WHERE status IN (?, ?)";
+
+        try (Connection connection = dataSource.getConnection();
+            PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
+
+            preparedStatement.setInt(1, Status.PENDING_DELETION.ordinal());
+            preparedStatement.setInt(2, Status.PURGED.ordinal());
+
+            Set<String> tenantIds = new HashSet<>();
+
+            try (ResultSet resultSet = preparedStatement.executeQuery()) {
+                while (resultSet.next()) {
+                    tenantIds.add(resultSet.getString(1));
+                }
+            }
+
+            return tenantIds;
+        } catch (SQLException sqlException) {
+            throw new RuntimeException(sqlException.getMessage(), sqlException);
+        }
+    }
+
+    /**
+     * Inserts a pending deletion, or renews one that was cancelled.
+     *
+     * @return {@code false} if the tenant is already pending deletion or purged
+     */
+    public boolean savePendingDeletion(
+        String tenantId, String requestedBy, Instant requestedDate, Instant purgeAfter) {
+
+        String sql = "INSERT INTO public.tenant_deletion " +
+            "(tenant_id, status, requested_by, requested_date, purge_after) VALUES (?, ?, ?, ?, ?) " +
+            "ON CONFLICT (tenant_id) DO UPDATE SET status = EXCLUDED.status, requested_by = EXCLUDED.requested_by, " +
+            "requested_date = EXCLUDED.requested_date, purge_after = EXCLUDED.purge_after " +
+            "WHERE tenant_deletion.status = ?";
+
+        try (Connection connection = dataSource.getConnection();
+            PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
+
+            preparedStatement.setString(1, tenantId);
+            preparedStatement.setInt(2, Status.PENDING_DELETION.ordinal());
+            preparedStatement.setString(3, requestedBy);
+            preparedStatement.setObject(4, toLocalDateTime(requestedDate));
+            preparedStatement.setObject(5, toLocalDateTime(purgeAfter));
+            preparedStatement.setInt(6, Status.CANCELLED.ordinal());
+
+            return preparedStatement.executeUpdate() == 1;
+        } catch (SQLException sqlException) {
+            throw new RuntimeException(sqlException.getMessage(), sqlException);
+        }
+    }
+
+    /**
+     * @return {@code false} if the tenant is not pending deletion
+     */
+    public boolean updatePendingToPurged(String tenantId) {
+        String sql = "UPDATE public.tenant_deletion SET status = ? WHERE tenant_id = ? AND status = ?";
+
+        try (Connection connection = dataSource.getConnection();
+            PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
+
+            preparedStatement.setInt(1, Status.PURGED.ordinal());
+            preparedStatement.setString(2, tenantId);
+            preparedStatement.setInt(3, Status.PENDING_DELETION.ordinal());
+
+            return preparedStatement.executeUpdate() == 1;
+        } catch (SQLException sqlException) {
+            throw new RuntimeException(sqlException.getMessage(), sqlException);
+        }
+    }
+
+    private static Instant toInstant(LocalDateTime localDateTime) {
+        return localDateTime.toInstant(ZoneOffset.UTC);
+    }
+
+    private static LocalDateTime toLocalDateTime(Instant instant) {
+        return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    private static TenantDeletion toTenantDeletion(ResultSet resultSet) throws SQLException {
+        Status[] statuses = Status.values();
+
+        return new TenantDeletion(
+            resultSet.getString("tenant_id"), statuses[resultSet.getInt("status")],
+            resultSet.getString("requested_by"),
+            toInstant(resultSet.getObject("requested_date", LocalDateTime.class)),
+            toInstant(resultSet.getObject("purge_after", LocalDateTime.class)));
+    }
+}

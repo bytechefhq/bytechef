@@ -62,7 +62,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.apache.commons.validator.routines.EmailValidator;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -885,11 +884,9 @@ public class UserServiceImpl implements UserService {
 
         String currentTenantId = TenantContext.getCurrentTenantId();
 
-        boolean usedInAnotherTenant = Stream.concat(
-            tenantService.getTenantIdsByUserEmail(identity)
-                .stream(),
-            tenantService.getTenantIdsByUserLogin(identity)
-                .stream())
+        List<String> tenantIds = tenantService.getTenantIdsByUserIdentityIncludingPendingDeletion(identity);
+
+        boolean usedInAnotherTenant = tenantIds.stream()
             .anyMatch(tenantId -> !tenantId.equals(currentTenantId));
 
         if (usedInAnotherTenant) {

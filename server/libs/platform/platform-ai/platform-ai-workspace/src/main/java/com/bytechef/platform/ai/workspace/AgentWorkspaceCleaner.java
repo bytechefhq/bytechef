@@ -107,7 +107,7 @@ public class AgentWorkspaceCleaner {
         Map<String, String> tenantIdsByDirectoryName = new HashMap<>();
 
         try {
-            for (String tenantId : tenantService.getTenantIds()) {
+            for (String tenantId : tenantService.getTenantIdsIncludingPendingDeletion()) {
                 tenantIdsByDirectoryName.put(AgentWorkspaceLayout.toSegment(tenantId), tenantId);
             }
         } catch (RuntimeException exception) {

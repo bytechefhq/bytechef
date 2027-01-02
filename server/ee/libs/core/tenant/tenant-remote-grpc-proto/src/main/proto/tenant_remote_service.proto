@@ -9,6 +9,7 @@ option java_package = "com.bytechef.ee.tenant.remote.grpc.proto";
 
 service TenantRemoteService {
   rpc GetTenantIds(google.protobuf.Empty) returns (TenantIdsResponse);
+  rpc GetTenantIdsIncludingPendingDeletion(google.protobuf.Empty) returns (TenantIdsResponse);
 }
 
 message TenantIdsResponse {

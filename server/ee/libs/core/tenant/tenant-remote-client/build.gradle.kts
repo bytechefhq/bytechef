@@ -12,6 +12,7 @@ dependencies {
     testImplementation("org.testcontainers:postgresql")
     testImplementation(testFixtures(project(":server:ee:libs:core:remote:remote-grpc")))
     testImplementation(project(":server:ee:libs:core:tenant:tenant-multi-service"))
+    testImplementation(project(":server:libs:config:liquibase-config"))
     testImplementation(project(":server:libs:test:test-int-support"))
 
     testRuntimeOnly("com.zaxxer:HikariCP")

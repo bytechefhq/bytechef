@@ -135,6 +135,12 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
 
     @Override
     @Transactional(readOnly = true)
+    public List<String> getTenantIdsByUserIdentityIncludingPendingDeletion(String identity) {
+        return tenantRepository.findTenantIdsByUserIdentityIncludingPendingDeletion(identity);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<String> getTenantIdsByUserLogin(String login) {
         return tenantRepository.findTenantIdsByUserLogin(login);
     }
@@ -149,6 +155,12 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
     @Transactional(readOnly = true)
     public List<String> getTenantIds() {
         return tenantRepository.findTenantIds();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> getTenantIdsIncludingPendingDeletion() {
+        return tenantRepository.findTenantIdsIncludingPendingDeletion();
     }
 
     @Transactional(readOnly = true)
