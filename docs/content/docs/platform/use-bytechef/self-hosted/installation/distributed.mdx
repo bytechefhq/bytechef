@@ -144,9 +144,9 @@ gRPC settings, under `bytechef.remote.grpc`:
 |---|---|---|
 | `service-token` | none | The shared secret above. |
 | `plaintext` | `false` | Send gRPC without TLS. Set it to `true` only on a trusted network, such as the Docker Compose network; the Compose file does. |
-| `deadline` | `10s` | Longest an ordinary call between apps may take. |
+| `deadline` | `10s` | Longest an ordinary call between apps may take. Reading a file of a data table in a workflow (**Get File**) has to finish within it. |
 | `execution-deadline` | `1h` | Longest a call that runs component code on another app may take, such as an action or a trigger. |
-| `max-inbound-message-size` | `64MB` | Largest message an app accepts, such as all component definitions with their icons. |
+| `max-inbound-message-size` | `64MB` | Largest message an app accepts, such as all component definitions with their icons. A file of a data table that a workflow reads (**Get File**) has to fit into it. |
 | `targets.<app-name>` | discovery | Fixed address for one app instead of discovery. |
 
 With `plaintext` off, each app that serves gRPC needs a TLS certificate: set

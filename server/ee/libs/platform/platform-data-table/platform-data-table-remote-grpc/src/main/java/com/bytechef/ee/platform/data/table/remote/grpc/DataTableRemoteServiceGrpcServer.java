@@ -17,6 +17,8 @@ import com.bytechef.ee.platform.data.table.remote.grpc.proto.DataTableRowRespons
 import com.bytechef.ee.platform.data.table.remote.grpc.proto.DataTableRowsResponse;
 import com.bytechef.ee.platform.data.table.remote.grpc.proto.DeleteRowsRequest;
 import com.bytechef.ee.platform.data.table.remote.grpc.proto.FetchDataTableRequest;
+import com.bytechef.ee.platform.data.table.remote.grpc.proto.FetchFileContentRequest;
+import com.bytechef.ee.platform.data.table.remote.grpc.proto.FileContentResponse;
 import com.bytechef.ee.platform.data.table.remote.grpc.proto.FindRowsRequest;
 import com.bytechef.ee.platform.data.table.remote.grpc.proto.InsertNewRowsRequest;
 import com.bytechef.ee.platform.data.table.remote.grpc.proto.InsertRowsRequest;
@@ -34,6 +36,7 @@ import com.bytechef.ee.platform.data.table.remote.grpc.proto.UpdateRowsRequest;
 import com.bytechef.ee.platform.data.table.remote.grpc.proto.WorkspaceIdResponse;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
@@ -43,6 +46,8 @@ import com.bytechef.platform.data.table.execution.domain.CreateStrategy;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
+import com.google.protobuf.ByteString;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
 import java.util.List;
@@ -57,6 +62,7 @@ import org.jspecify.annotations.Nullable;
  */
 public class DataTableRemoteServiceGrpcServer extends DataTableRemoteServiceGrpc.DataTableRemoteServiceImplBase {
 
+    private final DataTableFileFacade dataTableFileFacade;
     private final DataTableProtoMapper dataTableProtoMapper;
     private final DataTableRowFacade dataTableRowFacade;
     private final DataTableRowService dataTableRowService;
@@ -66,10 +72,12 @@ public class DataTableRemoteServiceGrpcServer extends DataTableRemoteServiceGrpc
 
     @SuppressFBWarnings("EI")
     public DataTableRemoteServiceGrpcServer(
-        DataTableService dataTableService, DataTableRowFacade dataTableRowFacade,
-        DataTableRowService dataTableRowService, DataTableWebhookService dataTableWebhookService,
-        DataTableWorkspaceResolver dataTableWorkspaceResolver, DataTableProtoMapper dataTableProtoMapper) {
+        DataTableService dataTableService, DataTableFileFacade dataTableFileFacade,
+        DataTableRowFacade dataTableRowFacade, DataTableRowService dataTableRowService,
+        DataTableWebhookService dataTableWebhookService, DataTableWorkspaceResolver dataTableWorkspaceResolver,
+        DataTableProtoMapper dataTableProtoMapper) {
 
+        this.dataTableFileFacade = dataTableFileFacade;
         this.dataTableProtoMapper = dataTableProtoMapper;
         this.dataTableRowFacade = dataTableRowFacade;
         this.dataTableRowService = dataTableRowService;
@@ -257,6 +265,23 @@ public class DataTableRemoteServiceGrpcServer extends DataTableRemoteServiceGrpc
                 request.getDataTableId(), dataTableProtoMapper.toDataTableRowConditions(request.getConditionGroups()),
                 dataTableProtoMapper.toValues(request.getValues()), request.getEnvironmentId()),
             responseObserver);
+    }
+
+    @Override
+    public void fetchFileContent(
+        FetchFileContentRequest request, StreamObserver<FileContentResponse> responseObserver) {
+
+        Optional<DataTableFileContent> dataTableFileContentOptional = dataTableFileFacade.fetchFileContent(
+            request.getDataTableId(), request.getEnvironmentId(),
+            dataTableProtoMapper.toDataTableFileInfo(request.getFile()));
+
+        FileContentResponse.Builder builder = FileContentResponse.newBuilder();
+
+        dataTableFileContentOptional.ifPresent(
+            dataTableFileContent -> builder.setContent(ByteString.copyFrom(dataTableFileContent.content())));
+
+        responseObserver.onNext(builder.build());
+        responseObserver.onCompleted();
     }
 
     private void reply(List<DataTableRow> dataTableRows, StreamObserver<DataTableRowsResponse> responseObserver) {

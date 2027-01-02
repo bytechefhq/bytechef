@@ -18,12 +18,17 @@ package com.bytechef.component.datatable.trigger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.OutputDefinition;
+import com.bytechef.component.definition.Property;
+import com.bytechef.component.definition.Property.ObjectProperty;
+import com.bytechef.component.definition.Property.Type;
+import com.bytechef.component.definition.Property.ValueProperty;
 import com.bytechef.component.definition.TriggerContext;
 import com.bytechef.component.definition.TriggerDefinition.OutputFunction;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
@@ -41,16 +46,22 @@ import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookTyp
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.configuration.service.DataTableWebhookService;
+import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.DataTableWorkspaceResolver;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
+import com.bytechef.platform.util.SchemaUtils;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -62,6 +73,8 @@ abstract class AbstractDataTableTriggerTest {
     protected static final long DATA_TABLE_ID = 1051;
     protected static final long DEVELOPMENT_ENVIRONMENT_ID = 0;
     protected static final long ENVIRONMENT_ID = 1;
+    private static final Map<String, Object> FILE_VALUE = Map.of(
+        "id", 5, "name", "cat.png", "size", 2048, "type", "image/png", "isPicture", true);
     protected static final long JOB_PRINCIPAL_ID = 1052;
     protected static final String TABLE_NAME = "conversations";
     protected static final String WEBHOOK_URL = "https://webhook";
@@ -145,6 +158,59 @@ abstract class AbstractDataTableTriggerTest {
         assertThat(outputResponse.getSampleOutput()).isEqualTo(Map.of("id", 7L));
     }
 
+    @Test
+    void testWebhookRequestKeepsTheFileOfTheRow() throws Exception {
+        assertThat(webhookRequest(createTriggerDefinition(), createFileRowContent(FILE_VALUE)))
+            .isEqualTo(Map.of("id", 7, "title", "Plum", "photo", FILE_VALUE));
+    }
+
+    @Test
+    void testWebhookRequestKeepsAnEmptyFileCell() throws Exception {
+        Map<String, Object> expectedOutput = new HashMap<>();
+
+        expectedOutput.put("id", 7);
+        expectedOutput.put("title", "Plum");
+        expectedOutput.put("photo", null);
+
+        assertThat(webhookRequest(createTriggerDefinition(), createFileRowContent(null))).isEqualTo(expectedOutput);
+    }
+
+    @Test
+    void testOutputDescribesTheFile() throws Exception {
+        OutputResponse outputResponse = outputOfTableWithFileColumn(List.of(createFileRow(FILE_VALUE)));
+
+        assertThat(getFileProperties(outputResponse))
+            .extracting(Property::getName, Property::getType)
+            .containsExactly(
+                tuple("id", Type.INTEGER), tuple("name", Type.STRING), tuple("size", Type.INTEGER),
+                tuple("type", Type.STRING), tuple("isPicture", Type.BOOLEAN));
+        assertThat(outputResponse.getSampleOutput())
+            .isEqualTo(Map.of("id", 7L, "title", "Plum", "photo", FILE_VALUE));
+    }
+
+    @Test
+    void testOutputHasASampleFileWhenTheFirstRowHasNone() throws Exception {
+        OutputResponse outputResponse = outputOfTableWithFileColumn(List.of(createFileRow(null)));
+
+        assertThat(getFileProperties(outputResponse)).hasSize(5);
+        assertThat(outputResponse.getSampleOutput()).isEqualTo(
+            Map.of(
+                "id", 7L, "title", "Plum", "photo",
+                Map.of("id", 1L, "name", "photo.jpg", "size", 1024L, "type", "image/jpeg", "isPicture", true)));
+    }
+
+    @Test
+    void testOutputHasASampleFileWhenTheTableHasNoRows() throws Exception {
+        OutputResponse outputResponse = outputOfTableWithFileColumn(List.of());
+
+        assertThat(getFileProperties(outputResponse)).hasSize(5);
+        assertThat(outputResponse.getSampleOutput()).isNull();
+        assertThat(SchemaUtils.getSampleOutput(outputResponse.getOutputSchema())).isEqualTo(
+            Map.of(
+                "id", 57, "title", "sample title", "photo",
+                Map.of("id", 57, "name", "sample name", "size", 57, "type", "sample type", "isPicture", true)));
+    }
+
     protected abstract ModifiableTriggerDefinition createTriggerDefinition();
 
     protected abstract DataTableWebhookType getWebhookType();
@@ -162,8 +228,28 @@ abstract class AbstractDataTableTriggerTest {
         return webhookRequestFunction.apply(null, null, null, null, new TestWebhookBody(content), null, null, null);
     }
 
-    private static DataTableInfo createDataTableInfo() {
-        return new DataTableInfo(DATA_TABLE_ID, TABLE_NAME, WORKSPACE_ID, null, List.of(), Instant.EPOCH);
+    private static DataTableInfo createDataTableInfo(ColumnSpec... columnSpecs) {
+        return new DataTableInfo(
+            DATA_TABLE_ID, TABLE_NAME, WORKSPACE_ID, null, List.of(columnSpecs), Instant.EPOCH);
+    }
+
+    private static DataTableRow createFileRow(@Nullable Map<String, Object> fileValue) {
+        return new DataTableRow(7, createFileRowValues(fileValue));
+    }
+
+    private Map<String, Object> createFileRowContent(@Nullable Map<String, Object> fileValue) {
+        DataTableWebhookType dataTableWebhookType = getWebhookType();
+
+        return rowContent(dataTableWebhookType.name(), createFileRowValues(fileValue));
+    }
+
+    private static Map<String, Object> createFileRowValues(@Nullable Map<String, Object> fileValue) {
+        Map<String, Object> values = new HashMap<>();
+
+        values.put("title", "Plum");
+        values.put("photo", fileValue);
+
+        return values;
     }
 
     private static String createWorkflowExecutionId(long jobPrincipalId) {
@@ -171,6 +257,31 @@ abstract class AbstractDataTableTriggerTest {
             PlatformType.AUTOMATION, jobPrincipalId, WORKFLOW_UUID, "trigger_1");
 
         return workflowExecutionId.toString();
+    }
+
+    private static List<? extends ValueProperty<?>> getFileProperties(OutputResponse outputResponse) {
+        ObjectProperty rowProperty = (ObjectProperty) outputResponse.getOutputSchema();
+
+        ObjectProperty fileProperty = rowProperty.getProperties()
+            .stream()
+            .filter(property -> Objects.equals(property.getName(), "photo"))
+            .map(ObjectProperty.class::cast)
+            .findFirst()
+            .orElseThrow();
+
+        return fileProperty.getProperties();
+    }
+
+    private OutputResponse outputOfTableWithFileColumn(List<DataTableRow> dataTableRows) throws Exception {
+        when(dataTableService.fetchDataTableInfo(DATA_TABLE_ID, DEVELOPMENT_ENVIRONMENT_ID))
+            .thenReturn(
+                Optional.of(
+                    createDataTableInfo(
+                        new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE))));
+        when(dataTableRowService.listRows(DATA_TABLE_ID, 1, 0, DEVELOPMENT_ENVIRONMENT_ID))
+            .thenReturn(dataTableRows);
+
+        return output(TABLE_NAME);
     }
 
     private OutputResponse output(String tableName) throws Exception {

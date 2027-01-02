@@ -228,6 +228,65 @@ The output for this action is dynamic and may vary depending on the input parame
 
 
 
+### Get File
+Name: getFile
+
+`Get the file from a File column of a record, as a file that other steps can use`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| table | Table | STRING |  | true |
+| id | Record ID | INTEGER |  | true |
+| column | File Column | STRING <details> <summary> Depends On </summary> table </details> | The File column to read. Only one file is stored per record. | true |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Get File",
+  "name" : "getFile",
+  "parameters" : {
+    "table" : "",
+    "id" : 1,
+    "column" : ""
+  },
+  "type" : "dataTable/v1/getFile"
+}
+```
+
+#### Output
+
+
+
+Type: FILE_ENTRY
+
+
+#### Properties
+
+|     Name     |     Type     |     Description     |
+|:------------:|:------------:|:-------------------:|
+| extension | STRING |  |
+| mimeType | STRING |  |
+| name | STRING |  |
+| url | STRING |  |
+
+
+
+
+#### Output Example
+```json
+{
+  "extension" : "",
+  "mimeType" : "",
+  "name" : "",
+  "url" : ""
+}
+```
+
+
+
+
 ### Find Records
 Name: findRecords
 

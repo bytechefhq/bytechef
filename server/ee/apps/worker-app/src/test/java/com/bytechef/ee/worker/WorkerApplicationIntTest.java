@@ -13,16 +13,19 @@ import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorS
 import com.bytechef.ee.platform.component.rule.remote.client.service.RemoteComponentRuleSettingsServiceClient;
 import com.bytechef.ee.platform.component.rule.service.ComponentRuleSettingsService;
 import com.bytechef.ee.platform.customcomponent.configuration.service.CustomComponentService;
+import com.bytechef.ee.platform.data.table.remote.client.facade.RemoteDataTableFileFacadeClient;
 import com.bytechef.ee.platform.openquestion.remote.client.service.RemoteOpenQuestionServiceClient;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import io.grpc.BindableService;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -90,6 +93,15 @@ public class WorkerApplicationIntTest {
     public void testComponentRuleSettingsAreReadFromTheConfigurationApp() {
         assertThat(applicationContext.getBean(ComponentRuleSettingsService.class))
             .isInstanceOf(RemoteComponentRuleSettingsServiceClient.class);
+    }
+
+    @Test
+    void testDataTableFilesAreReadFromTheConfigurationApp() {
+        Map<String, DataTableFileFacade> dataTableFileFacades =
+            applicationContext.getBeansOfType(DataTableFileFacade.class);
+
+        assertThat(dataTableFileFacades.values()).singleElement()
+            .isInstanceOf(RemoteDataTableFileFacadeClient.class);
     }
 
     @Test

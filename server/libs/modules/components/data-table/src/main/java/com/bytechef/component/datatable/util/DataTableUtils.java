@@ -52,6 +52,7 @@ import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.TriggerContextAware;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
@@ -77,6 +78,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -154,35 +156,51 @@ public final class DataTableUtils {
     public static ActionDefinition.OptionsFunction<String> getActionLinkColumnOptions(
         DataTableService dataTableService, DataTableWorkspaceResolver dataTableWorkspaceResolver) {
 
-        return (inputParameters, connectionParameters, dependencyPaths, searchText, context) -> {
-            String name = inputParameters.getString(TABLE);
+        return getActionColumnOptionsOfType(dataTableService, dataTableWorkspaceResolver, ColumnType.LINK);
+    }
 
-            if (name == null || name.isBlank()) {
-                return List.of();
-            }
+    public static ActionDefinition.OptionsFunction<String> getActionFileColumnOptions(
+        DataTableService dataTableService, DataTableWorkspaceResolver dataTableWorkspaceResolver) {
 
-            DataTableInfo dataTableInfo = getDataTableInfo(
-                dataTableService, resolveWorkspaceId(dataTableWorkspaceResolver, context), name,
-                DEVELOPMENT.ordinal());
+        return getActionColumnOptionsOfType(dataTableService, dataTableWorkspaceResolver, ColumnType.FILE);
+    }
 
-            List<Option<String>> columnNames = new ArrayList<>();
+    public static String getFileColumnName(DataTableInfo dataTableInfo, String columnName) {
+        ColumnSpec fileColumnSpec = dataTableInfo.columns()
+            .stream()
+            .filter(columnSpec -> columnName.equalsIgnoreCase(columnSpec.name()))
+            .findFirst()
+            .orElseThrow(() -> new DataTableException(
+                "Column '%s' not found in data table '%s'".formatted(columnName, dataTableInfo.name()),
+                DataTableErrorType.COLUMN_NOT_FOUND));
 
-            if (dataTableInfo != null && dataTableInfo.columns() != null) {
-                for (ColumnSpec columnSpec : dataTableInfo.columns()) {
-                    if (columnSpec.type() != ColumnType.LINK) {
-                        continue;
-                    }
+        if (fileColumnSpec.type() != ColumnType.FILE) {
+            throw new DataTableException(
+                "Column '%s' does not hold files. Choose a File column".formatted(fileColumnSpec.name()),
+                DataTableErrorType.ROW_VALUE_INVALID);
+        }
 
-                    if (Objects.nonNull(searchText) && !Strings.CI.contains(columnSpec.name(), searchText)) {
-                        continue;
-                    }
+        return fileColumnSpec.name();
+    }
 
-                    columnNames.add(option(columnSpec.name(), columnSpec.name()));
-                }
-            }
+    public static Optional<DataTableFileInfo> fetchFileInfo(DataTableRow dataTableRow, String fileColumnName) {
+        Map<String, Object> values = dataTableRow.values();
 
-            return columnNames;
-        };
+        if (!(values.get(fileColumnName) instanceof Map<?, ?> fileValue)) {
+            return Optional.empty();
+        }
+
+        Long id = toFileId(fileValue);
+        Long sizeBytes = NumberColumnValues.toLong(fileValue.get("size"));
+
+        if (id == null || sizeBytes == null) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            new DataTableFileInfo(
+                id, (String) fileValue.get("name"), (String) fileValue.get("type"), sizeBytes,
+                Boolean.TRUE.equals(fileValue.get("isPicture"))));
     }
 
     public static ModifiableArrayProperty expandProperty(
@@ -691,6 +709,41 @@ public final class DataTableUtils {
         }
 
         return updateValues;
+    }
+
+    private static ActionDefinition.OptionsFunction<String> getActionColumnOptionsOfType(
+        DataTableService dataTableService, DataTableWorkspaceResolver dataTableWorkspaceResolver,
+        ColumnType columnType) {
+
+        return (inputParameters, connectionParameters, dependencyPaths, searchText, context) -> {
+            String name = inputParameters.getString(TABLE);
+
+            if (name == null || name.isBlank()) {
+                return List.of();
+            }
+
+            DataTableInfo dataTableInfo = getDataTableInfo(
+                dataTableService, resolveWorkspaceId(dataTableWorkspaceResolver, context), name,
+                DEVELOPMENT.ordinal());
+
+            List<Option<String>> columnNames = new ArrayList<>();
+
+            if (dataTableInfo != null && dataTableInfo.columns() != null) {
+                for (ColumnSpec columnSpec : dataTableInfo.columns()) {
+                    if (columnSpec.type() != columnType) {
+                        continue;
+                    }
+
+                    if (Objects.nonNull(searchText) && !Strings.CI.contains(columnSpec.name(), searchText)) {
+                        continue;
+                    }
+
+                    columnNames.add(option(columnSpec.name(), columnSpec.name()));
+                }
+            }
+
+            return columnNames;
+        };
     }
 
     private static void checkFileOfRow(

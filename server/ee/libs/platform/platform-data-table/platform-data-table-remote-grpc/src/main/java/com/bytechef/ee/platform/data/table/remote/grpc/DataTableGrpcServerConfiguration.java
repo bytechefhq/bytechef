@@ -12,6 +12,7 @@ import com.bytechef.platform.data.table.configuration.service.DataTableWebhookSe
 import com.bytechef.platform.data.table.domain.DataTableWorkspaceResolver;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,12 +29,13 @@ public class DataTableGrpcServerConfiguration {
 
     @Bean
     DataTableRemoteServiceGrpcServer dataTableRemoteServiceGrpcServer(
-        DataTableService dataTableService, DataTableRowFacade dataTableRowFacade,
-        DataTableRowService dataTableRowService, DataTableWebhookService dataTableWebhookService,
-        DataTableWorkspaceResolver dataTableWorkspaceResolver, ObjectMapper objectMapper) {
+        DataTableService dataTableService, DataTableFileFacade dataTableFileFacade,
+        DataTableRowFacade dataTableRowFacade, DataTableRowService dataTableRowService,
+        DataTableWebhookService dataTableWebhookService, DataTableWorkspaceResolver dataTableWorkspaceResolver,
+        ObjectMapper objectMapper) {
 
         return new DataTableRemoteServiceGrpcServer(
-            dataTableService, dataTableRowFacade, dataTableRowService, dataTableWebhookService,
+            dataTableService, dataTableFileFacade, dataTableRowFacade, dataTableRowService, dataTableWebhookService,
             dataTableWorkspaceResolver, new DataTableProtoMapper(objectMapper));
     }
 }

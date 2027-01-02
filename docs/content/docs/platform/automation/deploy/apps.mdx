@@ -296,6 +296,19 @@ In each environment, the data table needs the column too, and a person
 <Callout title="Files are as open as their rows" type="warn">
     Everyone who can see a row can also open its file. ByteChef does not check files for viruses. With an owner column, the
     app shows each person only their own files. Members who can open the data table in ByteChef still see all of them.
+
+    Workflows of the workspace can read the files too, with [**Get File**](/platform/automation/data/data-tables#get-the-file-of-a-row).
+    The copies they make stay when the row or the file is deleted.
+
+    When the app starts a workflow that uses **Get File**, never take the table, the column or the row id from the input
+    without a check. The workflow opens the file of any row it is given, in every table of the workspace and not only in
+    those the app may use. Write the table and the column into the step, and check that the row belongs to the person who
+    started the workflow.
+
+    ByteChef adds the id of that person to the input of the workflow as `__caller.id`, and the app can't change it. Read
+    the row with **Get Record** first, and put **Get File** on the **TRUE** side of a **Condition** with **Raw Expression**
+    set to **True** and the **Expression** `long(dataTable_1.requester) == trigger_1.__caller.id`, where `dataTable_1` is
+    the **Get Record** step and `requester` is the owner column.
 </Callout>
 
 **Add a file.** Click the field and choose a file. The upload starts at once, and the field shows how far it is. Until it
@@ -517,6 +530,15 @@ ByteChef tells you before you confirm what that means, for example: *Whoever the
 <Callout title="Files are as open as their rows" type="warn">
     Anyone who may see a row may open its file. ByteChef does not check files for viruses. With an owner column, the app
     shows each person only their own files. Members who can open the data table in ByteChef still see all of them.
+
+    Workflows of the workspace can read the files too, with [**Get File**](/platform/automation/data/data-tables#get-the-file-of-a-row).
+    The copies they make stay when the row or the file is deleted.
+
+    When the app starts a workflow that uses **Get File**, never take the table, the column or the row id from the input
+    without a check. The workflow opens the file of any row it is given, in every table of the workspace and not only in
+    those the app may use. Write the table and the column into the step, and check that the row belongs to the person who
+    started the workflow. ByteChef doesn't tell the workflow who that person is, so the app's server has to check the row
+    before it starts the workflow.
 </Callout>
 
 **An app made from the app template** has ready parts: a field to add a file, a picture, and a button that downloads a file.

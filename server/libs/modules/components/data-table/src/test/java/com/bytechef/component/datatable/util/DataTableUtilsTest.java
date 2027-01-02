@@ -42,7 +42,9 @@ import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.TriggerContextAware;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
+import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
@@ -144,6 +146,128 @@ class DataTableUtilsTest {
         assertEquals(
             List.of("supplier"),
             getOptionValues(optionsFunction.apply(inputParameters, null, null, "supp", actionContext)));
+    }
+
+    @Test
+    void testFileColumnOptionsListOnlyFileColumns() throws Exception {
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+
+        when(actionContext.getWorkflowId()).thenReturn("workflow-1");
+        when(dataTableWorkspaceResolver.resolveByWorkflowId("workflow-1")).thenReturn(OptionalLong.of(7L));
+        when(dataTableService.fetchDataTable(7L, "requests")).thenReturn(Optional.of(new DataTable(1L, "requests")));
+        when(dataTableService.fetchDataTableInfo(1L, 0L)).thenReturn(Optional.of(createRequestsDataTableInfo()));
+
+        ActionDefinition.OptionsFunction<String> optionsFunction = DataTableUtils.getActionFileColumnOptions(
+            dataTableService, dataTableWorkspaceResolver);
+
+        Parameters inputParameters = MockParametersFactory.create(Map.of("table", "requests"));
+
+        assertEquals(
+            List.of("photo", "invoice"),
+            getOptionValues(optionsFunction.apply(inputParameters, null, null, null, actionContext)));
+        assertEquals(
+            List.of("photo"),
+            getOptionValues(optionsFunction.apply(inputParameters, null, null, "PHO", actionContext)));
+        assertEquals(
+            List.of(), getOptionValues(optionsFunction.apply(inputParameters, null, null, "title", actionContext)));
+    }
+
+    @Test
+    void testFileColumnOptionsAreEmptyWithoutATable() throws Exception {
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+
+        ActionDefinition.OptionsFunction<String> optionsFunction = DataTableUtils.getActionFileColumnOptions(
+            dataTableService, dataTableWorkspaceResolver);
+
+        assertEquals(
+            List.of(),
+            getOptionValues(
+                optionsFunction.apply(MockParametersFactory.create(Map.of()), null, null, null, actionContext)));
+        assertEquals(
+            List.of(),
+            getOptionValues(
+                optionsFunction.apply(
+                    MockParametersFactory.create(Map.of("table", " ")), null, null, null, actionContext)));
+    }
+
+    @Test
+    void testGetFileColumnNameIgnoresCase() {
+        assertEquals("photo", DataTableUtils.getFileColumnName(createRequestsDataTableInfo(), "Photo"));
+    }
+
+    @Test
+    void testGetFileColumnNameRejectsAnUnknownColumn() {
+        for (String columnName : List.of("picture", "id")) {
+            DataTableException dataTableException = assertThrows(
+                DataTableException.class,
+                () -> DataTableUtils.getFileColumnName(createRequestsDataTableInfo(), columnName));
+
+            assertEquals(
+                "Column '%s' not found in data table 'requests'".formatted(columnName),
+                dataTableException.getMessage());
+            assertSame(DataTableErrorType.COLUMN_NOT_FOUND, dataTableException.getErrorType());
+        }
+    }
+
+    @Test
+    void testGetFileColumnNameRejectsAColumnThatHoldsNoFiles() {
+        DataTableException dataTableException = assertThrows(
+            DataTableException.class,
+            () -> DataTableUtils.getFileColumnName(createRequestsDataTableInfo(), "title"));
+
+        assertEquals(
+            "Column 'title' does not hold files. Choose a File column", dataTableException.getMessage());
+        assertSame(DataTableErrorType.ROW_VALUE_INVALID, dataTableException.getErrorType());
+    }
+
+    @Test
+    void testFetchFileInfoReadsLongAndIntegerNumbers() {
+        DataTableFileInfo dataTableFileInfo = new DataTableFileInfo(5L, "photo.jpg", "image/jpeg", 1024L, true);
+
+        Map<String, Object> longValue = Map.of(
+            "id", 5L, "name", "photo.jpg", "size", 1024L, "type", "image/jpeg", "isPicture", true);
+        Map<String, Object> integerValue = Map.of(
+            "id", 5, "name", "photo.jpg", "size", 1024, "type", "image/jpeg", "isPicture", true);
+
+        assertThat(DataTableUtils.fetchFileInfo(new DataTableRow(12L, Map.of("photo", longValue)), "photo"))
+            .contains(dataTableFileInfo);
+        assertThat(DataTableUtils.fetchFileInfo(new DataTableRow(12L, Map.of("photo", integerValue)), "photo"))
+            .contains(dataTableFileInfo);
+    }
+
+    @Test
+    void testFetchFileInfoIsEmptyWithoutAFile() {
+        Map<String, Object> nullValues = new HashMap<>();
+
+        nullValues.put("photo", null);
+
+        assertThat(DataTableUtils.fetchFileInfo(new DataTableRow(12L, nullValues), "photo")).isEmpty();
+        assertThat(DataTableUtils.fetchFileInfo(new DataTableRow(12L, Map.of()), "photo")).isEmpty();
+        assertThat(DataTableUtils.fetchFileInfo(new DataTableRow(12L, Map.of("photo", "photo.jpg")), "photo"))
+            .isEmpty();
+    }
+
+    @Test
+    void testFetchFileInfoIsEmptyWithoutAReadableIdOrSize() {
+        List<Map<String, Object>> fileValues = List.of(
+            Map.of("name", "photo.jpg", "size", 1024, "type", "image/jpeg", "isPicture", true),
+            Map.of("id", "first", "name", "photo.jpg", "size", 1024, "type", "image/jpeg", "isPicture", true),
+            Map.of("id", 5, "name", "photo.jpg", "type", "image/jpeg", "isPicture", true),
+            Map.of("id", 5, "name", "photo.jpg", "size", "large", "type", "image/jpeg", "isPicture", true));
+
+        for (Map<String, Object> fileValue : fileValues) {
+            assertThat(DataTableUtils.fetchFileInfo(new DataTableRow(12L, Map.of("photo", fileValue)), "photo"))
+                .isEmpty();
+        }
+    }
+
+    @Test
+    void testFetchFileInfoOfAFileThatIsNoPicture() {
+        Map<String, Object> fileValue = Map.of(
+            "id", 5, "name", "scan.pdf", "size", 1024, "type", "application/pdf", "isPicture", false);
+
+        assertThat(DataTableUtils.fetchFileInfo(new DataTableRow(12L, Map.of("photo", fileValue)), "photo"))
+            .contains(new DataTableFileInfo(5L, "scan.pdf", "application/pdf", 1024L, false));
     }
 
     @Test
@@ -553,6 +677,16 @@ class DataTableUtilsTest {
                 +
                 "values",
             illegalArgumentException.getMessage());
+    }
+
+    private static DataTableInfo createRequestsDataTableInfo() {
+        return new DataTableInfo(
+            1L, "requests", 7L, null,
+            List.of(
+                new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE),
+                new ColumnSpec("customer", ColumnType.LINK, new LinkSpec(2L, LinkDeleteRule.BLOCK, "name")),
+                new ColumnSpec("invoice", ColumnType.FILE)),
+            Instant.EPOCH);
     }
 
     private static List<String> getOptionValues(List<? extends Option<String>> options) {

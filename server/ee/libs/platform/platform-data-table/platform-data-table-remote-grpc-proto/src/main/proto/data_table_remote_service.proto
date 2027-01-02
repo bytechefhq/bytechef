@@ -25,6 +25,7 @@ service DataTableRemoteService {
   rpc InsertNewRows(InsertNewRowsRequest) returns (DataTableRowsResponse);
   rpc InsertRowsAndNotify(InsertRowsRequest) returns (DataTableRowsResponse);
   rpc UpdateRowsAndNotify(UpdateRowsRequest) returns (DataTableRowsResponse);
+  rpc FetchFileContent(FetchFileContentRequest) returns (FileContentResponse);
 }
 
 message FetchDataTableRequest {
@@ -153,4 +154,14 @@ message InsertNewRowsRequest {
   bytes new_rows = 2;
   string create_strategy = 3;
   int64 environment_id = 4;
+}
+
+message FetchFileContentRequest {
+  int64 data_table_id = 1;
+  int64 environment_id = 2;
+  bytes file = 3;
+}
+
+message FileContentResponse {
+  optional bytes content = 1;
 }
