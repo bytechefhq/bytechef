@@ -12,6 +12,7 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.Int64ListResponse;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobIdsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobResult;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJob;
@@ -70,6 +71,12 @@ public class JobRemoteServiceGrpcServer extends JobRemoteServiceGrpc.JobRemoteSe
             Int64ListResponse.newBuilder()
                 .addAllValues(childJobIds)
                 .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void getJobs(JobIdsRequest request, StreamObserver<RemoteJobs> responseObserver) {
+        responseObserver.onNext(toRemoteJobs(jobService.getJobs(request.getIdsList())));
         responseObserver.onCompleted();
     }
 
