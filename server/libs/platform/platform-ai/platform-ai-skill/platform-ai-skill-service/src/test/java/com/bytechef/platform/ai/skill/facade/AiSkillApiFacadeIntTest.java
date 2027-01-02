@@ -22,11 +22,14 @@ import static org.mockito.Mockito.doReturn;
 
 import com.bytechef.platform.ai.skill.config.AiSkillIntTestConfiguration;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import com.bytechef.platform.ai.skill.domain.AiSkillSource;
 import com.bytechef.platform.ai.skill.facade.AiSkillVersionFacade.RestoreResult;
 import com.bytechef.platform.ai.skill.repository.AiSkillRepository;
 import com.bytechef.platform.ai.skill.service.AiSkillService;
+import com.bytechef.platform.ai.skill.service.AiSkillSourceService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -62,6 +65,9 @@ class AiSkillApiFacadeIntTest {
 
     @MockitoSpyBean
     private AiSkillService aiSkillService;
+
+    @Autowired
+    private AiSkillSourceService aiSkillSourceService;
 
     @AfterEach
     void afterEach() {
@@ -197,6 +203,44 @@ class AiSkillApiFacadeIntTest {
     }
 
     @Test
+    void testNonOwnerCannotUseTheRepositoryLink() {
+        long id = createLinkedSkillAs("alice", "alice-skill");
+
+        authenticate("bob");
+
+        assertThatThrownBy(() -> aiSkillApiFacade.acceptAiSkillUpdate(id, "a".repeat(40), 1))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> aiSkillApiFacade.checkAiSkillUpdate(id))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> aiSkillApiFacade.deleteAiSkillSource(id))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> aiSkillApiFacade.fetchAiSkillSource(id))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> aiSkillApiFacade.getAiSkillUpdate(id))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThat(aiSkillApiFacade.getAiSkillSources()).isEmpty();
+        assertThat(aiSkillSourceService.fetchAiSkillSource(id)).isPresent();
+    }
+
+    @Test
+    void testOwnerAndAdminCanUseTheRepositoryLink() {
+        long id = createLinkedSkillAs("alice", "alice-skill");
+
+        authenticate("root", "ROLE_ADMIN");
+
+        assertThat(aiSkillApiFacade.getAiSkillSources()).hasSize(1);
+        assertThat(aiSkillApiFacade.fetchAiSkillSource(id)).isPresent();
+
+        authenticate("alice");
+
+        assertThat(aiSkillApiFacade.getAiSkillSources()).hasSize(1);
+
+        aiSkillApiFacade.deleteAiSkillSource(id);
+
+        assertThat(aiSkillApiFacade.fetchAiSkillSource(id)).isEmpty();
+    }
+
+    @Test
     void testNullCreatedByDenied() {
         AiSkill aiSkill = createSkillAs("alice", "alice-skill");
 
@@ -246,6 +290,26 @@ class AiSkillApiFacadeIntTest {
         authenticate("root", "ROLE_ADMIN");
 
         assertThat(aiSkillApiFacade.getAiSkills()).hasSize(2);
+    }
+
+    private long createLinkedSkillAs(String login, String name) {
+        AiSkill aiSkill = createSkillAs(login, name);
+
+        AiSkillSource aiSkillSource = new AiSkillSource();
+
+        aiSkillSource.setAiSkillId(aiSkill.getId());
+        aiSkillSource.setAiSkillVersion(1);
+        aiSkillSource.setBranch("main");
+        aiSkillSource.setCheckedDate(Instant.now());
+        aiSkillSource.setCommitSha("a".repeat(40));
+        aiSkillSource.setPath("");
+        aiSkillSource.setRepositoryName("skills");
+        aiSkillSource.setRepositoryOwner("acme");
+        aiSkillSource.setTreeSha("tree-1");
+
+        aiSkillSourceService.saveAiSkillSource(aiSkillSource);
+
+        return aiSkill.getId();
     }
 
     private AiSkill createSkillAs(String login, String name) {

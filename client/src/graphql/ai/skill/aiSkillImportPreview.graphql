@@ -1,0 +1,17 @@
+query aiSkillImportPreview($repository: String!, $branch: String, $path: String, $connectionId: ID) {
+    aiSkillImportPreview(repository: $repository, branch: $branch, path: $path, connectionId: $connectionId) {
+        repositoryOwner
+        repositoryName
+        branch
+        commitSha
+        candidates {
+            path
+            name
+            description
+            fileCount
+            scriptCount
+            size
+            problem
+        }
+    }
+}

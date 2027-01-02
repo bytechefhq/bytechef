@@ -69,6 +69,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -242,6 +243,23 @@ class AiAgentUtilsSkillsToolTest {
 
         assertThat(scriptParameters.getRequiredString("script")).isEqualTo(script);
         assertThat(scriptParameters.getMap("input")).isEqualTo(Map.of("commits", List.of("feat: add skills tool")));
+    }
+
+    @Test
+    void testApplyNamesTheScriptToolAfterTheOutermostSkillFile() throws Exception {
+        Map<String, String> entries = new LinkedHashMap<>();
+
+        entries.put("SKILL.md", AiAgentUtilsTestUtils.createSkillMd("refunds", "Refund rules."));
+        entries.put("examples/SKILL.md", AiAgentUtilsTestUtils.createSkillMd("example", "An example."));
+        entries.put("scripts/lookup.js", "function perform(input, context) {\n    return 1;\n}\n");
+
+        when(inputParameters.getList("skills", Long.class, List.of())).thenReturn(List.of(1L));
+        whenSkillVersion(1L, AiAgentUtilsTestUtils.createZipWithEntries(entries));
+
+        assertThat(invokeApply().getToolCallbacks())
+            .extracting(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .contains("refunds_lookup");
     }
 
     @Test

@@ -1,0 +1,6 @@
+mutation importAiSkills($input: AiSkillImportInput!) {
+    importAiSkills(input: $input) {
+        id
+        name
+    }
+}

@@ -24,6 +24,14 @@ vi.mock('@/pages/automation/ai/skills/stores/useAiSkillsStore', () => ({
 vi.mock('@/pages/automation/ai/skills/utils/downloadAiSkill', () => ({default: downloadAiSkillMock}));
 
 vi.mock('@/shared/middleware/graphql', () => ({
+    useAiSkillSourcesQuery: () => ({
+        data: {
+            aiSkillSources: [
+                {aiSkillId: '1', updateAvailable: false},
+                {aiSkillId: '2', updateAvailable: true},
+            ],
+        },
+    }),
     useDeleteAiSkillMutation: () => ({mutateAsync: deleteMutateAsyncMock}),
     useUpdateAiSkillMutation: () => ({mutate: updateMutateMock}),
 }));
@@ -57,6 +65,12 @@ describe('useAiSkillsList', () => {
         const {result} = renderList();
 
         expect(result.current.filteredSkills).toHaveLength(3);
+    });
+
+    it('names the skills with an available update', () => {
+        const {result} = renderList();
+
+        expect([...result.current.updateAvailableSkillIds]).toEqual(['2']);
     });
 
     it('filters by the search query, case-insensitively', () => {

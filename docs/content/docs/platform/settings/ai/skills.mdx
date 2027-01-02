@@ -29,7 +29,7 @@ Open a skill, switch between a rendered **Preview** and the raw **Source**, edit
 
 ### Create skills
 
-Write instructions directly, upload existing documentation files, or [generate a skill with the AI Copilot](#create-with-ai).
+Write instructions directly, upload existing documentation files, [import skills from GitHub](#import-from-github), or [generate a skill with the AI Copilot](#create-with-ai).
 
 ---
 
@@ -160,7 +160,7 @@ You cannot bring a deleted skill back, and its name becomes free for a new skill
 
 Click the **Create Skill** dropdown button to choose a creation method:
 
-![Create Skill dropdown showing the Upload Files and Write Skill Instructions options](skills/skills-create-dropdown.png)
+![Create Skill dropdown showing the options to upload files, write instructions and import from GitHub](skills/skills-create-dropdown.png)
 
 ### Write Skill Instructions
 
@@ -193,6 +193,34 @@ Supported file formats:
 You can drag and drop or click to browse. Multiple files can be uploaded at once - each file creates a separate skill. For `.md` files, the skill `name` and `description` are extracted from YAML frontmatter when present.
 
 If you upload a single file from the **detail view**, ByteChef navigates straight to the newly-created skill once the upload completes. Multi-file uploads instead refresh the skill list and leave you where you are.
+
+### Import From GitHub
+
+Choose **Import From GitHub** to copy skills from a GitHub repository. ByteChef finds every folder with a `SKILL.md` file and shows the skills before anything is saved.
+
+1. Enter the repository as `owner/name`, or paste the address of the repository or of a folder in it. **Branch** and **Folder** are optional. If you paste the address of a folder and the branch name has a slash, such as `feature/refunds`, enter the name in **Branch** too.
+2. For a private repository, choose a GitHub connection from a workspace where you can edit workflows. A public repository needs none, but GitHub limits how many requests a server can make without a connection.
+3. Click **Find skills**, choose up to 20 skills and click **Import**. One import can have up to 500 files and 50 MB.
+
+![Import from GitHub dialog with the skills found in a repository](skills/skills-github-import.png)
+
+ByteChef imports the files of the commit named at the top of the list. Importing a skill never runs its scripts. If a skill has scripts that an agent can run, the list says so. Read them before you give the skill to an agent. See [Scripts in a skill](#scripts-in-a-skill).
+
+A skill cannot be chosen, and the list gives the reason, when it:
+
+- contains a symbolic link, a Git submodule or a file with an unsafe path
+- has more than 200 files or is larger than 10 MB
+- has a name or a description that does not follow the [skill file format](#skill-file-format)
+
+#### Updates From the Repository
+
+With **Keep linked to the repository** selected, the skill page shows where the skill comes from. ByteChef checks the repository when you open the skill, at most once an hour, or when you click **Check for updates**. A skill with a newer version in the repository is marked **Update available** in the list.
+
+Nothing changes until you accept the update. Click **Review update** to see the changed files, then **Accept update**. The update becomes a new [version](#version-history) of the skill, and published workflows keep the version they were published with. If somebody edited the skill in ByteChef since the last import, the dialog warns you that the update replaces those edits. They stay in the version history. If the skill changes while the dialog is open, ByteChef does not apply the update and shows the new comparison.
+
+![Review update dialog showing the changed files](skills/skills-github-update.png)
+
+**Unlink** keeps the skill and stops the checks.
 
 ### Create With AI
 
@@ -258,7 +286,7 @@ ByteChef validates the frontmatter against the agentskills.io spec on every crea
 | `name` | 1–64 characters; letters (`a-z`, `A-Z`) and digits (`0-9`), with single hyphens or single spaces as separators. No leading, trailing, or consecutive separators. |
 | `description` | Optional. Max 1024 characters when present. |
 
-Both fields are read from the frontmatter wherever it is present, and the frontmatter wins over any name or description supplied alongside it. For example, a file named `refund-policy.md` whose frontmatter says `name: customer-refunds` becomes the skill `customer-refunds`.
+The values can be plain, quoted or multi-line YAML text. Both fields are read from the frontmatter wherever it is present, and the frontmatter wins over any name or description supplied alongside it. For example, a file named `refund-policy.md` whose frontmatter says `name: customer-refunds` becomes the skill `customer-refunds`.
 
 When two skills end up with the same name, ByteChef appends a `-N` suffix (for example `email-triage-rules-2`, up to `-100`) so the name stays unique and valid.
 

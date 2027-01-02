@@ -70,6 +70,10 @@ vi.mock('@/shared/middleware/graphql', async () => {
     };
 });
 
+vi.mock('@/pages/automation/ai/skills/components/AiSkillSourceBar', () => ({
+    default: () => <div data-testid="source-bar" />,
+}));
+
 vi.mock('@/pages/automation/ai/skills/components/AiSkillVersionHistorySheet', () => ({
     default: ({skillId, unsavedChanges}: {skillId: string; unsavedChanges?: boolean}) => (
         <div data-testid="version-history">{`${skillId}|${!!unsavedChanges}`}</div>

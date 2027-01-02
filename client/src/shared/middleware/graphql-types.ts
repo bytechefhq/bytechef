@@ -653,6 +653,46 @@ export type AiSkill = {
   tags: Array<Tag>;
 };
 
+export enum AiSkillFileChangeType {
+  Added = 'ADDED',
+  Changed = 'CHANGED',
+  Removed = 'REMOVED'
+}
+
+export type AiSkillImportCandidate = {
+  __typename?: 'AiSkillImportCandidate';
+  description?: Maybe<Scalars['String']['output']>;
+  fileCount: Scalars['Int']['output'];
+  name: Scalars['String']['output'];
+  path: Scalars['String']['output'];
+  /** Why the skill cannot be imported */
+  problem?: Maybe<Scalars['String']['output']>;
+  /** The scripts that an agent can run */
+  scriptCount: Scalars['Int']['output'];
+  size: Scalars['Long']['output'];
+};
+
+export type AiSkillImportInput = {
+  branch: Scalars['String']['input'];
+  /** The commit from aiSkillImportPreview */
+  commitSha: Scalars['String']['input'];
+  connectionId?: InputMaybe<Scalars['ID']['input']>;
+  /** Keeps the link to the repository so that updates can be found */
+  linked: Scalars['Boolean']['input'];
+  paths: Array<Scalars['String']['input']>;
+  repositoryName: Scalars['String']['input'];
+  repositoryOwner: Scalars['String']['input'];
+};
+
+export type AiSkillImportPreview = {
+  __typename?: 'AiSkillImportPreview';
+  branch: Scalars['String']['output'];
+  candidates: Array<AiSkillImportCandidate>;
+  commitSha: Scalars['String']['output'];
+  repositoryName: Scalars['String']['output'];
+  repositoryOwner: Scalars['String']['output'];
+};
+
 export type AiSkillRestoreResult = {
   __typename?: 'AiSkillRestoreResult';
   aiSkill: AiSkill;
@@ -662,9 +702,42 @@ export type AiSkillRestoreResult = {
   version: Scalars['Int']['output'];
 };
 
+export type AiSkillSource = {
+  __typename?: 'AiSkillSource';
+  aiSkillId: Scalars['ID']['output'];
+  branch: Scalars['String']['output'];
+  /** Epoch milliseconds (UTC) */
+  checkedDate: Scalars['Long']['output'];
+  commitSha: Scalars['String']['output'];
+  path: Scalars['String']['output'];
+  repositoryName: Scalars['String']['output'];
+  repositoryOwner: Scalars['String']['output'];
+  updateAvailable: Scalars['Boolean']['output'];
+};
+
 export type AiSkillTagInput = {
   id?: InputMaybe<Scalars['ID']['input']>;
   name: Scalars['String']['input'];
+};
+
+export type AiSkillUpdate = {
+  __typename?: 'AiSkillUpdate';
+  commitSha: Scalars['String']['output'];
+  description?: Maybe<Scalars['String']['output']>;
+  editedSinceImport: Scalars['Boolean']['output'];
+  files: Array<AiSkillUpdateFile>;
+  name: Scalars['String']['output'];
+  /** The version of the skill that the changes were compared with */
+  version: Scalars['Int']['output'];
+};
+
+export type AiSkillUpdateFile = {
+  __typename?: 'AiSkillUpdateFile';
+  binary: Scalars['Boolean']['output'];
+  changeType: AiSkillFileChangeType;
+  currentContent?: Maybe<Scalars['String']['output']>;
+  newContent?: Maybe<Scalars['String']['output']>;
+  path: Scalars['String']['output'];
 };
 
 export type AiSkillUsage = {
@@ -3095,6 +3168,7 @@ export type McpToolInputForComponent = {
 export type Mutation = {
   __typename?: 'Mutation';
   _placeholder?: Maybe<Scalars['Boolean']['output']>;
+  acceptAiSkillUpdate: AiSkill;
   addAiAgentChannel: AiAgentChannel;
   addAiAgentElement: AiAgentElement;
   addDataTableColumn: Scalars['Boolean']['output'];
@@ -3111,6 +3185,7 @@ export type Mutation = {
   /** Stops the in-flight turn of a workflow chat. Returns true when a live turn was cancelled. */
   cancelWorkflowChatTurn: Scalars['Boolean']['output'];
   changeAutomationProjectConfigurationConnectedUserVersion: ConfigurationMoveResult;
+  checkAiSkillUpdate: AiSkillSource;
   createA2aProject?: Maybe<A2aProject>;
   createA2aServer?: Maybe<A2aServer>;
   createAdditionalFilesInSkill: AiSkill;
@@ -3200,6 +3275,7 @@ export type Mutation = {
   deleteAiHubChatArtifact: Scalars['Boolean']['output'];
   deleteAiHubToolApprovalRule: Scalars['Boolean']['output'];
   deleteAiSkill: Scalars['Boolean']['output'];
+  deleteAiSkillSource: Scalars['Boolean']['output'];
   deleteAiSkillVersion: Scalars['Boolean']['output'];
   deleteApiConnector: Scalars['Boolean']['output'];
   deleteApiKey: Scalars['Boolean']['output'];
@@ -3285,6 +3361,7 @@ export type Mutation = {
   generateSpecification: GenerateSpecificationResponse;
   generateWorkflowDescription: GenerateWorkflowDescriptionPayload;
   importAiAgent: AiAgent;
+  importAiSkills: Array<AiSkill>;
   importDataTableCsv: Scalars['Boolean']['output'];
   importOpenApiSpecification: ApiConnector;
   importProjectTemplate: Scalars['ID']['output'];
@@ -3471,6 +3548,13 @@ export type Mutation = {
 };
 
 
+export type MutationAcceptAiSkillUpdateArgs = {
+  commitSha: Scalars['String']['input'];
+  id: Scalars['ID']['input'];
+  version: Scalars['Int']['input'];
+};
+
+
 export type MutationAddAiAgentChannelArgs = {
   input: AddAiAgentChannelInput;
 };
@@ -3521,6 +3605,11 @@ export type MutationChangeAutomationProjectConfigurationConnectedUserVersionArgs
   sourceId: Scalars['ID']['input'];
   targetId?: InputMaybe<Scalars['ID']['input']>;
   workflowInputs?: InputMaybe<Array<ConfigurationMoveWorkflowInputs>>;
+};
+
+
+export type MutationCheckAiSkillUpdateArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -3880,6 +3969,11 @@ export type MutationDeleteAiHubToolApprovalRuleArgs = {
 
 
 export type MutationDeleteAiSkillArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteAiSkillSourceArgs = {
   id: Scalars['ID']['input'];
 };
 
@@ -4262,6 +4356,11 @@ export type MutationImportAiAgentArgs = {
   json: Scalars['String']['input'];
   projectId?: InputMaybe<Scalars['ID']['input']>;
   workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationImportAiSkillsArgs = {
+  input: AiSkillImportInput;
 };
 
 
@@ -5566,7 +5665,11 @@ export type Query = {
   aiSkill: AiSkill;
   aiSkillFileContent: Scalars['String']['output'];
   aiSkillFilePaths: Array<Scalars['String']['output']>;
+  aiSkillImportPreview: AiSkillImportPreview;
+  aiSkillSources: Array<AiSkillSource>;
   aiSkillTags: Array<Tag>;
+  /** The changes between the skill and its repository */
+  aiSkillUpdate: AiSkillUpdate;
   aiSkillUsages: AiSkillUsages;
   aiSkillVersionFileContent: Scalars['String']['output'];
   aiSkillVersionFiles: Array<AiSkillVersionFile>;
@@ -6007,6 +6110,19 @@ export type QueryAiSkillFileContentArgs = {
 
 
 export type QueryAiSkillFilePathsArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QueryAiSkillImportPreviewArgs = {
+  branch?: InputMaybe<Scalars['String']['input']>;
+  connectionId?: InputMaybe<Scalars['ID']['input']>;
+  path?: InputMaybe<Scalars['String']['input']>;
+  repository: Scalars['String']['input'];
+};
+
+
+export type QueryAiSkillUpdateArgs = {
   id: Scalars['ID']['input'];
 };
 

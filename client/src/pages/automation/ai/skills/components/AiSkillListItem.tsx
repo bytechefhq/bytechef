@@ -1,3 +1,4 @@
+import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {
     DropdownMenu,
@@ -21,9 +22,10 @@ interface AiSkillListItemProps {
     onDownload: (id: string, name: string) => void;
     onUpdate: (id: string, name: string, description: string | null) => void;
     skill: AiSkill;
+    updateAvailable?: boolean;
 }
 
-const AiSkillListItem = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillListItemProps) => {
+const AiSkillListItem = ({deleteSkill, onDownload, onUpdate, skill, updateAvailable}: AiSkillListItemProps) => {
     const {
         handleClick,
         handleDeleteClick,
@@ -48,7 +50,11 @@ const AiSkillListItem = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillList
                 tabIndex={0}
             >
                 <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold">{skill.name}</div>
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                        {skill.name}
+
+                        {updateAvailable && <Badge label="Update available" styleType="warning-outline" />}
+                    </div>
 
                     {skill.description && (
                         <div

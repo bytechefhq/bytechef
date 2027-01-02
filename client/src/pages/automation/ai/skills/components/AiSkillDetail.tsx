@@ -3,6 +3,7 @@ import Button from '@/components/Button/Button';
 import LoadingIcon from '@/components/LoadingIcon';
 import AiSkillDeleteAlertDialog from '@/pages/automation/ai/skills/components/AiSkillDeleteAlertDialog';
 import AiSkillFileAddDialog from '@/pages/automation/ai/skills/components/AiSkillFileAddDialog';
+import AiSkillSourceBar from '@/pages/automation/ai/skills/components/AiSkillSourceBar';
 import AiSkillVersionHistorySheet from '@/pages/automation/ai/skills/components/AiSkillVersionHistorySheet';
 import useAiSkillDetail, {
     type FileTreeNodeI,
@@ -349,6 +350,18 @@ const AiSkillDetailRoute = () => {
 
     return (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <AiSkillSourceBar
+                key={skill.id}
+                onUpdated={() => {
+                    setIsContentDirty(false);
+                    latestContentRef.current = '';
+
+                    handleRestored();
+                }}
+                skillId={skill.id}
+                unsavedChanges={isContentDirty}
+            />
+
             <div className="flex min-h-0 flex-1 overflow-hidden">
                 <div className="w-60 shrink-0 border-r border-r-border/50 py-2 pr-2">
                     <div className="mb-1 flex items-center justify-between px-2">

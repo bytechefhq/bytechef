@@ -9,6 +9,7 @@ import {type QueryClient} from '@tanstack/react-query';
 export default function invalidateSkillQueries(queryClient: QueryClient) {
     void queryClient.invalidateQueries({queryKey: ['aiSkills']});
     void queryClient.invalidateQueries({queryKey: ['aiSkill']});
+    void queryClient.invalidateQueries({queryKey: ['aiSkillSources']});
     void queryClient.invalidateQueries({queryKey: ['aiSkillTags']});
     void queryClient.invalidateQueries({queryKey: ['aiSkillFilePaths']});
     void queryClient.invalidateQueries({queryKey: ['aiSkillFileContent']});

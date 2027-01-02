@@ -1,0 +1,85 @@
+extend type Query {
+    aiSkillImportPreview(
+        "owner/name or the https://github.com address of a repository or folder" repository: String!,
+        branch: String, path: String, connectionId: ID): AiSkillImportPreview!
+    aiSkillSources: [AiSkillSource!]!
+    "The changes between the skill and its repository"
+    aiSkillUpdate(id: ID!): AiSkillUpdate!
+}
+
+extend type Mutation {
+    acceptAiSkillUpdate(
+        id: ID!, "The commit from aiSkillUpdate" commitSha: String!,
+        "The version from aiSkillUpdate" version: Int!): AiSkill!
+    checkAiSkillUpdate(id: ID!): AiSkillSource!
+    deleteAiSkillSource(id: ID!): Boolean!
+    importAiSkills(input: AiSkillImportInput!): [AiSkill!]!
+}
+
+input AiSkillImportInput {
+    repositoryOwner: String!
+    repositoryName: String!
+    branch: String!
+    "The commit from aiSkillImportPreview"
+    commitSha: String!
+    paths: [String!]!
+    connectionId: ID
+    "Keeps the link to the repository so that updates can be found"
+    linked: Boolean!
+}
+
+enum AiSkillFileChangeType {
+    ADDED
+    CHANGED
+    REMOVED
+}
+
+type AiSkillImportCandidate {
+    path: String!
+    name: String!
+    description: String
+    fileCount: Int!
+    "The scripts that an agent can run"
+    scriptCount: Int!
+    size: Long!
+    "Why the skill cannot be imported"
+    problem: String
+}
+
+type AiSkillImportPreview {
+    repositoryOwner: String!
+    repositoryName: String!
+    branch: String!
+    commitSha: String!
+    candidates: [AiSkillImportCandidate!]!
+}
+
+type AiSkillSource {
+    aiSkillId: ID!
+    repositoryOwner: String!
+    repositoryName: String!
+    branch: String!
+    path: String!
+    commitSha: String!
+    updateAvailable: Boolean!
+    "Epoch milliseconds (UTC)"
+    checkedDate: Long!
+}
+
+type AiSkillUpdate {
+    commitSha: String!
+    "The version of the skill that the changes were compared with"
+    version: Int!
+    name: String!
+    description: String
+    editedSinceImport: Boolean!
+    files: [AiSkillUpdateFile!]!
+}
+
+type AiSkillUpdateFile {
+    path: String!
+    changeType: AiSkillFileChangeType!
+    binary: Boolean!
+    currentContent: String
+    newContent: String
+}

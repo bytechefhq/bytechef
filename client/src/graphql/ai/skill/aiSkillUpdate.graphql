@@ -1,0 +1,16 @@
+query aiSkillUpdate($id: ID!) {
+    aiSkillUpdate(id: $id) {
+        commitSha
+        version
+        name
+        description
+        editedSinceImport
+        files {
+            path
+            changeType
+            binary
+            currentContent
+            newContent
+        }
+    }
+}

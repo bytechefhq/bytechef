@@ -33,6 +33,7 @@ import com.bytechef.platform.ai.skill.service.AiSkillVersionService;
 import com.bytechef.platform.ai.skill.service.AiSkillWriter;
 import com.bytechef.platform.ai.skill.util.AiSkillArchive;
 import com.bytechef.platform.ai.skill.util.AiSkillContentHash;
+import com.bytechef.platform.ai.skill.util.AiSkillMetadataValidator;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -47,7 +48,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -66,14 +66,7 @@ import org.springframework.util.Assert;
  */
 @Service
 @Transactional
-@SuppressFBWarnings(
-    value = "REDOS",
-    justification = "SKILL_NAME_PATTERN uses fixed separators between character classes — runs in linear time")
 class AiSkillFacadeImpl implements AiSkillFacade {
-
-    private static final int MAX_SKILL_NAME_LENGTH = 64;
-    private static final int MAX_SKILL_DESCRIPTION_LENGTH = 1024;
-    private static final Pattern SKILL_NAME_PATTERN = Pattern.compile("^[a-zA-Z0-9]+([- ][a-zA-Z0-9]+)*$");
 
     private static final Logger log = LoggerFactory.getLogger(AiSkillFacadeImpl.class);
 
@@ -131,8 +124,8 @@ class AiSkillFacadeImpl implements AiSkillFacade {
             }
         }
 
-        validateSkillName(skillName);
-        validateSkillDescription(skillDescription);
+        AiSkillMetadataValidator.validateName(skillName);
+        AiSkillMetadataValidator.validateDescription(skillDescription);
 
         skillName = generateUniqueName(skillName);
 
@@ -383,10 +376,10 @@ class AiSkillFacadeImpl implements AiSkillFacade {
         Assert.notNull(files, "files must not be null");
 
         if (name != null) {
-            validateSkillName(name);
+            AiSkillMetadataValidator.validateName(name);
         }
 
-        validateSkillDescription(description);
+        AiSkillMetadataValidator.validateDescription(description);
         validateAdditionalFilePaths(files);
 
         for (Map.Entry<String, String> entry : files.entrySet()) {
@@ -530,32 +523,6 @@ class AiSkillFacadeImpl implements AiSkillFacade {
         return name + "-" + System.currentTimeMillis();
     }
 
-    private void validateSkillName(String name) {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Skill name must not be blank");
-        }
-
-        if (name.length() > MAX_SKILL_NAME_LENGTH) {
-            throw new IllegalArgumentException(
-                "Skill name must be at most " + MAX_SKILL_NAME_LENGTH + " characters: '" + name + "'");
-        }
-
-        if (!SKILL_NAME_PATTERN.matcher(name)
-            .matches()) {
-
-            throw new IllegalArgumentException(
-                "Skill name must contain only letters, digits, single hyphens, or single spaces — " +
-                    "no leading, trailing, or consecutive separators (got '" + name + "')");
-        }
-    }
-
-    private void validateSkillDescription(@Nullable String description) {
-        if (description != null && description.length() > MAX_SKILL_DESCRIPTION_LENGTH) {
-            throw new IllegalArgumentException(
-                "Skill description must be at most " + MAX_SKILL_DESCRIPTION_LENGTH + " characters");
-        }
-    }
-
     private void validateSkillMdFrontmatter(String content) {
         Map<String, String> frontmatter = AiSkillArchive.parseFrontmatter(content);
 
@@ -570,12 +537,12 @@ class AiSkillFacadeImpl implements AiSkillFacade {
             throw new IllegalArgumentException("SKILL.md frontmatter must include a 'name' field");
         }
 
-        validateSkillName(name);
+        AiSkillMetadataValidator.validateName(name);
 
         String description = frontmatter.get("description");
 
         if (description != null) {
-            validateSkillDescription(description);
+            AiSkillMetadataValidator.validateDescription(description);
         }
     }
 

@@ -1,6 +1,11 @@
 import {useAiSkillsStore} from '@/pages/automation/ai/skills/stores/useAiSkillsStore';
 import downloadAiSkill from '@/pages/automation/ai/skills/utils/downloadAiSkill';
-import {AiSkill, useDeleteAiSkillMutation, useUpdateAiSkillMutation} from '@/shared/middleware/graphql';
+import {
+    AiSkill,
+    useAiSkillSourcesQuery,
+    useDeleteAiSkillMutation,
+    useUpdateAiSkillMutation,
+} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useMemo} from 'react';
 import {useSearchParams} from 'react-router-dom';
@@ -20,6 +25,18 @@ export default function useAiSkillsList(skills: AiSkill[]) {
                 .filter((skill) => skill.name.toLowerCase().includes(searchQuery.toLowerCase()))
                 .filter((skill) => !tagId || (skill.tags ?? []).some((tag) => String(tag.id) === tagId)),
         [searchQuery, skills, tagId]
+    );
+
+    const {data: sourcesData} = useAiSkillSourcesQuery();
+
+    const updateAvailableSkillIds = useMemo(
+        () =>
+            new Set(
+                (sourcesData?.aiSkillSources ?? [])
+                    .filter((source) => source.updateAvailable)
+                    .map((source) => source.aiSkillId)
+            ),
+        [sourcesData]
     );
 
     const deleteAiSkillMutation = useDeleteAiSkillMutation({
@@ -72,6 +89,7 @@ export default function useAiSkillsList(skills: AiSkill[]) {
         deleteSkill,
         filteredSkills,
         handleDownloadSkill,
+        updateAvailableSkillIds,
         updateSkill,
     };
 }
