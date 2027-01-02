@@ -139,7 +139,7 @@ Pull requests are the best way to propose changes to the codebase. We actively w
     ../gradlew -p apps/server-app bootRun
     ```
 
-    Add `-Pfast` to start faster with less memory. See [Faster server start](docs/dev/intellij-startup-optimization.md).
+    Add `-Pfast` to start faster with less memory. Add `--debug-jvm` to wait for a debugger on port 5005. See [Faster server start](docs/dev/intellij-startup-optimization.md).
 
 8. Add your changes. If you are adding a component, you can do that [Manually](https://docs.bytechef.io/developer-guide/build-component) or with a [Connector Generator](https://docs.bytechef.io/developer-guide/generate-component).
 9. Please add tests for your changes. Server-side changes require JUnit/Integration tests.

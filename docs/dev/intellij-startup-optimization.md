@@ -7,7 +7,16 @@
 ```
 
 In IntelliJ, run or debug the `ServerApplication (Gradle Fast)` configuration. It starts the same task, so breakpoints
-work as usual. To attach a debugger from elsewhere, add `--debug-jvm` and connect to port 5005.
+work as usual.
+
+To debug a server started from the terminal:
+
+```bash
+./gradlew -p server/apps/server-app bootRun -Pfast --debug-jvm
+```
+
+The server waits until a debugger connects to port 5005. In IntelliJ use **Run > Attach to Process** or a Remote JVM Debug
+configuration.
 
 `-Pfast` sets two things for `bootRun`:
 
