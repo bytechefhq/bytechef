@@ -5,6 +5,7 @@
  */
 package com.bytechef.ee.automation.configuration.public_.web.rest;
 
+import com.bytechef.ee.automation.configuration.public_.web.rest.model.ProjectPullResultModel;
 import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -32,7 +33,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-14T19:07:56.006852+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:50:24.762611+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "project-git", description = "The Automation Project Git Public API")
 public interface ProjectGitApi {
@@ -47,7 +48,7 @@ public interface ProjectGitApi {
      * Pulls project from git repository.
      *
      * @param id The id of a project. (required)
-     * @return Successful operation. (status code 204)
+     * @return What the pull did with the project. (status code 200)
      */
     @Operation(
         operationId = "pullProjectFromGit",
@@ -55,16 +56,28 @@ public interface ProjectGitApi {
         description = "Pulls project from git repository.",
         tags = { "project-git" },
         responses = {
-            @ApiResponse(responseCode = "204", description = "Successful operation.")
+            @ApiResponse(responseCode = "200", description = "What the pull did with the project.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ProjectPullResultModel.class))
+            })
         }
     )
     @RequestMapping(
         method = RequestMethod.POST,
-        value = ProjectGitApi.PATH_PULL_PROJECT_FROM_GIT
+        value = ProjectGitApi.PATH_PULL_PROJECT_FROM_GIT,
+        produces = { "application/json" }
     )
-    default ResponseEntity<Void> pullProjectFromGit(
+    default ResponseEntity<ProjectPullResultModel> pullProjectFromGit(
         @Parameter(name = "id", description = "The id of a project.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id
     ) {
+        getRequest().ifPresent(request -> {
+            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"publishBlockers\" : [ \"publishBlockers\", \"publishBlockers\" ], \"published\" : true }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+            }
+        });
         return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
 
     }

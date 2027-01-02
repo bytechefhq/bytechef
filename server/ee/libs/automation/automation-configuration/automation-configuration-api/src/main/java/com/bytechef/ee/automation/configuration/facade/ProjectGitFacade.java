@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.configuration.facade;
 
 import com.bytechef.ee.automation.configuration.domain.ProjectGitConfiguration;
+import com.bytechef.ee.automation.configuration.dto.ProjectPullResultDTO;
 import java.util.List;
 
 /**
@@ -19,7 +20,7 @@ public interface ProjectGitFacade {
 
     List<String> getRemoteBranches(long projectId);
 
-    void pullProjectFromGit(long projectId);
+    ProjectPullResultDTO pullProjectFromGit(long projectId);
 
     String pushProjectToGit(long projectId, String commitMessage);
 

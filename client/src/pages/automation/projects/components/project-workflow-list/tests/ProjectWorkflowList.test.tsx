@@ -68,12 +68,12 @@ vi.mock('@/pages/automation/projects/components/project-workflow-list/ProjectWor
 
 const mockProject = {id: 7, lastProjectVersion: 1, name: 'Test Project', workspaceId: 1};
 
-const renderProjectWorkflowList = () =>
+const renderProjectWorkflowList = (codeWorkflow = false) =>
     render(
         <TooltipProvider>
             <ProjectWorkflowList
                 componentDefinitions={[]}
-                project={mockProject}
+                project={{...mockProject, codeWorkflow}}
                 queryEnabled
                 taskDispatcherDefinitions={[]}
             />
@@ -99,6 +99,14 @@ describe('ProjectWorkflowList', () => {
     afterEach(() => {
         resetAll();
         vi.clearAllMocks();
+    });
+
+    it('offers no way to add a workflow to a code project', () => {
+        renderProjectWorkflowList(true);
+
+        expect(screen.getByText('No Workflows')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Create Workflow'})).not.toBeInTheDocument();
+        expect(document.querySelector('[aria-haspopup="menu"]')).not.toBeInTheDocument();
     });
 
     it('should render the workflows when the project has some', () => {

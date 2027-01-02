@@ -68,10 +68,9 @@ describe('getDeploymentAttention', () => {
         });
     });
 
-    it('flags an enabled deployment with no workflows at all', () => {
-        expect(getDeploymentAttention(deployment({projectDeploymentWorkflows: []}))).toEqual({
-            kind: 'noEnabledWorkflows',
-        });
+    it('does not flag an enabled deployment that has no workflows, since it has only apps', () => {
+        expect(getDeploymentAttention(deployment({projectDeploymentWorkflows: []}))).toBeUndefined();
+        expect(getDeploymentAttention(deployment({projectDeploymentWorkflows: undefined}))).toBeUndefined();
     });
 
     it('counts failed and payment-required runs and keeps the latest failure time', () => {
@@ -289,8 +288,8 @@ describe('version sort, sort labels, project groups and freezing', () => {
 
     it('skips deployments without an id when freezing the groups', () => {
         const freeze = freezeDeploymentGroups([
-            deployment({id: undefined, projectDeploymentWorkflows: []}),
-            deployment({id: 7, projectDeploymentWorkflows: []}),
+            deployment({id: undefined, projectDeploymentWorkflows: [workflow({enabled: false})]}),
+            deployment({id: 7, projectDeploymentWorkflows: [workflow({enabled: false})]}),
         ]);
 
         expect([...freeze.knownIds]).toEqual([7]);

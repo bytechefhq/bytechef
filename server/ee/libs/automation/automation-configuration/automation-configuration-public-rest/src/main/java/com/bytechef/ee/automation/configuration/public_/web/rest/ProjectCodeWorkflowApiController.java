@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.configuration.public_.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.automation.configuration.public_.web.rest.converter.CaseInsensitiveEnumPropertyEditorSupport;
 import com.bytechef.ee.automation.configuration.public_.web.rest.model.EnvironmentModel;
@@ -17,6 +18,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
+import java.util.List;
 import java.util.Objects;
 import org.apache.commons.lang3.Validate;
 import org.springframework.http.ResponseEntity;
@@ -50,13 +52,14 @@ public class ProjectCodeWorkflowApiController implements ProjectCodeWorkflowApi 
 
     @Override
     public ResponseEntity<Void> deployProject(
-        Long workspaceId, MultipartFile projectFile, EnvironmentModel xEnvironment, Boolean enable) {
+        Long workspaceId, MultipartFile projectFile, EnvironmentModel xEnvironment, Boolean enable,
+        List<String> acknowledgedContentKeys) {
 
         try {
             projectCodeWorkflowFacade.save(
                 Validate.notNull(workspaceId, "workspaceId"), projectFile.getBytes(),
                 Language.of(Objects.requireNonNull(projectFile.getOriginalFilename())), getEnvironment(xEnvironment),
-                enable);
+                enable, ProjectPublishOptions.of(acknowledgedContentKeys));
         } catch (IOException e) {
             throw new RuntimeException(e);
         }

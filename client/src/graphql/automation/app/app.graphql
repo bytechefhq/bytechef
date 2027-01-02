@@ -8,10 +8,11 @@ query app($id: ID!) {
         tagIds
         hasIcon
         portalDiscoverable
+        projectId
         workspaceId
+        kind
         ownerUserId
         status
-        visibility
         instances {
             id
             uuid
@@ -25,7 +26,10 @@ query app($id: ID!) {
             environmentId
             name
             ownerUserId
-            status
+            projectDeploymentId
+            enabled
+            inVersion
+            projectVersion
             visibility
             hostingTarget
             url
@@ -40,14 +44,6 @@ query app($id: ID!) {
             lastModifiedBy
             lastModifiedDate
             version
-        }
-        foreignInstances {
-            id
-            name
-            workspaceId
-            environmentId
-            status
-            currentAppDeploymentId
         }
         createdBy
         createdDate

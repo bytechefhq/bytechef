@@ -23,6 +23,7 @@ import com.bytechef.ee.automation.configuration.promotion.deployment.ProjectVers
 import com.bytechef.ee.automation.configuration.promotion.deployment.PromotionPreviews;
 import com.bytechef.ee.automation.configuration.promotion.exception.ProjectDeploymentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
+import com.bytechef.ee.automation.promotion.contributor.ProjectDeploymentPromotionExtension.Preview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
@@ -104,9 +105,7 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
         ProjectDeployment source = loadSource(sourceId, sourceEnvironment, targetEnvironment);
         Project project = projectService.getProject(getProjectId(source));
 
-        return projectDeploymentDependencyResolver.resolve(
-            project.getWorkspaceId(), projectDeploymentPromoter.collectReferences(source), sourceEnvironment,
-            targetEnvironment);
+        return getDependencies(source, project.getWorkspaceId(), sourceEnvironment, targetEnvironment);
     }
 
     @Override
@@ -143,6 +142,14 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
             projectDeploymentPromoter.predictMissingConnectionWarnings(
                 source, existingTarget.orElse(null), existingTargetConnectionMap, suggestedMappings));
 
+        PromotionDependencies dependencies = getDependencies(
+            source, project.getWorkspaceId(), sourceEnvironment, targetEnvironment);
+        Preview extensionPreview = projectDeploymentPromoter.previewExtensions(
+            source, targetEnvironment, existingTarget.orElse(null), dependencies.dependencies());
+
+        changes.addAll(extensionPreview.changes());
+        warnings.addAll(extensionPreview.warnings());
+
         return new EnvironmentPromotionPreview(
             RESOURCE_TYPE, sourceId, source.getEnvironment(), targetEnvironment,
             existingTarget.map(ProjectDeployment::getId)
@@ -152,7 +159,8 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
             PromotionPreviews.connectionMappings(
                 sourceBindings, existingTargetConnectionMap, connectionService,
                 workspaceConnectionEnvironmentMapper.candidatesLookup(project.getWorkspaceId(), targetEnvironment)),
-            warnings, changes, PromotionChangeHashes.destructiveChangesHash(changes));
+            warnings, changes,
+            PromotionChangeHashes.destructiveChangesHash(changes, extensionPreview.fingerprints()));
     }
 
     @Override
@@ -182,9 +190,16 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
 
         Optional<ProjectDeployment> existingTarget = fetchTarget(source, targetEnvironment);
         List<PromotionChange> changes = predictChanges(source, existingTarget.orElse(null), project.getName());
+        Preview extensionPreview = projectDeploymentPromoter.previewExtensions(
+            source, targetEnvironment, existingTarget.orElse(null), List.of());
+
+        changes.addAll(extensionPreview.changes());
 
         PromotionChangeHashes.checkNotStale(
-            expectedDestructiveChangesHash, PromotionChangeHashes.destructiveChangesHash(changes));
+            expectedDestructiveChangesHash,
+            PromotionChangeHashes.destructiveChangesHash(changes, extensionPreview.fingerprints()));
+
+        projectDeploymentPromoter.validateExtensions(source, targetEnvironment, existingTarget.orElse(null));
 
         boolean created = existingTarget.isEmpty();
         ExistingTargetConnectionMap existingTargetConnectionMap = existingTarget
@@ -306,6 +321,13 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
                 "Project deployment id=%s is in %s, not in %s".formatted(sourceId, rowEnvironment, sourceEnvironment),
                 EnvironmentPromotionErrorType.SOURCE_ENVIRONMENT_MISMATCH);
         }
+    }
+
+    private PromotionDependencies getDependencies(
+        ProjectDeployment source, long workspaceId, Environment sourceEnvironment, Environment targetEnvironment) {
+
+        return projectDeploymentDependencyResolver.resolve(
+            workspaceId, projectDeploymentPromoter.collectReferences(source), sourceEnvironment, targetEnvironment);
     }
 
     private ProjectDeployment loadSource(long sourceId, Environment sourceEnvironment, Environment targetEnvironment) {

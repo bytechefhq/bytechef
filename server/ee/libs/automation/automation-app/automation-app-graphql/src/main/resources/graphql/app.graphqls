@@ -1,7 +1,7 @@
 extend type Query {
     app(id: ID!): App!
     appCategories(workspaceId: ID!): [Category!]!
-    appGrants(workspaceId: ID!, appId: ID!): [Long!]!
+    appConfirmedNeeds(appInstanceId: ID!): AppConfirmedNeeds!
     appApiCollections(appInstanceId: ID!): [AppApiCollectionBinding!]!
     appBindableApiCollections(appInstanceId: ID!): [AppBindableApiCollection!]!
     appBindableConnections(appInstanceId: ID!): [AppBindableConnection!]!
@@ -9,67 +9,66 @@ extend type Query {
     appBindings(appInstanceId: ID!): [AppBinding!]!
     appComponentOperations(componentName: String!, componentVersion: Int!): AppComponentOperations!
     appDataTables(appInstanceId: ID!): [AppDataTableBinding!]!
-    appDeployment(appInstanceId: ID!, appDeploymentId: ID!): AppDeployment!
-    appDeployments(appInstanceId: ID!, limit: Int = 50): [AppDeployment!]!
+    appDraft(appId: ID!): AppDraft!
     appInstance(id: ID!): AppInstance!
     appInstanceGrants(workspaceId: ID!, appInstanceId: ID!): [Long!]!
-    appInstanceVersions(appInstanceId: ID!, limit: Int = 50): [AppVersion!]!
-    appInstancePromotionTargets(sourceInstanceId: ID!, targetEnvironmentId: ID!): [AppInstance!]!
-    appInstances(appId: ID!): [AppInstance!]!
+    appMissingNeeds(appInstanceId: ID!, projectVersion: Int!): [AppMissingNeed!]!
+    appPreview(appId: ID!): AppPreview!
+    appReleases(appInstanceId: ID!, limit: Int = 50): [AppDeployment!]!
     appTags(workspaceId: ID!): [Tag!]!
     appUserAuthAvailable(workspaceId: ID!): Boolean!
-    appVersions(appId: ID!, limit: Int = 50): [AppVersion!]!
+    appVersions(appId: ID!): [AppVersion!]!
     appWorkflows(appInstanceId: ID!): [AppWorkflowBinding!]!
     apps(workspaceId: ID!): [App!]!
+    appsLeavingDraftCount(projectId: ID!, projectVersion: Int!): Int!
     byteChefAppSourceDiff(appId: ID!): ByteChefAppSourceDiff
-    hostedAppInstances(workspaceId: ID!, environmentId: ID!): [AppInstance!]!
     portalApps(environmentId: ID!): [PortalApp!]!
+    projectAppPublishReview(projectId: ID!): [AppPublishReview!]!
+    projectApps(projectId: ID!): [App!]!
+    projectDeploymentApps(projectDeploymentId: ID!): [AppInstance!]!
 }
 
 extend type Mutation {
-    acceptByteChefAppSource(appId: ID!, sha256: String!): Boolean!
-    bindAppApiCollection(appInstanceId: ID!, apiCollectionId: ID!): AppApiCollectionBinding!
-    bindAppConnection(appInstanceId: ID!, input: AppBindingInput!): AppBinding!
-    bindAppDataTable(appInstanceId: ID!, input: AppDataTableBindingInput!): AppDataTableBinding!
-    bindAppWorkflow(appInstanceId: ID!, input: AppWorkflowBindingInput!): AppWorkflowBinding!
-    cancelAppDeployment(appInstanceId: ID!, appDeploymentId: ID!): AppDeployment!
-    createApp(workspaceId: ID!, environmentId: ID!, input: AppInput!): AppInstanceSecretKey!
-    createAppInstance(
-        appId: ID!, workspaceId: ID!, environmentId: ID!, input: AppInstanceInput!
-    ): AppInstanceSecretKey!
-    createAppVersion(appId: ID!, input: AppVersionInput!): AppVersion!
+    acceptAppDraft(appId: ID!, sourceSha256: String, needsSha256: String!): AppDraft!
+    cancelAppRelease(appInstanceId: ID!, appReleaseId: ID!): AppDeployment!
+    confirmAppNeeds(appInstanceId: ID!, projectVersion: Int!, choices: AppNeedChoicesInput!): AppConfirmedNeeds!
+    createApp(projectId: ID!, input: AppInput!): App!
     deleteApp(id: ID!): Boolean!
-    deleteAppInstance(id: ID!): Boolean!
-    dismissAppInstancePromotion(appInstanceId: ID!, promotionId: ID!): Boolean!
-    dropAppInstancePendingPromotion(appInstanceId: ID!): Boolean!
-    linkAppInstancePromotionTarget(sourceInstanceId: ID!, targetInstanceId: ID!): AppInstance!
-    deployAppInstance(appInstanceId: ID!, appVersionId: ID!): AppDeployment!
-    grantAppAccess(workspaceId: ID!, appId: ID!, userId: ID!): Boolean!
+    deleteDormantApp(appInstanceId: ID!): Boolean!
+    enableAppInstance(id: ID!, enable: Boolean!): AppInstance!
     grantAppInstanceAccess(workspaceId: ID!, appInstanceId: ID!, userId: ID!): Boolean!
-    publishByteChefApp(appInstanceId: ID!, versionName: String!, acceptedSha256: String!): AppDeployment!
-    recordAppDeployment(appInstanceId: ID!, input: AppDeploymentRecordInput!): AppDeployment!
-    revokeAppAccess(workspaceId: ID!, appId: ID!, userId: ID!): Boolean!
     revokeAppInstanceAccess(workspaceId: ID!, appInstanceId: ID!, userId: ID!): Boolean!
     recordAppLaunch(appInstanceId: ID!): Boolean!
-    rollbackAppInstance(appInstanceId: ID!, appVersionId: ID!): AppDeployment!
+    retryAppRelease(appInstanceId: ID!): AppDeployment!
     rotateAppInstanceSecretKey(id: ID!): AppInstanceSecretKey!
+    rotateAppPreviewKey(appId: ID!): AppInstanceSecretKey!
+    setAppCommit(appId: ID!, gitRef: String, gitCommitSha: String!): AppCommit!
     setAppFavorite(appId: ID!, favorite: Boolean!): Boolean!
     setAppInstanceVisibility(workspaceId: ID!, appInstanceId: ID!, visibility: ResourceVisibility!): Boolean!
-    setAppVisibility(workspaceId: ID!, appId: ID!, visibility: ResourceVisibility!): Boolean!
+    setAppPreviewChoices(appId: ID!, choices: AppNeedChoicesInput!, workflowProjectDeploymentId: ID): AppPreview!
     setByteChefAppSourceDraft(appId: ID!, assetFileId: ID!): Boolean!
-    unbindAppApiCollection(appInstanceId: ID!, apiCollectionId: ID!): Boolean!
-    unbindAppConnection(appInstanceId: ID!, bindingKey: String!): Boolean!
-    unbindAppDataTable(appInstanceId: ID!, key: String!): Boolean!
-    unbindAppWorkflow(appInstanceId: ID!, workflowKey: String!): Boolean!
     updateApp(id: ID!, input: AppUpdateInput!): App!
-    unlinkAppInstancePromotionTarget(targetInstanceId: ID!): AppInstance!
+    updateAppNeeds(appId: ID!, needs: AppNeedsInput!): AppDraft!
     updateAppInstance(id: ID!, input: AppInstanceUpdateInput!): AppInstance!
     updateAppInstanceConfiguration(id: ID!, configuration: Map!): AppInstance!
     updateAppInstanceDeploymentSettings(id: ID!, input: AppInstanceDeploymentSettingsInput!): AppInstance!
-    updateAppInstanceStatus(id: ID!, status: AppInstanceStatus!): AppInstance!
     updateAppInstanceUserAuth(id: ID!, userAuthMode: AppUserAuthMode!): AppInstance!
+    updateAppPreviewUserAuth(appId: ID!, userAuthMode: AppUserAuthMode!): AppPreview!
     updateAppStatus(id: ID!, status: AppStatus!): App!
     updateAppTags(id: ID!, tags: [TagInput!]!): App!
+    withdrawAppNeed(appInstanceId: ID!, kind: AppNeedKind!, key: String!, needHash: String!): AppConfirmedNeeds!
+}
+
+enum AppNeedKind {
+    API_COLLECTION
+    CONNECTION
+    TABLE
+    WORKFLOW
+}
+
+enum AppKind {
+    BYTECHEF
+    STANDALONE
 }
 
 enum AppStatus {
@@ -77,12 +76,6 @@ enum AppStatus {
     ACTIVE
     SUSPENDED
     ARCHIVED
-}
-
-enum AppInstanceStatus {
-    ACTIVE
-    SUSPENDED
-    TERMINATED
 }
 
 enum AppHostingTarget {
@@ -117,13 +110,6 @@ enum AppDeploymentProviderType {
     BYTECHEF
 }
 
-enum AppInstancePromotionStatus {
-    DEPLOYING
-    BINDINGS_ONLY
-    COMPLETED
-    FAILED
-}
-
 enum AppDeploymentStatus {
     QUEUED
     BUILDING
@@ -137,17 +123,16 @@ type App {
     uuid: String!
     name: String!
     description: String
+    projectId: ID!
     workspaceId: ID!
+    kind: AppKind!
     ownerUserId: ID!
     categoryId: ID
     tagIds: [ID!]!
     hasIcon: Boolean!
     status: AppStatus!
-    visibility: String!
     portalDiscoverable: Boolean!
     instances: [AppInstance!]!
-    foreignInstances: [ForeignAppInstance!]!
-    versions(limit: Int = 50): [AppVersion!]!
     createdBy: String
     createdDate: String
     lastModifiedBy: String
@@ -172,7 +157,10 @@ type AppInstance {
     environmentId: ID!
     name: String!
     ownerUserId: ID!
-    status: AppInstanceStatus!
+    projectDeploymentId: ID
+    enabled: Boolean!
+    inVersion: Boolean!
+    projectVersion: Int
     visibility: String!
     hostingTarget: AppHostingTarget!
     url: String
@@ -186,9 +174,6 @@ type AppInstance {
     deploymentProviderAvailable: Boolean!
     deploymentSettings: Map!
     deployments(limit: Int = 50): [AppDeployment!]!
-    latestCompletedPromotion: AppInstancePromotion
-    linkedInstances: [AppInstance!]!
-    pendingPromotion: AppInstancePromotion
     createdBy: String
     createdDate: String
     lastModifiedBy: String
@@ -199,12 +184,17 @@ type AppInstance {
 type AppVersion {
     id: ID!
     appId: ID!
-    name: String!
+    projectVersion: Int!
     gitRef: String
     gitCommitSha: String
-    description: String
+    neededWorkflows: [AppNeededWorkflow!]!
     createdBy: String
     createdDate: String
+}
+
+type AppNeededWorkflow {
+    projectUuid: ID!
+    workflowUuid: String!
 }
 
 type AppDeployment {
@@ -220,31 +210,7 @@ type AppDeployment {
     createdBy: String
     createdDate: String
     finishedDate: String
-}
-
-type AppInstancePromotion {
-    id: ID!
-    status: AppInstancePromotionStatus!
-    version: AppVersion!
-    deployment: AppDeployment
-    widenings: Int!
-    narrowings: Int!
-    retargets: Int!
-    skipped: Int!
-    reverted: Int!
-    warnings: [String!]!
-    reason: String
-    ciDeployRequired: Boolean!
-    createdDate: String
-}
-
-type ForeignAppInstance {
-    id: ID!
-    name: String!
-    workspaceId: ID!
-    environmentId: ID!
-    status: AppInstanceStatus!
-    currentAppDeploymentId: ID
+    gitCommitSha: String
 }
 
 type AppInstanceSecretKey {
@@ -308,7 +274,7 @@ type AppWorkflowBinding {
     id: ID!
     appInstanceId: ID!
     workflowKey: String!
-    projectDeploymentId: ID!
+    projectDeploymentId: ID
     projectDeploymentName: String
     workflowUuid: String!
     workflowName: String
@@ -328,6 +294,76 @@ type AppServerSetValue {
     column: String!
     type: AppServerSetValueType!
     value: Any
+}
+
+type AppCommit {
+    gitRef: String
+    gitCommitSha: String!
+    needsAccepted: Boolean!
+}
+
+type AppDraft {
+    appId: ID!
+    kind: AppKind!
+    accepted: Boolean!
+    acceptedDate: String
+    needs: AppNeeds!
+    needsSha256: String!
+    needsAccepted: Boolean!
+    acceptedNeeds: AppNeeds
+    sourceSha256: String
+    sourceAccepted: Boolean!
+    acceptedSourceSha256: String
+    gitRef: String
+    gitCommitSha: String
+    acceptedGitRef: String
+    acceptedGitCommitSha: String
+}
+
+type AppNeeds {
+    workflows: [AppWorkflowNeed!]!
+    tables: [AppDataTableNeed!]!
+    connections: [AppConnectionNeed!]!
+    apiCollections: [AppApiCollectionNeed!]!
+}
+
+type AppWorkflowNeed {
+    key: String!
+    projectUuid: String!
+    workflowUuid: String!
+    inputSchema: Map
+    outputSchema: Map
+}
+
+type AppDataTableNeed {
+    key: String!
+    tableName: String!
+    columns: [AppDataTableNeedColumn!]!
+    operations: [AppDataTableOperation!]!
+    ownerColumn: String
+    writableColumns: [String!]!
+    serverSetValues: [AppServerSetValue!]!
+}
+
+type AppDataTableNeedColumn {
+    name: String!
+    type: ColumnType!
+}
+
+type AppConnectionNeed {
+    key: String!
+    componentName: String!
+    connectionVersion: Int!
+    actionNames: [String!]!
+    toolNames: [String!]!
+    proxyEnabled: Boolean!
+    proxyAllowedMethods: [String!]!
+}
+
+type AppApiCollectionNeed {
+    key: String!
+    name: String!
+    endpoints: [String!]!
 }
 
 type ByteChefAppSourceDiff {
@@ -379,9 +415,7 @@ input AppCategoryInput {
 input AppInput {
     name: String!
     description: String
-    hostingTarget: AppHostingTarget!
-    userAuthMode: AppUserAuthMode
-    visibility: String
+    kind: AppKind!
     category: AppCategoryInput
     portalDiscoverable: Boolean
 }
@@ -393,15 +427,7 @@ input AppUpdateInput {
     portalDiscoverable: Boolean
 }
 
-input AppInstanceInput {
-    name: String!
-    hostingTarget: AppHostingTarget!
-    userAuthMode: AppUserAuthMode
-    visibility: String
-}
-
 input AppInstanceUpdateInput {
-    name: String
     hostingTarget: AppHostingTarget
     url: String
 }
@@ -411,45 +437,114 @@ input AppInstanceDeploymentSettingsInput {
     deploymentSettings: Map
 }
 
-input AppVersionInput {
-    name: String!
-    gitRef: String
-    gitCommitSha: String
-    description: String
-}
-
-input AppDeploymentRecordInput {
-    versionName: String!
-    url: String
-    gitCommitSha: String
-}
-
-input AppBindingInput {
-    bindingKey: String!
-    connectionId: ID!
-    actionNames: [String!]!
-    toolNames: [String!]!
-    proxyEnabled: Boolean!
-    proxyAllowedMethods: [String!]!
-}
-
-input AppDataTableBindingInput {
-    key: String!
-    dataTableId: ID!
-    operations: [AppDataTableOperation!]!
-    ownerColumn: String
-    writableColumns: [String!]!
-    serverSetValues: [AppServerSetValueInput!]!
-}
-
 input AppServerSetValueInput {
     column: String!
     type: AppServerSetValueType!
     value: Any
 }
 
-input AppWorkflowBindingInput {
-    workflowKey: String!
-    projectDeploymentId: ID!
+input AppNeedsInput {
+    workflows: [AppWorkflowNeedInput!]!
+    tables: [AppDataTableNeedInput!]!
+    connections: [AppConnectionNeedInput!]!
+    apiCollections: [AppApiCollectionNeedInput!]!
+}
+
+input AppWorkflowNeedInput {
+    key: String!
+    projectUuid: String!
     workflowUuid: String!
+    inputSchema: Map
+    outputSchema: Map
+}
+
+input AppDataTableNeedInput {
+    key: String!
+    tableName: String!
+    columns: [AppDataTableNeedColumnInput!]!
+    operations: [AppDataTableOperation!]!
+    ownerColumn: String
+    writableColumns: [String!]!
+    serverSetValues: [AppServerSetValueInput!]!
+}
+
+input AppDataTableNeedColumnInput {
+    name: String!
+    type: ColumnType!
+}
+
+input AppConnectionNeedInput {
+    key: String!
+    componentName: String!
+    connectionVersion: Int!
+    actionNames: [String!]!
+    toolNames: [String!]!
+    proxyEnabled: Boolean!
+    proxyAllowedMethods: [String!]!
+}
+
+input AppApiCollectionNeedInput {
+    key: String!
+    name: String!
+    endpoints: [String!]!
+}
+
+type AppConfirmedNeed {
+    kind: AppNeedKind!
+    key: String!
+    needHash: String!
+    need: Map!
+    fillingId: ID
+    usedByLiveVersion: Boolean!
+    coveredByOtherRow: Boolean!
+}
+
+type AppMissingNeed {
+    kind: AppNeedKind!
+    key: String!
+    needHash: String!
+    need: Map!
+    label: String!
+}
+
+type AppConfirmedNeeds {
+    appInstanceId: ID!
+    needs: [AppConfirmedNeed!]!
+}
+
+type AppPreview {
+    appInstance: AppInstance!
+    workflowProjectDeploymentId: ID
+    choices: AppConfirmedNeeds!
+    missingNeeds: [String!]!
+}
+
+enum AppPublishReviewState {
+    PUBLISHED
+    LEFT_OUT
+    CHANGED
+    WORKFLOW_MISSING
+}
+
+type AppPublishReview {
+    appId: ID!
+    name: String!
+    state: AppPublishReviewState!
+    details: String
+    sourceSha256: String
+    needsSha256: String
+    needsAcceptedAfterSource: Boolean!
+    contentKey: String
+}
+
+input AppNeedChoiceInput {
+    key: String!
+    id: ID!
+}
+
+input AppNeedChoicesInput {
+    tables: [AppNeedChoiceInput!]
+    connections: [AppNeedChoiceInput!]
+    projectDeployments: [AppNeedChoiceInput!]
+    apiCollections: [AppNeedChoiceInput!]
 }

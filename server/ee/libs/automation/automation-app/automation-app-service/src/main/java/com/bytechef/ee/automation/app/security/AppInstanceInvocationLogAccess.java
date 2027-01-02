@@ -10,8 +10,10 @@ package com.bytechef.ee.automation.app.security;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
+import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
+import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.platform.external.invocation.log.security.ExternalInvocationLogAppInstanceAccess;
 import com.bytechef.ee.platform.external.invocation.log.security.ViewableAppInstances;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -19,6 +21,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,15 +37,19 @@ public class AppInstanceInvocationLogAccess implements ExternalInvocationLogAppI
     private static final String APP_VIEW = "APP_VIEW";
 
     private final AppInstanceService appInstanceService;
+    private final AppProjectAccess appProjectAccess;
+    private final AppService appService;
     private final PermissionService permissionService;
     private final ResourceVisibilityResolver resourceVisibilityResolver;
 
     @SuppressFBWarnings("EI")
     public AppInstanceInvocationLogAccess(
-        AppInstanceService appInstanceService, PermissionService permissionService,
-        ResourceVisibilityResolver resourceVisibilityResolver) {
+        AppInstanceService appInstanceService, AppProjectAccess appProjectAccess, AppService appService,
+        PermissionService permissionService, ResourceVisibilityResolver resourceVisibilityResolver) {
 
         this.appInstanceService = appInstanceService;
+        this.appProjectAccess = appProjectAccess;
+        this.appService = appService;
         this.permissionService = permissionService;
         this.resourceVisibilityResolver = resourceVisibilityResolver;
     }
@@ -54,6 +61,17 @@ public class AppInstanceInvocationLogAccess implements ExternalInvocationLogAppI
         }
 
         return ViewableAppInstances.only(getViewableAppInstanceIds(workspaceId, environment));
+    }
+
+    private Set<Long> getAccessibleAppIds(long workspaceId, List<AppInstance> appInstances) {
+        Set<Long> appIds = appInstances.stream()
+            .map(AppInstance::getAppId)
+            .collect(Collectors.toSet());
+
+        return appProjectAccess.filterAccessible(workspaceId, appService.getAppsByIds(appIds))
+            .stream()
+            .map(App::getId)
+            .collect(Collectors.toSet());
     }
 
     private Set<Long> getViewableAppInstanceIds(long workspaceId, int environment) {
@@ -76,9 +94,12 @@ public class AppInstanceInvocationLogAccess implements ExternalInvocationLogAppI
             return Set.of();
         }
 
+        Set<Long> accessibleAppIds = getAccessibleAppIds(workspaceId, appInstances);
+
         return resourceVisibilityResolver.filterVisibleIds(
             APP_INSTANCE, workspaceId,
             appInstances.stream()
+                .filter(appInstance -> accessibleAppIds.contains(appInstance.getAppId()))
                 .map(appInstance -> new VisibilityRecord(
                     appInstance.getId(), appInstance.getVisibility(), appInstance.getCreatedBy()))
                 .toList());

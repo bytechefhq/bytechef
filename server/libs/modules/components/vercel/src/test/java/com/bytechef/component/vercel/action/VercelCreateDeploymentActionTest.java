@@ -29,6 +29,8 @@ import static org.mockito.Mockito.when;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Context.Http.Body;
 import com.bytechef.component.definition.Context.Http.BodyContentType;
+import com.bytechef.component.definition.Context.Http.Configuration;
+import com.bytechef.component.definition.Context.Http.Configuration.ConfigurationBuilder;
 import com.bytechef.component.definition.Context.Http.Executor;
 import com.bytechef.component.definition.Context.Http.Response;
 import com.bytechef.component.definition.Parameters;
@@ -36,6 +38,7 @@ import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.component.test.definition.extension.MockContextSetupExtension;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -50,6 +53,8 @@ import org.mockito.ArgumentCaptor;
 class VercelCreateDeploymentActionTest {
 
     private final ArgumentCaptor<Body> bodyArgumentCaptor = forClass(Body.class);
+    private final ArgumentCaptor<ConfigurationBuilder> configurationBuilderArgumentCaptor =
+        forClass(ConfigurationBuilder.class);
     private final ArgumentCaptor<Object[]> queryArgumentCaptor = forClass(Object[].class);
     private final ArgumentCaptor<String> stringArgumentCaptor = forClass(String.class);
 
@@ -88,6 +93,14 @@ class VercelCreateDeploymentActionTest {
                     Map.of("type", "github", "org", "acme", "repo", "web", "ref", "main", "sha", "abc123")),
                 BodyContentType.JSON),
             bodyArgumentCaptor.getValue());
+
+        verify(mockedExecutor).configuration(configurationBuilderArgumentCaptor.capture());
+
+        ConfigurationBuilder configurationBuilder = configurationBuilderArgumentCaptor.getValue();
+
+        Configuration configuration = configurationBuilder.build();
+
+        assertEquals(Duration.ofSeconds(30), configuration.getRequestTimeout());
     }
 
     @Test

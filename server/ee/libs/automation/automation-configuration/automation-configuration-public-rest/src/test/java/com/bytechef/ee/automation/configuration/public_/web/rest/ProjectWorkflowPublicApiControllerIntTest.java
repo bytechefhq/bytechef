@@ -35,6 +35,7 @@ import com.bytechef.automation.configuration.dto.WorkflowApplyResultDTO;
 import com.bytechef.automation.configuration.exception.WorkflowApplyException;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.automation.configuration.workflow.WorkflowKind;
@@ -52,6 +53,7 @@ import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.domain.TenantKey;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -416,19 +418,22 @@ class ProjectWorkflowPublicApiControllerIntTest {
 
     @Test
     void testPublishReturnsNewDraftIdsAndVersions() throws Exception {
-        when(projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, "first release", false))
-            .thenReturn(
-                new ProjectPublishResultDTO(
-                    3,
-                    List.of(
-                        new ProjectPublishResultDTO.DraftWorkflow(WORKFLOW_UUID, "workflow-7", 1),
-                        new ProjectPublishResultDTO.DraftWorkflow(OTHER_WORKFLOW_UUID, "workflow-8", 2))));
+        when(
+            projectFacade.publishProjectWithDraftWorkflows(
+                PROJECT_ID, "first release", false, new ProjectPublishOptions(Set.of("first", "second"))))
+                    .thenReturn(
+                        new ProjectPublishResultDTO(
+                            3,
+                            List.of(
+                                new ProjectPublishResultDTO.DraftWorkflow(WORKFLOW_UUID, "workflow-7", 1),
+                                new ProjectPublishResultDTO.DraftWorkflow(OTHER_WORKFLOW_UUID, "workflow-8", 2))));
 
         mockMvc
             .perform(
                 withDevelopmentKey(post(BASE_PATH + "/projects/{projectId}/publish", PROJECT_ID))
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"description\":\"first release\"}"))
+                    .content(
+                        "{\"description\":\"first release\",\"acknowledgedContentKeys\":[\"first\",\"second\"]}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.projectVersion").value(2))
             .andExpect(jsonPath("$.workflows.length()").value(2))
@@ -444,7 +449,7 @@ class ProjectWorkflowPublicApiControllerIntTest {
 
     @Test
     void testPublishWithoutBodyPublishesWithoutDescription() throws Exception {
-        when(projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, null, false))
+        when(projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, null, false, ProjectPublishOptions.DEFAULT))
             .thenReturn(new ProjectPublishResultDTO(2, List.of()));
 
         mockMvc
@@ -453,7 +458,7 @@ class ProjectWorkflowPublicApiControllerIntTest {
             .andExpect(jsonPath("$.projectVersion").value(1))
             .andExpect(jsonPath("$.workflows.length()").value(0));
 
-        verify(projectFacade).publishProjectWithDraftWorkflows(PROJECT_ID, null, false);
+        verify(projectFacade).publishProjectWithDraftWorkflows(PROJECT_ID, null, false, ProjectPublishOptions.DEFAULT);
     }
 
     @Test

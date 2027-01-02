@@ -99,6 +99,7 @@ public class ProjectApiController implements ProjectApi {
             .id(projectDTO.id())
             .name(projectDTO.name())
             .description(projectDTO.description())
+            .codeWorkflow(projectDTO.codeWorkflow())
             .lastVersion(projectDTO.lastProjectVersion())
             .lastPublishedVersion(getLastPublishedVersion(projectDTO))
             .lastPublishedDate(DateTimeUtils.toOffsetDateTime(projectDTO.lastPublishedDate()))
@@ -114,6 +115,7 @@ public class ProjectApiController implements ProjectApi {
             .id(projectDTO.id())
             .name(projectDTO.name())
             .description(projectDTO.description())
+            .codeWorkflow(projectDTO.codeWorkflow())
             .lastVersion(projectDTO.lastProjectVersion())
             .lastPublishedVersion(getLastPublishedVersion(projectDTO))
             .lastPublishedDate(DateTimeUtils.toOffsetDateTime(projectDTO.lastPublishedDate()))
@@ -122,6 +124,7 @@ public class ProjectApiController implements ProjectApi {
                 projectVersions.stream()
                     .map(ProjectApiController::toProjectVersionModel)
                     .toList())
+            .uuid(projectDTO.uuid())
             .workflows(
                 projectWorkflowDTOs.stream()
                     .map(ProjectApiController::toProjectWorkflowBasicModel)

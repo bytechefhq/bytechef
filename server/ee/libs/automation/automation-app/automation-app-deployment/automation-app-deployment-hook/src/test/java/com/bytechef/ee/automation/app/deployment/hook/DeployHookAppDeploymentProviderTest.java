@@ -129,12 +129,12 @@ class DeployHookAppDeploymentProviderTest {
     }
 
     @Test
-    void testDeployNeedsAGitReferenceOrCommit() {
+    void testDeployNeedsTheCommitBecauseTheCommitDecidesWhatGoesOnline() {
         assertThatThrownBy(() -> deployHookAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings(DEPLOY_URL, null, null), " ", null, Environment.PRODUCTION)))
+                CONNECTION_ID, settings(DEPLOY_URL, null, null), "main", " ", Environment.PRODUCTION)))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("git reference");
+                    .hasMessageContaining("commit");
 
         verifyNoInteractions(actionDefinitionFacade);
     }
@@ -368,7 +368,7 @@ class DeployHookAppDeploymentProviderTest {
 
         assertThatThrownBy(() -> deployHookAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings(DEPLOY_URL, null, null), "main", null, Environment.PRODUCTION)))
+                CONNECTION_ID, settings(DEPLOY_URL, null, null), "main", "abc123", Environment.PRODUCTION)))
                     .isInstanceOf(DeployHookDeploymentException.class)
                     .hasMessageContaining("component runtime");
     }
@@ -480,14 +480,14 @@ class DeployHookAppDeploymentProviderTest {
 
         assertThat(deployHookAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings(DEPLOY_URL, null, null), "main", null, Environment.PRODUCTION))
+                CONNECTION_ID, settings(DEPLOY_URL, null, null), "main", "abc123", Environment.PRODUCTION))
             .id()).isEqualTo("123456789012345678901234567890");
 
         stubAction("post", response(200, deploymentBody(9_000_000_000L, "QUEUED", null, null)));
 
         assertThat(deployHookAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings(DEPLOY_URL, null, null), "main", null, Environment.PRODUCTION))
+                CONNECTION_ID, settings(DEPLOY_URL, null, null), "main", "abc123", Environment.PRODUCTION))
             .id()).isEqualTo("9000000000");
 
         assertFailure(
@@ -542,7 +542,7 @@ class DeployHookAppDeploymentProviderTest {
     void testDeployValidatesTheSettingsAgain() {
         assertThatThrownBy(() -> deployHookAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings("http://deploy.example.com", null, null), "main", null,
+                CONNECTION_ID, settings("http://deploy.example.com", null, null), "main", "abc123",
                 Environment.PRODUCTION)))
                     .isInstanceOf(AppDeploymentSettingsException.class)
                     .hasMessageContaining("deployUrl");
@@ -566,7 +566,7 @@ class DeployHookAppDeploymentProviderTest {
 
         assertThatThrownBy(() -> deployHookAppDeploymentProvider.deploy(
             new ProviderDeploymentRequest(
-                CONNECTION_ID, settings(DEPLOY_URL, null, null), "main", null, Environment.PRODUCTION)))
+                CONNECTION_ID, settings(DEPLOY_URL, null, null), "main", "abc123", Environment.PRODUCTION)))
                     .isInstanceOf(DeployHookDeploymentException.class)
                     .hasMessage(expectedMessage)
                     .hasNoCause()

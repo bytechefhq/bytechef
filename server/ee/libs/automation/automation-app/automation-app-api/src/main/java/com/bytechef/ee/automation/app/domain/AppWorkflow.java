@@ -7,7 +7,10 @@
 
 package com.bytechef.ee.automation.app.domain;
 
+import com.bytechef.commons.util.JsonUtils;
+import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Version;
 import org.springframework.data.jdbc.core.mapping.AggregateReference;
@@ -15,9 +18,6 @@ import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * A deployed Call-workflow workflow bound to an app instance under a workflow key. The workflow is identified by its
- * project deployment and its stable uuid; the version-specific workflow id is resolved on every call.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -31,8 +31,14 @@ public class AppWorkflow {
     @Id
     private Long id;
 
+    @Column
+    private String need = "{}";
+
+    @Column("need_hash")
+    private String needHash;
+
     @Column("project_deployment_id")
-    private Long projectDeploymentId;
+    private @Nullable Long projectDeploymentId;
 
     @Version
     private int version;
@@ -40,10 +46,29 @@ public class AppWorkflow {
     @Column("workflow_key")
     private String workflowKey;
 
-    @Column("workflow_uuid")
-    private String workflowUuid;
-
     public AppWorkflow() {
+    }
+
+    public @Nullable Long getProjectDeploymentId() {
+        return projectDeploymentId;
+    }
+
+    public void setProjectDeploymentId(@Nullable Long projectDeploymentId) {
+        this.projectDeploymentId = projectDeploymentId;
+    }
+
+    public String getWorkflowKey() {
+        return workflowKey;
+    }
+
+    public void setWorkflowKey(String workflowKey) {
+        this.workflowKey = workflowKey;
+    }
+
+    public String getWorkflowUuid() {
+        Map<String, ?> needMap = readNeed();
+
+        return String.valueOf(needMap.get("workflowUuid"));
     }
 
     public Long getAppInstanceId() {
@@ -62,12 +87,17 @@ public class AppWorkflow {
         this.id = id;
     }
 
-    public Long getProjectDeploymentId() {
-        return projectDeploymentId;
+    public String getNeed() {
+        return need;
     }
 
-    public void setProjectDeploymentId(Long projectDeploymentId) {
-        this.projectDeploymentId = projectDeploymentId;
+    public String getNeedHash() {
+        return needHash;
+    }
+
+    public void setNeed(String need, String needHash) {
+        this.need = need;
+        this.needHash = needHash;
     }
 
     public int getVersion() {
@@ -78,20 +108,8 @@ public class AppWorkflow {
         this.version = version;
     }
 
-    public String getWorkflowKey() {
-        return workflowKey;
-    }
-
-    public void setWorkflowKey(String workflowKey) {
-        this.workflowKey = workflowKey;
-    }
-
-    public String getWorkflowUuid() {
-        return workflowUuid;
-    }
-
-    public void setWorkflowUuid(String workflowUuid) {
-        this.workflowUuid = workflowUuid;
+    private Map<String, ?> readNeed() {
+        return JsonUtils.readMap(need);
     }
 
     @Override

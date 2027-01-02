@@ -7,21 +7,18 @@
 
 package com.bytechef.ee.automation.app.domain;
 
-import java.util.HashSet;
+import com.bytechef.commons.util.JsonUtils;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Version;
 import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.data.relational.core.mapping.Column;
-import org.springframework.data.relational.core.mapping.MappedCollection;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * A connection bound to an app instance under a binding key, with the actions and tools the instance may call through
- * it.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -41,14 +38,11 @@ public class AppConnection {
     @Id
     private Long id;
 
-    @MappedCollection(idColumn = "app_connection_id")
-    private Set<AppConnectionOperation> operations = new HashSet<>();
+    @Column
+    private String need = "{}";
 
-    @Column("proxy_allowed_methods")
-    private String proxyAllowedMethods = "";
-
-    @Column("proxy_enabled")
-    private boolean proxyEnabled;
+    @Column("need_hash")
+    private String needHash;
 
     @Version
     private int version;
@@ -56,48 +50,10 @@ public class AppConnection {
     public AppConnection() {
     }
 
-    public Long getAppInstanceId() {
-        return appInstanceId.getId();
-    }
-
-    public void setAppInstanceId(Long appInstanceId) {
-        this.appInstanceId = AggregateReference.to(appInstanceId);
-    }
-
     public boolean allows(AppOperationType type, String operationName) {
-        return operations.contains(new AppConnectionOperation(type, operationName));
-    }
+        List<String> operationNames = getOperationNames(type);
 
-    public List<String> getOperationNames(AppOperationType type) {
-        return operations.stream()
-            .filter(operation -> operation.getOperationType() == type)
-            .map(AppConnectionOperation::getOperationName)
-            .sorted()
-            .toList();
-    }
-
-    public void setOperations(List<String> actionNames, List<String> toolNames) {
-        operations = new HashSet<>();
-
-        for (String actionName : actionNames) {
-            operations.add(new AppConnectionOperation(AppOperationType.ACTION, actionName));
-        }
-
-        for (String toolName : toolNames) {
-            operations.add(new AppConnectionOperation(AppOperationType.TOOL, toolName));
-        }
-    }
-
-    public List<String> getProxyAllowedMethodList() {
-        if (proxyAllowedMethods == null || proxyAllowedMethods.isBlank()) {
-            return List.of();
-        }
-
-        return List.of(proxyAllowedMethods.split(","));
-    }
-
-    public void setProxyAllowedMethodList(List<String> methods) {
-        this.proxyAllowedMethods = String.join(",", methods);
+        return operationNames.contains(operationName);
     }
 
     public String getBindingKey() {
@@ -116,6 +72,37 @@ public class AppConnection {
         this.connectionId = connectionId;
     }
 
+    public List<String> getOperationNames(AppOperationType type) {
+        Map<String, ?> needMap = readNeed();
+
+        List<String> operationNames = toStrings(
+            needMap.get(type == AppOperationType.ACTION ? "actionNames" : "toolNames"));
+
+        return operationNames.stream()
+            .sorted()
+            .toList();
+    }
+
+    public List<String> getProxyAllowedMethodList() {
+        Map<String, ?> needMap = readNeed();
+
+        return toStrings(needMap.get("proxyAllowedMethods"));
+    }
+
+    public boolean isProxyEnabled() {
+        Map<String, ?> needMap = readNeed();
+
+        return Boolean.TRUE.equals(needMap.get("proxyEnabled"));
+    }
+
+    public Long getAppInstanceId() {
+        return appInstanceId.getId();
+    }
+
+    public void setAppInstanceId(Long appInstanceId) {
+        this.appInstanceId = AggregateReference.to(appInstanceId);
+    }
+
     public Long getId() {
         return id;
     }
@@ -124,12 +111,17 @@ public class AppConnection {
         this.id = id;
     }
 
-    public boolean isProxyEnabled() {
-        return proxyEnabled;
+    public String getNeed() {
+        return need;
     }
 
-    public void setProxyEnabled(boolean proxyEnabled) {
-        this.proxyEnabled = proxyEnabled;
+    public String getNeedHash() {
+        return needHash;
+    }
+
+    public void setNeed(String need, String needHash) {
+        this.need = need;
+        this.needHash = needHash;
     }
 
     public int getVersion() {
@@ -138,6 +130,20 @@ public class AppConnection {
 
     public void setVersion(int version) {
         this.version = version;
+    }
+
+    private Map<String, ?> readNeed() {
+        return JsonUtils.readMap(need);
+    }
+
+    private static List<String> toStrings(@Nullable Object value) {
+        if (!(value instanceof List<?> list)) {
+            return List.of();
+        }
+
+        return list.stream()
+            .map(String::valueOf)
+            .toList();
     }
 
     @Override

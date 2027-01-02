@@ -5,10 +5,12 @@ apis/index.ts
 docs/ProjectCodeWorkflowApi.md
 docs/ProjectGitApi.md
 docs/ProjectGitConfiguration.md
+docs/ProjectPullResult.md
 docs/Workspace.md
 docs/WorkspaceApi.md
 index.ts
 models/ProjectGitConfiguration.ts
+models/ProjectPullResult.ts
 models/Workspace.ts
 models/index.ts
 runtime.ts

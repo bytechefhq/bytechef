@@ -88,8 +88,7 @@ public class AppProjectVisibilityImpl implements AppProjectVisibility {
                 .toList());
     }
 
-    @Override
-    public boolean isVisible(long workspaceId, Project project) {
+    private boolean isVisible(long workspaceId, Project project) {
         Set<Long> visibleProjectIds = getVisibleProjectIds(workspaceId, List.of(project));
 
         return visibleProjectIds.contains(project.getId());

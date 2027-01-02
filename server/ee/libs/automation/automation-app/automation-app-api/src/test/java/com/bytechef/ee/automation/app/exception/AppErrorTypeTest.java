@@ -33,7 +33,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(78);
+        assertThat(constantCount).isEqualTo(79);
     }
 
     @Test
@@ -78,10 +78,6 @@ class AppErrorTypeTest {
         assertThat(AppErrorType.nameOf(140)).isEqualTo("APP_VERSION_NOT_FOUND");
         assertThat(AppErrorType.APP_DEPLOYMENT_NOT_FOUND.getErrorKey()).isEqualTo(141);
         assertThat(AppErrorType.nameOf(141)).isEqualTo("APP_DEPLOYMENT_NOT_FOUND");
-        assertThat(AppErrorType.APP_VERSION_NAME_ALREADY_EXISTS.getErrorKey()).isEqualTo(142);
-        assertThat(AppErrorType.nameOf(142)).isEqualTo("APP_VERSION_NAME_ALREADY_EXISTS");
-        assertThat(AppErrorType.APP_VERSION_COMMIT_MISMATCH.getErrorKey()).isEqualTo(143);
-        assertThat(AppErrorType.nameOf(143)).isEqualTo("APP_VERSION_COMMIT_MISMATCH");
         assertThat(AppErrorType.APP_DEPLOYMENT_TERMINAL.getErrorKey()).isEqualTo(144);
         assertThat(AppErrorType.nameOf(144)).isEqualTo("APP_DEPLOYMENT_TERMINAL");
         assertThat(AppErrorType.APP_DEPLOYMENT_URL_INVALID.getErrorKey()).isEqualTo(145);
@@ -164,10 +160,36 @@ class AppErrorTypeTest {
     void testPublishErrorsContinueTheNumbering() {
         assertThat(AppErrorType.SOURCE_NOT_PUBLISHED.getErrorKey()).isEqualTo(176);
         assertThat(AppErrorType.nameOf(176)).isEqualTo("SOURCE_NOT_PUBLISHED");
-        assertThat(AppErrorType.APP_BINDINGS_CHANGED.getErrorKey()).isEqualTo(177);
-        assertThat(AppErrorType.nameOf(177)).isEqualTo("APP_BINDINGS_CHANGED");
+        assertThat(AppErrorType.APP_DRAFT_NOT_ACCEPTED.getErrorKey()).isEqualTo(180);
+        assertThat(AppErrorType.nameOf(180)).isEqualTo("APP_DRAFT_NOT_ACCEPTED");
+        assertThat(AppErrorType.APP_VERSION_IN_USE.getErrorKey()).isEqualTo(183);
+        assertThat(AppErrorType.nameOf(183)).isEqualTo("APP_VERSION_IN_USE");
         assertThat(AppErrorStatuses.toHttpStatus(176)).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(AppErrorStatuses.toHttpStatus(177)).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(AppErrorStatuses.toHttpStatus(180)).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(AppErrorStatuses.toHttpStatus(183)).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void testProjectErrorsLeaveTheReservedNumbersFree() {
+        assertThat(AppErrorType.APP_PROJECT_NOT_FOUND.getErrorKey()).isEqualTo(184);
+        assertThat(AppErrorType.nameOf(184)).isEqualTo("APP_PROJECT_NOT_FOUND");
+        assertThat(AppErrorType.APP_PROJECT_NOT_SUPPORTED.getErrorKey()).isEqualTo(185);
+        assertThat(AppErrorType.nameOf(185)).isEqualTo("APP_PROJECT_NOT_SUPPORTED");
+        assertThat(AppErrorStatuses.toHttpStatus(184)).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(AppErrorStatuses.toHttpStatus(185)).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void testDraftErrorsContinueTheNumbering() {
+        assertThat(AppErrorType.APP_NEEDS_INVALID.getErrorKey()).isEqualTo(186);
+        assertThat(AppErrorType.nameOf(186)).isEqualTo("APP_NEEDS_INVALID");
+        assertThat(AppErrorType.APP_COMMIT_INVALID.getErrorKey()).isEqualTo(187);
+        assertThat(AppErrorType.nameOf(187)).isEqualTo("APP_COMMIT_INVALID");
+        assertThat(AppErrorType.APP_FILE_INVALID.getErrorKey()).isEqualTo(188);
+        assertThat(AppErrorType.nameOf(188)).isEqualTo("APP_FILE_INVALID");
+        assertThat(AppErrorStatuses.toHttpStatus(186)).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(AppErrorStatuses.toHttpStatus(187)).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(AppErrorStatuses.toHttpStatus(188)).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test

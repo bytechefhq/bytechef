@@ -11,7 +11,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver.ResourceOwner;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -20,6 +22,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * @version ee
@@ -28,6 +31,7 @@ class AppResolversTest {
 
     private final AppInstanceService appInstanceService = mock(AppInstanceService.class);
     private final AppService appService = mock(AppService.class);
+    private final ProjectService projectService = mock(ProjectService.class);
 
     @Test
     void ownershipResolvesWorkspaceAndOwnerAndFailsClosed() {
@@ -50,7 +54,7 @@ class AppResolversTest {
     }
 
     @Test
-    void testInstanceOwnerIsNotAppOwnerForForeignInstance() {
+    void testInstanceOwnerIsNotTheAppOwner() {
         App app = new App();
 
         app.setId(1L);
@@ -129,29 +133,33 @@ class AppResolversTest {
     }
 
     @Test
-    void visibilityProviderReturnsRecordOrEmpty() {
+    void visibilityProviderReturnsTheRecordOfTheProjectOrEmpty() {
         App app = new App();
 
         app.setId(1L);
-        app.setVisibility(ResourceVisibility.WORKSPACE);
-        app.setCreatedBy("admin");
+        app.setProjectId(70L);
+        app.setCreatedBy("app-creator");
+
+        Project project = new Project();
+
+        project.setId(70L);
+        project.setVisibility(ResourceVisibility.PRIVATE);
+
+        ReflectionTestUtils.setField(project, "createdBy", "project-creator");
 
         when(appService.fetchApp(1L)).thenReturn(Optional.of(app));
+        when(projectService.fetchProject(70L)).thenReturn(Optional.of(project));
 
-        assertThat(new AppVisibilityProvider(appService).fetchVisibility(1L))
+        AppVisibilityProvider provider = new AppVisibilityProvider(appService, projectService);
+
+        assertThat(provider.fetchVisibility(1L))
             .hasValueSatisfying(record -> {
-                assertThat(record.visibility()).isEqualTo(ResourceVisibility.WORKSPACE);
-                assertThat(record.createdBy()).isEqualTo("admin");
+                assertThat(record.id()).isEqualTo(70L);
+                assertThat(record.visibility()).isEqualTo(ResourceVisibility.PRIVATE);
+                assertThat(record.createdBy()).isEqualTo("project-creator");
             });
-        assertThat(new AppVisibilityProvider(appService).fetchVisibility(9L)).isEmpty();
-    }
-
-    @Test
-    void policyDefaultsToWorkspace() {
-        AppVisibilityPolicy policy = new AppVisibilityPolicy();
-
-        assertThat(policy.defaultVisibility()).isEqualTo(ResourceVisibility.WORKSPACE);
-        assertThat(policy.supportedVisibilities())
-            .containsExactlyInAnyOrder(ResourceVisibility.PRIVATE, ResourceVisibility.WORKSPACE);
+        assertThat(provider.fetchVisibility(9L)).isEmpty();
+        assertThat(provider.resourceType()).isEqualTo("App");
+        assertThat(provider.visibilityResourceType()).isEqualTo("Project");
     }
 }

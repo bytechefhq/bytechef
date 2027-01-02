@@ -8,22 +8,24 @@
 package com.bytechef.ee.automation.app.facade;
 
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP_INSTANCE;
-import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.EDITOR;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.OUTSIDER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRODUCTION_VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_A;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_ADMIN;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.assertErrorType;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
+import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
@@ -74,6 +76,12 @@ class AppWorkflowFacadeAuthorizationIntTest {
     private ConnectionService connectionService;
 
     @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private ProjectService projectService;
+
+    @Autowired
     private UserService userService;
 
     @Autowired
@@ -85,8 +93,8 @@ class AppWorkflowFacadeAuthorizationIntTest {
     @BeforeEach
     void beforeEach() {
         AppAuthorizationFixture.stubTenant(
-            appInstanceService, appService, connectionService, userService, workspaceConnectionRepository,
-            workspaceUserRepository);
+            appInstanceService, appService, connectionService, projectRepository, projectService, userService,
+            workspaceConnectionRepository, workspaceUserRepository);
     }
 
     @AfterEach
@@ -110,8 +118,8 @@ class AppWorkflowFacadeAuthorizationIntTest {
         void testMemberOfAnotherWorkspaceIsDeniedGetWorkflowBindings() {
             authenticate(OUTSIDER);
 
-            assertThatThrownBy(() -> appWorkflowFacade.getWorkflowBindings(APP_INSTANCE))
-                .isInstanceOf(AccessDeniedException.class);
+            assertErrorType(
+                () -> appWorkflowFacade.getWorkflowBindings(APP_INSTANCE), AppErrorType.APP_INSTANCE_NOT_FOUND);
 
             verify(appWorkflowService, never()).getBindings(anyLong());
         }
@@ -119,45 +127,6 @@ class AppWorkflowFacadeAuthorizationIntTest {
 
     @Nested
     class AppManage {
-
-        @Test
-        void testViewerIsDeniedBindWorkflow() {
-            authenticate(VIEWER);
-
-            assertThatThrownBy(() -> appWorkflowFacade.bindWorkflow(APP_INSTANCE, "sync", 30L, "workflow-uuid"))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(appWorkflowService, never()).bind(any(), anyString(), anyLong(), anyString());
-        }
-
-        @Test
-        void testEditorIsDeniedBindWorkflow() {
-            authenticate(EDITOR);
-
-            assertThatThrownBy(() -> appWorkflowFacade.bindWorkflow(APP_INSTANCE, "sync", 30L, "workflow-uuid"))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(appWorkflowService, never()).bind(any(), anyString(), anyLong(), anyString());
-        }
-
-        @Test
-        void testViewerIsDeniedUnbindWorkflow() {
-            authenticate(VIEWER);
-
-            assertThatThrownBy(() -> appWorkflowFacade.unbindWorkflow(APP_INSTANCE, "sync"))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(appWorkflowService, never()).unbind(anyLong(), anyString());
-        }
-
-        @Test
-        void testWorkspaceAdminCanUnbindWorkflow() {
-            authenticate(WORKSPACE_ADMIN);
-
-            appWorkflowFacade.unbindWorkflow(APP_INSTANCE, "sync");
-
-            verify(appWorkflowService).unbind(APP_INSTANCE, "sync");
-        }
 
         @Test
         void testViewerIsDeniedGetBindableWorkflows() {

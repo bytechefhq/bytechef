@@ -24,14 +24,16 @@ const ProjectsComboBox = ({onChange, value}: {onChange: (item?: ComboBoxItemType
     return projects ? (
         <ComboBox
             emptyMessage="No projects found. Create a project first."
-            items={projects.map(
-                (project) =>
-                    ({
-                        label: <ProjectLabel project={project} />,
-                        name: project.name,
-                        value: project.id,
-                    }) as ComboBoxItemType
-            )}
+            items={projects
+                .filter((project) => !project.codeWorkflow)
+                .map(
+                    (project) =>
+                        ({
+                            label: <ProjectLabel project={project} />,
+                            name: project.name,
+                            value: project.id,
+                        }) as ComboBoxItemType
+                )}
             name="projectId"
             onChange={onChange}
             value={value}

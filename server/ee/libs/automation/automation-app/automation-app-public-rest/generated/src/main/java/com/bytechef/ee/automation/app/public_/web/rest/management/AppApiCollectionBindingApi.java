@@ -37,125 +37,23 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-16T10:32:24.407292+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T11:13:50.670168+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
-@Tag(name = "app-api-collection-binding", description = "The Automation App API Collection Binding Management Public API")
+@Tag(name = "app-api-collection-binding", description = "The API collections a deployed app uses and can use")
 public interface AppApiCollectionBindingApi {
 
     default Optional<NativeWebRequest> getRequest() {
         return Optional.empty();
     }
 
-    String PATH_BIND_APP_INSTANCE_API_COLLECTION = "/app-instances/{id}/api-collections/{apiCollectionId}";
-    /**
-     * PUT /app-instances/{id}/api-collections/{apiCollectionId} : Bind an API collection to an app instance
-     * Bind an API collection to an app instance; binding an already bound collection returns the existing binding. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-     *
-     * @param id The id of an app instance. (required)
-     * @param apiCollectionId The id of an API collection. (required)
-     * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The API collection binding. (status code 200)
-     *         or Bad request (status code 400)
-     *         or Unauthorized (status code 401)
-     *         or Forbidden (status code 403)
-     *         or Not found (status code 404)
-     *         or Conflict (status code 409)
-     *         or Internal server error (status code 500)
-     */
-    @Operation(
-        operationId = "bindAppInstanceApiCollection",
-        summary = "Bind an API collection to an app instance",
-        description = "Bind an API collection to an app instance; binding an already bound collection returns the existing binding. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
-        tags = { "app-api-collection-binding" },
-        responses = {
-            @ApiResponse(responseCode = "200", description = "The API collection binding.", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = AppApiCollectionBindingModel.class))
-            }),
-            @ApiResponse(responseCode = "400", description = "Bad request", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "404", description = "Not found", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "409", description = "Conflict", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            })
-        },
-        security = {
-            @SecurityRequirement(name = "bearerAuth")
-        }
-    )
-    @RequestMapping(
-        method = RequestMethod.PUT,
-        value = AppApiCollectionBindingApi.PATH_BIND_APP_INSTANCE_API_COLLECTION,
-        produces = { "application/json" }
-    )
-    default ResponseEntity<AppApiCollectionBindingModel> bindAppInstanceApiCollection(
-        @Parameter(name = "id", description = "The id of an app instance.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
-        @Parameter(name = "apiCollectionId", description = "The id of an API collection.", required = true, in = ParameterIn.PATH) @PathVariable("apiCollectionId") Long apiCollectionId,
-        @Parameter(name = "X-Environment", description = "The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
-    ) {
-        getRequest().ifPresent(request -> {
-            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : 0, \"appInstanceId\" : 6, \"apiCollectionId\" : 1, \"name\" : \"name\", \"contextPath\" : \"contextPath\", \"collectionVersion\" : 5, \"projectId\" : 5, \"projectName\" : \"projectName\", \"available\" : true }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-            }
-        });
-        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
-
-    }
-
-
     String PATH_GET_APP_INSTANCE_API_COLLECTION_BINDINGS = "/app-instances/{id}/api-collections";
     /**
-     * GET /app-instances/{id}/api-collections : Get the API collection bindings of an app instance
-     * Get the API collection bindings of an app instance.
+     * GET /app-instances/{id}/api-collections : Get the API collections of an app instance
+     * Get the API collections that fill the needs of an app instance.
      *
      * @param id The id of an app instance. (required)
      * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The API collection bindings. (status code 200)
+     * @return The API collections. (status code 200)
      *         or Bad request (status code 400)
      *         or Unauthorized (status code 401)
      *         or Forbidden (status code 403)
@@ -165,11 +63,11 @@ public interface AppApiCollectionBindingApi {
      */
     @Operation(
         operationId = "getAppInstanceApiCollectionBindings",
-        summary = "Get the API collection bindings of an app instance",
-        description = "Get the API collection bindings of an app instance.",
+        summary = "Get the API collections of an app instance",
+        description = "Get the API collections that fill the needs of an app instance.",
         tags = { "app-api-collection-binding" },
         responses = {
-            @ApiResponse(responseCode = "200", description = "The API collection bindings.", content = {
+            @ApiResponse(responseCode = "200", description = "The API collections.", content = {
                 @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = AppApiCollectionBindingModel.class)))
             }),
             @ApiResponse(responseCode = "400", description = "Bad request", content = {
@@ -250,12 +148,12 @@ public interface AppApiCollectionBindingApi {
 
     String PATH_GET_APP_INSTANCE_BINDABLE_API_COLLECTIONS = "/app-instances/{id}/bindable-api-collections";
     /**
-     * GET /app-instances/{id}/bindable-api-collections : Get the bindable API collections of an app instance
-     * Get the API collections of the instance&#39;s workspace and environment that can be bound to an app instance.
+     * GET /app-instances/{id}/bindable-api-collections : Get the API collections an app instance can use
+     * Get the API collections of the instance&#39;s workspace and environment that can fill an API collection need of an app instance.
      *
      * @param id The id of an app instance. (required)
      * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The bindable API collections. (status code 200)
+     * @return The API collections that can fill a need. (status code 200)
      *         or Bad request (status code 400)
      *         or Unauthorized (status code 401)
      *         or Forbidden (status code 403)
@@ -265,11 +163,11 @@ public interface AppApiCollectionBindingApi {
      */
     @Operation(
         operationId = "getAppInstanceBindableApiCollections",
-        summary = "Get the bindable API collections of an app instance",
-        description = "Get the API collections of the instance's workspace and environment that can be bound to an app instance.",
+        summary = "Get the API collections an app instance can use",
+        description = "Get the API collections of the instance's workspace and environment that can fill an API collection need of an app instance.",
         tags = { "app-api-collection-binding" },
         responses = {
-            @ApiResponse(responseCode = "200", description = "The bindable API collections.", content = {
+            @ApiResponse(responseCode = "200", description = "The API collections that can fill a need.", content = {
                 @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = AppBindableApiCollectionModel.class)))
             }),
             @ApiResponse(responseCode = "400", description = "Bad request", content = {
@@ -311,101 +209,6 @@ public interface AppApiCollectionBindingApi {
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
-                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
-                    break;
-                }
-            }
-        });
-        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
-
-    }
-
-
-    String PATH_UNBIND_APP_INSTANCE_API_COLLECTION = "/app-instances/{id}/api-collections/{apiCollectionId}";
-    /**
-     * DELETE /app-instances/{id}/api-collections/{apiCollectionId} : Unbind an API collection from an app instance
-     * Remove the binding of an API collection to an app instance. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.
-     *
-     * @param id The id of an app instance. (required)
-     * @param apiCollectionId The id of an API collection. (required)
-     * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
-     * @return The API collection binding was removed. (status code 204)
-     *         or Bad request (status code 400)
-     *         or Unauthorized (status code 401)
-     *         or Forbidden (status code 403)
-     *         or Not found (status code 404)
-     *         or Conflict (status code 409)
-     *         or Internal server error (status code 500)
-     */
-    @Operation(
-        operationId = "unbindAppInstanceApiCollection",
-        summary = "Unbind an API collection from an app instance",
-        description = "Remove the binding of an API collection to an app instance. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY.",
-        tags = { "app-api-collection-binding" },
-        responses = {
-            @ApiResponse(responseCode = "204", description = "The API collection binding was removed."),
-            @ApiResponse(responseCode = "400", description = "Bad request", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "404", description = "Not found", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "409", description = "Conflict", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            }),
-            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
-                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
-            })
-        },
-        security = {
-            @SecurityRequirement(name = "bearerAuth")
-        }
-    )
-    @RequestMapping(
-        method = RequestMethod.DELETE,
-        value = AppApiCollectionBindingApi.PATH_UNBIND_APP_INSTANCE_API_COLLECTION,
-        produces = { "application/json" }
-    )
-    default ResponseEntity<Void> unbindAppInstanceApiCollection(
-        @Parameter(name = "id", description = "The id of an app instance.", required = true, in = ParameterIn.PATH) @PathVariable("id") Long id,
-        @Parameter(name = "apiCollectionId", description = "The id of an API collection.", required = true, in = ParameterIn.PATH) @PathVariable("apiCollectionId") Long apiCollectionId,
-        @Parameter(name = "X-Environment", description = "The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
-    ) {
-        getRequest().ifPresent(request -> {
-            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
                     String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);

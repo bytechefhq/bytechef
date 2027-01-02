@@ -60,8 +60,6 @@ import java.util.Optional;
 import java.util.NoSuchElementException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.security.access.AccessDeniedException;
 
@@ -236,9 +234,6 @@ class AppLoopToolsTest {
         assertThat(deployProjectResult.message())
             .contains("trigger rejected")
             .contains("call deployProject again");
-        assertThat(deployProjectResult.workflows())
-            .extracting(DeployedWorkflow::bindCommand)
-            .containsOnlyNulls();
     }
 
     @Test
@@ -353,18 +348,14 @@ class AppLoopToolsTest {
         assertThat(deployProjectResult.workflows())
             .extracting(
                 DeployedWorkflow::workflowUuid, DeployedWorkflow::appCallable, DeployedWorkflow::inputSchema,
-                DeployedWorkflow::draftWorkflowId, DeployedWorkflow::bindCommand)
+                DeployedWorkflow::draftWorkflowId)
             .containsExactly(
-                tuple(
-                    CALLABLE_UUID, true, "{}", "wf-callable-draft",
-                    "bytechef automation app bind workflow --workflow-key greet_customers --deployment-id 11 " +
-                        "--workflow-uuid " + CALLABLE_UUID),
-                tuple(
-                    SCHEDULED_UUID, false, null, "wf-scheduled-draft", null));
+                tuple(CALLABLE_UUID, true, "{}", "wf-callable-draft"),
+                tuple(SCHEDULED_UUID, false, null, "wf-scheduled-draft"));
     }
 
     @Test
-    void testRemovedWorkflowsPointToTheAppStatusCommand() {
+    void testRemovedWorkflowsPointToConfirmingTheAppNeeds() {
         stubPublishedProject();
 
         DeployProjectResultDTO writtenWithRemoval = new DeployProjectResultDTO(
@@ -377,7 +368,8 @@ class AppLoopToolsTest {
         DeployProjectResult deployProjectResult = deploy(null, null, null);
 
         assertThat(deployProjectResult.removedWorkflows()).hasSize(1);
-        assertThat(deployProjectResult.message()).contains("bytechef automation app status");
+        assertThat(deployProjectResult.message()).contains("bytechef automation app preview set")
+            .doesNotContain("confirmAppNeeds");
     }
 
     @Test
@@ -399,7 +391,8 @@ class AppLoopToolsTest {
     @Test
     void testListAppCallableWorkflowsUsesTheWorkspaceAndProject() {
         List<AppCallableWorkflowDTO> workflows = List.of(
-            new AppCallableWorkflowDTO(11L, CALLABLE_UUID, "Greet", PROJECT_ID, "Orders", "{}"));
+            new AppCallableWorkflowDTO(11L, CALLABLE_UUID, "Greet", PROJECT_ID, "44444444-4444-4444-8444-444444444444",
+                "Orders", "{}"));
 
         when(appWorkflowFacade.getCallableWorkflows(WORKSPACE_ID, PROJECT_ID)).thenReturn(workflows);
 
@@ -537,24 +530,6 @@ class AppLoopToolsTest {
         assertThat(deployProjectResult.message()).contains("inputs of workflow " + SCHEDULED_UUID);
 
         verify(projectDeploymentFacade, never()).deployProject(anyLong(), any(), anyList(), anyList(), anyMap());
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-        "Greet customers,greet_customers",
-        "2024 Report!,workflow_2024_report",
-        "!!!,workflow",
-        "Überweisung prüfen,berweisung_pr_fen"
-    })
-    void testSuggestedWorkflowKeysAreValidBindingKeys(String workflowName, String expectedWorkflowKey) {
-        assertThat(AppLoopTools.suggestWorkflowKey(workflowName))
-            .isEqualTo(expectedWorkflowKey)
-            .matches("^[a-z][a-z0-9_-]{0,63}$");
-    }
-
-    @Test
-    void testSuggestedWorkflowKeyIsCutToSixtyFourCharacters() {
-        assertThat(AppLoopTools.suggestWorkflowKey("a".repeat(80))).hasSize(64);
     }
 
     private DeployProjectResult deploy(

@@ -34,14 +34,17 @@ public class AppConnectionUsageChecker implements ConnectionUsageChecker {
 
     private final AppConnectionService appConnectionService;
     private final AppInstanceService appInstanceService;
+    private final AppProjectAccess appProjectAccess;
     private final AppService appService;
 
     @SuppressFBWarnings("EI")
     public AppConnectionUsageChecker(
-        AppConnectionService appConnectionService, AppInstanceService appInstanceService, AppService appService) {
+        AppConnectionService appConnectionService, AppInstanceService appInstanceService,
+        AppProjectAccess appProjectAccess, AppService appService) {
 
         this.appConnectionService = appConnectionService;
         this.appInstanceService = appInstanceService;
+        this.appProjectAccess = appProjectAccess;
         this.appService = appService;
     }
 
@@ -50,18 +53,25 @@ public class AppConnectionUsageChecker implements ConnectionUsageChecker {
         return appConnectionService.getBindingsByConnectionId(connectionId)
             .stream()
             .map(this::describeUsage)
+            .distinct()
             .toList();
     }
 
     private String describeUsage(AppConnection binding) {
-        Optional<AppInstance> appInstance = appInstanceService.fetchAppInstance(binding.getAppInstanceId());
+        Optional<AppInstance> appInstance = appInstanceService.fetchAppInstance(binding.getAppInstanceId())
+            .filter(appProjectAccess::isAppInstanceAccessible);
 
-        String appName = appInstance.flatMap(instance -> appService.fetchApp(instance.getAppId()))
+        if (appInstance.isEmpty()) {
+            return AppProjectAccess.INACCESSIBLE_APP;
+        }
+
+        AppInstance instance = appInstance.get();
+
+        String appName = appService.fetchApp(instance.getAppId())
             .map(App::getName)
-            .orElse("#" + binding.getAppInstanceId());
-        String appInstanceName = appInstance.map(AppInstance::getName)
-            .orElse("#" + binding.getAppInstanceId());
+            .orElse("#" + instance.getAppId());
 
-        return "app '%s' instance '%s' (binding '%s')".formatted(appName, appInstanceName, binding.getBindingKey());
+        return "app '%s' instance '%s' (binding '%s')".formatted(
+            appName, instance.getName(), binding.getBindingKey());
     }
 }

@@ -27,7 +27,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 /**
- * An app instance together with its plaintext secret key, returned once at create and rotate and never again.
+ * An app instance together with its plaintext secret key, returned once when the key is rotated and never again.
  */
 @JsonPropertyOrder({
   AppInstanceSecretKeyModel.JSON_PROPERTY_APP_INSTANCE,

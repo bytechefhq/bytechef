@@ -20,7 +20,6 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.repository.AppRepository;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Optional;
@@ -73,12 +72,12 @@ class AppServiceIntTest {
     }
 
     @Test
-    void testDuplicateNameInSameWorkspaceIsRejected() {
+    void testDuplicateNameInTheSameProjectIsRejected() {
         appService.create(newApp("crm"));
 
         App other = newApp("crm");
 
-        other.setWorkspaceId(2L);
+        other.setProjectId(2L);
 
         assertThat(appService.create(other)
             .getId()).isNotNull();
@@ -102,21 +101,7 @@ class AppServiceIntTest {
 
         assertThat(updated.getName()).isEqualTo("crm-renamed");
         assertThat(updated.getStatus()).isEqualTo(AppStatus.SUSPENDED);
-        assertThat(updated.getVisibility()).isEqualTo(ResourceVisibility.WORKSPACE);
         assertThat(appService.getApps(1L)).hasSize(1);
-    }
-
-    @Test
-    void testUpdateVisibilityChangesOnlyTheVisibility() {
-        long id = appService.create(newApp("crm"))
-            .getId();
-
-        App updated = appService.updateVisibility(id, ResourceVisibility.PRIVATE);
-
-        assertThat(updated.getVisibility()).isEqualTo(ResourceVisibility.PRIVATE);
-        assertThat(updated.getName()).isEqualTo("crm");
-        assertThat(appService.getApp(id)
-            .getVisibility()).isEqualTo(ResourceVisibility.PRIVATE);
     }
 
     @Test
@@ -134,6 +119,29 @@ class AppServiceIntTest {
         App cleared = appService.update(id, null, "");
 
         assertThat(cleared.getDescription()).isNull();
+    }
+
+    @Test
+    void testRemovedAppLeavesTheDraftAndFreesItsName() {
+        App removed = appService.create(newApp("crm"));
+
+        assertThat(removed.isInDraft()).isTrue();
+
+        appService.removeFromDraft(removed.getId());
+
+        App successor = appService.create(newApp("crm"));
+
+        assertThat(appService.getApps(1L)).containsExactly(successor);
+        assertThat(appService.getProjectApps(1L)).containsExactly(successor);
+        assertThat(appService.getAllProjectApps(1L)).containsExactly(removed, successor);
+
+        App stored = appService.getApp(removed.getId());
+
+        assertThat(stored.isInDraft()).isFalse();
+
+        appService.removeFromDraft(successor.getId());
+
+        assertThat(appService.getApps(1L)).isEmpty();
     }
 
     @Test
@@ -172,7 +180,7 @@ class AppServiceIntTest {
         appService.create(newApp("crm"));
 
         doReturn(Optional.empty()).when(appRepository)
-            .findByWorkspaceIdAndName(anyLong(), anyString());
+            .findInDraftByProjectIdAndName(anyLong(), anyString());
 
         assertThatThrownBy(() -> appService.create(newApp("crm")))
             .isInstanceOfSatisfying(
@@ -304,9 +312,8 @@ class AppServiceIntTest {
         App app = new App();
 
         app.setName(name);
-        app.setWorkspaceId(1L);
+        app.setProjectId(1L);
         app.setOwnerUserId(1L);
-        app.setVisibility(ResourceVisibility.WORKSPACE);
 
         return app;
     }

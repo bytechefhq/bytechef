@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -35,10 +36,14 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -80,7 +85,7 @@ class AppDeploymentSynchronizerTest {
 
         appVersion.setId(APP_VERSION_ID);
         appVersion.setAppId(APP_ID);
-        appVersion.setName("1.2");
+        appVersion.setProjectVersion(3);
 
         when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
         when(appVersionService.getAppVersion(APP_VERSION_ID)).thenReturn(appVersion);
@@ -107,7 +112,6 @@ class AppDeploymentSynchronizerTest {
 
         assertThat(synchronizer.fetchProvider(AppHostingTarget.BYTECHEF)).isEmpty();
         assertThat(synchronizer.fetchProvider(AppDeploymentProviderType.BYTECHEF)).isEmpty();
-        assertThat(AppDeploymentSynchronizerImpl.toProviderType(AppHostingTarget.BYTECHEF)).isEmpty();
     }
 
     @Test
@@ -138,6 +142,22 @@ class AppDeploymentSynchronizerTest {
 
         assertThat(count("VERCEL", "FAILED")).isEqualTo(1.0);
         assertThat(totalCount()).isEqualTo(1.0);
+    }
+
+    @ParameterizedTest
+    @MethodSource("failureReasons")
+    void testProviderFailureStoresTheSanitizedReason(@Nullable String reason, String expectedReason) {
+        stubStored(AppDeploymentStatus.BUILDING);
+
+        when(appDeploymentService.updateStatus(anyLong(), any(), any(), any(), any()))
+            .thenReturn(deployment(AppDeploymentStatus.FAILED));
+
+        appDeploymentSynchronizer.applyProviderDeployment(
+            APP_DEPLOYMENT_ID, new ProviderDeployment("dpl_1", AppDeploymentStatus.FAILED, null, reason));
+
+        verify(appDeploymentService).updateStatus(
+            APP_DEPLOYMENT_ID, "dpl_1", AppDeploymentStatus.FAILED, null,
+            "The hosting provider reported that the deployment failed" + expectedReason);
     }
 
     @Test
@@ -359,6 +379,19 @@ class AppDeploymentSynchronizerTest {
 
     private void stubStored(AppDeploymentStatus status) {
         when(appDeploymentService.getAppDeployment(APP_DEPLOYMENT_ID)).thenReturn(deployment(status));
+    }
+
+    private static Stream<Arguments> failureReasons() {
+        String emoji = new String(Character.toChars(0x1F600));
+
+        return Stream.of(
+            Arguments.of(null, ""), Arguments.of("", ""), Arguments.of("\n\t\r", ""),
+            Arguments.of(
+                "  BUILD_FAILED: Command \"npm run build\"\r\nexited\t1  ",
+                ": BUILD_FAILED: Command \"npm run build\"  exited 1"),
+            Arguments.of("a\u0085b\u202Ec\u2028d\u200Be\u2029f", ": a b c d e f"),
+            Arguments.of("x".repeat(2000), ": " + "x".repeat(500)),
+            Arguments.of("x".repeat(499) + emoji + "tail", ": " + "x".repeat(499)));
     }
 
     private double count(String provider, String status) {

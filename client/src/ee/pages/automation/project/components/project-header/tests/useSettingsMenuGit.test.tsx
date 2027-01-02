@@ -9,6 +9,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 const hoisted = vi.hoisted(() => ({
     getProjectGitConfiguration: vi.fn(),
     pullProjectFromGit: vi.fn(),
+    toast: Object.assign(vi.fn(), {warning: vi.fn()}),
     updateProjectGitConfiguration: vi.fn(),
 }));
 
@@ -26,7 +27,7 @@ vi.mock('react-router-dom', () => ({
     useSearchParams: () => [new URLSearchParams()],
 }));
 
-vi.mock('sonner', () => ({toast: vi.fn()}));
+vi.mock('sonner', () => ({toast: hoisted.toast}));
 
 await import('@/ee/shared/edition/registerEditionModules');
 
@@ -41,6 +42,8 @@ describe('useSettingsMenu with the EE project Git API registered', () => {
 
         hoisted.getProjectGitConfiguration.mockReset();
         hoisted.getProjectGitConfiguration.mockResolvedValue({branch: 'main', enabled: true});
+        hoisted.toast.mockClear();
+        hoisted.toast.warning.mockClear();
         hoisted.updateProjectGitConfiguration.mockReset();
         hoisted.updateProjectGitConfiguration.mockResolvedValue(undefined);
     });
@@ -84,7 +87,7 @@ describe('useSettingsMenu with the EE project Git API registered', () => {
     });
 
     it('drops a pending data sync edit after a pull so it cannot overwrite the pulled settings', async () => {
-        hoisted.pullProjectFromGit.mockResolvedValue(undefined);
+        hoisted.pullProjectFromGit.mockResolvedValue({publishBlockers: [], published: true});
 
         const save = vi.fn();
 
@@ -108,7 +111,7 @@ describe('useSettingsMenu with the EE project Git API registered', () => {
     });
 
     it('reloads the agents after a pull so the agent page shows the pulled draft', async () => {
-        hoisted.pullProjectFromGit.mockResolvedValue(undefined);
+        hoisted.pullProjectFromGit.mockResolvedValue({publishBlockers: [], published: true});
 
         const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
         const resetQueriesSpy = vi.spyOn(queryClient, 'resetQueries');
@@ -122,5 +125,42 @@ describe('useSettingsMenu with the EE project Git API registered', () => {
         await waitFor(() => expect(resetQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgent']}));
 
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgents']});
+    });
+
+    it('reloads the apps after a pull so the lists and the open draft show what was pulled', async () => {
+        hoisted.pullProjectFromGit.mockResolvedValue({publishBlockers: [], published: true});
+
+        queryClient.setQueryData(['appDraft', {appId: '5'}], {appDraft: {}});
+        queryClient.setQueryData(['workspaceApps', {workspaceId: '1'}], {apps: []});
+
+        const {result} = renderSettingsMenu();
+
+        act(() => result.current.handlePullProjectFromGitClick());
+
+        await waitFor(() => expect(queryClient.getQueryData(['appDraft', {appId: '5'}])).toBeUndefined());
+
+        expect(queryClient.getQueryState(['workspaceApps', {workspaceId: '1'}])?.isInvalidated).toBe(true);
+        expect(hoisted.toast).toHaveBeenCalledWith('Project pulled from git repository successfully.');
+        expect(hoisted.toast.warning).not.toHaveBeenCalled();
+    });
+
+    it('says that the pulled project was not published and which app holds it back', async () => {
+        hoisted.pullProjectFromGit.mockResolvedValue({
+            publishBlockers: ["App 'Orders': Its draft changed since it was accepted."],
+            published: false,
+        });
+
+        const {result} = renderSettingsMenu();
+
+        act(() => result.current.handlePullProjectFromGitClick());
+
+        await waitFor(() =>
+            expect(hoisted.toast.warning).toHaveBeenCalledWith(
+                'Project pulled from git repository, but not published.',
+                {description: "App 'Orders': Its draft changed since it was accepted."}
+            )
+        );
+
+        expect(hoisted.toast).not.toHaveBeenCalled();
     });
 });

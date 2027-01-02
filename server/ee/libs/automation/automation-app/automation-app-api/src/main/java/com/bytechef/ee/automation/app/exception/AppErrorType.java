@@ -55,8 +55,6 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_API_ENDPOINT_NOT_FOUND = new AppErrorType(127);
     public static final AppErrorType APP_EXECUTION_FAILED = new AppErrorType(128);
     public static final AppErrorType APP_INSTANCE_NOT_FOUND = new AppErrorType(129);
-    public static final AppErrorType APP_INSTANCE_NAME_ALREADY_EXISTS = new AppErrorType(130);
-    public static final AppErrorType APP_INSTANCE_TERMINATED = new AppErrorType(131);
     public static final AppErrorType APP_OPERATION_DEVELOPMENT_ONLY = new AppErrorType(132);
     public static final AppErrorType APP_INSTANCE_CONFIGURATION_INVALID = new AppErrorType(133);
     public static final AppErrorType APP_INSTANCE_CONFIGURATION_TOO_LARGE = new AppErrorType(134);
@@ -67,8 +65,6 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_USER_FORBIDDEN = new AppErrorType(139);
     public static final AppErrorType APP_VERSION_NOT_FOUND = new AppErrorType(140);
     public static final AppErrorType APP_DEPLOYMENT_NOT_FOUND = new AppErrorType(141);
-    public static final AppErrorType APP_VERSION_NAME_ALREADY_EXISTS = new AppErrorType(142);
-    public static final AppErrorType APP_VERSION_COMMIT_MISMATCH = new AppErrorType(143);
     public static final AppErrorType APP_DEPLOYMENT_TERMINAL = new AppErrorType(144);
     public static final AppErrorType APP_DEPLOYMENT_URL_INVALID = new AppErrorType(145);
     public static final AppErrorType APP_LIST_LIMIT_INVALID = new AppErrorType(146);
@@ -79,10 +75,6 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_CATEGORY_INVALID = new AppErrorType(151);
     public static final AppErrorType APP_INSTANCE_URL_INVALID = new AppErrorType(152);
     public static final AppErrorType APP_TAG_INVALID = new AppErrorType(153);
-    public static final AppErrorType APP_PROMOTION_IN_PROGRESS = new AppErrorType(154);
-    public static final AppErrorType APP_PROMOTION_VERSION_REQUIRED = new AppErrorType(155);
-    public static final AppErrorType APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED = new AppErrorType(156);
-    public static final AppErrorType APP_PROMOTION_TARGET_INVALID = new AppErrorType(157);
     public static final AppErrorType BYTECHEF_HOSTING_NOT_ALLOWED = new AppErrorType(158);
     public static final AppErrorType WORKFLOW_SCHEMA_NOT_CLOSED = new AppErrorType(159);
     public static final AppErrorType WORKFLOW_SCHEMA_DECLARES_CALLER = new AppErrorType(160);
@@ -102,7 +94,16 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType SOURCE_CHANGED = new AppErrorType(174);
     public static final AppErrorType SOURCE_PUBLIC_LINK_NOT_ALLOWED = new AppErrorType(175);
     public static final AppErrorType SOURCE_NOT_PUBLISHED = new AppErrorType(176);
-    public static final AppErrorType APP_BINDINGS_CHANGED = new AppErrorType(177);
+    public static final AppErrorType APP_DRAFT_NOT_ACCEPTED = new AppErrorType(180);
+    public static final AppErrorType APP_NEEDS_NOT_CONFIRMED = new AppErrorType(181);
+    public static final AppErrorType APP_SWITCHED_ON = new AppErrorType(182);
+    public static final AppErrorType APP_VERSION_IN_USE = new AppErrorType(183);
+    public static final AppErrorType APP_PROJECT_NOT_FOUND = new AppErrorType(184);
+    public static final AppErrorType APP_PROJECT_NOT_SUPPORTED = new AppErrorType(185);
+    public static final AppErrorType APP_NEEDS_INVALID = new AppErrorType(186);
+    public static final AppErrorType APP_COMMIT_INVALID = new AppErrorType(187);
+    public static final AppErrorType APP_FILE_INVALID = new AppErrorType(188);
+    public static final AppErrorType APP_PREVIEW_NOT_SUPPORTED = new AppErrorType(189);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -135,8 +136,6 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_API_ENDPOINT_NOT_FOUND.getErrorKey(), "APP_API_ENDPOINT_NOT_FOUND"),
         Map.entry(APP_EXECUTION_FAILED.getErrorKey(), "APP_EXECUTION_FAILED"),
         Map.entry(APP_INSTANCE_NOT_FOUND.getErrorKey(), "APP_INSTANCE_NOT_FOUND"),
-        Map.entry(APP_INSTANCE_NAME_ALREADY_EXISTS.getErrorKey(), "APP_INSTANCE_NAME_ALREADY_EXISTS"),
-        Map.entry(APP_INSTANCE_TERMINATED.getErrorKey(), "APP_INSTANCE_TERMINATED"),
         Map.entry(APP_OPERATION_DEVELOPMENT_ONLY.getErrorKey(), "APP_OPERATION_DEVELOPMENT_ONLY"),
         Map.entry(APP_INSTANCE_CONFIGURATION_INVALID.getErrorKey(), "APP_INSTANCE_CONFIGURATION_INVALID"),
         Map.entry(APP_INSTANCE_CONFIGURATION_TOO_LARGE.getErrorKey(), "APP_INSTANCE_CONFIGURATION_TOO_LARGE"),
@@ -147,8 +146,6 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_USER_FORBIDDEN.getErrorKey(), "APP_USER_FORBIDDEN"),
         Map.entry(APP_VERSION_NOT_FOUND.getErrorKey(), "APP_VERSION_NOT_FOUND"),
         Map.entry(APP_DEPLOYMENT_NOT_FOUND.getErrorKey(), "APP_DEPLOYMENT_NOT_FOUND"),
-        Map.entry(APP_VERSION_NAME_ALREADY_EXISTS.getErrorKey(), "APP_VERSION_NAME_ALREADY_EXISTS"),
-        Map.entry(APP_VERSION_COMMIT_MISMATCH.getErrorKey(), "APP_VERSION_COMMIT_MISMATCH"),
         Map.entry(APP_DEPLOYMENT_TERMINAL.getErrorKey(), "APP_DEPLOYMENT_TERMINAL"),
         Map.entry(APP_DEPLOYMENT_URL_INVALID.getErrorKey(), "APP_DEPLOYMENT_URL_INVALID"),
         Map.entry(APP_LIST_LIMIT_INVALID.getErrorKey(), "APP_LIST_LIMIT_INVALID"),
@@ -159,10 +156,6 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_CATEGORY_INVALID.getErrorKey(), "APP_CATEGORY_INVALID"),
         Map.entry(APP_INSTANCE_URL_INVALID.getErrorKey(), "APP_INSTANCE_URL_INVALID"),
         Map.entry(APP_TAG_INVALID.getErrorKey(), "APP_TAG_INVALID"),
-        Map.entry(APP_PROMOTION_IN_PROGRESS.getErrorKey(), "APP_PROMOTION_IN_PROGRESS"),
-        Map.entry(APP_PROMOTION_VERSION_REQUIRED.getErrorKey(), "APP_PROMOTION_VERSION_REQUIRED"),
-        Map.entry(APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED.getErrorKey(), "APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED"),
-        Map.entry(APP_PROMOTION_TARGET_INVALID.getErrorKey(), "APP_PROMOTION_TARGET_INVALID"),
         Map.entry(BYTECHEF_HOSTING_NOT_ALLOWED.getErrorKey(), "BYTECHEF_HOSTING_NOT_ALLOWED"),
         Map.entry(WORKFLOW_SCHEMA_NOT_CLOSED.getErrorKey(), "WORKFLOW_SCHEMA_NOT_CLOSED"),
         Map.entry(WORKFLOW_SCHEMA_DECLARES_CALLER.getErrorKey(), "WORKFLOW_SCHEMA_DECLARES_CALLER"),
@@ -182,7 +175,16 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(SOURCE_CHANGED.getErrorKey(), "SOURCE_CHANGED"),
         Map.entry(SOURCE_PUBLIC_LINK_NOT_ALLOWED.getErrorKey(), "SOURCE_PUBLIC_LINK_NOT_ALLOWED"),
         Map.entry(SOURCE_NOT_PUBLISHED.getErrorKey(), "SOURCE_NOT_PUBLISHED"),
-        Map.entry(APP_BINDINGS_CHANGED.getErrorKey(), "APP_BINDINGS_CHANGED"));
+        Map.entry(APP_DRAFT_NOT_ACCEPTED.getErrorKey(), "APP_DRAFT_NOT_ACCEPTED"),
+        Map.entry(APP_NEEDS_NOT_CONFIRMED.getErrorKey(), "APP_NEEDS_NOT_CONFIRMED"),
+        Map.entry(APP_SWITCHED_ON.getErrorKey(), "APP_SWITCHED_ON"),
+        Map.entry(APP_VERSION_IN_USE.getErrorKey(), "APP_VERSION_IN_USE"),
+        Map.entry(APP_PROJECT_NOT_FOUND.getErrorKey(), "APP_PROJECT_NOT_FOUND"),
+        Map.entry(APP_PROJECT_NOT_SUPPORTED.getErrorKey(), "APP_PROJECT_NOT_SUPPORTED"),
+        Map.entry(APP_NEEDS_INVALID.getErrorKey(), "APP_NEEDS_INVALID"),
+        Map.entry(APP_COMMIT_INVALID.getErrorKey(), "APP_COMMIT_INVALID"),
+        Map.entry(APP_FILE_INVALID.getErrorKey(), "APP_FILE_INVALID"),
+        Map.entry(APP_PREVIEW_NOT_SUPPORTED.getErrorKey(), "APP_PREVIEW_NOT_SUPPORTED"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);

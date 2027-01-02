@@ -31,10 +31,4 @@ public interface AppWorkflowFacade {
      * caller can see.
      */
     List<AppCallableWorkflowDTO> getCallableWorkflows(long workspaceId, @Nullable Long projectId);
-
-    AppWorkflowBindingDTO bindWorkflow(
-        long appInstanceId, String workflowKey, long projectDeploymentId, String workflowUuid);
-
-    void unbindWorkflow(
-        long appInstanceId, String workflowKey);
 }

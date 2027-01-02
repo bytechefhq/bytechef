@@ -7,17 +7,21 @@
 
 package com.bytechef.ee.automation.configuration.facade;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
@@ -164,6 +168,27 @@ class EnvironmentProjectFacadeTest {
             .isInstanceOf(NotFoundException.class);
 
         verify(projectWorkflowFacade, never()).getProjectWorkflows(anyLong());
+    }
+
+    @Test
+    void testGetProjectsMarksTheCodeWorkflowProjectsWithOneLookup() {
+        Project codeProject = new Project();
+
+        codeProject.setId(PROJECT_ID + 1);
+        codeProject.setName("code project");
+        codeProject.setWorkspaceId(WORKSPACE_ID);
+
+        Project visualProject = projectService.getProject(PROJECT_ID);
+
+        when(projectFacade.getWorkspaceProjects(null, null, false, null, null, null, WORKSPACE_ID))
+            .thenReturn(List.of(new ProjectDTO(visualProject), new ProjectDTO(codeProject)));
+        when(projectCodeWorkflowService.getCodeWorkflowProjectIds()).thenReturn(List.of(PROJECT_ID + 1));
+
+        assertThat(environmentProjectFacade.getProjects(WORKSPACE_ID))
+            .extracting(ProjectDTO::id, ProjectDTO::codeWorkflow)
+            .containsExactly(tuple(PROJECT_ID, false), tuple(PROJECT_ID + 1, true));
+
+        verify(projectCodeWorkflowService, times(1)).getCodeWorkflowProjectIds();
     }
 
     private static ProjectDeployment createProjectDeployment(Environment environment) {

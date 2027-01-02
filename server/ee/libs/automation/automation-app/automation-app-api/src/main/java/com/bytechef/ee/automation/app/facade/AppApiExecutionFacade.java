@@ -39,6 +39,8 @@ public interface AppApiExecutionFacade {
      */
     List<AppApiCollectionDTO> getApiCollections();
 
+    boolean isEndpointCallable(long apiCollectionId, String endpointName);
+
     /**
      * Runs {@code call} and records it in the tool invocation log against the calling app. A result whose
      * {@code statusOf} is 400 or above is recorded as an error.

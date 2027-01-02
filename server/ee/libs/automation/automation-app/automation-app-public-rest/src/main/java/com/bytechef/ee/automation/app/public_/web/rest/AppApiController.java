@@ -8,27 +8,25 @@
 package com.bytechef.ee.automation.app.public_.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppComponentOperationsDTO;
 import com.bytechef.ee.automation.app.dto.AppDTO;
-import com.bytechef.ee.automation.app.dto.ForeignAppInstanceDTO;
 import com.bytechef.ee.automation.app.facade.AppFacade;
+import com.bytechef.ee.automation.app.facade.AppPublishReviewFacade;
 import com.bytechef.ee.automation.app.public_.web.rest.management.AppApi;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppComponentOperationsModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInputModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceSecretKeyModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppInstanceStatusModel;
+import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppKindModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppModel;
+import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppPublishReviewModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppStatusModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppStatusUpdateModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppUpdateModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppVisibilityModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.EnvironmentModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.ForeignAppInstanceModel;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -58,11 +56,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class AppApiController extends AbstractAppApiController implements AppApi {
 
     private final AppFacade appFacade;
+    private final AppPublishReviewFacade appPublishReviewFacade;
     private final EnvironmentService environmentService;
 
     @SuppressFBWarnings("EI2")
-    public AppApiController(AppFacade appFacade, EnvironmentService environmentService) {
+    public AppApiController(
+        AppFacade appFacade, AppPublishReviewFacade appPublishReviewFacade, EnvironmentService environmentService) {
+
         this.appFacade = appFacade;
+        this.appPublishReviewFacade = appPublishReviewFacade;
         this.environmentService = environmentService;
     }
 
@@ -78,23 +80,20 @@ public class AppApiController extends AbstractAppApiController implements AppApi
     }
 
     @Override
-    public ResponseEntity<AppInstanceSecretKeyModel> createApp(
-        Long workspaceId, AppInputModel appInputModel, @Nullable EnvironmentModel xEnvironment) {
+    public ResponseEntity<AppModel> createApp(
+        Long projectId, AppInputModel appInputModel, @Nullable EnvironmentModel xEnvironment) {
 
         Environment environment = AppEnvironmentScope.requireDevelopment(environmentService, xEnvironment);
 
-        ResourceVisibility visibility = AppManagementModels.toVisibility(appInputModel.getVisibility());
+        AppKindModel kind = appInputModel.getKind();
+
+        AppDTO app = appFacade.createApp(
+            projectId, appInputModel.getName(), appInputModel.getDescription(), AppKind.valueOf(kind.name()),
+            AppManagementModels.toCategory(appInputModel.getCategory()),
+            Boolean.TRUE.equals(appInputModel.getPortalDiscoverable()));
 
         return ResponseEntity.status(HttpStatus.CREATED)
-            .body(
-                AppManagementModels.toModel(
-                    appFacade.createApp(
-                        workspaceId, environment, appInputModel.getName(), appInputModel.getDescription(),
-                        AppManagementModels.toHostingTarget(appInputModel.getHostingTarget()),
-                        visibility == null ? ResourceVisibility.WORKSPACE : visibility,
-                        AppManagementModels.toUserAuthMode(appInputModel.getUserAuthMode()),
-                        AppManagementModels.toCategory(appInputModel.getCategory()),
-                        Boolean.TRUE.equals(appInputModel.getPortalDiscoverable()))));
+            .body(toModel(app, environment));
     }
 
     @Override
@@ -102,6 +101,19 @@ public class AppApiController extends AbstractAppApiController implements AppApi
         Environment environment = AppEnvironmentScope.getEnvironment(environmentService, xEnvironment);
 
         return ResponseEntity.ok(toModel(appFacade.getApp(id), environment));
+    }
+
+    @Override
+    public ResponseEntity<List<AppPublishReviewModel>> getProjectAppPublishReview(
+        Long id, @Nullable EnvironmentModel xEnvironment) {
+
+        AppEnvironmentScope.requireDevelopment(environmentService, xEnvironment);
+
+        return ResponseEntity.ok(
+            appPublishReviewFacade.review(id)
+                .stream()
+                .map(AppNeedsModels::toModel)
+                .toList());
     }
 
     @Override
@@ -154,20 +166,21 @@ public class AppApiController extends AbstractAppApiController implements AppApi
     }
 
     private static AppModel toModel(AppDTO app, Environment environment) {
-        ResourceVisibility visibility = app.visibility();
+        AppKind kind = app.kind();
 
         return new AppModel()
             .id(app.id())
             .uuid(app.uuid())
             .name(app.name())
             .description(app.description())
+            .projectId(app.projectId())
             .workspaceId(app.workspaceId())
+            .kind(AppKindModel.valueOf(kind.name()))
             .ownerUserId(app.ownerUserId())
             .categoryId(app.categoryId())
             .hasIcon(app.hasIcon())
             .status(AppStatusModel.valueOf(app.status()
                 .name()))
-            .visibility(AppVisibilityModel.valueOf(visibility.name()))
             .portalDiscoverable(app.portalDiscoverable())
             .instances(
                 app.instances()
@@ -175,29 +188,10 @@ public class AppApiController extends AbstractAppApiController implements AppApi
                     .filter(appInstance -> appInstance.environment() == environment)
                     .map(AppManagementModels::toModel)
                     .toList())
-            .foreignInstances(
-                app.foreignInstances()
-                    .stream()
-                    .filter(foreignAppInstance -> foreignAppInstance.environment() == environment)
-                    .map(AppApiController::toModel)
-                    .toList())
             .createdBy(app.createdBy())
             .createdDate(AppManagementModels.toOffsetDateTime(app.createdDate()))
             .lastModifiedBy(app.lastModifiedBy())
             .lastModifiedDate(AppManagementModels.toOffsetDateTime(app.lastModifiedDate()))
             .version(app.version());
-    }
-
-    private static ForeignAppInstanceModel toModel(ForeignAppInstanceDTO foreignAppInstance) {
-        Environment environment = foreignAppInstance.environment();
-
-        return new ForeignAppInstanceModel()
-            .id(foreignAppInstance.id())
-            .name(foreignAppInstance.name())
-            .workspaceId(foreignAppInstance.workspaceId())
-            .environment(EnvironmentModel.valueOf(environment.name()))
-            .status(AppInstanceStatusModel.valueOf(foreignAppInstance.status()
-                .name()))
-            .currentAppDeploymentId(foreignAppInstance.currentAppDeploymentId());
     }
 }

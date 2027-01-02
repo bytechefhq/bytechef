@@ -1,0 +1,400 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.bytechef.cli.command.automation;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.bytechef.cli.CliApplication;
+import com.bytechef.cli.core.error.CliException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+/**
+ * @author Ivica Cardic
+ */
+class AutomationAppNeedsCommandTest {
+
+    private static final String COMMIT = "0123456789abcdef0123456789abcdef01234567";
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    private static final String DRAFT_PATH = "/api/automation/v1/apps/42/draft";
+
+    private static final String NEEDS_PATH = "/api/automation/v1/apps/42/draft/needs";
+
+    private static final String COMMIT_PATH = "/api/automation/v1/apps/42/draft/commit";
+
+    private static final String PREVIEW_PATH = "/api/automation/v1/apps/42/preview";
+
+    private static final String CHOICES_PATH = "/api/automation/v1/apps/42/preview/choices";
+
+    private static final String USER_AUTH_PATH = "/api/automation/v1/apps/42/preview/user-auth";
+
+    private static final String DEPLOYMENT_APPS_PATH = "/api/automation/v1/project-deployments/15/apps";
+
+    private static final String CONFIRMED_NEEDS_PATH = "/api/automation/v1/app-instances/7/confirmed-needs";
+
+    private static final String DRAFT =
+        """
+            {"appId":42,"kind":"STANDALONE","accepted":false,"needsAccepted":false,"gitCommitSha":"0123456789abcdef0123456789abcdef01234567",\
+            "needs":{"tables":{"orders":{"tableName":"orders","columns":{"total":"NUMBER"},\
+            "operations":["READ"]}},"connections":{"crm":{"componentName":"hubspot","connectionVersion":1}}}}""";
+
+    private static final String PREVIEW =
+        """
+            {"appInstance":{"id":9,"appId":42,"environment":"DEVELOPMENT"},"workflowProjectDeploymentId":3,\
+            "choices":{"appInstanceId":9,"needs":[{"kind":"TABLE","key":"orders","fillingId":11},\
+            {"kind":"WORKFLOW","key":"onboard","fillingId":3}]},"missingNeeds":["crm"]}""";
+
+    private static final String CONFIRMED =
+        """
+            {"appInstanceId":7,"needs":[{"kind":"TABLE","key":"orders","fillingId":11,"usedByLiveVersion":false}]}""";
+
+    @TempDir
+    Path tempDir;
+
+    private final ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+    private final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+
+    private AutomationAppNeedsCommand command() {
+        return command("");
+    }
+
+    private AutomationAppNeedsCommand command(String input) {
+        AutomationAppNeedsCommand automationAppNeedsCommand = new AutomationAppNeedsCommand();
+
+        automationAppNeedsCommand.setConfigPath(tempDir.resolve("no-config"));
+        automationAppNeedsCommand.setEnvironmentVariables(Map.of());
+        automationAppNeedsCommand.setWorkingDirectory(tempDir);
+        automationAppNeedsCommand.setInput(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)));
+        automationAppNeedsCommand.setOutput(
+            new PrintStream(stdout, true, StandardCharsets.UTF_8),
+            new PrintStream(stderr, true, StandardCharsets.UTF_8));
+
+        return automationAppNeedsCommand;
+    }
+
+    private JsonNode printedJson() throws IOException {
+        return OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8));
+    }
+
+    private static JsonNode body(RoutedStubApi stub, String method, String path) throws IOException {
+        return OBJECT_MAPPER.readTree(
+            stub.lastRequest(method, path)
+                .orElseThrow()
+                .body());
+    }
+
+    @Test
+    void testNeedsSetSendsTheFileAndConnectionsUnaccepted() throws Exception {
+        Path needsFile = Files.writeString(
+            tempDir.resolve("needs.json"),
+            """
+                {"tables":{"orders":{"tableName":"orders","columns":{"total":"NUMBER"},"operations":["READ"]}}}""");
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("PUT " + NEEDS_PATH, RoutedStubApi.response(200, DRAFT)))) {
+
+            command().needsSet(
+                needsFile.toString(), "crm=hubspot:1", false, 42L, null, stub.host(), "btc_x", "DEVELOPMENT",
+                "json");
+
+            JsonNode body = body(stub, "PUT", NEEDS_PATH);
+
+            assertFalse(body.get("accept")
+                .asBoolean());
+            assertEquals("orders", body.at("/needs/tables/orders/tableName")
+                .asText());
+            assertEquals("hubspot", body.at("/needs/connections/crm/componentName")
+                .asText());
+            assertEquals(1, body.at("/needs/connections/crm/connectionVersion")
+                .asInt());
+            assertEquals("DEVELOPMENT", stub.lastRequest("PUT", NEEDS_PATH)
+                .orElseThrow()
+                .environment());
+            assertFalse(printedJson().get("needsAccepted")
+                .asBoolean());
+        }
+    }
+
+    @Test
+    void testNeedsSetWithAcceptReadsStandardInput() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("PUT " + NEEDS_PATH, RoutedStubApi.response(200, DRAFT)))) {
+
+            command("{\"connections\":{\"crm\":{\"componentName\":\"hubspot\",\"connectionVersion\":2}}}").needsSet(
+                "-", null, true, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+
+            JsonNode body = body(stub, "PUT", NEEDS_PATH);
+
+            assertTrue(body.get("accept")
+                .asBoolean());
+            assertEquals(2, body.at("/needs/connections/crm/connectionVersion")
+                .asInt());
+        }
+    }
+
+    @Test
+    void testNeedsSetRefusesAMalformedConnectionBeforeAnyRequest() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(Map.of())) {
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command().needsSet(
+                    null, "crm=hubspot", false, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json"));
+
+            assertTrue(cliException.getMessage()
+                .contains("key=component:version"), cliException.getMessage());
+            assertTrue(stub.requests()
+                .isEmpty());
+        }
+    }
+
+    @Test
+    void testNeedsSetIsRefusedOutsideDevelopmentBeforeAnyRequest() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(Map.of())) {
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command().needsSet(
+                    null, "crm=hubspot:1", true, 42L, null, stub.host(), "btc_x", "PRODUCTION", "json"));
+
+            assertTrue(cliException.getMessage()
+                .contains("DEVELOPMENT only"), cliException.getMessage());
+            assertTrue(stub.requests()
+                .isEmpty());
+        }
+    }
+
+    @Test
+    void testNeedsListShowsTheDraft() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("GET " + DRAFT_PATH, RoutedStubApi.response(200, DRAFT)))) {
+
+            command().needsList(42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+
+            JsonNode result = printedJson();
+
+            assertEquals(COMMIT, result.get("gitCommitSha")
+                .asText());
+            assertEquals("hubspot", result.at("/needs/connections/crm/componentName")
+                .asText());
+        }
+    }
+
+    @Test
+    void testCommitSetSendsTheRefAndSha() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "PUT " + COMMIT_PATH,
+                RoutedStubApi.response(200,
+                    "{\"gitRef\":\"main\",\"gitCommitSha\":\"" + COMMIT + "\",\"needsAccepted\":true}")))) {
+
+            command().commitSet(COMMIT, "main", 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+
+            JsonNode body = body(stub, "PUT", COMMIT_PATH);
+
+            assertEquals("main", body.get("gitRef")
+                .asText());
+            assertEquals(COMMIT, body.get("gitCommitSha")
+                .asText());
+            assertEquals(COMMIT, printedJson().get("gitCommitSha")
+                .asText());
+        }
+    }
+
+    @Test
+    void testPreviewSetOfOnlyTheSignInSkipsTheChoices() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("PUT " + USER_AUTH_PATH, RoutedStubApi.response(200, PREVIEW)))) {
+
+            command().previewSet(
+                null, null, null, null, null, "required", 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+
+            assertEquals("REQUIRED", body(stub, "PUT", USER_AUTH_PATH).get("userAuthMode")
+                .asText());
+            assertTrue(stub.lastRequest("GET", PREVIEW_PATH)
+                .isEmpty());
+        }
+    }
+
+    @Test
+    void testPreviewSetThatSavesOnlyTheChoicesSaysSo() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PREVIEW_PATH, RoutedStubApi.response(200, PREVIEW),
+                "PUT " + CHOICES_PATH, RoutedStubApi.response(200, PREVIEW),
+                "PUT " + USER_AUTH_PATH, RoutedStubApi.response(500, "{}")))) {
+
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command().previewSet(
+                    null, null, "crm=12", null, null, "required", 42L, null, stub.host(), "btc_x", "DEVELOPMENT",
+                    "json"));
+
+            assertTrue(cliException.getMessage()
+                .contains("The choices were saved, the sign-in was not"), cliException.getMessage());
+        }
+    }
+
+    @Test
+    void testCommitSetWithoutARefSaysThatVercelNeedsOne() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "PUT " + COMMIT_PATH, RoutedStubApi.response(200, "{\"gitCommitSha\":\"" + COMMIT + "\"}")))) {
+
+            command().commitSet(COMMIT, null, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+
+            assertTrue(stderr.toString(StandardCharsets.UTF_8)
+                .contains("app 42 has no git ref"), stderr.toString(StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void testPreviewSetRefusesAnIdThatIsNotANumber() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(Map.of())) {
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command().previewSet(
+                    "orders=abc", null, null, null, null, null, 42L, null, stub.host(), "btc_x", "DEVELOPMENT",
+                    "json"));
+
+            assertTrue(cliException.getMessage()
+                .contains("is not an id"), cliException.getMessage());
+            assertTrue(stub.requests()
+                .isEmpty());
+        }
+    }
+
+    @Test
+    void testConfirmFillsTheNeedsOfTheAppInTheProjectDeployment() throws Exception {
+        String deploymentApps =
+            "[{\"id\":7,\"appId\":42,\"environment\":\"PRODUCTION\",\"projectDeploymentId\":15}]";
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + DEPLOYMENT_APPS_PATH, RoutedStubApi.response(200, deploymentApps),
+                "POST " + CONFIRMED_NEEDS_PATH, RoutedStubApi.response(200, CONFIRMED)))) {
+
+            command().confirm(
+                15L, 4, "orders=11", null, null, null, 42L, null, stub.host(), "btc_x", "PRODUCTION", "json");
+
+            JsonNode body = body(stub, "POST", CONFIRMED_NEEDS_PATH);
+
+            assertEquals(4, body.get("projectVersion")
+                .asInt());
+            assertEquals(11, body.at("/choices/tables/orders")
+                .asLong());
+            assertEquals("PRODUCTION", stub.lastRequest("POST", CONFIRMED_NEEDS_PATH)
+                .orElseThrow()
+                .environment());
+            assertEquals("TABLE", printedJson().at("/0/kind")
+                .asText());
+        }
+    }
+
+    @Test
+    void testCommandsAreRegisteredWithTheShell() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + DRAFT_PATH, RoutedStubApi.response(200, DRAFT),
+                "PUT " + COMMIT_PATH, RoutedStubApi.response(200, "{\"gitCommitSha\":\"" + COMMIT + "\"}"),
+                "PUT " + USER_AUTH_PATH, RoutedStubApi.response(200, PREVIEW)))) {
+
+            String[] connection = {
+                "--app-id", "42", "--host", stub.host(), "--token", "btc_x", "--environment", "DEVELOPMENT"
+            };
+
+            assertEquals(0, execute(connection, "automation", "app", "needs", "list"));
+            assertEquals(0, execute(connection, "automation", "app", "commit", "set", "--sha", COMMIT));
+            assertEquals(0, execute(connection, "automation", "app", "preview", "set", "--sign-in", "NONE"));
+            assertEquals(1, stub.requests()
+                .stream()
+                .filter(request -> COMMIT_PATH.equals(request.path()))
+                .count());
+        }
+    }
+
+    private static int execute(String[] connection, String... arguments) {
+        return CliApplication.execute(
+            Stream.concat(Stream.of(arguments), Stream.of(connection))
+                .toArray(String[]::new));
+    }
+
+    @Test
+    void testPreviewSetSendsOnlyTheChoicesPassedAndKeepsTheWorkflowDeployment() throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PREVIEW_PATH, RoutedStubApi.response(200, PREVIEW),
+                "PUT " + CHOICES_PATH, RoutedStubApi.response(200, PREVIEW)))) {
+
+            command().previewSet(
+                null, null, "crm=12", null, null, null, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+
+            JsonNode body = body(stub, "PUT", CHOICES_PATH);
+
+            assertEquals(12, body.at("/choices/connections/crm")
+                .asLong());
+            assertTrue(body.at("/choices/tables/orders")
+                .isMissingNode(), body.toString());
+            assertTrue(body.at("/choices/projectDeployments/onboard")
+                .isMissingNode(), body.toString());
+            assertEquals(3, body.get("workflowProjectDeploymentId")
+                .asLong());
+            assertEquals(9, printedJson().get("instanceId")
+                .asLong());
+            assertEquals("crm", printedJson().at("/missingNeeds/0")
+                .asText());
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "connection | {\"connection\":{\"crm\":{\"componentName\":\"hubspot\",\"connectionVersion\":1}}}",
+        "conectionVersion | {\"connections\":{\"crm\":{\"componentName\":\"hubspot\",\"conectionVersion\":1}}}"
+    })
+    void testNeedsSetRefusesAMisspelledKeyBeforeAnyRequest(String misspelledKey, String needs) throws Exception {
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("PUT " + NEEDS_PATH, RoutedStubApi.response(200, DRAFT)))) {
+
+            CliException cliException = assertThrows(
+                CliException.class,
+                () -> command(needs).needsSet(
+                    "-", null, true, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json"));
+
+            assertEquals(1, cliException.exitCode());
+            assertTrue(cliException.getMessage()
+                .contains("'" + misspelledKey + "'"), cliException.getMessage());
+            assertTrue(stub.requests()
+                .isEmpty());
+        }
+    }
+}

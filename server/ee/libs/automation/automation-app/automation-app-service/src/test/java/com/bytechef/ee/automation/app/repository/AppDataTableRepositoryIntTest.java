@@ -10,13 +10,17 @@ package com.bytechef.ee.automation.app.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppDataTable;
-import com.bytechef.ee.automation.app.domain.AppDataTableOperation;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppServerSetValue;
-import com.bytechef.ee.automation.app.domain.AppServerSetValueType;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
+import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.ee.automation.app.needs.AppServerSetValue;
+import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Map;
@@ -53,8 +57,8 @@ class AppDataTableRepositoryIntTest {
     }
 
     @Test
-    void testKeyIsUniquePerInstance() {
-        AppInstance appInstance = saveAppInstance("requests-app", "b".repeat(64));
+    void testANeedIsUniquePerKeyAndInstance() {
+        AppInstance appInstance = saveAppInstance("requests-app");
 
         appDataTableRepository.save(newAppDataTable(appInstance.getId(), "requests"));
 
@@ -66,12 +70,12 @@ class AppDataTableRepositoryIntTest {
 
     @Test
     void testSaveAndFindByKey() {
-        AppInstance appInstance = saveAppInstance("requests-app", "a".repeat(64));
+        AppInstance appInstance = saveAppInstance("requests-app");
 
         AppDataTable saved = appDataTableRepository.save(newAppDataTable(appInstance.getId(), "requests"));
 
-        Optional<AppDataTable> foundOptional =
-            appDataTableRepository.findByAppInstanceIdAndKey(appInstance.getId(), "requests");
+        Optional<AppDataTable> foundOptional = appDataTableRepository.findByAppInstanceIdAndKeyAndNeedHash(
+            appInstance.getId(), "requests", saved.getNeedHash());
 
         AppDataTable found = foundOptional.orElseThrow();
         Map<String, AppServerSetValue> serverSetValues = found.getServerSetValues();
@@ -92,22 +96,28 @@ class AppDataTableRepositoryIntTest {
         assertThat(status).isEqualTo(new AppServerSetValue(AppServerSetValueType.CONSTANT, "Waiting"));
         assertThat(createdAt).isEqualTo(new AppServerSetValue(AppServerSetValueType.NOW, null));
 
-        assertThat(appDataTableRepository.findAllByAppInstanceId(appInstance.getId())).hasSize(1);
-        assertThat(appDataTableRepository.findByAppInstanceIdAndKey(appInstance.getId(), "missing")).isEmpty();
+        assertThat(appDataTableRepository.findAllByAppInstanceIdOrderById(appInstance.getId())).hasSize(1);
+        assertThat(appDataTableRepository.findAllByAppInstanceIdAndKeyOrderById(appInstance.getId(), "missing"))
+            .isEmpty();
     }
 
     private static AppDataTable newAppDataTable(long appInstanceId, String key) {
-        return new AppDataTable(
-            appInstanceId, key, 42L, Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), "requester",
-            List.of("item", "reason"),
+        TableNeed need = new TableNeed(
+            "requests",
+            Map.of(
+                "requester", ColumnType.STRING, "item", ColumnType.STRING, "reason", ColumnType.STRING, "status",
+                ColumnType.STRING, "createdat", ColumnType.DATE_TIME),
+            Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), "requester", List.of("item", "reason"),
             Map.of(
                 "status", new AppServerSetValue(AppServerSetValueType.CONSTANT, "Waiting"),
                 "createdAt", new AppServerSetValue(AppServerSetValueType.NOW, null)));
+
+        return new AppDataTable(appInstanceId, key, 42L, JsonUtils.write(need), AppNeedRules.hash(need));
     }
 
-    private AppInstance saveAppInstance(String name, String hash) {
+    private AppInstance saveAppInstance(String name) {
         App app = appRepository.save(AppRepositoryIntTest.newApp(name));
 
-        return appInstanceRepository.save(AppInstanceRepositoryIntTest.newAppInstance(app.getId(), name, hash));
+        return appInstanceRepository.save(AppInstanceRepositoryIntTest.newAppInstance(app.getId(), null, null));
     }
 }

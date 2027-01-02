@@ -8,11 +8,13 @@
 package com.bytechef.ee.automation.configuration.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
+import java.util.List;
 import java.util.Objects;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -38,11 +40,14 @@ public class ProjectCodeWorkflowApiController implements ProjectCodeWorkflowApi 
     }
 
     @Override
-    public ResponseEntity<Void> deployProject(Long workspaceId, MultipartFile projectFile) {
+    public ResponseEntity<Void> deployProject(
+        Long workspaceId, MultipartFile projectFile, List<String> acknowledgedContentKeys) {
+
         try {
             projectCodeWorkflowFacade.save(
                 workspaceId, projectFile.getBytes(),
-                Language.of(Objects.requireNonNull(projectFile.getOriginalFilename())));
+                Language.of(Objects.requireNonNull(projectFile.getOriginalFilename())),
+                ProjectPublishOptions.of(acknowledgedContentKeys));
         } catch (IOException e) {
             throw new RuntimeException(e);
         }

@@ -10,15 +10,17 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {Skeleton} from '@/components/ui/skeleton';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
 import getAgentPath from '@/pages/automation/agents/utils/getAgentPath';
+import useWorkspaceApps from '@/pages/automation/apps/hooks/useWorkspaceApps';
 import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
 import getDataSyncPath from '@/pages/automation/data-syncs/utils/getDataSyncPath';
 import {Workflow} from '@/shared/middleware/automation/configuration';
-import {ArrowLeftRightIcon, BotIcon, ChevronDownIcon} from 'lucide-react';
+import {AppWindowIcon, ArrowLeftRightIcon, BotIcon, ChevronDownIcon} from 'lucide-react';
 import {useMemo} from 'react';
 import {useNavigate} from 'react-router-dom';
 
 interface ProjectItemSelectProps {
     currentAgentId?: string;
+    currentAppId?: string;
     currentDataSyncId?: string;
     currentLabel?: string;
     currentProjectWorkflowId?: number;
@@ -29,6 +31,7 @@ interface ProjectItemSelectProps {
 
 const ProjectItemSelect = ({
     currentAgentId,
+    currentAppId,
     currentDataSyncId,
     currentLabel,
     currentProjectWorkflowId,
@@ -37,23 +40,28 @@ const ProjectItemSelect = ({
     projectWorkflows,
 }: ProjectItemSelectProps) => {
     const {agents} = useAgents();
+    const {apps} = useWorkspaceApps();
     const {dataSyncs} = useDataSyncs();
     const navigate = useNavigate();
 
     const projectAgents = useMemo(() => agents.filter((agent) => +agent.projectId === projectId), [agents, projectId]);
+
+    const projectApps = useMemo(() => apps.filter((app) => +app.projectId === projectId), [apps, projectId]);
 
     const projectDataSyncs = useMemo(
         () => dataSyncs.filter((dataSync) => +dataSync.projectId === projectId),
         [dataSyncs, projectId]
     );
 
-    const currentValue = currentDataSyncId
-        ? `dataSync:${currentDataSyncId}`
-        : currentAgentId
-          ? `agent:${currentAgentId}`
-          : currentProjectWorkflowId !== undefined
-            ? `workflow:${currentProjectWorkflowId}`
-            : undefined;
+    const currentValue = currentAppId
+        ? `app:${currentAppId}`
+        : currentDataSyncId
+          ? `dataSync:${currentDataSyncId}`
+          : currentAgentId
+            ? `agent:${currentAgentId}`
+            : currentProjectWorkflowId !== undefined
+              ? `workflow:${currentProjectWorkflowId}`
+              : undefined;
 
     const handleValueChange = (value: string) => {
         const separatorIndex = value.indexOf(':');
@@ -73,6 +81,12 @@ const ProjectItemSelect = ({
             if (selectedAgent) {
                 void navigate(getAgentPath(selectedAgent));
             }
+
+            return;
+        }
+
+        if (kind === 'app') {
+            void navigate(`/automation/projects/${projectId}/apps/${id}`);
 
             return;
         }
@@ -159,6 +173,25 @@ const ProjectItemSelect = ({
                                     <ArrowLeftRightIcon className="size-4 shrink-0" />
 
                                     <span className="truncate">{dataSync.title}</span>
+                                </DropdownMenuRadioItem>
+                            ))}
+                        </>
+                    )}
+
+                    {projectApps.length > 0 && (
+                        <>
+                            <DropdownMenuLabel>Apps</DropdownMenuLabel>
+
+                            {projectApps.map((app) => (
+                                <DropdownMenuRadioItem
+                                    className="cursor-pointer pl-2 data-[state=checked]:bg-surface-brand-secondary data-[state=checked]:text-content-brand-primary [&>span:first-child]:hidden"
+                                    key={app.id}
+                                    title={app.name.length > 55 ? app.name : undefined}
+                                    value={`app:${app.id}`}
+                                >
+                                    <AppWindowIcon className="size-4 shrink-0" />
+
+                                    <span className="truncate">{app.name}</span>
                                 </DropdownMenuRadioItem>
                             ))}
                         </>

@@ -35,11 +35,13 @@ const hoisted = vi.hoisted(() => {
             setCurrentNode: vi.fn(),
             setWorkflowNodeDetailsPanelOpen: vi.fn(),
         },
+        publishMutate: vi.fn(),
     } as const;
 });
 
 // Mutable query results so individual tests can control project/workflow data
 const queryMocks = vi.hoisted(() => ({
+    apps: [] as {id: string; projectId: string}[],
     lastPublishedProjectWorkflowsQuery: {data: undefined} as {data?: {workflowUuid?: string}[]},
     projectQuery: {data: {id: 42}} as {
         data?: {id: number; lastProjectVersion?: number; lastPublishedDate?: Date; unpublishedChanges?: boolean};
@@ -106,6 +108,10 @@ vi.mock('@/shared/hooks/useAnalytics', () => ({useAnalytics: () => hoisted.analy
 // Toast (unused in these tests but required)
 vi.mock('sonner', () => ({toast: vi.fn()}));
 
+vi.mock('@/pages/automation/apps/hooks/useWorkspaceApps', () => ({
+    default: () => ({apps: queryMocks.apps, appsEnabled: true}),
+}));
+
 // React Router hooks used inside the hook
 vi.mock('react-router-dom', () => ({
     useLoaderData: () => ({}),
@@ -128,7 +134,7 @@ vi.mock('@/shared/queries/automation/projectWorkflows.queries', () => ({
     useGetProjectWorkflowsQuery: () => queryMocks.projectWorkflowsQuery,
 }));
 vi.mock('@/shared/mutations/automation/projects.mutations', () => ({
-    usePublishProjectMutation: () => ({isPending: false, mutate: vi.fn()}),
+    usePublishProjectMutation: () => ({isPending: false, mutate: hoisted.publishMutate}),
 }));
 
 // react-query client (prevent the need for a Provider in tests)
@@ -222,6 +228,7 @@ describe('useProjectHeader', () => {
         resetIfMock(hoisted.nodePanelSpies as unknown as Record<string, unknown>);
         resetIfMock(hoisted.chatSpies as unknown as Record<string, unknown>);
         hoisted.navigate.mockReset();
+        queryMocks.apps = [];
         queryMocks.workspaceProjectsQuery = {data: undefined};
 
         const chatState = hoisted.chatSpies as {chatTriggerName?: string; workflowTestChatPanelOpen: boolean};
@@ -498,6 +505,42 @@ describe('useProjectHeader', () => {
         }
     });
 
+    it('publishes with the app keys the publisher acknowledged and hands a refusal to the caller', () => {
+        const onError = vi.fn();
+        const onSuccess = vi.fn();
+
+        const {result} = renderHook(() =>
+            useProjectHeader({bottomResizablePanelRef: makePanelRef(0), chatTrigger: false, projectId: 42})
+        );
+
+        result.current.handlePublishProjectSubmit({
+            acknowledgedContentKeys: ['app:u5:outdated'],
+            description: 'Release',
+            onError,
+            onSuccess,
+        });
+
+        expect(hoisted.publishMutate).toHaveBeenLastCalledWith(
+            {id: 42, publishProjectRequest: {acknowledgedContentKeys: ['app:u5:outdated'], description: 'Release'}},
+            {onError, onSuccess}
+        );
+    });
+
+    it('publishes without app keys when no app needed one', () => {
+        const onSuccess = vi.fn();
+
+        const {result} = renderHook(() =>
+            useProjectHeader({bottomResizablePanelRef: makePanelRef(0), chatTrigger: false, projectId: 42})
+        );
+
+        result.current.handlePublishProjectSubmit({description: 'Release', onSuccess});
+
+        expect(hoisted.publishMutate).toHaveBeenLastCalledWith(
+            {id: 42, publishProjectRequest: {description: 'Release'}},
+            expect.objectContaining({onSuccess})
+        );
+    });
+
     it('reports unpublished changes when the project has never been published', () => {
         queryMocks.projectQuery = {data: {id: 42}};
         queryMocks.projectWorkflowsQuery = {data: [{version: 1}]};
@@ -685,5 +728,28 @@ describe('useProjectHeader', () => {
         });
 
         expect(hoisted.navigate).not.toHaveBeenCalled();
+    });
+
+    it('opens the first app of a selected project that has only apps', () => {
+        queryMocks.apps = [
+            {id: '5', projectId: '44'},
+            {id: '6', projectId: '44'},
+        ];
+        queryMocks.workspaceProjectsQuery = {
+            data: [
+                {id: 42, projectWorkflowIds: [7]},
+                {id: 44, projectWorkflowIds: []},
+            ],
+        };
+
+        const {result} = renderHook(() =>
+            useProjectHeader({bottomResizablePanelRef: makePanelRef(0), chatTrigger: false, projectId: 42})
+        );
+
+        act(() => {
+            result.current.handleProjectValueChange(44);
+        });
+
+        expect(hoisted.navigate).toHaveBeenCalledWith('/automation/projects/44/apps/5');
     });
 });

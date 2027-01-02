@@ -26,6 +26,16 @@ vi.mock('@/pages/automation/agents/hooks/useAgents', () => ({
     }),
 }));
 
+vi.mock('@/pages/automation/apps/hooks/useWorkspaceApps', () => ({
+    default: () => ({
+        apps: [
+            {id: '61', kind: 'BYTECHEF', name: 'Invoice approvals', projectId: '5'},
+            {id: '62', kind: 'STANDALONE', name: 'Other Project App', projectId: '8'},
+        ],
+        appsEnabled: true,
+    }),
+}));
+
 const mockOnWorkflowValueChange = vi.fn();
 
 const mockProjectWorkflows = [
@@ -195,4 +205,29 @@ it('renders with the design-system DropdownMenu', async () => {
 
     expect(screen.getByRole('menu')).toHaveClass('bg-surface-neutral-primary');
     expect(screen.getByRole('menuitemradio', {name: 'Workflow 2'})).toHaveClass('text-content-neutral-primary');
+});
+
+it('lists the apps of the current project and opens one', async () => {
+    renderProjectItemSelect();
+
+    await userEvent.click(screen.getByLabelText('Project item select'));
+
+    expect(screen.getByText('Apps')).toBeInTheDocument();
+    expect(screen.queryByText('Other Project App')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('Invoice approvals'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('/automation/projects/5/apps/61');
+});
+
+it('marks the open app as the current item', async () => {
+    renderProjectItemSelect({
+        currentAppId: '61',
+        currentLabel: 'Invoice approvals',
+        currentProjectWorkflowId: undefined,
+    });
+
+    await userEvent.click(screen.getByLabelText('Project item select'));
+
+    expect(screen.getByRole('menuitemradio', {name: 'Invoice approvals'})).toHaveAttribute('data-state', 'checked');
 });

@@ -29,6 +29,10 @@ final class AppDataTableColumnNames {
         }
     }
 
+    boolean contains(String columnName) {
+        return storedColumnNames.containsKey(AppDataTableBindingRules.toColumnKey(columnName));
+    }
+
     @Nullable
     String fetchColumnName(String sentColumnName) {
         String storedColumnName = storedColumnNames.get(AppDataTableBindingRules.toColumnKey(sentColumnName));

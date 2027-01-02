@@ -3,7 +3,7 @@ import {App, useDeleteAppMutation} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 
 interface AppDeleteDialogProps {
-    app: Pick<App, 'foreignInstances' | 'id' | 'instances' | 'name'>;
+    app: Pick<App, 'id' | 'instances' | 'name'>;
     onClose: () => void;
     onDeleted?: () => void;
     open: boolean;
@@ -15,17 +15,19 @@ const AppDeleteDialog = ({app, onClose, onDeleted, open}: AppDeleteDialogProps) 
     const deleteAppMutation = useDeleteAppMutation({
         onSuccess: () => {
             void queryClient.invalidateQueries({queryKey: ['apps']});
+            void queryClient.invalidateQueries({queryKey: ['projectApps']});
+            void queryClient.invalidateQueries({queryKey: ['workspaceApps']});
 
             onClose();
             onDeleted?.();
         },
     });
 
-    const instanceNames = [...app.instances, ...app.foreignInstances].map((appInstance) => `"${appInstance.name}"`);
+    const instanceNames = app.instances.map((appInstance) => `"${appInstance.name}"`);
 
     const instancesDescription =
         instanceNames.length > 0
-            ? ` Its instances in every workspace are deleted with it: ${instanceNames.join(', ')}. Their bindings are removed and their keys stop working.`
+            ? ` Without a version, its instances are deleted with it and their keys stop working: ${instanceNames.join(', ')}. With one, they keep running.`
             : '';
 
     return (

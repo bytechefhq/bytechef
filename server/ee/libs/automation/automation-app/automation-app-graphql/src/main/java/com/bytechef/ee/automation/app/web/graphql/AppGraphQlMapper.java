@@ -8,7 +8,6 @@
 package com.bytechef.ee.automation.app.web.graphql;
 
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
@@ -42,7 +41,8 @@ final class AppGraphQlMapper {
                 .toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException illegalArgumentException) {
             throw new ConfigurationException(
-                "App does not support %s visibility".formatted(visibility), AppErrorType.APP_VISIBILITY_UNSUPPORTED);
+                "App instance does not support %s visibility".formatted(visibility),
+                AppErrorType.APP_VISIBILITY_UNSUPPORTED);
         }
     }
 
@@ -60,7 +60,8 @@ final class AppGraphQlMapper {
                 app.id(), app.name(), app.description(), app.categoryId(), app.hasIcon(), app.status()),
             appInstance.workspaceId(), appInstance.environment()
                 .ordinal(),
-            appInstance.name(), appInstance.ownerUserId(), appInstance.status(), visibility.name(),
+            appInstance.name(), appInstance.ownerUserId(), appInstance.projectDeploymentId(), appInstance.enabled(),
+            appInstance.inVersion(), appInstance.projectVersion(), visibility.name(),
             appInstance.hostingTarget(), appInstance.url(), appInstance.secretKeyHint(),
             toDateString(appInstance.secretKeyLastUsedDate()), appInstance.userAuthMode(), appInstance.configuration(),
             appInstance.currentAppDeploymentId(), appInstance.deploymentConnectionId(),
@@ -75,7 +76,8 @@ final class AppGraphQlMapper {
     @SuppressFBWarnings("EI")
     public record AppInstanceResponse(
         long id, String uuid, AppSummaryResponse app, long workspaceId, long environmentId, String name,
-        long ownerUserId, AppInstanceStatus status, String visibility, AppHostingTarget hostingTarget,
+        long ownerUserId, @Nullable Long projectDeploymentId, boolean enabled, boolean inVersion,
+        @Nullable Integer projectVersion, String visibility, AppHostingTarget hostingTarget,
         @Nullable String url, @Nullable String secretKeyHint, @Nullable String secretKeyLastUsedDate,
         AppUserAuthMode userAuthMode, Map<String, ?> configuration, @Nullable Long currentAppDeploymentId,
         @Nullable Long deploymentConnectionId, Map<String, ?> deploymentSettings, String createdBy,

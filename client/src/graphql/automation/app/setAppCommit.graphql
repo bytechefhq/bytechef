@@ -1,0 +1,7 @@
+mutation setAppCommit($appId: ID!, $gitRef: String, $gitCommitSha: String!) {
+    setAppCommit(appId: $appId, gitRef: $gitRef, gitCommitSha: $gitCommitSha) {
+        gitCommitSha
+        gitRef
+        needsAccepted
+    }
+}

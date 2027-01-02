@@ -10,9 +10,11 @@ package com.bytechef.ee.automation.configuration.web.rest;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,7 +58,8 @@ class ProjectCodeWorkflowApiControllerIntTest {
 
         deployProject("project.js", bytes);
 
-        verify(projectCodeWorkflowFacade).save(eq(7L), eq(bytes), eq(Language.JAVASCRIPT));
+        verify(projectCodeWorkflowFacade).save(eq(7L), eq(bytes), eq(Language.JAVASCRIPT),
+            eq(ProjectPublishOptions.DEFAULT));
     }
 
     @Test
@@ -65,7 +68,8 @@ class ProjectCodeWorkflowApiControllerIntTest {
 
         deployProject("project.py", bytes);
 
-        verify(projectCodeWorkflowFacade).save(eq(7L), eq(bytes), eq(Language.PYTHON));
+        verify(projectCodeWorkflowFacade).save(eq(7L), eq(bytes), eq(Language.PYTHON),
+            eq(ProjectPublishOptions.DEFAULT));
     }
 
     @Test
@@ -74,9 +78,12 @@ class ProjectCodeWorkflowApiControllerIntTest {
             0x50, 0x4b, 0x03, 0x04
         };
 
-        deployProject("project.jar", bytes);
+        deployProject(
+            "project.jar", bytes,
+            "/internal/projects/deploy?acknowledgedContentKeys=first&acknowledgedContentKeys=second");
 
-        verify(projectCodeWorkflowFacade).save(eq(7L), eq(bytes), eq(Language.JAVA));
+        verify(projectCodeWorkflowFacade).save(
+            eq(7L), eq(bytes), eq(Language.JAVA), eq(new ProjectPublishOptions(Set.of("first", "second"))));
     }
 
     @Test
@@ -96,13 +103,17 @@ class ProjectCodeWorkflowApiControllerIntTest {
     }
 
     private void deployProject(String filename, byte[] bytes) {
+        deployProject(filename, bytes, "/internal/projects/deploy");
+    }
+
+    private void deployProject(String filename, byte[] bytes, String uri) {
         MultipartBodyBuilder multipartBodyBuilder = multipartBody(filename, bytes);
 
         multipartBodyBuilder.part("workspaceId", "7");
 
         webTestClient
             .post()
-            .uri("/internal/projects/deploy")
+            .uri(uri)
             .contentType(MediaType.MULTIPART_FORM_DATA)
             .bodyValue(multipartBodyBuilder.build())
             .exchange()

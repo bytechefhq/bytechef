@@ -9,19 +9,27 @@ import {
 
 import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
+import {byteChefAppTest, openViewer, readByteChefAppSource} from '../../fixtures/byteChefApp';
+import {chooseComboBoxOption, createAppInProject, openProjectTab, publishProjectInPage} from '../../utils/appPageUtils';
 import {
-    byteChefAppTest,
+    activateApp,
+    addProjectWorkflow,
+    buildCallableWorkflow,
+    confirmAppNeeds,
     createDataTable,
-    deleteApps,
     deleteAssetFile,
+    deployAppProject,
     dropDataTables,
-    findApps,
-    openViewer,
-    promoteToProduction,
-    readByteChefAppSource,
-    updateAppInstanceStatus,
+    enableAppInstance,
+    enableProjectDeployment,
+    findDataTableIds,
+    getAppNeeds,
+    getDeployedApps,
+    getProjectApps,
+    promote,
+    saveAppNeeds,
     uploadAssetFile,
-} from '../../fixtures/byteChefApp';
+} from '../../utils/appUtils';
 import getRandomString from '../../utils/getRandomString';
 import {login} from '../../utils/login';
 import {
@@ -31,7 +39,6 @@ import {
     createRoleUserApiContext,
     createUserApiContext,
     deleteRoleUser,
-    graphql,
     sendInternalApi,
 } from '../../utils/rbacUtils';
 
@@ -104,6 +111,7 @@ test.describe('An app run by ByteChef used by a second person', () => {
         baseURL,
         browser,
         cleanUpAfterwards,
+        createProjectForApps,
         workspaceId,
     }) => {
         test.setTimeout(240000);
@@ -132,152 +140,144 @@ test.describe('An app run by ByteChef used by a second person', () => {
         );
 
         cleanUpAfterwards(`delete the file ${sourceFileName}`, () => deleteAssetFile(adminApi, assetFileId));
-        cleanUpAfterwards(`delete the app ${appName}`, () => deleteApps(adminApi, workspaceId, appName));
+
+        const project = await createProjectForApps(`Equipment ${suffix}`);
+
+        await addProjectWorkflow(adminApi, project.id, buildCallableWorkflow('Remind the desk', 'Reminded'));
 
         const page = authenticatedPage;
 
-        await test.step('admin creates the app with ByteChef as its hosting target', async () => {
-            const dialog = page.getByRole('dialog');
+        await test.step('admin creates the app in a project', async () => {
+            const projectRow = await openProjectTab(page, project.id, 'Apps');
 
-            await expect(async () => {
-                await page.goto('/automation/apps');
-
-                await page.getByRole('button', {name: 'New App'}).first().click({timeout: 10000});
-
-                await expect(dialog.getByLabel('Name')).toBeVisible({timeout: 2000});
-            }).toPass({timeout: 60000});
-
-            await dialog.getByLabel('Name').fill(appName);
-
-            await dialog.getByRole('combobox', {name: 'Hosting target'}).click();
-
-            await page.getByRole('option', {name: 'ByteChef'}).click();
-
-            await dialog.getByRole('switch', {name: 'Show in App Portal'}).click();
-
-            await dialog.getByRole('button', {name: 'Create App'}).click();
-
-            await expect(dialog).toBeHidden();
+            await createAppInProject(page, projectRow, {isShownInPortal: true, name: appName});
         });
 
-        const apps = await findApps(adminApi, workspaceId, appName);
+        const [app] = await getProjectApps(adminApi, project.id);
 
-        expect(apps, `apps named ${appName}`).toHaveLength(1);
+        expect(app.name).toBe(appName);
 
-        const appId = apps[0].id;
+        await page.goto(`/automation/projects/${project.id}/apps/${app.id}`);
 
-        const developmentInstanceId = apps[0].instances[0].id;
-
-        await page.goto(`/automation/apps/instances/${developmentInstanceId}`);
-
-        await test.step('admin binds requests with writable item and reason', async () => {
-            await page.getByRole('tab', {name: /Data Tables/}).click();
-
-            await expect(page.getByText('No data tables bound')).toBeVisible();
-
-            const dialog = page.getByRole('dialog');
-
-            await expect(async () => {
-                await page.getByRole('button', {name: 'Bind Data Table'}).first().click();
-
-                await expect(dialog.getByLabel('Table key')).toBeVisible({timeout: 2000});
-            }).toPass();
-
-            await dialog.getByLabel('Table key').fill('requests');
-
-            await dialog.getByLabel('Data table').click();
-
-            await page.getByRole('option', {name: tableName}).click();
-
-            await dialog.getByRole('checkbox', {exact: true, name: 'Read'}).check();
-
-            await dialog.getByRole('checkbox', {exact: true, name: 'Create'}).check();
-
-            await dialog.getByRole('combobox', {name: 'Owner column'}).click();
-
-            await page.getByRole('option', {exact: true, name: 'requester'}).click();
-
-            await dialog.getByRole('checkbox', {exact: true, name: 'item'}).check();
-
-            await dialog.getByRole('checkbox', {exact: true, name: 'reason'}).check();
-
-            await dialog.getByRole('button', {name: 'Add Server-set Value'}).click();
-
-            await dialog.getByLabel('Column of server-set value 1').click();
-
-            await page.getByRole('option', {exact: true, name: 'status'}).click();
-
-            await dialog.getByLabel('Type of server-set value 1').click();
-
-            await page.getByRole('option', {name: 'Fixed value'}).click();
-
-            await dialog.getByLabel('Value of server-set value 1').fill('Waiting');
-
-            await dialog.getByRole('button', {name: 'Add Server-set Value'}).click();
-
-            await dialog.getByLabel('Column of server-set value 2').click();
-
-            await page.getByRole('option', {exact: true, name: 'createdat'}).click();
-
-            await dialog.getByLabel('Type of server-set value 2').click();
-
-            await page.getByRole('option', {name: 'Time of the call'}).click();
-
-            await dialog.getByRole('button', {exact: true, name: 'Bind'}).click();
-
-            await expect(dialog).toBeHidden();
-
-            await expect(page.getByRole('cell', {exact: true, name: 'requests'})).toBeVisible();
-        });
-
-        await test.step('admin picks the draft file and accepts it', async () => {
+        await test.step('admin picks the draft file, and the source waits for a review', async () => {
             const sourceSection = page.getByRole('region', {name: 'Source'});
 
-            await sourceSection.getByLabel('Source file').click();
+            await chooseComboBoxOption(page, sourceSection.getByLabel('Source file'), sourceFileName);
 
-            await page.getByRole('option', {name: sourceFileName}).click();
+            await expect(page.getByText(/^Not accepted\. Review the source and the needs below/)).toBeVisible();
 
-            await sourceSection.getByRole('button', {name: 'Accept'}).click();
-
-            await expect(sourceSection.getByRole('button', {name: 'Accept'})).toBeHidden();
-
-            await expect(sourceSection.getByRole('button', {name: 'Publish'})).toBeEnabled();
+            await expect(sourceSection.getByRole('button', {name: 'Preview'})).toBeDisabled();
         });
 
-        await test.step('admin publishes a version', async () => {
-            await page.getByRole('region', {name: 'Source'}).getByRole('button', {name: 'Publish'}).click();
+        await test.step('admin declares the need for requests with writable item and reason', async () => {
+            await page.getByRole('tab', {name: 'Needs'}).click();
 
-            const dialog = page.getByRole('dialog');
+            await page.getByRole('button', {name: 'Add data table'}).click();
 
-            await dialog.getByLabel('Version name').fill('1.0.0');
+            const tableNeeds = page.getByRole('region', {name: 'Data table'});
 
-            await expect(dialog.getByRole('region', {name: 'Bindings'})).toContainText(tableName);
+            await tableNeeds.getByLabel('Key').fill('requests');
 
-            await dialog.getByRole('button', {exact: true, name: 'Publish'}).click();
+            await chooseComboBoxOption(page, tableNeeds.getByRole('combobox', {name: 'Data table'}), tableName);
 
-            await expect(dialog).toBeHidden();
+            await tableNeeds.getByRole('checkbox', {exact: true, name: 'Read'}).check();
+
+            await tableNeeds.getByRole('checkbox', {exact: true, name: 'Create'}).check();
+
+            await chooseComboBoxOption(page, tableNeeds.getByRole('combobox', {name: 'Owner column'}), 'requester');
+
+            await tableNeeds.getByRole('checkbox', {name: 'Writable item'}).check();
+
+            await tableNeeds.getByRole('checkbox', {name: 'Writable reason'}).check();
+
+            await page.getByRole('button', {name: 'Save and accept needs'}).click();
+
+            await expect
+                .poll(async () => (await getAppNeeds(adminApi, app.id)).tables.map((tableNeed) => tableNeed.key))
+                .toEqual(['requests']);
         });
+
+        await test.step('admin has the server set the status and the time, which the page only shows', async () => {
+            const [tableNeed] = (await getAppNeeds(adminApi, app.id)).tables;
+
+            await saveAppNeeds(adminApi, app.id, {
+                tables: [
+                    {
+                        ...tableNeed,
+                        serverSetValues: [
+                            {column: 'status', type: 'CONSTANT', value: 'Waiting'},
+                            {column: 'createdat', type: 'NOW'},
+                        ],
+                    },
+                ],
+            });
+
+            await page.reload();
+
+            await page.getByRole('tab', {name: 'Needs'}).click();
+
+            await expect(page.getByText(/^Set by the server: (status, createdat|createdat, status)$/)).toBeVisible();
+        });
+
+        await test.step('admin accepts the draft', async () => {
+            await page.getByRole('tab', {name: 'Draft'}).click();
+
+            await page.getByRole('button', {exact: true, name: 'Accept'}).click();
+
+            await expect(page.getByText(/^Accepted\. The preview uses the accepted draft/)).toBeVisible();
+
+            await expect(
+                page.getByRole('region', {name: 'Source'}).getByRole('button', {name: 'Preview'})
+            ).toBeEnabled();
+        });
+
+        await test.step('admin publishes the project', async () => {
+            const projectRow = await openProjectTab(page, project.id, 'Apps');
+
+            await publishProjectInPage(page, projectRow);
+
+            await expect(projectRow).toContainText(/V1\s*Published/i);
+        });
+
+        const developmentDeploymentId = await deployAppProject({
+            apiContext: adminApi,
+            environment: 'DEVELOPMENT',
+            projectId: project.id,
+            projectVersion: 1,
+        });
+
+        const [developmentInstance] = await getDeployedApps(adminApi, developmentDeploymentId);
+
+        const developmentInstanceId = developmentInstance.id;
 
         let productionInstanceId = '';
 
-        await test.step('admin promotes to Production and activates the app', async () => {
-            await promoteToProduction(adminApi, 'DATA_TABLE', dataTableId);
+        await test.step('admin promotes to Production, confirms the table there and switches the app on', async () => {
+            await promote(adminApi, 'DATA_TABLE', dataTableId, 'PRODUCTION');
 
-            const appPromotion = await promoteToProduction(adminApi, 'APP_INSTANCE', developmentInstanceId);
+            const promotion = await promote(adminApi, 'PROJECT_DEPLOYMENT', developmentDeploymentId, 'PRODUCTION');
 
-            expect(appPromotion.changes).toContainEqual(
-                expect.objectContaining({assetType: 'APP_DATA_TABLE', name: 'requests'})
+            expect(promotion.preview.changes).toContainEqual(
+                expect.objectContaining({assetType: 'App', kind: 'CREATE', name: appName})
             );
 
-            productionInstanceId = appPromotion.targetId;
+            const [productionInstance] = await getDeployedApps(adminApi, Number(promotion.targetId));
 
-            await updateAppInstanceStatus(adminApi, productionInstanceId, 'ACTIVE');
+            expect(productionInstance.enabled, 'a promoted app starts switched off').toBe(false);
 
-            await graphql(
-                adminApi,
-                'mutation updateAppStatus($id: ID!, $status: AppStatus!) { updateAppStatus(id: $id, status: $status) { id } }',
-                {id: appId, status: 'ACTIVE'}
-            );
+            productionInstanceId = productionInstance.id;
+
+            const [productionTableId] = await findDataTableIds(adminApi, workspaceId, 'PRODUCTION', tableName);
+
+            await confirmAppNeeds(adminApi, productionInstanceId, 1, {
+                tables: [{id: productionTableId, key: 'requests'}],
+            });
+
+            await enableAppInstance(adminApi, productionInstanceId, true);
+
+            await enableProjectDeployment(adminApi, Number(promotion.targetId));
+
+            await activateApp(adminApi, app.id);
         });
 
         await test.step('admin submits a request in the Production app', async () => {

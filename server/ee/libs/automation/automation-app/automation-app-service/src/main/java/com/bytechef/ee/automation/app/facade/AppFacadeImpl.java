@@ -7,37 +7,35 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
-import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
-import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
+import com.bytechef.automation.configuration.service.ProjectOwnershipService;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.App;
-import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
-import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppCategoryDTO;
 import com.bytechef.ee.automation.app.dto.AppComponentOperationsDTO;
 import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppIconDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
-import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.dto.AppTagDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkspaceConnectionDTO;
-import com.bytechef.ee.automation.app.dto.ForeignAppInstanceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
+import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
-import com.bytechef.ee.automation.app.service.AppVersionService;
-import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.ConflictException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.category.domain.Category;
@@ -48,8 +46,6 @@ import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
-import com.bytechef.platform.security.domain.ResourceVisibility;
-import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.user.domain.User;
@@ -61,17 +57,15 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -87,17 +81,13 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class AppFacadeImpl implements AppFacade {
 
-    private static final Logger log = LoggerFactory.getLogger(AppFacadeImpl.class);
-
-    private static final String APP = "App";
-    private static final String APP_INSTANCE = "AppInstance";
     private static final String APP_MANAGE = "APP_MANAGE";
-    private static final String APP_VIEW = "APP_VIEW";
     private static final String CATEGORY_ID = "categoryId";
     private static final String TAG_IDS = "tagIds";
     private static final String ICON = "icon";
     private static final int MAX_CATEGORY_NAME_LENGTH = 256;
     private static final String PORTAL_DISCOVERABLE = "portalDiscoverable";
+    private static final String PROJECT_ID = "projectId";
     private static final int MAX_ICON_SIZE = 256 * 1024;
 
     private final ActionDefinitionService actionDefinitionService;
@@ -107,15 +97,15 @@ public class AppFacadeImpl implements AppFacade {
     private final AppInstanceClients appInstanceClients;
     private final AppInstanceService appInstanceService;
     private final AppInstanceViewability appInstanceViewability;
+    private final AppPreviews appPreviews;
+    private final AppProjectAccess appProjectAccess;
+    private final AppRemover appRemover;
     private final AppService appService;
-    private final AppVersionService appVersionService;
-    private final ByteChefAppSourceFiles byteChefAppSourceFiles;
     private final CategoryService categoryService;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final PermissionService permissionService;
-    private final ResourceGrantService resourceGrantService;
-    private final ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry;
-    private final ResourceVisibilityResolver resourceVisibilityResolver;
+    private final ProjectOwnershipService projectOwnershipService;
+    private final ProjectService projectService;
     private final TagService tagService;
     private final UserService userService;
     private final WorkspaceConnectionFacade workspaceConnectionFacade;
@@ -125,12 +115,12 @@ public class AppFacadeImpl implements AppFacade {
         ActionDefinitionService actionDefinitionService, AppAuditPublisher appAuditPublisher,
         AppConnectionUsability appConnectionUsability, AppFileStorage appFileStorage,
         AppInstanceClients appInstanceClients, AppInstanceService appInstanceService,
-        AppInstanceViewability appInstanceViewability, AppService appService, AppVersionService appVersionService,
-        CategoryService categoryService,
+        AppInstanceViewability appInstanceViewability, AppPreviews appPreviews, AppProjectAccess appProjectAccess,
+        AppRemover appRemover,
+        AppService appService, CategoryService categoryService,
         ClusterElementDefinitionService clusterElementDefinitionService, PermissionService permissionService,
-        ResourceGrantService resourceGrantService, ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry,
-        ResourceVisibilityResolver resourceVisibilityResolver, TagService tagService, UserService userService,
-        WorkspaceConnectionFacade workspaceConnectionFacade) {
+        ProjectOwnershipService projectOwnershipService, ProjectService projectService,
+        TagService tagService, UserService userService, WorkspaceConnectionFacade workspaceConnectionFacade) {
 
         this.actionDefinitionService = actionDefinitionService;
         this.appAuditPublisher = appAuditPublisher;
@@ -139,52 +129,59 @@ public class AppFacadeImpl implements AppFacade {
         this.appInstanceClients = appInstanceClients;
         this.appInstanceService = appInstanceService;
         this.appInstanceViewability = appInstanceViewability;
+        this.appPreviews = appPreviews;
+        this.appProjectAccess = appProjectAccess;
+        this.appRemover = appRemover;
         this.appService = appService;
-        this.appVersionService = appVersionService;
-        this.byteChefAppSourceFiles = new ByteChefAppSourceFiles(appFileStorage);
         this.categoryService = categoryService;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.permissionService = permissionService;
-        this.resourceGrantService = resourceGrantService;
-        this.resourceVisibilityPolicyRegistry = resourceVisibilityPolicyRegistry;
-        this.resourceVisibilityResolver = resourceVisibilityResolver;
+        this.projectOwnershipService = projectOwnershipService;
+        this.projectService = projectService;
         this.tagService = tagService;
         this.userService = userService;
         this.workspaceConnectionFacade = workspaceConnectionFacade;
     }
 
     @Override
-    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'APP_MANAGE', #environment)")
-    public AppSecretKeyDTO createApp(
-        long workspaceId, Environment environment, String name, @Nullable String description,
-        AppHostingTarget hostingTarget, ResourceVisibility visibility, @Nullable AppUserAuthMode userAuthMode,
-        @Nullable AppCategoryDTO category, boolean portalDiscoverable) {
+    @PreAuthorize("@appProjectAccess.checkProjectAccess(#projectId) and hasResourceScopeInEnvironment(#projectId, " +
+        "'Project', 'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    public AppDTO createApp(
+        long projectId, String name, @Nullable String description, AppKind kind, @Nullable AppCategoryDTO category,
+        boolean portalDiscoverable) {
 
-        checkVisibilitySupported(visibility);
+        AppProjectChecks.checkSupported(projectOwnershipService, projectId);
 
-        AppUserAuthMode resolvedUserAuthMode = AppInstanceByteChefRules.resolveUserAuthMode(
-            hostingTarget, userAuthMode, appInstanceClients);
+        Project project = projectService.getProject(projectId);
 
         Long categoryId = category == null ? null : resolveCategoryId(category);
+
+        appService.lockProject(projectId);
 
         User user = userService.getCurrentUser();
 
         App app = new App();
 
-        app.setWorkspaceId(workspaceId);
+        app.setProjectId(projectId);
+        app.setWorkspaceId(project.getWorkspaceId());
         app.setName(name);
         app.setDescription(description);
-        app.setVisibility(visibility);
+        app.setKind(kind);
         app.setOwnerUserId(user.getId());
         app.setCategoryId(categoryId);
         app.setPortalDiscoverable(portalDiscoverable);
 
         App createdApp = appService.create(app);
 
+        appPreviews.getPreview(createdApp);
+
+        projectService.updateLastModified(projectId, createdApp.getCreatedBy(), createdApp.getCreatedDate());
+
         Map<String, Object> createdAuditData = new HashMap<>();
 
+        createdAuditData.put("kind", kind.name());
         createdAuditData.put("name", name);
-        createdAuditData.put("workspaceId", workspaceId);
+        createdAuditData.put(PROJECT_ID, projectId);
         createdAuditData.put(PORTAL_DISCOVERABLE, portalDiscoverable);
 
         if (categoryId != null) {
@@ -197,74 +194,61 @@ public class AppFacadeImpl implements AppFacade {
             appAuditPublisher.publish(AppAuditEvent.APP_PUBLISHED_TO_PORTAL, createdApp.getId());
         }
 
-        AppInstance appInstance = new AppInstance();
-
-        appInstance.setAppId(createdApp.getId());
-        appInstance.setWorkspaceId(workspaceId);
-        appInstance.setEnvironment(environment);
-        appInstance.setName(StringUtils.capitalize(environment.name()
-            .toLowerCase(Locale.ROOT)));
-        appInstance.setHostingTarget(hostingTarget);
-        appInstance.setOwnerUserId(createdApp.getOwnerUserId());
-        appInstance.setUserAuthMode(resolvedUserAuthMode);
-        appInstance.setVisibility(visibility);
-
-        AppInstanceService.CreatedAppInstance createdAppInstance = appInstanceService.create(appInstance);
-
-        AppInstance createdInstance = createdAppInstance.appInstance();
-
-        appAuditPublisher.publish(
-            AppAuditEvent.APP_INSTANCE_CREATED, createdApp.getId(),
-            Map.of(
-                "appInstanceId", createdInstance.getId(), "name", createdInstance.getName(), "workspaceId",
-                workspaceId, "environment", environment.name()));
-
-        return new AppSecretKeyDTO(AppInstanceDTO.of(createdApp, createdInstance), createdAppInstance.secretKey());
+        return AppDTO.of(createdApp, List.of());
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'App', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#id) and hasResourceScopeInEnvironment(#id, 'App', 'APP_MANAGE', " +
+        "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public void deleteApp(long id) {
+        lockProjectOfApp(id);
         appService.lockApp(id);
 
-        App app = appService.getApp(id);
+        App app = getAppInDraft(id);
 
-        checkManageInEveryEnvironment(app);
-
-        List<AppInstance> appInstances = appInstanceService.getAppInstances(id);
-        List<FileEntry> sourceFiles = appVersionService.getSourceFiles(id);
-
-        for (AppInstance appInstance : appInstances) {
-            String registeredClientId = appInstance.getRegisteredClientId();
-
-            if (registeredClientId != null) {
-                appInstanceClients.deleteClient(registeredClientId);
-            }
+        if (appRemover.isUnused(id)) {
+            appRemover.delete(app, appInstanceService.getAppInstances(id));
+        } else {
+            appRemover.removeFromDraft(app);
         }
 
-        appService.delete(id);
-
-        resourceGrantService.deleteGrants(APP, id);
-
-        for (AppInstance appInstance : appInstances) {
-            resourceGrantService.deleteGrants(APP_INSTANCE, appInstance.getId());
-        }
-
-        FileEntry icon = app.getIcon();
-
-        if (icon != null) {
-            deleteIconFile(icon);
-        }
-
-        byteChefAppSourceFiles.deleteAfterCommit(id, sourceFiles);
-
-        appAuditPublisher.publish(AppAuditEvent.APP_DELETED, id);
+        projectService.updateLastModified(app.getProjectId());
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'App', 'APP_MANAGE')")
+    @PreAuthorize("hasPermission(#projectId, 'Project', 'PROJECT_DELETE')")
+    public void deleteProjectApps(long projectId) {
+        appService.lockProject(projectId);
+
+        List<Long> appIds = appService.getAllProjectApps(projectId)
+            .stream()
+            .map(App::getId)
+            .toList();
+
+        appService.lockApps(appIds);
+
+        boolean switchedOn = appInstanceService.getProjectAppInstances(projectId)
+            .stream()
+            .anyMatch(
+                appInstance -> !appInstance.isPreview() && appInstance.isEnabled() && appInstance.isInVersion());
+
+        if (switchedOn) {
+            throw new ConflictException(
+                "Project %s has an app that is switched on; switch it off first".formatted(projectId),
+                AppErrorType.APP_SWITCHED_ON);
+        }
+
+        for (long appId : appIds) {
+            appService.fetchApp(appId)
+                .ifPresent(lockedApp -> appRemover.delete(lockedApp, appInstanceService.getAppInstances(appId)));
+        }
+    }
+
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#id) and hasResourceScopeInEnvironment(#id, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public void deleteAppIcon(long id) {
-        App app = appService.getApp(id);
+        App app = getAppInDraft(id);
 
         FileEntry icon = app.getIcon();
 
@@ -274,23 +258,23 @@ public class AppFacadeImpl implements AppFacade {
 
         appService.updateIcon(id, null);
 
-        deleteIconFile(icon);
+        appRemover.deleteIconFileAfterCommit(icon);
 
         appAuditPublisher.publish(AppAuditEvent.APP_UPDATED, id, toUpdatedAuditData(List.of(ICON), app));
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'App', 'APP_VIEW')")
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#id) and hasPermission(#id, 'App', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public AppDTO getApp(long id) {
-        return toAppDTO(appService.getApp(id), appInstanceService.getAppInstances(id));
+        return toAppDTO(getAppInDraft(id), appInstanceService.getAppInstances(id));
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'App', 'APP_VIEW')")
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#id) and hasPermission(#id, 'App', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public Optional<AppIconDTO> getAppIcon(long id) {
-        App app = appService.getApp(id);
+        App app = getAppInDraft(id);
 
         FileEntry icon = app.getIcon();
 
@@ -309,7 +293,7 @@ public class AppFacadeImpl implements AppFacade {
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public List<AppCategoryDTO> getAppCategories(long workspaceId) {
-        List<Long> categoryIds = getVisibleApps(workspaceId, appService.getApps(workspaceId))
+        List<Long> categoryIds = appProjectAccess.filterAccessible(workspaceId, appService.getApps(workspaceId))
             .stream()
             .map(App::getCategoryId)
             .filter(Objects::nonNull)
@@ -330,7 +314,7 @@ public class AppFacadeImpl implements AppFacade {
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public List<AppTagDTO> getAppTags(long workspaceId) {
-        List<Long> tagIds = getVisibleApps(workspaceId, appService.getApps(workspaceId))
+        List<Long> tagIds = appProjectAccess.filterAccessible(workspaceId, appService.getApps(workspaceId))
             .stream()
             .flatMap(app -> app.getTagIds()
                 .stream())
@@ -347,29 +331,51 @@ public class AppFacadeImpl implements AppFacade {
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public List<AppDTO> getApps(long workspaceId) {
-        List<App> visibleApps = getVisibleApps(workspaceId, appService.getApps(workspaceId));
+        return toAppDTOs(
+            workspaceId, appProjectAccess.filterAccessible(workspaceId, appService.getApps(workspaceId)));
+    }
 
-        if (visibleApps.isEmpty()) {
+    @Override
+    @PreAuthorize("@appProjectAccess.checkProjectAccess(#projectId) and " +
+        "hasPermission(#projectId, 'Project', 'APP_VIEW')")
+    @Transactional(readOnly = true)
+    public List<AppDTO> getProjectApps(long projectId) {
+        Project project = projectService.getProject(projectId);
+
+        return toAppDTOs(project.getWorkspaceId(), appService.getProjectApps(projectId));
+    }
+
+    @Override
+    @PreAuthorize("@appProjectAccess.checkProjectDeploymentAccess(#projectDeploymentId) and " +
+        "hasPermission(#projectDeploymentId, 'ProjectDeployment', 'APP_VIEW')")
+    @Transactional(readOnly = true)
+    public List<AppInstanceDTO> getProjectDeploymentApps(long projectDeploymentId) {
+        List<AppInstance> appInstances = appInstanceService.getProjectDeploymentAppInstances(projectDeploymentId)
+            .stream()
+            .filter(appInstance -> !appInstance.isPreview())
+            .toList();
+
+        if (appInstances.isEmpty()) {
             return List.of();
         }
 
-        Map<Long, List<AppInstance>> appInstancesByAppId = appInstanceService
-            .getAppInstancesByAppIds(
-                visibleApps.stream()
-                    .map(App::getId)
-                    .toList())
+        AppInstance firstAppInstance = appInstances.getFirst();
+
+        Set<Long> viewableAppInstanceIds = appInstanceViewability.getViewableIds(
+            firstAppInstance.getWorkspaceId(), appInstances);
+
+        Set<Long> appIds = appInstances.stream()
+            .map(AppInstance::getAppId)
+            .collect(Collectors.toSet());
+
+        Map<Long, App> apps = appService.getAppsByIds(appIds)
             .stream()
-            .collect(Collectors.groupingBy(AppInstance::getAppId));
+            .collect(Collectors.toMap(App::getId, Function.identity()));
 
-        Set<Long> viewableAppInstanceIds = getViewableAppInstanceIds(
-            workspaceId, appInstancesByAppId.values()
-                .stream()
-                .flatMap(List::stream)
-                .toList());
-
-        return visibleApps.stream()
-            .map(app -> toAppDTO(
-                app, appInstancesByAppId.getOrDefault(app.getId(), List.of()), viewableAppInstanceIds))
+        return appInstances.stream()
+            .filter(appInstance -> viewableAppInstanceIds.contains(appInstance.getId()))
+            .filter(appInstance -> apps.containsKey(appInstance.getAppId()))
+            .map(appInstance -> AppInstanceDTO.of(apps.get(appInstance.getAppId()), appInstance))
             .toList();
     }
 
@@ -380,14 +386,19 @@ public class AppFacadeImpl implements AppFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'App', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#id) and hasResourceScopeInEnvironment(#id, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public AppDTO updateApp(
         long id, @Nullable String name, @Nullable String description, @Nullable AppCategoryDTO category,
         @Nullable Boolean portalDiscoverable) {
 
         Long categoryId = category == null ? null : resolveCategoryId(category);
 
-        EditableFields previousFields = EditableFields.of(appService.getApp(id));
+        if (name != null) {
+            lockProjectOfApp(id);
+        }
+
+        EditableFields previousFields = EditableFields.of(getAppInDraft(id));
 
         App app = appService.update(id, name, description);
 
@@ -404,6 +415,11 @@ public class AppFacadeImpl implements AppFacade {
         if (!changedFieldNames.isEmpty()) {
             appAuditPublisher.publish(AppAuditEvent.APP_UPDATED, id, toUpdatedAuditData(changedFieldNames, app));
 
+            if (changedFieldNames.contains("name")) {
+                projectService.updateLastModified(
+                    app.getProjectId(), app.getLastModifiedBy(), app.getLastModifiedDate());
+            }
+
             if (changedFieldNames.contains(PORTAL_DISCOVERABLE)) {
                 appAuditPublisher.publish(
                     app.isPortalDiscoverable() ? AppAuditEvent.APP_PUBLISHED_TO_PORTAL
@@ -416,13 +432,14 @@ public class AppFacadeImpl implements AppFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'App', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#id) and hasResourceScopeInEnvironment(#id, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public void updateAppIcon(long id, InputStream inputStream) {
         byte[] content = readIconContent(inputStream);
 
         AppIconType iconType = AppIconType.detect(content);
 
-        App app = appService.getApp(id);
+        App app = getAppInDraft(id);
 
         FileEntry previousIcon = app.getIcon();
 
@@ -431,16 +448,17 @@ public class AppFacadeImpl implements AppFacade {
         appService.updateIcon(id, icon);
 
         if (previousIcon != null) {
-            deleteIconFile(previousIcon);
+            appRemover.deleteIconFileAfterCommit(previousIcon);
         }
 
         appAuditPublisher.publish(AppAuditEvent.APP_UPDATED, id, toUpdatedAuditData(List.of(ICON), app));
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'App', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#id) and hasResourceScopeInEnvironment(#id, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public AppDTO updateAppTags(long id, List<AppTagDTO> tags) {
-        App app = appService.getApp(id);
+        App app = getAppInDraft(id);
 
         List<Long> previousTagIds = app.getTagIds();
 
@@ -457,9 +475,14 @@ public class AppFacadeImpl implements AppFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'App', 'APP_MANAGE')")
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#id) and hasResourceScopeInEnvironment(#id, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public AppDTO updateAppStatus(long id, AppStatus status) {
-        checkManageInEveryEnvironment(appService.getApp(id));
+        App currentApp = appService.getApp(id);
+
+        if (!permissionService.hasWorkspaceScopeInEveryEnvironment(currentApp.getWorkspaceId(), APP_MANAGE)) {
+            throw new AccessDeniedException("Access Denied");
+        }
 
         App app = appService.updateStatus(id, status);
 
@@ -517,57 +540,55 @@ public class AppFacadeImpl implements AppFacade {
         return new AppComponentOperationsDTO(actionNames, toolNames);
     }
 
-    private void checkManageInEveryEnvironment(App app) {
-        if (!permissionService.hasWorkspaceScopeInEveryEnvironment(app.getWorkspaceId(), APP_MANAGE)) {
-            throw new AccessDeniedException("Access Denied");
-        }
+    private App getAppInDraft(long id) {
+        App app = appService.getApp(id);
+
+        AppDraftChecks.checkInDraft(app);
+
+        return app;
     }
 
-    private void deleteIconFile(FileEntry icon) {
-        try {
-            appFileStorage.deleteIcon(icon);
-        } catch (RuntimeException runtimeException) {
-            log.warn("Failed to delete the app icon file {}", icon.getUrl(), runtimeException);
-        }
-    }
+    private void lockProjectOfApp(long id) {
+        App app = appService.getApp(id);
 
-    private List<App> getVisibleApps(long workspaceId, List<App> apps) {
-        Set<Long> visibleAppIds = resourceVisibilityResolver.filterVisibleIds(
-            APP, workspaceId,
-            apps.stream()
-                .map(app -> new VisibilityRecord(app.getId(), app.getVisibility(), app.getCreatedBy()))
-                .toList());
-
-        return apps.stream()
-            .filter(app -> visibleAppIds.contains(app.getId()))
-            .toList();
-    }
-
-    private Set<Long> getViewableAppInstanceIds(long workspaceId, List<AppInstance> appInstances) {
-        return appInstanceViewability.getViewableIds(workspaceId, appInstances);
+        appService.lockProject(app.getProjectId());
     }
 
     private AppDTO toAppDTO(App app, List<AppInstance> appInstances) {
-        return toAppDTO(app, appInstances, getViewableAppInstanceIds(app.getWorkspaceId(), appInstances));
+        return toAppDTO(
+            app, appInstances, appInstanceViewability.getViewableIds(app.getWorkspaceId(), appInstances));
     }
 
-    /**
-     * An instance in another workspace than its app's shows without its key hint: the app's workspace governs the app,
-     * the instance's workspace governs the instance.
-     */
     private static AppDTO toAppDTO(App app, List<AppInstance> appInstances, Set<Long> viewableAppInstanceIds) {
-        List<AppInstanceDTO> appInstanceDTOs = new ArrayList<>();
-        List<ForeignAppInstanceDTO> foreignAppInstanceDTOs = new ArrayList<>();
+        return AppDTO.of(
+            app,
+            appInstances.stream()
+                .filter(appInstance -> !appInstance.isPreview())
+                .filter(appInstance -> viewableAppInstanceIds.contains(appInstance.getId()))
+                .map(appInstance -> AppInstanceDTO.of(app, appInstance))
+                .toList());
+    }
 
-        for (AppInstance appInstance : appInstances) {
-            if (!Objects.equals(appInstance.getWorkspaceId(), app.getWorkspaceId())) {
-                foreignAppInstanceDTOs.add(ForeignAppInstanceDTO.of(appInstance));
-            } else if (viewableAppInstanceIds.contains(appInstance.getId())) {
-                appInstanceDTOs.add(AppInstanceDTO.of(app, appInstance));
-            }
+    private List<AppDTO> toAppDTOs(long workspaceId, List<App> apps) {
+        if (apps.isEmpty()) {
+            return List.of();
         }
 
-        return AppDTO.of(app, appInstanceDTOs, foreignAppInstanceDTOs);
+        List<Long> appIds = apps.stream()
+            .map(App::getId)
+            .toList();
+
+        List<AppInstance> appInstances = appInstanceService.getAppInstancesByAppIds(appIds);
+
+        Set<Long> viewableAppInstanceIds = appInstanceViewability.getViewableIds(workspaceId, appInstances);
+
+        Map<Long, List<AppInstance>> appInstancesByAppId = appInstances.stream()
+            .collect(Collectors.groupingBy(AppInstance::getAppId));
+
+        return apps.stream()
+            .map(app -> toAppDTO(
+                app, appInstancesByAppId.getOrDefault(app.getId(), List.of()), viewableAppInstanceIds))
+            .toList();
     }
 
     private static byte[] readIconContent(InputStream inputStream) {
@@ -668,13 +689,6 @@ public class AppFacadeImpl implements AppFacade {
         Category savedCategory = categoryService.save(new Category(categoryName));
 
         return savedCategory.getId();
-    }
-
-    private void checkVisibilitySupported(@Nullable ResourceVisibility visibility) {
-        if (visibility == null || !resourceVisibilityPolicyRegistry.supports(APP, visibility)) {
-            throw new ConfigurationException(
-                "App does not support %s visibility".formatted(visibility), AppErrorType.APP_VISIBILITY_UNSUPPORTED);
-        }
     }
 
     private AppWorkspaceConnectionDTO toWorkspaceConnectionDTO(ConnectionDTO connectionDTO) {

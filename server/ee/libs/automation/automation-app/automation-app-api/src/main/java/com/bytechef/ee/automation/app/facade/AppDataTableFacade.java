@@ -17,9 +17,5 @@ import java.util.List;
  */
 public interface AppDataTableFacade {
 
-    AppDataTableBindingDTO bind(long appInstanceId, AppDataTableBindingDTO binding);
-
     List<AppDataTableBindingDTO> getBindings(long appInstanceId);
-
-    void unbind(long appInstanceId, String key);
 }

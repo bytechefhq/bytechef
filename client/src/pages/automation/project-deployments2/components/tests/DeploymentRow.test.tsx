@@ -1,4 +1,5 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-deployments/stores/useProjectDeploymentsEnabledStore';
 import {ProjectDeployment} from '@/shared/middleware/automation/configuration';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -9,9 +10,20 @@ import DeploymentRow from '../DeploymentRow';
 const hoisted = vi.hoisted(() => ({
     agentDeployments: [] as {agentId: string; id: string; workflows: {workflowId: string}[]}[],
     agents: [] as {id: string; projectWorkflowUuid: string}[],
+    appInstances: [] as unknown[],
+    appsError: null as Error | null,
     dataSyncDeployments: [] as {dataSyncId: string; id: string; workflowId: string}[],
     dataSyncs: [] as {id: string; projectWorkflowUuid: string}[],
     openChangeProjectVersion: vi.fn(),
+    useProjectDeploymentAppsMock: vi.fn(),
+}));
+
+vi.mock('@/pages/automation/apps/hooks/useProjectDeploymentApps', () => ({
+    default: (projectDeployment: unknown, enabled: boolean) => {
+        hoisted.useProjectDeploymentAppsMock(projectDeployment, enabled);
+
+        return {appInstances: enabled ? hoisted.appInstances : [], error: enabled ? hoisted.appsError : null};
+    },
 }));
 
 vi.mock('@/pages/automation/agents/hooks/useAgents', () => ({
@@ -51,6 +63,14 @@ vi.mock(
         ),
     })
 );
+
+vi.mock('@/pages/automation/apps/components/ProjectDeploymentApps', () => ({
+    default: ({projectDeployment, title}: {projectDeployment: {enabled?: boolean; id: number}; title?: string}) => (
+        <div data-testid="deployment-apps">
+            {`${title} of ${projectDeployment.id}, ${projectDeployment.enabled ? 'on' : 'off'}`}
+        </div>
+    ),
+}));
 
 vi.mock(
     '@/pages/automation/project-deployments/components/project-deployment-list/useProjectDeploymentListItemActions',
@@ -118,10 +138,15 @@ const renderRow = (embedded: boolean, open = true, deployment: ProjectDeployment
     );
 
 beforeEach(() => {
+    useProjectDeploymentsEnabledStore.setState({projectDeploymentMap: new Map()});
+
     hoisted.agentDeployments = [];
     hoisted.agents = [];
+    hoisted.appInstances = [];
+    hoisted.appsError = null;
     hoisted.dataSyncDeployments = [];
     hoisted.dataSyncs = [];
+    hoisted.useProjectDeploymentAppsMock.mockClear();
     hoisted.openChangeProjectVersion.mockClear();
 });
 
@@ -303,5 +328,56 @@ describe('DeploymentRow', () => {
         await userEvent.click(updateButton);
 
         expect(hoisted.openChangeProjectVersion).toHaveBeenCalledExactlyOnceWith(12);
+    });
+
+    it('lists the apps of an open deployment under their own heading, and asks for none while it is closed', () => {
+        const {unmount} = renderRow(true, false);
+
+        expect(screen.queryByTestId('deployment-apps')).not.toBeInTheDocument();
+
+        unmount();
+
+        renderRow(true);
+
+        expect(screen.getByTestId('deployment-apps')).toHaveTextContent('Apps of 5, on');
+    });
+
+    it('tells the apps when the deployment was just switched off', () => {
+        useProjectDeploymentsEnabledStore.setState({projectDeploymentMap: new Map([[5, false]])});
+
+        renderRow(true);
+
+        expect(screen.getByTestId('deployment-apps')).toHaveTextContent('Apps of 5, off');
+    });
+
+    it('expands a deployment that has only apps, without an empty workflow list', () => {
+        hoisted.appInstances = [{id: '11'}];
+
+        renderRow(false, true, {...projectDeployment, projectDeploymentWorkflows: []} as ProjectDeployment);
+
+        expect(screen.getByRole('button', {name: 'Toggle TextHelper 2'})).toBeInTheDocument();
+        expect(screen.getByTestId('deployment-apps')).toHaveTextContent('Apps of 5, on');
+        expect(screen.queryByTestId('deployment-workflow-list')).not.toBeInTheDocument();
+    });
+
+    it('expands a deployment without workflows whose apps could not be loaded', () => {
+        hoisted.appsError = new Error('Not available');
+
+        renderRow(false, true, {...projectDeployment, projectDeploymentWorkflows: []} as ProjectDeployment);
+
+        expect(screen.getByTestId('deployment-apps')).toBeInTheDocument();
+    });
+
+    it('does not expand a deployment without workflows and apps', () => {
+        renderRow(false, true, {...projectDeployment, projectDeploymentWorkflows: []} as ProjectDeployment);
+
+        expect(screen.queryByRole('button', {name: 'Toggle TextHelper 2'})).not.toBeInTheDocument();
+        expect(screen.queryByTestId('deployment-apps')).not.toBeInTheDocument();
+    });
+
+    it('does not ask for the apps of a deployment that has workflows', () => {
+        renderRow(false);
+
+        expect(hoisted.useProjectDeploymentAppsMock).toHaveBeenCalledWith(projectDeployment, false);
     });
 });

@@ -3,7 +3,6 @@ import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {EditionType} from '@/shared/stores/useApplicationInfoStore';
 import {
     ActivityIcon,
-    AppWindowIcon,
     FileTextIcon,
     FolderIcon,
     HammerIcon,
@@ -78,11 +77,6 @@ export const automationNavigation: NavigationType[] = [
         href: '/automation/api-platform',
         icon: LayoutTemplateIcon,
         name: 'API Collections',
-    },
-    {
-        href: '/automation/apps',
-        icon: AppWindowIcon,
-        name: 'Apps',
     },
     {
         group: executionsNavigationGroup,
@@ -180,10 +174,6 @@ export const filterAutomationNavigation = ({
             }
 
             if (navItem.href === '/automation/api-platform') {
-                return edition === EditionType.EE;
-            }
-
-            if (navItem.href === '/automation/apps') {
                 return edition === EditionType.EE;
             }
 

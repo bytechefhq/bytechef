@@ -25,6 +25,10 @@ const hoisted = vi.hoisted(() => ({
     promotionDialogProps: [] as unknown[],
 }));
 
+vi.mock('@/pages/automation/apps/hooks/useProjectDeploymentApps', () => ({
+    default: () => ({appInstances: [], error: null}),
+}));
+
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@/shared/middleware/graphql')>();
 

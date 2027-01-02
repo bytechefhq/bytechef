@@ -22,4 +22,8 @@ package com.bytechef.automation.configuration.listener;
 public interface ProjectPublishPreListener {
 
     void onBeforePublishProject(long projectId);
+
+    default void onBeforePublishProject(long projectId, ProjectPublishOptions options) {
+        onBeforePublishProject(projectId);
+    }
 }

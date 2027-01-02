@@ -26,7 +26,9 @@ import com.bytechef.cli.client.automation.model.ApplyProjectWorkflowDefinitionRe
 import com.bytechef.cli.client.automation.model.CreateProjectRequestModel;
 import com.bytechef.cli.client.automation.model.CreateProjectResponseModel;
 import com.bytechef.cli.client.automation.model.CreateProjectWorkflowRequestModel;
+import com.bytechef.cli.client.automation.model.ProjectBasicModel;
 import com.bytechef.cli.client.automation.model.ProjectModel;
+import com.bytechef.cli.client.automation.model.ProjectVersionModel;
 import com.bytechef.cli.client.automation.model.ProjectWorkflowBasicModel;
 import com.bytechef.cli.client.automation.model.ProjectWorkflowDefinitionModel;
 import com.bytechef.cli.client.automation.model.ProjectWorkflowSummaryModel;
@@ -50,8 +52,10 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.shell.core.command.annotation.Argument;
 import org.springframework.shell.core.command.annotation.Command;
@@ -73,8 +77,8 @@ public class AutomationWorkflowCommand {
     @Command(
         name = "automation workflow apply",
         description = "Apply the workflow files of a project directory to their DEVELOPMENT DRAFTs, creating the "
-            + "project and the workflows on the first apply. Exit 1: a definition was refused; exit 2: a human must "
-            + "decide.")
+            + "project, unless --project-id names one, and the workflows on the first apply. Exit 1: a definition was "
+            + "refused; exit 2: a human must decide.")
     public void apply(
         @Argument(
             index = 0, description = "The project directory, such as bytechef/workflows/orders.") String directory,
@@ -92,8 +96,13 @@ public class AutomationWorkflowCommand {
                 + "over a version conflict. Needs --file when the directory holds more than one workflow file.",
             defaultValue = "false") boolean replace,
         @Option(
+            longName = "project-id",
+            description = "Use this existing project of the workspace when project.json has no projectId, such as the "
+                + "one 'automation app create' made, instead of creating one.") Long projectId,
+        @Option(
             longName = "workspace-id",
-            description = "The workspace of the project to create when project.json has no projectId.") Long workspaceId,
+            description = "The workspace of the project to create, or of --project-id, when project.json has no "
+                + "projectId.") Long workspaceId,
         @Option(longName = "profile") String profile,
         @Option(longName = "host") String host,
         @Option(longName = "token") String token,
@@ -116,18 +125,32 @@ public class AutomationWorkflowCommand {
                     + flag + "'.");
         }
 
-        if (projectFile.projectId() == null && workspaceId == null) {
+        if (projectFile.projectId() == null && projectId == null && workspaceId == null) {
             throw new CliException(
-                2, visualProject.display(WorkflowFiles.PROJECT_FILE_NAME) + " has no projectId, so apply creates "
-                    + "the project '" + visualProject.projectName() + "'. Ask which workspace it belongs to, then "
-                    + "rerun with --workspace-id <id>.");
+                2, visualProject.display(WorkflowFiles.PROJECT_FILE_NAME) + " has no projectId. Pass --project-id <id> "
+                    + "to use an existing project, such as the one 'bytechef automation app create' made. Without it "
+                    + "apply creates the project '" + visualProject.projectName() + "': ask which workspace it "
+                    + "belongs to, then rerun with --workspace-id <id>.");
+        }
+
+        if (projectFile.projectId() != null && projectId != null && !projectFile.projectId()
+            .equals(projectId)) {
+
+            throw new CliException(
+                2, visualProject.display(WorkflowFiles.PROJECT_FILE_NAME) + " already has projectId "
+                    + projectFile.projectId() + ", not " + projectId + ". Nothing was changed. Leave out --project-id "
+                    + "to apply to project " + projectFile.projectId() + ", or ask which project the files belong to.");
         }
 
         ApplyRun applyRun = new ApplyRun(
             visualProject, AutomationClientFactory.projectWorkflowApi(config), config, createNew, replace);
 
         if (projectFile.projectId() == null) {
-            applyRun.createProject(workspaceId);
+            if (projectId == null) {
+                applyRun.createProject(workspaceId);
+            } else {
+                applyRun.useProject(projectId);
+            }
         }
 
         if (fileNames.isEmpty()) {
@@ -204,7 +227,7 @@ public class AutomationWorkflowCommand {
             throw new CliException(
                 1, visualProject.display(WorkflowFiles.PROJECT_FILE_NAME) + " has no projectId, so there is nothing "
                     + "to export. Run 'bytechef automation workflow apply " + visualProject.directoryArgument()
-                    + " --workspace-id <id>' first.");
+                    + " --project-id <id>' first, or with --workspace-id <id> to create a project.");
         }
 
         String workflowUuid = projectFile.workflow(fileName)
@@ -485,7 +508,7 @@ public class AutomationWorkflowCommand {
                 + (bytechefUrl == null ? "that host" : bytechefUrl) + " (--profile <name>, or --host <url>). To use "
                 + "these workflows on " + host + " instead, ask first, then remove projectId and every workflowUuid "
                 + "from project.json and run 'bytechef automation workflow apply " + visualProject.directoryArgument()
-                + " --workspace-id <id>'.");
+                + " --project-id <id>', or with --workspace-id <id> to create a project.");
     }
 
     private static String checkFileName(String file, VisualProject visualProject, boolean mustExist) {
@@ -596,6 +619,10 @@ public class AutomationWorkflowCommand {
     }
 
     static CliException toConflictCliException(ApiException exception, String request) {
+        return toConflictCliException(exception, request, "Nothing was saved.");
+    }
+
+    static CliException toConflictCliException(ApiException exception, String request, String outcome) {
         if (exception.getCode() != 409) {
             return AutomationClientFactory.toCliException(exception);
         }
@@ -605,7 +632,7 @@ public class AutomationWorkflowCommand {
 
         return new CliException(
             2, "ByteChef refused " + request + " (" + (reason.isEmpty() ? "HTTP 409" : reason) + "): "
-                + problemDetail(problem, "conflict") + ". Nothing was saved. Ask before going on.");
+                + problemDetail(problem, "conflict") + ". " + outcome + " Ask before going on.");
     }
 
     private static String problemReason(JsonNode problem) {
@@ -699,8 +726,109 @@ public class AutomationWorkflowCommand {
             this.applied = visualProject.applied();
         }
 
+        void useProject(long projectId) {
+            long workspaceId = AppCommandSupport.requireWorkspaceId(config);
+            ProjectBasicModel projectBasicModel = AppCommandSupport.getProjects(config, workspaceId)
+                .stream()
+                .filter(curProjectBasicModel -> Objects.equals(curProjectBasicModel.getId(), projectId))
+                .findFirst()
+                .orElseThrow(() -> new CliException(
+                    3, "Workspace " + workspaceId + " has no project " + projectId + ". Nothing was written. Run "
+                        + "'bytechef automation project list --workspace-id " + workspaceId + "' for the ids."));
+            String projectLabel = "project " + projectId + " '" + projectBasicModel.getName() + "'";
+
+            refuseCodeWorkflowProject(projectBasicModel.getCodeWorkflow(), projectLabel);
+            checkProject(projectId, projectLabel);
+
+            projectFile = projectFile.withTarget(
+                AppCommandSupport.normalizeHost(config.host()), Environment.DEVELOPMENT.name(), projectId);
+
+            writeProjectFile(
+                "Could not write " + visualProject.display(WorkflowFiles.PROJECT_FILE_NAME) + ": %s. Nothing was "
+                    + "applied.");
+
+            out.println(
+                "Using " + projectLabel + " in workspace " + workspaceId + "; wrote "
+                    + visualProject.display(WorkflowFiles.PROJECT_FILE_NAME) + ".");
+        }
+
+        private void refuseCodeWorkflowProject(Boolean codeWorkflow, String projectLabel) {
+            if (Boolean.TRUE.equals(codeWorkflow)) {
+                throw new CliException(
+                    2, "The workflows of " + projectLabel + " are code workflows, so workflow files cannot be applied "
+                        + "to it. Nothing was written. Change its file and run 'bytechef automation project deploy', "
+                        + "or pass the id of another project.");
+            }
+        }
+
+        private void checkProject(long projectId, String projectLabel) {
+            ProjectModel projectModel;
+
+            try {
+                projectModel = AppCommandSupport.required(
+                    AutomationClientFactory.projectApi(config)
+                        .getProject(projectId),
+                    projectLabel);
+            } catch (ApiException exception) {
+                throw AutomationClientFactory.toCliException(exception);
+            }
+
+            refuseCodeWorkflowProject(projectModel.getCodeWorkflow(), projectLabel);
+
+            Integer lastVersion = projectModel.getLastVersion();
+            List<ProjectVersionModel> projectVersionModels = projectModel.getVersions();
+            boolean draft = projectVersionModels != null && projectVersionModels.stream()
+                .anyMatch(
+                    projectVersionModel -> Objects.equals(projectVersionModel.getVersion(), lastVersion) &&
+                        projectVersionModel.getStatus() == ProjectVersionModel.StatusEnum.DRAFT);
+
+            if (!draft) {
+                throw new CliException(
+                    2, "The last version " + lastVersion + " of " + projectLabel + " is not a DRAFT, so workflow files "
+                        + "cannot be applied to it. Nothing was written. Ask before going on.");
+            }
+        }
+
+        private void refuseSameNamedProject(long workspaceId, String projectName) {
+            List<ProjectBasicModel> projectBasicModels = AppCommandSupport.getProjectsNamed(
+                config, workspaceId, projectName);
+
+            if (projectBasicModels.isEmpty()) {
+                return;
+            }
+
+            List<ProjectBasicModel> usableProjectBasicModels = projectBasicModels.stream()
+                .filter(projectBasicModel -> !Boolean.TRUE.equals(projectBasicModel.getCodeWorkflow()))
+                .toList();
+            String projectIds = projectBasicModels.stream()
+                .map(
+                    projectBasicModel -> projectBasicModel.getId()
+                        + (Boolean.TRUE.equals(projectBasicModel.getCodeWorkflow()) ? " (code workflows)" : ""))
+                .collect(Collectors.joining(", "));
+            String way = "Rename the directory to create a project with another name.";
+
+            if (!usableProjectBasicModels.isEmpty()) {
+                String usableProjectId = usableProjectBasicModels.size() == 1
+                    ? String.valueOf(
+                        usableProjectBasicModels.getFirst()
+                            .getId())
+                    : "<id>";
+
+                way = "To apply the files to an existing project, such as the one of the app, ask first, then run "
+                    + "'bytechef automation workflow apply " + visualProject.directoryArgument() + " --project-id "
+                    + usableProjectId + "'. " + way;
+            }
+
+            throw new CliException(
+                2, "Workspace " + workspaceId + " already has a project named '" + projectName + "': " + projectIds
+                    + ". Nothing was written. " + way);
+        }
+
         void createProject(long workspaceId) {
             String projectName = visualProject.projectName();
+
+            refuseSameNamedProject(workspaceId, projectName);
+
             CreateProjectRequestModel createProjectRequestModel = new CreateProjectRequestModel();
 
             createProjectRequestModel.setName(projectName);

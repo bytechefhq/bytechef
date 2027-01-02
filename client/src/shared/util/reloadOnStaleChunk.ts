@@ -5,6 +5,8 @@ const LAST_RELOAD_STORAGE_KEY = 'bytechef.stale-chunk-reload-at';
  */
 const RELOAD_COOLDOWN_MILLISECONDS = 10_000;
 
+const NAVIGATION_GRACE_MILLISECONDS = 10_000;
+
 interface ReloadOnStaleChunkOptionsI {
     getStorage: () => Pick<Storage, 'getItem' | 'setItem'>;
     now?: () => number;
@@ -40,14 +42,48 @@ export const reloadOnStaleChunk = ({getStorage, now = Date.now, reload}: ReloadO
 };
 
 export const registerStaleChunkReload = () => {
-    window.addEventListener('vite:preloadError', (event) => {
-        const reloaded = reloadOnStaleChunk({
+    let navigationStartedAt = 0;
+    let reloadTimeoutId: number | undefined;
+
+    const reloadPage = () =>
+        reloadOnStaleChunk({
             getStorage: () => window.sessionStorage,
             reload: () => window.location.reload(),
         });
 
+    const getRemainingGraceMilliseconds = () => navigationStartedAt + NAVIGATION_GRACE_MILLISECONDS - Date.now();
+
+    const reloadAfterGrace = () => {
+        const remainingGraceMilliseconds = getRemainingGraceMilliseconds();
+
+        window.clearTimeout(reloadTimeoutId);
+
+        if (remainingGraceMilliseconds > 0) {
+            reloadTimeoutId = window.setTimeout(reloadAfterGrace, remainingGraceMilliseconds);
+        } else {
+            reloadPage();
+        }
+    };
+
+    window.addEventListener('beforeunload', () => {
+        navigationStartedAt = Date.now();
+    });
+
+    window.addEventListener('pagehide', () => {
+        window.clearTimeout(reloadTimeoutId);
+    });
+
+    window.addEventListener('vite:preloadError', (event) => {
+        if (getRemainingGraceMilliseconds() > 0) {
+            event.preventDefault();
+
+            reloadAfterGrace();
+
+            return;
+        }
+
         // Vite throws the error unless the event is prevented. Throw only when no reload recovers from it.
-        if (reloaded) {
+        if (reloadPage()) {
             event.preventDefault();
         }
     });

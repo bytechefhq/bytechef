@@ -21,6 +21,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.security.AutomationPermissionEvaluator;
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -39,11 +40,14 @@ import com.bytechef.ee.platform.codeworkflow.configuration.service.CodeWorkflowC
 import com.bytechef.ee.platform.codeworkflow.file.storage.CodeWorkflowFileStorage;
 import com.bytechef.ee.platform.codeworkflow.loader.automation.ProjectHandlerLoader;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.security.web.expression.MethodSecurityExpressionContributor;
 import com.bytechef.platform.tag.service.TagService;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -68,6 +72,7 @@ class ProjectCodeWorkflowFacadeTest {
     private static final String BODY_REACHED = "body reached";
     private static final String PROJECT_NAME = "orders";
     private static final long WORKSPACE_ID = 42L;
+    private static final ProjectPublishOptions PUBLISH_OPTIONS = new ProjectPublishOptions(Set.of("content key"));
     private static final String RESOURCE_TYPE = "Workspace";
 
     private final ProjectCodeWorkflowDraftFacade projectCodeWorkflowDraftFacade =
@@ -105,7 +110,7 @@ class ProjectCodeWorkflowFacadeTest {
         assertThat(project.getWorkspaceId()).isEqualTo(WORKSPACE_ID);
 
         verify(projectService, never()).update(any(Project.class));
-        verify(projectFacade).publishProject(7L, null, false);
+        verify(projectFacade).publishProject(7L, null, false, PUBLISH_OPTIONS);
     }
 
     @Test
@@ -126,7 +131,7 @@ class ProjectCodeWorkflowFacadeTest {
 
         verify(projectService).update(existingProject);
         verify(projectService, never()).create(any(Project.class));
-        verify(projectFacade).publishProject(9L, null, false);
+        verify(projectFacade).publishProject(9L, null, false, PUBLISH_OPTIONS);
     }
 
     private void save() {
@@ -146,7 +151,7 @@ class ProjectCodeWorkflowFacadeTest {
                 .when(() -> ProjectHandlerLoader.loadProjectHandler(any(), any(), anyString(), any()))
                 .thenReturn(projectHandler);
 
-            projectCodeWorkflowFacade.save(WORKSPACE_ID, new byte[0], Language.JAVA);
+            projectCodeWorkflowFacade.save(WORKSPACE_ID, new byte[0], Language.JAVA, PUBLISH_OPTIONS);
         }
     }
 
@@ -188,17 +193,23 @@ class ProjectCodeWorkflowFacadeTest {
                 .when(() -> ProjectHandlerLoader.loadProjectHandler(any(), any(), anyString(), any()))
                 .thenThrow(new IllegalStateException(BODY_REACHED));
 
-            if (projectCreateGranted && projectPublishGranted) {
-                assertThatThrownBy(
-                    () -> securedProjectCodeWorkflowFacade.save(WORKSPACE_ID, new byte[0], Language.JAVA))
-                        .isInstanceOf(ConfigurationException.class)
-                        .hasMessageContaining(BODY_REACHED);
-            } else {
-                assertThatThrownBy(
-                    () -> securedProjectCodeWorkflowFacade.save(WORKSPACE_ID, new byte[0], Language.JAVA))
-                        .isInstanceOf(AccessDeniedException.class);
+            List<ThrowingCallable> saves = List.of(
+                () -> securedProjectCodeWorkflowFacade.save(WORKSPACE_ID, new byte[0], Language.JAVA),
+                () -> securedProjectCodeWorkflowFacade.save(
+                    WORKSPACE_ID, new byte[0], Language.JAVA, ProjectPublishOptions.DEFAULT),
+                () -> securedProjectCodeWorkflowFacade.save(
+                    WORKSPACE_ID, new byte[0], Language.JAVA, Environment.DEVELOPMENT, false,
+                    ProjectPublishOptions.DEFAULT));
 
-                projectHandlerLoaderMockedStatic.verifyNoInteractions();
+            for (ThrowingCallable save : saves) {
+                if (projectCreateGranted && projectPublishGranted) {
+                    assertThatThrownBy(save).isInstanceOf(ConfigurationException.class)
+                        .hasMessageContaining(BODY_REACHED);
+                } else {
+                    assertThatThrownBy(save).isInstanceOf(AccessDeniedException.class);
+
+                    projectHandlerLoaderMockedStatic.verifyNoInteractions();
+                }
             }
         } finally {
             SecurityContextHolder.clearContext();

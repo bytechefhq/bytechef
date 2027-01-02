@@ -88,7 +88,12 @@ class AutomationWorkflowCommandTest {
 
     private void apply(RoutedStubApi stub, String file, boolean createNew, boolean replace, Long workspaceId) {
         command().apply(
-            DIRECTORY, file, createNew, replace, workspaceId, null, stub.host(), TOKEN, "DEVELOPMENT");
+            DIRECTORY, file, createNew, replace, null, workspaceId, null, stub.host(), TOKEN, "DEVELOPMENT");
+    }
+
+    private void applyToProject(RoutedStubApi stub, long projectId, boolean createNew) {
+        command().apply(
+            DIRECTORY, null, createNew, false, projectId, 1L, null, stub.host(), TOKEN, "DEVELOPMENT");
     }
 
     private void export(RoutedStubApi stub, String file, boolean overwrite) {
@@ -217,7 +222,7 @@ class AutomationWorkflowCommandTest {
         try (RoutedStubApi stub = RoutedStubApi.start(Map.of())) {
             CliException exception = assertThrows(
                 CliException.class,
-                () -> command().apply(DIRECTORY, null, false, false, 1L, null, stub.host(), TOKEN, "PRODUCTION"));
+                () -> command().apply(DIRECTORY, null, false, false, null, 1L, null, stub.host(), TOKEN, "PRODUCTION"));
 
             assertEquals(2, exception.exitCode());
             assertTrue(
@@ -250,6 +255,7 @@ class AutomationWorkflowCommandTest {
 
         try (RoutedStubApi stub = RoutedStubApi.start(
             Map.of(
+                "GET " + PROJECTS_PATH, RoutedStubApi.response(200, "[{\"id\":3,\"name\":\"Other\"}]"),
                 "POST " + PROJECTS_PATH, RoutedStubApi.response(200, "{\"projectId\":12}"),
                 "GET " + WORKFLOWS_PATH, RoutedStubApi.response(200, "[]"),
                 "POST " + WORKFLOWS_PATH,
@@ -1016,7 +1022,7 @@ class AutomationWorkflowCommandTest {
 
         try (RoutedStubApi stub = RoutedStubApi.start(
             Map.of(
-                "POST " + PROJECTS_PATH,
+                "GET " + PROJECTS_PATH, RoutedStubApi.response(200, "[]"), "POST " + PROJECTS_PATH,
                 RoutedStubApi.response(409, problem(409, "PROJECT_NAME_TAKEN", "A project named orders exists"))))) {
 
             CliException exception = assertThrows(CliException.class, () -> apply(stub, null, false, false, 1L));
@@ -1034,7 +1040,9 @@ class AutomationWorkflowCommandTest {
         Files.writeString(projectDirectory.resolve("orders.json"), DEFINITION);
 
         try (RoutedStubApi stub = RoutedStubApi.start(
-            Map.of("POST " + PROJECTS_PATH, RoutedStubApi.response(200, "<html>proxy</html>")))) {
+            Map.of(
+                "GET " + PROJECTS_PATH, RoutedStubApi.response(200, "[]"), "POST " + PROJECTS_PATH,
+                RoutedStubApi.response(200, "<html>proxy</html>")))) {
 
             CliException exception = assertThrows(CliException.class, () -> apply(stub, null, false, false, 1L));
 
@@ -1117,6 +1125,282 @@ class AutomationWorkflowCommandTest {
 
             assertEquals(
                 OBJECT_MAPPER.readTree("[]"), OBJECT_MAPPER.readTree(stdout.toString(StandardCharsets.UTF_8)));
+        }
+    }
+
+    private static Map<String, RoutedStubApi.Response> existingProjectRoutes(String drafts)
+        throws JsonProcessingException {
+
+        return Map.of(
+            "GET " + PROJECTS_PATH,
+            RoutedStubApi.response(200, "[{\"id\":12,\"name\":\"Sales\",\"codeWorkflow\":false}]"),
+            "GET " + PROJECTS_PATH + "/12",
+            RoutedStubApi.response(
+                200, "{\"id\":12,\"name\":\"Sales\",\"codeWorkflow\":false,\"lastVersion\":2,\"versions\":["
+                    + "{\"version\":1,\"status\":\"PUBLISHED\"},{\"version\":2,\"status\":\"DRAFT\"}]}"),
+            "GET " + WORKFLOWS_PATH, RoutedStubApi.response(200, drafts),
+            "POST " + PROJECTS_PATH, RoutedStubApi.response(200, "{\"projectId\":13}"),
+            "POST " + WORKFLOWS_PATH,
+            RoutedStubApi.response(200, "{\"workflowUuid\":\"u-new\",\"workflowId\":\"w-new\",\"version\":0}"),
+            "PUT " + WORKFLOWS_PATH + "/u-new/definition", RoutedStubApi.response(200, applied("u-new", 1)));
+    }
+
+    private void assertNothingWritten(RoutedStubApi stub) {
+        assertTrue(
+            stub.requests()
+                .stream()
+                .allMatch(request -> "GET".equals(request.method())),
+            String.valueOf(stub.requests()));
+        assertFalse(Files.exists(projectDirectory.resolve("project.json")));
+    }
+
+    @Test
+    void testApplyWithAProjectIdUsesTheExistingProjectAndRecordsIt() throws Exception {
+        Files.writeString(projectDirectory.resolve("orders.json"), DEFINITION);
+
+        try (RoutedStubApi stub = RoutedStubApi.start(existingProjectRoutes("[]"))) {
+            applyToProject(stub, 12, false);
+
+            assertEquals(0, count(stub, "POST", PROJECTS_PATH));
+            assertEquals(
+                new WorkflowFiles.ProjectFile(
+                    stub.host(), "DEVELOPMENT", 12L,
+                    Map.of("orders.json", new WorkflowFiles.WorkflowEntry("u-new", null))),
+                projectFile());
+            assertTrue(printed().contains("Using project 12 'Sales'"), printed());
+
+            apply(stub, null, false, false, null);
+
+            assertEquals(1, count(stub, "GET", PROJECTS_PATH));
+        }
+    }
+
+    @Test
+    void testApplyWithAProjectIdTheWorkspaceDoesNotHaveWritesNothing() throws Exception {
+        Files.writeString(projectDirectory.resolve("orders.json"), DEFINITION);
+
+        try (RoutedStubApi stub = RoutedStubApi.start(existingProjectRoutes("[]"))) {
+            CliException exception = assertThrows(CliException.class, () -> applyToProject(stub, 99, false));
+
+            assertEquals(3, exception.exitCode());
+            assertTrue(
+                exception.getMessage()
+                    .contains("Workspace 1 has no project 99"),
+                exception.getMessage());
+            assertNothingWritten(stub);
+        }
+    }
+
+    @Test
+    void testApplyWithAProjectIdNeedsAWorkspaceBeforeAnyCall() throws Exception {
+        Files.writeString(projectDirectory.resolve("orders.json"), DEFINITION);
+
+        try (RoutedStubApi stub = RoutedStubApi.start(Map.of())) {
+            CliException exception = assertThrows(
+                CliException.class,
+                () -> command().apply(
+                    DIRECTORY, null, false, false, 12L, null, null, stub.host(), TOKEN, "DEVELOPMENT"));
+
+            assertEquals(4, exception.exitCode());
+            assertEquals(List.of(), stub.requests());
+        }
+    }
+
+    @Test
+    void testApplyRefusesAProjectIdOtherThanTheRecordedOneBeforeAnyCall() throws Exception {
+        Files.writeString(projectDirectory.resolve("orders.json"), DEFINITION);
+
+        try (RoutedStubApi stub = RoutedStubApi.start(Map.of())) {
+            writeProjectFile(stub.host(), "{}");
+
+            String projectFileContent = Files.readString(projectDirectory.resolve("project.json"));
+            CliException exception = assertThrows(CliException.class, () -> applyToProject(stub, 13, false));
+
+            assertEquals(2, exception.exitCode());
+            assertTrue(
+                exception.getMessage()
+                    .contains("already has projectId 12, not 13"),
+                exception.getMessage());
+            assertEquals(List.of(), stub.requests());
+            assertEquals(projectFileContent, Files.readString(projectDirectory.resolve("project.json")));
+        }
+    }
+
+    @Test
+    void testApplyWithTheRecordedProjectIdApplies() throws Exception {
+        Files.writeString(projectDirectory.resolve("orders.json"), DEFINITION);
+
+        try (RoutedStubApi stub = RoutedStubApi.start(existingProjectRoutes("[]"))) {
+            writeProjectFile(stub.host(), "{}");
+
+            applyToProject(stub, 12, false);
+
+            assertEquals(1, appliedVersion("u-new"));
+        }
+    }
+
+    @Test
+    void testApplyRefusesToCreateAProjectWhoseNameTheWorkspaceHas() throws Exception {
+        Files.writeString(projectDirectory.resolve("orders.json"), DEFINITION);
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PROJECTS_PATH,
+                RoutedStubApi.response(200, "[{\"id\":3,\"name\":\"Other\"},{\"id\":12,\"name\":\"Orders\"}]"),
+                "POST " + PROJECTS_PATH, RoutedStubApi.response(200, "{\"projectId\":13}")))) {
+
+            CliException exception = assertThrows(CliException.class, () -> apply(stub, null, false, false, 1L));
+
+            assertEquals(2, exception.exitCode());
+            assertTrue(
+                exception.getMessage()
+                    .contains("--project-id 12"),
+                exception.getMessage());
+            assertNothingWritten(stub);
+        }
+    }
+
+    @Test
+    void testApplyNamesEveryProjectThatHasTheName() throws Exception {
+        Files.writeString(projectDirectory.resolve("orders.json"), DEFINITION);
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PROJECTS_PATH,
+                RoutedStubApi.response(
+                    200, "[{\"id\":12,\"name\":\"Orders\"},{\"id\":14,\"name\":\"ORDERS\"},"
+                        + "{\"id\":15,\"name\":\"orders\",\"codeWorkflow\":true}]"),
+                "POST " + PROJECTS_PATH, RoutedStubApi.response(200, "{\"projectId\":13}")))) {
+
+            CliException exception = assertThrows(CliException.class, () -> apply(stub, null, false, false, 1L));
+
+            assertEquals(2, exception.exitCode());
+            assertTrue(
+                exception.getMessage()
+                    .contains("12, 14, 15 (code workflows)"),
+                exception.getMessage());
+            assertTrue(
+                exception.getMessage()
+                    .contains("--project-id <id>"),
+                exception.getMessage());
+            assertNothingWritten(stub);
+        }
+    }
+
+    @Test
+    void testApplyDoesNotOfferACodeWorkflowProjectWithTheSameName() throws Exception {
+        Files.writeString(projectDirectory.resolve("orders.json"), DEFINITION);
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PROJECTS_PATH,
+                RoutedStubApi.response(200, "[{\"id\":12,\"name\":\"Orders\",\"codeWorkflow\":true}]"),
+                "POST " + PROJECTS_PATH, RoutedStubApi.response(200, "{\"projectId\":13}")))) {
+
+            CliException exception = assertThrows(CliException.class, () -> apply(stub, null, false, false, 1L));
+
+            assertEquals(2, exception.exitCode());
+            assertFalse(
+                exception.getMessage()
+                    .contains("--project-id"),
+                exception.getMessage());
+            assertTrue(
+                exception.getMessage()
+                    .contains("Rename the directory"),
+                exception.getMessage());
+            assertNothingWritten(stub);
+        }
+    }
+
+    @Test
+    void testApplyRefusesTheProjectIdOfACodeWorkflowProject() throws Exception {
+        Files.writeString(projectDirectory.resolve("orders.json"), DEFINITION);
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PROJECTS_PATH,
+                RoutedStubApi.response(200, "[{\"id\":12,\"name\":\"Sales\",\"codeWorkflow\":true}]"),
+                "GET " + WORKFLOWS_PATH, RoutedStubApi.response(200, "[]")))) {
+
+            CliException exception = assertThrows(CliException.class, () -> applyToProject(stub, 12, false));
+
+            assertEquals(2, exception.exitCode());
+            assertTrue(
+                exception.getMessage()
+                    .contains("bytechef automation project deploy"),
+                exception.getMessage());
+            assertNothingWritten(stub);
+        }
+    }
+
+    @Test
+    void testApplyRefusesAProjectWhoseOwnReplySaysItHasCodeWorkflows() throws Exception {
+        Files.writeString(projectDirectory.resolve("orders.json"), DEFINITION);
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PROJECTS_PATH,
+                RoutedStubApi.response(200, "[{\"id\":12,\"name\":\"Sales\",\"codeWorkflow\":false}]"),
+                "GET " + PROJECTS_PATH + "/12",
+                RoutedStubApi.response(
+                    200, "{\"id\":12,\"name\":\"Sales\",\"codeWorkflow\":true,\"lastVersion\":1,\"versions\":["
+                        + "{\"version\":1,\"status\":\"DRAFT\"}]}"),
+                "GET " + WORKFLOWS_PATH, RoutedStubApi.response(200, "[]")))) {
+
+            CliException exception = assertThrows(CliException.class, () -> applyToProject(stub, 12, false));
+
+            assertEquals(2, exception.exitCode());
+            assertTrue(
+                exception.getMessage()
+                    .contains("bytechef automation project deploy"),
+                exception.getMessage());
+            assertNothingWritten(stub);
+        }
+    }
+
+    @Test
+    void testApplyRefusesTheProjectIdOfAProjectWithoutADraftVersion() throws Exception {
+        Files.writeString(projectDirectory.resolve("orders.json"), DEFINITION);
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of(
+                "GET " + PROJECTS_PATH, RoutedStubApi.response(200, "[{\"id\":12,\"name\":\"Sales\"}]"),
+                "GET " + PROJECTS_PATH + "/12",
+                RoutedStubApi.response(
+                    200, "{\"id\":12,\"name\":\"Sales\",\"lastVersion\":1,\"versions\":["
+                        + "{\"version\":1,\"status\":\"PUBLISHED\"}]}"),
+                "GET " + WORKFLOWS_PATH, RoutedStubApi.response(200, "[]")))) {
+
+            CliException exception = assertThrows(CliException.class, () -> applyToProject(stub, 12, false));
+
+            assertEquals(2, exception.exitCode());
+            assertTrue(
+                exception.getMessage()
+                    .contains("version 1 of project 12 'Sales' is not a DRAFT"),
+                exception.getMessage());
+            assertNothingWritten(stub);
+        }
+    }
+
+    @Test
+    void testApplyToAnExistingProjectStopsOnAWorkflowWithTheSameLabelAndGoesOnWithCreateNew() throws Exception {
+        Files.writeString(projectDirectory.resolve("orders.json"), DEFINITION);
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            existingProjectRoutes(summaries(summary("left", "Orders", 2), summary("other", "Refunds", 1))))) {
+
+            CliException exception = assertThrows(CliException.class, () -> applyToProject(stub, 12, false));
+
+            assertEquals(2, exception.exitCode());
+            assertEquals(0, count(stub, "POST", WORKFLOWS_PATH));
+            assertTrue(printed().contains("--create-new"), printed());
+            assertTrue(printed().contains("Refunds"), printed());
+            assertEquals(Long.valueOf(12), projectFile().projectId());
+
+            apply(stub, null, true, false, null);
+
+            assertEquals(1, count(stub, "POST", WORKFLOWS_PATH));
+            assertEquals(1, appliedVersion("u-new"));
         }
     }
 }

@@ -117,6 +117,7 @@ const AutomationExternalInvocations2 = lazy(
 );
 const DataTables = lazy(() => import('@/pages/automation/datatables/DataTables'));
 const DataTables2 = lazy(() => import('@/pages/automation/datatables2/DataTables2'));
+const AppDetail = lazy(() => import('@/pages/automation/apps/App'));
 const DataTable = lazy(() => import('@/pages/automation/datatable/DataTable'));
 const Home = lazy(() => import('@/pages/home/Home'));
 const KnowledgeBase = lazy(() => import('@/pages/automation/knowledge-base/KnowledgeBase'));
@@ -130,6 +131,7 @@ const McpServers = lazy(() => import('@/pages/automation/mcp-servers/McpServers'
 const McpServers2 = lazy(() => import('@/pages/automation/mcp-servers2/McpServers2'));
 const Notifications = lazy(() => import('@/pages/settings/platform/notifications/Notifications'));
 const Notifications2 = lazy(() => import('@/pages/settings/platform/notifications2/Notifications2'));
+const Portal = lazy(() => import('@/pages/automation/portal/Portal'));
 const Project = lazy(loadProject);
 const ProjectAgent = lazy(() => import('@/pages/automation/project/ProjectAgent'));
 const ProjectDataSync = lazy(() => import('@/pages/automation/project/ProjectDataSync'));
@@ -1216,6 +1218,30 @@ export const getRouter = (queryClient: QueryClient) =>
                                                 </PrivateRoute>
                                             ),
                                             path: 'projects/:projectId/data-syncs/:dataSyncId',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <AppDetail />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'projects/:projectId/apps/:appId',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <Portal />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'portal',
                                         },
                                         {
                                             element: (

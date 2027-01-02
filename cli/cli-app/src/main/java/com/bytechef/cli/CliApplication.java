@@ -17,10 +17,10 @@
 package com.bytechef.cli;
 
 import com.bytechef.cli.command.automation.AutomationApiCollectionCommand;
-import com.bytechef.cli.command.automation.AutomationAppBindingCommand;
 import com.bytechef.cli.command.automation.AutomationAppCommand;
-import com.bytechef.cli.command.automation.AutomationAppDeploymentCommand;
 import com.bytechef.cli.command.automation.AutomationAppInstanceCommand;
+import com.bytechef.cli.command.automation.AutomationAppNeedsCommand;
+import com.bytechef.cli.command.automation.AutomationAppReleaseCommand;
 import com.bytechef.cli.command.automation.AutomationConnectionCommand;
 import com.bytechef.cli.command.automation.AutomationDataTableCommand;
 import com.bytechef.cli.command.automation.AutomationDataTableRowCommand;
@@ -72,7 +72,7 @@ import org.springframework.shell.core.command.annotation.EnableCommand;
 @EnableCommand({
     ComponentCommand.class, ComponentDeployCommand.class, ConfigureCommand.class, AutomationProjectCommand.class,
     AutomationDataTableCommand.class, AutomationDataTableRowCommand.class,
-    AutomationAppCommand.class, AutomationAppBindingCommand.class, AutomationAppDeploymentCommand.class,
+    AutomationAppCommand.class, AutomationAppNeedsCommand.class, AutomationAppReleaseCommand.class,
     AutomationAppInstanceCommand.class,
     AutomationApiCollectionCommand.class,
     AutomationConnectionCommand.class, AutomationExecutionCommand.class, AutomationWorkflowCommand.class,

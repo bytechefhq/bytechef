@@ -23,7 +23,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppUpdate", description = "The values to change on an app. Every field is optional; an absent field keeps its stored value.")
 @JsonTypeName("AppUpdate")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-17T00:27:49.077723+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppUpdateModel {
 
   private @Nullable String name;

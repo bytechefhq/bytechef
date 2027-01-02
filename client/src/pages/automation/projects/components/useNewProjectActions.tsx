@@ -7,6 +7,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import {ButtonGroup} from '@/components/ui/button-group';
+import resetAppQueries from '@/pages/automation/apps/utils/resetAppQueries';
 import {getAutomationJourney} from '@/pages/automation/journey/getAutomationJourney';
 import handleImportProject from '@/pages/automation/project/utils/handleImportProject';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -64,6 +65,8 @@ export const useNewProjectActions = ({onProjectCreated}: UseNewProjectActionsPro
             captureProjectImported();
 
             void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
+
+            resetAppQueries(queryClient);
 
             toast('Project is imported.');
         },

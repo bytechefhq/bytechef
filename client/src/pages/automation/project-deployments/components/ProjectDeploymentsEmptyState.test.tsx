@@ -73,6 +73,7 @@ describe('ProjectDeploymentsEmptyState', () => {
         renderEmptyState();
 
         expect(screen.getByRole('heading', {level: 2, name: 'Nothing to deploy yet'})).toBeInTheDocument();
+        expect(screen.getByText(/Create a project and build a workflow first/)).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Go to Projects'})).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Create Deployment'})).not.toBeInTheDocument();
     });
@@ -86,6 +87,29 @@ describe('ProjectDeploymentsEmptyState', () => {
         expect(screen.getByText(/Open Invoice digest and click Publish/)).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Open Invoice digest'})).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Create Deployment'})).not.toBeInTheDocument();
+    });
+
+    it('asks the user to publish a project that contains only apps', async () => {
+        hoisted.projectsResult = {
+            data: [{...draftProject, name: 'Customer portal', publishable: true}],
+            error: null,
+            isLoading: false,
+        };
+
+        renderEmptyState();
+
+        expect(screen.getByRole('heading', {level: 2, name: 'Publish a project to deploy it'})).toBeInTheDocument();
+        expect(screen.getByText(/Open Customer portal and click Publish/)).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Go to Projects'}));
+
+        await waitFor(() =>
+            expect(posthog.capture).toHaveBeenCalledWith('empty_state_action_clicked', {
+                action: 'go_to_projects',
+                page: 'deployments',
+                stage: 'publish',
+            })
+        );
     });
 
     it('offers to create a deployment once a version is published', () => {

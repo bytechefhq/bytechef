@@ -227,6 +227,33 @@ class EnvironmentPromotionFacadeTest {
     }
 
     @Test
+    void testPromoteWithDependenciesRejectsStaleFingerprintsOfTheRootBeforeAnyWrite() {
+        EnvironmentPromotionContributor rootContributor = rootContributor(List.of(TABLE_DEPENDENCY));
+        EnvironmentPromotionContributor dataTableContributor = dependencyContributor(
+            "DATA_TABLE", 11L, List.of(TABLE_CHANGE), List.of());
+
+        stubRootPreview(rootContributor, List.of("App|app-uuid|off"));
+
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(
+            List.of(rootContributor, dataTableContributor));
+
+        EnvironmentPromotionPreview preview = environmentPromotionFacade.preview("PROJECT_DEPLOYMENT", 1L, 0L, 1L);
+
+        String staleHash = preview.destructiveChangesHash();
+
+        stubRootPreview(rootContributor, List.of("App|app-uuid|on"));
+
+        assertThatThrownBy(
+            () -> environmentPromotionFacade.promote("PROJECT_DEPLOYMENT", 1L, 0L, 1L, Map.of(), staleHash))
+                .isInstanceOf(ConfigurationException.class)
+                .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(EnvironmentPromotionErrorType.PROMOTION_PREVIEW_STALE.getErrorKey());
+
+        verify(dataTableContributor, never()).promote(anyLong(), any(), any(), anyMap(), any());
+        verify(rootContributor, never()).promote(anyLong(), any(), any(), anyMap(), any());
+    }
+
+    @Test
     void testPromoteAppendsDependencyWarningsToTheResult() {
         EnvironmentPromotionContributor rootContributor = rootContributor(List.of(TABLE_DEPENDENCY));
         EnvironmentPromotionContributor dataTableContributor = dependencyContributor(
@@ -782,6 +809,16 @@ class EnvironmentPromotionFacadeTest {
                 new EnvironmentPromotionPreview(
                     resourceType, sourceId, Environment.DEVELOPMENT, Environment.STAGING, null, null, List.of(),
                     warnings, changes, PromotionChangeHashes.destructiveChangesHash(changes)));
+    }
+
+    private static void stubRootPreview(EnvironmentPromotionContributor contributor, List<String> fingerprints) {
+        List<PromotionChange> changes = List.of(ROOT_CHANGE);
+
+        when(contributor.preview(1L, Environment.DEVELOPMENT, Environment.STAGING))
+            .thenReturn(
+                new EnvironmentPromotionPreview(
+                    "PROJECT_DEPLOYMENT", 1L, Environment.DEVELOPMENT, Environment.STAGING, null, null, List.of(),
+                    List.of(), changes, PromotionChangeHashes.destructiveChangesHash(changes, fingerprints)));
     }
 
     private static class RecordingContributor implements EnvironmentPromotionContributor {

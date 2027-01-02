@@ -61,4 +61,28 @@ describe('ProjectListItemTabs', () => {
 
         expect(screen.getByRole('button', {name: 'New Workflow'})).toBeInTheDocument();
     });
+
+    it('shows the Apps tab with its count and content when the project has an app count', async () => {
+        const onTabChange = vi.fn();
+
+        render(
+            <ProjectListItemTabs
+                activeTab="apps"
+                appCount={2}
+                appsContent={<div>Apps content</div>}
+                deploymentsContent={<div>Deployments content</div>}
+                onTabChange={onTabChange}
+                workflowsContent={<div>Workflows content</div>}
+            />
+        );
+
+        expect(screen.getByRole('tab', {name: 'Apps (2)'})).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('Apps content')).toBeInTheDocument();
+    });
+
+    it('has no Apps tab without an app count, as in Community Edition', () => {
+        renderProjectListItemTabs('workflows');
+
+        expect(screen.queryByRole('tab', {name: /Apps/})).not.toBeInTheDocument();
+    });
 });

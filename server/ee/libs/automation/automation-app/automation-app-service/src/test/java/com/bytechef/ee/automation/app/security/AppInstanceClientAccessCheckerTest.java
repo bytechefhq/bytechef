@@ -18,7 +18,6 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppInstance;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -60,6 +59,9 @@ class AppInstanceClientAccessCheckerTest {
     private AppService appService;
 
     @Mock
+    private AppProjectAccess appProjectAccess;
+
+    @Mock
     private PermissionService permissionService;
 
     @Mock
@@ -72,10 +74,10 @@ class AppInstanceClientAccessCheckerTest {
     @BeforeEach
     void beforeEach() {
         appInstanceClientAccessChecker = new AppInstanceClientAccessChecker(
-            appInstanceService, appService, permissionService, userService);
+            appInstanceService, appProjectAccess, appService, permissionService, userService);
 
         lenient().when(appInstanceService.fetchAppInstanceByUuid("instance-uuid"))
-            .thenReturn(Optional.of(newAppInstance(AppInstanceStatus.ACTIVE)));
+            .thenReturn(Optional.of(newAppInstance(true, true)));
         lenient().when(appService.getApp(APP_ID))
             .thenReturn(newApp(AppStatus.ACTIVE));
         lenient().when(userService.fetchUserByLogin(LOGIN))
@@ -122,7 +124,7 @@ class AppInstanceClientAccessCheckerTest {
 
     @Test
     void testClientThatIsNotTheInstancesRegisteredClientIsDenied() {
-        AppInstance appInstance = newAppInstance(AppInstanceStatus.ACTIVE);
+        AppInstance appInstance = newAppInstance(true, true);
 
         appInstance.setRegisteredClientId(null);
 
@@ -134,7 +136,7 @@ class AppInstanceClientAccessCheckerTest {
 
     @Test
     void testInstanceWithoutSignInIsDenied() {
-        AppInstance appInstance = newAppInstance(AppInstanceStatus.ACTIVE);
+        AppInstance appInstance = newAppInstance(true, true);
 
         appInstance.setUserAuthMode(AppUserAuthMode.NONE);
 
@@ -146,16 +148,18 @@ class AppInstanceClientAccessCheckerTest {
 
     @ParameterizedTest
     @CsvSource({
-        "DRAFT, ACTIVE, true",
-        "ACTIVE, ACTIVE, true",
-        "SUSPENDED, ACTIVE, false",
-        "ARCHIVED, ACTIVE, false",
-        "ACTIVE, SUSPENDED, false",
-        "ACTIVE, TERMINATED, false"
+        "DRAFT, true, true, true",
+        "ACTIVE, true, true, true",
+        "SUSPENDED, true, true, false",
+        "ARCHIVED, true, true, false",
+        "ACTIVE, false, true, false",
+        "ACTIVE, true, false, false"
     })
-    void testAppAndInstanceStatusDecide(AppStatus appStatus, AppInstanceStatus appInstanceStatus, boolean allowed) {
+    void testAppStatusAndTheSwitchAndTheVersionDecide(
+        AppStatus appStatus, boolean enabled, boolean inVersion, boolean allowed) {
+
         when(appInstanceService.fetchAppInstanceByUuid("instance-uuid"))
-            .thenReturn(Optional.of(newAppInstance(appInstanceStatus)));
+            .thenReturn(Optional.of(newAppInstance(enabled, inVersion)));
         when(appService.getApp(APP_ID)).thenReturn(newApp(appStatus));
 
         assertThat(appInstanceClientAccessChecker.isAllowed(newRegisteredClient(CLIENT_ID, "app:use"), principal))
@@ -189,13 +193,36 @@ class AppInstanceClientAccessCheckerTest {
         return app;
     }
 
-    private static AppInstance newAppInstance(AppInstanceStatus appInstanceStatus) {
+    @Test
+    void testThePreviewNeedsAppManageAndAccessToTheProject() {
+        AppInstance preview = newAppInstance(true, true);
+
+        preview.setProjectDeploymentId(null);
+
+        when(appInstanceService.fetchAppInstanceByUuid("instance-uuid")).thenReturn(Optional.of(preview));
+        when(permissionService.hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_MANAGE")).thenReturn(true);
+        when(appProjectAccess.isAppInstanceAccessible(preview)).thenReturn(false);
+
+        assertThat(appInstanceClientAccessChecker.isAllowed(newRegisteredClient(CLIENT_ID, "app:use"), principal))
+            .isFalse();
+
+        when(appProjectAccess.isAppInstanceAccessible(preview)).thenReturn(true);
+
+        assertThat(appInstanceClientAccessChecker.isAllowed(newRegisteredClient(CLIENT_ID, "app:use"), principal))
+            .isTrue();
+        verify(permissionService, never()).hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_USE");
+    }
+
+    private static AppInstance newAppInstance(boolean enabled, boolean inVersion) {
         AppInstance appInstance = new AppInstance();
 
         appInstance.setId(APP_INSTANCE_ID);
         appInstance.setAppId(APP_ID);
         appInstance.setUuid("instance-uuid");
-        appInstance.setStatus(appInstanceStatus);
+        appInstance.setEnabled(enabled);
+        appInstance.setInVersion(inVersion);
+        appInstance.setProjectDeploymentEnabled(true);
+        appInstance.setProjectDeploymentId(5L);
         appInstance.setUserAuthMode(AppUserAuthMode.REQUIRED);
         appInstance.setRegisteredClientId(CLIENT_ID);
 

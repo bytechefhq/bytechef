@@ -1,6 +1,7 @@
 import Badge from '@/components/Badge/Badge';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {CollapsibleTrigger} from '@/components/ui/collapsible';
+import useProjectDeploymentApps from '@/pages/automation/apps/hooks/useProjectDeploymentApps';
 import {useProjectDeploymentListItemActions} from '@/pages/automation/project-deployments/components/project-deployment-list/useProjectDeploymentListItemActions';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
@@ -27,6 +28,8 @@ const ProjectDeploymentListItem = ({
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
+    const workflowCount = projectDeployment.projectDeploymentWorkflows?.length ?? 0;
+
     const {dialogs, enabledSwitch, menu, updateProjectDeploymentTagsMutation} =
         useProjectDeploymentListItemActions(projectDeployment);
 
@@ -36,6 +39,8 @@ const ProjectDeploymentListItem = ({
     );
 
     const canEditDeployment = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_EDIT');
+
+    const {appInstances, error: appsError} = useProjectDeploymentApps(projectDeployment, workflowCount === 0);
 
     const handleProjectDeploymentListItemClick = useCallback((event: React.MouseEvent) => {
         const target = event.target as HTMLElement;
@@ -62,7 +67,7 @@ const ProjectDeploymentListItem = ({
         workflowsCollapsibleTriggerRef.current?.click();
     }, []);
 
-    const workflowCount = projectDeployment.projectDeploymentWorkflows?.length ?? 0;
+    const expandable = workflowCount > 0 || appInstances.length > 0 || !!appsError;
 
     const lastPublishedProjectVersion = (projectVersions ?? [])
         .filter((projectVersion) => projectVersion.status === ProjectStatus.Published)
@@ -76,12 +81,12 @@ const ProjectDeploymentListItem = ({
             <div
                 className={twMerge(
                     'flex w-full items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover',
-                    workflowCount > 0 && 'cursor-pointer'
+                    expandable && 'cursor-pointer'
                 )}
                 onClick={(event) => handleProjectDeploymentListItemClick(event)}
                 role="presentation"
             >
-                <ListItemExpandButton hidden={workflowCount === 0} label="Toggle deployment" />
+                <ListItemExpandButton hidden={!expandable} label="Toggle deployment" />
 
                 <div className="flex flex-1 items-center py-1 group-data-[state='open']:border-none">
                     <div className="flex-1">
@@ -105,7 +110,7 @@ const ProjectDeploymentListItem = ({
                             <div className="flex items-center">
                                 <CollapsibleTrigger
                                     className="group mr-4 flex text-xs font-semibold text-muted-foreground"
-                                    disabled={workflowCount === 0}
+                                    disabled={!expandable}
                                     ref={workflowsCollapsibleTriggerRef}
                                 >
                                     <span className="mr-1">

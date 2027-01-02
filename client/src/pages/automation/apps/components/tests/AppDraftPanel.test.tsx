@@ -1,0 +1,303 @@
+import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
+import {act, render, screen, stubMutation, userEvent, within} from '@/shared/util/test-utils';
+import {QueryClient} from '@tanstack/react-query';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+import AppDraftPanel from '../AppDraftPanel';
+
+const SOURCE_SHA256 = 'c'.repeat(64);
+
+const tableNeed = {
+    columns: [{name: 'title', type: 'STRING'}],
+    key: 'requests',
+    operations: ['READ'],
+    ownerColumn: null,
+    serverSetValues: [],
+    tableName: 'requests',
+    writableColumns: [],
+};
+
+const emptyNeeds = {apiCollections: [], connections: [], tables: [], workflows: []};
+
+const changedDraft = {
+    accepted: false,
+    acceptedNeeds: {...emptyNeeds, tables: [tableNeed]},
+    appId: '5',
+    kind: 'BYTECHEF',
+    needs: {...emptyNeeds, tables: [{...tableNeed, operations: ['READ', 'DELETE']}]},
+    needsAccepted: false,
+    needsSha256: 'n'.repeat(64),
+    sourceAccepted: false,
+    sourceSha256: SOURCE_SHA256,
+};
+
+const hoisted = vi.hoisted(() => ({
+    draft: undefined as Record<string, unknown> | undefined,
+    sourceDiff: undefined as Record<string, unknown> | null | undefined,
+}));
+
+vi.mock('@/shared/middleware/graphql', async () => ({
+    ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
+    useAcceptAppDraftMutation: vi.fn(),
+    useAppDraftQuery: vi.fn(() => ({data: {appDraft: hoisted.draft}, error: null, isLoading: false})),
+    useByteChefAppSourceDiffQuery: vi.fn(() => ({data: {byteChefAppSourceDiff: hoisted.sourceDiff}})),
+    useSetAppCommitMutation: vi.fn(),
+}));
+
+vi.mock('@/pages/automation/apps/hooks/useAppWorkflowNames', () => ({
+    default: () => ({
+        workflowItems: [],
+        workflowLabel: ({workflowUuid}: {workflowUuid: string}) => `Billing / Workflow ${workflowUuid}`,
+    }),
+}));
+
+vi.mock('@/pages/automation/apps/components/ByteChefAppSourceCard', () => ({
+    default: () => <section aria-label="Source">Source of the app</section>,
+}));
+
+const {useAcceptAppDraftMutation, useSetAppCommitMutation} = await import('@/shared/middleware/graphql');
+
+const acceptMutation = stubMutation(vi.mocked(useAcceptAppDraftMutation));
+
+const setCommitMutation = stubMutation(vi.mocked(useSetAppCommitMutation));
+
+const draftChangedError = () =>
+    new GraphQLResponseError('The needs changed', {entityClass: 'App', errorCode: 'SOURCE_CHANGED', errorKey: 174});
+
+const standaloneApp = {id: '5', kind: 'STANDALONE', projectId: '3', workspaceId: '7'} as never;
+
+const COMMIT_SHA = 'a'.repeat(40);
+
+const byteChefApp = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never;
+
+describe('AppDraftPanel', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+
+        hoisted.draft = changedDraft;
+        hoisted.sourceDiff = {accepted: false, assetFileId: '61', currentSha256: SOURCE_SHA256};
+    });
+
+    it('shows the source and the changed needs together before Accept and sends both hashes', async () => {
+        render(<AppDraftPanel app={byteChefApp} />);
+
+        expect(screen.getByRole('region', {name: 'Source'})).toBeInTheDocument();
+
+        const needs = screen.getByRole('region', {name: 'Needs'});
+
+        expect(within(needs).getByText('requests')).toBeInTheDocument();
+        expect(within(needs).getByText('Changed')).toBeInTheDocument();
+        expect(within(needs).getByText(/DELETE/)).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
+
+        expect(acceptMutation.mutate).toHaveBeenCalledWith({
+            appId: '5',
+            needsSha256: 'n'.repeat(64),
+            sourceSha256: SOURCE_SHA256,
+        });
+    });
+
+    it('accepts the needs of a standalone app without a source hash', async () => {
+        hoisted.draft = {...changedDraft, kind: 'STANDALONE', needs: emptyNeeds, sourceSha256: null};
+
+        render(<AppDraftPanel app={standaloneApp} />);
+
+        expect(screen.queryByRole('region', {name: 'Source'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
+
+        expect(acceptMutation.mutate).toHaveBeenCalledWith({appId: '5', needsSha256: 'n'.repeat(64)});
+    });
+
+    it('after a refused accept shows what changed since the person reviewed the draft', async () => {
+        render(<AppDraftPanel app={byteChefApp} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
+
+        hoisted.draft = {
+            ...changedDraft,
+            needs: {
+                ...changedDraft.needs,
+                workflows: [
+                    {inputSchema: null, key: 'approve', outputSchema: null, projectUuid: 'p1', workflowUuid: 'w1'},
+                ],
+            },
+            needsSha256: 'm'.repeat(64),
+        };
+        hoisted.sourceDiff = {accepted: false, assetFileId: '61', currentSha256: 'd'.repeat(64)};
+
+        act(() => {
+            acceptMutation.triggerOnError(draftChangedError(), {appId: '5', needsSha256: 'n'.repeat(64)});
+        });
+
+        const refusal = screen.getByRole('alert');
+
+        expect(refusal).toHaveTextContent('The draft changed while you were reviewing it, so it was not accepted.');
+        expect(refusal).toHaveTextContent('The source changed.');
+        expect(within(refusal).getByText('approve')).toBeInTheDocument();
+        expect(within(refusal).getByText('Added')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
+
+        expect(acceptMutation.mutate).toHaveBeenLastCalledWith({
+            appId: '5',
+            needsSha256: 'm'.repeat(64),
+            sourceSha256: 'd'.repeat(64),
+        });
+    });
+
+    it('lists the accepted needs and offers no Accept once the draft is accepted', () => {
+        hoisted.draft = {
+            ...changedDraft,
+            accepted: true,
+            acceptedNeeds: changedDraft.needs,
+            needsAccepted: true,
+            sourceAccepted: true,
+        };
+
+        render(<AppDraftPanel app={byteChefApp} />);
+
+        expect(screen.getByText(/^Accepted/)).toBeInTheDocument();
+        expect(within(screen.getByRole('region', {name: 'Needs'})).getByText('requests')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Accept'})).not.toBeInTheDocument();
+    });
+
+    it('does not claim the draft changed when the accept was refused for another reason', async () => {
+        render(<AppDraftPanel app={byteChefApp} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Accept'}));
+
+        act(() => {
+            acceptMutation.triggerOnError(new Error('Access denied'), {appId: '5', needsSha256: 'n'.repeat(64)});
+        });
+
+        expect(screen.queryByText(/The draft changed while you were reviewing it/)).not.toBeInTheDocument();
+    });
+
+    it('lists a workflow whose input schema alone changed as Changed, by its project and workflow name', () => {
+        const workflowNeed = {
+            inputSchema: {properties: {amount: {type: 'number'}}, type: 'object'},
+            key: 'approve',
+            outputSchema: null,
+            projectUuid: 'p1',
+            workflowUuid: 'w1',
+        };
+
+        hoisted.draft = {
+            ...changedDraft,
+            acceptedNeeds: {...emptyNeeds, workflows: [workflowNeed]},
+            needs: {
+                ...emptyNeeds,
+                workflows: [{...workflowNeed, inputSchema: {properties: {amount: {type: 'string'}}, type: 'object'}}],
+            },
+        };
+
+        render(<AppDraftPanel app={byteChefApp} />);
+
+        const needs = screen.getByRole('region', {name: 'Needs'});
+
+        expect(within(needs).getByText('approve')).toBeInTheDocument();
+        expect(within(needs).getByText('Changed')).toBeInTheDocument();
+        expect(within(needs).getByText('Changed: input schema')).toBeInTheDocument();
+        expect(within(needs).getByText('Billing / Workflow w1')).toBeInTheDocument();
+        expect(screen.queryByText('The needs did not change since they were accepted.')).not.toBeInTheDocument();
+    });
+
+    it('refreshes the preview and the versions after Accept', () => {
+        const invalidateQueriesSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+
+        render(<AppDraftPanel app={byteChefApp} />);
+
+        act(() => {
+            acceptMutation.triggerOnSuccess(undefined, {appId: '5', needsSha256: 'n'.repeat(64)});
+        });
+
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['appPreview']});
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['appVersions']});
+    });
+
+    describe('the commit of a standalone app', () => {
+        beforeEach(() => {
+            hoisted.draft = {
+                ...changedDraft,
+                acceptedGitCommitSha: 'b'.repeat(40),
+                acceptedGitRef: 'main',
+                gitCommitSha: 'c'.repeat(40),
+                gitRef: 'feature',
+                kind: 'STANDALONE',
+                needs: emptyNeeds,
+                sourceSha256: null,
+            };
+        });
+
+        it('shows the accepted commit next to the draft commit', () => {
+            render(<AppDraftPanel app={standaloneApp} />);
+
+            const commit = screen.getByRole('region', {name: 'Commit'});
+
+            expect(within(commit).getByText(`Draft: feature @ ${'c'.repeat(40)}`)).toBeInTheDocument();
+            expect(within(commit).getByText(`Accepted: main @ ${'b'.repeat(40)}`)).toBeInTheDocument();
+        });
+
+        it('sets the ref and the commit of the draft for someone who can deploy the app', async () => {
+            render(<AppDraftPanel app={standaloneApp} canDeploy />);
+
+            const commitField = screen.getByRole('textbox', {name: 'Commit'});
+
+            await userEvent.clear(commitField);
+            await userEvent.type(commitField, COMMIT_SHA);
+
+            const refField = screen.getByRole('textbox', {name: 'Ref'});
+
+            await userEvent.clear(refField);
+            await userEvent.type(refField, 'release');
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save commit'}));
+
+            expect(setCommitMutation.mutate).toHaveBeenCalledWith({
+                appId: '5',
+                gitCommitSha: COMMIT_SHA,
+                gitRef: 'release',
+            });
+        });
+
+        it('clears the ref with an empty one, because leaving it out keeps it', async () => {
+            render(<AppDraftPanel app={standaloneApp} canDeploy />);
+
+            await userEvent.clear(screen.getByRole('textbox', {name: 'Ref'}));
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save commit'}));
+
+            expect(setCommitMutation.mutate).toHaveBeenCalledWith({
+                appId: '5',
+                gitCommitSha: 'c'.repeat(40),
+                gitRef: '',
+            });
+        });
+
+        it('refuses a commit that is not a full hash', async () => {
+            render(<AppDraftPanel app={standaloneApp} canDeploy />);
+
+            const commitField = screen.getByRole('textbox', {name: 'Commit'});
+
+            await userEvent.clear(commitField);
+            await userEvent.type(commitField, 'abc123');
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save commit'}));
+
+            expect(
+                screen.getByText('A commit is its full hash of 40 or 64 hexadecimal characters.')
+            ).toBeInTheDocument();
+            expect(setCommitMutation.mutate).not.toHaveBeenCalled();
+        });
+
+        it('keeps the commit fields off for someone who cannot deploy the app', () => {
+            render(<AppDraftPanel app={standaloneApp} />);
+
+            expect(screen.getByRole('textbox', {name: 'Commit'})).toBeDisabled();
+            expect(screen.getByRole('textbox', {name: 'Ref'})).toBeDisabled();
+            expect(screen.queryByRole('button', {name: 'Save commit'})).not.toBeInTheDocument();
+        });
+    });
+});

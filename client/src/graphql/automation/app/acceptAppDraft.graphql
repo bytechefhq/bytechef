@@ -1,0 +1,8 @@
+mutation acceptAppDraft($appId: ID!, $sourceSha256: String, $needsSha256: String!) {
+    acceptAppDraft(appId: $appId, sourceSha256: $sourceSha256, needsSha256: $needsSha256) {
+        appId
+        accepted
+        needsAccepted
+        sourceAccepted
+    }
+}

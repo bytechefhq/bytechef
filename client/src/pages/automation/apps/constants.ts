@@ -5,12 +5,25 @@ import {
     AppDeploymentProviderType,
     AppDeploymentStatus,
     AppHostingTarget,
-    AppInstanceStatus,
+    AppInstance,
+    AppKind,
+    AppNeedKind,
     AppServerSetValueType,
     AppStatus,
     AppUserAuthMode,
     EnvironmentEnum,
 } from '@/shared/middleware/graphql';
+
+export const APP_KIND_LABELS: Record<AppKind, string> = {
+    [AppKind.Bytechef]: 'Runs in ByteChef',
+    [AppKind.Standalone]: 'Runs on its own host',
+};
+
+export const APP_KIND_DESCRIPTIONS: Record<AppKind, string> = {
+    [AppKind.Bytechef]: 'ByteChef serves the app and runs its source. It can use workflows and data tables.',
+    [AppKind.Standalone]:
+        'You host the app yourself. It calls ByteChef with a key and can use workflows, connections and API collections.',
+};
 
 export const HOSTING_TARGET_LABELS: Record<AppHostingTarget, string> = {
     [AppHostingTarget.Bytechef]: 'ByteChef',
@@ -25,10 +38,12 @@ export const APP_STATUS_LABELS: Record<AppStatus, string> = {
     [AppStatus.Suspended]: 'Suspended',
 };
 
-export const APP_INSTANCE_STATUS_LABELS: Record<AppInstanceStatus, string> = {
-    [AppInstanceStatus.Active]: 'Active',
-    [AppInstanceStatus.Suspended]: 'Suspended',
-    [AppInstanceStatus.Terminated]: 'Terminated',
+export const getAppInstanceStateLabel = (appInstance: Pick<AppInstance, 'enabled' | 'inVersion'>) => {
+    if (!appInstance.inVersion) {
+        return 'Not in version';
+    }
+
+    return appInstance.enabled ? 'On' : 'Off';
 };
 
 export const APP_DEPLOYMENT_STATUS_LABELS: Record<AppDeploymentStatus, string> = {
@@ -63,6 +78,13 @@ export const APP_USER_AUTH_MODE_LABELS: Record<AppUserAuthMode, string> = {
     [AppUserAuthMode.Required]: 'Required',
 };
 
+export const APP_NEED_LIST_ERRORS: Record<AppNeedKind, string> = {
+    [AppNeedKind.ApiCollection]: 'The API collections could not be loaded.',
+    [AppNeedKind.Connection]: 'The connections could not be loaded.',
+    [AppNeedKind.Table]: 'The data tables could not be loaded.',
+    [AppNeedKind.Workflow]: 'The projects and their deployments could not be loaded.',
+};
+
 export const APP_ENVIRONMENT_IDS = [DEVELOPMENT_ENVIRONMENT, STAGING_ENVIRONMENT, PRODUCTION_ENVIRONMENT];
 
 export const APP_ENVIRONMENT_ENUMS: Record<number, EnvironmentEnum> = {
@@ -74,6 +96,8 @@ export const APP_ENVIRONMENT_ENUMS: Record<number, EnvironmentEnum> = {
 export const APP_DEPLOY_SCOPE = 'APP_DEPLOY';
 
 export const APP_MANAGE_SCOPE = 'APP_MANAGE';
+
+export const APP_VIEW_SCOPE = 'APP_VIEW';
 
 export const APP_DEPLOYMENT_POLL_INTERVAL_MILLIS = 5000;
 

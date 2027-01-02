@@ -8,24 +8,21 @@
 package com.bytechef.ee.automation.app.web.graphql;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.ee.automation.app.domain.AppDataTableOperation;
-import com.bytechef.ee.automation.app.domain.AppServerSetValue;
-import com.bytechef.ee.automation.app.domain.AppServerSetValueType;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDataTableFacade;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppServerSetValue;
+import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.data.method.annotation.Argument;
-import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
 
@@ -52,24 +49,23 @@ class AppDataTableGraphQlController {
             .toList();
     }
 
-    @MutationMapping
-    public AppDataTableBindingResponse bindAppDataTable(
-        @Argument long appInstanceId, @Argument AppDataTableBindingInput input) {
+    static List<AppServerSetValueResponse> toServerSetValueResponses(Map<String, AppServerSetValue> serverSetValues) {
+        List<AppServerSetValueResponse> responses = new ArrayList<>();
 
-        return toResponse(appDataTableFacade.bind(appInstanceId, toDTO(input)));
+        for (Map.Entry<String, AppServerSetValue> entry : serverSetValues.entrySet()) {
+            AppServerSetValue serverSetValue = entry.getValue();
+
+            responses.add(
+                new AppServerSetValueResponse(entry.getKey(), serverSetValue.type(), serverSetValue.value()));
+        }
+
+        return responses;
     }
 
-    @MutationMapping
-    public boolean unbindAppDataTable(@Argument long appInstanceId, @Argument String key) {
-        appDataTableFacade.unbind(appInstanceId, key);
-
-        return true;
-    }
-
-    private static AppDataTableBindingDTO toDTO(AppDataTableBindingInput input) {
+    static Map<String, AppServerSetValue> toServerSetValues(List<AppServerSetValueInput> serverSetValueInputs) {
         Map<String, AppServerSetValue> serverSetValues = new LinkedHashMap<>();
 
-        for (AppServerSetValueInput serverSetValueInput : input.serverSetValues()) {
+        for (AppServerSetValueInput serverSetValueInput : serverSetValueInputs) {
             AppServerSetValue previous = serverSetValues.put(
                 serverSetValueInput.column(),
                 new AppServerSetValue(serverSetValueInput.type(), serverSetValueInput.value()));
@@ -81,35 +77,13 @@ class AppDataTableGraphQlController {
             }
         }
 
-        Set<AppDataTableOperation> operations = EnumSet.noneOf(AppDataTableOperation.class);
-
-        operations.addAll(input.operations());
-
-        return new AppDataTableBindingDTO(
-            input.key(), input.dataTableId(), operations, input.ownerColumn(), input.writableColumns(),
-            serverSetValues);
+        return serverSetValues;
     }
 
     private static AppDataTableBindingResponse toResponse(AppDataTableBindingDTO binding) {
-        Map<String, AppServerSetValue> boundServerSetValues = binding.serverSetValues();
-        List<AppServerSetValueResponse> serverSetValues = new ArrayList<>();
-
-        for (Map.Entry<String, AppServerSetValue> entry : boundServerSetValues.entrySet()) {
-            AppServerSetValue serverSetValue = entry.getValue();
-
-            serverSetValues.add(
-                new AppServerSetValueResponse(entry.getKey(), serverSetValue.type(), serverSetValue.value()));
-        }
-
         return new AppDataTableBindingResponse(
             binding.key(), binding.dataTableId(), List.copyOf(binding.operations()), binding.ownerColumn(),
-            binding.writableColumns(), serverSetValues);
-    }
-
-    @SuppressFBWarnings("EI")
-    public record AppDataTableBindingInput(
-        String key, long dataTableId, List<AppDataTableOperation> operations, @Nullable String ownerColumn,
-        List<String> writableColumns, List<AppServerSetValueInput> serverSetValues) {
+            binding.writableColumns(), toServerSetValueResponses(binding.serverSetValues()));
     }
 
     @SuppressFBWarnings("EI")

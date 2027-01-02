@@ -31,7 +31,7 @@ const ProjectDeploymentDialogBasicStepProjectsComboBox = ({
     projects ? (
         <ComboBox
             disabled={disabled}
-            emptyMessage="No projects with workflows yet. Add a workflow to a project and publish it."
+            emptyMessage="No projects to deploy yet. Publish a project first."
             items={projects.map(
                 (project) =>
                     ({

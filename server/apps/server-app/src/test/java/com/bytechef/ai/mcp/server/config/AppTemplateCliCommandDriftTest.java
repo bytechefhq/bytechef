@@ -17,6 +17,7 @@
 package com.bytechef.ai.mcp.server.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -30,23 +31,31 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.FieldSource;
 
 /**
  * Checks that every {@code bytechef …} command the app template's {@code AGENTS.md} names exists as a
  * {@code @Command(name = …)} under {@code cli/commands}, and that every {@code --option} written in the same span is an
  * {@code @Option(longName = …)} of that command. The template is read by coding agents that run those commands as
- * written, and the template's own Node check cannot catch the drift: its CI job has no CLI binary.
+ * written, and the template's own Node check cannot catch the drift: its CI job has no CLI binary. The READMEs of the
+ * packages and of the template are checked the same way.
  * <p>
  * A command path is the run of lowercase words after {@code bytechef } in an inline code span or a fenced code line,
  * stopping at the first token that is not a command word ({@code --option}, {@code <placeholder>}, {@code …}). The
  * options of the span are the {@code --long-option} tokens after it; a fenced line ending in a backslash continues on
- * the next line.
+ * the next line, and a fenced comment is read like prose.
  *
  * @author Ivica Cardic
  */
 class AppTemplateCliCommandDriftTest {
 
     private static final String AGENTS_FILE = "sdks/frontend/automation/app/create/template/AGENTS.md";
+
+    private static final List<String> CHECKED_FILES = List.of(
+        AGENTS_FILE, "sdks/frontend/automation/app/README.md", "sdks/frontend/automation/app/create/README.md",
+        "sdks/frontend/automation/app/create/template/README.md",
+        "sdks/frontend/automation/app/create/template/bytechef/workflows/README.md");
 
     private static final Pattern INLINE_CODE_PATTERN = Pattern.compile("`([^`]+)`");
 
@@ -57,8 +66,8 @@ class AppTemplateCliCommandDriftTest {
     private static final String COMMAND_PREFIX = "bytechef ";
 
     private static final List<String> LOOP_COMMANDS = List.of(
-        "configure", "automation app create", "automation connection list", "automation app bind connection",
-        "automation app bind workflow", "automation app status", "automation app key rotate");
+        "configure", "automation app create", "automation connection list", "automation app status",
+        "automation app key rotate");
 
     record CommandInvocation(String commandPath, List<String> options) {
     }
@@ -85,7 +94,12 @@ class AppTemplateCliCommandDriftTest {
                 continue;
             }
 
-            if (insideFence) {
+            if (insideFence && strippedLine.startsWith("#")) {
+                prose.append(strippedLine.substring(1))
+                    .append(' ');
+
+                continuesPreviousLine = false;
+            } else if (insideFence) {
                 boolean continues = strippedLine.endsWith("\\");
                 String content = continues ? strippedLine.substring(0, strippedLine.length() - 1)
                     .strip() : strippedLine;
@@ -173,7 +187,7 @@ class AppTemplateCliCommandDriftTest {
             List.of(), commandPaths("`@bytechef/app`, `npm run -s bytechef:status`, `context.bytechef`, `bytechef`"));
     }
 
-    static List<String> driftFailures(String markdown, Map<String, Set<String>> commandOptions) {
+    static List<String> driftFailures(String file, String markdown, Map<String, Set<String>> commandOptions) {
         List<String> failures = new ArrayList<>();
 
         for (CommandInvocation commandInvocation : commandInvocations(markdown)) {
@@ -182,7 +196,7 @@ class AppTemplateCliCommandDriftTest {
 
             if (options == null) {
                 failures.add(
-                    AGENTS_FILE + " names `bytechef " + commandPath + "`, but no @Command(name = \"" + commandPath
+                    file + " names `bytechef " + commandPath + "`, but no @Command(name = \"" + commandPath
                         + "\") exists under cli/commands");
 
                 continue;
@@ -191,7 +205,7 @@ class AppTemplateCliCommandDriftTest {
             for (String option : commandInvocation.options()) {
                 if (!options.contains(option)) {
                     failures.add(
-                        AGENTS_FILE + " names `bytechef " + commandPath + " --" + option + "`, but that command has "
+                        file + " names `bytechef " + commandPath + " --" + option + "`, but that command has "
                             + "no @Option(longName = \"" + option + "\"); it accepts " + sorted(options));
                 }
             }
@@ -213,10 +227,11 @@ class AppTemplateCliCommandDriftTest {
 
         assertEquals(
             List.of(),
-            driftFailures("Run `bytechef automation app create --name my-app --profile dev`.", commandOptions));
+            driftFailures(AGENTS_FILE, "Run `bytechef automation app create --name my-app --profile dev`.",
+                commandOptions));
 
         List<String> failures = driftFailures(
-            "Run `bytechef automation app create --name my-app --no-such-option x`.", commandOptions);
+            AGENTS_FILE, "Run `bytechef automation app create --name my-app --no-such-option x`.", commandOptions);
 
         assertEquals(1, failures.size(), failures.toString());
         assertTrue(failures.get(0)
@@ -237,16 +252,34 @@ class AppTemplateCliCommandDriftTest {
     }
 
     @Test
-    void testEveryCommandAgentsMdNamesExists() throws IOException {
+    void testCommandPathsReadTheCommentsOfAFence() {
+        assertEquals(
+            List.of("automation app create", "automation app status"),
+            commandPaths(
+                "```bash\n# run `bytechef automation app create\n# --name my-app` first\n"
+                    + "bytechef automation app status\n```\n").stream()
+                        .sorted()
+                        .toList());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @FieldSource("CHECKED_FILES")
+    void testEveryCommandTheFileNamesExists(String file) throws IOException {
         Map<String, Set<String>> commandOptions =
             CliCommandInventory.commandOptions(CliCommandInventory.repositoryRoot());
 
         assertTrue(commandOptions.containsKey("automation app create"), "The CLI command inventory found nothing");
 
-        List<String> failures = driftFailures(
-            Files.readString(CliCommandInventory.repositoryRoot()
-                .resolve(AGENTS_FILE)),
-            commandOptions);
+        Path path = CliCommandInventory.repositoryRoot()
+            .resolve(file);
+
+        String markdown = Files.readString(path);
+
+        List<String> commandPaths = commandPaths(markdown);
+
+        assertFalse(commandPaths.isEmpty(), file + " names no command");
+
+        List<String> failures = driftFailures(file, markdown, commandOptions);
 
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
     }

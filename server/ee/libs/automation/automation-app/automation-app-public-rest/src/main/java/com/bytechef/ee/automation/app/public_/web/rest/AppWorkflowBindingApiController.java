@@ -14,7 +14,6 @@ import com.bytechef.ee.automation.app.facade.AppInstanceFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowFacade;
 import com.bytechef.ee.automation.app.public_.web.rest.management.AppWorkflowBindingApi;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppBindableWorkflowModel;
-import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppWorkflowBindingInputModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.AppWorkflowBindingModel;
 import com.bytechef.ee.automation.app.public_.web.rest.management.model.EnvironmentModel;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -84,32 +83,6 @@ public class AppWorkflowBindingApiController extends AbstractAppApiController im
                 .stream()
                 .map(this::toModel)
                 .toList());
-    }
-
-    @Override
-    public ResponseEntity<AppWorkflowBindingModel> bindAppInstanceWorkflow(
-        Long id, String workflowKey, AppWorkflowBindingInputModel appWorkflowBindingInputModel,
-        @Nullable EnvironmentModel xEnvironment) {
-
-        requireInEnvironment(id, AppEnvironmentScope.requireDevelopment(environmentService, xEnvironment));
-
-        return ResponseEntity.ok(
-            toModel(
-                appWorkflowFacade.bindWorkflow(
-                    id, workflowKey, appWorkflowBindingInputModel.getProjectDeploymentId(),
-                    appWorkflowBindingInputModel.getWorkflowUuid())));
-    }
-
-    @Override
-    public ResponseEntity<Void> unbindAppInstanceWorkflow(
-        Long id, String workflowKey, @Nullable EnvironmentModel xEnvironment) {
-
-        requireInEnvironment(id, AppEnvironmentScope.requireDevelopment(environmentService, xEnvironment));
-
-        appWorkflowFacade.unbindWorkflow(id, workflowKey);
-
-        return ResponseEntity.noContent()
-            .build();
     }
 
     private void requireInEnvironment(long id, Environment environment) {

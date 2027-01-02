@@ -36,6 +36,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -381,7 +382,14 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
             rootPreview.resourceType(), rootPreview.sourceId(), rootPreview.sourceEnvironment(),
             rootPreview.targetEnvironment(), rootPreview.existingTargetId(), rootPreview.existingTargetName(),
             rootPreview.connections(), List.copyOf(warnings), mergedChanges,
-            PromotionChangeHashes.destructiveChangesHash(mergedChanges));
+            PromotionChangeHashes.destructiveChangesHash(mergedChanges, fingerprints(rootPreview)));
+    }
+
+    private static List<String> fingerprints(EnvironmentPromotionPreview preview) {
+        String destructiveChangesHash = preview.destructiveChangesHash();
+        String changesHash = PromotionChangeHashes.destructiveChangesHash(preview.changes());
+
+        return Objects.equals(changesHash, destructiveChangesHash) ? List.of() : List.of(destructiveChangesHash);
     }
 
     private static EnvironmentPromotionPreview withExtraWarnings(

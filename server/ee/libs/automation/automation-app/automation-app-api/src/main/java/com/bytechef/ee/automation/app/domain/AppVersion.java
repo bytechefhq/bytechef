@@ -7,11 +7,10 @@
 
 package com.bytechef.ee.automation.app.domain;
 
-import com.bytechef.commons.data.jdbc.wrapper.MapWrapper;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.file.storage.domain.FileEntry;
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
@@ -33,9 +32,6 @@ public class AppVersion {
     @Column("app_id")
     private AggregateReference<App, Long> appId;
 
-    @Column("binding_set")
-    private @Nullable MapWrapper bindingSet;
-
     @CreatedBy
     @Column("created_by")
     private String createdBy;
@@ -43,9 +39,6 @@ public class AppVersion {
     @Column("created_date")
     @CreatedDate
     private Instant createdDate;
-
-    @Column
-    private @Nullable String description;
 
     @Column("git_commit_sha")
     private @Nullable String gitCommitSha;
@@ -57,7 +50,10 @@ public class AppVersion {
     private Long id;
 
     @Column
-    private String name;
+    private String needs;
+
+    @Column("project_version")
+    private int projectVersion;
 
     @Column("runtime_major_version")
     private @Nullable Integer runtimeMajorVersion;
@@ -82,14 +78,6 @@ public class AppVersion {
         this.appId = AggregateReference.to(appId);
     }
 
-    public @Nullable Map<String, Object> getBindingSet() {
-        return bindingSet == null ? null : new HashMap<>(bindingSet.getMap());
-    }
-
-    public void setBindingSet(@Nullable Map<String, Object> bindingSet) {
-        this.bindingSet = bindingSet == null ? null : new MapWrapper(bindingSet);
-    }
-
     public String getCreatedBy() {
         return createdBy;
     }
@@ -104,14 +92,6 @@ public class AppVersion {
 
     public void setCreatedDate(Instant createdDate) {
         this.createdDate = createdDate;
-    }
-
-    public @Nullable String getDescription() {
-        return description;
-    }
-
-    public void setDescription(@Nullable String description) {
-        this.description = description;
     }
 
     public @Nullable String getGitCommitSha() {
@@ -138,12 +118,20 @@ public class AppVersion {
         this.id = id;
     }
 
-    public String getName() {
-        return name;
+    public AppNeeds getNeeds() {
+        return JsonUtils.read(needs, AppNeeds.class);
     }
 
-    public void setName(String name) {
-        this.name = name;
+    public void setNeeds(AppNeeds needs) {
+        this.needs = JsonUtils.write(needs);
+    }
+
+    public int getProjectVersion() {
+        return projectVersion;
+    }
+
+    public void setProjectVersion(int projectVersion) {
+        this.projectVersion = projectVersion;
     }
 
     public @Nullable Integer getRuntimeMajorVersion() {
@@ -198,7 +186,7 @@ public class AppVersion {
 
     @Override
     public String toString() {
-        return "AppVersion{id=" + id + ", appId=" + (appId == null ? null : appId.getId()) + ", name='" + name
-            + "', gitCommitSha='" + gitCommitSha + "'}";
+        return "AppVersion{id=" + id + ", appId=" + (appId == null ? null : appId.getId()) + ", projectVersion="
+            + projectVersion + ", gitCommitSha='" + gitCommitSha + "'}";
     }
 }

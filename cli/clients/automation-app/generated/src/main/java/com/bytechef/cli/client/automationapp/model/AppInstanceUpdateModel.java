@@ -32,17 +32,12 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
  * The values to change on an app instance. Every field is optional; an absent field keeps its stored value.
  */
 @JsonPropertyOrder({
-  AppInstanceUpdateModel.JSON_PROPERTY_NAME,
   AppInstanceUpdateModel.JSON_PROPERTY_HOSTING_TARGET,
   AppInstanceUpdateModel.JSON_PROPERTY_URL,
   AppInstanceUpdateModel.JSON_PROPERTY_CONFIGURATION
 })
 @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
 public class AppInstanceUpdateModel {
-  public static final String JSON_PROPERTY_NAME = "name";
-  @jakarta.annotation.Nullable
-  private String name;
-
   public static final String JSON_PROPERTY_HOSTING_TARGET = "hostingTarget";
   @jakarta.annotation.Nullable
   private AppHostingTargetModel hostingTarget;
@@ -57,30 +52,6 @@ public class AppInstanceUpdateModel {
 
   public AppInstanceUpdateModel() { 
   }
-
-  public AppInstanceUpdateModel name(@jakarta.annotation.Nullable String name) {
-    this.name = name;
-    return this;
-  }
-
-  /**
-   * Get name
-   * @return name
-   */
-  @jakarta.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_NAME, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public String getName() {
-    return name;
-  }
-
-
-  @JsonProperty(value = JSON_PROPERTY_NAME, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setName(@jakarta.annotation.Nullable String name) {
-    this.name = name;
-  }
-
 
   public AppInstanceUpdateModel hostingTarget(@jakarta.annotation.Nullable AppHostingTargetModel hostingTarget) {
     this.hostingTarget = hostingTarget;
@@ -174,22 +145,20 @@ public class AppInstanceUpdateModel {
       return false;
     }
     AppInstanceUpdateModel appInstanceUpdate = (AppInstanceUpdateModel) o;
-    return Objects.equals(this.name, appInstanceUpdate.name) &&
-        Objects.equals(this.hostingTarget, appInstanceUpdate.hostingTarget) &&
+    return Objects.equals(this.hostingTarget, appInstanceUpdate.hostingTarget) &&
         Objects.equals(this.url, appInstanceUpdate.url) &&
         Objects.equals(this._configuration, appInstanceUpdate._configuration);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(name, hostingTarget, url, _configuration);
+    return Objects.hash(hostingTarget, url, _configuration);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
     sb.append("class AppInstanceUpdateModel {\n");
-    sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    hostingTarget: ").append(toIndentedString(hostingTarget)).append("\n");
     sb.append("    url: ").append(toIndentedString(url)).append("\n");
     sb.append("    _configuration: ").append(toIndentedString(_configuration)).append("\n");

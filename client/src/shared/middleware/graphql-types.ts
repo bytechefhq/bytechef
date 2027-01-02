@@ -737,27 +737,21 @@ export type App = {
   createdBy?: Maybe<Scalars['String']['output']>;
   createdDate?: Maybe<Scalars['String']['output']>;
   description?: Maybe<Scalars['String']['output']>;
-  foreignInstances: Array<ForeignAppInstance>;
   hasIcon: Scalars['Boolean']['output'];
   id: Scalars['ID']['output'];
   instances: Array<AppInstance>;
+  kind: AppKind;
   lastModifiedBy?: Maybe<Scalars['String']['output']>;
   lastModifiedDate?: Maybe<Scalars['String']['output']>;
   name: Scalars['String']['output'];
   ownerUserId: Scalars['ID']['output'];
   portalDiscoverable: Scalars['Boolean']['output'];
+  projectId: Scalars['ID']['output'];
   status: AppStatus;
   tagIds: Array<Scalars['ID']['output']>;
   uuid: Scalars['String']['output'];
   version: Scalars['Int']['output'];
-  versions: Array<AppVersion>;
-  visibility: Scalars['String']['output'];
   workspaceId: Scalars['ID']['output'];
-};
-
-
-export type AppVersionsArgs = {
-  limit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type AppApiCollectionBinding = {
@@ -773,6 +767,19 @@ export type AppApiCollectionBinding = {
   projectId?: Maybe<Scalars['ID']['output']>;
   projectName?: Maybe<Scalars['String']['output']>;
   projectVersion?: Maybe<Scalars['Int']['output']>;
+};
+
+export type AppApiCollectionNeed = {
+  __typename?: 'AppApiCollectionNeed';
+  endpoints: Array<Scalars['String']['output']>;
+  key: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type AppApiCollectionNeedInput = {
+  endpoints: Array<Scalars['String']['input']>;
+  key: Scalars['String']['input'];
+  name: Scalars['String']['input'];
 };
 
 export type AppBindableApiCollection = {
@@ -821,24 +828,60 @@ export type AppBinding = {
   toolNames: Array<Scalars['String']['output']>;
 };
 
-export type AppBindingInput = {
-  actionNames: Array<Scalars['String']['input']>;
-  bindingKey: Scalars['String']['input'];
-  connectionId: Scalars['ID']['input'];
-  proxyAllowedMethods: Array<Scalars['String']['input']>;
-  proxyEnabled: Scalars['Boolean']['input'];
-  toolNames: Array<Scalars['String']['input']>;
-};
-
 export type AppCategoryInput = {
   id?: InputMaybe<Scalars['ID']['input']>;
   name?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type AppCommit = {
+  __typename?: 'AppCommit';
+  gitCommitSha: Scalars['String']['output'];
+  gitRef?: Maybe<Scalars['String']['output']>;
+  needsAccepted: Scalars['Boolean']['output'];
 };
 
 export type AppComponentOperations = {
   __typename?: 'AppComponentOperations';
   actionNames: Array<Scalars['String']['output']>;
   toolNames: Array<Scalars['String']['output']>;
+};
+
+export type AppConfirmedNeed = {
+  __typename?: 'AppConfirmedNeed';
+  coveredByOtherRow: Scalars['Boolean']['output'];
+  fillingId?: Maybe<Scalars['ID']['output']>;
+  key: Scalars['String']['output'];
+  kind: AppNeedKind;
+  need: Scalars['Map']['output'];
+  needHash: Scalars['String']['output'];
+  usedByLiveVersion: Scalars['Boolean']['output'];
+};
+
+export type AppConfirmedNeeds = {
+  __typename?: 'AppConfirmedNeeds';
+  appInstanceId: Scalars['ID']['output'];
+  needs: Array<AppConfirmedNeed>;
+};
+
+export type AppConnectionNeed = {
+  __typename?: 'AppConnectionNeed';
+  actionNames: Array<Scalars['String']['output']>;
+  componentName: Scalars['String']['output'];
+  connectionVersion: Scalars['Int']['output'];
+  key: Scalars['String']['output'];
+  proxyAllowedMethods: Array<Scalars['String']['output']>;
+  proxyEnabled: Scalars['Boolean']['output'];
+  toolNames: Array<Scalars['String']['output']>;
+};
+
+export type AppConnectionNeedInput = {
+  actionNames: Array<Scalars['String']['input']>;
+  componentName: Scalars['String']['input'];
+  connectionVersion: Scalars['Int']['input'];
+  key: Scalars['String']['input'];
+  proxyAllowedMethods: Array<Scalars['String']['input']>;
+  proxyEnabled: Scalars['Boolean']['input'];
+  toolNames: Array<Scalars['String']['input']>;
 };
 
 export type AppDataTableBinding = {
@@ -851,12 +894,35 @@ export type AppDataTableBinding = {
   writableColumns: Array<Scalars['String']['output']>;
 };
 
-export type AppDataTableBindingInput = {
-  dataTableId: Scalars['ID']['input'];
+export type AppDataTableNeed = {
+  __typename?: 'AppDataTableNeed';
+  columns: Array<AppDataTableNeedColumn>;
+  key: Scalars['String']['output'];
+  operations: Array<AppDataTableOperation>;
+  ownerColumn?: Maybe<Scalars['String']['output']>;
+  serverSetValues: Array<AppServerSetValue>;
+  tableName: Scalars['String']['output'];
+  writableColumns: Array<Scalars['String']['output']>;
+};
+
+export type AppDataTableNeedColumn = {
+  __typename?: 'AppDataTableNeedColumn';
+  name: Scalars['String']['output'];
+  type: ColumnType;
+};
+
+export type AppDataTableNeedColumnInput = {
+  name: Scalars['String']['input'];
+  type: ColumnType;
+};
+
+export type AppDataTableNeedInput = {
+  columns: Array<AppDataTableNeedColumnInput>;
   key: Scalars['String']['input'];
   operations: Array<AppDataTableOperation>;
   ownerColumn?: InputMaybe<Scalars['String']['input']>;
   serverSetValues: Array<AppServerSetValueInput>;
+  tableName: Scalars['String']['input'];
   writableColumns: Array<Scalars['String']['input']>;
 };
 
@@ -876,6 +942,7 @@ export type AppDeployment = {
   current: Scalars['Boolean']['output'];
   errorMessage?: Maybe<Scalars['String']['output']>;
   finishedDate?: Maybe<Scalars['String']['output']>;
+  gitCommitSha?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
   provider: AppDeploymentProviderType;
   providerDeploymentId?: Maybe<Scalars['String']['output']>;
@@ -890,12 +957,6 @@ export enum AppDeploymentProviderType {
   Vercel = 'VERCEL'
 }
 
-export type AppDeploymentRecordInput = {
-  gitCommitSha?: InputMaybe<Scalars['String']['input']>;
-  url?: InputMaybe<Scalars['String']['input']>;
-  versionName: Scalars['String']['input'];
-};
-
 export enum AppDeploymentStatus {
   Building = 'BUILDING',
   Canceled = 'CANCELED',
@@ -903,6 +964,25 @@ export enum AppDeploymentStatus {
   Queued = 'QUEUED',
   Ready = 'READY'
 }
+
+export type AppDraft = {
+  __typename?: 'AppDraft';
+  accepted: Scalars['Boolean']['output'];
+  acceptedDate?: Maybe<Scalars['String']['output']>;
+  acceptedGitCommitSha?: Maybe<Scalars['String']['output']>;
+  acceptedGitRef?: Maybe<Scalars['String']['output']>;
+  acceptedNeeds?: Maybe<AppNeeds>;
+  acceptedSourceSha256?: Maybe<Scalars['String']['output']>;
+  appId: Scalars['ID']['output'];
+  gitCommitSha?: Maybe<Scalars['String']['output']>;
+  gitRef?: Maybe<Scalars['String']['output']>;
+  kind: AppKind;
+  needs: AppNeeds;
+  needsAccepted: Scalars['Boolean']['output'];
+  needsSha256: Scalars['String']['output'];
+  sourceAccepted: Scalars['Boolean']['output'];
+  sourceSha256?: Maybe<Scalars['String']['output']>;
+};
 
 export enum AppHostingTarget {
   Bytechef = 'BYTECHEF',
@@ -913,11 +993,9 @@ export enum AppHostingTarget {
 export type AppInput = {
   category?: InputMaybe<AppCategoryInput>;
   description?: InputMaybe<Scalars['String']['input']>;
-  hostingTarget: AppHostingTarget;
+  kind: AppKind;
   name: Scalars['String']['input'];
   portalDiscoverable?: InputMaybe<Scalars['Boolean']['input']>;
-  userAuthMode?: InputMaybe<AppUserAuthMode>;
-  visibility?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type AppInstance = {
@@ -932,19 +1010,19 @@ export type AppInstance = {
   deploymentProviderAvailable: Scalars['Boolean']['output'];
   deploymentSettings: Scalars['Map']['output'];
   deployments: Array<AppDeployment>;
+  enabled: Scalars['Boolean']['output'];
   environmentId: Scalars['ID']['output'];
   hostingTarget: AppHostingTarget;
   id: Scalars['ID']['output'];
+  inVersion: Scalars['Boolean']['output'];
   lastModifiedBy?: Maybe<Scalars['String']['output']>;
   lastModifiedDate?: Maybe<Scalars['String']['output']>;
-  latestCompletedPromotion?: Maybe<AppInstancePromotion>;
-  linkedInstances: Array<AppInstance>;
   name: Scalars['String']['output'];
   ownerUserId: Scalars['ID']['output'];
-  pendingPromotion?: Maybe<AppInstancePromotion>;
+  projectDeploymentId?: Maybe<Scalars['ID']['output']>;
+  projectVersion?: Maybe<Scalars['Int']['output']>;
   secretKeyHint?: Maybe<Scalars['String']['output']>;
   secretKeyLastUsedDate?: Maybe<Scalars['String']['output']>;
-  status: AppInstanceStatus;
   url?: Maybe<Scalars['String']['output']>;
   userAuthMode: AppUserAuthMode;
   uuid: Scalars['String']['output'];
@@ -963,54 +1041,97 @@ export type AppInstanceDeploymentSettingsInput = {
   deploymentSettings?: InputMaybe<Scalars['Map']['input']>;
 };
 
-export type AppInstanceInput = {
-  hostingTarget: AppHostingTarget;
-  name: Scalars['String']['input'];
-  userAuthMode?: InputMaybe<AppUserAuthMode>;
-  visibility?: InputMaybe<Scalars['String']['input']>;
-};
-
-export type AppInstancePromotion = {
-  __typename?: 'AppInstancePromotion';
-  ciDeployRequired: Scalars['Boolean']['output'];
-  createdDate?: Maybe<Scalars['String']['output']>;
-  deployment?: Maybe<AppDeployment>;
-  id: Scalars['ID']['output'];
-  narrowings: Scalars['Int']['output'];
-  reason?: Maybe<Scalars['String']['output']>;
-  retargets: Scalars['Int']['output'];
-  reverted: Scalars['Int']['output'];
-  skipped: Scalars['Int']['output'];
-  status: AppInstancePromotionStatus;
-  version: AppVersion;
-  warnings: Array<Scalars['String']['output']>;
-  widenings: Scalars['Int']['output'];
-};
-
-export enum AppInstancePromotionStatus {
-  BindingsOnly = 'BINDINGS_ONLY',
-  Completed = 'COMPLETED',
-  Deploying = 'DEPLOYING',
-  Failed = 'FAILED'
-}
-
 export type AppInstanceSecretKey = {
   __typename?: 'AppInstanceSecretKey';
   appInstance: AppInstance;
   secretKey?: Maybe<Scalars['String']['output']>;
 };
 
-export enum AppInstanceStatus {
-  Active = 'ACTIVE',
-  Suspended = 'SUSPENDED',
-  Terminated = 'TERMINATED'
-}
-
 export type AppInstanceUpdateInput = {
   hostingTarget?: InputMaybe<AppHostingTarget>;
-  name?: InputMaybe<Scalars['String']['input']>;
   url?: InputMaybe<Scalars['String']['input']>;
 };
+
+export enum AppKind {
+  Bytechef = 'BYTECHEF',
+  Standalone = 'STANDALONE'
+}
+
+export type AppMissingNeed = {
+  __typename?: 'AppMissingNeed';
+  key: Scalars['String']['output'];
+  kind: AppNeedKind;
+  label: Scalars['String']['output'];
+  need: Scalars['Map']['output'];
+  needHash: Scalars['String']['output'];
+};
+
+export type AppNeedChoiceInput = {
+  id: Scalars['ID']['input'];
+  key: Scalars['String']['input'];
+};
+
+export type AppNeedChoicesInput = {
+  apiCollections?: InputMaybe<Array<AppNeedChoiceInput>>;
+  connections?: InputMaybe<Array<AppNeedChoiceInput>>;
+  projectDeployments?: InputMaybe<Array<AppNeedChoiceInput>>;
+  tables?: InputMaybe<Array<AppNeedChoiceInput>>;
+};
+
+export enum AppNeedKind {
+  ApiCollection = 'API_COLLECTION',
+  Connection = 'CONNECTION',
+  Table = 'TABLE',
+  Workflow = 'WORKFLOW'
+}
+
+export type AppNeededWorkflow = {
+  __typename?: 'AppNeededWorkflow';
+  projectUuid: Scalars['ID']['output'];
+  workflowUuid: Scalars['String']['output'];
+};
+
+export type AppNeeds = {
+  __typename?: 'AppNeeds';
+  apiCollections: Array<AppApiCollectionNeed>;
+  connections: Array<AppConnectionNeed>;
+  tables: Array<AppDataTableNeed>;
+  workflows: Array<AppWorkflowNeed>;
+};
+
+export type AppNeedsInput = {
+  apiCollections: Array<AppApiCollectionNeedInput>;
+  connections: Array<AppConnectionNeedInput>;
+  tables: Array<AppDataTableNeedInput>;
+  workflows: Array<AppWorkflowNeedInput>;
+};
+
+export type AppPreview = {
+  __typename?: 'AppPreview';
+  appInstance: AppInstance;
+  choices: AppConfirmedNeeds;
+  missingNeeds: Array<Scalars['String']['output']>;
+  workflowProjectDeploymentId?: Maybe<Scalars['ID']['output']>;
+};
+
+export type AppPublishReview = {
+  __typename?: 'AppPublishReview';
+  appId: Scalars['ID']['output'];
+  contentKey?: Maybe<Scalars['String']['output']>;
+  details?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  needsAcceptedAfterSource: Scalars['Boolean']['output'];
+  needsSha256?: Maybe<Scalars['String']['output']>;
+  sourceSha256?: Maybe<Scalars['String']['output']>;
+  state: AppPublishReviewState;
+};
+
+export enum AppPublishReviewState {
+  Changed = 'CHANGED',
+  LeftOut = 'LEFT_OUT',
+  Published = 'PUBLISHED',
+  WorkflowMissing = 'WORKFLOW_MISSING'
+}
 
 export type AppServerSetValue = {
   __typename?: 'AppServerSetValue';
@@ -1066,18 +1187,11 @@ export type AppVersion = {
   appId: Scalars['ID']['output'];
   createdBy?: Maybe<Scalars['String']['output']>;
   createdDate?: Maybe<Scalars['String']['output']>;
-  description?: Maybe<Scalars['String']['output']>;
   gitCommitSha?: Maybe<Scalars['String']['output']>;
   gitRef?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
-  name: Scalars['String']['output'];
-};
-
-export type AppVersionInput = {
-  description?: InputMaybe<Scalars['String']['input']>;
-  gitCommitSha?: InputMaybe<Scalars['String']['input']>;
-  gitRef?: InputMaybe<Scalars['String']['input']>;
-  name: Scalars['String']['input'];
+  neededWorkflows: Array<AppNeededWorkflow>;
+  projectVersion: Scalars['Int']['output'];
 };
 
 export type AppWorkflowBinding = {
@@ -1085,16 +1199,27 @@ export type AppWorkflowBinding = {
   appInstanceId: Scalars['ID']['output'];
   available: Scalars['Boolean']['output'];
   id: Scalars['ID']['output'];
-  projectDeploymentId: Scalars['ID']['output'];
+  projectDeploymentId?: Maybe<Scalars['ID']['output']>;
   projectDeploymentName?: Maybe<Scalars['String']['output']>;
   workflowKey: Scalars['String']['output'];
   workflowName?: Maybe<Scalars['String']['output']>;
   workflowUuid: Scalars['String']['output'];
 };
 
-export type AppWorkflowBindingInput = {
-  projectDeploymentId: Scalars['ID']['input'];
-  workflowKey: Scalars['String']['input'];
+export type AppWorkflowNeed = {
+  __typename?: 'AppWorkflowNeed';
+  inputSchema?: Maybe<Scalars['Map']['output']>;
+  key: Scalars['String']['output'];
+  outputSchema?: Maybe<Scalars['Map']['output']>;
+  projectUuid: Scalars['String']['output'];
+  workflowUuid: Scalars['String']['output'];
+};
+
+export type AppWorkflowNeedInput = {
+  inputSchema?: InputMaybe<Scalars['Map']['input']>;
+  key: Scalars['String']['input'];
+  outputSchema?: InputMaybe<Scalars['Map']['input']>;
+  projectUuid: Scalars['String']['input'];
   workflowUuid: Scalars['String']['input'];
 };
 
@@ -2830,16 +2955,6 @@ export type FileEntryProperty = Property & {
   type: PropertyType;
 };
 
-export type ForeignAppInstance = {
-  __typename?: 'ForeignAppInstance';
-  currentAppDeploymentId?: Maybe<Scalars['ID']['output']>;
-  environmentId: Scalars['ID']['output'];
-  id: Scalars['ID']['output'];
-  name: Scalars['String']['output'];
-  status: AppInstanceStatus;
-  workspaceId: Scalars['ID']['output'];
-};
-
 export type GenerateForEndpointsInput = {
   documentationUrl: Scalars['String']['input'];
   icon?: InputMaybe<Scalars['String']['input']>;
@@ -3551,7 +3666,7 @@ export type McpToolInputForComponent = {
 export type Mutation = {
   __typename?: 'Mutation';
   _placeholder?: Maybe<Scalars['Boolean']['output']>;
-  acceptByteChefAppSource: Scalars['Boolean']['output'];
+  acceptAppDraft: AppDraft;
   addAiAgentChannel: AiAgentChannel;
   addAiAgentElement: AiAgentElement;
   addDataTableColumn: Scalars['Boolean']['output'];
@@ -3572,10 +3687,6 @@ export type Mutation = {
    * environment of the workspace.
    */
   assignWorkspaceUserCustomRole: WorkspaceUser;
-  bindAppApiCollection: AppApiCollectionBinding;
-  bindAppConnection: AppBinding;
-  bindAppDataTable: AppDataTableBinding;
-  bindAppWorkflow: AppWorkflowBinding;
   /** Archives the caller's active workflow chats in the environment. Returns the number archived. */
   bulkArchiveWorkflowChatAiHubChats: Scalars['Int']['output'];
   cancelAiAgentEvalRun: AiAgentEvalRun;
@@ -3585,11 +3696,12 @@ export type Mutation = {
    * stopped; when supplied the server tombstones it so a Stop that arrives before the run registers still sticks.
    */
   cancelAiHubRun: Scalars['Boolean']['output'];
-  cancelAppDeployment: AppDeployment;
+  cancelAppRelease: AppDeployment;
   cancelGenerationJob: Scalars['Boolean']['output'];
   /** Stops the in-flight turn of a workflow chat. Returns true when a live turn was cancelled. */
   cancelWorkflowChatTurn: Scalars['Boolean']['output'];
   changeAutomationProjectConfigurationConnectedUserVersion: ConfigurationMoveResult;
+  confirmAppNeeds: AppConfirmedNeeds;
   createA2aProject?: Maybe<A2aProject>;
   createA2aServer?: Maybe<A2aServer>;
   createAdditionalFilesInSkill: AiSkill;
@@ -3608,9 +3720,7 @@ export type Mutation = {
   createAiSkill: AiSkill;
   createAiSkillFromInstructions: AiSkill;
   createApiKey: Scalars['String']['output'];
-  createApp: AppInstanceSecretKey;
-  createAppInstance: AppInstanceSecretKey;
-  createAppVersion: AppVersion;
+  createApp: App;
   createApprovalTask?: Maybe<ApprovalTask>;
   createAutomationProject: Scalars['ID']['output'];
   createAutomationProjectCodeWorkflow: Scalars['ID']['output'];
@@ -3690,7 +3800,6 @@ export type Mutation = {
   deleteApiConnector: Scalars['Boolean']['output'];
   deleteApiKey: Scalars['Boolean']['output'];
   deleteApp: Scalars['Boolean']['output'];
-  deleteAppInstance: Scalars['Boolean']['output'];
   deleteApprovalTask?: Maybe<Scalars['Boolean']['output']>;
   deleteAssetFile: Scalars['Boolean']['output'];
   deleteAutomationProject: Scalars['Boolean']['output'];
@@ -3705,6 +3814,7 @@ export type Mutation = {
   deleteCustomRole: Scalars['Boolean']['output'];
   deleteDataSync: Scalars['Boolean']['output'];
   deleteDataTableRow: Scalars['Boolean']['output'];
+  deleteDormantApp: Scalars['Boolean']['output'];
   /**
    * Deletes an Embedded memory. Fails with NOT_FOUND when the owner holds no such memory in the environment or is not
    * an Embedded owner. Admin only.
@@ -3738,19 +3848,17 @@ export type Mutation = {
   deleteWebSearchProvider?: Maybe<Scalars['Boolean']['output']>;
   deleteWorkspaceApiKey: Scalars['Boolean']['output'];
   deleteWorkspaceMcpServer?: Maybe<Scalars['Boolean']['output']>;
-  deployAppInstance: AppDeployment;
   disableAssetFilePublicLink: AssetFile;
   /** Unlink a connection from all deployed workflows and test configurations, without deleting the connection itself. */
   disconnectConnection: Scalars['Boolean']['output'];
   /** Remove a connection from one workflow that uses it. The id is the one returned by connectionWorkflows. */
   disconnectConnectionFromWorkflow: Scalars['Boolean']['output'];
-  dismissAppInstancePromotion: Scalars['Boolean']['output'];
-  dropAppInstancePendingPromotion: Scalars['Boolean']['output'];
   dropDataTable: Scalars['Boolean']['output'];
   duplicateAutomationProject: Scalars['ID']['output'];
   duplicateAutomationProjectWorkflow: Scalars['ID']['output'];
   duplicateDataTable: Scalars['Boolean']['output'];
   enableApiConnector: Scalars['Boolean']['output'];
+  enableAppInstance: AppInstance;
   enableAssetFilePublicLink: AssetFile;
   enableAutomationProjectConfiguration: Scalars['Boolean']['output'];
   enableAutomationProjectConfigurationWorkflow: Scalars['Boolean']['output'];
@@ -3781,7 +3889,6 @@ export type Mutation = {
   generatePropertyValue: GeneratePropertyValuePayload;
   generateSpecification: GenerateSpecificationResponse;
   generateWorkflowDescription: GenerateWorkflowDescriptionPayload;
-  grantAppAccess: Scalars['Boolean']['output'];
   grantAppInstanceAccess: Scalars['Boolean']['output'];
   /** Grant a named workspace member access to a connection its owner has withheld. Idempotent. (owner or admin, EE only) */
   grantConnectionAccess: Scalars['Boolean']['output'];
@@ -3805,7 +3912,6 @@ export type Mutation = {
    * Requires the WORKSPACE_MEMBER_MANAGE scope in every environment of the workspace.
    */
   inviteWorkspaceUser: WorkspaceUser;
-  linkAppInstancePromotionTarget: AppInstance;
   /**
    * Link a resource in the target environment to the source, so that promoting the source updates it instead of
    * creating a new one.
@@ -3819,13 +3925,11 @@ export type Mutation = {
   provisionConnectedUserMcpServer?: Maybe<Scalars['Boolean']['output']>;
   provisionConnectedUserProjectWorkflows?: Maybe<Scalars['Boolean']['output']>;
   publishAutomationProject: Scalars['Boolean']['output'];
-  publishByteChefApp: AppDeployment;
   publishCustomComponent: CustomComponent;
   /** Reassign all of a user's unresolved connections to a new owner. (admin only) */
   reassignAllConnections: Scalars['Boolean']['output'];
   /** Reassign a single connection to a new owner. Resets status to ACTIVE if pending. (admin only) */
   reassignConnection: Scalars['Boolean']['output'];
-  recordAppDeployment: AppDeployment;
   recordAppLaunch: Scalars['Boolean']['output'];
   /**
    * Records a user-attached workflow reference as a chat
@@ -3864,7 +3968,7 @@ export type Mutation = {
   resolveAiHubToolApproval: AiHubToolApprovalResolution;
   restoreAssetFileVersion: AssetFile;
   restoreAutomationProjectVersion: Scalars['Boolean']['output'];
-  revokeAppAccess: Scalars['Boolean']['output'];
+  retryAppRelease: AppDeployment;
   revokeAppInstanceAccess: Scalars['Boolean']['output'];
   /** Revoke a grant. Silent when no grant exists. (owner or admin, EE only) */
   revokeConnectionAccess: Scalars['Boolean']['output'];
@@ -3873,8 +3977,8 @@ export type Mutation = {
   revokeProjectAccess: Scalars['Boolean']['output'];
   revokeRegisteredClientGrant: Scalars['Boolean']['output'];
   revokeRegisteredClientGrants: Scalars['Boolean']['output'];
-  rollbackAppInstance: AppDeployment;
   rotateAppInstanceSecretKey: AppInstanceSecretKey;
+  rotateAppPreviewKey: AppInstanceSecretKey;
   rotateTriggerSubscriptionWebhookSecret: TriggerSubscriptionWebhookSettings;
   runDataSyncDeployment: Scalars['ID']['output'];
   saveClusterElementTestConfigurationConnection?: Maybe<Scalars['Boolean']['output']>;
@@ -3888,9 +3992,10 @@ export type Mutation = {
   saveComponentRule: ComponentRule;
   saveWorkflowTestConfigurationConnection?: Maybe<Scalars['Boolean']['output']>;
   sendTriggerSubscriptionTestEvent: TriggerSubscriptionTestEventResult;
+  setAppCommit: AppCommit;
   setAppFavorite: Scalars['Boolean']['output'];
   setAppInstanceVisibility: Scalars['Boolean']['output'];
-  setAppVisibility: Scalars['Boolean']['output'];
+  setAppPreviewChoices: AppPreview;
   setByteChefAppSourceDraft: Scalars['Boolean']['output'];
   /** Set a connection's reach. PRIVATE withholds it from the workspace; WORKSPACE shares it. ORGANIZATION is set through createOrganizationConnection instead and is rejected here. Narrowing to PRIVATE fails while any deployment references the connection. (owner or admin, EE only) */
   setConnectionVisibility: Scalars['Boolean']['output'];
@@ -3922,11 +4027,6 @@ export type Mutation = {
    * anything is deleted.
    */
   truncateAiHubChatMessages?: Maybe<Scalars['Int']['output']>;
-  unbindAppApiCollection: Scalars['Boolean']['output'];
-  unbindAppConnection: Scalars['Boolean']['output'];
-  unbindAppDataTable: Scalars['Boolean']['output'];
-  unbindAppWorkflow: Scalars['Boolean']['output'];
-  unlinkAppInstancePromotionTarget: AppInstance;
   updateA2aProject?: Maybe<A2aProject>;
   updateA2aProjectWorkflowEnabled?: Maybe<A2aProjectWorkflow>;
   updateA2aProjectWorkflowParameters?: Maybe<A2aProjectWorkflow>;
@@ -3971,8 +4071,9 @@ export type Mutation = {
   updateAppInstance: AppInstance;
   updateAppInstanceConfiguration: AppInstance;
   updateAppInstanceDeploymentSettings: AppInstance;
-  updateAppInstanceStatus: AppInstance;
   updateAppInstanceUserAuth: AppInstance;
+  updateAppNeeds: AppDraft;
+  updateAppPreviewUserAuth: AppPreview;
   updateAppStatus: App;
   updateAppTags: App;
   updateApprovalTask?: Maybe<ApprovalTask>;
@@ -4060,12 +4161,14 @@ export type Mutation = {
    */
   updateWorkspaceUserRole: WorkspaceUser;
   upgradeAutomationProjectConfigurationConnectedUsers: ConfigurationMoveResult;
+  withdrawAppNeed: AppConfirmedNeeds;
 };
 
 
-export type MutationAcceptByteChefAppSourceArgs = {
+export type MutationAcceptAppDraftArgs = {
   appId: Scalars['ID']['input'];
-  sha256: Scalars['String']['input'];
+  needsSha256: Scalars['String']['input'];
+  sourceSha256?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -4111,30 +4214,6 @@ export type MutationAssignWorkspaceUserCustomRoleArgs = {
 };
 
 
-export type MutationBindAppApiCollectionArgs = {
-  apiCollectionId: Scalars['ID']['input'];
-  appInstanceId: Scalars['ID']['input'];
-};
-
-
-export type MutationBindAppConnectionArgs = {
-  appInstanceId: Scalars['ID']['input'];
-  input: AppBindingInput;
-};
-
-
-export type MutationBindAppDataTableArgs = {
-  appInstanceId: Scalars['ID']['input'];
-  input: AppDataTableBindingInput;
-};
-
-
-export type MutationBindAppWorkflowArgs = {
-  appInstanceId: Scalars['ID']['input'];
-  input: AppWorkflowBindingInput;
-};
-
-
 export type MutationBulkArchiveWorkflowChatAiHubChatsArgs = {
   environment: Scalars['Int']['input'];
   workspaceId: Scalars['ID']['input'];
@@ -4153,9 +4232,9 @@ export type MutationCancelAiHubRunArgs = {
 };
 
 
-export type MutationCancelAppDeploymentArgs = {
-  appDeploymentId: Scalars['ID']['input'];
+export type MutationCancelAppReleaseArgs = {
   appInstanceId: Scalars['ID']['input'];
+  appReleaseId: Scalars['ID']['input'];
 };
 
 
@@ -4176,6 +4255,13 @@ export type MutationChangeAutomationProjectConfigurationConnectedUserVersionArgs
   sourceId: Scalars['ID']['input'];
   targetId?: InputMaybe<Scalars['ID']['input']>;
   workflowInputs?: InputMaybe<Array<ConfigurationMoveWorkflowInputs>>;
+};
+
+
+export type MutationConfirmAppNeedsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  choices: AppNeedChoicesInput;
+  projectVersion: Scalars['Int']['input'];
 };
 
 
@@ -4282,23 +4368,8 @@ export type MutationCreateApiKeyArgs = {
 
 
 export type MutationCreateAppArgs = {
-  environmentId: Scalars['ID']['input'];
   input: AppInput;
-  workspaceId: Scalars['ID']['input'];
-};
-
-
-export type MutationCreateAppInstanceArgs = {
-  appId: Scalars['ID']['input'];
-  environmentId: Scalars['ID']['input'];
-  input: AppInstanceInput;
-  workspaceId: Scalars['ID']['input'];
-};
-
-
-export type MutationCreateAppVersionArgs = {
-  appId: Scalars['ID']['input'];
-  input: AppVersionInput;
+  projectId: Scalars['ID']['input'];
 };
 
 
@@ -4590,11 +4661,6 @@ export type MutationDeleteAppArgs = {
 };
 
 
-export type MutationDeleteAppInstanceArgs = {
-  id: Scalars['ID']['input'];
-};
-
-
 export type MutationDeleteApprovalTaskArgs = {
   id: Scalars['ID']['input'];
 };
@@ -4653,6 +4719,11 @@ export type MutationDeleteDataSyncArgs = {
 
 export type MutationDeleteDataTableRowArgs = {
   input: DeleteRowInput;
+};
+
+
+export type MutationDeleteDormantAppArgs = {
+  appInstanceId: Scalars['ID']['input'];
 };
 
 
@@ -4800,12 +4871,6 @@ export type MutationDeleteWorkspaceMcpServerArgs = {
 };
 
 
-export type MutationDeployAppInstanceArgs = {
-  appInstanceId: Scalars['ID']['input'];
-  appVersionId: Scalars['ID']['input'];
-};
-
-
 export type MutationDisableAssetFilePublicLinkArgs = {
   id: Scalars['ID']['input'];
 };
@@ -4820,17 +4885,6 @@ export type MutationDisconnectConnectionFromWorkflowArgs = {
   connectionId: Scalars['ID']['input'];
   id: Scalars['ID']['input'];
   usage: ConnectionWorkflowUsage;
-};
-
-
-export type MutationDismissAppInstancePromotionArgs = {
-  appInstanceId: Scalars['ID']['input'];
-  promotionId: Scalars['ID']['input'];
-};
-
-
-export type MutationDropAppInstancePendingPromotionArgs = {
-  appInstanceId: Scalars['ID']['input'];
 };
 
 
@@ -4855,6 +4909,12 @@ export type MutationDuplicateDataTableArgs = {
 
 
 export type MutationEnableApiConnectorArgs = {
+  enable: Scalars['Boolean']['input'];
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationEnableAppInstanceArgs = {
   enable: Scalars['Boolean']['input'];
   id: Scalars['ID']['input'];
 };
@@ -4985,13 +5045,6 @@ export type MutationGenerateWorkflowDescriptionArgs = {
 };
 
 
-export type MutationGrantAppAccessArgs = {
-  appId: Scalars['ID']['input'];
-  userId: Scalars['ID']['input'];
-  workspaceId: Scalars['ID']['input'];
-};
-
-
 export type MutationGrantAppInstanceAccessArgs = {
   appInstanceId: Scalars['ID']['input'];
   userId: Scalars['ID']['input'];
@@ -5064,12 +5117,6 @@ export type MutationInviteWorkspaceUserArgs = {
 };
 
 
-export type MutationLinkAppInstancePromotionTargetArgs = {
-  sourceInstanceId: Scalars['ID']['input'];
-  targetInstanceId: Scalars['ID']['input'];
-};
-
-
 export type MutationLinkEnvironmentPromotionTargetArgs = {
   input: LinkEnvironmentPromotionTargetInput;
 };
@@ -5113,13 +5160,6 @@ export type MutationPublishAutomationProjectArgs = {
 };
 
 
-export type MutationPublishByteChefAppArgs = {
-  acceptedSha256: Scalars['String']['input'];
-  appInstanceId: Scalars['ID']['input'];
-  versionName: Scalars['String']['input'];
-};
-
-
 export type MutationPublishCustomComponentArgs = {
   id: Scalars['ID']['input'];
 };
@@ -5136,12 +5176,6 @@ export type MutationReassignConnectionArgs = {
   connectionId: Scalars['ID']['input'];
   newOwnerLogin: Scalars['String']['input'];
   workspaceId: Scalars['ID']['input'];
-};
-
-
-export type MutationRecordAppDeploymentArgs = {
-  appInstanceId: Scalars['ID']['input'];
-  input: AppDeploymentRecordInput;
 };
 
 
@@ -5225,10 +5259,8 @@ export type MutationRestoreAutomationProjectVersionArgs = {
 };
 
 
-export type MutationRevokeAppAccessArgs = {
-  appId: Scalars['ID']['input'];
-  userId: Scalars['ID']['input'];
-  workspaceId: Scalars['ID']['input'];
+export type MutationRetryAppReleaseArgs = {
+  appInstanceId: Scalars['ID']['input'];
 };
 
 
@@ -5269,14 +5301,13 @@ export type MutationRevokeRegisteredClientGrantsArgs = {
 };
 
 
-export type MutationRollbackAppInstanceArgs = {
-  appInstanceId: Scalars['ID']['input'];
-  appVersionId: Scalars['ID']['input'];
+export type MutationRotateAppInstanceSecretKeyArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
-export type MutationRotateAppInstanceSecretKeyArgs = {
-  id: Scalars['ID']['input'];
+export type MutationRotateAppPreviewKeyArgs = {
+  appId: Scalars['ID']['input'];
 };
 
 
@@ -5341,6 +5372,13 @@ export type MutationSendTriggerSubscriptionTestEventArgs = {
 };
 
 
+export type MutationSetAppCommitArgs = {
+  appId: Scalars['ID']['input'];
+  gitCommitSha: Scalars['String']['input'];
+  gitRef?: InputMaybe<Scalars['String']['input']>;
+};
+
+
 export type MutationSetAppFavoriteArgs = {
   appId: Scalars['ID']['input'];
   favorite: Scalars['Boolean']['input'];
@@ -5354,10 +5392,10 @@ export type MutationSetAppInstanceVisibilityArgs = {
 };
 
 
-export type MutationSetAppVisibilityArgs = {
+export type MutationSetAppPreviewChoicesArgs = {
   appId: Scalars['ID']['input'];
-  visibility: ResourceVisibility;
-  workspaceId: Scalars['ID']['input'];
+  choices: AppNeedChoicesInput;
+  workflowProjectDeploymentId?: InputMaybe<Scalars['ID']['input']>;
 };
 
 
@@ -5464,35 +5502,6 @@ export type MutationTruncateAiHubChatMessagesArgs = {
   keepMessage: Scalars['Boolean']['input'];
   messageId: Scalars['String']['input'];
   workspaceId: Scalars['ID']['input'];
-};
-
-
-export type MutationUnbindAppApiCollectionArgs = {
-  apiCollectionId: Scalars['ID']['input'];
-  appInstanceId: Scalars['ID']['input'];
-};
-
-
-export type MutationUnbindAppConnectionArgs = {
-  appInstanceId: Scalars['ID']['input'];
-  bindingKey: Scalars['String']['input'];
-};
-
-
-export type MutationUnbindAppDataTableArgs = {
-  appInstanceId: Scalars['ID']['input'];
-  key: Scalars['String']['input'];
-};
-
-
-export type MutationUnbindAppWorkflowArgs = {
-  appInstanceId: Scalars['ID']['input'];
-  workflowKey: Scalars['String']['input'];
-};
-
-
-export type MutationUnlinkAppInstancePromotionTargetArgs = {
-  targetInstanceId: Scalars['ID']['input'];
 };
 
 
@@ -5669,14 +5678,20 @@ export type MutationUpdateAppInstanceDeploymentSettingsArgs = {
 };
 
 
-export type MutationUpdateAppInstanceStatusArgs = {
+export type MutationUpdateAppInstanceUserAuthArgs = {
   id: Scalars['ID']['input'];
-  status: AppInstanceStatus;
+  userAuthMode: AppUserAuthMode;
 };
 
 
-export type MutationUpdateAppInstanceUserAuthArgs = {
-  id: Scalars['ID']['input'];
+export type MutationUpdateAppNeedsArgs = {
+  appId: Scalars['ID']['input'];
+  needs: AppNeedsInput;
+};
+
+
+export type MutationUpdateAppPreviewUserAuthArgs = {
+  appId: Scalars['ID']['input'];
   userAuthMode: AppUserAuthMode;
 };
 
@@ -6076,6 +6091,14 @@ export type MutationUpgradeAutomationProjectConfigurationConnectedUsersArgs = {
   workflowInputs?: InputMaybe<Array<ConfigurationMoveWorkflowInputs>>;
 };
 
+
+export type MutationWithdrawAppNeedArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  key: Scalars['String']['input'];
+  kind: AppNeedKind;
+  needHash: Scalars['String']['input'];
+};
+
 export type NodeValidationIssue = {
   __typename?: 'NodeValidationIssue';
   kind: WorkflowIssueKind;
@@ -6457,7 +6480,6 @@ export type PromotionParameterInput = {
 export enum PromotionResourceType {
   A2AServer = 'A2A_SERVER',
   ApiCollection = 'API_COLLECTION',
-  AppInstance = 'APP_INSTANCE',
   AutomationConfiguration = 'AUTOMATION_CONFIGURATION',
   DataTable = 'DATA_TABLE',
   IntegrationInstanceConfiguration = 'INTEGRATION_INSTANCE_CONFIGURATION',
@@ -6673,15 +6695,14 @@ export type Query = {
   appBindings: Array<AppBinding>;
   appCategories: Array<Category>;
   appComponentOperations: AppComponentOperations;
+  appConfirmedNeeds: AppConfirmedNeeds;
   appDataTables: Array<AppDataTableBinding>;
-  appDeployment: AppDeployment;
-  appDeployments: Array<AppDeployment>;
-  appGrants: Array<Scalars['Long']['output']>;
+  appDraft: AppDraft;
   appInstance: AppInstance;
   appInstanceGrants: Array<Scalars['Long']['output']>;
-  appInstancePromotionTargets: Array<AppInstance>;
-  appInstanceVersions: Array<AppVersion>;
-  appInstances: Array<AppInstance>;
+  appMissingNeeds: Array<AppMissingNeed>;
+  appPreview: AppPreview;
+  appReleases: Array<AppDeployment>;
   appTags: Array<Tag>;
   appUserAuthAvailable: Scalars['Boolean']['output'];
   appVersions: Array<AppVersion>;
@@ -6690,6 +6711,7 @@ export type Query = {
   approvalTasks?: Maybe<Array<Maybe<ApprovalTask>>>;
   approvalTasksByIds?: Maybe<Array<Maybe<ApprovalTask>>>;
   apps: Array<App>;
+  appsLeavingDraftCount: Scalars['Int']['output'];
   assetFile?: Maybe<AssetFile>;
   assetFileTags: Array<Tag>;
   assetFileTextContent?: Maybe<Scalars['String']['output']>;
@@ -6830,7 +6852,6 @@ export type Query = {
   exportDataTableCsv: Scalars['String']['output'];
   externalInvocationLogs: ExternalInvocationLogPageType;
   generationJobStatus?: Maybe<GenerationJobStatus>;
-  hostedAppInstances: Array<AppInstance>;
   identityProvider?: Maybe<IdentityProviderType>;
   identityProviders: Array<Maybe<IdentityProviderType>>;
   integrationCodeWorkflowSource: Scalars['String']['output'];
@@ -6909,6 +6930,9 @@ export type Query = {
   preBuiltProjectTemplates: Array<ProjectTemplate>;
   preBuiltWorkflowTemplates: Array<WorkflowTemplate>;
   project?: Maybe<Project>;
+  projectAppPublishReview: Array<AppPublishReview>;
+  projectApps: Array<App>;
+  projectDeploymentApps: Array<AppInstance>;
   projectDeploymentWorkflow?: Maybe<ProjectDeploymentWorkflow>;
   /** The users a private project has been granted to. Owner or admin only; an ordinary viewer of a shared project must not learn who else it was handed to. (EE only) */
   projectGrants: Array<Scalars['Long']['output']>;
@@ -7232,26 +7256,18 @@ export type QueryAppComponentOperationsArgs = {
 };
 
 
+export type QueryAppConfirmedNeedsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
 export type QueryAppDataTablesArgs = {
   appInstanceId: Scalars['ID']['input'];
 };
 
 
-export type QueryAppDeploymentArgs = {
-  appDeploymentId: Scalars['ID']['input'];
-  appInstanceId: Scalars['ID']['input'];
-};
-
-
-export type QueryAppDeploymentsArgs = {
-  appInstanceId: Scalars['ID']['input'];
-  limit?: InputMaybe<Scalars['Int']['input']>;
-};
-
-
-export type QueryAppGrantsArgs = {
+export type QueryAppDraftArgs = {
   appId: Scalars['ID']['input'];
-  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -7266,20 +7282,20 @@ export type QueryAppInstanceGrantsArgs = {
 };
 
 
-export type QueryAppInstancePromotionTargetsArgs = {
-  sourceInstanceId: Scalars['ID']['input'];
-  targetEnvironmentId: Scalars['ID']['input'];
+export type QueryAppMissingNeedsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  projectVersion: Scalars['Int']['input'];
 };
 
 
-export type QueryAppInstanceVersionsArgs = {
+export type QueryAppPreviewArgs = {
+  appId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppReleasesArgs = {
   appInstanceId: Scalars['ID']['input'];
   limit?: InputMaybe<Scalars['Int']['input']>;
-};
-
-
-export type QueryAppInstancesArgs = {
-  appId: Scalars['ID']['input'];
 };
 
 
@@ -7295,7 +7311,6 @@ export type QueryAppUserAuthAvailableArgs = {
 
 export type QueryAppVersionsArgs = {
   appId: Scalars['ID']['input'];
-  limit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -7321,6 +7336,12 @@ export type QueryApprovalTasksByIdsArgs = {
 
 export type QueryAppsArgs = {
   workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppsLeavingDraftCountArgs = {
+  projectId: Scalars['ID']['input'];
+  projectVersion: Scalars['Int']['input'];
 };
 
 
@@ -7906,12 +7927,6 @@ export type QueryGenerationJobStatusArgs = {
 };
 
 
-export type QueryHostedAppInstancesArgs = {
-  environmentId: Scalars['ID']['input'];
-  workspaceId: Scalars['ID']['input'];
-};
-
-
 export type QueryIdentityProviderArgs = {
   id: Scalars['ID']['input'];
 };
@@ -8162,6 +8177,21 @@ export type QueryPreBuiltWorkflowTemplatesArgs = {
 
 export type QueryProjectArgs = {
   id?: InputMaybe<Scalars['ID']['input']>;
+};
+
+
+export type QueryProjectAppPublishReviewArgs = {
+  projectId: Scalars['ID']['input'];
+};
+
+
+export type QueryProjectAppsArgs = {
+  projectId: Scalars['ID']['input'];
+};
+
+
+export type QueryProjectDeploymentAppsArgs = {
+  projectDeploymentId: Scalars['ID']['input'];
 };
 
 

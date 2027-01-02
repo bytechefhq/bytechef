@@ -23,6 +23,27 @@ vi.mock('@/shared/components/version-workflow-changes/WorkflowVersionChangesDial
     ),
 }));
 
+const hoistedAppsLeaving = vi.hoisted(() => ({
+    apps: [] as Array<{appId: string; name: string; neverPublished: boolean}>,
+    calls: [] as Array<{enabled: boolean; projectId: number; projectVersion?: number}>,
+    error: false,
+    hiddenAppsCount: 0,
+    loading: false,
+}));
+
+vi.mock('@/pages/automation/apps/hooks/useAppsLeavingDraft', () => ({
+    default: (args: {enabled: boolean; projectId: number; projectVersion?: number}) => {
+        hoistedAppsLeaving.calls.push(args);
+
+        return {
+            apps: hoistedAppsLeaving.apps,
+            error: hoistedAppsLeaving.error,
+            hiddenAppsCount: hoistedAppsLeaving.hiddenAppsCount,
+            loading: hoistedAppsLeaving.loading,
+        };
+    },
+}));
+
 const projectVersions: ProjectVersion[] = [
     {status: ProjectStatus.Draft, version: 3},
     {
@@ -74,6 +95,12 @@ describe('ProjectVersionHistorySheet', () => {
         onDeleteProjectVersion.mockReset();
         onRestoreProjectVersion.mockReset();
         onSheetOpenChange.mockReset();
+
+        hoistedAppsLeaving.apps = [];
+        hoistedAppsLeaving.calls = [];
+        hoistedAppsLeaving.error = false;
+        hoistedAppsLeaving.hiddenAppsCount = 0;
+        hoistedAppsLeaving.loading = false;
 
         Object.defineProperty(window, 'location', {value: {href: ''}, writable: true});
     });
@@ -133,6 +160,74 @@ describe('ProjectVersionHistorySheet', () => {
 
         expect(onRestoreProjectVersion).toHaveBeenCalledWith(1, expect.any(Function));
         expect(onSheetOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it('names the apps that leave the draft and the ones that were never published and are lost', () => {
+        hoistedAppsLeaving.apps = [
+            {appId: '5', name: 'Invoice approvals', neverPublished: false},
+            {appId: '6', name: 'Portal', neverPublished: true},
+        ];
+
+        renderSheet();
+
+        fireEvent.click(screen.getByRole('option', {name: 'Version 1'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Apply selected version'}));
+
+        expect(hoistedAppsLeaving.calls).toContainEqual({enabled: true, projectId: 7, projectVersion: 1});
+
+        const notice = screen.getByRole('list', {name: 'Apps that leave the draft'});
+
+        expect(notice).toHaveTextContent('Invoice approvals');
+        expect(notice).toHaveTextContent('Portal');
+        expect(notice).toHaveTextContent('Never published: it will be lost');
+        expect(screen.getByText(/Version V1 does not have these apps, so they leave the draft/)).toBeInTheDocument();
+    });
+
+    it('keeps Apply off until it knows which apps leave the draft', () => {
+        hoistedAppsLeaving.loading = true;
+
+        renderSheet();
+
+        fireEvent.click(screen.getByRole('option', {name: 'Version 1'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Apply selected version'}));
+
+        expect(screen.getByRole('button', {name: 'Apply'})).toBeDisabled();
+    });
+
+    it('keeps Apply off and says so when the apps cannot be checked', () => {
+        hoistedAppsLeaving.error = true;
+
+        renderSheet();
+
+        fireEvent.click(screen.getByRole('option', {name: 'Version 1'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Apply selected version'}));
+
+        expect(screen.getByRole('alert')).toHaveTextContent('The apps that leave the draft could not be checked.');
+        expect(screen.getByRole('button', {name: 'Apply'})).toBeDisabled();
+    });
+
+    it.each([
+        [1, 'Version V1 does not have 1 app that you cannot view, so it leaves the draft.'],
+        [3, 'Version V1 does not have 3 apps that you cannot view, so they leave the draft.'],
+    ])('tells a person who cannot view apps that %i of them leave the draft', (hiddenAppsCount, message) => {
+        hoistedAppsLeaving.hiddenAppsCount = hiddenAppsCount;
+
+        renderSheet();
+
+        fireEvent.click(screen.getByRole('option', {name: 'Version 1'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Apply selected version'}));
+
+        expect(screen.getByText(new RegExp(message))).toHaveTextContent('An app that was never published is lost.');
+        expect(screen.getByRole('button', {name: 'Apply'})).toBeEnabled();
+    });
+
+    it('mentions no apps when every app stays in the draft', () => {
+        renderSheet();
+
+        fireEvent.click(screen.getByRole('option', {name: 'Version 1'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Apply selected version'}));
+
+        expect(screen.queryByRole('list', {name: 'Apps that leave the draft'})).not.toBeInTheDocument();
     });
 
     it('exports the chosen version from its actions menu', async () => {

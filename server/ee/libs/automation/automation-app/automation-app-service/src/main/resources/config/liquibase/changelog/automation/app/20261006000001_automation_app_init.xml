@@ -16,7 +16,10 @@
                 <constraints nullable="false"/>
             </column>
             <column name="description" type="TEXT"/>
-            <column name="workspace_id" type="BIGINT">
+            <column name="project_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="INT">
                 <constraints nullable="false"/>
             </column>
             <column name="owner_user_id" type="BIGINT">
@@ -27,12 +30,19 @@
             <column name="status" type="INT" defaultValueNumeric="0">
                 <constraints nullable="false"/>
             </column>
-            <column name="visibility" type="INT" defaultValueNumeric="1">
+            <column name="removed_id" type="BIGINT" defaultValueNumeric="0">
                 <constraints nullable="false"/>
             </column>
             <column name="portal_discoverable" type="BOOLEAN" defaultValueBoolean="false">
                 <constraints nullable="false"/>
             </column>
+            <column name="needs" type="TEXT"/>
+            <column name="git_ref" type="VARCHAR(256)"/>
+            <column name="git_commit_sha" type="VARCHAR(64)"/>
+            <column name="accepted_needs" type="TEXT"/>
+            <column name="accepted_git_ref" type="VARCHAR(256)"/>
+            <column name="accepted_git_commit_sha" type="VARCHAR(64)"/>
+            <column name="accepted_date" type="TIMESTAMP"/>
             <column name="created_by" type="VARCHAR(50)">
                 <constraints nullable="false"/>
             </column>
@@ -50,9 +60,16 @@
             </column>
         </createTable>
 
-        <addUniqueConstraint tableName="app" columnNames="uuid" constraintName="uk_app_uuid"/>
-        <addUniqueConstraint tableName="app" columnNames="workspace_id, name" constraintName="uk_app_workspace_name"/>
+        <addUniqueConstraint tableName="app" columnNames="project_id, uuid" constraintName="uk_app_uuid"/>
+        <addUniqueConstraint tableName="app" columnNames="project_id, name, removed_id"
+            constraintName="uk_app_project_name"/>
 
+        <addForeignKeyConstraint
+            baseTableName="app"
+            baseColumnNames="project_id"
+            constraintName="fk_app_project"
+            referencedTableName="project"
+            referencedColumnNames="id"/>
         <addForeignKeyConstraint
             baseTableName="app"
             baseColumnNames="category_id"
@@ -74,19 +91,12 @@
             <column name="app_id" type="BIGINT">
                 <constraints nullable="false"/>
             </column>
-            <column name="workspace_id" type="BIGINT">
-                <constraints nullable="false"/>
-            </column>
+            <column name="project_deployment_id" type="BIGINT"/>
+            <column name="workflow_project_deployment_id" type="BIGINT"/>
             <column name="owner_user_id" type="BIGINT">
                 <constraints nullable="false"/>
             </column>
-            <column name="environment" type="INT">
-                <constraints nullable="false"/>
-            </column>
-            <column name="name" type="VARCHAR(256)">
-                <constraints nullable="false"/>
-            </column>
-            <column name="status" type="INT" defaultValueNumeric="0">
+            <column name="enabled" type="BOOLEAN" defaultValueBoolean="false">
                 <constraints nullable="false"/>
             </column>
             <column name="visibility" type="INT" defaultValueNumeric="1">
@@ -96,12 +106,8 @@
                 <constraints nullable="false"/>
             </column>
             <column name="url" type="VARCHAR(2048)"/>
-            <column name="secret_key_hash" type="VARCHAR(64)">
-                <constraints nullable="false"/>
-            </column>
-            <column name="secret_key_hint" type="VARCHAR(16)">
-                <constraints nullable="false"/>
-            </column>
+            <column name="secret_key_hash" type="VARCHAR(64)"/>
+            <column name="secret_key_hint" type="VARCHAR(16)"/>
             <column name="secret_key_last_used_date" type="TIMESTAMP"/>
             <column name="user_auth_mode" type="INT" defaultValueNumeric="0">
                 <constraints nullable="false"/>
@@ -131,8 +137,8 @@
         <addUniqueConstraint tableName="app_instance" columnNames="uuid" constraintName="uk_app_instance_uuid"/>
         <addUniqueConstraint tableName="app_instance" columnNames="secret_key_hash"
             constraintName="uk_app_instance_secret_key_hash"/>
-        <addUniqueConstraint tableName="app_instance" columnNames="app_id, environment, name"
-            constraintName="uk_app_instance_app_environment_name"/>
+        <addUniqueConstraint tableName="app_instance" columnNames="app_id, project_deployment_id"
+            constraintName="uk_app_instance_app_project_deployment"/>
 
         <addForeignKeyConstraint
             baseTableName="app_instance"
@@ -142,9 +148,25 @@
             referencedColumnNames="id"
             onDelete="CASCADE"/>
 
-        <createIndex tableName="app_instance" indexName="idx_app_instance_workspace_environment">
-            <column name="workspace_id"/>
-            <column name="environment"/>
+        <addForeignKeyConstraint
+            baseTableName="app_instance"
+            baseColumnNames="project_deployment_id"
+            constraintName="fk_app_instance_project_deployment"
+            referencedTableName="project_deployment"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <addForeignKeyConstraint
+            baseTableName="app_instance"
+            baseColumnNames="workflow_project_deployment_id"
+            constraintName="fk_app_instance_workflow_project_deployment"
+            referencedTableName="project_deployment"
+            referencedColumnNames="id"
+            onDelete="SET NULL"/>
+        <createIndex tableName="app_instance" indexName="idx_app_instance_project_deployment">
+            <column name="project_deployment_id"/>
+        </createIndex>
+        <createIndex tableName="app_instance" indexName="idx_app_instance_workflow_project_deployment">
+            <column name="workflow_project_deployment_id"/>
         </createIndex>
 
         <createTable tableName="app_connection">
@@ -160,10 +182,10 @@
             <column name="binding_key" type="VARCHAR(64)">
                 <constraints nullable="false"/>
             </column>
-            <column name="proxy_enabled" type="BOOLEAN" defaultValueBoolean="false">
+            <column name="need" type="TEXT">
                 <constraints nullable="false"/>
             </column>
-            <column name="proxy_allowed_methods" type="VARCHAR(64)" defaultValue="">
+            <column name="need_hash" type="VARCHAR(64)">
                 <constraints nullable="false"/>
             </column>
             <column name="version" type="INT" defaultValueNumeric="0">
@@ -171,7 +193,7 @@
             </column>
         </createTable>
 
-        <addUniqueConstraint tableName="app_connection" columnNames="app_instance_id, binding_key"
+        <addUniqueConstraint tableName="app_connection" columnNames="app_instance_id, binding_key, need_hash"
             constraintName="uk_app_connection_app_instance_binding_key"/>
 
         <addForeignKeyConstraint
@@ -192,27 +214,5 @@
             <column name="connection_id"/>
         </createIndex>
 
-        <createTable tableName="app_connection_operation">
-            <column name="app_connection_id" type="BIGINT">
-                <constraints nullable="false"/>
-            </column>
-            <column name="operation_type" type="INT">
-                <constraints nullable="false"/>
-            </column>
-            <column name="operation_name" type="VARCHAR(256)">
-                <constraints nullable="false"/>
-            </column>
-        </createTable>
-
-        <addPrimaryKey tableName="app_connection_operation"
-            columnNames="app_connection_id, operation_type, operation_name"/>
-
-        <addForeignKeyConstraint
-            baseTableName="app_connection_operation"
-            baseColumnNames="app_connection_id"
-            constraintName="fk_app_connection_operation_app_connection"
-            referencedTableName="app_connection"
-            referencedColumnNames="id"
-            onDelete="CASCADE"/>
     </changeSet>
 </databaseChangeLog>

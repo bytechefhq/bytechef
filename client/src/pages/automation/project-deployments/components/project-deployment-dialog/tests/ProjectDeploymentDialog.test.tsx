@@ -14,6 +14,7 @@ import ProjectDeploymentDialog from '../ProjectDeploymentDialog';
 const {DRAFT_PROJECT_VERSION} = vi.hoisted(() => ({DRAFT_PROJECT_VERSION: 2}));
 
 const hoisted = vi.hoisted(() => ({
+    appsBlocked: false,
     connections: [] as {id: number}[],
     createMutate: vi.fn(),
     findTestConnectionId: vi.fn(),
@@ -110,6 +111,34 @@ vi.mock('../ProjectDeploymentDialogBasicStep', () => ({
         </>
     ),
 }));
+
+vi.mock('@/pages/automation/apps/components/ProjectDeploymentAppsReview', async () => {
+    const {useEffect} = await import('react');
+
+    const ProjectDeploymentAppsReviewMock = ({
+        disabledWorkflowUuids,
+        newProjectVersion,
+        onBlockedChange,
+    }: {
+        disabledWorkflowUuids: string[];
+        newProjectVersion: number;
+        onBlockedChange: (blocked: boolean) => void;
+    }) => {
+        useEffect(() => {
+            onBlockedChange(hoisted.appsBlocked);
+        }, [onBlockedChange]);
+
+        return (
+            <>
+                <p>{`Apps reviewed for version ${newProjectVersion}`}</p>
+
+                <p>{`Switched off: ${disabledWorkflowUuids.join(', ') || 'none'}`}</p>
+            </>
+        );
+    };
+
+    return {default: ProjectDeploymentAppsReviewMock};
+});
 
 vi.mock('../ProjectDeploymentDialogWorkflowsStep', () => ({
     default: ({setValue}: {setValue: UseFormSetValue<ProjectDeployment>}) => (
@@ -225,6 +254,7 @@ const renderStoredDeploymentAndSave = async (changeProjectVersion: boolean) => {
 beforeEach(() => {
     vi.clearAllMocks();
 
+    hoisted.appsBlocked = false;
     hoisted.connections = [];
     hoisted.findTestConnectionId.mockReturnValue(undefined);
     hoisted.workflows = [
@@ -240,7 +270,81 @@ beforeEach(() => {
     environmentStore.setState({currentEnvironmentId: STAGING_ENVIRONMENT});
 });
 
+const renderVersionChange = (initialProjectVersion = 2) =>
+    render(
+        <MemoryRouter>
+            <TooltipProvider>
+                <ProjectDeploymentDialog
+                    changeProjectVersion
+                    initialProjectVersion={initialProjectVersion}
+                    projectDeployment={{
+                        id: 21,
+                        name: 'Gmail',
+                        projectDeploymentWorkflows: [
+                            {connections: [], enabled: true, workflowId: 'workflow-v0', workflowUuid: 'webhook-uuid'},
+                        ],
+                        projectId: 5,
+                        projectVersion: 1,
+                    }}
+                />
+            </TooltipProvider>
+        </MemoryRouter>
+    );
+
 describe('ProjectDeploymentDialog', () => {
+    it('keeps Save disabled while the review of the apps reports the new version blocked', async () => {
+        hoisted.appsBlocked = true;
+
+        renderVersionChange();
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
+
+        expect(await screen.findByText('Apps reviewed for version 2')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+    });
+
+    it('tells the review of the apps which workflows are switched off', async () => {
+        hoisted.workflows = [...hoisted.workflows, {...hoisted.workflows[0], id: 'new-v3', workflowUuid: 'new-uuid'}];
+
+        renderVersionChange(3);
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
+
+        expect(await screen.findByText('Switched off: new-uuid')).toBeInTheDocument();
+    });
+
+    it('enables Save when the review of the apps does not block the new version', async () => {
+        renderVersionChange();
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
+
+        expect(await screen.findByText('Apps reviewed for version 2')).toBeInTheDocument();
+
+        await waitFor(() => expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled());
+    });
+
+    it('deploys a version that has apps and no workflows', async () => {
+        hoisted.workflows = [];
+
+        render(
+            <MemoryRouter>
+                <TooltipProvider>
+                    <ProjectDeploymentDialog projectDeployment={{name: 'Orders', projectId: 5, projectVersion: 1}} />
+                </TooltipProvider>
+            </MemoryRouter>
+        );
+
+        await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
+
+        expect(await screen.findByText('This version has no workflows.')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => expect(hoisted.createMutate).toHaveBeenCalledTimes(1));
+
+        expect(hoisted.createMutate.mock.calls[0][0]).toMatchObject({projectDeploymentWorkflows: []});
+    });
+
     it('submits the workflow id after switching between deployments on the same project version', async () => {
         render(
             <MemoryRouter>

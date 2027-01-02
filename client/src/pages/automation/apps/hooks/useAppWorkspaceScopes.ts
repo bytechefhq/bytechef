@@ -6,7 +6,7 @@ import {
 } from '@/shared/middleware/graphql';
 import {fetcher} from '@/shared/middleware/graphqlFetcher';
 import {useQueries} from '@tanstack/react-query';
-import {useCallback, useMemo} from 'react';
+import {useCallback} from 'react';
 
 export interface AppWorkspaceScopeTargetI {
     environmentId: string;
@@ -15,19 +15,19 @@ export interface AppWorkspaceScopeTargetI {
 
 const toTargetKey = (workspaceId: string, environmentId: string) => `${workspaceId}:${environmentId}`;
 
+const toUniqueTargets = (targets: AppWorkspaceScopeTargetI[]) => {
+    const targetsByKey = new Map<string, AppWorkspaceScopeTargetI>();
+
+    for (const target of targets) {
+        targetsByKey.set(toTargetKey(target.workspaceId, target.environmentId), target);
+    }
+
+    return [...targetsByKey.values()];
+};
+
 export default function useAppWorkspaceScopes(targets: AppWorkspaceScopeTargetI[], scope: string) {
-    const uniqueTargets = useMemo(() => {
-        const targetsByKey = new Map<string, AppWorkspaceScopeTargetI>();
-
-        for (const target of targets) {
-            targetsByKey.set(toTargetKey(target.workspaceId, target.environmentId), target);
-        }
-
-        return [...targetsByKey.values()];
-    }, [targets]);
-
     const scopeQueries = useQueries({
-        queries: uniqueTargets.map((target) => {
+        queries: toUniqueTargets(targets).map((target) => {
             const variables: MyWorkspaceScopesQueryVariables = {
                 environment: APP_ENVIRONMENT_ENUMS[Number(target.environmentId)],
                 workspaceId: target.workspaceId,
@@ -43,21 +43,14 @@ export default function useAppWorkspaceScopes(targets: AppWorkspaceScopeTargetI[
         }),
     });
 
-    const permittedTargetKeys = useMemo(() => {
-        const targetKeys = new Set<string>();
-
-        uniqueTargets.forEach((target, index) => {
-            if ((scopeQueries[index]?.data?.myWorkspaceScopes ?? []).includes(scope)) {
-                targetKeys.add(toTargetKey(target.workspaceId, target.environmentId));
-            }
-        });
-
-        return targetKeys;
-    }, [scope, scopeQueries, uniqueTargets]);
+    const permittedTargetKeys = toUniqueTargets(targets)
+        .filter((target, index) => (scopeQueries[index]?.data?.myWorkspaceScopes ?? []).includes(scope))
+        .map((target) => toTargetKey(target.workspaceId, target.environmentId))
+        .join(',');
 
     return useCallback(
         (workspaceId: string, environmentId: string) =>
-            permittedTargetKeys.has(toTargetKey(workspaceId, environmentId)),
+            permittedTargetKeys.split(',').includes(toTargetKey(workspaceId, environmentId)),
         [permittedTargetKeys]
     );
 }

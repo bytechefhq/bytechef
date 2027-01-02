@@ -73,7 +73,7 @@ const AppInstanceShareDialog = ({appInstance, onOpenChange, open, triggerNode}: 
         void queryClient.invalidateQueries({queryKey: ['appInstance']});
         void queryClient.invalidateQueries({queryKey: ['appInstanceGrants']});
         void queryClient.invalidateQueries({queryKey: ['apps']});
-        void queryClient.invalidateQueries({queryKey: ['hostedAppInstances']});
+        void queryClient.invalidateQueries({queryKey: ['projectDeploymentApps']});
     }
 
     const handleGrantedUserIdsChange = (nextUserIds: number[]) => {

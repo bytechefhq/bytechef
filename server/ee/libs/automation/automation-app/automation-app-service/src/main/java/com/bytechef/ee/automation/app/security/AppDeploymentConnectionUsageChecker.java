@@ -30,11 +30,15 @@ import org.springframework.stereotype.Component;
 public class AppDeploymentConnectionUsageChecker implements ConnectionUsageChecker {
 
     private final AppInstanceService appInstanceService;
+    private final AppProjectAccess appProjectAccess;
     private final AppService appService;
 
     @SuppressFBWarnings("EI")
-    public AppDeploymentConnectionUsageChecker(AppInstanceService appInstanceService, AppService appService) {
+    public AppDeploymentConnectionUsageChecker(
+        AppInstanceService appInstanceService, AppProjectAccess appProjectAccess, AppService appService) {
+
         this.appInstanceService = appInstanceService;
+        this.appProjectAccess = appProjectAccess;
         this.appService = appService;
     }
 
@@ -43,10 +47,15 @@ public class AppDeploymentConnectionUsageChecker implements ConnectionUsageCheck
         return appInstanceService.getAppInstancesByDeploymentConnectionId(connectionId)
             .stream()
             .map(this::describeUsage)
+            .distinct()
             .toList();
     }
 
     private String describeUsage(AppInstance appInstance) {
+        if (!appProjectAccess.isAppInstanceAccessible(appInstance)) {
+            return AppProjectAccess.INACCESSIBLE_APP;
+        }
+
         String appName = appService.fetchApp(appInstance.getAppId())
             .map(App::getName)
             .orElse("#" + appInstance.getAppId());

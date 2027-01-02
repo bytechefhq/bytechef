@@ -22,13 +22,21 @@ public interface AppVersionService {
 
     AppVersion create(AppVersion appVersion);
 
-    Optional<AppVersion> fetchAppVersion(long appId, String name);
+    void delete(Collection<Long> ids);
+
+    Optional<AppVersion> fetchAppVersion(long appId, int projectVersion);
 
     AppVersion getAppVersion(long id);
 
-    List<AppVersion> getAppVersions(long appId, int limit);
+    List<AppVersion> getAppVersions(long appId);
 
     List<AppVersion> getAppVersionsByIds(Collection<Long> ids);
 
+    List<AppVersion> getDeployedAppVersions(Collection<Long> appInstanceIds);
+
+    List<AppVersion> getProjectAppVersions(long projectId, int projectVersion);
+
     List<FileEntry> getSourceFiles(long appId);
+
+    boolean hasAppVersions(long appId);
 }

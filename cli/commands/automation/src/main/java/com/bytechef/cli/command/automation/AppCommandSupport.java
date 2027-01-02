@@ -16,12 +16,12 @@
 
 package com.bytechef.cli.command.automation;
 
+import com.bytechef.cli.client.automation.model.ProjectBasicModel;
 import com.bytechef.cli.client.automationapp.ApiException;
-import com.bytechef.cli.client.automationapp.api.AppApi;
 import com.bytechef.cli.client.automationapp.model.AppHostingTargetModel;
 import com.bytechef.cli.client.automationapp.model.AppInstanceModel;
 import com.bytechef.cli.client.automationapp.model.AppModel;
-import com.bytechef.cli.client.automationapp.model.AppUserAuthModeModel;
+import com.bytechef.cli.client.automationapp.model.AppPreviewModel;
 import com.bytechef.cli.core.config.CliConfig;
 import com.bytechef.cli.core.config.Environment;
 import com.bytechef.cli.core.config.Overrides;
@@ -34,7 +34,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -45,6 +44,8 @@ import java.util.Optional;
  * @author Ivica Cardic
  */
 final class AppCommandSupport {
+
+    static final String MANAGE_PERMISSION = "APP_MANAGE";
 
     private AppCommandSupport() {
     }
@@ -89,6 +90,24 @@ final class AppCommandSupport {
         return workspaceId;
     }
 
+    static List<ProjectBasicModel> getProjects(CliConfig config, long workspaceId) {
+        try {
+            List<ProjectBasicModel> projectBasicModels = AutomationClientFactory.projectApi(config)
+                .getProjects(workspaceId);
+
+            return projectBasicModels == null ? List.of() : projectBasicModels;
+        } catch (com.bytechef.cli.client.automation.ApiException exception) {
+            throw AutomationClientFactory.toCliException(exception);
+        }
+    }
+
+    static List<ProjectBasicModel> getProjectsNamed(CliConfig config, long workspaceId, String name) {
+        return getProjects(config, workspaceId)
+            .stream()
+            .filter(projectBasicModel -> name.equalsIgnoreCase(projectBasicModel.getName()))
+            .toList();
+    }
+
     static void refuseExistingAppLink(Path workingDirectory) {
         Optional<Path> appDirectory = AppLinkFile.findAppDirectory(workingDirectory);
 
@@ -98,21 +117,6 @@ final class AppCommandSupport {
                     + "One directory holds one app: run 'bytechef automation app status' to see it, or run this "
                     + "command in a directory outside it.");
         }
-    }
-
-    static void requireEnvFileForAnotherInstance(AppLocation appLocation, Long requestedInstanceId) {
-        if (!appLocation.writesAKeyOtherThanTheLinkedOne(requestedInstanceId)) {
-            return;
-        }
-
-        String target = requestedInstanceId == null
-            ? "an instance chosen from the profile" : "instance " + requestedInstanceId;
-
-        throw new CliException(
-            1, "This directory is linked to app " + appLocation.linkedAppId() + " instance "
-                + appLocation.linkedInstanceId() + ", whose key the default env file holds, but this command writes "
-                + "the key of app " + appLocation.appId() + " " + target + ". Pass --env-file with the file that "
-                + "should receive it, or run the command outside the linked directory.");
     }
 
     static AppLocation locateApp(Path workingDirectory, Long appId, CliConfig config) {
@@ -151,81 +155,173 @@ final class AppCommandSupport {
             appLink.id(), appDirectory.get(), appLink.id(), appLink.instanceId(), appLink.instanceId());
     }
 
-    /**
-     * The app instance a command addresses. {@code requestedInstanceId} is {@code --instance-id}. A directory linked to
-     * the app answers with the instance in its {@code .bytechef/app.json} without a request, unless
-     * {@code --instance-id} names another one. Otherwise the app named by {@code --app-id} is fetched first: the
-     * requested instance must be one of its instances in the profile's environment, and without {@code --instance-id}
-     * the app must have exactly one instance in the profile's environment and workspace. When the app may not be read
-     * (403) and {@code --instance-id} is given, as for an instance the profile's workspace hosts of an app another
-     * workspace owns, the instance itself is read instead and must belong to the app and the profile's environment.
-     * Every command that takes an app calls this, the read-only {@code status} included, before any other request.
-     */
-    static long resolveInstanceId(
-        AppLocation appLocation, Long requestedInstanceId, CliConfig config, AppApi appApi) {
+    static long resolveDeployedInstanceId(
+        AppLocation appLocation, Long projectDeploymentId, Long requestedInstanceId, CliConfig config) {
 
-        return resolveInstanceId(appLocation, requestedInstanceId, config, appApi, null);
-    }
-
-    /**
-     * Like {@link #resolveInstanceId(AppLocation, Long, CliConfig, AppApi)}, for a command allowed in every
-     * environment: a failure to read the app names the profile's environment and the permission reading it needs.
-     */
-    static long resolveInstanceId(
-        AppLocation appLocation, Long requestedInstanceId, CliConfig config, AppApi appApi,
-        String requiredPermission) {
-
-        if (appLocation.isLinked() && !appLocation.overridesLinkedInstance(requestedInstanceId)) {
-            return appLocation.instanceId();
+        if (projectDeploymentId != null || requestedInstanceId != null) {
+            return toInstanceId(
+                getNamedInstance(appLocation.appId(), projectDeploymentId, requestedInstanceId, config),
+                appLocation.appId());
         }
 
         long appId = appLocation.appId();
+        Long linkedInstanceId = appLocation.isLinked() ? appLocation.instanceId() : null;
         AppModel appModel;
 
         try {
-            appModel = required(appApi.getApp(appId, null), "app " + appId);
+            appModel = required(
+                AutomationClientFactory.appApi(config)
+                    .getApp(appId, null),
+                "app " + appId);
         } catch (ApiException exception) {
-            if (requestedInstanceId != null && exception.getCode() == 403) {
-                Optional<Long> hostedInstanceId = fetchHostedInstanceId(
-                    appId, requestedInstanceId, config, requiredPermission);
+            if (linkedInstanceId != null && isNotReadable(exception)) {
+                Optional<AppInstanceModel> linkedInstance = fetchInstance(appId, linkedInstanceId, config)
+                    .filter(appInstanceModel -> appInstanceModel.getProjectDeploymentId() != null);
 
-                if (hostedInstanceId.isPresent()) {
-                    return hostedInstanceId.get();
+                if (linkedInstance.isPresent()) {
+                    return linkedInstanceId;
                 }
             }
 
-            if (requiredPermission == null) {
-                throw AutomationClientFactory.toCliException(exception);
-            }
-
-            throw AutomationClientFactory.toCliException(exception, config.environment(), requiredPermission);
+            throw toViewException(exception, config);
         }
 
-        AppInstanceModel appInstanceModel = chooseInstance(appModel, appId, requestedInstanceId, config);
+        List<AppInstanceModel> instances = instancesIn(appModel, config.environment());
 
-        return required(appInstanceModel.getId(), "the id of the instance of app " + appId);
+        if (findInstance(instances, linkedInstanceId).isPresent()) {
+            return linkedInstanceId;
+        }
+
+        return toInstanceId(chooseInstance(instances, appId, config), appId);
     }
 
-    private static Optional<Long> fetchHostedInstanceId(
-        long appId, long requestedInstanceId, CliConfig config, String requiredPermission) {
+    static long resolveShownInstanceId(
+        AppLocation appLocation, Long projectDeploymentId, Long requestedInstanceId, CliConfig config) {
 
+        boolean named = projectDeploymentId != null || requestedInstanceId != null;
+
+        if (!named && appLocation.isLinked()) {
+            return appLocation.instanceId();
+        }
+
+        if (!named && config.environment() != Environment.DEVELOPMENT) {
+            return resolveDeployedInstanceId(appLocation, null, null, config);
+        }
+
+        return toInstanceId(
+            getPreviewOrNamedInstance(appLocation.appId(), projectDeploymentId, requestedInstanceId, config),
+            appLocation.appId());
+    }
+
+    static AppInstanceModel getPreviewOrNamedInstance(
+        long appId, Long projectDeploymentId, Long requestedInstanceId, CliConfig config) {
+
+        AppInstanceModel appInstanceModel = projectDeploymentId == null && requestedInstanceId == null
+            ? getPreviewInstance(appId, config)
+            : getNamedInstance(appId, projectDeploymentId, requestedInstanceId, config);
+
+        Long workspaceId = config.workspaceId();
+
+        if (workspaceId != null && !workspaceId.equals(appInstanceModel.getWorkspaceId())) {
+            throw new CliException(
+                1, "App " + appId + " is in workspace " + appInstanceModel.getWorkspaceId() + ", but the profile names "
+                    + "workspace " + workspaceId + ". Pass --workspace-id " + appInstanceModel.getWorkspaceId()
+                    + " or another profile.");
+        }
+
+        return appInstanceModel;
+    }
+
+    private static AppInstanceModel getNamedInstance(
+        long appId, Long projectDeploymentId, Long requestedInstanceId, CliConfig config) {
+
+        if (projectDeploymentId == null) {
+            return getRequestedInstance(appId, requestedInstanceId, config);
+        }
+
+        if (requestedInstanceId != null) {
+            throw new CliException(1, "Pass either --project-deployment or --instance-id, not both.");
+        }
+
+        List<AppInstanceModel> appInstanceModels;
+
+        try {
+            appInstanceModels = required(
+                AutomationClientFactory.appInstanceApi(config)
+                    .getProjectDeploymentApps(projectDeploymentId, null),
+                "the apps of project deployment " + projectDeploymentId);
+        } catch (ApiException exception) {
+            throw toViewException(exception, config);
+        }
+
+        for (AppInstanceModel appInstanceModel : appInstanceModels) {
+            if (Long.valueOf(appId)
+                .equals(appInstanceModel.getAppId())) {
+
+                return appInstanceModel;
+            }
+        }
+
+        throw new CliException(
+            1, "Project deployment " + projectDeploymentId + " has no instance of app " + appId + " in "
+                + config.environment() + ". The deployment's version may not have the app: publish the project "
+                + "with the app and move the deployment to that version.");
+    }
+
+    private static AppInstanceModel getPreviewInstance(long appId, CliConfig config) {
+        try {
+            AppPreviewModel appPreviewModel = required(
+                AutomationClientFactory.appPreviewApi(config)
+                    .getAppPreview(appId, null),
+                "the preview of app " + appId);
+
+            return required(appPreviewModel.getAppInstance(), "the preview of app " + appId);
+        } catch (ApiException exception) {
+            throw AutomationClientFactory.toCliException(exception, config.environment(), MANAGE_PERMISSION);
+        }
+    }
+
+    private static AppInstanceModel getRequestedInstance(long appId, long requestedInstanceId, CliConfig config) {
+        List<AppInstanceModel> instances;
+
+        try {
+            AppModel appModel = required(
+                AutomationClientFactory.appApi(config)
+                    .getApp(appId, null),
+                "app " + appId);
+
+            instances = instancesIn(appModel, config.environment());
+        } catch (ApiException exception) {
+            if (isNotReadable(exception)) {
+                return fetchInstance(appId, requestedInstanceId, config)
+                    .orElseThrow(() -> toViewException(exception, config));
+            }
+
+            throw toViewException(exception, config);
+        }
+
+        Optional<AppInstanceModel> deployedInstance = findInstance(instances, requestedInstanceId);
+
+        if (deployedInstance.isPresent()) {
+            return deployedInstance.get();
+        }
+
+        return fetchInstance(appId, requestedInstanceId, config)
+            .orElseThrow(() -> noInstanceException(appId, requestedInstanceId, instances, config));
+    }
+
+    private static Optional<AppInstanceModel> fetchInstance(long appId, long instanceId, CliConfig config) {
         AppInstanceModel appInstanceModel;
 
         try {
             appInstanceModel = AutomationClientFactory.appInstanceApi(config)
-                .getAppInstance(requestedInstanceId, null);
+                .getAppInstance(instanceId, null);
         } catch (ApiException exception) {
-            int status = exception.getCode();
-
-            if (status == 403 || status == 404) {
+            if (isNotReadable(exception)) {
                 return Optional.empty();
             }
 
-            if (requiredPermission == null) {
-                throw AutomationClientFactory.toCliException(exception);
-            }
-
-            throw AutomationClientFactory.toCliException(exception, config.environment(), requiredPermission);
+            throw toViewException(exception, config);
         }
 
         if (appInstanceModel == null) {
@@ -239,42 +335,34 @@ final class AppCommandSupport {
             !environment.name()
                 .equals(valueOf(appInstanceModel.getEnvironment()))) {
 
-            throw new CliException(
-                1, "App " + appId + " has no instance " + requestedInstanceId + " in " + environment + ".");
+            throw noInstanceException(appId, instanceId, List.of(), config);
         }
 
-        return Optional.of(required(appInstanceModel.getId(), "the id of the instance of app " + appId));
+        return Optional.of(appInstanceModel);
     }
 
-    static AppInstanceModel chooseInstance(
-        AppModel appModel, long appId, Long requestedInstanceId, CliConfig config) {
-
-        if (requestedInstanceId != null) {
-            return requireInstance(appModel, appId, requestedInstanceId, config);
-        }
-
+    private static AppInstanceModel chooseInstance(List<AppInstanceModel> instances, long appId, CliConfig config) {
         Environment environment = config.environment();
         Long configWorkspaceId = config.workspaceId();
-        List<AppInstanceModel> candidates = new ArrayList<>();
 
-        for (AppInstanceModel appInstanceModel : instancesIn(appModel, environment)) {
-            if (configWorkspaceId != null && !configWorkspaceId.equals(appInstanceModel.getWorkspaceId())) {
-                continue;
-            }
-
-            candidates.add(appInstanceModel);
-        }
+        List<AppInstanceModel> candidates = instances.stream()
+            .filter(appInstanceModel -> configWorkspaceId == null ||
+                configWorkspaceId.equals(appInstanceModel.getWorkspaceId()))
+            .toList();
 
         String scope = environment + (configWorkspaceId == null ? "" : " in workspace " + configWorkspaceId);
 
         if (candidates.isEmpty()) {
-            throw new CliException(1, "App " + appId + " has no instance in " + scope + ".");
+            throw new CliException(
+                1, "App " + appId + " has no instance in " + scope + ". Publish its project and deploy it there first."
+                    + (environment == Environment.DEVELOPMENT
+                        ? " The app's preview has no URL, no deployment settings and no releases." : ""));
         }
 
         if (candidates.size() > 1) {
             throw new CliException(
                 1, "App " + appId + " has several instances in " + scope + " (" + describeInstances(candidates)
-                    + "). " + severalInstancesRemedy(appId, environment));
+                    + "). Pass --project-deployment with the deployment, or --instance-id with one of them.");
         }
 
         return candidates.getFirst();
@@ -284,43 +372,19 @@ final class AppCommandSupport {
         try {
             return AppHostingTargetModel.fromValue(hostingTarget);
         } catch (IllegalArgumentException exception) {
-            throw new CliException(1, "Unknown --hosting-target '" + hostingTarget + "'. Use VERCEL or SELF_HOSTED.");
-        }
-    }
-
-    static AppUserAuthModeModel parseUserAuthMode(String userAuthMode) {
-        if (userAuthMode == null) {
-            return null;
-        }
-
-        try {
-            return AppUserAuthModeModel.fromValue(
-                userAuthMode.strip()
-                    .toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException exception) {
-            throw new CliException(
-                1, "Unknown --user-auth-mode '" + userAuthMode + "'. Use NONE, OPTIONAL or REQUIRED.");
+            throw new CliException(1,
+                "Unknown --hosting-target '" + hostingTarget + "'. Use VERCEL, SELF_HOSTED or BYTECHEF.");
         }
     }
 
     static CliException toCreateException(ApiException exception) {
-        CliException cliException = AutomationClientFactory.toCliException(
-            exception, AutomationClientFactory.MANAGE_APPS_FORBIDDEN_HINT);
-        String responseBody = exception.getResponseBody();
-
-        if (exception.getCode() == 409 && responseBody != null && responseBody.contains("APP_USER_AUTH_UNAVAILABLE")) {
-            return new CliException(
-                cliException.exitCode(),
-                cliException.getMessage() + " To create it without sign-in, pass --user-auth-mode NONE.");
-        }
-
-        return cliException;
+        return AutomationClientFactory.toCliException(exception, AutomationClientFactory.MANAGE_APPS_FORBIDDEN_HINT);
     }
 
     static AutomationAppInstanceCommand.AppInstanceSummary toInstanceSummary(AppInstanceModel appInstanceModel) {
         return new AutomationAppInstanceCommand.AppInstanceSummary(
             appInstanceModel.getId(), appInstanceModel.getName(), valueOf(appInstanceModel.getEnvironment()),
-            appInstanceModel.getWorkspaceId(), valueOf(appInstanceModel.getStatus()),
+            appInstanceModel.getWorkspaceId(), appInstanceModel.getEnabled(),
             valueOf(appInstanceModel.getUserAuthMode()), appInstanceModel.getUrl());
     }
 
@@ -370,16 +434,6 @@ final class AppCommandSupport {
         return envFilePath;
     }
 
-    static void warnWhenCreatedWithoutSignIn(
-        String requestedUserAuthMode, AppUserAuthModeModel createdUserAuthMode, PrintStream err) {
-
-        if (requestedUserAuthMode == null && createdUserAuthMode == AppUserAuthModeModel.NONE) {
-            err.println(
-                "Warning: The instance has no end-user sign-in because this ByteChef server has no authorization "
-                    + "server enabled; anyone with the app's URL can open it.");
-        }
-    }
-
     static void warnWhenNotGitIgnored(Path envFile, PrintStream err) {
         if (EnvFile.gitIgnoreStatus(envFile) == EnvFile.GitIgnoreStatus.NOT_IGNORED) {
             err.println(
@@ -406,6 +460,10 @@ final class AppCommandSupport {
 
     static List<String> nullToEmpty(List<String> values) {
         return values == null ? List.of() : values;
+    }
+
+    static CliException withNote(CliException exception, String note) {
+        return new CliException(exception.exitCode(), exception.getMessage() + note);
     }
 
     private static List<AppInstanceModel> nullToEmptyInstances(List<AppInstanceModel> appInstanceModels) {
@@ -468,34 +526,34 @@ final class AppCommandSupport {
         return instances;
     }
 
-    private static AppInstanceModel requireInstance(
-        AppModel appModel, long appId, long requestedInstanceId, CliConfig config) {
+    private static Optional<AppInstanceModel> findInstance(List<AppInstanceModel> instances, Long instanceId) {
+        return instances.stream()
+            .filter(appInstanceModel -> instanceId != null && instanceId.equals(appInstanceModel.getId()))
+            .findFirst();
+    }
+
+    private static boolean isNotReadable(ApiException exception) {
+        return exception.getCode() == 403 || exception.getCode() == 404;
+    }
+
+    private static CliException noInstanceException(
+        long appId, long instanceId, List<AppInstanceModel> instances, CliConfig config) {
 
         Environment environment = config.environment();
-        List<AppInstanceModel> instances = instancesIn(appModel, environment);
-
-        for (AppInstanceModel appInstanceModel : instances) {
-            if (Long.valueOf(requestedInstanceId)
-                .equals(appInstanceModel.getId())) {
-
-                return appInstanceModel;
-            }
-        }
-
         String known = instances.isEmpty() ? "" : " Its instances in " + environment + ": "
             + describeInstances(instances) + ".";
 
-        throw new CliException(
-            1, "App " + appId + " has no instance " + requestedInstanceId + " in " + environment + "." + known);
+        return new CliException(
+            1, "App " + appId + " has no instance " + instanceId + " in " + environment + "." + known);
     }
 
-    private static String severalInstancesRemedy(long appId, Environment environment) {
-        if (environment == Environment.DEVELOPMENT) {
-            return "Pass --instance-id with one of them, or link this directory to one with 'bytechef automation app "
-                + "link --app-id " + appId + " --instance-id <id>'.";
-        }
+    private static long toInstanceId(AppInstanceModel appInstanceModel, long appId) {
+        return required(appInstanceModel.getId(), "the id of the instance of app " + appId);
+    }
 
-        return "Pass --instance-id with one of them; linking a directory is DEVELOPMENT only.";
+    private static CliException toViewException(ApiException exception, CliConfig config) {
+        return AutomationClientFactory.toCliException(
+            exception, config.environment(), AutomationAppReleaseCommand.VIEW_PERMISSION);
     }
 
     /**
@@ -507,18 +565,6 @@ final class AppCommandSupport {
 
         boolean isLinked() {
             return linkedAppId != null && linkedAppId.longValue() == appId && instanceId != null;
-        }
-
-        boolean overridesLinkedApp() {
-            return linkedAppId != null && linkedAppId.longValue() != appId;
-        }
-
-        boolean writesAKeyOtherThanTheLinkedOne(Long requestedInstanceId) {
-            return linkedAppId != null && (!isLinked() || overridesLinkedInstance(requestedInstanceId));
-        }
-
-        boolean overridesLinkedInstance(Long requestedInstanceId) {
-            return isLinked() && requestedInstanceId != null && !requestedInstanceId.equals(instanceId);
         }
     }
 }

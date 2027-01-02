@@ -17,9 +17,7 @@ import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
 import com.bytechef.cli.client.automationapp.model.AppCategoryModel;
-import com.bytechef.cli.client.automationapp.model.AppHostingTargetModel;
-import com.bytechef.cli.client.automationapp.model.AppUserAuthModeModel;
-import com.bytechef.cli.client.automationapp.model.AppVisibilityModel;
+import com.bytechef.cli.client.automationapp.model.AppKindModel;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -30,14 +28,12 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 
 /**
- * The values to create an app and its first instance with. An absent userAuthMode means REQUIRED when the authorization server is on and NONE when it is off; with it off only NONE is accepted.
+ * The values to create an app with. The kind cannot be changed afterwards.
  */
 @JsonPropertyOrder({
   AppInputModel.JSON_PROPERTY_NAME,
   AppInputModel.JSON_PROPERTY_DESCRIPTION,
-  AppInputModel.JSON_PROPERTY_HOSTING_TARGET,
-  AppInputModel.JSON_PROPERTY_USER_AUTH_MODE,
-  AppInputModel.JSON_PROPERTY_VISIBILITY,
+  AppInputModel.JSON_PROPERTY_KIND,
   AppInputModel.JSON_PROPERTY_CATEGORY,
   AppInputModel.JSON_PROPERTY_PORTAL_DISCOVERABLE
 })
@@ -51,17 +47,9 @@ public class AppInputModel {
   @jakarta.annotation.Nullable
   private String description;
 
-  public static final String JSON_PROPERTY_HOSTING_TARGET = "hostingTarget";
+  public static final String JSON_PROPERTY_KIND = "kind";
   @jakarta.annotation.Nonnull
-  private AppHostingTargetModel hostingTarget;
-
-  public static final String JSON_PROPERTY_USER_AUTH_MODE = "userAuthMode";
-  @jakarta.annotation.Nullable
-  private AppUserAuthModeModel userAuthMode;
-
-  public static final String JSON_PROPERTY_VISIBILITY = "visibility";
-  @jakarta.annotation.Nullable
-  private AppVisibilityModel visibility;
+  private AppKindModel kind;
 
   public static final String JSON_PROPERTY_CATEGORY = "category";
   @jakarta.annotation.Nullable
@@ -122,75 +110,27 @@ public class AppInputModel {
   }
 
 
-  public AppInputModel hostingTarget(@jakarta.annotation.Nonnull AppHostingTargetModel hostingTarget) {
-    this.hostingTarget = hostingTarget;
+  public AppInputModel kind(@jakarta.annotation.Nonnull AppKindModel kind) {
+    this.kind = kind;
     return this;
   }
 
   /**
-   * Get hostingTarget
-   * @return hostingTarget
+   * Get kind
+   * @return kind
    */
   @jakarta.annotation.Nonnull
-  @JsonProperty(value = JSON_PROPERTY_HOSTING_TARGET, required = true)
+  @JsonProperty(value = JSON_PROPERTY_KIND, required = true)
   @JsonInclude(value = JsonInclude.Include.ALWAYS)
-  public AppHostingTargetModel getHostingTarget() {
-    return hostingTarget;
+  public AppKindModel getKind() {
+    return kind;
   }
 
 
-  @JsonProperty(value = JSON_PROPERTY_HOSTING_TARGET, required = true)
+  @JsonProperty(value = JSON_PROPERTY_KIND, required = true)
   @JsonInclude(value = JsonInclude.Include.ALWAYS)
-  public void setHostingTarget(@jakarta.annotation.Nonnull AppHostingTargetModel hostingTarget) {
-    this.hostingTarget = hostingTarget;
-  }
-
-
-  public AppInputModel userAuthMode(@jakarta.annotation.Nullable AppUserAuthModeModel userAuthMode) {
-    this.userAuthMode = userAuthMode;
-    return this;
-  }
-
-  /**
-   * Get userAuthMode
-   * @return userAuthMode
-   */
-  @jakarta.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_USER_AUTH_MODE, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public AppUserAuthModeModel getUserAuthMode() {
-    return userAuthMode;
-  }
-
-
-  @JsonProperty(value = JSON_PROPERTY_USER_AUTH_MODE, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setUserAuthMode(@jakarta.annotation.Nullable AppUserAuthModeModel userAuthMode) {
-    this.userAuthMode = userAuthMode;
-  }
-
-
-  public AppInputModel visibility(@jakarta.annotation.Nullable AppVisibilityModel visibility) {
-    this.visibility = visibility;
-    return this;
-  }
-
-  /**
-   * Get visibility
-   * @return visibility
-   */
-  @jakarta.annotation.Nullable
-  @JsonProperty(value = JSON_PROPERTY_VISIBILITY, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public AppVisibilityModel getVisibility() {
-    return visibility;
-  }
-
-
-  @JsonProperty(value = JSON_PROPERTY_VISIBILITY, required = false)
-  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
-  public void setVisibility(@jakarta.annotation.Nullable AppVisibilityModel visibility) {
-    this.visibility = visibility;
+  public void setKind(@jakarta.annotation.Nonnull AppKindModel kind) {
+    this.kind = kind;
   }
 
 
@@ -256,16 +196,14 @@ public class AppInputModel {
     AppInputModel appInput = (AppInputModel) o;
     return Objects.equals(this.name, appInput.name) &&
         Objects.equals(this.description, appInput.description) &&
-        Objects.equals(this.hostingTarget, appInput.hostingTarget) &&
-        Objects.equals(this.userAuthMode, appInput.userAuthMode) &&
-        Objects.equals(this.visibility, appInput.visibility) &&
+        Objects.equals(this.kind, appInput.kind) &&
         Objects.equals(this.category, appInput.category) &&
         Objects.equals(this.portalDiscoverable, appInput.portalDiscoverable);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(name, description, hostingTarget, userAuthMode, visibility, category, portalDiscoverable);
+    return Objects.hash(name, description, kind, category, portalDiscoverable);
   }
 
   @Override
@@ -274,9 +212,7 @@ public class AppInputModel {
     sb.append("class AppInputModel {\n");
     sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    description: ").append(toIndentedString(description)).append("\n");
-    sb.append("    hostingTarget: ").append(toIndentedString(hostingTarget)).append("\n");
-    sb.append("    userAuthMode: ").append(toIndentedString(userAuthMode)).append("\n");
-    sb.append("    visibility: ").append(toIndentedString(visibility)).append("\n");
+    sb.append("    kind: ").append(toIndentedString(kind)).append("\n");
     sb.append("    category: ").append(toIndentedString(category)).append("\n");
     sb.append("    portalDiscoverable: ").append(toIndentedString(portalDiscoverable)).append("\n");
     sb.append("}");

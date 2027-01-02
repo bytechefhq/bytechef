@@ -25,13 +25,13 @@ public record AppDeploymentDTO(
     long id, long appInstanceId, AppVersionDTO appVersion, AppDeploymentProviderType provider,
     @Nullable String providerDeploymentId, @Nullable String url, AppDeploymentStatus status,
     @Nullable String errorMessage, Map<String, ?> metadata, boolean current, String createdBy, Instant createdDate,
-    @Nullable Instant finishedDate) {
+    @Nullable Instant finishedDate, @Nullable String gitCommitSha) {
 
     public static AppDeploymentDTO of(AppDeployment appDeployment, AppVersionDTO appVersion, boolean current) {
         return new AppDeploymentDTO(
             appDeployment.getId(), appDeployment.getAppInstanceId(), appVersion, appDeployment.getProvider(),
             appDeployment.getProviderDeploymentId(), appDeployment.getUrl(), appDeployment.getStatus(),
             appDeployment.getErrorMessage(), appDeployment.getMetadata(), current, appDeployment.getCreatedBy(),
-            appDeployment.getCreatedDate(), appDeployment.getFinishedDate());
+            appDeployment.getCreatedDate(), appDeployment.getFinishedDate(), appDeployment.getGitCommitSha());
     }
 }

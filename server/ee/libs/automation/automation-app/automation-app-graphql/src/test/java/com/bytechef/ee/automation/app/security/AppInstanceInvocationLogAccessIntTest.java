@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.security;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP_INSTANCE;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.DEVELOPMENT_ADMIN;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRIVATE_APP_INSTANCE;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRIVATE_PROJECT;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.TENANT_ADMIN;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_A;
@@ -19,7 +20,9 @@ import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.user
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.facade.AppAuthorizationFixture;
 import com.bytechef.ee.automation.app.facade.AppAuthorizationTestConfiguration;
@@ -65,6 +68,12 @@ class AppInstanceInvocationLogAccessIntTest {
     private ConnectionService connectionService;
 
     @Autowired
+    private ProjectRepository projectRepository;
+
+    @Autowired
+    private ProjectService projectService;
+
+    @Autowired
     private ResourceGrantService resourceGrantService;
 
     @Autowired
@@ -79,8 +88,8 @@ class AppInstanceInvocationLogAccessIntTest {
     @BeforeEach
     void beforeEach() {
         AppAuthorizationFixture.stubTenant(
-            appInstanceService, appService, connectionService, userService, workspaceConnectionRepository,
-            workspaceUserRepository);
+            appInstanceService, appService, connectionService, projectRepository, projectService, userService,
+            workspaceConnectionRepository, workspaceUserRepository);
         AppAuthorizationFixture.stubGrants(resourceGrantService);
 
         List<AppInstance> appInstances = List.of(
@@ -113,11 +122,21 @@ class AppInstanceInvocationLogAccessIntTest {
     @Test
     void testGranteeOfAPrivateInstanceGetsIt() {
         resourceGrantService.grant("AppInstance", PRIVATE_APP_INSTANCE, userId(VIEWER));
+        resourceGrantService.grant("Project", PRIVATE_PROJECT, userId(VIEWER));
 
         authenticate(VIEWER);
 
         assertThat(getViewableAppInstances())
             .isEqualTo(ViewableAppInstances.only(Set.of(APP_INSTANCE, PRIVATE_APP_INSTANCE)));
+    }
+
+    @Test
+    void testGranteeOfAPrivateInstanceWhoCannotSeeItsProjectDoesNotGetIt() {
+        resourceGrantService.grant("AppInstance", PRIVATE_APP_INSTANCE, userId(VIEWER));
+
+        authenticate(VIEWER);
+
+        assertThat(getViewableAppInstances()).isEqualTo(ViewableAppInstances.only(Set.of(APP_INSTANCE)));
     }
 
     @Test

@@ -86,27 +86,6 @@ public class AppApiCollectionBindingApiController extends AbstractAppApiControll
                 .toList());
     }
 
-    @Override
-    public ResponseEntity<AppApiCollectionBindingModel> bindAppInstanceApiCollection(
-        Long id, Long apiCollectionId, @Nullable EnvironmentModel xEnvironment) {
-
-        requireInEnvironment(id, AppEnvironmentScope.requireDevelopment(environmentService, xEnvironment));
-
-        return ResponseEntity.ok(toModel(appApiCollectionFacade.bindApiCollection(id, apiCollectionId)));
-    }
-
-    @Override
-    public ResponseEntity<Void> unbindAppInstanceApiCollection(
-        Long id, Long apiCollectionId, @Nullable EnvironmentModel xEnvironment) {
-
-        requireInEnvironment(id, AppEnvironmentScope.requireDevelopment(environmentService, xEnvironment));
-
-        appApiCollectionFacade.unbindApiCollection(id, apiCollectionId);
-
-        return ResponseEntity.noContent()
-            .build();
-    }
-
     private void requireInEnvironment(long id, Environment environment) {
         AppEnvironmentScope.requireInEnvironment(appInstanceFacade, id, environment);
     }

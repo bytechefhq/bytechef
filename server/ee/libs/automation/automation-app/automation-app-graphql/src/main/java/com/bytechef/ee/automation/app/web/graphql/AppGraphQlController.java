@@ -8,24 +8,17 @@
 package com.bytechef.ee.automation.app.web.graphql;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.ee.automation.app.domain.AppHostingTarget;
-import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
-import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppCategoryDTO;
 import com.bytechef.ee.automation.app.dto.AppComponentOperationsDTO;
 import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppTagDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
-import com.bytechef.ee.automation.app.dto.ForeignAppInstanceDTO;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
-import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceSecretKeyResponse;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.configuration.service.EnvironmentService;
-import com.bytechef.platform.security.domain.ResourceVisibility;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Objects;
@@ -40,10 +33,9 @@ import org.springframework.stereotype.Controller;
  *
  * <p>
  * {@link AppFacade} owns all authorization and lookups, so this controller carries no {@code @PreAuthorize}: it only
- * maps arguments and responses. A null update argument means "keep the stored value" (the facade owns that rule), and
- * an unrecognised visibility string on create surfaces as {@code APP_VISIBILITY_UNSUPPORTED}. Returns are mapped to
- * controller-local response records because graphql-java's default {@code String} scalar coercion throws for
- * {@link java.time.Instant}.
+ * maps arguments and responses. A null update argument means "keep the stored value" (the facade owns that rule).
+ * Returns are mapped to controller-local response records because graphql-java's default {@code String} scalar coercion
+ * throws for {@link java.time.Instant}.
  *
  * @version ee
  */
@@ -54,22 +46,11 @@ class AppGraphQlController {
 
     private final AppFacade appFacade;
     private final ByteChefAppSourceFacade byteChefAppSourceFacade;
-    private final EnvironmentService environmentService;
 
     @SuppressFBWarnings("EI")
-    AppGraphQlController(
-        AppFacade appFacade, ByteChefAppSourceFacade byteChefAppSourceFacade, EnvironmentService environmentService) {
-
+    AppGraphQlController(AppFacade appFacade, ByteChefAppSourceFacade byteChefAppSourceFacade) {
         this.appFacade = appFacade;
         this.byteChefAppSourceFacade = byteChefAppSourceFacade;
-        this.environmentService = environmentService;
-    }
-
-    @MutationMapping
-    public boolean acceptByteChefAppSource(@Argument long appId, @Argument String sha256) {
-        byteChefAppSourceFacade.accept(appId, sha256);
-
-        return true;
     }
 
     @QueryMapping
@@ -121,17 +102,27 @@ class AppGraphQlController {
     }
 
     @MutationMapping
-    public AppInstanceSecretKeyResponse createApp(
-        @Argument long workspaceId, @Argument long environmentId, @Argument AppInput input) {
-
-        Environment environment = environmentService.getEnvironment(environmentId);
-        ResourceVisibility visibility = AppGraphQlMapper.parseVisibility(input.visibility());
-
-        return AppGraphQlMapper.toResponse(
+    public AppResponse createApp(@Argument long projectId, @Argument AppInput input) {
+        return toResponse(
             appFacade.createApp(
-                workspaceId, environment, input.name(), input.description(), input.hostingTarget(),
-                visibility == null ? ResourceVisibility.WORKSPACE : visibility, input.userAuthMode(),
-                toCategory(input.category()), Boolean.TRUE.equals(input.portalDiscoverable())));
+                projectId, input.name(), input.description(), input.kind(), toCategory(input.category()),
+                Boolean.TRUE.equals(input.portalDiscoverable())));
+    }
+
+    @QueryMapping
+    public List<AppResponse> projectApps(@Argument long projectId) {
+        return appFacade.getProjectApps(projectId)
+            .stream()
+            .map(AppGraphQlController::toResponse)
+            .toList();
+    }
+
+    @QueryMapping
+    public List<AppInstanceResponse> projectDeploymentApps(@Argument long projectDeploymentId) {
+        return appFacade.getProjectDeploymentApps(projectDeploymentId)
+            .stream()
+            .map(AppGraphQlMapper::toResponse)
+            .toList();
     }
 
     @MutationMapping
@@ -179,28 +170,15 @@ class AppGraphQlController {
 
     private static AppResponse toResponse(AppDTO app) {
         return new AppResponse(
-            app.id(), app.uuid(), app.name(), app.description(), app.workspaceId(), app.ownerUserId(),
-            app.categoryId(), app.tagIds(), app.hasIcon(), app.status(), app.visibility()
-                .name(),
+            app.id(), app.uuid(), app.name(), app.description(), app.projectId(), app.workspaceId(),
+            app.kind(), app.ownerUserId(), app.categoryId(), app.tagIds(), app.hasIcon(), app.status(),
             app.portalDiscoverable(),
             app.instances()
                 .stream()
                 .map(AppGraphQlMapper::toResponse)
                 .toList(),
-            app.foreignInstances()
-                .stream()
-                .map(AppGraphQlController::toResponse)
-                .toList(),
             app.createdBy(), AppGraphQlMapper.toDateString(app.createdDate()), app.lastModifiedBy(),
             AppGraphQlMapper.toDateString(app.lastModifiedDate()), app.version());
-    }
-
-    private static ForeignAppInstanceResponse toResponse(ForeignAppInstanceDTO foreignAppInstance) {
-        return new ForeignAppInstanceResponse(
-            foreignAppInstance.id(), foreignAppInstance.name(), foreignAppInstance.workspaceId(),
-            foreignAppInstance.environment()
-                .ordinal(),
-            foreignAppInstance.status(), foreignAppInstance.currentAppDeploymentId());
     }
 
     public record AppCategoryInput(@Nullable Long id, @Nullable String name) {
@@ -216,8 +194,7 @@ class AppGraphQlController {
     }
 
     public record AppInput(
-        String name, @Nullable String description, AppHostingTarget hostingTarget,
-        @Nullable AppUserAuthMode userAuthMode, @Nullable String visibility, @Nullable AppCategoryInput category,
+        String name, @Nullable String description, AppKind kind, @Nullable AppCategoryInput category,
         @Nullable Boolean portalDiscoverable) {
     }
 
@@ -228,16 +205,10 @@ class AppGraphQlController {
 
     @SuppressFBWarnings("EI")
     public record AppResponse(
-        long id, String uuid, String name, @Nullable String description, long workspaceId, long ownerUserId,
-        @Nullable Long categoryId, List<Long> tagIds, boolean hasIcon, AppStatus status, String visibility,
-        boolean portalDiscoverable,
-        List<AppInstanceResponse> instances, List<ForeignAppInstanceResponse> foreignInstances, String createdBy,
+        long id, String uuid, String name, @Nullable String description, long projectId, long workspaceId,
+        AppKind kind, long ownerUserId, @Nullable Long categoryId, List<Long> tagIds, boolean hasIcon,
+        AppStatus status, boolean portalDiscoverable, List<AppInstanceResponse> instances, String createdBy,
         @Nullable String createdDate, String lastModifiedBy, @Nullable String lastModifiedDate, int version) {
-    }
-
-    public record ForeignAppInstanceResponse(
-        long id, String name, long workspaceId, long environmentId, AppInstanceStatus status,
-        @Nullable Long currentAppDeploymentId) {
     }
 
     @SuppressFBWarnings("EI")
