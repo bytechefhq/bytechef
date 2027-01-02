@@ -1,6 +1,4 @@
-import {getCookie} from '@/shared/util/cookie-utils';
-
-import {CallError, INSTANCES_URL, SessionEndedError, UnreachableError} from './callSender';
+import {CallError, SessionEndedError, UnreachableError} from '../shared/chat/callErrors';
 
 import type {AppEndI, AppReportI} from './appSession';
 import type {CompileErrorI} from './compileSource';
@@ -36,10 +34,9 @@ export interface PreviewRunI {
 const MAXIMUM_DETAIL_LENGTH = 500;
 const MAXIMUM_ERRORS = 10;
 const REPORT_INTERVAL = 5000;
-const REQUEST_TIMEOUT = 10_000;
 const RETRY_DELAY = 2000;
 
-export function createPreviewReports(instanceId: string): PreviewReportsI {
+export function createPreviewReports(sendReport: (report: PreviewReportI) => Promise<boolean>): PreviewReportsI {
     let currentRun: PreviewRunI | undefined;
     let isSending = false;
     let isWaiting = false;
@@ -74,7 +71,7 @@ export function createPreviewReports(instanceId: string): PreviewReportsI {
 
         isSending = true;
 
-        const isTaken = await postReport(instanceId, sentReport);
+        const isTaken = await sendReport(sentReport);
 
         isSending = false;
 
@@ -179,30 +176,4 @@ export function createPreviewReports(instanceId: string): PreviewReportsI {
 
 function cutDetail(detail: string) {
     return detail.slice(0, MAXIMUM_DETAIL_LENGTH);
-}
-
-async function postReport(instanceId: string, report: PreviewReportI) {
-    const abortController = new AbortController();
-
-    const timeoutId = setTimeout(() => abortController.abort(), REQUEST_TIMEOUT);
-
-    try {
-        const {status} = await fetch(`${INSTANCES_URL}/${instanceId}/preview-reports`, {
-            body: JSON.stringify(report),
-            credentials: 'same-origin',
-            headers: {'Content-Type': 'application/json', 'X-XSRF-TOKEN': getCookie('XSRF-TOKEN') || ''},
-            method: 'POST',
-            signal: abortController.signal,
-        });
-
-        if (status >= 400) {
-            console.warn(`The server refused a report of the preview with status ${status}.`);
-        }
-
-        return status < 500;
-    } catch {
-        return false;
-    } finally {
-        clearTimeout(timeoutId);
-    }
 }

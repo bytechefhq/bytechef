@@ -17,6 +17,8 @@ import java.util.Optional;
  */
 public interface ByteChefAppPreviewReportFacade {
 
+    Optional<ByteChefAppPreviewReportDTO> getLatestReport(long appId, String sha256);
+
     Optional<ByteChefAppPreviewReportDTO> getReport(long appId, String sha256);
 
     void report(long appInstanceId, ByteChefAppPreviewReportDTO report);

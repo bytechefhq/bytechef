@@ -8,6 +8,7 @@ import {FormEvent, useMemo, useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
 
 const SCOPE_LABELS: Record<string, string> = {
+    'mcp:apps': 'Show your apps in Claude',
     'mcp:automation': 'Access the Automation MCP server',
     'mcp:management': 'Access the Management MCP server',
 };

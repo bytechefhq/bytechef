@@ -12,7 +12,9 @@ import com.bytechef.ee.automation.app.repository.AppPreviewMessageRepository;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +51,18 @@ public class AppPreviewMessageServiceImpl implements AppPreviewMessageService {
         long appId, long userId, AppPreviewMessageType type, String sourceHash, Instant createdAfter) {
 
         return appPreviewMessageRepository.findContent(appId, userId, type.ordinal(), sourceHash, createdAfter);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> fetchLatestContent(
+        long appId, long userId, Set<AppPreviewMessageType> types, String sourceHash, Instant createdAfter) {
+
+        List<Integer> ordinals = types.stream()
+            .map(AppPreviewMessageType::ordinal)
+            .toList();
+
+        return appPreviewMessageRepository.findLatestContent(appId, userId, ordinals, sourceHash, createdAfter);
     }
 
     @Override

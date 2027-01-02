@@ -1,6 +1,6 @@
 ---
 name: bytechef-viewers
-description: Use when the user asks to "show me the ... workflow", "open the ... data table", "let me see the rows of ...", "show the file ...", "show the source of the code workflow ...", "open the custom component ...", or otherwise wants to look at a ByteChef workflow, data table, file, code workflow or custom component, and the ByteChef management MCP server is connected. Covers finding the object's id and opening it in the read-only viewer instead of pasting its content as text.
+description: Use when the user asks to "show me the ... workflow", "open the ... data table", "let me see the rows of ...", "show the file ...", "show the source of the code workflow ...", "open the custom component ...", "show me the app ...", or otherwise wants to look at a ByteChef workflow, data table, file, code workflow or custom component or app, and the ByteChef management MCP server is connected. Covers finding the object's id and opening it in the read-only viewer instead of pasting its content as text.
 transports:
   required: [mcp]
 ---
@@ -21,6 +21,7 @@ connected yet, use the `bytechef-mcp-setup` skill first.
 | A text file stored as an asset | `getAssetFileContent` | No list tool; ask the user for the id shown in the ByteChef UI |
 | A code workflow's source | `getCodeWorkflowSource` | `listCodeWorkflows`, then match the name |
 | A custom component's source | `getCustomComponentSource` | `listCustomComponents`, then match the name |
+| An app that runs in ByteChef | `openApp` of the second server, *Apps in Claude* | `listApps`, then match the name |
 
 `queryDataTable` and `getAssetFileContent` also take a `workspaceId` (from `listWorkspaces`) and an
 `environment` (default `DEVELOPMENT`).
@@ -32,6 +33,12 @@ missing, say so instead of guessing the content.
 `getWorkflow` draws the whole canvas in every form, so to show a workflow call it with
 `view: "OUTLINE"`: the user sees the same viewer and you read a short outline instead of the definition.
 <!-- /transport -->
+
+`openApp` is not on the management server. It comes with a second connector, whose address is that of the management
+server with `/apps` at its end. If it is missing, tell the user that they can add it (**Settings** → **MCP Server** →
+**Connect**, Enterprise Edition), and give them the preview address from `getApp` meanwhile. In the view the app runs
+with sample data and follows each save by itself, so open it once and don't open it again after a change. The other tools
+of that server are for the view, not for you.
 
 ## How to answer
 

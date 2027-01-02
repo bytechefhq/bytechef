@@ -50,8 +50,16 @@ vi.mock('../hooks/useManagementMcpTools', () => ({
 }));
 
 vi.mock('@/shared/components/mcp-server/McpServerConfigurationCode', () => ({
-    default: ({codeSnippet, onRefresh}: {codeSnippet: string; onRefresh?: () => void}) => (
-        <div data-testid="mcp-server-secret-url">
+    default: ({
+        codeSnippet,
+        onRefresh,
+        sensitive = true,
+    }: {
+        codeSnippet: string;
+        onRefresh?: () => void;
+        sensitive?: boolean;
+    }) => (
+        <div data-testid={sensitive ? 'mcp-server-secret-url' : 'mcp-server-url'}>
             {codeSnippet}
 
             {onRefresh && <button onClick={onRefresh}>Regenerate server URL</button>}
@@ -323,6 +331,33 @@ describe('McpServer', () => {
         expect(hoisted.mutate).toHaveBeenCalledTimes(1);
     });
 
+    it('shows the address for apps in Claude to everybody on EE in Automation mode', () => {
+        const APPS_URL = 'https://app.example.com/api/management/mcp/apps';
+
+        setAuthorities([AUTHORITIES.USER]);
+
+        const {unmount} = renderMcpServer();
+
+        expect(screen.getByText(APPS_URL)).toBeInTheDocument();
+
+        unmount();
+
+        setEdition('CE');
+
+        const {unmount: unmountCommunityEdition} = renderMcpServer();
+
+        expect(screen.queryByText(APPS_URL)).not.toBeInTheDocument();
+
+        unmountCommunityEdition();
+
+        setEdition('EE');
+        usePlatformTypeStore.setState({currentType: PlatformType.EMBEDDED});
+
+        renderMcpServer();
+
+        expect(screen.queryByText(APPS_URL)).not.toBeInTheDocument();
+    });
+
     it('offers no switch to turn authentication off', () => {
         renderMcpServer();
 
@@ -339,14 +374,16 @@ describe('McpServer', () => {
         expect(screen.getByTestId('mcp-server-configuration')).toHaveAttribute('data-sensitive', 'false');
     });
 
-    it('shows only the connect panel for the canonical url', () => {
+    it('shows only the connect panel and the address for apps in Claude without an external issuer', () => {
         renderMcpServer();
 
         expect(screen.getByTestId('mcp-server-configuration')).toHaveAttribute(
             'data-mcp-server-url',
             'https://app.example.com/api/management/mcp'
         );
-        expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+        expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+            'See in-app apps inside Claude',
+        ]);
         expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Connections']);
     });
 

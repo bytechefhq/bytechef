@@ -36,7 +36,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * @author Ivica Cardic
  */
-final class ToolErrorReportingToolSpecifications {
+public final class ToolErrorReportingToolSpecifications {
 
     private static final Logger log = LoggerFactory.getLogger(ToolErrorReportingToolSpecifications.class);
 
@@ -45,7 +45,8 @@ final class ToolErrorReportingToolSpecifications {
     private ToolErrorReportingToolSpecifications() {
     }
 
-    static List<McpServerFeatures.AsyncToolSpecification> toAsyncToolSpecifications(List<ToolCallback> toolCallbacks) {
+    public static List<McpServerFeatures.AsyncToolSpecification>
+        toAsyncToolSpecifications(List<ToolCallback> toolCallbacks) {
         return toolCallbacks.stream()
             .map(ToolErrorSanitizingToolCallback::new)
             .map(McpToolUtils::toAsyncToolSpecification)

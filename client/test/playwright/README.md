@@ -331,7 +331,7 @@ The server serves the viewers from its classpath, so build them before the serve
 ```bash
 cd client
 for viewer in workflow-editor workflow-execution-viewer api-collection-viewer ai-agent-viewer data-table-viewer \
-    file-viewer code-workflow-viewer custom-component-viewer; do npm run "build:mcp-$viewer"; done
+    file-viewer code-workflow-viewer custom-component-viewer app-viewer; do npm run "build:mcp-$viewer"; done
 cd .. && ./gradlew :server:apps:server-app:classes
 ```
 

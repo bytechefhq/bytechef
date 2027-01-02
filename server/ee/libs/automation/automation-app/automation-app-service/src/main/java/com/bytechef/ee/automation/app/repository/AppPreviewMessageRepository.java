@@ -11,6 +11,7 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.relational.core.dialect.Dialect;
 import org.springframework.data.relational.core.dialect.PostgresDialect;
@@ -62,6 +63,26 @@ public class AppPreviewMessageRepository {
             .param("appId", appId)
             .param("userId", userId)
             .param("type", type)
+            .param("sourceHash", sourceHash)
+            .param("createdAfter", Timestamp.from(createdAfter))
+            .query(String.class)
+            .optional();
+    }
+
+    public Optional<String> findLatestContent(
+        long appId, long userId, List<Integer> types, String sourceHash, Instant createdAfter) {
+
+        return jdbcClient.sql(
+            """
+                SELECT content FROM app_preview_message
+                 WHERE app_id = :appId AND user_id = :userId AND type IN (:types) AND source_hash = :sourceHash
+                   AND created_date > :createdAfter
+                 ORDER BY created_date DESC, type
+                 FETCH FIRST 1 ROW ONLY
+                """)
+            .param("appId", appId)
+            .param("userId", userId)
+            .param("types", types)
             .param("sourceHash", sourceHash)
             .param("createdAfter", Timestamp.from(createdAfter))
             .query(String.class)

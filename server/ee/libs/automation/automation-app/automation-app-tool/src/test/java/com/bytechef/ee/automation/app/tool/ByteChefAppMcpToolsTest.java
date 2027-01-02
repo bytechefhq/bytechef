@@ -465,6 +465,20 @@ class ByteChefAppMcpToolsTest {
     }
 
     @Test
+    void testPreviewReportsOfTheViewNameTheView() {
+        PreviewError previewError = new PreviewError(Place.RUNTIME, null, 3, 4, "broken");
+
+        assertThat(callWithReportOfTheView(State.FAILED, List.of(previewError)))
+            .contains("ERRORS", "The view in Claude, with sample data, reported errors")
+            .doesNotContain("The preview of this source");
+        assertThat(callWithReportOfTheView(State.RUNNING, List.of()))
+            .contains("RUNNING", "The view in Claude, with sample data, drew something");
+        assertThat(callWithReportOfTheView(State.ASKING, List.of()))
+            .contains("WAITING_FOR_PERSON", "The view in Claude, with sample data, is open")
+            .doesNotContain("The preview page");
+    }
+
+    @Test
     void testTheSelectedPartIsReturned() {
         when(byteChefAppPreviewSelectionFacade.fetchSelectedPart(APP_ID)).thenReturn(
             Optional.of(
@@ -491,6 +505,13 @@ class ByteChefAppMcpToolsTest {
                 AppErrorType.APP_DRAFT_NOT_ACCEPTED, "Ask the person to decide about the proposed needs first."),
             Arguments.of(
                 AppErrorType.SOURCE_FILE_NOT_FOUND, "Ask the person to choose a source file in ByteChef."));
+    }
+
+    private String callWithReportOfTheView(State state, List<PreviewError> errors) {
+        when(byteChefAppPreviewReportFacade.getReport(APP_ID, SHA_256)).thenReturn(
+            Optional.of(new ByteChefAppPreviewReportDTO(SHA_256, state, errors, true)));
+
+        return call("getAppPreviewErrors", Map.of());
     }
 
     private String call(String toolName, Map<String, ?> arguments) {

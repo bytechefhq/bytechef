@@ -26,26 +26,32 @@ import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppPreviewMessageService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * @version ee
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class ByteChefAppPreviewReportFacadeTest {
 
     private static final ByteChefAppPreviewReportDTO FAILED_REPORT = new ByteChefAppPreviewReportDTO(
         "a".repeat(64), State.FAILED, List.of(new PreviewError(Place.RUNTIME, null, 3, null, "broken")));
     private static final ByteChefAppPreviewReportDTO RUNNING_REPORT = new ByteChefAppPreviewReportDTO(
         "a".repeat(64), State.RUNNING, List.of());
+    private static final ByteChefAppPreviewReportDTO VIEW_REPORT = new ByteChefAppPreviewReportDTO(
+        "a".repeat(64), State.FAILED, List.of(new PreviewError(Place.RUNTIME, null, 3, null, "sample")), true);
     private static final Instant START = Instant.parse("2026-12-23T10:00:00Z");
 
     private final AppInstanceService appInstanceService = mock(AppInstanceService.class);
@@ -83,6 +89,62 @@ class ByteChefAppPreviewReportFacadeTest {
 
         assertThat(byteChefAppPreviewReportFacade.getReport(1L, FAILED_REPORT.sha256())).contains(FAILED_REPORT);
         assertThat(byteChefAppPreviewReportFacade.getReport(2L, FAILED_REPORT.sha256())).isEmpty();
+    }
+
+    @Test
+    void testAReportOfTheViewIsReadOnlyWithoutAReportOfThePreview() {
+        Instant oldestDate = START.minus(Duration.ofHours(1));
+        String sha256 = VIEW_REPORT.sha256();
+
+        when(appPreviewMessageService.fetchContent(1L, 5L, AppPreviewMessageType.VIEW_REPORT, sha256, oldestDate))
+            .thenReturn(Optional.of(JsonUtils.write(VIEW_REPORT)));
+
+        assertThat(byteChefAppPreviewReportFacade.getReport(1L, sha256)).contains(VIEW_REPORT);
+
+        when(appPreviewMessageService.fetchContent(1L, 5L, AppPreviewMessageType.REPORT, sha256, oldestDate))
+            .thenReturn(Optional.of(JsonUtils.write(RUNNING_REPORT)));
+
+        assertThat(byteChefAppPreviewReportFacade.getReport(1L, sha256)).contains(RUNNING_REPORT);
+    }
+
+    @Test
+    void testAReportOfTheViewIsSavedBesideTheReportOfThePreview() {
+        byteChefAppPreviewReportFacade.report(1L, VIEW_REPORT);
+
+        verify(appPreviewMessageService).saveMessage(
+            1L, 5L, AppPreviewMessageType.VIEW_REPORT, VIEW_REPORT.sha256(), JsonUtils.write(VIEW_REPORT), true,
+            START);
+
+        ByteChefAppPreviewReportDTO askingReport = new ByteChefAppPreviewReportDTO(
+            "a".repeat(64), State.ASKING, List.of(), true);
+
+        byteChefAppPreviewReportFacade.report(1L, askingReport);
+
+        verify(appPreviewMessageService).saveMessageUnlessErrors(
+            1L, 5L, AppPreviewMessageType.VIEW_REPORT, askingReport.sha256(), JsonUtils.write(askingReport), START,
+            START.minus(Duration.ofHours(1)));
+        verifyNoMoreInteractions(appPreviewMessageService);
+    }
+
+    @Test
+    void testAReportSavedWithoutTheMarkIsReadAsAReportOfThePreview() {
+        String content = "{\"sha256\":\"%s\",\"state\":\"RUNNING\",\"errors\":[]}".formatted("a".repeat(64));
+
+        when(appPreviewMessageService.fetchContent(
+            1L, 5L, AppPreviewMessageType.REPORT, RUNNING_REPORT.sha256(), START.minus(Duration.ofHours(1))))
+                .thenReturn(Optional.of(content));
+
+        assertThat(byteChefAppPreviewReportFacade.getReport(1L, RUNNING_REPORT.sha256())).contains(RUNNING_REPORT);
+    }
+
+    @Test
+    void testTheLatestReportIsTheLatestOfThePreviewAndTheView() {
+        when(appPreviewMessageService.fetchLatestContent(
+            1L, 5L, Set.of(AppPreviewMessageType.REPORT, AppPreviewMessageType.VIEW_REPORT), VIEW_REPORT.sha256(),
+            START.minus(Duration.ofHours(1)))).thenReturn(Optional.of(JsonUtils.write(VIEW_REPORT)));
+
+        assertThat(byteChefAppPreviewReportFacade.getLatestReport(1L, VIEW_REPORT.sha256())).contains(VIEW_REPORT);
+        assertThat(byteChefAppPreviewReportFacade.getLatestReport(2L, VIEW_REPORT.sha256())).isEmpty();
     }
 
     @Test

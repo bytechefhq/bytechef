@@ -15,10 +15,15 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-public record ByteChefAppPreviewReportDTO(String sha256, State state, List<PreviewError> errors) {
+public record ByteChefAppPreviewReportDTO(
+    String sha256, State state, List<PreviewError> errors, boolean sampleData) {
 
     public ByteChefAppPreviewReportDTO {
         errors = List.copyOf(errors);
+    }
+
+    public ByteChefAppPreviewReportDTO(String sha256, State state, List<PreviewError> errors) {
+        this(sha256, state, errors, false);
     }
 
     public enum Place {

@@ -1639,6 +1639,31 @@ person, app and source.
 - The viewer writes a refused report to the console of the browser, with the status only.
 - A report that fails for a network error, a timeout or a 5xx is sent once more, unless a newer one took its place.
 
+### The view of an app in Claude
+
+`automation-app-mcp-server` is an MCP server of its own, at `/api/management/mcp/apps` and
+`/api/management/{secretKey}/mcp/apps`, scope `mcp:apps`. It is separate from the management server because a
+view can call every tool of its own server: here it reaches five tools only.
+
+- **Tools** (`AppMcpTools`). `openApp` is for the model and opens `ui://bytechef/app-viewer`. `readAppView`,
+  `getAppViewState`, `reportAppView` and `selectInAppView` are for the view. A host may show them to the model as well, so
+  their descriptions say what they are for and each checks the rights itself, through the facades of the preview. All of
+  them follow the switch of the area `BYTECHEF_APPS`.
+- **The page** is `client/src/mcp-apps/app-viewer`, built by `npm run build:mcp-app-viewer` into one file. Gradle copies it
+  to `mcp-apps/app-viewer.html` and builds it first with `-PbuildMcpApps`. The build fails above 1.6 MB, and when the chat
+  of apps gets into it. `vite.config.mcp-app.mts` takes the languages of zod and the styles of other pages out.
+- **One viewer.** `Viewer.tsx` is shared with the page `app-viewer.html`; everything that talks to a server is behind
+  `ViewerBackendI`: `httpBackend.ts` for the page, `viewBackend.ts` for Claude. The app runs in the same sandboxed frame
+  and worker, with the same budgets. The page has no storage, cookies or origin in Claude, and needs none.
+- **Sample data** (`client/src/app-runtime/sample`) answers the calls from the accepted needs, in memory. No call of the
+  app reaches the server, and a new source starts with the rows of the beginning. Files and chats are refused, and such a
+  refusal is not reported as an error of the app.
+- **Following.** The view asks for the hash of the source while it is visible and stops ten minutes after the last call
+  of the app, selection or load.
+- **What Claude reads from the view.** The text about a selected part has names from the source and a column only when a
+  needed table has it, never a text of the app. `updateModelContext` may be missing in a host; the selection is stored
+  first, so `getAppSelection` still finds it.
+
 ### Select a part in the preview
 
 **Select** in the viewer page tells the assistant which part of the app a person means.
@@ -1663,7 +1688,7 @@ person, app and source.
   lines of the source from that line on. `getAppSelection` returns it over MCP. In the AI Hub
   `ByteChefAppUiAgentToolCallback` adds it to the request itself, marked as data, so it also works after an approval and a
   retry. A selection that cannot be read is left out there.
-- **Buttons in the AI Hub.** A preview inside another page (`isInPanel` in `ViewerPage.tsx`) shows neither its bar nor the
+- **Buttons in the AI Hub.** A preview inside another page (`isInPanel` in `Viewer.tsx`) shows neither its bar nor the
   line of the selected part. It posts `appViewerButtons` with the state of its buttons, `AiHubAppViewerButtons` draws
   them beside Undo with the same `ViewerButtons`, and a press comes back as `pressAppViewerButton`. Both sides check the
   origin and the source window, so neither the app nor its frame can send them. `focusAppViewerButton` returns the focus,

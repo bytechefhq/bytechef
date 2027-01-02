@@ -50,11 +50,24 @@ public final class McpApps {
     public static List<McpServerFeatures.AsyncResourceSpecification> getResourceSpecifications(
         String resourceUri, String title, String description) {
 
-        return getResourceSpecifications(resourceUri, title, description, null);
+        return createResourceSpecifications(resourceUri, title, description, null, List.of());
+    }
+
+    public static List<McpServerFeatures.AsyncResourceSpecification> getResourceSpecifications(
+        String resourceUri, String title, String description, List<String> resourceDomains) {
+
+        return createResourceSpecifications(resourceUri, title, description, null, resourceDomains);
     }
 
     public static List<McpServerFeatures.AsyncResourceSpecification> getResourceSpecifications(
         String resourceUri, String title, String description, @Nullable String publicUrl) {
+
+        return createResourceSpecifications(resourceUri, title, description, publicUrl, List.of());
+    }
+
+    private static List<McpServerFeatures.AsyncResourceSpecification> createResourceSpecifications(
+        String resourceUri, String title, String description, @Nullable String publicUrl,
+        List<String> resourceDomains) {
 
         String name = resourceUri.substring(resourceUri.lastIndexOf('/') + 1);
         String classpathLocation = "mcp-apps/" + name + ".html";
@@ -96,14 +109,18 @@ public final class McpApps {
                 "<head><script>window.__BYTECHEF_ICON_BASE_URL__="
                     + toJsStringLiteral(normalizedPublicUrl + "/icons") + ";</script>");
 
-            Map<String, Object> uiMeta = Map.of(
-                "ui", Map.of("csp", Map.of("resourceDomains", List.of(toOrigin(normalizedPublicUrl)))));
+            Map<String, Object> uiMeta = toUiMeta(List.of(toOrigin(normalizedPublicUrl)));
 
             resourceBuilder.meta(uiMeta);
 
             textResourceContentsBuilder = McpSchema.TextResourceContents.builder(resourceUri, injectedHtml)
                 .mimeType(RESOURCE_MIME_TYPE)
                 .meta(uiMeta);
+        } else if (!resourceDomains.isEmpty()) {
+            Map<String, Object> uiMeta = toUiMeta(resourceDomains);
+
+            resourceBuilder.meta(uiMeta);
+            textResourceContentsBuilder.meta(uiMeta);
         }
 
         McpSchema.ReadResourceResult readResourceResult = McpSchema.ReadResourceResult.builder(
@@ -124,5 +141,9 @@ public final class McpApps {
         URI uri = URI.create(url);
 
         return uri.getScheme() + "://" + uri.getAuthority();
+    }
+
+    private static Map<String, Object> toUiMeta(List<String> resourceDomains) {
+        return Map.of("ui", Map.of("csp", Map.of("resourceDomains", List.copyOf(resourceDomains))));
     }
 }

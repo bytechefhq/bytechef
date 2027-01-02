@@ -1,6 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {CallError, SessionEndedError, UnreachableError} from '../callSender';
+import {postPreviewReport} from '../postPreviewReport';
 import {type PreviewReportI, type PreviewReportsI, type PreviewRunI, createPreviewReports} from '../previewReports';
 
 const SHA_256 = 'a'.repeat(64);
@@ -27,7 +28,7 @@ describe('createPreviewReports', () => {
 
         vi.stubGlobal('fetch', fetchMock);
 
-        previewReports = createPreviewReports('7');
+        previewReports = createPreviewReports((report) => postPreviewReport('7', report));
 
         previewRun = previewReports.open(SHA_256);
     });

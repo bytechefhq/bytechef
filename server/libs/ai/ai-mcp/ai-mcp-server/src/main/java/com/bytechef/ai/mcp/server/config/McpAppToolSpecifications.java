@@ -28,14 +28,14 @@ import org.slf4j.LoggerFactory;
 /**
  * @author Ivica Cardic
  */
-final class McpAppToolSpecifications {
+public final class McpAppToolSpecifications {
 
     private static final Logger log = LoggerFactory.getLogger(McpAppToolSpecifications.class);
 
     private McpAppToolSpecifications() {
     }
 
-    static List<McpServerFeatures.AsyncToolSpecification> attachMcpAppUi(
+    public static List<McpServerFeatures.AsyncToolSpecification> attachMcpAppUi(
         List<McpServerFeatures.AsyncToolSpecification> toolSpecifications,
         Map<String, McpAppUiDescriptor> descriptors) {
 

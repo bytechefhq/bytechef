@@ -1,28 +1,24 @@
 import {type RefObject, useCallback, useEffect, useRef, useState} from 'react';
 
-import {SessionEndedError} from './callSender';
-import {deleteSelection, loadSelection, saveSelection} from './previewSelection';
+import {SessionEndedError} from '../shared/chat/callErrors';
 import {type SelectedPartI, findChatLine, findPart} from './selection';
 
 import type {PointI, RectI, StepType} from '../frame/frameProtocol';
 import type {AppSessionI} from './appSession';
 import type {LocatedElementI} from './elementQuestions';
 import type {SourceElementI} from './sourceElements';
+import type {SavedSelectionI, ViewerBackendI} from './viewerBackend';
 
 interface OutlineI {
     part?: SelectedPartI;
     rect?: RectI;
 }
 
-interface SavedSelectionI {
-    part: SelectedPartI;
-    sha256: string;
-}
-
 interface UseSelectingProps {
+    backend: ViewerBackendI;
     elements?: SourceElementI[];
     focusButton: () => void;
-    instanceId: string;
+    isInPanel: boolean;
     isPreview: boolean;
     onSessionEnded: () => void;
     sessionRef: RefObject<AppSessionI | null>;
@@ -34,9 +30,10 @@ const NOT_FOUND_MESSAGE = 'This part could not be found.';
 const SELECTION_TIME = 3_600_000;
 
 export function useSelecting({
+    backend,
     elements,
     focusButton,
-    instanceId,
+    isInPanel,
     isPreview,
     onSessionEnded,
     sessionRef,
@@ -106,11 +103,11 @@ export function useSelecting({
         focusButton();
 
         try {
-            await deleteSelection(instanceId);
+            await backend.deleteSelection();
         } catch (error) {
             fail(error, 'The selection could not be removed.');
         }
-    }, [fail, focusButton, forget, instanceId]);
+    }, [backend, fail, focusButton, forget]);
 
     const select = useCallback(
         async (part: SelectedPartI | undefined) => {
@@ -128,12 +125,12 @@ export function useSelecting({
             const saveCount = ++saveCountRef.current;
 
             try {
-                const savedPart = await saveSelection(instanceId, sha256, part);
+                const savedPart = await backend.saveSelection(sha256, part);
 
                 if (saveCount === saveCountRef.current) {
                     setSelection({part: savedPart, sha256});
                 } else if (isForgottenRef.current) {
-                    await deleteSelection(instanceId);
+                    await backend.deleteSelection();
                 }
             } catch (error) {
                 if (saveCount === saveCountRef.current) {
@@ -142,7 +139,7 @@ export function useSelecting({
                 }
             }
         },
-        [end, fail, instanceId, sha256]
+        [backend, end, fail, sha256]
     );
 
     const toPart = useCallback(
@@ -262,7 +259,6 @@ export function useSelecting({
             if (
                 origin === window.location.origin &&
                 source === window.parent &&
-                window.parent !== window &&
                 (data as {kind?: unknown} | null)?.kind === 'forgetAppSelection'
             ) {
                 forget();
@@ -278,7 +274,8 @@ export function useSelecting({
 
         const saveCount = saveCountRef.current;
 
-        loadSelection(instanceId)
+        backend
+            .loadSelection()
             .then((savedSelection) => {
                 if (savedSelection && saveCount === saveCountRef.current) {
                     setSelection(savedSelection);
@@ -289,17 +286,17 @@ export function useSelecting({
                     console.warn(`The selected part could not be loaded. ${error.message}`);
                 }
             });
-    }, [instanceId, isPreview, sha256]);
+    }, [backend, isPreview, sha256]);
 
     useEffect(() => {
-        if (!isPreview) {
+        if (!isInPanel) {
             return;
         }
 
         window.addEventListener('message', forgetFromParent);
 
         return () => window.removeEventListener('message', forgetFromParent);
-    }, [forgetFromParent, isPreview]);
+    }, [forgetFromParent, isInPanel]);
 
     useEffect(() => {
         if (!selection) {
@@ -312,13 +309,13 @@ export function useSelecting({
     }, [forget, selection]);
 
     useEffect(() => {
-        if (isPreview && window.parent !== window) {
+        if (isInPanel) {
             window.parent.postMessage(
-                {instanceId, kind: 'appSelection', selection: selectedPart ?? null},
+                {instanceId: backend.id, kind: 'appSelection', selection: selectedPart ?? null},
                 window.location.origin
             );
         }
-    }, [instanceId, isPreview, selectedPart]);
+    }, [backend, isInPanel, selectedPart]);
 
     return {
         choose,

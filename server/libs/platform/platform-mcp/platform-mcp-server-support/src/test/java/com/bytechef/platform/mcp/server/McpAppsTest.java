@@ -134,6 +134,35 @@ class McpAppsTest {
     }
 
     @Test
+    void testGetResourceSpecificationsWithOwnResourceDomainsLeavesThePageAsItIs() {
+        List<McpServerFeatures.AsyncResourceSpecification> specifications = McpApps.getResourceSpecifications(
+            WORKFLOW_VIEWER_URI, "ByteChef Workflow Viewer", "Read-only workflow canvas", List.of("blob:"));
+
+        assertThat(specifications).hasSize(1);
+
+        Map<String, Object> uiMeta = Map.of("csp", Map.of("resourceDomains", List.of("blob:")));
+
+        McpSchema.Resource resource = specifications.getFirst()
+            .resource();
+
+        assertThat(resource.meta()).containsExactly(Map.entry("ui", uiMeta));
+
+        McpSchema.ReadResourceResult readResourceResult = specifications.getFirst()
+            .readHandler()
+            .apply(null, new McpSchema.ReadResourceRequest(WORKFLOW_VIEWER_URI))
+            .block();
+
+        assertThat(readResourceResult).isNotNull();
+
+        McpSchema.TextResourceContents textResourceContents = (McpSchema.TextResourceContents) readResourceResult
+            .contents()
+            .getFirst();
+
+        assertThat(textResourceContents.text()).doesNotContain("__BYTECHEF_ICON_BASE_URL__");
+        assertThat(textResourceContents.meta()).containsExactly(Map.entry("ui", uiMeta));
+    }
+
+    @Test
     void testGetToolMetaUsesModernNestedFormat() {
         Map<String, Object> toolMeta = McpApps.getToolMeta(WORKFLOW_VIEWER_URI);
 
