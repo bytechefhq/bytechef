@@ -105,7 +105,7 @@ const WorkflowTriggerAndComponentsRow = ({
     const shrinkTriggerLabel = fitToWidth || truncateTriggerLabel;
 
     const triggerBadge = (
-        <div className={shrinkTriggerLabel ? 'min-w-0' : 'shrink-0'}>
+        <div className={twMerge('flex', shrinkTriggerLabel ? 'min-w-0' : 'shrink-0')}>
             {shrinkTriggerLabel ? (
                 <Badge className="max-w-full" styleType="outline-outline" weight="semibold">
                     <span className="truncate">{triggerLabel}</span>

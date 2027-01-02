@@ -162,7 +162,7 @@ const AutomationProjectConfigurationWorkflowListItem = ({
                 {workflow.enabled && workflow.awaitedInputLabels.length > 0 && (
                     <Tooltip>
                         <TooltipTrigger asChild>
-                            <span>
+                            <span className="flex">
                                 <Badge label="Awaits configuration" styleType="warning-outline" />
                             </span>
                         </TooltipTrigger>
