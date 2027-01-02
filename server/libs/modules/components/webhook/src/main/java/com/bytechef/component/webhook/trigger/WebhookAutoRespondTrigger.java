@@ -19,12 +19,14 @@ package com.bytechef.component.webhook.trigger;
 import static com.bytechef.component.definition.ComponentDsl.placeholder;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
 import static com.bytechef.component.webhook.constant.WebhookConstants.BODY;
+import static com.bytechef.component.webhook.constant.WebhookConstants.DELIVERY_ID_HEADER;
 import static com.bytechef.component.webhook.constant.WebhookConstants.HEADERS;
 import static com.bytechef.component.webhook.constant.WebhookConstants.METHOD;
 import static com.bytechef.component.webhook.constant.WebhookConstants.PARAMETERS;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.component.webhook.util.WebhookResponseUtils;
 import com.bytechef.component.webhook.util.WebhookUtils;
 import java.util.Map;
@@ -41,9 +43,10 @@ public class WebhookAutoRespondTrigger {
                 "default the reply is an empty HTTP 200 response; it can also be a redirect, JSON, raw text or no " +
                 "data. The request is not validated.")
         .type(TriggerType.STATIC_WEBHOOK)
-        .properties(WebhookResponseUtils.withResponseProperties())
+        .properties(WebhookResponseUtils.withResponseProperties(WebhookUtils.getDeliveryIdHeaderProperty()))
         .output(placeholder(Map.of(METHOD, "POST", HEADERS, Map.of(), PARAMETERS, Map.of(), BODY, Map.of())))
         .help("", "https://docs.bytechef.io/reference/components/webhook_v1#auto-respond")
+        .webhookDeliveryId(WebhookDeliveryId.headerNamedBy(DELIVERY_ID_HEADER))
         .webhookRequest(WebhookUtils::getWebhookResult)
         .webhookResponse(WebhookResponseUtils::getWebhookResponse);
 }

@@ -48,6 +48,7 @@ import com.bytechef.component.definition.TriggerDefinition.PollFunction;
 import com.bytechef.component.definition.TriggerDefinition.PollOutput;
 import com.bytechef.component.definition.TriggerDefinition.PropertiesFunction;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.component.definition.TriggerDefinition.WebhookDisableConsumer;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TriggerDefinition.WebhookRequestFunction;
@@ -888,5 +889,29 @@ public class TriggerDefinitionServiceTest {
 
         Mockito.verify(contextFactory)
             .createTriggerContext("dataTable", 1, "recordCreated", null, null, "workflow-1", null, null, null, true);
+    }
+
+    @Test
+    public void testGetTriggerDefinitionWithWebhookDeliveryId() {
+        when(componentDefinitionRegistry.getTriggerDefinition("testComponent", 1, "identified"))
+            .thenReturn(
+                trigger("identified")
+                    .type(TriggerType.STATIC_WEBHOOK)
+                    .webhookDeliveryId(WebhookDeliveryId.header("X-Id")));
+        when(componentDefinitionRegistry.getTriggerDefinition("testComponent", 1, "anonymous"))
+            .thenReturn(
+                trigger("anonymous")
+                    .type(TriggerType.STATIC_WEBHOOK));
+
+        TriggerDefinitionServiceImpl triggerDefinitionService = new TriggerDefinitionServiceImpl(
+            componentDefinitionRegistry, contextFactory, eventPublisher, List.of());
+
+        assertEquals(
+            WebhookDeliveryId.header("X-Id"),
+            triggerDefinitionService.getTriggerDefinition("testComponent", 1, "identified")
+                .getWebhookDeliveryId());
+        assertNull(
+            triggerDefinitionService.getTriggerDefinition("testComponent", 1, "anonymous")
+                .getWebhookDeliveryId());
     }
 }

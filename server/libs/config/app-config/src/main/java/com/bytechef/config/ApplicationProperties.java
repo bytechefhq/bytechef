@@ -7190,6 +7190,12 @@ public class ApplicationProperties implements InitializingBean {
      */
     public static class Webhook {
 
+        /**
+         * How long the id of a webhook delivery is remembered, so that a repeat of it does not start the workflow again
+         */
+        @DurationUnit(ChronoUnit.DAYS)
+        private Duration deliveryIdRetention;
+
         private Discord discord = new Discord();
 
         /**
@@ -7198,6 +7204,10 @@ public class ApplicationProperties implements InitializingBean {
         private boolean enabled;
 
         private Whatsapp whatsapp = new Whatsapp();
+
+        public Duration getDeliveryIdRetention() {
+            return deliveryIdRetention;
+        }
 
         public Discord getDiscord() {
             return discord;
@@ -7209,6 +7219,10 @@ public class ApplicationProperties implements InitializingBean {
 
         public boolean isEnabled() {
             return enabled;
+        }
+
+        public void setDeliveryIdRetention(Duration deliveryIdRetention) {
+            this.deliveryIdRetention = deliveryIdRetention;
         }
 
         public void setDiscord(Discord discord) {

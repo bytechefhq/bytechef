@@ -20,9 +20,49 @@ The trigger definition is used to specify the properties of a trigger. Below is 
 - `webhookValidateOnEnable(WebhookValidateFunction webhookValidateOnEnable)` - Optional. Validates the request during the provider's URL-verification handshake performed at enable time (e.g., echoing back a challenge token).
 - `webhookRawBody(boolean webhookRawBody)` - When `true`, the raw request body is passed to `webhookRequest` without being parsed (needed for signature verification over the exact bytes).
 - `workflowSyncExecution(boolean workflowSyncExecution)` - When `true`, the workflow runs synchronously and the HTTP caller receives the workflow's response (used by request-response webhook patterns).
+- `webhookDeliveryId(WebhookDeliveryId webhookDeliveryId)` - Optional for webhook triggers. Says where a request carries the id of its delivery, so that a repeat does not start the workflow again. See [Delivery ID](#delivery-id).
 - `batch(boolean batch)` - When `true` and the trigger output is a list, a single job runs with the whole list; when `false`, one job runs per list element.
 - `deduplicate(DeduplicateFunction deduplicate)` - Optional for polling triggers. Provides a key used to drop records that were already seen on a previous poll.
 - `dynamicWebhookRefresh(DynamicWebhookRefreshFunction dynamicWebhookRefresh)` - Optional for `DYNAMIC_WEBHOOK` triggers whose registration expires. Called before expiration to renew the webhook and return a fresh output.
+
+## Delivery ID
+
+A service that gets no answer in time sends the same webhook again. Declare where the service puts the id of
+the delivery, and ByteChef starts the workflow once for that id. There are three ways.
+
+A header with a fixed name, compared without regard to case:
+
+```java
+trigger("newOrder")
+    .type(TriggerType.DYNAMIC_WEBHOOK)
+    .webhookDeliveryId(WebhookDeliveryId.header("X-Shopify-Webhook-Id"))
+```
+
+A property at the top level of a parsed body:
+
+```java
+trigger("newInvoice")
+    .type(TriggerType.DYNAMIC_WEBHOOK)
+    .webhookDeliveryId(WebhookDeliveryId.bodyProperty("id"))
+```
+
+A header whose name the workflow author enters in a property of the trigger:
+
+```java
+trigger("autoRespond")
+    .type(TriggerType.STATIC_WEBHOOK)
+    .properties(string("deliveryIdHeader"))
+    .webhookDeliveryId(WebhookDeliveryId.headerNamedBy("deliveryIdHeader"))
+```
+
+- The id must be different for each event and the same when the service repeats it. Check this in the
+  documentation of the service. One id for two events means that the second event is lost. When in doubt, do
+  not declare one.
+- The value is text or a whole number, with up to 255 characters and no control characters. Surrounding
+  spaces are removed. Any other value counts as no id, and the request starts the workflow.
+- It has no effect on a trigger with `workflowSyncExecution(true)`.
+
+[Repeated deliveries](/platform/automation/build/workflows/repeated-deliveries) describes what users see.
 
 ## Trigger Type
 

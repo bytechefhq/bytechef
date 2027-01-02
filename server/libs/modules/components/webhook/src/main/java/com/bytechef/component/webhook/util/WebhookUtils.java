@@ -16,13 +16,16 @@
 
 package com.bytechef.component.webhook.util;
 
+import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.webhook.constant.WebhookConstants.BODY;
 import static com.bytechef.component.webhook.constant.WebhookConstants.CSRF_TOKEN;
+import static com.bytechef.component.webhook.constant.WebhookConstants.DELIVERY_ID_HEADER;
 import static com.bytechef.component.webhook.constant.WebhookConstants.HEADERS;
 import static com.bytechef.component.webhook.constant.WebhookConstants.METHOD;
 import static com.bytechef.component.webhook.constant.WebhookConstants.PARAMETERS;
 
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.Property;
 import com.bytechef.component.definition.TriggerContext;
 import com.bytechef.component.definition.TriggerDefinition.HttpHeaders;
 import com.bytechef.component.definition.TriggerDefinition.HttpParameters;
@@ -38,6 +41,17 @@ import java.util.stream.Collectors;
  * @author Ivica Cardic
  */
 public class WebhookUtils {
+
+    public static Property getDeliveryIdHeaderProperty() {
+        return string(DELIVERY_ID_HEADER)
+            .label("Delivery ID Header")
+            .description(
+                "Name of the header that carries the id of a delivery, for example webhook-id or Idempotency-Key. " +
+                    "A repeated delivery with the same id does not start the workflow again. Leave empty to start " +
+                    "the workflow for every request.")
+            .required(false)
+            .advancedOption(true);
+    }
 
     public static Map<String, ?> getWebhookResult(
         Parameters inputParameters, Parameters connectionParameters, HttpHeaders headers, HttpParameters parameters,

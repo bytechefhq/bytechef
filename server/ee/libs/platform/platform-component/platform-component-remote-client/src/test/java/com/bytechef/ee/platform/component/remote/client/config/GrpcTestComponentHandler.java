@@ -164,6 +164,7 @@ public class GrpcTestComponentHandler implements ComponentHandler {
                         .title("Item hook")
                         .type(TriggerType.DYNAMIC_WEBHOOK)
                         .properties(string("event"))
+                        .webhookDeliveryId(TriggerDefinition.WebhookDeliveryId.header("X-Id"))
                         .webhookEnable(
                             (
                                 inputParameters, connectionParameters, webhookUrl, workflowExecutionId,

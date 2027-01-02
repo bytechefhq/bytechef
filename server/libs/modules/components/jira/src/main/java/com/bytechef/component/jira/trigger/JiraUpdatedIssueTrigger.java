@@ -33,6 +33,7 @@ import com.bytechef.component.definition.TriggerDefinition.HttpParameters;
 import com.bytechef.component.definition.TriggerDefinition.OptionsFunction;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TypeReference;
@@ -63,6 +64,7 @@ public class JiraUpdatedIssueTrigger {
                 .optionsLookupDependsOn(PROJECT)
                 .required(false))
         .output(outputSchema(ISSUE_OUTPUT_PROPERTY))
+        .webhookDeliveryId(WebhookDeliveryId.header("X-Atlassian-Webhook-Identifier"))
         .webhookEnable(JiraUpdatedIssueTrigger::webhookEnable)
         .webhookDisable(JiraUpdatedIssueTrigger::webhookDisable)
         .webhookRequest(JiraUpdatedIssueTrigger::webhookRequest);

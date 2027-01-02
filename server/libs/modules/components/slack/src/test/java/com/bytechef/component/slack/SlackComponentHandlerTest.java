@@ -16,7 +16,13 @@
 
 package com.bytechef.component.slack;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
+import com.bytechef.component.slack.trigger.SlackAnyEventTrigger;
+import com.bytechef.component.slack.trigger.SlackNewMessageTrigger;
 import com.bytechef.test.jsonasssert.JsonFileAssert;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,5 +33,15 @@ class SlackComponentHandlerTest {
     @Test
     void testGetComponentDefinition() {
         JsonFileAssert.assertEquals("definition/slack_v1.json", new SlackComponentHandler().getDefinition());
+    }
+
+    @Test
+    void testWebhookDeliveryId() {
+        assertEquals(
+            Optional.of(WebhookDeliveryId.bodyProperty("event_id")),
+            SlackNewMessageTrigger.TRIGGER_DEFINITION.getWebhookDeliveryId());
+        assertEquals(
+            Optional.of(WebhookDeliveryId.bodyProperty("event_id")),
+            SlackAnyEventTrigger.TRIGGER_DEFINITION.getWebhookDeliveryId());
     }
 }

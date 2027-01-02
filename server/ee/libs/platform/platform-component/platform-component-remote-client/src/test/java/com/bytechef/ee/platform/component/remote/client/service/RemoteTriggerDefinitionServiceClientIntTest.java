@@ -13,6 +13,7 @@ import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestCo
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.NEW_MESSAGE_TRIGGER;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.ee.platform.component.remote.client.config.ComponentRemoteClientIntTestConfiguration;
 import com.bytechef.ee.platform.component.remote.client.config.ComponentWorker;
 import com.bytechef.ee.platform.component.remote.client.config.ComponentWorkerFactory;
@@ -72,6 +73,18 @@ class RemoteTriggerDefinitionServiceClientIntTest {
             .usingRecursiveComparison()
             .isEqualTo(triggerDefinitionService.getTriggerDefinition(COMPONENT_NAME, 1, NEW_ITEM_TRIGGER));
         assertThat(triggerDefinition.getTitle()).isEqualTo("New item");
+    }
+
+    @Test
+    void testGetTriggerDefinitionWithWebhookDeliveryId() {
+        assertThat(
+            remoteTriggerDefinitionServiceClient.getTriggerDefinition(COMPONENT_NAME, 1, ITEM_HOOK_TRIGGER)
+                .getWebhookDeliveryId())
+                    .isEqualTo(WebhookDeliveryId.header("X-Id"));
+        assertThat(
+            remoteTriggerDefinitionServiceClient.getTriggerDefinition(COMPONENT_NAME, 1, NEW_ITEM_TRIGGER)
+                .getWebhookDeliveryId())
+                    .isNull();
     }
 
     @Test

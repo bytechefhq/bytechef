@@ -321,6 +321,7 @@
     } ],
     "title": "New Response",
     "type": "POLLING",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

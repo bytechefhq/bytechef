@@ -19,6 +19,7 @@ import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
 import com.bytechef.ee.remote.grpc.GrpcRemoteExceptionHandler;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -122,12 +123,15 @@ class RemoteTriggerExecutionServiceClientIntTest {
         triggerExecution.setMaxRetries(2);
         triggerExecution.setPriority(4);
         triggerExecution.setState(Map.of("cursor", 9_007_199_254_740_993L));
+        triggerExecution.putMetadata(MetadataConstants.WEBHOOK_DELIVERY_ID, "delivery-1");
 
         TriggerExecution createdTriggerExecution = remoteTriggerExecutionServiceClient.create(triggerExecution);
 
         assertThat(createdTriggerExecution.getId()).isNotNull();
         assertThat(createdTriggerExecution.isBatch()).isTrue();
         assertThat(createdTriggerExecution.getState()).isEqualTo(Map.of("cursor", 9_007_199_254_740_993L));
+        assertThat(createdTriggerExecution.getMetadata())
+            .isEqualTo(Map.of(MetadataConstants.WEBHOOK_DELIVERY_ID, "delivery-1"));
 
         TriggerExecution storedTriggerExecution = triggerExecutionService.getTriggerExecution(
             Objects.requireNonNull(createdTriggerExecution.getId()));

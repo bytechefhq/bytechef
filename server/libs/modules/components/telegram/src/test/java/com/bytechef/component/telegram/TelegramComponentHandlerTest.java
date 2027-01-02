@@ -16,7 +16,12 @@
 
 package com.bytechef.component.telegram;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
+import com.bytechef.component.telegram.trigger.TelegramNewMessageTrigger;
 import com.bytechef.test.jsonasssert.JsonFileAssert;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,5 +32,12 @@ class TelegramComponentHandlerTest {
     @Test
     void testGetComponentDefinition() {
         JsonFileAssert.assertEquals("definition/telegram_v1.json", new TelegramComponentHandler().getDefinition());
+    }
+
+    @Test
+    void testWebhookDeliveryId() {
+        assertEquals(
+            Optional.of(WebhookDeliveryId.bodyProperty("update_id")),
+            TelegramNewMessageTrigger.TRIGGER_DEFINITION.getWebhookDeliveryId());
     }
 }

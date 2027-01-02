@@ -1026,6 +1026,7 @@
     "properties": [ ],
     "title": "New Job Status Notification",
     "type": "STATIC_WEBHOOK",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

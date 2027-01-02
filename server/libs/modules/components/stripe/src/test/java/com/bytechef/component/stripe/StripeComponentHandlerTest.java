@@ -16,8 +16,26 @@
 
 package com.bytechef.component.stripe;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
+import com.bytechef.component.stripe.trigger.StripeNewCustomerTrigger;
+import com.bytechef.component.stripe.trigger.StripeNewInvoiceTrigger;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
 /**
  * @generated
  */
 public class StripeComponentHandlerTest extends AbstractStripeComponentHandlerTest {
+
+    @Test
+    void testWebhookDeliveryId() {
+        assertEquals(
+            Optional.of(WebhookDeliveryId.bodyProperty("id")),
+            StripeNewCustomerTrigger.TRIGGER_DEFINITION.getWebhookDeliveryId());
+        assertEquals(
+            Optional.of(WebhookDeliveryId.bodyProperty("id")),
+            StripeNewInvoiceTrigger.TRIGGER_DEFINITION.getWebhookDeliveryId());
+    }
 }

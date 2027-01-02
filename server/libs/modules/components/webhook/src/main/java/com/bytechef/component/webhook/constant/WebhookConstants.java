@@ -23,6 +23,7 @@ public class WebhookConstants {
 
     public static final String BODY = "body";
     public static final String CSRF_TOKEN = "csrfToken";
+    public static final String DELIVERY_ID_HEADER = "deliveryIdHeader";
     public static final String HEADERS = "headers";
     public static final String METHOD = "method";
     public static final String PARAMETERS = "parameters";

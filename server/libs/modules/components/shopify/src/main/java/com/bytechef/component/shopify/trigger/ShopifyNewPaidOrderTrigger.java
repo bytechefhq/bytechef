@@ -28,6 +28,7 @@ import com.bytechef.component.definition.TriggerDefinition.HttpHeaders;
 import com.bytechef.component.definition.TriggerDefinition.HttpParameters;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import java.util.Map;
@@ -44,6 +45,7 @@ public class ShopifyNewPaidOrderTrigger {
         .type(TriggerType.DYNAMIC_WEBHOOK)
         .help("", "https://docs.bytechef.io/reference/components/shopify_v1#new-paid-order")
         .output()
+        .webhookDeliveryId(WebhookDeliveryId.header("X-Shopify-Webhook-Id"))
         .webhookEnable(ShopifyNewPaidOrderTrigger::webhookEnable)
         .webhookDisable(ShopifyNewPaidOrderTrigger::webhookDisable)
         .webhookRequest(ShopifyNewPaidOrderTrigger::webhookRequest);

@@ -10709,6 +10709,10 @@
     } ],
     "title": "New Issue",
     "type": "DYNAMIC_WEBHOOK",
+    "webhookDeliveryId": {
+      "source": "HEADER",
+      "name": "X-Atlassian-Webhook-Identifier"
+    },
     "webhookDisable": { },
     "webhookEnable": { },
     "webhookRawBody": false,
@@ -11564,6 +11568,10 @@
     } ],
     "title": "Updated Issue",
     "type": "DYNAMIC_WEBHOOK",
+    "webhookDeliveryId": {
+      "source": "HEADER",
+      "name": "X-Atlassian-Webhook-Identifier"
+    },
     "webhookDisable": { },
     "webhookEnable": { },
     "webhookRawBody": false,

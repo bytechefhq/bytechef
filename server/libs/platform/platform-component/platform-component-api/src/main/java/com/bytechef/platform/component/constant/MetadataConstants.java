@@ -34,6 +34,7 @@ public class MetadataConstants {
     public static final String CONNECTION_IDS = "connectionIds";
     public static final String CONSUMED_APPROVAL_IDS = "consumedApprovalIds";
     public static final String CONSUMED_JOB_RESUME_ID = "consumedJobResumeId";
+    public static final String WEBHOOK_DELIVERY_ID = "webhookDeliveryId";
     public static final String WEBHOOK_RESPONSE = "__webhookResponse";
     public static final String DELIVERED_CHANNELS = "deliveredChannels";
     public static final String EDITOR_ENVIRONMENT = "editorEnvironment";

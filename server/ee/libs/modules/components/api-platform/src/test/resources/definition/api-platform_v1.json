@@ -325,6 +325,7 @@
     } ],
     "title": "New API Request",
     "type": "STATIC_WEBHOOK",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

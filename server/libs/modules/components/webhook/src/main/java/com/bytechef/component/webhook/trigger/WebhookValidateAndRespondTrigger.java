@@ -21,12 +21,14 @@ import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
 import static com.bytechef.component.webhook.constant.WebhookConstants.BODY;
 import static com.bytechef.component.webhook.constant.WebhookConstants.CSRF_TOKEN;
+import static com.bytechef.component.webhook.constant.WebhookConstants.DELIVERY_ID_HEADER;
 import static com.bytechef.component.webhook.constant.WebhookConstants.HEADERS;
 import static com.bytechef.component.webhook.constant.WebhookConstants.METHOD;
 import static com.bytechef.component.webhook.constant.WebhookConstants.PARAMETERS;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.TriggerDefinition;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.component.webhook.util.WebhookResponseUtils;
 import com.bytechef.component.webhook.util.WebhookUtils;
 import java.util.Map;
@@ -48,9 +50,11 @@ public class WebhookValidateAndRespondTrigger {
                 .description(
                     "If set, the X-Csrf-Token HTTP header value passed by the client must match this token. " +
                         "Leave empty to accept requests without the header.")
-                .required(false)))
+                .required(false),
+            WebhookUtils.getDeliveryIdHeaderProperty()))
         .output(placeholder(Map.of(METHOD, "POST", HEADERS, Map.of(), PARAMETERS, Map.of(), BODY, Map.of())))
         .help("", "https://docs.bytechef.io/reference/components/webhook_v1#validate-and-respond")
+        .webhookDeliveryId(WebhookDeliveryId.headerNamedBy(DELIVERY_ID_HEADER))
         .webhookRequest(WebhookUtils::getWebhookResult)
         .webhookValidate(WebhookUtils::getWebhookValidate)
         .webhookResponse(WebhookResponseUtils::getWebhookResponse);

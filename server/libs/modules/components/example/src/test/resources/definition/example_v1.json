@@ -170,6 +170,7 @@
     "properties": [ ],
     "title": "Updated Issue",
     "type": "DYNAMIC_WEBHOOK",
+    "webhookDeliveryId": null,
     "webhookDisable": { },
     "webhookEnable": { },
     "webhookRawBody": false,

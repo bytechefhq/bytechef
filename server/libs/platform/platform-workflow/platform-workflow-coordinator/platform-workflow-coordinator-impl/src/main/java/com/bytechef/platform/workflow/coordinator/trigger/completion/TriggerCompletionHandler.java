@@ -18,19 +18,20 @@ package com.bytechef.platform.workflow.coordinator.trigger.completion;
 
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.commons.util.MapUtils;
-import com.bytechef.platform.constant.JobInputConstants;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.file.storage.TriggerFileStorage;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.TriggerOutputs;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution.Status;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
+import com.bytechef.platform.workflow.execution.facade.TriggerDeliveryFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerStateFacade;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Collection;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,6 +48,7 @@ public class TriggerCompletionHandler {
 
     private final JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
     private final PrincipalJobFacade principalJobFacade;
+    private final TriggerDeliveryFacade triggerDeliveryFacade;
     private final TriggerExecutionService triggerExecutionService;
     private final TriggerFileStorage triggerFileStorage;
     private final TriggerStateFacade triggerStateFacade;
@@ -54,17 +56,17 @@ public class TriggerCompletionHandler {
     @SuppressFBWarnings("EI")
     public TriggerCompletionHandler(
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry, PrincipalJobFacade principalJobFacade,
-        TriggerExecutionService triggerExecutionService, TriggerFileStorage triggerFileStorage,
-        TriggerStateFacade triggerStateFacade) {
+        TriggerDeliveryFacade triggerDeliveryFacade, TriggerExecutionService triggerExecutionService,
+        TriggerFileStorage triggerFileStorage, TriggerStateFacade triggerStateFacade) {
 
         this.jobPrincipalAccessorRegistry = jobPrincipalAccessorRegistry;
         this.principalJobFacade = principalJobFacade;
+        this.triggerDeliveryFacade = triggerDeliveryFacade;
         this.triggerExecutionService = triggerExecutionService;
         this.triggerFileStorage = triggerFileStorage;
         this.triggerStateFacade = triggerStateFacade;
     }
 
-    @SuppressWarnings("unchecked")
     public void handle(TriggerExecution triggerExecution) {
         Assert.notNull(triggerExecution, "'triggerExecution' must not be null");
         Assert.notNull(triggerExecution.getId(), "'triggerExecution.id' must not be null");
@@ -73,19 +75,41 @@ public class TriggerCompletionHandler {
             log.debug("handle: triggerExecution={}", triggerExecution);
         }
 
+        String deliveryId = MapUtils.getString(
+            triggerExecution.getMetadata(), MetadataConstants.WEBHOOK_DELIVERY_ID);
+
+        if (deliveryId == null) {
+            handleTrigger(triggerExecution);
+        } else {
+            handleDelivery(triggerExecution, deliveryId);
+        }
+
+        if (log.isDebugEnabled()) {
+            log.debug(
+                "Trigger id={}, type='{}', name='{}' completed",
+                triggerExecution.getId(), triggerExecution.getType(), triggerExecution.getName());
+        }
+    }
+
+    private void handleDelivery(TriggerExecution triggerExecution, String deliveryId) {
+        saveState(triggerExecution);
+
+        boolean jobsCreated = triggerDeliveryFacade.createJobs(triggerExecution, deliveryId);
+
+        if (!jobsCreated) {
+            log.debug("The runs of the delivery of trigger id={} exist already", triggerExecution.getId());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void handleTrigger(TriggerExecution triggerExecution) {
         WorkflowExecutionId workflowExecutionId = triggerExecution.getWorkflowExecutionId();
 
         triggerExecution.setStatus(Status.COMPLETED);
 
-        if (triggerExecution.getId() == null) {
-            triggerExecutionService.create(triggerExecution);
-        } else {
-            triggerExecutionService.update(triggerExecution);
-        }
+        triggerExecutionService.update(triggerExecution);
 
-        if (triggerExecution.getState() != null) {
-            triggerStateFacade.save(workflowExecutionId, triggerExecution.getState());
-        }
+        saveState(triggerExecution);
 
         Map<String, Object> inputMap = (Map<String, Object>) getInputMap(workflowExecutionId);
         String workflowId = getWorkflowId(workflowExecutionId);
@@ -95,43 +119,14 @@ public class TriggerCompletionHandler {
             ? null
             : triggerFileStorage.readTriggerExecutionOutput(triggerExecution.getOutput());
 
-        if (output == null) {
+        for (Object runOutput : TriggerOutputs.toRunOutputs(triggerExecution.isBatch(), output)) {
             triggerExecution.addJobId(
                 createJob(
-                    workflowId,
-                    withTriggerInputs(inputMap, triggerExecution.getName(), Map.of()),
-                    workflowExecutionId.getJobPrincipalId(), metadataMap, workflowExecutionId.getType()));
-        } else if (!triggerExecution.isBatch() && output instanceof Collection<?> triggerOutputValues) {
-            for (Object triggerOutputValue : triggerOutputValues) {
-                triggerExecution.addJobId(
-                    createJob(
-                        workflowId,
-                        withTriggerInputs(inputMap, triggerExecution.getName(), triggerOutputValue),
-                        workflowExecutionId.getJobPrincipalId(), metadataMap, workflowExecutionId.getType()));
-            }
-        } else if (triggerExecution.isBatch()) {
-            if (output instanceof Collection<?> collection && !collection.isEmpty()) {
-                triggerExecution.addJobId(
-                    createJob(
-                        workflowId,
-                        withTriggerInputs(inputMap, triggerExecution.getName(), output),
-                        workflowExecutionId.getJobPrincipalId(), metadataMap, workflowExecutionId.getType()));
-            }
-        } else {
-            triggerExecution.addJobId(
-                createJob(
-                    workflowId,
-                    withTriggerInputs(inputMap, triggerExecution.getName(), output),
+                    workflowId, TriggerOutputs.toJobInputs(inputMap, triggerExecution.getName(), runOutput),
                     workflowExecutionId.getJobPrincipalId(), metadataMap, workflowExecutionId.getType()));
         }
 
         triggerExecutionService.update(triggerExecution);
-
-        if (log.isDebugEnabled()) {
-            log.debug(
-                "Trigger id={}, type='{}', name='{}' completed",
-                triggerExecution.getId(), triggerExecution.getType(), triggerExecution.getName());
-        }
     }
 
     private long createJob(
@@ -165,11 +160,9 @@ public class TriggerCompletionHandler {
         return jobPrincipalAccessor.getMetadataMap(workflowExecutionId.getJobPrincipalId());
     }
 
-    private static Map<String, ?> withTriggerInputs(
-        Map<String, Object> inputMap, String triggerName, Object triggerOutputValue) {
-
-        return MapUtils.concat(
-            inputMap,
-            Map.of(triggerName, triggerOutputValue, JobInputConstants.TRIGGER_NAME_INPUT, triggerName));
+    private void saveState(TriggerExecution triggerExecution) {
+        if (triggerExecution.getState() != null) {
+            triggerStateFacade.save(triggerExecution.getWorkflowExecutionId(), triggerExecution.getState());
+        }
     }
 }

@@ -659,6 +659,7 @@ When a runner is configured both in a YAML file and through environment variable
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
+| `BYTECHEF_WEBHOOK_DELIVERY_ID_RETENTION` | How long ByteChef remembers the id of a webhook call. A sender may send the same call again; within this time the repeat does not start the workflow a second time. A plain number means days, and the value must be greater than 0 | `7d` |
 | `BYTECHEF_WEBHOOK_ENABLED` | Serve the public webhook endpoints (`/webhooks`, `/callback`, `/approvals`, `/job/resume`, `/file-entries/{id}/content`) on this node | `true` |
 | `BYTECHEF_WEBHOOK_URL` | Webhook URL template | `BYTECHEF_PUBLIC_URL/webhooks/{id}` |
 

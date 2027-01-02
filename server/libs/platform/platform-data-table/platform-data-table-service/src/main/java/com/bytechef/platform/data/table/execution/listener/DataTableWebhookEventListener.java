@@ -42,6 +42,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -159,8 +160,11 @@ public class DataTableWebhookEventListener {
                 WebhookRequest webhookRequest = createWebhookRequest(
                     hook.workflowExecutionId(), createBody(type, tableName, row));
 
+                UUID webhookDeliveryId = UUID.randomUUID();
+
                 applicationEventPublisher.publishEvent(
-                    new TriggerWebhookEvent(new WebhookParameters(workflowExecutionId, webhookRequest)));
+                    new TriggerWebhookEvent(
+                        new WebhookParameters(workflowExecutionId, webhookRequest, webhookDeliveryId.toString())));
             }
         }
     }

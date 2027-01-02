@@ -9937,6 +9937,10 @@
     "properties": [ ],
     "title": "New Cancelled Order",
     "type": "DYNAMIC_WEBHOOK",
+    "webhookDeliveryId": {
+      "source": "HEADER",
+      "name": "X-Shopify-Webhook-Id"
+    },
     "webhookDisable": { },
     "webhookEnable": { },
     "webhookRawBody": false,
@@ -9970,6 +9974,10 @@
     "properties": [ ],
     "title": "New Order",
     "type": "DYNAMIC_WEBHOOK",
+    "webhookDeliveryId": {
+      "source": "HEADER",
+      "name": "X-Shopify-Webhook-Id"
+    },
     "webhookDisable": { },
     "webhookEnable": { },
     "webhookRawBody": false,
@@ -10003,6 +10011,10 @@
     "properties": [ ],
     "title": "New Paid Order",
     "type": "DYNAMIC_WEBHOOK",
+    "webhookDeliveryId": {
+      "source": "HEADER",
+      "name": "X-Shopify-Webhook-Id"
+    },
     "webhookDisable": { },
     "webhookEnable": { },
     "webhookRawBody": false,

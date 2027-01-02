@@ -80,6 +80,11 @@ public class RemoteTriggerExecutionServiceClient implements TriggerExecutionServ
     }
 
     @Override
+    public TriggerExecution getTriggerExecutionForUpdate(long id) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public TriggerExecution update(TriggerExecution triggerExecution) {
         return platformWorkflowExecutionProtoMapper
             .toTriggerExecution(getStub().update(platformWorkflowExecutionProtoMapper.toProto(triggerExecution)));

@@ -30,10 +30,13 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.exception.WorkflowErrorType;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.ExpressionEvaluationException;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
@@ -50,13 +53,17 @@ import com.bytechef.platform.workflow.coordinator.trigger.dispatcher.TriggerDisp
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
+import com.bytechef.platform.workflow.execution.facade.TriggerDeliveryFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerStateFacade;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -89,6 +96,9 @@ class TriggerCoordinatorTest {
     private TriggerCompletionHandler triggerCompletionHandler;
 
     @Mock
+    private TriggerDeliveryFacade triggerDeliveryFacade;
+
+    @Mock
     private TriggerDispatcher triggerDispatcher;
 
     @Mock
@@ -115,7 +125,7 @@ class TriggerCoordinatorTest {
     void setUp() {
         triggerCoordinator = new TriggerCoordinator(
             List.of(), List.of(), evaluator, eventPublisher, jobPrincipalAccessorRegistry,
-            triggerCompletionHandler, triggerDispatcher, triggerExecutionService,
+            triggerCompletionHandler, triggerDeliveryFacade, triggerDispatcher, triggerExecutionService,
             triggerFileStorage, triggerScheduler, triggerStateFacade, workflowService);
     }
 
@@ -353,7 +363,7 @@ class TriggerCoordinatorTest {
             .thenThrow(new IllegalArgumentException("ProjectWorkflow not found"));
 
         TriggerWebhookEvent triggerWebhookEvent = new TriggerWebhookEvent(
-            new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest));
+            new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest, null));
 
         triggerCoordinator.onTriggerWebhookEvent(triggerWebhookEvent);
 
@@ -376,7 +386,7 @@ class TriggerCoordinatorTest {
             .thenThrow(new ConfigurationException("Workflow not found", WorkflowErrorType.WORKFLOW_NOT_FOUND));
 
         TriggerWebhookEvent triggerWebhookEvent = new TriggerWebhookEvent(
-            new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest));
+            new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest, null));
 
         triggerCoordinator.onTriggerWebhookEvent(triggerWebhookEvent);
 
@@ -405,7 +415,8 @@ class TriggerCoordinatorTest {
             });
 
         triggerCoordinator.onTriggerWebhookEvent(
-            new TriggerWebhookEvent(new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest)));
+            new TriggerWebhookEvent(
+                new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest, null)));
 
         ArgumentCaptor<Object> eventArgumentCaptor = ArgumentCaptor.forClass(Object.class);
 
@@ -451,7 +462,8 @@ class TriggerCoordinatorTest {
             .thenThrow(new IllegalStateException("Data Storage unavailable"));
 
         triggerCoordinator.onTriggerWebhookEvent(
-            new TriggerWebhookEvent(new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest)));
+            new TriggerWebhookEvent(
+                new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest, null)));
 
         ArgumentCaptor<Object> eventArgumentCaptor = ArgumentCaptor.forClass(Object.class);
 
@@ -468,6 +480,135 @@ class TriggerCoordinatorTest {
         verify(triggerExecutionService, times(1)).create(any(TriggerExecution.class));
         verify(triggerScheduler, never()).cancelDynamicWebhookTriggerRefresh(anyString());
         verifyNoInteractions(triggerDispatcher);
+    }
+
+    @Test
+    void testOnTriggerWebhookEventPutsTheDeliveryIdIntoTheTriggerExecutionMetadata() {
+        TenantContext.setCurrentTenantId("test-tenant");
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger1");
+
+        stubSuccessfulWebhookDispatch();
+
+        triggerCoordinator.onTriggerWebhookEvent(
+            new TriggerWebhookEvent(
+                new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest, "delivery-1")));
+
+        TriggerExecution triggerExecution = captureDispatchedTriggerExecution();
+
+        Map<String, ?> metadata = triggerExecution.getMetadata();
+
+        assertThat(metadata.get(MetadataConstants.WEBHOOK_DELIVERY_ID)).isEqualTo("delivery-1");
+        assertThat(metadata.get(WebhookRequest.WEBHOOK_REQUEST)).isSameAs(webhookRequest);
+    }
+
+    @Test
+    void testOnTriggerWebhookEventGivesAnEventWithoutDeliveryIdARandomOne() {
+        TenantContext.setCurrentTenantId("test-tenant");
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger1");
+
+        stubSuccessfulWebhookDispatch();
+
+        TriggerWebhookEvent triggerWebhookEvent = new TriggerWebhookEvent(
+            new TriggerWebhookEvent.WebhookParameters(
+                workflowExecutionId, new WebhookRequest(Map.of(), Map.of(), null, WebhookMethod.POST), null));
+
+        Map<String, Object> message = new HashMap<>(JsonUtils.readMap(JsonUtils.write(triggerWebhookEvent)));
+
+        Map<?, ?> originalWebhookParameters = (Map<?, ?>) message.get("webhookParameters");
+        Map<Object, Object> webhookParameters = new HashMap<>(originalWebhookParameters);
+
+        webhookParameters.remove("webhookDeliveryId");
+        message.put("webhookParameters", webhookParameters);
+        message.remove("webhookDeliveryId");
+
+        String legacyMessage = JsonUtils.write(message);
+
+        assertThat(legacyMessage).doesNotContain("webhookDeliveryId");
+
+        triggerCoordinator.onTriggerWebhookEvent(JsonUtils.read(legacyMessage, TriggerWebhookEvent.class));
+
+        TriggerExecution triggerExecution = captureDispatchedTriggerExecution();
+
+        String deliveryId = (String) triggerExecution.getMetadata()
+            .get(MetadataConstants.WEBHOOK_DELIVERY_ID);
+
+        assertThat(UUID.fromString(deliveryId)).isNotNull();
+
+        verifyNoInteractions(triggerDeliveryFacade);
+    }
+
+    @Test
+    void testOnTriggerWebhookEventSkipsADeliveryWhoseRunsExist() {
+        TenantContext.setCurrentTenantId("test-tenant");
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger1");
+
+        stubWebhookWorkflowTrigger();
+
+        when(triggerDeliveryFacade.fetchTriggerExecutionId(workflowExecutionId, "delivery-1"))
+            .thenReturn(OptionalLong.of(10L));
+
+        triggerCoordinator.onTriggerWebhookEvent(
+            new TriggerWebhookEvent(
+                new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest, "delivery-1")));
+
+        verifyNoInteractions(eventPublisher, triggerDispatcher, triggerExecutionService);
+    }
+
+    @Test
+    void testOnTriggerWebhookEventDispatchesWhenTheDeliveryLookupFails() {
+        TenantContext.setCurrentTenantId("test-tenant");
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger1");
+
+        stubSuccessfulWebhookDispatch();
+
+        when(triggerDeliveryFacade.fetchTriggerExecutionId(workflowExecutionId, "delivery-1"))
+            .thenThrow(new IllegalStateException("Database unavailable"));
+
+        triggerCoordinator.onTriggerWebhookEvent(
+            new TriggerWebhookEvent(
+                new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest, "delivery-1")));
+
+        TriggerExecution triggerExecution = captureDispatchedTriggerExecution();
+
+        Map<String, ?> metadata = triggerExecution.getMetadata();
+
+        assertThat(metadata.get(MetadataConstants.WEBHOOK_DELIVERY_ID)).isEqualTo("delivery-1");
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    private TriggerExecution captureDispatchedTriggerExecution() {
+        ArgumentCaptor<TriggerExecution> triggerExecutionArgumentCaptor = ArgumentCaptor.forClass(
+            TriggerExecution.class);
+
+        verify(triggerDispatcher).dispatch(triggerExecutionArgumentCaptor.capture());
+
+        return triggerExecutionArgumentCaptor.getValue();
+    }
+
+    private void stubSuccessfulWebhookDispatch() {
+        stubWebhookWorkflowTrigger();
+
+        when(jobPrincipalAccessor.getInputMap(1L, "workflow-uuid"))
+            .thenReturn(Map.of());
+        when(evaluator.evaluate(anyMap(), anyMap()))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+        when(triggerExecutionService.create(any(TriggerExecution.class)))
+            .thenAnswer(invocation -> {
+                TriggerExecution triggerExecution = invocation.getArgument(0);
+
+                triggerExecution.setId(10L);
+
+                return triggerExecution;
+            });
     }
 
     private void stubWebhookWorkflowTrigger() {

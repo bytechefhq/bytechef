@@ -11,6 +11,7 @@ import static com.bytechef.component.definition.ComponentDsl.trigger;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.ee.component.request.util.RequestResponseUtils;
 import com.bytechef.ee.component.request.util.RequestUtils;
 
@@ -29,6 +30,7 @@ public class RequestAutoRespondTrigger {
         .type(TriggerType.STATIC_WEBHOOK)
         .properties(RequestResponseUtils.withResponseProperties())
         .output()
+        .webhookDeliveryId(WebhookDeliveryId.header("Idempotency-Key"))
         .webhookRequest(RequestUtils::getRequestResult)
         .webhookResponse(RequestResponseUtils::getWebhookResponse);
 }

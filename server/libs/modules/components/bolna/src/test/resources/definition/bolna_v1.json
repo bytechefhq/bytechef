@@ -592,6 +592,7 @@
     "properties": [ ],
     "title": "Call Completion Report",
     "type": "STATIC_WEBHOOK",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

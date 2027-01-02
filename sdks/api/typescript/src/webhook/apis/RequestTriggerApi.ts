@@ -30,6 +30,10 @@ export interface ExecuteFrontendWorkflowRequest {
      */
     workflowUuid: string;
     /**
+     * Identifies this request. Only the Auto Respond request trigger uses it: a repeated request with the same key gets the same answer and does not start the workflow again. A key longer than 255 characters is ignored. Every other trigger ignores the header.
+     */
+    idempotencyKey?: string;
+    /**
      * The environment.
      */
     xEnvironment?: Environment;
@@ -44,6 +48,10 @@ export interface ExecuteWorkflowRequest {
      * The workflow uuid.
      */
     workflowUuid: string;
+    /**
+     * Identifies this request. Only the Auto Respond request trigger uses it: a repeated request with the same key gets the same answer and does not start the workflow again. A key longer than 255 characters is ignored. Every other trigger ignores the header.
+     */
+    idempotencyKey?: string;
     /**
      * The environment.
      */
@@ -69,6 +77,10 @@ export class RequestTriggerApi extends runtime.BaseAPI {
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
+
+        if (requestParameters['idempotencyKey'] != null) {
+            headerParameters['Idempotency-Key'] = String(requestParameters['idempotencyKey']);
+        }
 
         if (requestParameters['xEnvironment'] != null) {
             headerParameters['X-Environment'] = String(requestParameters['xEnvironment']);
@@ -135,6 +147,10 @@ export class RequestTriggerApi extends runtime.BaseAPI {
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
+
+        if (requestParameters['idempotencyKey'] != null) {
+            headerParameters['Idempotency-Key'] = String(requestParameters['idempotencyKey']);
+        }
 
         if (requestParameters['xEnvironment'] != null) {
             headerParameters['X-Environment'] = String(requestParameters['xEnvironment']);

@@ -635,6 +635,9 @@ bytechef:
   # Tenant support mode (SINGLE | MULTI - EE only) default: SINGLE
   tenant:
     mode: SINGLE
+  webhook:
+    # How long the id of a webhook delivery is remembered, so that a repeat of it does not start the workflow again
+    delivery-id-retention: 7d
   webhook-delivery:
     # Hosts that job status, task started and notification webhook, Slack and trigger subscription URLs may use even
     # when they resolve to a private or loopback address (comma-separated names, wildcards or ranges). Empty blocks every

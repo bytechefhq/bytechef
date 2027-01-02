@@ -16045,6 +16045,10 @@
     } ],
     "title": "New Message",
     "type": "DYNAMIC_WEBHOOK",
+    "webhookDeliveryId": {
+      "source": "BODY_PROPERTY",
+      "name": "update_id"
+    },
     "webhookDisable": { },
     "webhookEnable": { },
     "webhookRawBody": false,

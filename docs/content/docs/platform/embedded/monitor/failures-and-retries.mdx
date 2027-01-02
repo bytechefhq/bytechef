@@ -82,7 +82,7 @@ Without `source` the endpoint returns integration runs only. Use the `id` of an 
 </Callout>
 
 - **A failure inside a flow control reruns all of it.** When a step inside a loop, a branch or another flow control fails, the whole top-level flow control runs again, including the steps inside it that had succeeded.
-- **The run keeps its original workflow version.** A fix you published after the failure does not apply to it. To run the new version, fire the trigger again. For an App Event, use a new `Idempotency-Key`: the same key does not start the workflow again. A new key starts every workflow that selected the event, not only the failed one.
+- **The run keeps its original workflow version.** A fix you published after the failure does not apply to it. To run the new version, fire the trigger again. A trigger that [recognizes repeated deliveries](/platform/automation/build/workflows/repeated-deliveries) does not start the workflow for the same delivery again, so **Send again** in the other service starts nothing when the first delivery created its run. For a [Request trigger](/platform/embedded/build/request-triggers#repeating-a-request) with **Auto Respond**, use a new `Idempotency-Key`. For an App Event, use a new `Idempotency-Key`: the same key does not start the workflow again. A new key starts every workflow that selected the event, not only the failed one.
 - **A restart counts as a new start for billing.**
 
 ### When a restart is refused

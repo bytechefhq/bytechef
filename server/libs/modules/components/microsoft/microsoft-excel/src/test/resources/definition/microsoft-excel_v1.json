@@ -2704,6 +2704,7 @@
     } ],
     "title": "New Row",
     "type": "POLLING",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

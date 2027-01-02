@@ -9689,6 +9689,10 @@
     "properties": [ ],
     "title": "Any Event",
     "type": "STATIC_WEBHOOK",
+    "webhookDeliveryId": {
+      "source": "BODY_PROPERTY",
+      "name": "event_id"
+    },
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,
@@ -10199,6 +10203,10 @@
     "properties": [ ],
     "title": "New Message",
     "type": "STATIC_WEBHOOK",
+    "webhookDeliveryId": {
+      "source": "BODY_PROPERTY",
+      "name": "event_id"
+    },
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

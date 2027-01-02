@@ -3339,6 +3339,7 @@
     "properties": [ ],
     "title": "New Comment",
     "type": "POLLING",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

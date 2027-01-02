@@ -491,6 +491,8 @@ bytechef:
   webhook:
     # Serve the public webhook endpoints (/webhooks, /callback, /approvals, /job/resume, /file-entries/{id}/content) on this node (true | false) default: true
     enabled: true
+    # How long the id of a webhook delivery is remembered, so that a repeat of it does not start the workflow again
+    delivery-id-retention: 7d
     discord:
       # Discord application public key used to verify interactivity callbacks
       public-key:

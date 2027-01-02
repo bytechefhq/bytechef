@@ -20,6 +20,7 @@ import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.coordinator.message.route.TriggerCoordinatorMessageRoute;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -36,6 +37,10 @@ public class TriggerWebhookEvent extends AbstractEvent {
         super(TriggerCoordinatorMessageRoute.TRIGGER_WEBHOOK_EVENTS);
 
         this.webhookParameters = webhookParameters;
+    }
+
+    public @Nullable String getWebhookDeliveryId() {
+        return webhookParameters.webhookDeliveryId;
     }
 
     public WebhookParameters getWebhookParameters() {
@@ -59,6 +64,7 @@ public class TriggerWebhookEvent extends AbstractEvent {
             "} ";
     }
 
-    public record WebhookParameters(WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest) {
+    public record WebhookParameters(
+        WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, @Nullable String webhookDeliveryId) {
     }
 }

@@ -17,16 +17,23 @@
 package com.bytechef.platform.workflow.coordinator.trigger.completion;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.file.storage.TriggerFileStorage;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -34,21 +41,28 @@ import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
+import com.bytechef.platform.workflow.execution.facade.TriggerDeliveryFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerStateFacade;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * @author Ivica Cardic
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({
+    MockitoExtension.class, ObjectMapperSetupExtension.class
+})
 class TriggerCompletionHandlerTest {
 
     private static final String TRIGGER_NAME = "trigger1";
@@ -68,6 +82,9 @@ class TriggerCompletionHandlerTest {
     private PrincipalJobFacade principalJobFacade;
 
     @Mock
+    private TriggerDeliveryFacade triggerDeliveryFacade;
+
+    @Mock
     private TriggerExecution triggerExecution;
 
     @Mock
@@ -84,20 +101,21 @@ class TriggerCompletionHandlerTest {
     @BeforeEach
     void setUp() {
         triggerCompletionHandler = new TriggerCompletionHandler(
-            jobPrincipalAccessorRegistry, principalJobFacade, triggerExecutionService, triggerFileStorage,
-            triggerStateFacade);
+            jobPrincipalAccessorRegistry, principalJobFacade, triggerDeliveryFacade, triggerExecutionService,
+            triggerFileStorage, triggerStateFacade);
 
         when(triggerExecution.getId()).thenReturn(1L);
-        when(triggerExecution.getWorkflowExecutionId()).thenReturn(WORKFLOW_EXECUTION_ID);
+        lenient().when(triggerExecution.getWorkflowExecutionId())
+            .thenReturn(WORKFLOW_EXECUTION_ID);
 
-        when(jobPrincipalAccessorRegistry.getJobPrincipalAccessor(PlatformType.AUTOMATION))
+        lenient().when(jobPrincipalAccessorRegistry.getJobPrincipalAccessor(PlatformType.AUTOMATION))
             .thenReturn(jobPrincipalAccessor);
-        doReturn(Map.of("existingKey", "existingValue"))
+        lenient().doReturn(Map.of("existingKey", "existingValue"))
             .when(jobPrincipalAccessor)
             .getInputMap(1L, "workflow-uuid");
-        when(jobPrincipalAccessor.getWorkflowId(1L, "workflow-uuid"))
+        lenient().when(jobPrincipalAccessor.getWorkflowId(1L, "workflow-uuid"))
             .thenReturn("workflow-id");
-        doReturn(Map.of("metaKey", "metaValue"))
+        lenient().doReturn(Map.of("metaKey", "metaValue"))
             .when(jobPrincipalAccessor)
             .getMetadataMap(1L);
     }
@@ -200,6 +218,58 @@ class TriggerCompletionHandlerTest {
         verify(principalJobFacade, never()).createJob(any(), eq(1L), eq(PlatformType.AUTOMATION));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testHandleWithDeliveryIdLeavesTheRunsToTheDelivery(boolean jobsCreated) {
+        stubDeliveryId();
+        when(triggerExecution.getState()).thenReturn("state");
+        when(triggerDeliveryFacade.createJobs(triggerExecution, "delivery-1")).thenReturn(jobsCreated);
+
+        triggerCompletionHandler.handle(triggerExecution);
+
+        InOrder inOrder = inOrder(triggerStateFacade, triggerDeliveryFacade);
+
+        inOrder.verify(triggerStateFacade)
+            .save(WORKFLOW_EXECUTION_ID, "state");
+        inOrder.verify(triggerDeliveryFacade)
+            .createJobs(triggerExecution, "delivery-1");
+        inOrder.verifyNoMoreInteractions();
+
+        verifyNoInteractions(principalJobFacade, triggerExecutionService, triggerFileStorage);
+        verifyTriggerExecutionUntouched();
+    }
+
+    @Test
+    void testHandleWithDeliveryIdPassesTheFailureOn() {
+        IllegalStateException exception = new IllegalStateException("Database unavailable");
+
+        stubDeliveryId();
+        when(triggerDeliveryFacade.createJobs(triggerExecution, "delivery-1")).thenThrow(exception);
+
+        assertSame(
+            exception,
+            assertThrows(IllegalStateException.class, () -> triggerCompletionHandler.handle(triggerExecution)));
+
+        verifyNoInteractions(principalJobFacade, triggerExecutionService, triggerStateFacade);
+        verifyTriggerExecutionUntouched();
+    }
+
+    @Test
+    void testHandleWithoutDeliveryIdSavesTheTriggerExecutionAndItsState() {
+        stubName();
+        when(triggerExecution.getState()).thenReturn("state");
+        stubCreateJob();
+
+        triggerCompletionHandler.handle(triggerExecution);
+
+        verify(triggerExecution).addJobId(5L);
+        verify(triggerExecutionService, times(2)).update(triggerExecution);
+        verify(triggerStateFacade).save(WORKFLOW_EXECUTION_ID, "state");
+        verifyNoInteractions(triggerDeliveryFacade);
+    }
+
     private List<JobParametersDTO> captureCreatedJobs(int expectedCount) {
         ArgumentCaptor<JobParametersDTO> captor = ArgumentCaptor.forClass(JobParametersDTO.class);
 
@@ -214,6 +284,12 @@ class TriggerCompletionHandlerTest {
             .thenReturn(5L);
     }
 
+    private void stubDeliveryId() {
+        doReturn(Map.of(MetadataConstants.WEBHOOK_DELIVERY_ID, "delivery-1"))
+            .when(triggerExecution)
+            .getMetadata();
+    }
+
     private void stubName() {
         when(triggerExecution.getName()).thenReturn(TRIGGER_NAME);
     }
@@ -221,6 +297,14 @@ class TriggerCompletionHandlerTest {
     private void stubOutput(Object output) {
         when(triggerExecution.getOutput()).thenReturn(fileEntry);
         when(triggerFileStorage.readTriggerExecutionOutput(fileEntry)).thenReturn(output);
+    }
+
+    private void verifyTriggerExecutionUntouched() {
+        verify(triggerExecution, never()).addJobId(anyLong());
+        verify(triggerExecution, never()).getJobIds();
+        verify(triggerExecution, never()).getOutput();
+        verify(triggerExecution, never()).getStatus();
+        verify(triggerExecution, never()).setStatus(any());
     }
 
     private static Object triggerValue(JobParametersDTO jobParametersDTO) {

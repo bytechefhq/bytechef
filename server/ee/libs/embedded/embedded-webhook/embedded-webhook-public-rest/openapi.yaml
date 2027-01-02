@@ -170,6 +170,14 @@ paths:
           required: true
           schema:
             type: "string"
+        - name: "Idempotency-Key"
+          description: "Identifies this request. Only the Auto Respond request trigger uses it: a repeated request\
+            \ with the same key gets the same answer and does not start the workflow again. A key longer than 255\
+            \ characters is ignored. Every other trigger ignores the header."
+          in: "header"
+          required: false
+          schema:
+            type: "string"
         - name: "X-Environment"
           description: "The environment."
           in: "header"
@@ -216,6 +224,14 @@ paths:
           description: "The workflow uuid."
           in: "path"
           required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          description: "Identifies this request. Only the Auto Respond request trigger uses it: a repeated request\
+            \ with the same key gets the same answer and does not start the workflow again. A key longer than 255\
+            \ characters is ignored. Every other trigger ignores the header."
+          in: "header"
+          required: false
           schema:
             type: "string"
         - name: "X-Environment"
