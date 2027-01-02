@@ -135,7 +135,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public Optional<User> activate(long id) {
         return userRepository.findLockedById(id)
-            .filter(user -> !isActivationPending(user))
+            .filter(user -> !user.isActivated() && !isActivationPending(user))
             .map(user -> {
                 user.setActivated(true);
                 user.setInvited(false);

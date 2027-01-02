@@ -24,6 +24,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.cache.config.CacheConfiguration;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.config.UserIntTestConfiguration;
@@ -58,7 +59,6 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Exercises {@link UserManagementFacadeImpl} against the real user/authority tables and through the real Spring method
@@ -218,15 +218,32 @@ class UserManagementFacadeIntTest {
             .orElseThrow();
 
         assertThatThrownBy(() -> userManagementFacade.activateUser(user.getLogin()))
-            .isInstanceOf(ResponseStatusException.class);
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("Only a deactivated user can be activated");
         assertThatThrownBy(() -> userManagementFacade.deactivateUser(user.getLogin()))
-            .isInstanceOf(ResponseStatusException.class);
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("Only an active user can be deactivated");
 
         assertThat(userRepository.findById(Objects.requireNonNull(user.getId())))
             .hasValueSatisfying(storedUser -> {
                 assertThat(storedUser.isActivated()).isFalse();
                 assertThat(storedUser.getActivationKey()).isNotNull();
             });
+    }
+
+    @Test
+    void testActivateUserAndDeactivateUserRefuseARepeatedRequest() {
+        User user = saveUser("repeated", "repeated@example.com");
+
+        assertThatThrownBy(() -> userManagementFacade.activateUser("repeated"))
+            .isInstanceOf(ConfigurationException.class);
+        assertThat(isActivated(user)).isTrue();
+
+        userManagementFacade.deactivateUser("repeated");
+
+        assertThatThrownBy(() -> userManagementFacade.deactivateUser("repeated"))
+            .isInstanceOf(ConfigurationException.class);
+        assertThat(isActivated(user)).isFalse();
     }
 
     @Test

@@ -17,6 +17,7 @@
 package com.bytechef.platform.user.facade;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.security.constant.AuthorityConstants;
@@ -24,6 +25,7 @@ import com.bytechef.platform.user.audit.UserAuditEvents;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
+import com.bytechef.platform.user.exception.UserErrorType;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.service.TenantService;
@@ -73,8 +75,8 @@ class UserManagementFacadeImpl implements UserManagementFacade {
         User user = userService.getUser(login);
 
         userService.activate(user.getId())
-            .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, "A user who has not accepted the invitation yet can't be activated"));
+            .orElseThrow(() -> new ConfigurationException(
+                "Only a deactivated user can be activated", UserErrorType.USER_NOT_DEACTIVATED));
     }
 
     @Override
@@ -87,8 +89,8 @@ class UserManagementFacadeImpl implements UserManagementFacade {
 
         userService.fetchUser(user.getId())
             .filter(User::isActivated)
-            .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, "Only an active user can be deactivated"));
+            .orElseThrow(() -> new ConfigurationException(
+                "Only an active user can be deactivated", UserErrorType.USER_NOT_ACTIVE));
 
         userService.deactivate(user.getId());
     }

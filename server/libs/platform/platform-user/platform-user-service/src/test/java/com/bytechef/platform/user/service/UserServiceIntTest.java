@@ -2085,6 +2085,14 @@ class UserServiceIntTest {
     }
 
     @Test
+    void testActivateOfAnActiveUserReturnsNothing() {
+        long userId = Objects.requireNonNull(saveCachedUser().getId());
+
+        assertThat(userService.activate(userId)).isEmpty();
+        assertThat(userService.isUserActivated(DEFAULT_LOGIN)).isTrue();
+    }
+
+    @Test
     void testActivateOfAMissingUserReturnsNothing() {
         assertThat(userService.activate(-1)).isEmpty();
     }
