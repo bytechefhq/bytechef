@@ -1062,6 +1062,22 @@ class ScimUserFacadeIntTest {
     }
 
     @Test
+    void testCreateUserRefusesADeactivatedAccountOfTheSameProvider() {
+        ScimUser scimUser = createScimUser("jane@example.com", true);
+
+        User account = scimUserFacade.createUser(identityProviderId, scimUser);
+
+        scimUserFacade.deactivateUser(identityProviderId, account.getId());
+
+        assertThatThrownBy(() -> scimUserFacade.createUser(identityProviderId, scimUser))
+            .isInstanceOf(IdentityProviderConflictException.class);
+
+        User storedUser = fetchStoredUser(account.getId());
+
+        assertThat(storedUser.isActivated()).isFalse();
+    }
+
+    @Test
     void testAUserStaysManagedAfterItsDomainMovedToAnotherIdentityProvider() {
         User existingUser = createStoredUser("john.doe@example.com", "john@example.com");
 

@@ -129,7 +129,7 @@ curl -H "Authorization: Bearer <key>" \
 
 | Request | Result |
 |---|---|
-| Create a user | Creates an account with the role **User**. When an account with this email already exists, SCIM takes it over: its password, role and login stay the same. If the account was deactivated, it becomes active again with that role, unless the request contains `active: false`. |
+| Create a user | Creates an account with the role **User**. When an account with this email already exists and no identity provider manages it, SCIM takes it over: its password, role and login stay the same. If that account was deactivated, it becomes active again with that role, unless the request contains `active: false`. An account that an identity provider already manages answers `409`, also when it is deactivated. To bring it back, change the user to `active: true`. |
 | Find users | `eq` filters on `userName`, `externalId` and `emails[type eq "work"].value`, joined with `and`. |
 | Change a user (`PUT`, `PATCH`) | Changes the user name, email, first and last name, external ID and the active state. The login name and the role never change. |
 | Deactivate a user (`active: false` or `DELETE`) | Ends the user's access. See [When access ends](/platform/settings/users#when-access-ends). The account is kept, so setting `active: true` brings it back with the same role. |
