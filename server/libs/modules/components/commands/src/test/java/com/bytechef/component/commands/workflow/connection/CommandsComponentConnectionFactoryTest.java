@@ -67,8 +67,8 @@ class CommandsComponentConnectionFactoryTest {
         ComponentDefinition httpClientComponentDefinition = componentDefinition("httpClient");
 
         when(httpClientComponentDefinition.isConnectionRequired()).thenReturn(false);
-        when(componentDefinitionService.getComponentDefinition("httpClient", 1))
-            .thenReturn(httpClientComponentDefinition);
+        when(componentDefinitionService.fetchComponentDefinition("httpClient", 1))
+            .thenReturn(Optional.of(httpClientComponentDefinition));
 
         Map<String, ?> extensions = Map.of(
             "connections", Map.of("echo", Map.of("componentName", "httpClient", "componentVersion", 1)));
@@ -78,6 +78,20 @@ class CommandsComponentConnectionFactoryTest {
 
         assertThat(componentConnections).containsExactly(
             ComponentConnection.of("commands_1", "echo", "httpClient", 1, false));
+    }
+
+    @Test
+    void testCreateKeepsTheConnectionOfAMissingComponent() {
+        when(componentDefinitionService.fetchComponentDefinition("missingComponent", 1)).thenReturn(Optional.empty());
+
+        Map<String, ?> extensions = Map.of(
+            "connections", Map.of("echo", Map.of("componentName", "missingComponent", "componentVersion", 1)));
+
+        List<ComponentConnection> componentConnections = commandsComponentConnectionFactory.create(
+            "commands_1", Map.of(), extensions, componentDefinition("commands"));
+
+        assertThat(componentConnections).containsExactly(
+            ComponentConnection.of("commands_1", "echo", "missingComponent", 1, true));
     }
 
     @Test

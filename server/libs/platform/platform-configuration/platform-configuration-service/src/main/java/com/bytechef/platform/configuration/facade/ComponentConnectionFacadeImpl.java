@@ -20,6 +20,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
+import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
@@ -108,8 +109,9 @@ public class ComponentConnectionFacadeImpl implements ComponentConnectionFacade 
             // TODO add behind ClusterElementConnectionFactory
             ComponentConnection.of(
                 clusterElement.getExtensions(), clusterElementWorkflowNodeName,
-                (name, version) -> componentDefinitionService.getComponentDefinition(name, version)
-                    .isConnectionRequired()));
+                (name, version) -> componentDefinitionService.fetchComponentDefinition(name, version)
+                    .map(ComponentDefinition::isConnectionRequired)
+                    .orElse(true)));
 
         for (ClusterElementConnectionFactory clusterElementConnectionFactory : clusterElementConnectionFactories) {
             if (clusterElementConnectionFactory.supports(

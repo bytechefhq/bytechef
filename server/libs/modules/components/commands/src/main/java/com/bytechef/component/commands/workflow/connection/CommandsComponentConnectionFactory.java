@@ -59,12 +59,9 @@ class CommandsComponentConnectionFactory implements ComponentConnectionFactory, 
 
         List<ComponentConnection> declaredComponentConnections = ComponentConnection.of(
             extensions, workflowNodeName,
-            (name, version) -> {
-                ComponentDefinition connectionComponentDefinition =
-                    componentDefinitionService.getComponentDefinition(name, version);
-
-                return connectionComponentDefinition.isConnectionRequired();
-            });
+            (name, version) -> componentDefinitionService.fetchComponentDefinition(name, version)
+                .map(ComponentDefinition::isConnectionRequired)
+                .orElse(true));
 
         List<ComponentConnection> componentConnections = new ArrayList<>();
 

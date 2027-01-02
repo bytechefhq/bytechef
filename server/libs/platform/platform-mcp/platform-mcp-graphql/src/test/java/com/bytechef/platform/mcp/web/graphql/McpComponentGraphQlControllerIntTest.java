@@ -19,16 +19,24 @@ package com.bytechef.platform.mcp.web.graphql;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.dto.McpServerCatalogEntryDTO;
 import com.bytechef.platform.mcp.domain.McpComponent;
+import com.bytechef.platform.mcp.domain.McpTool;
 import com.bytechef.platform.mcp.facade.McpServerFacade;
+import com.bytechef.platform.mcp.service.McpComponentService;
+import com.bytechef.platform.mcp.service.McpToolService;
 import com.bytechef.platform.mcp.web.graphql.config.McpGraphQlConfigurationSharedMocks;
 import com.bytechef.platform.mcp.web.graphql.config.McpGraphQlTestConfiguration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,7 +64,16 @@ public class McpComponentGraphQlControllerIntTest {
     private GraphQlTester graphQlTester;
 
     @Autowired
+    private ComponentDefinitionService componentDefinitionService;
+
+    @Autowired
+    private McpComponentService mcpComponentService;
+
+    @Autowired
     private McpServerFacade mcpServerFacade;
+
+    @Autowired
+    private McpToolService mcpToolService;
 
     @Test
     void testGetMcpComponentById() {
@@ -138,6 +155,61 @@ public class McpComponentGraphQlControllerIntTest {
             .path("mcpComponentsByServerId")
             .entityList(Object.class)
             .hasSize(2);
+    }
+
+    @Test
+    void testGetMcpToolTitle() {
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getName()).thenReturn("sendMessage");
+        when(clusterElementDefinition.getTitle()).thenReturn("Send Message");
+
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getClusterElements()).thenReturn(List.of(clusterElementDefinition));
+        when(componentDefinition.getTitle()).thenReturn("Slack");
+
+        when(componentDefinitionService.fetchComponentDefinition("slack", 1))
+            .thenReturn(Optional.of(componentDefinition));
+
+        verifyMcpToolTitle("slack", "Slack", "Send Message");
+    }
+
+    @Test
+    void testGetMcpToolTitleWhenComponentIsMissing() {
+        when(componentDefinitionService.fetchComponentDefinition("missingComponent", 1)).thenReturn(Optional.empty());
+
+        verifyMcpToolTitle("missingComponent", "missingComponent", "sendMessage");
+    }
+
+    private void verifyMcpToolTitle(String componentName, String componentTitle, String toolTitle) {
+        McpComponent mcpComponent = createMockMcpComponent(1L, componentName, 1);
+        McpTool mcpTool = new McpTool("sendMessage", Map.of(), 1L);
+
+        mcpTool.setId(1L);
+
+        when(mcpServerFacade.getMcpComponents()).thenReturn(List.of(mcpComponent));
+        when(mcpComponentService.getMcpComponent(1L)).thenReturn(mcpComponent);
+        when(mcpToolService.getMcpComponentMcpTools(1L)).thenReturn(List.of(mcpTool));
+
+        this.graphQlTester
+            .document("""
+                query {
+                    mcpComponents {
+                        title
+                        mcpTools {
+                            title
+                        }
+                    }
+                }
+                """)
+            .execute()
+            .path("mcpComponents[0].title")
+            .entity(String.class)
+            .isEqualTo(componentTitle)
+            .path("mcpComponents[0].mcpTools[0].title")
+            .entity(String.class)
+            .isEqualTo(toolTitle);
     }
 
     @Test

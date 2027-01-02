@@ -46,12 +46,9 @@ class CodeWorkflowComponentConnectionFactory implements ComponentConnectionFacto
 
         return ComponentConnection.of(
             extensions, workflowNodeName,
-            (name, version) -> {
-                ComponentDefinition curComponentDefinition = componentDefinitionService.getComponentDefinition(
-                    name, version);
-
-                return curComponentDefinition.isConnectionRequired();
-            });
+            (name, version) -> componentDefinitionService.fetchComponentDefinition(name, version)
+                .map(ComponentDefinition::isConnectionRequired)
+                .orElse(true));
     }
 
     @Override
