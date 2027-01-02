@@ -35,6 +35,7 @@ import com.bytechef.platform.ai.tool.AiAgentToolContext.SseTransport;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.ai.usage.AiUsageContextThreadLocalAccessor;
+import com.bytechef.platform.ai.workspaceprompt.WorkspaceSystemPromptAdvisorProvider;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.AbstractActionDefinitionWrapper;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -79,20 +80,23 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
     public static ActionDefinition of(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
         AgentToolCallingManagerFactory agentToolCallingManagerFactory,
-        List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        List<ComponentRuleEnforcer> componentRuleEnforcers,
+        List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders) {
 
         return new AiAgentStreamChatAction(
-            aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory, componentRuleEnforcers)
+            aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory, componentRuleEnforcers,
+            workspaceSystemPromptAdvisorProviders)
                 .build();
     }
 
     private AiAgentStreamChatAction(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
         AgentToolCallingManagerFactory agentToolCallingManagerFactory,
-        List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        List<ComponentRuleEnforcer> componentRuleEnforcers,
+        List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders) {
 
         super(aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory,
-            componentRuleEnforcers);
+            componentRuleEnforcers, workspaceSystemPromptAdvisorProviders);
     }
 
     private ChatActionDefinitionWrapper build() {

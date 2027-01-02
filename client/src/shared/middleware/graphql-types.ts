@@ -3417,6 +3417,7 @@ export type Mutation = {
   updateWebSearchProvider?: Maybe<Scalars['Boolean']['output']>;
   updateWorkspaceApiKey: Scalars['Boolean']['output'];
   updateWorkspaceMcpToolEnabled?: Maybe<McpTool>;
+  updateWorkspaceSystemPrompt?: Maybe<WorkspaceSystemPrompt>;
   upgradeAutomationProjectConfigurationConnectedUsers: ConfigurationMoveResult;
 };
 
@@ -4978,6 +4979,11 @@ export type MutationUpdateWorkspaceMcpToolEnabledArgs = {
 };
 
 
+export type MutationUpdateWorkspaceSystemPromptArgs = {
+  input: WorkspaceSystemPromptInput;
+};
+
+
 export type MutationUpgradeAutomationProjectConfigurationConnectedUsersArgs = {
   connectedUserIds: Array<Scalars['ID']['input']>;
   targetId: Scalars['ID']['input'];
@@ -5738,6 +5744,7 @@ export type Query = {
   workspaceMcpServerTags?: Maybe<Array<Maybe<Tag>>>;
   workspaceMcpServers?: Maybe<Array<Maybe<McpServer>>>;
   workspaceProjectDeployments: Array<ProjectDeployment>;
+  workspaceSystemPrompt?: Maybe<WorkspaceSystemPrompt>;
 };
 
 
@@ -7035,6 +7042,11 @@ export type QueryWorkspaceProjectDeploymentsArgs = {
   workspaceId: Scalars['ID']['input'];
 };
 
+
+export type QueryWorkspaceSystemPromptArgs = {
+  workspaceId: Scalars['ID']['input'];
+};
+
 export enum ReasoningEffort {
   Extra = 'EXTRA',
   High = 'HIGH',
@@ -7707,4 +7719,15 @@ export type WorkflowValidationResult = {
   errors: Array<Scalars['String']['output']>;
   nodeIssues: Array<NodeValidationIssue>;
   warnings: Array<Scalars['String']['output']>;
+};
+
+export type WorkspaceSystemPrompt = {
+  __typename?: 'WorkspaceSystemPrompt';
+  prompt: Scalars['String']['output'];
+  workspaceId: Scalars['ID']['output'];
+};
+
+export type WorkspaceSystemPromptInput = {
+  prompt?: InputMaybe<Scalars['String']['input']>;
+  workspaceId: Scalars['ID']['input'];
 };

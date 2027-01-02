@@ -72,6 +72,7 @@ import com.bytechef.platform.ai.tool.QuestionSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.ai.util.ToolCallHolder;
+import com.bytechef.platform.ai.workspaceprompt.WorkspaceSystemPromptAdvisorProvider;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -162,16 +163,19 @@ public abstract class AbstractAiAgentChatAction {
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final ClusterElementToolCallbacks clusterElementToolCallbacks;
     private final AgentToolCallingManagerFactory agentToolCallingManagerFactory;
+    private final List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders;
 
     protected AbstractAiAgentChatAction(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
         AgentToolCallingManagerFactory agentToolCallingManagerFactory,
-        List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        List<ComponentRuleEnforcer> componentRuleEnforcers,
+        List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders) {
 
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.clusterElementToolCallbacks = new ClusterElementToolCallbacks(
             aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers);
         this.agentToolCallingManagerFactory = agentToolCallingManagerFactory;
+        this.workspaceSystemPromptAdvisorProviders = workspaceSystemPromptAdvisorProviders;
     }
 
     protected TypingIndicatorRefresher startTypingIndicators(
@@ -1289,9 +1293,25 @@ public abstract class AbstractAiAgentChatAction {
             }
         }
 
+        advisors.addAll(getWorkspaceSystemPromptAdvisors(context));
+
         advisors.add(new ContextLoggerAdvisor(context));
 
         return advisors;
+    }
+
+    private List<Advisor> getWorkspaceSystemPromptAdvisors(ActionContext context) {
+        if (!(context instanceof ActionContextAware actionContextAware)) {
+            return List.of();
+        }
+
+        return workspaceSystemPromptAdvisorProviders.stream()
+            .map(
+                workspaceSystemPromptAdvisorProvider -> workspaceSystemPromptAdvisorProvider.getAdvisor(
+                    actionContextAware.getPlatformType(), actionContextAware.getJobPrincipalId(),
+                    actionContextAware.getWorkflowId()))
+            .flatMap(Optional::stream)
+            .toList();
     }
 
     private static boolean hasQueryAugmenter(ClusterElement ragClusterElement) {

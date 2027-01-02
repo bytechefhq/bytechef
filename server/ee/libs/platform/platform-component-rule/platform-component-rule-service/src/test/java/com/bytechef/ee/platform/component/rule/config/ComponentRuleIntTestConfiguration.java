@@ -20,6 +20,8 @@ import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerCon
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.ownership.ProjectOwnerContributor;
 import com.bytechef.automation.configuration.service.ProjectDeploymentServiceImpl;
+import com.bytechef.automation.configuration.service.ProjectOwnershipService;
+import com.bytechef.automation.configuration.service.ProjectOwnershipServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.commons.data.jdbc.converter.EncryptedMapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.EncryptedStringToMapWrapperConverter;
@@ -49,6 +51,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -57,7 +60,8 @@ import tools.jackson.databind.ObjectMapper;
  * @author Ivica Cardic
  */
 @ComponentScan(basePackages = {
-    "com.bytechef.ee.automation.component.rule", "com.bytechef.ee.platform.component.rule", "com.bytechef.encryption"
+    "com.bytechef.ee.automation.component.rule", "com.bytechef.ee.automation.job.workspace",
+    "com.bytechef.ee.platform.component.rule", "com.bytechef.ee.platform.job.workspace", "com.bytechef.encryption"
 })
 @EnableAutoConfiguration(
     excludeName = "org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration")
@@ -109,6 +113,15 @@ public class ComponentRuleIntTestConfiguration {
     @Bean
     JobService jobService(JobRepository jobRepository) {
         return new JobServiceImpl(jobRepository);
+    }
+
+    @Bean
+    ProjectOwnershipService projectOwnershipService(
+        JdbcClient jdbcClient, List<ProjectDeploymentOwnerContributor> projectDeploymentOwnerContributors,
+        List<ProjectOwnerContributor> projectOwnerContributors) {
+
+        return new ProjectOwnershipServiceImpl(
+            jdbcClient, projectDeploymentOwnerContributors, projectOwnerContributors);
     }
 
     @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")

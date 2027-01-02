@@ -1078,7 +1078,7 @@ class AiAgentChatToolTest {
 
         ActionDefinition actionDefinition = AiAgentChatAction.of(
             aiAgentToolFacade, clusterElementDefinitionService, createToolCallingManagerFactory(),
-            componentRuleEnforcers);
+            componentRuleEnforcers, List.of());
 
         MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
             .getPerform()
@@ -1123,7 +1123,7 @@ class AiAgentChatToolTest {
 
         ActionDefinition streamActionDefinition = AiAgentStreamChatAction.of(
             aiAgentToolFacade, clusterElementDefinitionService, createToolCallingManagerFactory(),
-            componentRuleEnforcers);
+            componentRuleEnforcers, List.of());
 
         MultipleConnectionsStreamPerformFunction streamPerformFunction =
             (MultipleConnectionsStreamPerformFunction) streamActionDefinition.getPerform()

@@ -55,6 +55,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.JsonUtils;
@@ -75,6 +76,7 @@ import com.bytechef.exception.ErrorType;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
+import com.bytechef.platform.ai.workspaceprompt.WorkspaceSystemPromptAdvisorProvider;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
@@ -98,6 +100,7 @@ import com.bytechef.platform.component.definition.ai.agent.guardrails.Violation;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.ClusterElement;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -127,6 +130,7 @@ import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -386,6 +390,7 @@ class AiAgentChatActionTest {
         MultipleConnectionsPerformFunction performFunction = getPerformFunction(
             AiAgentChatAction.of(
                 mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+                List.of(),
                 List.of()));
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
@@ -417,6 +422,7 @@ class AiAgentChatActionTest {
         MultipleConnectionsPerformFunction performFunction = getPerformFunction(
             AiAgentChatAction.of(
                 mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+                List.of(),
                 List.of()));
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
@@ -446,6 +452,7 @@ class AiAgentChatActionTest {
         MultipleConnectionsPerformFunction performFunction = getPerformFunction(
             AiAgentChatAction.of(
                 mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+                List.of(),
                 List.of()));
         ActionContext actionContext = createRecordingActionContext(new AtomicReference<>());
 
@@ -475,6 +482,7 @@ class AiAgentChatActionTest {
         MultipleConnectionsPerformFunction performFunction = getPerformFunction(
             AiAgentChatAction.of(
                 mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+                List.of(),
                 List.of()));
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
@@ -786,6 +794,7 @@ class AiAgentChatActionTest {
 
         AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = AiAgentChatAction.of(
             mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+            List.of(),
             List.of());
 
         AtomicReference<ActionContext.Suspend> firstTurnSuspend = new AtomicReference<>();
@@ -1068,7 +1077,8 @@ class AiAgentChatActionTest {
 
         MultipleConnectionsPerformFunction performFunction = getPerformFunction(
             AiAgentChatAction.of(
-                aiAgentToolFacade, clusterElementDefinitionService, createToolCallingManagerFactory(), List.of()));
+                aiAgentToolFacade, clusterElementDefinitionService, createToolCallingManagerFactory(), List.of(),
+                List.of()));
 
         AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
         ActionContextAware actionContext = createActionContext(suspendReference);
@@ -1381,7 +1391,7 @@ class AiAgentChatActionTest {
 
         AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = AiAgentChatAction.of(
             mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
-            List.of());
+            List.of(), List.of());
 
         AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
 
@@ -1433,7 +1443,7 @@ class AiAgentChatActionTest {
 
         AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = AiAgentChatAction.of(
             mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
-            List.of());
+            List.of(), List.of());
 
         AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
 
@@ -1461,6 +1471,72 @@ class AiAgentChatActionTest {
             .filter(ToolResponseMessage.class::isInstance)
             .map(ToolResponseMessage.class::cast)
             .toList();
+    }
+
+    @Test
+    void testWorkspaceSystemPromptReachesEveryModelCallAndIsNeverSaved() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        WorkspaceSystemPromptAdvisorProvider workspaceSystemPromptAdvisorProvider = mock(
+            WorkspaceSystemPromptAdvisorProvider.class);
+
+        when(workspaceSystemPromptAdvisorProvider.getAdvisor(PlatformType.AUTOMATION, 5L, "workflow1"))
+            .thenReturn(Optional.of(new WorkspaceInstructionsAdvisor()));
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = AiAgentChatAction.of(
+            mock(AiAgentToolFacade.class),
+            createClusterElementDefinitionService(
+                createChatModel(
+                    prompts,
+                    callNumber -> switch (callNumber) {
+                        case 1 -> lookUpToolCallResponse();
+                        case 2 -> suspendingToolCallResponse(FIRST_TOOL_CALL_ID);
+                        default -> finalAnswer();
+                    }),
+                null),
+            createToolCallingManagerFactory(), List.of(), List.of(workspaceSystemPromptAdvisorProvider));
+
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        getPerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            createWorkflowActionContext(suspendReference));
+
+        ActionContext.Suspend suspend = suspendReference.get();
+
+        assertThat(JsonUtils.write(getAgentToolSuspension(suspend)))
+            .contains(LOOK_UP_TOOL_RESULT)
+            .doesNotContain(WorkspaceInstructionsAdvisor.INSTRUCTIONS);
+
+        Object resumeResult = getResumePerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            toPersistedContinueParameters(suspend), MockParametersFactory.create(Map.of("approved", true)),
+            createWorkflowActionContext(new AtomicReference<>()));
+
+        assertThat(resumeResult).isEqualTo(FINAL_ANSWER);
+        assertThat(prompts).hasSize(3);
+        assertThat(prompts).allSatisfy(
+            prompt -> assertThat(getTexts(prompt.getInstructions()))
+                .filteredOn(WorkspaceInstructionsAdvisor.INSTRUCTIONS::equals)
+                .hasSize(1));
+    }
+
+    @Test
+    void testWorkspaceSystemPromptIsNotLookedUpWithoutAnActionContextAware() throws Exception {
+        WorkspaceSystemPromptAdvisorProvider workspaceSystemPromptAdvisorProvider = mock(
+            WorkspaceSystemPromptAdvisorProvider.class);
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = AiAgentChatAction.of(
+            mock(AiAgentToolFacade.class),
+            createClusterElementDefinitionService(
+                createChatModel(new ArrayList<>(), callNumber -> finalAnswer()), null),
+            createToolCallingManagerFactory(), List.of(), List.of(workspaceSystemPromptAdvisorProvider));
+
+        getPerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            mock(ActionContext.class));
+
+        verifyNoInteractions(workspaceSystemPromptAdvisorProvider);
     }
 
     @Test
@@ -1546,7 +1622,20 @@ class AiAgentChatActionTest {
         return AiAgentChatAction.of(
             mock(AiAgentToolFacade.class),
             createClusterElementDefinitionService(createChatModel(prompts, responseFunction), chatMemoryResult),
-            createToolCallingManagerFactory(), List.of());
+            createToolCallingManagerFactory(), List.of(), List.of());
+    }
+
+    private static ActionContextAware createWorkflowActionContext(
+        AtomicReference<ActionContext.Suspend> suspendReference) {
+
+        ActionContextAware actionContext = createActionContext(suspendReference);
+
+        when(actionContext.getJobPrincipalId()).thenReturn(5L);
+        when(actionContext.getPlatformType()).thenReturn(PlatformType.AUTOMATION);
+        when(actionContext.getWorkflowId()).thenReturn("workflow1");
+        when(actionContext.isEditorEnvironment()).thenReturn(true);
+
+        return actionContext;
     }
 
     private static ActionContextAware createRecordingActionContext(
@@ -1598,6 +1687,7 @@ class AiAgentChatActionTest {
 
         return AiAgentChatAction.of(
             mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+            List.of(),
             List.of());
     }
 
@@ -1695,6 +1785,35 @@ class AiAgentChatActionTest {
         @Override
         public int getOrder() {
             return order;
+        }
+    }
+
+    private static final class WorkspaceInstructionsAdvisor implements CallAdvisor {
+
+        private static final String INSTRUCTIONS = "Always answer in German.";
+
+        @Override
+        public ChatClientResponse adviseCall(ChatClientRequest chatClientRequest, CallAdvisorChain callAdvisorChain) {
+            Prompt prompt = chatClientRequest.prompt();
+
+            List<Message> messages = new ArrayList<>(prompt.getInstructions());
+
+            messages.addFirst(new SystemMessage(INSTRUCTIONS));
+
+            return callAdvisorChain.nextCall(
+                chatClientRequest.mutate()
+                    .prompt(new Prompt(messages, prompt.getOptions()))
+                    .build());
+        }
+
+        @Override
+        public String getName() {
+            return "workspaceInstructions";
+        }
+
+        @Override
+        public int getOrder() {
+            return HIGHEST_PRECEDENCE + 500;
         }
     }
 

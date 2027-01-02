@@ -44,7 +44,7 @@ import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRuleApprovalChannel;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRuleSettings;
 import com.bytechef.ee.platform.component.rule.repository.ComponentRuleRepository;
-import com.bytechef.ee.platform.component.rule.workspace.JobPrincipalWorkspaceResolver;
+import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceResolver;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
