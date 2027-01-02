@@ -258,6 +258,8 @@ public class WorkflowChatRequestFollower {
         Set<Long> seenJobIds = new HashSet<>();
         Deque<Job> remainingJobs = new ArrayDeque<>();
 
+        boolean limitReached = false;
+
         seenJobIds.add(job.getId());
         remainingJobs.add(job);
 
@@ -274,20 +276,28 @@ public class WorkflowChatRequestFollower {
             calledJobIds.addAll(JobSuspends.fetchRunningSubflowJobIds(currentJob));
 
             for (Long calledJobId : calledJobIds) {
+                if (seenJobIds.contains(calledJobId)) {
+                    continue;
+                }
+
                 if (seenJobIds.size() >= MAX_LOOKED_AT_JOBS) {
-                    log.warn(
-                        "Run {} called more than {} workflows, so a request may be missing in its chat", job.getId(),
-                        MAX_LOOKED_AT_JOBS);
+                    limitReached = true;
 
-                    return waitingJobs;
+                    break;
                 }
 
-                if (seenJobIds.add(calledJobId)) {
-                    jobService.fetchJob(calledJobId)
-                        .filter(calledJob -> !isEnded(calledJob))
-                        .ifPresent(remainingJobs::add);
-                }
+                seenJobIds.add(calledJobId);
+
+                jobService.fetchJob(calledJobId)
+                    .filter(calledJob -> !isEnded(calledJob))
+                    .ifPresent(remainingJobs::add);
             }
+        }
+
+        if (limitReached) {
+            log.warn(
+                "Run {} called more than {} workflows, so a request may be missing in its chat", job.getId(),
+                MAX_LOOKED_AT_JOBS);
         }
 
         return waitingJobs;
