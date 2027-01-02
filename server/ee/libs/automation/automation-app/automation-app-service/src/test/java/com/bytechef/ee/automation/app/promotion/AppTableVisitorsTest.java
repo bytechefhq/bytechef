@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,6 +28,9 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * @version ee
@@ -96,6 +100,71 @@ class AppTableVisitorsTest {
             .isEqualTo(toPart(getScreenConstant(linkTexts, "OPEN_TABLE_SEARCHERS")));
         assertThat(bytechefVisitors.describeSearchers(need))
             .isEqualTo(toPart(getScreenConstant(linkTexts, "TABLE_SEARCHERS")));
+    }
+
+    @ParameterizedTest(name = "standalone {0}, owner column {1}")
+    @CsvSource(nullValues = "null", value = {
+        "true, null, TABLE_OPEN_FILES_SENTENCE",
+        "false, null, TABLE_ROW_FILES_SENTENCE",
+        "true, owner, TABLE_OWN_FILES_SENTENCE",
+        "false, owner, TABLE_OWN_FILES_SENTENCE"
+    })
+    void testWhoCanOpenFilesIsDescribedAsOnTheScreens(
+        boolean standalone, @Nullable String ownerColumn, String screenConstant) {
+
+        String sentence = toPart(getScreenConstant(visitorTexts, screenConstant));
+
+        assertThat(describeFiles(standalone, Set.of(AppDataTableOperation.READ), ownerColumn, List.of("photo")))
+            .containsExactly(sentence);
+    }
+
+    @ParameterizedTest(name = "standalone {0}")
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testEachWritableFileColumnIsDescribedAsOnTheScreens(boolean standalone) {
+        String sentence = toPart(getScreenConstant(visitorTexts, "TABLE_ADD_FILES_SENTENCE"))
+            .replace("'. Files", "', and files");
+        String photoSentence = sentence.replace("{column}", "photo");
+        String contractSentence = sentence.replace("{column}", "contract");
+
+        List<String> writableColumns = List.of("title", "Photo", "contract");
+
+        assertThat(describeFiles(standalone, Set.of(AppDataTableOperation.CREATE), null, writableColumns))
+            .containsExactly(contractSentence, photoSentence);
+        assertThat(describeFiles(standalone, Set.of(AppDataTableOperation.UPDATE), "owner", List.of("photo")))
+            .containsExactly(photoSentence);
+        assertThat(describeFiles(standalone, Set.of(AppDataTableOperation.CREATE), null, List.of("title"))).isEmpty();
+        assertThat(describeFiles(standalone, Set.of(AppDataTableOperation.DELETE), null, writableColumns)).isEmpty();
+    }
+
+    @Test
+    void testATableWithoutAFileColumnSaysNothingAboutFiles() {
+        TableNeed need = new TableNeed(
+            "people", Map.of("title", ColumnType.STRING), Set.of(AppDataTableOperation.values()), null,
+            List.of("title"), Map.of());
+
+        assertThat(new AppTableVisitors(false, false).describeRows(need)).isEmpty();
+        assertThat(new AppTableVisitors(true, false).describeRows(need)).hasSize(1);
+    }
+
+    private static List<String> describeFiles(
+        boolean standalone, Set<AppDataTableOperation> operations, @Nullable String ownerColumn,
+        List<String> writableColumns) {
+
+        Map<String, ColumnType> columns = Map.of(
+            "contract", ColumnType.FILE, "owner", ColumnType.STRING, "photo", ColumnType.FILE, "title",
+            ColumnType.STRING);
+
+        TableNeed need = new TableNeed("people", columns, operations, ownerColumn, writableColumns, Map.of());
+
+        AppTableVisitors visitors = new AppTableVisitors(standalone, false);
+
+        List<String> sentences = visitors.describeRows(need);
+
+        return sentences.stream()
+            .filter(sentence -> sentence.contains("file"))
+            .toList();
     }
 
     private static List<Set<AppDataTableOperation>> getOperationSets() {

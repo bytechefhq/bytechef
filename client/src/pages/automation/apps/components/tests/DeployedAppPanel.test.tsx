@@ -382,6 +382,46 @@ describe('DeployedAppPanel', () => {
             ]);
         });
 
+        describe('with files', () => {
+            const openFilesSentence = 'Whoever the app lets in can open these files.';
+
+            const ownFilesSentence =
+                'Through this use of the table, only the person whose row it is can open the file.';
+
+            const openFileNeed = {
+                columns: {owner_id: 'STRING', photo: 'FILE'},
+                operations: ['READ'],
+                ownerColumn: null,
+                tableName: 'stock',
+                writableColumns: [],
+            };
+
+            const ownedFileNeed = {...openFileNeed, ownerColumn: 'owner_id'};
+
+            it('says that files stay private when every live version keeps the rows apart', () => {
+                expect(getSentences(openFileNeed, [ownedFileNeed, ownedFileNeed])).toEqual([
+                    signInSentence,
+                    ownFilesSentence,
+                ]);
+            });
+
+            it.each([
+                ['first', [openFileNeed, ownedFileNeed]],
+                ['second', [ownedFileNeed, openFileNeed]],
+            ])('does not call files private when the %s live version opens them to everybody', (_case, liveNeeds) => {
+                const sentences = getSentences(ownedFileNeed, liveNeeds);
+
+                expect(sentences).toContain(openFilesSentence);
+                expect(sentences).not.toContain(ownFilesSentence);
+            });
+
+            it('keeps the note when the version without an owner column reads no files', () => {
+                expect(getSentences(ownedFileNeed, [{...openFileNeed, columns: {}}, ownedFileNeed])).toContain(
+                    ownFilesSentence
+                );
+            });
+        });
+
         it('keeps the texts of the confirmed need for an app ByteChef runs', () => {
             expect(getSentences(openNeed, [{...openNeed, writableColumns: []}], 'BYTECHEF')).toEqual([
                 shownSentence,

@@ -110,6 +110,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -130,7 +131,9 @@ abstract class AbstractDataTableFileRowIntTest {
     private static final long APP_INSTANCE_ID = 9;
     private static final byte[] CONTENT = "content".getBytes(StandardCharsets.UTF_8);
     static final long ENVIRONMENT_ID = 0;
-    private static final String REFUSED_VALUE_MESSAGE =
+    private static final String REFUSED_FILE_MESSAGE = "Column 'photo' accepts no files here";
+    private static final String REFUSED_INSERT_MESSAGE = "Column 'photo' accepts only an uploaded file or nothing";
+    private static final String REFUSED_UPDATE_MESSAGE =
         "Column 'photo' accepts only an uploaded file, the file it already has, or nothing";
     private static final long UPLOADED_BY = 7;
     private static final long WORKSPACE_ID = 1;
@@ -587,6 +590,76 @@ abstract class AbstractDataTableFileRowIntTest {
     }
 
     @Test
+    void testFileReplacedDuringAReadShowsTheNewFileWhileTheRowMatches() {
+        long rowId = insertRow(productsId, "Plum", null);
+
+        attachPhoto(rowId);
+
+        DataTableFileUpload dataTableFileUpload = storeUpload(productsId, "photo");
+
+        List<DataTableRow> dataTableRows = findRowsWhile(
+            toConditions(new DataTableRowFilter("title", Operation.EQUALS, "Plum")),
+            () -> dataTableRowService.updateRow(
+                productsId, rowId, Map.of("photo", dataTableFileUpload), ENVIRONMENT_ID),
+            Set.of(), 2);
+
+        assertThat(dataTableRows).singleElement()
+            .satisfies(
+                dataTableRow -> assertRow(
+                    dataTableRow, "Plum",
+                    toFileValue(getUploadedFileId(dataTableFileUpload), "cat.png", "image/png", true), null));
+    }
+
+    @Test
+    void testFileReplacedDuringAReadGivesNullOnceTheRowNoLongerMatches(CapturedOutput capturedOutput) {
+        long rowId = insertRow(productsId, "Plum", null);
+
+        attachPhoto(rowId);
+
+        DataTableFileUpload dataTableFileUpload = storeUpload(productsId, "photo");
+
+        List<DataTableRow> dataTableRows = findRowsWhile(
+            toConditions(new DataTableRowFilter("title", Operation.EQUALS, "Plum")),
+            () -> dataTableRowService.updateRow(
+                productsId, rowId, Map.of("title", "Pear", "photo", dataTableFileUpload), ENVIRONMENT_ID),
+            Set.of(), 1);
+
+        assertThat(dataTableRows).singleElement()
+            .satisfies(dataTableRow -> assertRow(dataTableRow, "Plum", null, null));
+        assertThat(capturedOutput.getAll()).doesNotContain("that do not exist");
+    }
+
+    @Test
+    void testOnlyRowsWithAMissingFileAreReadAgainForSeveralConditionGroups() {
+        long firstRowId = insertRow(productsId, "Plum", null);
+        long secondRowId = insertRow(productsId, "Pear", null);
+        long changedRowId = insertRow(productsId, "Fig", null);
+
+        long firstFileId = attachPhoto(firstRowId);
+        long secondFileId = attachPhoto(secondRowId);
+
+        attachPhoto(changedRowId);
+
+        DataTableFileUpload dataTableFileUpload = storeUpload(productsId, "photo");
+
+        DataTableRowConditions conditions = DataTableRowConditions.anyOf(
+            List.of(
+                List.of(new DataTableRowFilter("title", Operation.EQUALS, "Plum")),
+                List.of(new DataTableRowFilter("title", Operation.IN, List.of("Pear", "Fig")))));
+
+        List<DataTableRow> dataTableRows = findRowsWhile(
+            conditions,
+            () -> dataTableRowService.updateRow(
+                productsId, changedRowId, Map.of("title", "Kiwi", "photo", dataTableFileUpload), ENVIRONMENT_ID),
+            Set.of(firstFileId, secondFileId), 1);
+
+        assertThat(dataTableRows).hasSize(3);
+        assertRow(dataTableRows.getFirst(), "Plum", toFileValue(firstFileId, "cat.png", "image/png", true), null);
+        assertRow(dataTableRows.get(1), "Pear", toFileValue(secondFileId, "cat.png", "image/png", true), null);
+        assertRow(dataTableRows.getLast(), "Fig", null, null);
+    }
+
+    @Test
     void testFileClearedDuringAReadGivesNull(CapturedOutput capturedOutput) {
         long rowId = insertRow(productsId, "Plum", null);
 
@@ -629,7 +702,34 @@ abstract class AbstractDataTableFileRowIntTest {
 
         assertThat(dataTableRows).singleElement()
             .satisfies(dataTableRow -> assertRow(dataTableRow, "Plum", null, null));
-        assertThat(capturedOutput.getAll()).doesNotContain("that do not exist");
+        assertThat(capturedOutput.getAll()).doesNotContain("that do not exist")
+            .containsPattern(
+                "WARN.*A column of data table " + productsId + " in environment " + ENVIRONMENT_ID +
+                    " was removed while its rows were read again: " + BadSqlGrammarException.class.getName() +
+                    " \\(SQL state [0-9A-Z]{5}\\)");
+    }
+
+    @Test
+    void testColumnOfAConditionRemovedDuringAReadIsReportedWithoutItsValue(CapturedOutput capturedOutput) {
+        long rowId = insertRow(productsId, "Plum", null);
+
+        attachPhoto(rowId);
+
+        List<DataTableRow> dataTableRows = findRowsWhile(
+            toConditions(new DataTableRowFilter("title", Operation.EQUALS, "Plum")),
+            () -> dataTableService.removeColumn(productsId, "title", ENVIRONMENT_ID), Set.of(), 1);
+
+        assertThat(dataTableRows).singleElement()
+            .satisfies(dataTableRow -> assertRow(dataTableRow, "Plum", null, null));
+
+        String output = capturedOutput.getAll();
+
+        assertThat(output.lines()
+            .filter(line -> line.contains("was removed while its rows were read again")))
+                .singleElement()
+                .asString()
+                .contains("WARN", BadSqlGrammarException.class.getName())
+                .doesNotContain("Plum", "SELECT");
     }
 
     @Test
@@ -679,19 +779,19 @@ abstract class AbstractDataTableFileRowIntTest {
             Map<String, Object> values = Map.of("Photo", value);
 
             assertColumnRefused(
-                () -> dataTableRowService.insertRow(productsId, values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
+                () -> dataTableRowService.insertRow(productsId, values, ENVIRONMENT_ID), REFUSED_INSERT_MESSAGE);
             assertColumnRefused(
-                () -> dataTableRowService.upsertRow(productsId, "e1", values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
+                () -> dataTableRowService.upsertRow(productsId, "e1", values, ENVIRONMENT_ID), REFUSED_FILE_MESSAGE);
         }
 
         assertColumnRefused(
             () -> dataTableRowService.updateRows(
                 productsId, toConditions(new DataTableRowFilter("title", Operation.EQUALS, "Plum")),
                 Map.of("photo", fileId), ENVIRONMENT_ID),
-            REFUSED_VALUE_MESSAGE);
+            REFUSED_FILE_MESSAGE);
         assertThatThrownBy(
             () -> dataTableRowService.insertRows(productsId, List.of(Map.of("photo", fileId)), ENVIRONMENT_ID))
-                .hasMessage("Record 1: " + REFUSED_VALUE_MESSAGE + "; no record was inserted");
+                .hasMessage("Record 1: " + REFUSED_FILE_MESSAGE + "; no record was inserted");
 
         List<DataTableRow> dataTableRows = dataTableRowService.listRows(productsId, 10, 0, ENVIRONMENT_ID);
 
@@ -839,10 +939,10 @@ abstract class AbstractDataTableFileRowIntTest {
             Map<String, Object> values = Map.of("title", "changed", "photo", refusedValue);
 
             assertColumnRefused(
-                () -> dataTableRowService.updateRow(productsId, rowId, values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
+                () -> dataTableRowService.updateRow(productsId, rowId, values, ENVIRONMENT_ID), REFUSED_UPDATE_MESSAGE);
             assertColumnRefused(
                 () -> dataTableRowService.updateRow(productsId, emptyRowId, values, ENVIRONMENT_ID),
-                REFUSED_VALUE_MESSAGE);
+                REFUSED_UPDATE_MESSAGE);
         }
 
         assertThatThrownBy(
@@ -947,16 +1047,16 @@ abstract class AbstractDataTableFileRowIntTest {
         Map<String, Object> values = Map.of("title", "changed", "photo", dataTableFileUpload);
 
         assertColumnRefused(
-            () -> dataTableRowService.upsertRow(productsId, "e1", values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
+            () -> dataTableRowService.upsertRow(productsId, "e1", values, ENVIRONMENT_ID), REFUSED_FILE_MESSAGE);
         assertColumnRefused(
-            () -> dataTableRowService.upsertRow(productsId, "e2", values, ENVIRONMENT_ID), REFUSED_VALUE_MESSAGE);
+            () -> dataTableRowService.upsertRow(productsId, "e2", values, ENVIRONMENT_ID), REFUSED_FILE_MESSAGE);
         assertColumnRefused(
             () -> dataTableRowService.updateRows(
                 productsId, toConditions(new DataTableRowFilter("title", Operation.EQUALS, "Plum")), values,
                 ENVIRONMENT_ID),
-            REFUSED_VALUE_MESSAGE);
+            REFUSED_FILE_MESSAGE);
 
-        String recordMessage = "Record 1: " + REFUSED_VALUE_MESSAGE + "; no record was inserted";
+        String recordMessage = "Record 1: " + REFUSED_FILE_MESSAGE + "; no record was inserted";
 
         assertThatThrownBy(() -> dataTableRowService.insertRows(productsId, List.of(values), ENVIRONMENT_ID))
             .hasMessage(recordMessage);
@@ -1114,7 +1214,7 @@ abstract class AbstractDataTableFileRowIntTest {
         for (Object value : List.of(fileId, "abc", toFileValue(fileId, "cat.png", "image/png", true))) {
             assertColumnRefused(
                 () -> dataTableRowService.updateRows(productsId, conditions, Map.of("photo", value), ENVIRONMENT_ID),
-                REFUSED_VALUE_MESSAGE);
+                REFUSED_FILE_MESSAGE);
         }
 
         List<DataTableRow> updatedRows = dataTableRowService.updateRows(
@@ -1471,6 +1571,25 @@ abstract class AbstractDataTableFileRowIntTest {
     }
 
     private List<DataTableRow> listRowsWhile(Runnable change, Set<Long> foundFileIds, int fileQueryCount) {
+        return findRowsWhile(DataTableRowConditions.matchAll(), change, foundFileIds, fileQueryCount);
+    }
+
+    private void dropDefault(String columnName) {
+        jdbcTemplate.execute(
+            "ALTER TABLE " + getQuotedPhysicalName(productsId) + " ALTER COLUMN \"" + columnName + "\" DROP DEFAULT");
+    }
+
+    private List<Long> findRowIds(DataTableRowFilter dataTableRowFilter) {
+        return dataTableRowService.findRows(
+            productsId, toConditions(dataTableRowFilter), List.of(), 10, 0, ENVIRONMENT_ID)
+            .stream()
+            .map(DataTableRow::id)
+            .toList();
+    }
+
+    private List<DataTableRow> findRowsWhile(
+        DataTableRowConditions conditions, Runnable change, Set<Long> foundFileIds, int fileQueryCount) {
+
         DataTableFileService changingDataTableFileService = mock(
             DataTableFileService.class, delegatesTo(dataTableFileService));
 
@@ -1489,24 +1608,12 @@ abstract class AbstractDataTableFileRowIntTest {
         DataTableRowService changingDataTableRowService = createDataTableRowService(
             dataTableFileColumnRepository, changingDataTableFileService);
 
-        List<DataTableRow> dataTableRows = changingDataTableRowService.listRows(productsId, 10, 0, ENVIRONMENT_ID);
+        List<DataTableRow> dataTableRows = changingDataTableRowService.findRows(
+            productsId, conditions, List.of(), 10, 0, ENVIRONMENT_ID);
 
         verify(changingDataTableFileService, times(fileQueryCount)).getFiles(anyLong(), anyLong(), anyCollection());
 
         return dataTableRows;
-    }
-
-    private void dropDefault(String columnName) {
-        jdbcTemplate.execute(
-            "ALTER TABLE " + getQuotedPhysicalName(productsId) + " ALTER COLUMN \"" + columnName + "\" DROP DEFAULT");
-    }
-
-    private List<Long> findRowIds(DataTableRowFilter dataTableRowFilter) {
-        return dataTableRowService.findRows(
-            productsId, toConditions(dataTableRowFilter), List.of(), 10, 0, ENVIRONMENT_ID)
-            .stream()
-            .map(DataTableRow::id)
-            .toList();
     }
 
     private DataTableRow getEventRow(DataTableWebhookType dataTableWebhookType) {

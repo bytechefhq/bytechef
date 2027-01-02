@@ -1,5 +1,5 @@
 import {APP_DATA_TABLE_OPERATION_LABELS, APP_SERVER_SET_VALUE_TYPE_LABELS} from '@/pages/automation/apps/constants';
-import {type AppLinkTextI, describeLinkTexts, isLinkWritable} from '@/pages/automation/apps/utils/appLinkTexts';
+import {type AppLinkTextI, describeLinkTexts, isColumnWritable} from '@/pages/automation/apps/utils/appLinkTexts';
 import {AppDataTableOperation, AppServerSetValueType, ColumnType} from '@/shared/middleware/graphql';
 
 import {type ByteChefAppPlanType, type PlannedTableType, type PlannedWorkflowType} from './toolApprovalArguments';
@@ -167,7 +167,7 @@ const getTableLinks = (table: PlannedTableType, tables: PlannedTableType[], name
             labelColumn: reviewedLink?.labelColumn ?? plannedLink?.labelColumn,
             tableKey: linkTo?.tableKey,
             tableName: reviewedLink?.tableName,
-            writable: reviewedLink?.writable ?? isLinkWritable(table, column),
+            writable: reviewedLink?.writable ?? isColumnWritable(table, column),
         };
     });
 };

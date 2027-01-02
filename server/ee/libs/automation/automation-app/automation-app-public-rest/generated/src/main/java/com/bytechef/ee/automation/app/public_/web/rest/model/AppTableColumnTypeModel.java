@@ -20,7 +20,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
  * Gets or Sets AppTableColumnType
  */
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-24T23:38:12.636904+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-27T01:56:15.258619+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public enum AppTableColumnTypeModel {
   
   STRING("STRING"),
@@ -35,7 +35,9 @@ public enum AppTableColumnTypeModel {
   
   BOOLEAN("BOOLEAN"),
   
-  LINK("LINK");
+  LINK("LINK"),
+  
+  FILE("FILE");
 
   private final String value;
 

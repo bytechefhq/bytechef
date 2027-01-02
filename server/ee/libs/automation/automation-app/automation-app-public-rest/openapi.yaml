@@ -730,6 +730,119 @@ paths:
           $ref: "#/components/responses/internalServerError"
         "504":
           $ref: "#/components/responses/gatewayTimeout"
+  /tables/{tableKey}/uploads:
+    post:
+      description: "Stores a file for a file column. The body is the file itself. The answer names the upload, and a row\
+        \ takes the file when an insert or an update sets the column to {uploadId}. An upload that no row takes is\
+        \ removed later. Needs a signed-in person, also for a table that visitors may use. It does not count towards\
+        \ the limit of calls per minute, but uploads have limits of their own (429)."
+      summary: "Uploads a file for a data table"
+      tags:
+        - "app-table"
+      operationId: "uploadTableFile"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/tableKey"
+        - $ref: "#/components/parameters/tableRows"
+        - name: "column"
+          description: "The file column, given once."
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "X-ByteChef-File-Name"
+          description: "The name of the file, percent-encoded as UTF-8."
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: "string"
+              format: "binary"
+      responses:
+        "201":
+          description: "The upload."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppFileUpload"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "413":
+          $ref: "#/components/responses/contentTooLarge"
+        "415":
+          $ref: "#/components/responses/unsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+        "507":
+          $ref: "#/components/responses/insufficientStorage"
+  /tables/{tableKey}/files:
+    post:
+      description: "Reads the file in a cell of a row. The answer is the file itself, always as an attachment. It does\
+        \ not count towards the limit of calls per minute, but reads have limits of their own (429)."
+      summary: "Reads a file of a data table"
+      tags:
+        - "app-table"
+      operationId: "readTableFile"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/tableKey"
+        - $ref: "#/components/parameters/tableRows"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppFileQuery"
+      responses:
+        "200":
+          description: "The file. The content type is the one stored with it and can come from the name of the file. An app\
+            \ that sends the file on to a browser passes Content-Type, Content-Disposition, X-Content-Type-Options and\
+            \ Content-Security-Policy on unchanged."
+          headers:
+            Content-Disposition:
+              description: "attachment, with the name of the file."
+              schema:
+                type: "string"
+          content:
+            '*/*':
+              schema:
+                type: "string"
+                format: "binary"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "413":
+          $ref: "#/components/responses/contentTooLarge"
+        "415":
+          $ref: "#/components/responses/unsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
   /api/{path}:
     parameters:
       - name: "path"
@@ -1524,6 +1637,7 @@ components:
         - "DATE_TIME"
         - "BOOLEAN"
         - "LINK"
+        - "FILE"
     AppTableOperation:
       type: "string"
       enum:
@@ -1589,8 +1703,9 @@ components:
           type: "string"
     AppTableRow:
       description: "A row: its id and the columns the app may read. A date is text, a whole number beyond plus or\
-        \ minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, and a link\
-        \ is null or an object with id, label and values."
+        \ minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, a link\
+        \ is null or an object with id, label and values, and a file is null or an object with id, name, size,\
+        \ type and isPicture."
       type: "object"
       required:
         - "id"
@@ -1598,13 +1713,59 @@ components:
         id:
           description: "An integer, or a string when the id is beyond plus or minus 9007199254740991."
       additionalProperties: true
+    AppFileQuery:
+      type: "object"
+      required:
+        - "rowId"
+        - "column"
+      properties:
+        rowId:
+          description: "The id of the row, an integer or a string."
+        column:
+          description: "The file column."
+          type: "string"
+        purpose:
+          description: "What the file is read for. SHOW: the app shows it on the screen, and the read is not listed in\
+            \ the activity of the app. SAVE, or nothing: a person gets the file, and the read is listed."
+          type: "string"
+          enum:
+            - "SAVE"
+            - "SHOW"
+    AppFileUpload:
+      description: "An uploaded file that no row has yet."
+      type: "object"
+      required:
+        - "uploadId"
+        - "name"
+        - "size"
+        - "type"
+        - "isPicture"
+      properties:
+        uploadId:
+          description: "The id that a row takes the file with."
+          type: "string"
+        name:
+          type: "string"
+        size:
+          description: "The size in bytes."
+          type: "integer"
+          format: "int64"
+        type:
+          description: "The content type of the file. It can come from the name of the file, so an app never decides by it\
+            \ whether to show the file in a page; isPicture says that."
+          type: "string"
+        isPicture:
+          description: "Whether the file is a picture that an app may show in a page. An app offers any other file as a\
+            \ download only."
+          type: "boolean"
     AppTableRowValues:
       type: "object"
       required:
         - "values"
       properties:
         values:
-          description: "The values by writable column. A link takes the id of a row or null."
+          description: "The values by writable column. A link takes the id of a row or null. A file takes an object with\
+            \ the uploadId of an upload or null."
           type: "object"
           additionalProperties: true
     AppTableCondition:

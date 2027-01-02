@@ -447,6 +447,23 @@ describe('AppPreviewTab', () => {
             expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
         });
 
+        it('says who can open and add files for an app ByteChef runs', () => {
+            useTableNeed({
+                columns: [{name: 'photo', type: 'FILE'}],
+                operations: ['CREATE', 'READ'],
+                writableColumns: ['photo'],
+            });
+
+            renderTab('BYTECHEF');
+
+            const texts = within(screen.getByRole('list', {name: 'Who reaches the rows'}));
+
+            expect(texts.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+                'Everyone who can see a row can also open its file.',
+                "People can add a file to 'photo'. Files are not checked for viruses.",
+            ]);
+        });
+
         it('asks for no data tables before it knows the rights of the person', () => {
             useTableNeed();
 

@@ -229,7 +229,7 @@ class AppTableStatusCommandTest {
     }
 
     @Test
-    void testStatusOfAnAppRunByByteChefHasNoWarnings() throws Exception {
+    void testStatusOfAnAppRunByByteChefWithoutFilesHasNoWarnings() throws Exception {
         instance(7, "BYTECHEF", "REQUIRED", ",\"projectDeploymentId\":15,\"inVersion\":true,\"projectVersion\":4");
         route(INSTANCES_PATH + "7/confirmed-needs", confirmedNeeds(need("orders", 11, true, ORDERS_NEED)));
         route(INSTANCES_PATH + "7/missing-needs", "[]");
@@ -240,6 +240,24 @@ class AppTableStatusCommandTest {
             .asBoolean());
         assertEquals(0, tables.at("/0/warnings")
             .size());
+    }
+
+    @Test
+    void testStatusOfAnAppRunByByteChefWarnsAboutFiles() throws Exception {
+        String photosNeed =
+            "{\"tableName\":\"orders\",\"columns\":{\"photo\":\"FILE\"},\"operations\":[\"CREATE\",\"READ\"],"
+                + "\"writableColumns\":[\"photo\"]}";
+
+        instance(7, "BYTECHEF", "REQUIRED", ",\"projectDeploymentId\":15,\"inVersion\":true,\"projectVersion\":4");
+        route(INSTANCES_PATH + "7/confirmed-needs", confirmedNeeds(need("orders", 11, true, photosNeed)));
+        route(INSTANCES_PATH + "7/missing-needs", "[]");
+
+        assertEquals(
+            OBJECT_MAPPER.valueToTree(
+                List.of(
+                    "Everyone who can see a row can also open its file.",
+                    "People can add a file to 'photo'. Files are not checked for viruses.")),
+            statusTables(7).at("/0/warnings"));
     }
 
     @Test

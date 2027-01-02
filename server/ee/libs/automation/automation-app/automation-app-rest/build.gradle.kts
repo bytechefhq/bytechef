@@ -29,6 +29,7 @@ dependencies {
     testImplementation(project(":server:libs:config:static-resources-config"))
     testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
+    testImplementation(project(":server:libs:platform:platform-data-table:platform-data-table-service"))
     testImplementation(project(":server:libs:platform:platform-security:platform-security-api"))
     testImplementation(project(":server:libs:platform:platform-user:platform-user-api"))
     testImplementation(project(":server:libs:core:rest:rest-impl"))

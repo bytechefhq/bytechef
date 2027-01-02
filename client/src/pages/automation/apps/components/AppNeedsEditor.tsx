@@ -15,6 +15,7 @@ import {
     addLink,
     chooseDataTable,
     getLinkableColumns,
+    hasFileColumn,
     removeLink,
     toLinkNeeds,
     toggleLinkedColumn,
@@ -254,7 +255,11 @@ const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: 
         ),
     ];
 
-    const fileColumns = (needDataTable?.columns ?? []).filter(({type}) => type === ColumnType.File);
+    const unusableFileColumns = isStandalone
+        ? []
+        : (needDataTable?.columns ?? []).filter(
+              ({name, type}) => type === ColumnType.File && !hasFileColumn(need, name)
+          );
 
     const unusableLinkColumns = (needDataTable?.columns ?? []).filter(
         ({name, type}) => type === ColumnType.Link && !links.some(({column}) => column === name)
@@ -272,7 +277,7 @@ const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: 
                         const dataTable = dataTables.find((table) => table.baseName === item?.value);
 
                         if (dataTable) {
-                            onChange(chooseDataTable(need, dataTable, dataTables));
+                            onChange(chooseDataTable(need, dataTable, dataTables, isStandalone));
                         }
                     }}
                     value={need.tableName || undefined}
@@ -364,9 +369,9 @@ const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: 
                 </p>
             )}
 
-            {fileColumns.length > 0 && (
+            {unusableFileColumns.length > 0 && (
                 <p className="text-sm break-words text-content-neutral-secondary">
-                    {`File columns of the data table that an app cannot use: ${fileColumns.map(({name}) => toVisibleName(name)).join(', ')}`}
+                    {`File columns that an app run by ByteChef cannot use yet: ${unusableFileColumns.map(({name}) => toVisibleName(name)).join(', ')}`}
                 </p>
             )}
 

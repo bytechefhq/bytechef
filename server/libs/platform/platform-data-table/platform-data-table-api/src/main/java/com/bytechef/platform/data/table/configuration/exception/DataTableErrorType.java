@@ -50,6 +50,8 @@ public class DataTableErrorType extends AbstractErrorType {
     public static final DataTableErrorType FILE_EMPTY = new DataTableErrorType(124);
     public static final DataTableErrorType FILE_NOT_STORED = new DataTableErrorType(125);
     public static final DataTableErrorType FILE_NOT_READ = new DataTableErrorType(126);
+    public static final DataTableErrorType FILE_NAME_INVALID = new DataTableErrorType(127);
+    public static final DataTableErrorType FILE_READ_LIMIT_EXCEEDED = new DataTableErrorType(128);
 
     private DataTableErrorType(int errorKey) {
         super(DataTableErrorType.class, errorKey);

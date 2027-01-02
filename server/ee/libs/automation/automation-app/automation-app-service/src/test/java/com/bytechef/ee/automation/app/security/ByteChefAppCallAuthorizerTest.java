@@ -16,6 +16,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -96,6 +97,18 @@ class ByteChefAppCallAuthorizerTest {
     }
 
     @Test
+    void testReturnsTheSamePrincipalWithoutCounting() {
+        AppPrincipal appPrincipal = TenantContext.callWithTenantId(
+            "000042", () -> byteChefAppCallAuthorizer.authorizeWithoutCounting(APP_INSTANCE_ID));
+
+        assertThat(appPrincipal).isEqualTo(
+            new AppPrincipal(
+                "000042", 1L, APP_INSTANCE_ID, 7L, Environment.PRODUCTION, new AppUser(5L, "viewer")));
+
+        verifyNoInteractions(appCallRateLimiter);
+    }
+
+    @Test
     void testRefusesWithoutAppUseBeforeAnythingIsRead() {
         when(permissionService.hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_USE")).thenReturn(false);
 
@@ -139,6 +152,13 @@ class ByteChefAppCallAuthorizerTest {
         assertThat(appPrincipal.environment()).isEqualTo(Environment.DEVELOPMENT);
 
         verify(appCallRateLimiter).countCall(appPrincipal);
+
+        assertThat(
+            TenantContext.callWithTenantId(
+                "000042", () -> byteChefAppCallAuthorizer.authorizeWithoutCounting(APP_INSTANCE_ID)))
+                    .isEqualTo(appPrincipal);
+
+        verifyNoMoreInteractions(appCallRateLimiter);
     }
 
     @Test
@@ -231,6 +251,9 @@ class ByteChefAppCallAuthorizerTest {
         Throwable throwable = catchThrowable(() -> byteChefAppCallAuthorizer.authorize(APP_INSTANCE_ID));
 
         assertThat(throwable).isInstanceOf(AccessDeniedException.class);
+        assertThatExceptionOfType(AccessDeniedException.class)
+            .isThrownBy(() -> byteChefAppCallAuthorizer.authorizeWithoutCounting(APP_INSTANCE_ID))
+            .withMessage(throwable.getMessage());
 
         verifyNoInteractions(appCallRateLimiter);
 

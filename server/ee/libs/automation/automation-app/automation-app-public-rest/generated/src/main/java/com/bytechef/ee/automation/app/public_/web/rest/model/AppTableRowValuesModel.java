@@ -23,7 +23,7 @@ import jakarta.annotation.Generated;
  */
 
 @JsonTypeName("AppTableRowValues")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-24T23:38:12.636904+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-27T01:56:15.258619+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppTableRowValuesModel {
 
   private Map<String, Object> values = new HashMap<>();
@@ -53,11 +53,11 @@ public class AppTableRowValuesModel {
   }
 
   /**
-   * The values by writable column. A link takes the id of a row or null.
+   * The values by writable column. A link takes the id of a row or null. A file takes an object with the uploadId of an upload or null.
    * @return values
    */
   @NotNull 
-  @Schema(name = "values", description = "The values by writable column. A link takes the id of a row or null.", requiredMode = Schema.RequiredMode.REQUIRED)
+  @Schema(name = "values", description = "The values by writable column. A link takes the id of a row or null. A file takes an object with the uploadId of an upload or null.", requiredMode = Schema.RequiredMode.REQUIRED)
   @JsonProperty("values")
   public Map<String, Object> getValues() {
     return values;

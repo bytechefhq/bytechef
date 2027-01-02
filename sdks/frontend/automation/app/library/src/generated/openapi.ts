@@ -223,6 +223,26 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/tables/{tableKey}/files": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Reads a file of a data table
+         * @description Reads the file in a cell of a row. The answer is the file itself, always as an attachment. It does not count towards the limit of calls per minute, but reads have limits of their own (429).
+         */
+        readonly post: operations["readTableFile"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/tables/{tableKey}/options": {
         readonly parameters: {
             readonly query?: never;
@@ -321,6 +341,26 @@ export type paths = {
          * @description Groups the rows of a data table and computes a count, a sum, an average, a minimum or a maximum per group.
          */
         readonly post: operations["summarizeTableRows"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/tables/{tableKey}/uploads": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Uploads a file for a data table
+         * @description Stores a file for a file column. The body is the file itself. The answer names the upload, and a row takes the file when an insert or an update sets the column to {uploadId}. An upload that no row takes is removed later. Needs a signed-in person, also for a table that visitors may use. It does not count towards the limit of calls per minute, but uploads have limits of their own (429).
+         */
+        readonly post: operations["uploadTableFile"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -503,6 +543,32 @@ export type components = {
             /** @description The user's built-in workspace role in the instance's environment (ADMIN, EDITOR or VIEWER); null when the user holds a custom role there or none. */
             readonly workspaceRole?: string | null;
         };
+        readonly AppFileQuery: {
+            /** @description The file column. */
+            readonly column: string;
+            /**
+             * @description What the file is read for. SHOW: the app shows it on the screen, and the read is not listed in the activity of the app. SAVE, or nothing: a person gets the file, and the read is listed.
+             * @enum {string}
+             */
+            readonly purpose?: "SAVE" | "SHOW";
+            /** @description The id of the row, an integer or a string. */
+            readonly rowId: unknown;
+        };
+        /** @description An uploaded file that no row has yet. */
+        readonly AppFileUpload: {
+            /** @description Whether the file is a picture that an app may show in a page. An app offers any other file as a download only. */
+            readonly isPicture: boolean;
+            readonly name: string;
+            /**
+             * Format: int64
+             * @description The size in bytes.
+             */
+            readonly size: number;
+            /** @description The content type of the file. It can come from the name of the file, so an app never decides by it whether to show the file in a page; isPicture says that. */
+            readonly type: string;
+            /** @description The id that a row takes the file with. */
+            readonly uploadId: string;
+        };
         /** @description A data table the calling app may reach, for one kind of rows. */
         readonly AppTable: {
             /** @description False when the table is gone or no longer fits what was confirmed for the app; calls then fail with 409. */
@@ -523,7 +589,7 @@ export type components = {
             readonly writableColumns: readonly string[];
         };
         /** @enum {string} */
-        readonly AppTableColumnType: "STRING" | "NUMBER" | "INTEGER" | "DATE" | "DATE_TIME" | "BOOLEAN" | "LINK";
+        readonly AppTableColumnType: "STRING" | "NUMBER" | "INTEGER" | "DATE" | "DATE_TIME" | "BOOLEAN" | "LINK" | "FILE";
         readonly AppTableCondition: {
             readonly column: string;
             /** @enum {string} */
@@ -601,7 +667,7 @@ export type components = {
             readonly offset: number;
             readonly sorts?: readonly components["schemas"]["AppTableSort"][];
         };
-        /** @description A row: its id and the columns the app may read. A date is text, a whole number beyond plus or minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, and a link is null or an object with id, label and values. */
+        /** @description A row: its id and the columns the app may read. A date is text, a whole number beyond plus or minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, a link is null or an object with id, label and values, and a file is null or an object with id, name, size, type and isPicture. */
         readonly AppTableRow: {
             /** @description An integer, or a string when the id is beyond plus or minus 9007199254740991. */
             readonly id: unknown;
@@ -614,7 +680,7 @@ export type components = {
          */
         readonly AppTableRows: "ALL" | "OWN";
         readonly AppTableRowValues: {
-            /** @description The values by writable column. A link takes the id of a row or null. */
+            /** @description The values by writable column. A link takes the id of a row or null. A file takes an object with the uploadId of an upload or null. */
             readonly values: {
                 readonly [key: string]: unknown;
             };
@@ -1380,6 +1446,47 @@ export interface operations {
             readonly 500: components["responses"]["internalServerError"];
         };
     };
+    readonly readTableFile: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows. */
+                readonly rows: components["parameters"]["tableRows"];
+            };
+            readonly header?: never;
+            readonly path: {
+                /** @description The key of a data table, as GET /tables lists it. */
+                readonly tableKey: components["parameters"]["tableKey"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["AppFileQuery"];
+            };
+        };
+        readonly responses: {
+            /** @description The file. The content type is the one stored with it and can come from the name of the file. An app that sends the file on to a browser passes Content-Type, Content-Disposition, X-Content-Type-Options and Content-Security-Policy on unchanged. */
+            readonly 200: {
+                headers: {
+                    /** @description attachment, with the name of the file. */
+                    readonly "Content-Disposition"?: string;
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "*/*": string;
+                };
+            };
+            readonly 400: components["responses"]["badRequest"];
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 413: components["responses"]["contentTooLarge"];
+            readonly 415: components["responses"]["unsupportedMediaType"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+        };
+    };
     readonly getTableOptions: {
         readonly parameters: {
             readonly query: {
@@ -1616,6 +1723,51 @@ export interface operations {
             readonly 429: components["responses"]["tooManyRequests"];
             readonly 500: components["responses"]["internalServerError"];
             readonly 504: components["responses"]["gatewayTimeout"];
+        };
+    };
+    readonly uploadTableFile: {
+        readonly parameters: {
+            readonly query: {
+                /** @description The file column, given once. */
+                readonly column: string;
+                /** @description Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows. */
+                readonly rows: components["parameters"]["tableRows"];
+            };
+            readonly header: {
+                /** @description The name of the file, percent-encoded as UTF-8. */
+                readonly "X-ByteChef-File-Name": string;
+            };
+            readonly path: {
+                /** @description The key of a data table, as GET /tables lists it. */
+                readonly tableKey: components["parameters"]["tableKey"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/octet-stream": string;
+            };
+        };
+        readonly responses: {
+            /** @description The upload. */
+            readonly 201: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AppFileUpload"];
+                };
+            };
+            readonly 400: components["responses"]["badRequest"];
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 413: components["responses"]["contentTooLarge"];
+            readonly 415: components["responses"]["unsupportedMediaType"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+            readonly 507: components["responses"]["insufficientStorage"];
         };
     };
     readonly getTools: {

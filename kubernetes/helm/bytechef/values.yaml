@@ -77,7 +77,8 @@ ingress:
   annotations: {}
     # kubernetes.io/ingress.class: nginx
     # ingress-nginx accepts request bodies up to 1 MB by default; custom component and code workflow uploads can be
-    # up to 50 MB (the server's multipart limit)
+    # up to 50 MB (the server's multipart limit), and files that apps upload to data tables up to 10 MB
+    # (BYTECHEF_DATA_TABLE_FILE_MAX_SIZE_BYTES)
     # nginx.ingress.kubernetes.io/proxy-body-size: 50m
   # kubernetes.io/tls-acme: "true"
   hosts:

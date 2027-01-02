@@ -115,7 +115,7 @@ public class AppTableNeedModel {
   }
 
   /**
-   * The type of each column the app uses: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN or LINK.
+   * The type of each column the app uses: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK or FILE.
    * @return columns
    */
   @jakarta.annotation.Nullable

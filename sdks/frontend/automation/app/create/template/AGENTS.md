@@ -262,7 +262,7 @@ looking up components, deploying, test connections, and API collections and endp
      "tables": {
        "requests": {
          "tableName": "requests",
-         "columns": {"title": "STRING", "status": "STRING"},
+         "columns": {"title": "STRING", "status": "STRING", "owner": "STRING"},
          "operations": ["READ", "CREATE"],
          "ownerColumn": "owner",
          "writableColumns": ["title"]
@@ -272,8 +272,8 @@ looking up components, deploying, test connections, and API collections and endp
    ```
 
    A table need names the columns the app may read, the operations (`READ`, `CREATE`, `UPDATE`, `DELETE`) and the columns
-   it may write. As soon as rows belong to a person, name an `ownerColumn` (a `STRING` or `NUMBER` column that is not in
-   `writableColumns`) and call `tables.own`: ByteChef writes the signed-in person's id into it and shows each person only
+   it may write. As soon as rows belong to a person, name an `ownerColumn` (a `STRING` or `NUMBER` column that is listed in
+   `columns` but not in `writableColumns`) and call `tables.own`: ByteChef writes the signed-in person's id into it and shows each person only
    their own rows. That needs sign-in, so it does not work with the sign-in mode `NONE`. Without an `ownerColumn` the
    code calls `tables.all`, and whoever the app lets in can see the rows when the need allows `READ`, and add, change or
    delete them when it allows `CREATE`, `UPDATE` or `DELETE`. Tell the human this, with the table and the operations,

@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.public_.web.rest;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.dto.AppFileUploadDTO;
 import com.bytechef.ee.automation.app.dto.AppTableDTO;
 import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
@@ -22,17 +23,25 @@ import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.security.AppCallRateLimiter;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
+import com.bytechef.ee.automation.app.table.AppFileNameHeader;
+import com.bytechef.ee.automation.app.table.AppFilePurpose;
+import com.bytechef.ee.automation.app.table.AppFileReads;
+import com.bytechef.ee.automation.app.table.AppFileUploadRequests;
 import com.bytechef.ee.automation.app.table.AppTableCallReader;
 import com.bytechef.ee.automation.app.table.AppTableCallResults;
 import com.bytechef.exception.AbstractException;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.file.limit.DataTableFileReadLimiter;
+import com.bytechef.platform.data.table.file.util.DataTableFileContentWriter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -68,6 +77,8 @@ import tools.jackson.databind.ObjectMapper;
 public class AppTableApiController extends AbstractAppApiController {
 
     private static final String FAILED_MESSAGE = "The call failed";
+    private static final Set<String> FILE_FIELDS = Set.of("column", "purpose", "rowId");
+    private static final String FILES_PATH = "/tables/{tableKey}/files";
     private static final String INVALID_REQUEST_CODE = "INVALID_REQUEST";
     private static final String INVALID_ROWS_MESSAGE = "'rows' must be ALL or OWN";
     private static final Set<String> OPTIONS_FIELDS = Set.of("column", "limit", "offset", "search");
@@ -78,6 +89,7 @@ public class AppTableApiController extends AbstractAppApiController {
     private static final String ROWS_PATH = "/tables/{tableKey}/rows";
     private static final String SUMMARY_PATH = "/tables/{tableKey}/summary";
     private static final String TABLES_PATH = "/tables";
+    private static final String UPLOADS_PATH = "/tables/{tableKey}/uploads";
     private static final Set<String> VALUES_FIELDS = Set.of("values");
 
     private static final Logger log = LoggerFactory.getLogger(AppTableApiController.class);
@@ -86,16 +98,21 @@ public class AppTableApiController extends AbstractAppApiController {
     private final ApplicationProperties applicationProperties;
     private final AppTableCallReader appTableCallReader;
     private final AppTableExecutionFacade appTableExecutionFacade;
+    private final DataTableFileContentWriter dataTableFileContentWriter;
+    private final DataTableFileReadLimiter dataTableFileReadLimiter;
 
     @SuppressFBWarnings("EI2")
     public AppTableApiController(
         AppCallRateLimiter appCallRateLimiter, ApplicationProperties applicationProperties,
-        AppTableExecutionFacade appTableExecutionFacade, ObjectMapper objectMapper) {
+        AppTableExecutionFacade appTableExecutionFacade, DataTableFileContentWriter dataTableFileContentWriter,
+        DataTableFileReadLimiter dataTableFileReadLimiter, ObjectMapper objectMapper) {
 
         this.appCallRateLimiter = appCallRateLimiter;
         this.applicationProperties = applicationProperties;
         this.appTableCallReader = new AppTableCallReader(objectMapper);
         this.appTableExecutionFacade = appTableExecutionFacade;
+        this.dataTableFileContentWriter = dataTableFileContentWriter;
+        this.dataTableFileReadLimiter = dataTableFileReadLimiter;
     }
 
     @DeleteMapping(ROW_PATH)
@@ -111,6 +128,29 @@ public class AppTableApiController extends AbstractAppApiController {
         return ResponseEntity.noContent()
             .cacheControl(CacheControl.noStore())
             .build();
+    }
+
+    @PostMapping(FILES_PATH)
+    public void getFile(
+        @PathVariable String tableKey, HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse)
+        throws HttpMediaTypeNotSupportedException, IOException {
+
+        checkContentType(httpServletRequest);
+
+        JsonNode bodyJsonNode = readBody(httpServletRequest);
+
+        AppTableCallReader.requireFields(bodyJsonNode, FILE_FIELDS);
+
+        long rowId = appTableCallReader.toRowId(bodyJsonNode.get("rowId"));
+        String column = AppTableCallReader.readText(bodyJsonNode, "column");
+        AppFilePurpose appFilePurpose = bodyJsonNode.has("purpose")
+            ? AppTableCallReader.readEnum(bodyJsonNode, "purpose", AppFilePurpose.class) : null;
+        AppTableRows rows = readRows(httpServletRequest);
+
+        AppFileReads.send(
+            AppPrincipal.getCurrent(), dataTableFileReadLimiter, dataTableFileContentWriter,
+            () -> appTableExecutionFacade.getFile(tableKey, rows, rowId, column, appFilePurpose),
+            httpServletResponse);
     }
 
     @GetMapping(TABLES_PATH)
@@ -190,8 +230,23 @@ public class AppTableApiController extends AbstractAppApiController {
             appTableExecutionFacade.update(tableKey, rows, appTableCallReader.toRowId(rowId), values));
     }
 
+    @PostMapping(UPLOADS_PATH)
+    public ResponseEntity<Object> uploadFile(@PathVariable String tableKey, HttpServletRequest httpServletRequest)
+        throws HttpMediaTypeNotSupportedException, IOException {
+
+        Map<String, String> parameters = AppFileUploadRequests.readParameters(httpServletRequest, "column");
+        AppTableRows rows = readRows(httpServletRequest);
+        String name = AppFileNameHeader.read(httpServletRequest.getHeader(AppFileNameHeader.NAME));
+        OptionalLong announcedLength = AppFileUploadRequests.getAnnouncedLength(httpServletRequest);
+
+        AppFileUploadDTO appFileUploadDTO = appTableExecutionFacade.uploadFile(
+            tableKey, rows, parameters.get("column"), name, announcedLength, httpServletRequest.getInputStream());
+
+        return toDataResponse(HttpStatus.CREATED, appFileUploadDTO);
+    }
+
     @RequestMapping({
-        OPTIONS_PATH, QUERY_PATH, ROWS_PATH, SUMMARY_PATH
+        FILES_PATH, OPTIONS_PATH, QUERY_PATH, ROWS_PATH, SUMMARY_PATH, UPLOADS_PATH
     })
     @SuppressFBWarnings("SPRING_CSRF_UNRESTRICTED_REQUEST_MAPPING")
     public ResponseEntity<ErrorBody> handleOtherMethodOfPostPaths() {
@@ -246,6 +301,15 @@ public class AppTableApiController extends AbstractAppApiController {
         return toResponse(HttpStatus.BAD_REQUEST, INVALID_REQUEST_CODE, REFUSED_MESSAGE);
     }
 
+    @ExceptionHandler
+    void handleIOException(IOException exception) throws IOException {
+        Class<?> exceptionClass = exception.getClass();
+
+        log.debug("A file of an app was not received or sent completely: {}", exceptionClass.getName());
+
+        throw exception;
+    }
+
     private static void checkContentType(HttpServletRequest httpServletRequest)
         throws HttpMediaTypeNotSupportedException {
 
@@ -274,12 +338,7 @@ public class AppTableApiController extends AbstractAppApiController {
         }
     }
 
-    private JsonNode readCountedBody(HttpServletRequest httpServletRequest)
-        throws HttpMediaTypeNotSupportedException {
-
-        checkContentType(httpServletRequest);
-        countCall();
-
+    private JsonNode readBody(HttpServletRequest httpServletRequest) {
         ApplicationProperties.App app = applicationProperties.getApp();
 
         ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
@@ -290,6 +349,15 @@ public class AppTableApiController extends AbstractAppApiController {
         } catch (IOException ioException) {
             throw AppTableCallReader.invalid("The body could not be read");
         }
+    }
+
+    private JsonNode readCountedBody(HttpServletRequest httpServletRequest)
+        throws HttpMediaTypeNotSupportedException {
+
+        checkContentType(httpServletRequest);
+        countCall();
+
+        return readBody(httpServletRequest);
     }
 
     private static AppTableRows readRows(HttpServletRequest httpServletRequest) {

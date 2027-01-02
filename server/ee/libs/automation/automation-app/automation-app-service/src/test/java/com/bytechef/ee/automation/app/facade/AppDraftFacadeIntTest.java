@@ -49,6 +49,7 @@ import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
@@ -693,6 +694,22 @@ class AppDraftFacadeIntTest {
         AppDraftDTO appDraft = appDraftFacade.getDraft(standaloneAppId);
 
         assertThat(appDraft.needs()).isEqualTo(AppNeeds.empty());
+    }
+
+    @Test
+    void testAFileColumnOfALinkedTableIsRefusedForBothKindsOfApps() {
+        TableNeed tableNeed = new TableNeed(
+            "stock", Map.of("customer", ColumnType.LINK), Set.of(AppDataTableOperation.READ), null, List.of(),
+            Map.of(),
+            Map.of(
+                "customer",
+                new LinkNeed("customers", Map.of("name", ColumnType.STRING, "photo", ColumnType.FILE), "name")));
+
+        for (long refusedAppId : List.of(appId, standaloneAppId)) {
+            assertErrorType(
+                () -> appDraftFacade.updateNeeds(refusedAppId, tableNeeds(tableNeed)),
+                AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+        }
     }
 
     @Test

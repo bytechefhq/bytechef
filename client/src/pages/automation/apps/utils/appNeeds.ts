@@ -40,6 +40,8 @@ const COLUMN_NAME_PATTERN = /^[a-z_][a-z0-9_]*$/;
 
 const RESERVED_COLUMN_NAMES = ['external_id', 'id'];
 
+const REFERENCE_COLUMN_TYPES: ColumnType[] = [ColumnType.File, ColumnType.Link];
+
 const CALLER_ID_COLUMN_TYPES: ColumnType[] = [ColumnType.Number, ColumnType.String];
 
 const NOW_COLUMN_TYPES: ColumnType[] = [ColumnType.Date, ColumnType.DateTime];
@@ -94,7 +96,10 @@ const checkServerSetValue = (
 
     const valid =
         type === AppServerSetValueType.Constant
-            ? columnType !== ColumnType.Link && value !== null && value !== undefined && typeof value !== 'object'
+            ? !REFERENCE_COLUMN_TYPES.includes(columnType) &&
+              value !== null &&
+              value !== undefined &&
+              typeof value !== 'object'
             : type === AppServerSetValueType.Now
               ? (value === null || value === undefined) && NOW_COLUMN_TYPES.includes(columnType)
               : (value === null || value === undefined) && CALLER_ID_COLUMN_TYPES.includes(columnType);
@@ -144,7 +149,7 @@ const checkLink = (tableNeed: AppTableNeedType, link: AppTableNeedType['links'][
 
         if (linkedColumn.type === ColumnType.File) {
             errors.push(
-                `The link column '${column}' lists '${linkedColumn.name}', which is a file column that an app cannot use.`
+                `The link column '${column}' lists '${linkedColumn.name}', which is a file column. An app cannot show files of a linked table.`
             );
         }
     }
@@ -190,12 +195,6 @@ const checkTableNeed = (tableNeed: AppTableNeedType, errors: string[]) => {
     for (const column of tableNeed.columns) {
         checkColumnName(tableNeed.tableName, column.name, errors);
 
-        if (column.type === ColumnType.File) {
-            errors.push(
-                `Column '${column.name}' of data table '${tableNeed.tableName}' is a file column that an app cannot use.`
-            );
-        }
-
         columnTypes.set(toColumnKey(column.name), column.type);
     }
 
@@ -215,6 +214,8 @@ const checkTableNeed = (tableNeed: AppTableNeedType, errors: string[]) => {
         errors.push(`The owner column '${tableNeed.ownerColumn}' is not a column of '${tableNeed.tableName}'.`);
     } else if (ownerColumnKey && columnTypes.get(ownerColumnKey) === ColumnType.Link) {
         errors.push(`The owner column '${tableNeed.ownerColumn}' of '${tableNeed.tableName}' cannot be a link column.`);
+    } else if (ownerColumnKey && columnTypes.get(ownerColumnKey) === ColumnType.File) {
+        errors.push(`The owner column '${tableNeed.ownerColumn}' of '${tableNeed.tableName}' cannot be a file column.`);
     }
 
     const writableColumnKeys = new Set<string>();

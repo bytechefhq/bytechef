@@ -483,7 +483,23 @@ class AppApiPlatformLoopToolsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "file", "FILE", "link", "money"
+        "file", "FILE"
+    })
+    void testCreateAppDataTableAcceptsAFileColumn(String type) {
+        DataTableResult dataTableResult = appApiPlatformLoopTools.createAppDataTable(
+            "products", List.of(new DataTableColumnInput("photo", type)), null,
+            toolContext(Environment.DEVELOPMENT));
+
+        assertThat(dataTableResult.status()).isEqualTo(AppApiPlatformLoopTools.STATUS_CREATED);
+
+        verify(workspaceDataTableFacade).createTable(
+            "products", "", List.of(new ColumnSpec("photo", ColumnType.FILE)), WORKSPACE_ID,
+            Environment.DEVELOPMENT.ordinal());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "link", "LINK", "money"
     })
     void testCreateAppDataTableRefusesATypeThatIsNotSupported(String type) {
         DataTableResult dataTableResult = appApiPlatformLoopTools.createAppDataTable(
@@ -493,7 +509,7 @@ class AppApiPlatformLoopToolsTest {
         assertThat(dataTableResult.status()).isEqualTo(AppLoopTools.STATUS_REFUSED);
         assertThat(dataTableResult.message()).isEqualTo(
             "Column photo has unsupported type %s; supported types: ".formatted(type) +
-                "STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN");
+                "STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, FILE");
 
         verifyNoInteractions(workspaceDataTableFacade);
     }
@@ -508,7 +524,7 @@ class AppApiPlatformLoopToolsTest {
             .orElseThrow();
 
         String[] columnTypes = Arrays.stream(ColumnType.values())
-            .filter(columnType -> columnType != ColumnType.FILE && columnType != ColumnType.LINK)
+            .filter(columnType -> columnType != ColumnType.LINK)
             .map(ColumnType::name)
             .toArray(String[]::new);
 
@@ -517,9 +533,10 @@ class AppApiPlatformLoopToolsTest {
                 .getAnnotation(ToolParam.class);
 
         assertThat(description).contains(columnTypes)
-            .doesNotContain("FILE", "LINK");
+            .contains("Only an app can add files to a FILE column, a workflow cannot.")
+            .doesNotContain("LINK");
         assertThat(typeToolParam.description()).contains(columnTypes)
-            .doesNotContain("FILE", "LINK");
+            .doesNotContain("LINK");
     }
 
     @ParameterizedTest

@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.apache.tika.Tika;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -183,7 +184,7 @@ class DataTableFilesDeletedEventListenerTest {
             .deleteFile("storage-2");
 
         DataTableFileFacade dataTableFileFacade = new DataTableFileFacadeImpl(
-            dataTableFileService, dataTableFileStorage);
+            dataTableFileService, dataTableFileStorage, new Tika());
 
         int removedCount = dataTableFileFacade.cleanUpFiles(Instant.now());
 
@@ -210,7 +211,7 @@ class DataTableFilesDeletedEventListenerTest {
             .deleteFile("storage-2");
 
         DataTableFilesDeletedEventListener dataTableFilesDeletedEventListener = createListener(
-            4, new DataTableFileFacadeImpl(dataTableFileService, dataTableFileStorage));
+            4, new DataTableFileFacadeImpl(dataTableFileService, dataTableFileStorage, new Tika()));
 
         dataTableFilesDeletedEventListener.onDataTableFilesDeletedEvent(new DataTableFilesDeletedEvent(FILE_IDS));
 

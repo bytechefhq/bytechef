@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
@@ -21,15 +22,25 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -41,7 +52,10 @@ import org.junit.jupiter.params.provider.ValueSource;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class AppDataTableBindingRulesTest {
+
+    private static final Pattern JSON_EXAMPLE_PATTERN = Pattern.compile("```json\\s*\\n(.*?)```", Pattern.DOTALL);
 
     private static final LinkNeed CUSTOMER_LINK = new LinkNeed(
         "customers", Map.of("name", ColumnType.STRING, "visits", ColumnType.NUMBER), "name");
@@ -177,6 +191,19 @@ class AppDataTableBindingRulesTest {
     }
 
     @Test
+    void testCheckColumnsTellsAFileColumnFromAnotherType() {
+        DataTableInfo dataTableInfo = new DataTableInfo(
+            6L, "requests", 1L, null,
+            List.of(new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE)),
+            Instant.EPOCH);
+
+        assertInvalid(() -> AppDataTableBindingRules.checkColumns(dataTableInfo, Map.of("title", ColumnType.FILE)));
+        assertInvalid(() -> AppDataTableBindingRules.checkColumns(dataTableInfo, Map.of("photo", ColumnType.STRING)));
+
+        AppDataTableBindingRules.checkColumns(dataTableInfo, Map.of("photo", ColumnType.FILE));
+    }
+
+    @Test
     void testAnotherNeedMayNotWriteOrServerSetTheOwnerColumn() {
         List<AppDataTableBindingDTO> ownerBindings = List.of(owning("mine", "requester"));
 
@@ -252,16 +279,42 @@ class AppDataTableBindingRulesTest {
     }
 
     @Test
-    void testFileColumnIsRefused() {
+    void testSavedNeedsKeepAWritableFileColumn() {
+        TableNeed fileNeed = fileNeed(null, List.of("photo"), Map.of());
+
+        Map<String, TableNeed> normalizedNeeds = AppDataTableBindingRules.normalizeNeeds(Map.of("mine", fileNeed));
+
+        TableNeed normalizedNeed = normalizedNeeds.get("mine");
+
+        assertThat(normalizedNeed).isEqualTo(fileNeed);
+        assertThat(AppDataTableBindingRules.isWritable(normalizedNeed, "photo")).isTrue();
+    }
+
+    @Test
+    void testSavedNeedsRefuseAFileColumnOfALinkedTable() {
+        TableNeed tableNeed = linkingNeed(List.of(), Map.of("customer", newLinkNeed("photo", ColumnType.FILE)));
+
+        assertThatThrownBy(() -> AppDataTableBindingRules.normalizeNeeds(Map.of("mine", tableNeed)))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage(
+                "The link column 'customer' lists 'photo', which is a file column. An app cannot show files of a " +
+                    "linked table");
+    }
+
+    @Test
+    void testSavedNeedsRefuseAFileColumnAsOwnerColumn() {
+        assertInvalid(
+            () -> AppDataTableBindingRules.normalizeNeeds(Map.of("mine", fileNeed("photo", List.of(), Map.of()))),
+            "'photo' of type FILE cannot hold a user id");
+    }
+
+    @ParameterizedTest
+    @MethodSource("serverSetValuesOfEveryKind")
+    void testSavedNeedsRefuseAFileColumnAsServerSetColumn(AppServerSetValue serverSetValue) {
         assertInvalid(
             () -> AppDataTableBindingRules.normalizeNeeds(
-                Map.of(
-                    "mine",
-                    new TableNeed(
-                        "requests", Map.of("title", ColumnType.STRING, "photo", ColumnType.FILE),
-                        Set.of(AppDataTableOperation.READ), null, List.of(), Map.of()))),
-            "'photo'");
-        assertLinkInvalid(newLinkNeed("photo", ColumnType.FILE), "'photo'");
+                Map.of("mine", fileNeed(null, List.of(), Map.of("photo", serverSetValue)))),
+            "'photo' of type FILE cannot hold the server-set value");
     }
 
     @Test
@@ -406,6 +459,73 @@ class AppDataTableBindingRulesTest {
             .containsOnlyKeys("requests", "customers");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "claude-code-plugin/bytechef/skills/bytechef-app-builder/SKILL.md",
+        "sdks/frontend/automation/app/create/template/AGENTS.md"
+    })
+    void testTheExamplesForAgentsAreValidTableNeeds(String file) throws IOException {
+        List<Map<String, TableNeed>> examples = readTableNeedExamples(file);
+
+        assertThat(examples).isNotEmpty();
+        assertThat(examples).allSatisfy(
+            tableNeeds -> assertThat(AppDataTableBindingRules.normalizeNeeds(tableNeeds))
+                .containsOnlyKeys(tableNeeds.keySet()));
+    }
+
+    private static Path getRepositoryFile(String file) {
+        Path directory = Path.of("")
+            .toAbsolutePath();
+
+        while (directory != null && !Files.exists(directory.resolve(file))) {
+            directory = directory.getParent();
+        }
+
+        Path rootPath = Objects.requireNonNull(directory, "No directory above the module holds " + file);
+
+        return rootPath.resolve(file);
+    }
+
+    private static List<Map<String, TableNeed>> readTableNeedExamples(String file) throws IOException {
+        List<Map<String, TableNeed>> examples = new ArrayList<>();
+        Matcher matcher = JSON_EXAMPLE_PATTERN.matcher(Files.readString(getRepositoryFile(file)));
+
+        while (matcher.find()) {
+            String example = matcher.group(1);
+
+            if (example.contains("\"tables\"")) {
+                Map<String, ?> needs = JsonUtils.readMap(example);
+
+                examples.add(toTableNeeds((Map<?, ?>) needs.get("tables")));
+            }
+        }
+
+        return examples;
+    }
+
+    private static Map<String, TableNeed> toTableNeeds(Map<?, ?> tables) {
+        Map<String, TableNeed> tableNeeds = new LinkedHashMap<>();
+
+        for (Map.Entry<?, ?> entry : tables.entrySet()) {
+            Map<Object, Object> tableNeed = new HashMap<>((Map<?, ?>) entry.getValue());
+
+            tableNeed.putIfAbsent("serverSetValues", Map.of());
+
+            tableNeeds.put(
+                String.valueOf(entry.getKey()), JsonUtils.read(JsonUtils.write(tableNeed), TableNeed.class));
+        }
+
+        return tableNeeds;
+    }
+
+    private static Stream<AppServerSetValue> serverSetValuesOfEveryKind() {
+        return Stream.of(
+            new AppServerSetValue(AppServerSetValueType.CONSTANT, 5),
+            new AppServerSetValue(AppServerSetValueType.CONSTANT, "photo.png"),
+            new AppServerSetValue(AppServerSetValueType.CALLER_ID, null),
+            new AppServerSetValue(AppServerSetValueType.NOW, null));
+    }
+
     private static Stream<Arguments> serverSetValuesTheColumnTypeCannotHold() {
         return Stream.of(
             Arguments.of("quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, "abc")),
@@ -454,6 +574,15 @@ class AppDataTableBindingRulesTest {
         Map<String, AppServerSetValue> serverSetValues) {
 
         return new AppDataTableBindingDTO("requests", 5L, operations, ownerColumn, writableColumns, serverSetValues);
+    }
+
+    private static TableNeed fileNeed(
+        @Nullable String ownerColumn, List<String> writableColumns, Map<String, AppServerSetValue> serverSetValues) {
+
+        return new TableNeed(
+            "requests", Map.of("title", ColumnType.STRING, "photo", ColumnType.FILE),
+            Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), ownerColumn, writableColumns,
+            serverSetValues);
     }
 
     private static AppDataTableBindingDTO keyed(String key, AppDataTableBindingDTO binding) {

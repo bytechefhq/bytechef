@@ -2162,8 +2162,8 @@ components:
         tableName:
           type: "string"
         columns:
-          description: "The type of each column the app uses: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN or\
-            \ LINK."
+          description: "The type of each column the app uses: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK\
+            \ or FILE."
           type: "object"
           additionalProperties:
             type: "string"

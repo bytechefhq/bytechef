@@ -38,7 +38,7 @@ export interface DescribeLinkOptionsI {
 export const joinNames = (names: string[]) =>
     names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
 
-export const isLinkWritable = (
+export const isColumnWritable = (
     {operations, writableColumns}: {operations: string[]; writableColumns: string[]},
     column: string
 ) =>
@@ -136,7 +136,7 @@ export const getTableLinkTexts = (
                 labelColumn,
                 readable: tableNeed.operations.includes(AppDataTableOperation.Read),
                 tableName,
-                writable: isLinkWritable(tableNeed, column),
+                writable: isColumnWritable(tableNeed, column),
             })
         );
 };

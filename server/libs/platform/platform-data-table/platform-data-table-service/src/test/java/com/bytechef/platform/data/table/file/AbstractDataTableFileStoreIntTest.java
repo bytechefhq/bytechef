@@ -46,11 +46,13 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.DataTableFileLocation;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableFileUploadRequest;
 import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.data.table.file.service.DataTableFileService;
+import com.bytechef.platform.data.table.file.util.PictureTestFiles;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.charset.StandardCharsets;
@@ -58,6 +60,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -92,7 +95,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 abstract class AbstractDataTableFileStoreIntTest {
 
     private static final long APP_INSTANCE_ID = 9;
-    private static final byte[] CONTENT = "content".getBytes(StandardCharsets.UTF_8);
+    static final byte[] CONTENT = "content".getBytes(StandardCharsets.UTF_8);
     private static final String DIRECTORY = "data_table_files";
     private static final long ENVIRONMENT_ID = 0;
     private static final long OTHER_ENVIRONMENT_ID = 1;
@@ -149,6 +152,339 @@ abstract class AbstractDataTableFileStoreIntTest {
 
         fileProperties.setMaxSizeBytes(maxSizeBytes);
         fileProperties.setMaxTotalSizeBytes(maxTotalSizeBytes);
+    }
+
+    @Test
+    void testCheckUploadRefusesBeforeTheBody() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        fileProperties.setMaxTotalSizeBytes(10);
+
+        long dataTableWithoutWorkspaceId = createTable(WORKSPACE_ID, "without_workspace", ENVIRONMENT_ID);
+
+        jdbcTemplate.update("UPDATE data_table SET workspace_id = NULL WHERE id = ?", dataTableWithoutWorkspaceId);
+
+        for (long checkedDataTableId : List.of(dataTableId, dataTableWithoutWorkspaceId)) {
+            checkUpload(checkedDataTableId, "Photo", "cat.png");
+
+            assertRefused(
+                () -> checkUpload(checkedDataTableId, "photo", "a".repeat(256)), DataTableErrorType.FILE_NAME_INVALID,
+                "The name of the file is longer than 255 characters");
+            assertRefused(
+                () -> checkUpload(checkedDataTableId, "title", "cat.png"), DataTableErrorType.COLUMN_NOT_FOUND,
+                "Column 'title' is not a file column");
+
+            saveFile(checkedDataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 9);
+
+            checkUpload(checkedDataTableId, "photo", "cat.png");
+
+            saveFile(checkedDataTableId, ENVIRONMENT_ID, DataTableFileState.WAITING, 1);
+
+            assertRefused(
+                () -> checkUpload(checkedDataTableId, "photo", "cat.png"), DataTableErrorType.FILE_SPACE_EXCEEDED,
+                "The space for files is used up");
+        }
+
+        fileProperties.setMaxTotalSizeBytes(0);
+
+        checkUpload(dataTableId, "photo", "cat.png");
+
+        fileProperties.setMaxSizeBytes(0);
+
+        assertRefused(
+            () -> checkUpload(dataTableId, "photo", "cat.png"), DataTableErrorType.FILE_TOO_LARGE,
+            "Files cannot be uploaded on this server");
+        assertRefused(
+            () -> storeUpload("photo"), DataTableErrorType.FILE_TOO_LARGE, "Files cannot be uploaded on this server");
+        assertThat(dataTableFileRepository.count()).isEqualTo(4);
+    }
+
+    @Test
+    void testEleventhWaitingUploadRemovesTheOldest() {
+        List<String> uploadIds = storeUploads(10);
+
+        assertThat(getWaitingUploadIds()).containsExactlyElementsOf(uploadIds);
+
+        DataTableFile oldestDataTableFile = getFile(getIdByUploadId(uploadIds.getFirst()));
+
+        DataTableStoredUpload dataTableStoredUpload = storeUpload("photo");
+
+        uploadIds.add(dataTableStoredUpload.uploadId());
+
+        assertThat(getWaitingUploadIds()).containsExactlyElementsOf(uploadIds.subList(1, 11));
+
+        await().untilAsserted(() -> {
+            assertThat(getFiles()).hasSize(10);
+            assertThat(getStoredNames()).hasSize(10)
+                .doesNotContain(oldestDataTableFile.getStorageName());
+        });
+
+        assertClaimRefused(
+            new DataTableFileUpload(uploadIds.getFirst(), UPLOADED_BY, APP_INSTANCE_ID), dataTableId, ENVIRONMENT_ID,
+            "photo");
+
+        claimUpload(uploadIds.get(1), "photo");
+        claimUpload(uploadIds.getLast(), "photo");
+    }
+
+    @Test
+    void testUploadsAboveTenAreRemovedTogether() {
+        saveFiles(1012, DataTableFileState.WAITING);
+
+        List<String> uploadIds = getWaitingUploadIds();
+
+        DataTableStoredUpload dataTableStoredUpload = storeUpload("photo");
+
+        assertThat(getWaitingUploadIds())
+            .hasSize(10)
+            .startsWith(uploadIds.get(1003))
+            .endsWith(uploadIds.getLast(), dataTableStoredUpload.uploadId());
+
+        await().untilAsserted(() -> assertThat(dataTableFileRepository.count()).isEqualTo(913));
+    }
+
+    @Test
+    void testWaitingUploadsOfAllTablesAndEnvironmentsCountTogether() {
+        long otherDataTableId = createTable(WORKSPACE_ID, "orders", ENVIRONMENT_ID);
+
+        createTable(WORKSPACE_ID, "products", OTHER_ENVIRONMENT_ID);
+
+        DataTableStoredUpload uploadInAnotherTable = storeUpload(otherDataTableId, ENVIRONMENT_ID, "photo", CONTENT);
+        DataTableStoredUpload uploadInAnotherEnvironment = storeUpload(
+            dataTableId, OTHER_ENVIRONMENT_ID, "photo", CONTENT);
+
+        List<String> uploadIds = storeUploads(8);
+
+        assertThat(getWaitingUploadIds())
+            .hasSize(10)
+            .startsWith(uploadInAnotherTable.uploadId(), uploadInAnotherEnvironment.uploadId());
+
+        uploadIds.addAll(storeUploads(1));
+
+        assertThat(getWaitingUploadIds())
+            .hasSize(10)
+            .startsWith(uploadInAnotherEnvironment.uploadId())
+            .endsWith(uploadIds.getLast());
+
+        uploadIds.addAll(storeUploads(1));
+
+        assertThat(getWaitingUploadIds()).containsExactlyElementsOf(uploadIds);
+
+        await().untilAsserted(() -> {
+            assertThat(getFiles()).hasSize(10);
+            assertThat(getStoredNames()).hasSize(10);
+        });
+    }
+
+    @Test
+    void testWaitingUploadsOfOthersStay() {
+        DataTableStoredUpload uploadOfAnotherPerson = storeUpload(UPLOADED_BY + 1, APP_INSTANCE_ID);
+        DataTableStoredUpload uploadInAnotherApp = storeUpload(UPLOADED_BY, APP_INSTANCE_ID + 1);
+
+        List<String> uploadIds = storeUploads(11);
+
+        assertThat(getWaitingUploadIds())
+            .hasSize(12)
+            .startsWith(uploadOfAnotherPerson.uploadId(), uploadInAnotherApp.uploadId(), uploadIds.get(1));
+
+        storeUpload(UPLOADED_BY + 1, APP_INSTANCE_ID);
+        storeUpload(UPLOADED_BY, APP_INSTANCE_ID + 1);
+
+        assertThat(getWaitingUploadIds())
+            .hasSize(14)
+            .startsWith(uploadOfAnotherPerson.uploadId(), uploadInAnotherApp.uploadId(), uploadIds.get(1));
+    }
+
+    @Test
+    void testRefusedUploadRemovesNothing() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        fileProperties.setMaxTotalSizeBytes(100);
+
+        saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 30);
+
+        List<String> uploadIds = storeUploads(10);
+
+        List<String> storedNames = getStoredNames();
+
+        assertSpaceExceeded(dataTableId, ENVIRONMENT_ID, CONTENT.length + 1);
+
+        fileProperties.setMaxSizeBytes(20);
+
+        assertRefused(
+            () -> storeUpload(dataTableId, ENVIRONMENT_ID, "photo", new byte[21]), DataTableErrorType.FILE_TOO_LARGE,
+            "The file is larger than 20 bytes");
+        assertRefused(
+            () -> storeUpload(dataTableId, ENVIRONMENT_ID, "photo", new byte[0]), DataTableErrorType.FILE_EMPTY,
+            "The file is empty");
+        assertRefused(
+            () -> storeUpload("title"), DataTableErrorType.COLUMN_NOT_FOUND, "Column 'title' is not a file column");
+
+        assertThat(getWaitingUploadIds()).containsExactlyElementsOf(uploadIds);
+        assertThat(getStoredNames()).containsExactlyInAnyOrderElementsOf(storedNames);
+
+        verify(filesystemFileStorageService, never()).deleteFile(anyString(), any());
+    }
+
+    @Test
+    void testAttachedFilesDontCount() {
+        for (int index = 0; index < 11; index++) {
+            storeAttachedFile();
+        }
+
+        List<String> uploadIds = storeUploads(10);
+
+        assertThat(getWaitingUploadIds()).containsExactlyElementsOf(uploadIds);
+        assertThat(countLiveFiles()).isEqualTo(21);
+    }
+
+    @Test
+    void testRemovedUploadMakesSpace() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        fileProperties.setMaxTotalSizeBytes(100);
+
+        long largeFileId = saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.WAITING, 50);
+
+        for (int index = 0; index < 8; index++) {
+            saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.WAITING, 5);
+        }
+
+        saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 10);
+
+        assertCheckRefusesSpace();
+
+        fileProperties.setMaxTotalSizeBytes(105);
+
+        saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.WAITING, 5);
+
+        checkUpload(dataTableId, "photo", "cat.png");
+        assertSpaceExceeded(dataTableId, ENVIRONMENT_ID, 51);
+
+        jdbcTemplate.update("UPDATE data_table SET workspace_id = NULL WHERE id = ?", dataTableId);
+
+        checkUpload(dataTableId, "photo", "cat.png");
+        assertSpaceExceeded(dataTableId, ENVIRONMENT_ID, 51);
+
+        assertThat(getFile(largeFileId)).extracting(DataTableFile::getState)
+            .isEqualTo(DataTableFileState.WAITING);
+
+        DataTableStoredUpload dataTableStoredUpload = storeUpload(
+            dataTableId, ENVIRONMENT_ID, "photo", new byte[50]);
+
+        assertThat(getWaitingUploadIds()).hasSize(10)
+            .endsWith(dataTableStoredUpload.uploadId());
+        assertThat(getFiles())
+            .filteredOn(dataTableFile -> dataTableFile.getState() == DataTableFileState.WAITING)
+            .extracting(DataTableFile::getId)
+            .doesNotContain(largeFileId);
+    }
+
+    @Test
+    void testRemovedUploadMakesNoSpaceElsewhere() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        fileProperties.setMaxTotalSizeBytes(100);
+
+        long otherWorkspaceDataTableId = createTable(2, "products", ENVIRONMENT_ID);
+
+        long oldestFileId = saveFile(otherWorkspaceDataTableId, ENVIRONMENT_ID, DataTableFileState.WAITING, 50);
+
+        for (int index = 0; index < 9; index++) {
+            saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.WAITING, 5);
+        }
+
+        saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 55);
+
+        assertCheckRefusesSpace();
+        assertSpaceExceeded(dataTableId, ENVIRONMENT_ID, 1);
+
+        jdbcTemplate.update(
+            "UPDATE data_table_file SET data_table_id = ?, environment_id = ? WHERE id = ?", dataTableId,
+            OTHER_ENVIRONMENT_ID, oldestFileId);
+
+        assertCheckRefusesSpace();
+        assertSpaceExceeded(dataTableId, ENVIRONMENT_ID, 1);
+
+        jdbcTemplate.update(
+            "UPDATE data_table_file SET environment_id = ?, size_bytes = 1 WHERE id = ?", ENVIRONMENT_ID,
+            oldestFileId);
+        fileProperties.setMaxTotalSizeBytes(101);
+
+        checkUpload(dataTableId, "photo", "cat.png");
+        storeUpload(dataTableId, ENVIRONMENT_ID, "photo", new byte[1]);
+    }
+
+    @Test
+    void testStoreUploadRefusesNamesAndTypesThatDoNotFit() {
+        String longestText = "a".repeat(255);
+
+        assertRefused(
+            () -> storeUpload(createNewFile(longestText + "a", "image/png")), DataTableErrorType.FILE_NAME_INVALID,
+            "The name of the file is longer than 255 characters");
+
+        for (String blankText : List.of("", " \t")) {
+            assertRefused(
+                () -> storeUpload(createNewFile(blankText, "image/png")), DataTableErrorType.FILE_NAME_INVALID,
+                "The name of the file is missing or not valid");
+            assertThatThrownBy(() -> storeUpload(createNewFile("cat.png", blankText)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("The type of the file is missing or longer than 255 characters");
+        }
+
+        assertThatThrownBy(() -> storeUpload(createNewFile("cat.png", longestText + "a")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("The type of the file is missing or longer than 255 characters");
+        assertNothingLeft();
+
+        storeUpload(createNewFile(longestText, longestText));
+
+        DataTableFile dataTableFile = getOnlyFile();
+
+        assertThat(dataTableFile.getName()).isEqualTo(longestText);
+        assertThat(dataTableFile.getMimeType()).isEqualTo(longestText);
+    }
+
+    @Test
+    void testFilesStayReadableWhenUploadsAreOff() {
+        DataTableFileInfo dataTableFileInfo = getFileInfo(storeAttachedFile());
+
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        fileProperties.setMaxSizeBytes(0);
+
+        Optional<DataTableFileContent> dataTableFileContentOptional = dataTableFileFacade.fetchFileContent(
+            dataTableId, ENVIRONMENT_ID, dataTableFileInfo);
+
+        DataTableFileContent dataTableFileContent = dataTableFileContentOptional.orElseThrow();
+
+        assertThat(dataTableFileContent.content()).isEqualTo(CONTENT);
+    }
+
+    @Test
+    void testUploadFileSavesWhatTheServerDecided() {
+        DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.uploadFile(
+            new DataTableFileUploadRequest(
+                dataTableId, ENVIRONMENT_ID, "photo", "../cat.html", UPLOADED_BY, APP_INSTANCE_ID),
+            PictureTestFiles.createPng(3, 2));
+
+        DataTableFile dataTableFile = getOnlyFile();
+
+        assertThat(dataTableStoredUpload.uploadId()).isEqualTo(dataTableFile.getUploadId());
+        assertThat(dataTableFile.getName()).isEqualTo("cat.html");
+        assertThat(dataTableFile.getMimeType()).isEqualTo("image/png");
+        assertThat(dataTableFile.isPicture()).isTrue();
+        assertThat(dataTableFile.getUploadedBy()).isEqualTo(UPLOADED_BY);
+        assertThat(dataTableFile.getAppInstanceId()).isEqualTo(APP_INSTANCE_ID);
+    }
+
+    @Test
+    void testGetMaxFileSizeBytesFollowsTheSetting() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        fileProperties.setMaxSizeBytes(5);
+
+        assertThat(dataTableFileFacade.getMaxFileSizeBytes()).isEqualTo(5);
     }
 
     @Test
@@ -355,13 +691,14 @@ abstract class AbstractDataTableFileStoreIntTest {
             .storeFileContent(anyString(), anyString(), any(byte[].class), anyBoolean());
 
         assertRefused(
-            () -> storeUpload("photo"), DataTableErrorType.FILE_NOT_STORED, "The file could not be stored");
+            () -> storeUpload("photo"), DataTableErrorType.FILE_UPLOAD_NOT_FOUND,
+            "The file is no longer there. Please choose it again.");
         assertNothingLeft();
-        assertThat(capturedOutput).doesNotContain(storageName.get(), DIRECTORY);
+        assertThat(capturedOutput).doesNotContain(storageName.get(), DIRECTORY, "ERROR");
     }
 
     @Test
-    void testStoreUploadIsRefusedWhenItsRowWasMarkedMeanwhile() {
+    void testStoreUploadIsRefusedWhenItsRowWasMarkedMeanwhile(CapturedOutput capturedOutput) {
         doAnswer(invocation -> {
             jdbcTemplate.update("UPDATE data_table_file SET state = ?", DataTableFileState.DELETED.ordinal());
 
@@ -371,7 +708,9 @@ abstract class AbstractDataTableFileStoreIntTest {
             .storeFileContent(anyString(), anyString(), any(byte[].class), anyBoolean());
 
         assertRefused(
-            () -> storeUpload("photo"), DataTableErrorType.FILE_NOT_STORED, "The file could not be stored");
+            () -> storeUpload("photo"), DataTableErrorType.FILE_UPLOAD_NOT_FOUND,
+            "The file is no longer there. Please choose it again.");
+        assertThat(capturedOutput).doesNotContain("ERROR");
 
         DataTableFile dataTableFile = getOnlyFile();
 
@@ -699,7 +1038,7 @@ abstract class AbstractDataTableFileStoreIntTest {
     @Test
     void testTwoCleanupsAtOnceLeaveNothing(CapturedOutput capturedOutput) {
         for (int index = 0; index < 50; index++) {
-            storeUpload("photo");
+            storeAttachedFile();
         }
 
         jdbcTemplate.update("UPDATE data_table_file SET state = ?", DataTableFileState.DELETED.ordinal());
@@ -849,6 +1188,12 @@ abstract class AbstractDataTableFileStoreIntTest {
         assertThat(capturedOutput).doesNotContain("could not be read");
     }
 
+    private void assertCheckRefusesSpace() {
+        assertRefused(
+            () -> checkUpload(dataTableId, "photo", "cat.png"), DataTableErrorType.FILE_SPACE_EXCEEDED,
+            "The space for files is used up");
+    }
+
     private void assertClaimRefused(
         DataTableFileUpload dataTableFileUpload, long dataTableId, long environmentId, String columnName) {
 
@@ -889,6 +1234,12 @@ abstract class AbstractDataTableFileStoreIntTest {
         return fileId;
     }
 
+    private void checkUpload(long dataTableId, String columnName, String name) {
+        dataTableFileFacade.checkUpload(
+            new DataTableFileUploadRequest(
+                dataTableId, ENVIRONMENT_ID, columnName, name, UPLOADED_BY, APP_INSTANCE_ID));
+    }
+
     private void cleanUp() {
         reset(filesystemFileStorageService);
 
@@ -920,6 +1271,15 @@ abstract class AbstractDataTableFileStoreIntTest {
         dataTableService.addColumn(id, new ColumnSpec("photo", ColumnType.FILE), environmentId);
 
         return id;
+    }
+
+    NewDataTableFile createNewFile() {
+        return createNewFile("cat.png", "image/png");
+    }
+
+    private NewDataTableFile createNewFile(String name, String mimeType) {
+        return new NewDataTableFile(
+            dataTableId, ENVIRONMENT_ID, "photo", name, mimeType, true, UPLOADED_BY, APP_INSTANCE_ID);
     }
 
     private void failDeleteOf(String storageName) {
@@ -975,6 +1335,14 @@ abstract class AbstractDataTableFileStoreIntTest {
             .toList();
     }
 
+    private List<String> getWaitingUploadIds() {
+        return getFiles().stream()
+            .filter(dataTableFile -> dataTableFile.getState() == DataTableFileState.WAITING)
+            .sorted(Comparator.comparing(DataTableFile::getId))
+            .map(DataTableFile::getUploadId)
+            .toList();
+    }
+
     private static boolean hasName(FileEntry fileEntry, String name) {
         return fileEntry != null && name.equals(fileEntry.getName());
     }
@@ -983,7 +1351,7 @@ abstract class AbstractDataTableFileStoreIntTest {
         dataTableFileService.markFilesDeleted(dataTableId, ENVIRONMENT_ID, fileIds);
     }
 
-    private byte[] readContent(DataTableFile dataTableFile) {
+    byte[] readContent(DataTableFile dataTableFile) {
         return filesystemFileStorageService.readFileToBytes(
             DIRECTORY, filesystemFileStorageService.getFileEntry(DIRECTORY, dataTableFile.getStorageName()));
     }
@@ -1041,5 +1409,27 @@ abstract class AbstractDataTableFileStoreIntTest {
             new NewDataTableFile(
                 dataTableId, environmentId, columnName, "cat.png", "image/png", true, UPLOADED_BY, APP_INSTANCE_ID),
             content);
+    }
+
+    private DataTableStoredUpload storeUpload(long uploadedBy, long appInstanceId) {
+        return storeUpload(
+            new NewDataTableFile(
+                dataTableId, ENVIRONMENT_ID, "photo", "cat.png", "image/png", true, uploadedBy, appInstanceId));
+    }
+
+    private DataTableStoredUpload storeUpload(NewDataTableFile newDataTableFile) {
+        return dataTableFileFacade.storeUpload(newDataTableFile, CONTENT);
+    }
+
+    List<String> storeUploads(int count) {
+        List<String> uploadIds = new ArrayList<>();
+
+        for (int index = 0; index < count; index++) {
+            DataTableStoredUpload dataTableStoredUpload = storeUpload("photo");
+
+            uploadIds.add(dataTableStoredUpload.uploadId());
+        }
+
+        return uploadIds;
     }
 }

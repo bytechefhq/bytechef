@@ -411,6 +411,61 @@ describe('AppNeedsConfirmDialog', () => {
         });
     });
 
+    describe('with a file column', () => {
+        const addSentence = "People can add a file to 'photo'. Files are not checked for viruses.";
+
+        const openSentence = 'Whoever the app lets in can open these files.';
+
+        const ownSentence = 'Through this use of the table, only the person whose row it is can open the file.';
+
+        const rowSentence = 'Everyone who can see a row can also open its file.';
+
+        const toFileNeed = (overrides: Record<string, unknown> = {}) => ({
+            ...TABLE_NEED,
+            need: {...TABLE_NEED.need, columns: {owner_id: 'NUMBER', photo: 'FILE'}, ...overrides},
+        });
+
+        it.each([
+            [standaloneInstance, openSentence, true],
+            [appInstance, rowSentence, true],
+            [standaloneInstance, openSentence, false],
+            [appInstance, rowSentence, false],
+        ])('warns who can open the files, hosting target %#', (shownAppInstance, sentence, canManage) => {
+            renderDialog(canManage, [toFileNeed()], shownAppInstance);
+
+            const tableNeed = screen.getByRole('listitem', {name: 'table "stock"'});
+
+            expect(within(tableNeed).getByText(sentence).parentElement).toHaveClass('text-content-warning-primary');
+            expect(within(tableNeed).queryByText(addSentence)).not.toBeInTheDocument();
+        });
+
+        it.each([standaloneInstance, appInstance])(
+            'notes that only the person of a row can open its file, hosting target %#',
+            (shownAppInstance) => {
+                renderDialog(true, [toFileNeed({ownerColumn: 'owner_id'})], shownAppInstance);
+
+                expect(screen.getByText(ownSentence).parentElement).not.toHaveClass('text-content-warning-primary');
+                expect(screen.queryByText(openSentence)).not.toBeInTheDocument();
+                expect(screen.queryByText(rowSentence)).not.toBeInTheDocument();
+            }
+        );
+
+        it.each([standaloneInstance, appInstance])(
+            'warns that files are not checked for viruses, hosting target %#',
+            (shownAppInstance) => {
+                renderDialog(
+                    true,
+                    [toFileNeed({operations: ['CREATE'], writableColumns: ['photo']})],
+                    shownAppInstance
+                );
+
+                expect(screen.getByText(addSentence).parentElement).toHaveClass('text-content-warning-primary');
+                expect(screen.queryByText(openSentence)).not.toBeInTheDocument();
+                expect(screen.queryByText(rowSentence)).not.toBeInTheDocument();
+            }
+        );
+    });
+
     it('works from the needs of the version on a first confirmation and chooses nothing by itself', async () => {
         renderDialog(true);
 

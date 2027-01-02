@@ -213,7 +213,7 @@ describe('CreateDataTableDialog with multiple columns', () => {
 });
 
 describe('CreateDataTableDialog with file columns', () => {
-    const fileColumnHint = "Files can't be added yet; apps will add them. Here you can save and remove them.";
+    const fileColumnHint = 'Files are added by apps. Here you can save and remove them.';
 
     it('should offer the FILE type', async () => {
         Element.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);

@@ -362,6 +362,23 @@ describe('ProjectDeploymentAppsReview', () => {
             expect(screen.queryByText(/Whoever the app lets in/)).not.toBeInTheDocument();
             expect(screen.queryByText(signInSentence)).not.toBeInTheDocument();
         });
+
+        it('says who can open and add files for an app ByteChef runs', () => {
+            useMissingTable('BYTECHEF', {
+                columns: {photo: 'FILE'},
+                operations: ['CREATE', 'READ'],
+                writableColumns: ['photo'],
+            });
+
+            renderReview();
+
+            const texts = within(screen.getByRole('list', {name: 'Who reaches the rows of table "stock"'}));
+
+            expect(texts.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+                'Everyone who can see a row can also open its file.',
+                "People can add a file to 'photo'. Files are not checked for viruses.",
+            ]);
+        });
     });
 
     describe('for a table that is confirmed', () => {

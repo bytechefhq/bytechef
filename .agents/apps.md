@@ -558,6 +558,15 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 195 | `APP_DATA_TABLE_ROW_IN_USE` | 409 |
 | 196 | `APP_DATA_TABLE_DELETE_NOT_ALLOWED` | 409 |
 | 197 | `APP_NEEDS_CHANGED` | 409 |
+| 198 | `APP_FILE_NOT_FOUND` | 404 |
+| 199 | `APP_FILE_UPLOAD_NOT_FOUND` | 409 |
+| 200 | `APP_FILE_TOO_LARGE` | 413 |
+| 201 | `APP_FILE_EMPTY` | 400 |
+| 202 | `APP_FILE_NAME_INVALID` | 400 |
+| 203 | `APP_FILE_SPACE_EXCEEDED` | 507 |
+| 204 | `APP_FILE_NOT_STORED` | 500 |
+| 205 | `APP_FILE_NOT_READ` | 500 |
+| 206 | `APP_FILE_NOT_RECEIVED` | 400 |
 
 Keys 130, 131, 142, 143 and 177 to 179 are not used and must not be given out again. Keys 153 to 166 and 190 to 192 are
 listed in `AppErrorType`.
@@ -595,6 +604,41 @@ own context object is shared by its parallel requests.
   the same `AppCallRateLimiter` (**Data tables of standalone apps**).
 - A row holds `id` and the columns the table need names, no others, and a filter or a sort may name only those. The owner
   rule applies also when the need does not name the owner column.
+
+### Files of apps run by ByteChef
+
+`ByteChefAppFileApiController` has the two routes for `FILE` columns, both under
+`/api/automation/internal/bytechef-app-instances/{id}`. The session, the CSRF token, the checks of who calls and the form
+of errors are those of `/calls` (`AbstractByteChefAppApiController`), but neither route counts as a call
+(`authorizeWithoutCounting`). Uploads and reads have limits of their own.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /uploads?key=&column=` | The bytes, as `application/octet-stream`; the name in `X-ByteChef-File-Name`, percent-encoded UTF-8 | 201 and `{uploadId, name, size, type, isPicture}` |
+| `POST /files` | `{key, rowId, column, purpose}`, `purpose` is `SAVE` or `SHOW` | The bytes, always as an attachment |
+
+- `/uploads` declares no `consumes`: it checks the type itself, so that a wrong type gets the error form of the apps, and
+  only after the check of who calls. Any other type, or none, is 415. `AppFileUploadRequests.readParameters` checks the type
+  before it reads a parameter, so a form body never gives one.
+- `/files` declares `consumes`, as `/calls` does. So another type gets the 415 of the server, not the error form of the apps.
+- `AppFileNameHeader`, `AppFileUploadRequests` and `AppFileReads` (`automation-app-api`) hold what every route for files of
+  apps needs. `DataTableFileResponses` (`platform-data-table-api`) sends the headers and the bytes, also for the page of the
+  data table.
+
+**What a real server does with a body it refuses** (`AppFileIntTest`, raw sockets, 9 MB):
+
+- 403, 409, 413, 429 and 507 are sent before the body is read, and each arrived at a client that was still sending. Tomcat
+  reads at most 2 MB of what is left (`server.tomcat.max-swallow-size`), answers with `Connection: close` and closes the
+  connection, so the client can't send the rest. The test runs over the loopback interface only; a browser, or a proxy in
+  between, can still report a broken connection instead of the answer.
+- A sender that falls silent ends after `server.tomcat.connection-timeout` (60 seconds by default). Its place is free again
+  and nothing is stored. Tomcat answers this one itself: 408 with its own body, without an `errorCode`.
+- A reader that stops loses its connection after the same time, and its place is free again.
+
+**For the viewer (`FileInput`, not built yet):** check the size before sending, because a refusal in the middle of an upload
+is the case that can look like a broken connection. The server must tell the viewer the limit
+(`bytechef.data-table.file.max-size-bytes`); no answer holds it today. Treat a 408 and a broken connection like
+`APP_FILE_NOT_RECEIVED`.
 
 ### Summaries
 
@@ -761,22 +805,32 @@ which compares whole answers: a new field in an answer fails there.
 A `FILE` column of a data table holds files that people upload. The code is in `platform-data-table`, not in the Apps
 modules; what stores, marks and removes files is in the packages `com.bytechef.platform.data.table.file.*`.
 
-**What works now.** People, the public API, the CLI and the tools of the assistant can create the column, with a new table
-or later. Only `createAppDataTable` refuses it, until apps can use it. Nothing calls `DataTableFileFacade.storeUpload`
-yet, so no real file can exist; only tests store one.
+**What works now.** People, the public API, the CLI and the tools of the assistant, `createAppDataTable` included, can
+create the column, with a new table or later. Only apps add files: `AppTableExecutionFacadeImpl` calls
+`DataTableFileFacade.uploadFile` for the upload routes of both kinds of apps.
 
 | Who | Can | Can't yet |
 |---|---|---|
 | A person on the data table page | See name and size, save the file, clear the cell, see the space used | Add a file |
 | A workflow, the public API, the tools | Read `{id, name, size, type, isPicture}`, clear the cell of a row they update or upsert | Add a file, read its content |
-| An app | Nothing: a need or a plan with a `FILE` column is refused | |
+| A standalone app | Upload, save in a row, read and clear files, over the API with its key | Use the SDK for it |
+| An app run by ByteChef | The same over `/uploads` and `/files`, when its need lists the column | Show or upload a file: the viewer and the frame have nothing for it. A plan can't add a `FILE` column, but keeps one that its table already lists |
 
 - **Creating and clearing need `DATA_TABLE_EDIT`** (a new table `DATA_TABLE_CREATE`), reading and saving `DATA_TABLE_VIEW`.
 - **Clearing is `null` in the API, GraphQL and the tools,** in an update and in an upsert, also in a batch. In
   the action **Update Record** only `true` in the field "Remove the file from ..." clears it, because the editor stores
   `null` for a field that looks empty.
-- **Apps take their column types from `AppColumnTypes.TYPES`** (`automation-app-api`): all but `FILE`. Use it, not
-  `ColumnType.values()`, wherever an app names a type. Data table code uses `ColumnType.values()`.
+- **Apps take their column types from `AppColumnTypes`** (`automation-app-api`): needs from `TYPES`, which holds every type,
+  plans of the assistant from `PLAN_TYPES`, all but `FILE`. Use them, not `ColumnType.values()`, wherever an app names a
+  type. Data table code uses `ColumnType.values()`.
+- **What a need can't do with a `FILE` column:** use it as the owner column, set it on the server, or list it for a linked
+  table (`AppDataTableBindingRules`, in the client `appNeeds.ts`).
+- **The needs editor offers `FILE` columns to a standalone app only.** For an app run by ByteChef it names those it leaves
+  out, and keeps one that the need already has from the API (`chooseDataTable` in `appLinkNeeds.ts`).
+- **Who can open and add files** is said wherever a person fills or confirms the need, for both kinds of apps
+  (`appTableVisitorTexts.ts`, in the CLI `AppTableWarnings`), and in the text of a promotion (`AppTableVisitors`). The plan
+  card doesn't say it yet. The note about files that only the person of a row can open speaks for one need: another key on
+  the same table without an owner column opens the same files. The CLI leaves this note out.
 
 **The address of a file** names the row and the column, never the id of the file:
 `GET /api/automation/internal/data-tables/{id}/rows/{rowId}/files/{columnName}/content?environmentId=`
@@ -791,14 +845,21 @@ yet, so no real file can exist; only tests store one.
 - `WorkspaceDataTableFacade.getFileContent` checks the rights and records `DATA_TABLE_FILE_DOWNLOADED`. It runs without a
   transaction, so a slow storage holds no database connection.
 
-**What uploads for apps must bring with them:**
+**Limits.** The whole file is in memory during an upload and a read, so places bound the memory. Over a limit it is 429 with
+`Retry-After`.
 
-- Limits for reads, in one class for the apps and this address: how many at once per person and per node, and how many per
-  minute. The whole file is in memory during a read.
-- Clean file names, without control characters and characters that turn the direction of the text.
-- `FILE` in `AppColumnTypes.TYPES`, which also opens `createAppDataTable` (its description names the types itself),
-  together with the client (`appNeeds.ts`, `toolApprovalArguments.ts`) and the shared examples in
-  `toolApprovalArguments.json`.
+| | At once | Per minute | Waits for a place |
+|---|---|---|---|
+| Uploads (`AppFileUploadLimiter`) | 2 per person and app instance, 10 per node | 60 per person and app instance | No |
+| Reads (`DataTableFileReadLimiterImpl`), also for the address above | 4 per person, 10 per node. All visitors of an app instance are one person | 600 per person and app instance | Up to 5 seconds |
+
+- A body must arrive, and an answer must be taken, within 2 minutes.
+- A person has at most 10 waiting uploads per app instance. The next one removes the oldest.
+- `bytechef.data-table.file.max-size-bytes` is the limit of one file; `0` refuses every upload.
+  `max-total-size-bytes` is the limit per workspace and environment; there `0` means unlimited.
+
+**Adding `FILE` in plans is still to do** (a plan only keeps a `FILE` column that its table already lists): `PLAN_TYPES`,
+together with `toolApprovalArguments.ts` and the shared examples in `toolApprovalArguments.json`.
 
 **Two tables.** `data_table_file_column` marks a column as a file column, because in the data table itself it is a
 `BIGINT` with the id of a file. `data_table_file` has one row per file: name, type, size, who uploaded it and its state.
@@ -862,6 +923,8 @@ is `client.tables`.
 | `DELETE /tables/{key}/rows/{rowId}` | Deletes a row | 204 |
 | `POST /tables/{key}/summary` | A summary | 200 |
 | `POST /tables/{key}/options` | The rows a link column may point to | 200 |
+| `POST /tables/{key}/uploads?column=` | Stores a file for a `FILE` column; body and name header as in **Files of apps run by ByteChef** | 201 |
+| `POST /tables/{key}/files` | Gives the file of a row (`{rowId, column, purpose?}`), always as an attachment | 200 |
 
 **`rows` says whose rows a call means.** Every route but the first requires the query parameter `rows`, `OWN` or `ALL`; a
 missing, repeated or other value is 400 `APP_CALL_INVALID`. `OWN` fits a need with an owner column, `ALL` one without. A
@@ -889,6 +952,11 @@ instance key is enough. So every screen and command where a person fills or conf
 the sign-in to `NONE` or `OPTIONAL`, says what whoever the app lets in can do. The texts are in `appTableVisitorTexts.ts` (screens), `AppTableVisitors` (promotion)
 and `AppTableWarnings` (CLI, compared with the first by `AppTableWarningsTest`).
 
+**Files.** An upload always needs a person, else 401 `APP_USER_REQUIRED`, also on a table that visitors may use. Reading a
+file follows the same rule as reading its row, so a visitor may read one from a table without an owner column. A read
+without `purpose` is recorded like `SAVE`. Neither route counts as a call; the limits of uploads and of reads hold
+instead, with the same 429. A failed storage is 500 `APP_EXECUTION_FAILED`.
+
 **Filling the need** of a standalone app takes `DATA_TABLE_VIEW` on the table and on every linked table, and
 `DATA_TABLE_EDIT` on the table when the need writes (`AppNeedFillings`), besides `APP_MANAGE`. A table the person may not see
 answers like one that does not exist.
@@ -906,7 +974,8 @@ reads it with `AppTableCallReader`, the reader that the calls of apps run by Byt
 the content type (415) and `rows` itself, without `consumes` and `@RequestParam`. A test compares the registered routes with
 `openapi.yaml`, from which the types of the SDK are made.
 
-- **Order of a call:** content type, limit, size, JSON and its fields, `rows`, row id, then the facade.
+- **Order of a call:** content type, limit, size, JSON and its fields, `rows`, row id, then the facade. `/files` has no limit
+  there. `/uploads`: content type, `column`, `rows`, name, then the facade, which reads the body last.
 - **Answers.** Rows and lists have `Cache-Control: no-store`. A row from an insert or a change holds only its `id` when the
   need doesn't allow `READ`. Every error has the header `X-ByteChef-App-Error: true`, a wrong method (405) and an unknown path
   (404) below `/tables` included.
@@ -1319,10 +1388,11 @@ review and the publish `PROJECT_PUBLISH`.
   `expectedPlanSha256`: when the app was changed since, also while the card was open, the review reports it as a problem
   and `updatePlan` refuses after it holds the lock (`APP_PLAN_CHANGED`, 409). The review of an existing app lists in
   `changes` what a plan takes away or opens up: a table or workflow no longer used, another deployment for a workflow, a
-  restriction removed or loosened, a newly read column, a changed column type, a cleared description. Rights count per
-  key, so an entry that keeps its key and table is compared with itself, and any other entry with the closest current
-  one of its table; an owner limit that is added is not listed. An unchanged workflow keeps its need even when its
-  deployment, project or workflow is gone; `missingNeeds` then names it, and it blocks no other change. Only a plan
+  restriction removed or loosened, a newly read column, a changed column type, a cleared description. For an entry that
+  keeps its key and table it also lists what the app loses: an operation, a column it read, a column it could write.
+  Rights count per key, so an entry that keeps its key and table is compared with itself, and any other entry with the
+  closest current one of its table; an owner limit that is added is not listed, nor a lost column of a linked table.
+  An unchanged workflow keeps its need even when its deployment, project or workflow is gone; `missingNeeds` then names it, and it blocks no other change. Only a plan
   keeps such a workflow of the app's own project (`NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS`); saving the needs
   in Studio still refuses it. The plan holds the server-set values, so the model sees a `CONSTANT`; it is written to
   rows as plain text and must not hold a secret. The plan is stored per app (`AppBuilderPlan`), and `createApp` and
@@ -2892,7 +2962,10 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - `available` can be true while a call is refused: a list whose rows link to a table that was removed answers 409, and so does
   a summary by a link whose label column is gone.
 - A request that is refused before it reaches the controller, for example for `%2F` in its path, doesn't have the error form
-  of the app API. A multipart body, up to 80 MB, is read before its content type is refused, and that isn't counted.
+  of the app API.
+- A multipart body, up to 80 MB, is read before its content type is refused, and that isn't counted. This holds for every
+  `POST` route here, `/uploads` and `/files` included, and for the routes of apps run by ByteChef: there it is read even
+  before the check of who may use the app.
 - The SDK takes conditions in the form of the API (`{column, operation, value}`), not in the shorter form of `useTable`, and has
   no `loadAll`.
 - `automation app confirm` describes a row in use by what the live version does, not by what the confirmed version will do.
@@ -2903,6 +2976,29 @@ Everything below is still true. Add a limit here, not in the section it came fro
   confirmation when a need without that column is still confirmed. Only the review of the deployment in ByteChef warns
   about it. A deployment changed by the CLI, the API or the assistant has no such warning; `app status` then says what
   whoever the app lets in can do. The review compares by table key, so it also warns when the key moves to another table.
+
+### File columns
+
+- Three keys (a person, or the visitors of one app instance) can hold all 10 places for reads of a node for 2 minutes at a
+  time, with downloads they take slowly. A last piece that is stuck lasts a little longer: a blocked write ends only at the
+  connection timeout of the server.
+- When the storage fails after the eleventh waiting upload of a person was entered, the oldest one is already gone, for
+  nothing.
+- When an upload is replaced while its content is still being stored, and the node stops after storing it and before
+  discarding it, the content stays in the storage, and nothing knows of it.
+- Upload places count per person and app instance. So one person with several apps, or five people, can hold all 10
+  upload places of a node.
+- There is no quota per person. One person can fill the space for files of a workspace and environment, and then every app
+  there gets 507 until files are removed.
+- `SHOW` keeps a read out of the activity, and the caller chooses it. So the list of reads is only as honest as the
+  caller, also for an app run by ByteChef, where a signed-in person can send the call themselves.
+- A file name that the header check refuses (`AppFileNameHeader`) leaves no entry in the activity.
+- A `READ_FILE` success in the activity means that the file was read, not that it arrived.
+- A reader that is cut off after 2 minutes leaves three ERROR entries in the log: one for the writer and two for the
+  dispatch to `/error`, which is refused. They name no file.
+- A sender that falls silent gets the 408 of Tomcat after 60 seconds, without an `errorCode`, on the upload route of a
+  standalone app too (**Files of apps run by ByteChef**). One that sends a byte every few seconds is stopped after about
+  2 minutes with 400 `APP_FILE_NOT_RECEIVED`.
 
 ### Linked data tables
 

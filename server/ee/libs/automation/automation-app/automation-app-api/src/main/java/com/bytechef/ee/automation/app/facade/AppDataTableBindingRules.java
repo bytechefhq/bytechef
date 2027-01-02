@@ -297,8 +297,8 @@ public final class AppDataTableBindingRules {
 
             if (entry.getValue() == ColumnType.FILE) {
                 throw newInvalidException(
-                    "The link column '%s' lists '%s', which is a file column that an app cannot use".formatted(
-                        columnName, linkedColumnName));
+                    ("The link column '%s' lists '%s', which is a file column. An app cannot show files of a linked "
+                        + "table").formatted(columnName, linkedColumnName));
             }
         }
 
@@ -353,12 +353,6 @@ public final class AppDataTableBindingRules {
 
             ColumnType columnType = entry.getValue();
 
-            if (columnType == ColumnType.FILE) {
-                throw newInvalidException(
-                    "Column '%s' of data table '%s' is a file column that an app cannot use".formatted(
-                        columnName, tableName));
-            }
-
             columnSpecs.add(
                 new ColumnSpec(columnName, columnType, columnType == ColumnType.LINK ? UNRESOLVED_LINK_SPEC : null));
         }
@@ -375,7 +369,7 @@ public final class AppDataTableBindingRules {
         Object value = serverSetValue.value();
         ColumnType columnType = columnSpec.type();
 
-        boolean valid = columnType != ColumnType.LINK && switch (type) {
+        boolean valid = columnType != ColumnType.LINK && columnType != ColumnType.FILE && switch (type) {
             case CONSTANT ->
                 isScalar(value) && ColumnValues.isCoercible(columnType, value) && fitsColumn(columnType, value);
             case NOW -> value == null && NOW_COLUMN_TYPES.contains(columnType);

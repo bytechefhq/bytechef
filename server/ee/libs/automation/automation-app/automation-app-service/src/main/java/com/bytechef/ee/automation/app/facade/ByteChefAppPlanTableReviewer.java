@@ -19,6 +19,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPlanLinks.ResolvedLink;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
@@ -242,9 +243,9 @@ final class ByteChefAppPlanTableReviewer {
             return "Column '%s' is planned more than once".formatted(columnName);
         }
 
-        if (column.type() == null || !AppColumnTypes.TYPES.contains(column.type())) {
+        if (column.type() == null || !AppColumnTypes.PLAN_TYPES.contains(column.type())) {
             return "Column '%s' needs a type that an app can use, one of %s".formatted(
-                columnName, AppColumnTypes.TYPES);
+                columnName, AppColumnTypes.PLAN_TYPES);
         }
 
         return ByteChefAppPlanLinks.getTargetProblem(table, column, tables);
@@ -300,7 +301,20 @@ final class ByteChefAppPlanTableReviewer {
     }
 
     private static @Nullable String getExistingColumnsProblem(
-        PlannedTable table, DataTableInfo dataTableInfo, Optional<PlannedTable> currentTable) {
+        PlannedTable table, DataTableInfo dataTableInfo, ByteChefAppCurrentPlan currentPlan) {
+
+        Optional<PlannedTable> currentTable = currentPlan.fetchTable(table.key())
+            .filter(plannedTable -> Objects.equals(plannedTable.dataTableId(), table.dataTableId()));
+
+        Set<String> currentFileColumnKeys = currentTable
+            .map(plannedTable -> getFileColumnKeys(plannedTable, currentPlan.acceptedNeeds()))
+            .orElse(Set.of());
+
+        String fileColumnProblem = getFileColumnProblem(table, dataTableInfo, currentTable, currentFileColumnKeys);
+
+        if (fileColumnProblem != null) {
+            return fileColumnProblem;
+        }
 
         Map<String, String> existingColumns = new LinkedHashMap<>();
 
@@ -308,19 +322,17 @@ final class ByteChefAppPlanTableReviewer {
             existingColumns.put(AppDataTableBindingRules.toColumnKey(columnSpec.name()), columnSpec.name());
         }
 
-        String existingColumnNames = String.join(", ", existingColumns.values());
+        String usableColumnsText = getUsableColumnsText(dataTableInfo, currentFileColumnKeys);
 
         List<String> columns = table.columns();
 
-        boolean readsNoColumn = currentTable
-            .filter(plannedTable -> Objects.equals(plannedTable.dataTableId(), table.dataTableId()))
-            .map(PlannedTable::columns)
+        boolean readsNoColumn = currentTable.map(PlannedTable::columns)
             .map(List::isEmpty)
             .orElse(false);
 
         if (columns.isEmpty() && !readsNoColumn) {
-            return "list in columns what the app may read of the table '%s'. It has the columns %s".formatted(
-                dataTableInfo.name(), existingColumnNames);
+            return "list in columns what the app may read of the table '%s'. %s".formatted(
+                dataTableInfo.name(), usableColumnsText);
         }
 
         Set<String> columnKeys = new HashSet<>();
@@ -329,8 +341,8 @@ final class ByteChefAppPlanTableReviewer {
             String columnKey = AppDataTableBindingRules.toColumnKey(column);
 
             if (!existingColumns.containsKey(columnKey)) {
-                return "the table '%s' has no column '%s'. It has the columns %s".formatted(
-                    dataTableInfo.name(), column, existingColumnNames);
+                return "the table '%s' has no column '%s'. %s".formatted(
+                    dataTableInfo.name(), column, usableColumnsText);
             }
 
             columnKeys.add(columnKey);
@@ -341,6 +353,60 @@ final class ByteChefAppPlanTableReviewer {
 
             if (existingColumns.containsKey(usedColumnKey) && !columnKeys.contains(usedColumnKey)) {
                 return "the column '%s' must also be listed in columns".formatted(usedColumn);
+            }
+        }
+
+        return null;
+    }
+
+    private static Set<String> getFileColumnKeys(PlannedTable currentTable, AppNeeds acceptedNeeds) {
+        Map<String, TableNeed> tableNeeds = acceptedNeeds.tables();
+
+        TableNeed tableNeed = tableNeeds.get(currentTable.key());
+
+        Map<String, ColumnType> columns = tableNeed.columns();
+
+        Set<String> fileColumnKeys = new HashSet<>();
+
+        for (Map.Entry<String, ColumnType> entry : columns.entrySet()) {
+            if (entry.getValue() == ColumnType.FILE) {
+                fileColumnKeys.add(AppDataTableBindingRules.toColumnKey(entry.getKey()));
+            }
+        }
+
+        return fileColumnKeys;
+    }
+
+    private static @Nullable String getFileColumnProblem(
+        PlannedTable table, DataTableInfo dataTableInfo, Optional<PlannedTable> currentTable,
+        Set<String> currentFileColumnKeys) {
+
+        Set<String> namedColumnKeys = toColumnKeys(table.columns());
+
+        namedColumnKeys.addAll(toColumnKeys(getUsedColumns(table)));
+
+        Set<String> newWritableColumnKeys = toColumnKeys(table.writableColumns());
+
+        newWritableColumnKeys.removeAll(
+            toColumnKeys(
+                currentTable.map(PlannedTable::writableColumns)
+                    .orElse(List.of())));
+
+        for (ColumnSpec columnSpec : dataTableInfo.columns()) {
+            String columnKey = AppDataTableBindingRules.toColumnKey(columnSpec.name());
+
+            if (columnSpec.type() != ColumnType.FILE || !namedColumnKeys.contains(columnKey)) {
+                continue;
+            }
+
+            if (!currentFileColumnKeys.contains(columnKey)) {
+                return "Column '%s' holds files, which an app that ByteChef runs cannot show yet. Leave it out"
+                    .formatted(columnSpec.name());
+            }
+
+            if (newWritableColumnKeys.contains(columnKey)) {
+                return ("Column '%s' holds files, and an app run by ByteChef cannot add files yet. Keep it in columns "
+                    + "and take it out of writableColumns").formatted(columnSpec.name());
             }
         }
 
@@ -487,6 +553,21 @@ final class ByteChefAppPlanTableReviewer {
             .orElse(table.key());
     }
 
+    private static String getUsableColumnsText(DataTableInfo dataTableInfo, Set<String> currentFileColumnKeys) {
+        List<String> usableColumns = new ArrayList<>();
+
+        for (ColumnSpec columnSpec : dataTableInfo.columns()) {
+            if (columnSpec.type() != ColumnType.FILE ||
+                currentFileColumnKeys.contains(AppDataTableBindingRules.toColumnKey(columnSpec.name()))) {
+
+                usableColumns.add(columnSpec.name());
+            }
+        }
+
+        return usableColumns.isEmpty()
+            ? "It has no columns that the app can use" : "It has the columns " + String.join(", ", usableColumns);
+    }
+
     private static List<String> getUsedColumns(PlannedTable table) {
         List<String> usedColumns = new ArrayList<>(table.writableColumns());
 
@@ -530,7 +611,7 @@ final class ByteChefAppPlanTableReviewer {
         String problem = getMalformedProblem(table);
 
         if (problem == null && table.dataTableId() != null) {
-            problem = getExistingColumnsProblem(table, dataTableInfo, currentPlan.fetchTable(table.key()));
+            problem = getExistingColumnsProblem(table, dataTableInfo, currentPlan);
         }
 
         if (problem != null) {
@@ -568,6 +649,16 @@ final class ByteChefAppPlanTableReviewer {
 
             return null;
         }
+    }
+
+    private static Set<String> toColumnKeys(List<String> columns) {
+        Set<String> columnKeys = new HashSet<>();
+
+        for (String column : columns) {
+            columnKeys.add(AppDataTableBindingRules.toColumnKey(column));
+        }
+
+        return columnKeys;
     }
 
     private static boolean writes(PlannedTable table) {

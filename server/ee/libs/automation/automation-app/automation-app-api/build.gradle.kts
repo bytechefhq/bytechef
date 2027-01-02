@@ -2,6 +2,8 @@ dependencies {
     api(project(":server:libs:core:file-storage:file-storage-api"))
     api(project(":server:libs:platform:platform-data-table:platform-data-table-api"))
 
+    compileOnly("jakarta.servlet:jakarta.servlet-api")
+
     implementation("org.apache.commons:commons-lang3")
     implementation("org.springframework:spring-web")
     implementation("org.springframework.data:spring-data-jdbc")
@@ -17,7 +19,9 @@ dependencies {
     implementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-api"))
 
+    testImplementation("jakarta.servlet:jakarta.servlet-api")
     testImplementation("org.assertj:assertj-core")
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.springframework:spring-test")
     testImplementation(project(":server:libs:test:test-support"))
 }

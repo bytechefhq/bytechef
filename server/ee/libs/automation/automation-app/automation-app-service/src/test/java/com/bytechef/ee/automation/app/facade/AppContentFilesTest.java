@@ -147,10 +147,8 @@ class AppContentFilesTest {
         textBlock = """
             "total": "NUMBER"  | "total": null    | columns.total
             "total": "NUMBER"  | "total": "money" | columns.total
-            "total": "NUMBER"  | "total": "FILE"  | columns.total
             "name": "STRING"   | "name": null     | links.customer.columns.name
             "name": "STRING"   | "name": "money"  | links.customer.columns.name
-            "name": "STRING"   | "name": "FILE"   | links.customer.columns.name
             "customer": {"tableName": "customers", "columns": {"name": "STRING"}, "labelColumn": "name"} | "customer": null \
             | links.customer
             """)
@@ -183,6 +181,36 @@ class AppContentFilesTest {
         assertThatThrownBy(() -> AppDataTableBindingRules.normalizeNeeds(needs.tables()))
             .isInstanceOf(ConfigurationException.class)
             .hasMessageContaining("'customer' needs a label column");
+    }
+
+    @Test
+    void testAFileColumnGoesIntoTheContentFileAndComesBack() {
+        AppNeeds needs = new AppNeeds(
+            Map.of(),
+            Map.of(
+                "orders",
+                new TableNeed(
+                    "orders", Map.of("photo", ColumnType.FILE),
+                    Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE), null, List.of("photo"),
+                    Map.of())),
+            Map.of(), Map.of());
+
+        assertThat(write(needs)).contains("\"photo\" : \"FILE\"");
+        assertThat(writeAndRead(needs)).isEqualTo(needs);
+    }
+
+    @Test
+    void testAFileColumnOfALinkedTableReachesTheCheckOfTheNeeds() {
+        String appFile = LINKED_APP_FILE.replace(
+            "{\"name\": \"STRING\"}", "{\"name\": \"STRING\", \"photo\": \"FILE\"}");
+
+        AppNeeds needs = read(appFile);
+
+        assertThatThrownBy(() -> AppDataTableBindingRules.normalizeNeeds(needs.tables()))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage(
+                "The link column 'customer' lists 'photo', which is a file column. An app cannot show files of a " +
+                    "linked table");
     }
 
     private static LinkNeed newCustomerLink(String firstColumn, String secondColumn) {

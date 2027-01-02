@@ -20,6 +20,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
+import com.bytechef.ee.automation.app.table.AppFilePurpose;
 import com.bytechef.ee.automation.app.table.AppTableCallReader;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -48,11 +49,7 @@ class ByteChefAppCallRequestReader {
     }
 
     ByteChefAppCallRequest read(InputStream inputStream) {
-        ApplicationProperties.App app = applicationProperties.getApp();
-
-        ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
-
-        JsonNode bodyJsonNode = appTableCallReader.readBody(inputStream, bytechefHosting.getMaxRequestBytes());
+        JsonNode bodyJsonNode = readBody(inputStream);
 
         String method = readText(bodyJsonNode, "method");
 
@@ -115,6 +112,16 @@ class ByteChefAppCallRequestReader {
         };
     }
 
+    ByteChefAppFileRequest readFileRequest(InputStream inputStream) {
+        JsonNode bodyJsonNode = readBody(inputStream);
+
+        requireFields(bodyJsonNode, Set.of("key", "rowId", "column", "purpose"));
+
+        return new ByteChefAppFileRequest(
+            readText(bodyJsonNode, "key"), appTableCallReader.toRowId(bodyJsonNode.get("rowId")),
+            readText(bodyJsonNode, "column"), readEnum(bodyJsonNode, "purpose", AppFilePurpose.class));
+    }
+
     ByteChefAppPreviewReportDTO readPreviewReport(InputStream inputStream) {
         JsonNode bodyJsonNode = appTableCallReader.readBody(inputStream, MAX_PREVIEW_REPORT_BYTES);
 
@@ -134,6 +141,14 @@ class ByteChefAppCallRequestReader {
 
         return new ByteChefAppPreviewReportDTO(
             readText(bodyJsonNode, "sha256"), readEnum(bodyJsonNode, "state", State.class), errors);
+    }
+
+    private JsonNode readBody(InputStream inputStream) {
+        ApplicationProperties.App app = applicationProperties.getApp();
+
+        ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
+
+        return appTableCallReader.readBody(inputStream, bytechefHosting.getMaxRequestBytes());
     }
 
     private static @Nullable Integer readPosition(JsonNode jsonNode, String name) {

@@ -25,7 +25,9 @@ import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Import;
 
@@ -60,6 +62,53 @@ class DataTableFileStoreIntTest extends AbstractDataTableFileStoreIntTest {
 
         assertThat(getState(lowerUploadId)).isEqualTo(DataTableFileState.DELETED);
         assertThat(getState(higherUploadId)).isEqualTo(DataTableFileState.WAITING);
+    }
+
+    @Test
+    void testUploadDoesNotWaitForASave() {
+        List<String> uploadIds = storeUploads(10);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            claimUpload(uploadIds.getFirst(), "photo");
+
+            assertThat(CompletableFuture.supplyAsync(() -> storeUpload("photo")))
+                .succeedsWithin(Duration.ofSeconds(10));
+        });
+
+        assertThat(getState(uploadIds.getFirst())).isEqualTo(DataTableFileState.ATTACHED);
+        assertThat(getState(uploadIds.get(1))).isEqualTo(DataTableFileState.WAITING);
+        assertThat(readContent(getFile(getIdByUploadId(uploadIds.getFirst())))).isEqualTo(CONTENT);
+    }
+
+    @Test
+    void testExpiryAndSaveWhileAnUploadRemovesTheOldest() {
+        List<String> uploadIds = storeUploads(10);
+
+        Instant now = Instant.now();
+
+        for (String uploadId : uploadIds.subList(0, 2)) {
+            setCreatedDate(getIdByUploadId(uploadId), now.minus(Duration.ofHours(25)));
+        }
+
+        CompletableFuture<Long> claimCompletableFuture = new CompletableFuture<>();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            dataTableFileService.addWaitingFile(createNewFile(), CONTENT.length);
+
+            claimCompletableFuture.completeAsync(() -> claimUpload(uploadIds.getFirst(), "photo"));
+
+            assertThat(
+                CompletableFuture.runAsync(
+                    () -> dataTableFileService.markExpiredUploadsDeleted(now.minus(Duration.ofHours(24)))))
+                        .succeedsWithin(Duration.ofSeconds(10));
+            assertThat(getState(uploadIds.get(1))).isEqualTo(DataTableFileState.DELETED);
+        });
+
+        assertThat(claimCompletableFuture)
+            .failsWithin(Duration.ofSeconds(10))
+            .withThrowableOfType(ExecutionException.class)
+            .withMessageContaining("The file is no longer there. Please choose it again.");
+        assertThat(getState(uploadIds.get(2))).isEqualTo(DataTableFileState.WAITING);
     }
 
     private DataTableFileState getState(String uploadId) {

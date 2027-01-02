@@ -28,6 +28,7 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.APP_DATA_TABLE_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_API_ENDPOINT_NOT_FOUND.getErrorKey() ||
+            errorKey == AppErrorType.APP_FILE_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_INSTANCE_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_VERSION_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_DEPLOYMENT_NOT_FOUND.getErrorKey() ||
@@ -62,6 +63,7 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED.getErrorKey() ||
             errorKey == AppErrorType.APP_DATA_TABLE_ROW_IN_USE.getErrorKey() ||
             errorKey == AppErrorType.APP_DATA_TABLE_UNAVAILABLE.getErrorKey() ||
+            errorKey == AppErrorType.APP_FILE_UPLOAD_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_NAME_ALREADY_EXISTS.getErrorKey() ||
             errorKey == AppErrorType.APP_USER_AUTH_UNAVAILABLE.getErrorKey() ||
             errorKey == AppErrorType.APP_DRAFT_NOT_ACCEPTED.getErrorKey() ||
@@ -88,6 +90,7 @@ public final class AppErrorStatuses {
         }
 
         if (errorKey == AppErrorType.APP_CALL_TOO_LARGE.getErrorKey() ||
+            errorKey == AppErrorType.APP_FILE_TOO_LARGE.getErrorKey() ||
             errorKey == AppErrorType.APP_PROXY_REQUEST_TOO_LARGE.getErrorKey() ||
             errorKey == AppErrorType.APP_INSTANCE_CONFIGURATION_TOO_LARGE.getErrorKey() ||
             errorKey == AppErrorType.SOURCE_TOO_LARGE.getErrorKey()) {
@@ -102,13 +105,17 @@ public final class AppErrorStatuses {
             return HttpStatus.BAD_GATEWAY;
         }
 
-        if (errorKey == AppErrorType.APP_PROXY_STORAGE_FAILED.getErrorKey() ||
+        if (errorKey == AppErrorType.APP_FILE_NOT_READ.getErrorKey() ||
+            errorKey == AppErrorType.APP_FILE_NOT_STORED.getErrorKey() ||
+            errorKey == AppErrorType.APP_PROXY_STORAGE_FAILED.getErrorKey() ||
             errorKey == AppErrorType.APP_EXECUTION_FAILED.getErrorKey()) {
 
             return HttpStatus.INTERNAL_SERVER_ERROR;
         }
 
-        if (errorKey == AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED.getErrorKey()) {
+        if (errorKey == AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED.getErrorKey() ||
+            errorKey == AppErrorType.APP_FILE_SPACE_EXCEEDED.getErrorKey()) {
+
             return HttpStatus.INSUFFICIENT_STORAGE;
         }
 

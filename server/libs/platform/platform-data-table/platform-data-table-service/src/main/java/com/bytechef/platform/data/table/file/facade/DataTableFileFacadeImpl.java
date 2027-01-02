@@ -23,10 +23,13 @@ import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import com.bytechef.platform.data.table.domain.DataTableFileLocation;
+import com.bytechef.platform.data.table.domain.DataTableFileUploadRequest;
 import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.platform.data.table.file.storage.DataTableFileStorage;
+import com.bytechef.platform.data.table.file.util.DataTableFileNames;
+import com.bytechef.platform.data.table.file.util.PictureHeaders;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.Collection;
@@ -34,8 +37,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.apache.tika.Tika;
+import org.apache.tika.mime.MimeTypes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,18 +54,29 @@ import org.springframework.transaction.annotation.Transactional;
 public class DataTableFileFacadeImpl implements DataTableFileFacade {
 
     private static final int CLEANUP_BATCH_SIZE = 100;
+    private static final int MAX_MIME_TYPE_LENGTH = 255;
 
     private static final Logger log = LoggerFactory.getLogger(DataTableFileFacadeImpl.class);
 
     private final DataTableFileService dataTableFileService;
     private final DataTableFileStorage dataTableFileStorage;
+    private final Tika tika;
 
     @SuppressFBWarnings("EI")
     public DataTableFileFacadeImpl(
-        DataTableFileService dataTableFileService, DataTableFileStorage dataTableFileStorage) {
+        DataTableFileService dataTableFileService, DataTableFileStorage dataTableFileStorage,
+        @Qualifier("dataTableFileTika") Tika tika) {
 
         this.dataTableFileService = dataTableFileService;
         this.dataTableFileStorage = dataTableFileStorage;
+        this.tika = tika;
+    }
+
+    @Override
+    public void checkUpload(DataTableFileUploadRequest dataTableFileUploadRequest) {
+        DataTableFileNames.clean(dataTableFileUploadRequest.name());
+
+        dataTableFileService.checkUpload(dataTableFileUploadRequest);
     }
 
     @Override
@@ -126,6 +143,11 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
     }
 
     @Override
+    public long getMaxFileSizeBytes() {
+        return dataTableFileService.getMaxFileSizeBytes();
+    }
+
+    @Override
     public void removeFiles(Collection<Long> fileIds) {
         if (isInterrupted()) {
             return;
@@ -149,6 +171,29 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
         return new DataTableStoredUpload(
             dataTableFile.getUploadId(), dataTableFile.getName(), dataTableFile.getMimeType(),
             dataTableFile.getSizeBytes(), dataTableFile.isPicture());
+    }
+
+    @Override
+    public DataTableStoredUpload uploadFile(DataTableFileUploadRequest dataTableFileUploadRequest, byte[] content) {
+        String name = DataTableFileNames.clean(dataTableFileUploadRequest.name());
+
+        NewDataTableFile newDataTableFile = new NewDataTableFile(
+            dataTableFileUploadRequest.dataTableId(), dataTableFileUploadRequest.environmentId(),
+            dataTableFileUploadRequest.columnName(), name, detectMimeType(content, name),
+            PictureHeaders.isPicture(content), dataTableFileUploadRequest.uploadedBy(),
+            dataTableFileUploadRequest.appInstanceId());
+
+        return storeUpload(newDataTableFile, content);
+    }
+
+    private String detectMimeType(byte[] content, String name) {
+        String mimeType = tika.detect(content, name);
+
+        if (mimeType.length() > MAX_MIME_TYPE_LENGTH) {
+            return MimeTypes.OCTET_STREAM;
+        }
+
+        return mimeType;
     }
 
     private void discardUpload(DataTableFile dataTableFile) {
@@ -182,6 +227,11 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
         Thread currentThread = Thread.currentThread();
 
         return currentThread.isInterrupted();
+    }
+
+    private static boolean isUploadNotFound(RuntimeException runtimeException) {
+        return runtimeException instanceof DataTableException dataTableException &&
+            dataTableException.getErrorType() == DataTableErrorType.FILE_UPLOAD_NOT_FOUND;
     }
 
     private void logFailure(String format, long fileId, RuntimeException runtimeException) {
@@ -228,6 +278,12 @@ public class DataTableFileFacadeImpl implements DataTableFileFacade {
 
             dataTableFileService.saveStorageUrl(dataTableFile.getId(), fileEntry.getUrl());
         } catch (RuntimeException runtimeException) {
+            if (isUploadNotFound(runtimeException)) {
+                discardUpload(dataTableFile);
+
+                throw runtimeException;
+            }
+
             logFailure("File {} could not be stored: {}", dataTableFile.getId(), runtimeException);
 
             discardUpload(dataTableFile);

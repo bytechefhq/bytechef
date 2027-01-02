@@ -17,6 +17,7 @@ import {
     TableVisitorContextI,
     dependsOnPerson,
     describeOpenRows,
+    getOpenFileTexts,
     getTableVisitorTexts,
 } from './appTableVisitorTexts';
 
@@ -162,6 +163,7 @@ const describeTableUnderSignIn = (tableNeeds: AppTableNeedType[], userAuthMode: 
             operations: openNeeds.flatMap(({operations}) => operations),
             ownerColumn: null,
         }).map((text) => ({text, warning: true})),
+        ...openNeeds.flatMap((openNeed) => getOpenFileTexts(openNeed, true)),
         ...openNeeds.flatMap((openNeed) => getTableLinkTexts(openNeed, [], true)),
     ]);
 

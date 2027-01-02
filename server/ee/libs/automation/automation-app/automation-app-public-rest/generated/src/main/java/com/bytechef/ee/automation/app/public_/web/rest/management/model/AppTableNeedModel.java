@@ -30,7 +30,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppTableNeed", description = "A data table the app reads or writes, with the columns and operations it uses.")
 @JsonTypeName("AppTableNeed")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-24T18:30:35.640166+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-26T22:57:10.331086+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppTableNeedModel {
 
   private String tableName;
@@ -93,11 +93,11 @@ public class AppTableNeedModel {
   }
 
   /**
-   * The type of each column the app uses: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN or LINK.
+   * The type of each column the app uses: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK or FILE.
    * @return columns
    */
   
-  @Schema(name = "columns", description = "The type of each column the app uses: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN or LINK.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @Schema(name = "columns", description = "The type of each column the app uses: STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK or FILE.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
   @JsonProperty("columns")
   public Map<String, String> getColumns() {
     return columns;

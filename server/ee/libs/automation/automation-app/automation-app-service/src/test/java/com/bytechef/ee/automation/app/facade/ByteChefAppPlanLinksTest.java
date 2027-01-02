@@ -254,6 +254,18 @@ class ByteChefAppPlanLinksTest {
     }
 
     @Test
+    void testLinkToATableWithOnlyFileColumnsCannotBeUsed() {
+        putDataTable(CUSTOMERS, "customers", WORKSPACE_ID, new ColumnSpec("photo", ColumnType.FILE));
+
+        String problem =
+            "Data table 'orders': the column 'customer' links to the table 'customers', which has no text " +
+                "column for the label. Leave the column out, or give that table a text column";
+
+        assertThat(getProblems(newOrders(new PlannedLink(CUSTOMERS, null, null)))).containsExactly(problem);
+        assertThat(getProblems(newOrders(new PlannedLink(CUSTOMERS, List.of("phone"), null)))).containsExactly(problem);
+    }
+
+    @Test
     void testLinkedColumnsMustExistAndBeNoLinks() {
         assertThat(getProblems(newOrders(new PlannedLink(CUSTOMERS, List.of("name", "phone"), null)))).containsExactly(
             "Data table 'orders': the column 'customer' links to the table 'customers', which has no column 'phone'. " +
@@ -558,7 +570,8 @@ class ByteChefAppPlanLinksTest {
                 readTableNeed, CUSTOMERS,
                 currentTable -> new PlannedTable(
                     "orders", ORDERS, null, null, currentTable.columns(), create, null, List.of("item"), null,
-                    Map.of("customer", new PlannedLink(CUSTOMERS, List.of("name", "city"), "name"))))).isEmpty();
+                    Map.of("customer", new PlannedLink(CUSTOMERS, List.of("name", "city"), "name")))))
+                        .containsExactly("Data table 'orders': the app can no longer read rows");
     }
 
     @Test

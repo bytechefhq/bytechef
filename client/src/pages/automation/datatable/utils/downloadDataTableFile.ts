@@ -39,6 +39,10 @@ export default async function downloadDataTableFile({
         throw new Error('The file is no longer there.');
     }
 
+    if (response.status === 429) {
+        throw new Error('Too many files are being opened. Try again in a moment.');
+    }
+
     if (!response.ok) {
         throw new Error(NOT_SAVED_MESSAGE);
     }

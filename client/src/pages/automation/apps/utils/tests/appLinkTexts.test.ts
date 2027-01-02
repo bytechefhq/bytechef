@@ -7,7 +7,7 @@ import {
     describeLinkTexts,
     describeMovedLinks,
     getTableLinkTexts,
-    isLinkWritable,
+    isColumnWritable,
 } from '../appLinkTexts';
 
 const READ_SENTENCE =
@@ -194,10 +194,12 @@ describe('getTableLinkTexts', () => {
     });
 });
 
-describe('isLinkWritable', () => {
+describe('isColumnWritable', () => {
     it('needs an operation that writes and the column among the writable ones', () => {
-        expect(isLinkWritable({operations: ['CREATE'], writableColumns: ['CUSTOMER']}, 'customer')).toBe(true);
-        expect(isLinkWritable({operations: ['READ', 'DELETE'], writableColumns: ['customer']}, 'customer')).toBe(false);
-        expect(isLinkWritable({operations: ['UPDATE'], writableColumns: []}, 'customer')).toBe(false);
+        expect(isColumnWritable({operations: ['CREATE'], writableColumns: ['CUSTOMER']}, 'customer')).toBe(true);
+        expect(isColumnWritable({operations: ['READ', 'DELETE'], writableColumns: ['customer']}, 'customer')).toBe(
+            false
+        );
+        expect(isColumnWritable({operations: ['UPDATE'], writableColumns: []}, 'customer')).toBe(false);
     });
 });

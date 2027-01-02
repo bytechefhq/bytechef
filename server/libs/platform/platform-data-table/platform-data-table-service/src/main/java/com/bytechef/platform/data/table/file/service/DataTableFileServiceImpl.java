@@ -28,9 +28,11 @@ import com.bytechef.platform.data.table.configuration.repository.DataTableFileRe
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.domain.DataTableFileLocation;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableFileUploadRequest;
 import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.file.event.DataTableFilesDeletedEvent;
+import com.bytechef.platform.data.table.file.util.DataTableFileSizes;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -56,10 +58,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class DataTableFileServiceImpl implements DataTableFileService {
 
     private static final int ATTACHED = DataTableFileState.ATTACHED.ordinal();
-    private static final long BYTES_PER_MEGABYTE = 1024 * 1024;
     private static final int CHUNK_SIZE = 1000;
     private static final int DELETED = DataTableFileState.DELETED.ordinal();
     private static final int MAX_EVENT_FILE_IDS = 100;
+    private static final int MAX_TEXT_LENGTH = 255;
+    private static final int MAX_WAITING_FILES = 10;
     private static final int WAITING = DataTableFileState.WAITING.ordinal();
 
     private static final List<Integer> LIVE_STATES = List.of(WAITING, ATTACHED);
@@ -89,8 +92,12 @@ public class DataTableFileServiceImpl implements DataTableFileService {
         long dataTableId = newDataTableFile.dataTableId();
         long environmentId = newDataTableFile.environmentId();
 
+        checkName(newDataTableFile.name());
+        checkMimeType(newDataTableFile.mimeType());
         checkFileColumn(dataTableId, environmentId, columnName);
-        checkSize(dataTableId, environmentId, sizeBytes);
+        checkSize(sizeBytes);
+        markReplacedUploadsDeleted(newDataTableFile.uploadedBy(), newDataTableFile.appInstanceId());
+        checkSpace(dataTableId, environmentId, sizeBytes);
 
         DataTableFile dataTableFile = new DataTableFile();
 
@@ -108,6 +115,24 @@ public class DataTableFileServiceImpl implements DataTableFileService {
         dataTableFile.setUploadedBy(newDataTableFile.uploadedBy());
 
         return dataTableFileRepository.save(dataTableFile);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void checkUpload(DataTableFileUploadRequest dataTableFileUploadRequest) {
+        long dataTableId = dataTableFileUploadRequest.dataTableId();
+        long environmentId = dataTableFileUploadRequest.environmentId();
+
+        checkFileColumn(dataTableId, environmentId, normalizeColumnName(dataTableFileUploadRequest.columnName()));
+        checkUploadsAllowed();
+
+        if (getMaxTotalSizeBytes() > 0) {
+            long replacedSizeBytes = getReplacedSizeBytes(
+                dataTableId, environmentId, dataTableFileUploadRequest.uploadedBy(),
+                dataTableFileUploadRequest.appInstanceId());
+
+            checkSpace(dataTableId, environmentId, 1 - replacedSizeBytes);
+        }
     }
 
     @Override
@@ -174,6 +199,14 @@ public class DataTableFileServiceImpl implements DataTableFileService {
         }
 
         return dataTableFileInfos;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public long getMaxFileSizeBytes() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        return fileProperties.getMaxSizeBytes();
     }
 
     @Override
@@ -248,26 +281,54 @@ public class DataTableFileServiceImpl implements DataTableFileService {
                 "Column '" + columnName + "' is not a file column", DataTableErrorType.COLUMN_NOT_FOUND));
     }
 
-    private void checkSize(long dataTableId, long environmentId, long sizeBytes) {
+    private void checkMimeType(String mimeType) {
+        if (mimeType.isBlank() || mimeType.length() > MAX_TEXT_LENGTH) {
+            throw new IllegalArgumentException(
+                "The type of the file is missing or longer than " + MAX_TEXT_LENGTH + " characters");
+        }
+    }
+
+    private void checkName(String name) {
+        if (name.isBlank()) {
+            throw new DataTableException(
+                "The name of the file is missing or not valid", DataTableErrorType.FILE_NAME_INVALID);
+        }
+
+        if (name.length() > MAX_TEXT_LENGTH) {
+            throw new DataTableException(
+                "The name of the file is longer than " + MAX_TEXT_LENGTH + " characters",
+                DataTableErrorType.FILE_NAME_INVALID);
+        }
+    }
+
+    private void checkSize(long sizeBytes) {
+        checkUploadsAllowed();
+
         if (sizeBytes <= 0) {
             throw new DataTableException("The file is empty", DataTableErrorType.FILE_EMPTY);
         }
 
-        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
-
-        long maxSizeBytes = fileProperties.getMaxSizeBytes();
+        long maxSizeBytes = getMaxFileSizeBytes();
 
         if (sizeBytes > maxSizeBytes) {
             throw new DataTableException(
-                "The file is larger than " + formatSize(maxSizeBytes), DataTableErrorType.FILE_TOO_LARGE);
+                DataTableFileSizes.getTooLargeMessage(maxSizeBytes), DataTableErrorType.FILE_TOO_LARGE);
         }
+    }
 
+    private void checkSpace(long dataTableId, long environmentId, long addedSizeBytes) {
         long maxTotalSizeBytes = getMaxTotalSizeBytes();
 
         if (maxTotalSizeBytes > 0 &&
-            getUsedBytes(getWorkspaceId(dataTableId), environmentId) + sizeBytes > maxTotalSizeBytes) {
+            getUsedBytes(getWorkspaceId(dataTableId), environmentId) + addedSizeBytes > maxTotalSizeBytes) {
 
             throw new DataTableException("The space for files is used up", DataTableErrorType.FILE_SPACE_EXCEEDED);
+        }
+    }
+
+    private void checkUploadsAllowed() {
+        if (getMaxFileSizeBytes() <= 0) {
+            throw new DataTableException("Files cannot be uploaded on this server", DataTableErrorType.FILE_TOO_LARGE);
         }
     }
 
@@ -281,6 +342,26 @@ public class DataTableFileServiceImpl implements DataTableFileService {
         ApplicationProperties.DataTable.File fileProperties = getFileProperties();
 
         return fileProperties.getMaxTotalSizeBytes();
+    }
+
+    private long getReplacedSizeBytes(
+        long dataTableId, long environmentId, long uploadedBy, long appInstanceId) {
+
+        long replacedSizeBytes = 0;
+
+        for (List<Long> chunk : toSortedChunks(getReplacedUploadIds(uploadedBy, appInstanceId))) {
+            replacedSizeBytes += dataTableFileRepository.sumSizeBytesByIdsInWorkspaceOf(
+                dataTableId, environmentId, chunk, WAITING);
+        }
+
+        return replacedSizeBytes;
+    }
+
+    private List<Long> getReplacedUploadIds(long uploadedBy, long appInstanceId) {
+        List<Long> ids = dataTableFileRepository.findIdsByUploadedByAndAppInstanceId(
+            uploadedBy, appInstanceId, WAITING);
+
+        return ids.subList(0, Math.max(0, ids.size() - (MAX_WAITING_FILES - 1)));
     }
 
     private long getUsedBytes(@Nullable Long workspaceId, long environmentId) {
@@ -312,17 +393,19 @@ public class DataTableFileServiceImpl implements DataTableFileService {
             new DataTableFilesDeletedEvent(ids.subList(0, Math.min(ids.size(), MAX_EVENT_FILE_IDS))));
     }
 
+    private void markReplacedUploadsDeleted(long uploadedBy, long appInstanceId) {
+        List<Long> lockedIds = new ArrayList<>();
+
+        for (List<Long> chunk : toSortedChunks(getReplacedUploadIds(uploadedBy, appInstanceId))) {
+            lockedIds.addAll(dataTableFileRepository.lockUnlockedIdsByIds(chunk, WAITING));
+        }
+
+        markDeleted(lockedIds);
+    }
+
     private static DataTableException createUploadNotFoundException() {
         return new DataTableException(
             "The file is no longer there. Please choose it again.", DataTableErrorType.FILE_UPLOAD_NOT_FOUND);
-    }
-
-    private static String formatSize(long sizeBytes) {
-        if (sizeBytes > 0 && sizeBytes % BYTES_PER_MEGABYTE == 0) {
-            return sizeBytes / BYTES_PER_MEGABYTE + " MB";
-        }
-
-        return sizeBytes + " bytes";
     }
 
     private static String normalizeColumnName(String columnName) {

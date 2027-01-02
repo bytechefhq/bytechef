@@ -20,6 +20,7 @@ import com.bytechef.platform.data.table.configuration.domain.DataTableFile;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.domain.DataTableFileLocation;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableFileUploadRequest;
 import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import java.time.Instant;
@@ -35,6 +36,8 @@ public interface DataTableFileService {
 
     DataTableFile addWaitingFile(NewDataTableFile newDataTableFile, long sizeBytes);
 
+    void checkUpload(DataTableFileUploadRequest dataTableFileUploadRequest);
+
     long claimUpload(DataTableFileUpload upload, long dataTableId, long environmentId, String columnName);
 
     void deleteFile(long id);
@@ -46,6 +49,8 @@ public interface DataTableFileService {
     List<DataTableFile> getDeletedFiles(long afterId, int limit);
 
     Map<Long, DataTableFileInfo> getFiles(long dataTableId, long environmentId, Collection<Long> ids);
+
+    long getMaxFileSizeBytes();
 
     DataTableStorageUsage getUsage(long workspaceId, long environmentId);
 

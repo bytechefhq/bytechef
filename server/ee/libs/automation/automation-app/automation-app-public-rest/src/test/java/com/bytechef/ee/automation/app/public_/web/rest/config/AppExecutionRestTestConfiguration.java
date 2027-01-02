@@ -27,6 +27,8 @@ import com.bytechef.ee.automation.app.public_.web.rest.AppToolApiController;
 import com.bytechef.ee.automation.app.public_.web.rest.AppWorkflowApiController;
 import com.bytechef.ee.automation.app.security.AppCallRateLimiter;
 import com.bytechef.jackson.config.JacksonConfiguration;
+import com.bytechef.platform.data.table.file.limit.DataTableFileReadLimiterImpl;
+import com.bytechef.platform.data.table.file.util.DataTableFileContentWriter;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.web.rest.error.GlobalResponseEntityExceptionHandler;
@@ -48,7 +50,7 @@ import org.springframework.context.annotation.Import;
 @Import({
     AppApiCollectionApiController.class, AppApiEndpointController.class, AppConnectionApiController.class,
     AppContextApiController.class, AppProxyApiController.class, AppTableApiController.class,
-    AppToolApiController.class, AppWorkflowApiController.class,
+    AppToolApiController.class, AppWorkflowApiController.class, DataTableFileReadLimiterImpl.class,
     GlobalResponseEntityExceptionHandler.class, JacksonConfiguration.class
 })
 public class AppExecutionRestTestConfiguration {
@@ -79,6 +81,11 @@ public class AppExecutionRestTestConfiguration {
     }
 
     @Bean
+    DataTableFileContentWriter dataTableFileContentWriter(TestClock testClock) {
+        return new DataTableFileContentWriter(testClock);
+    }
+
+    @Bean
     ProjectDeploymentService projectDeploymentService() {
         return mock(ProjectDeploymentService.class);
     }
@@ -94,8 +101,18 @@ public class AppExecutionRestTestConfiguration {
     }
 
     @Bean
+    ResponseStreamFilter responseStreamFilter() {
+        return new ResponseStreamFilter();
+    }
+
+    @Bean
     TempFileStorage tempFileStorage() {
         return mock(TempFileStorage.class);
+    }
+
+    @Bean
+    TestClock testClock() {
+        return new TestClock();
     }
 
     @Bean

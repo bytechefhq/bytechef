@@ -37,6 +37,7 @@ import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.user.domain.User;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -60,9 +61,14 @@ import tools.jackson.databind.ObjectMapper;
  */
 class AppTableCallsIntTest extends AbstractAppSignInIntTest {
 
+    private static final byte[] CONTENT = {
+        0, 1, -1
+    };
     private static final long ENVIRONMENT_ID = Environment.DEVELOPMENT.ordinal();
+    private static final String FILES_PATH = "/api/app/v1/tables/requests/files";
     private static final String KEY = "requests";
     private static final String OWN_ROWS_PATH = "/api/app/v1/tables/requests/rows";
+    private static final String UPLOADS_PATH = "/api/app/v1/tables/requests/uploads";
 
     @Autowired
     private DataTableRowService dataTableRowService;
@@ -148,6 +154,7 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
                 assertThat(response.body()).doesNotContain("APP_USER_REQUIRED");
             }
 
+            assertThat(countFiles(tableApp)).isZero();
             assertThat(getStoredRows(tableApp)).isEmpty();
         }
     }
@@ -180,6 +187,8 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
                 assertRefused(response, 401, "APP_USER_TOKEN_INVALID");
             }
 
+            assertThat(countFiles(firstTableApp)).isZero();
+            assertThat(countFiles(secondTableApp)).isZero();
             assertThat(getStoredRows(secondTableApp)).hasSize(1);
         }
     }
@@ -210,13 +219,120 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
                 assertRefused(response, 401, "APP_USER_TOKEN_INVALID");
             }
 
+            assertThat(countFiles(tableApp)).isZero();
             assertThat(getStoredRows(tableApp)).hasSize(1);
+        }
+    }
+
+    @Test
+    void testAPersonsFileIsReadOnlyThroughTheirOwnRow() throws Exception {
+        User ana = createUser("ana", AuthorityConstants.USER, WorkspaceRole.VIEWER);
+        User ivo = createUser("ivo", AuthorityConstants.USER, WorkspaceRole.VIEWER);
+
+        TableApp tableApp = insertTableApp();
+
+        try (HttpClient httpClient = createHttpClient()) {
+            TableCaller anaCaller = signIn(httpClient, ana, tableApp);
+            TableCaller ivoCaller = signIn(httpClient, ivo, tableApp);
+
+            HttpResponse<String> uploadResponse = upload(anaCaller, "OWN");
+
+            assertStatus(uploadResponse, 201);
+
+            String rowId = insertRowWithFile(anaCaller, "OWN", uploadResponse);
+
+            HttpResponse<byte[]> readResponse = readFile(anaCaller, "OWN", rowId);
+
+            assertThat(readResponse.statusCode()).isEqualTo(200);
+            assertThat(readResponse.body()).isEqualTo(CONTENT);
+
+            HttpHeaders httpHeaders = readResponse.headers();
+
+            assertThat(httpHeaders.allValues("Cache-Control")).containsExactly("no-store");
+            assertThat(httpHeaders.allValues("Content-Disposition"))
+                .singleElement()
+                .asString()
+                .startsWith("attachment;")
+                .contains("%C5%BDaba%201.png");
+            assertThat(httpHeaders.allValues("Content-Length")).containsExactly(String.valueOf(CONTENT.length));
+            assertThat(httpHeaders.allValues("Content-Security-Policy"))
+                .containsExactly("default-src 'none'; sandbox");
+            assertThat(httpHeaders.allValues("Content-Type")).containsExactly("image/png");
+            assertThat(httpHeaders.allValues("X-Content-Type-Options")).containsExactly("nosniff");
+
+            assertRefused(sendRead(ivoCaller, "OWN", rowId), 404, "APP_FILE_NOT_FOUND");
+
+            HttpResponse<String> ivoUploadResponse = upload(ivoCaller, "OWN");
+
+            assertStatus(ivoUploadResponse, 201);
+            assertRefused(sendInsertWithFile(anaCaller, "OWN", ivoUploadResponse), 409, "APP_FILE_UPLOAD_NOT_FOUND");
+        }
+    }
+
+    @Test
+    void testAnUploadIsSavedWithARenewedToken() throws Exception {
+        User ana = createUser("ana", AuthorityConstants.USER, WorkspaceRole.VIEWER);
+
+        TableApp tableApp = insertTableApp();
+
+        try (HttpClient httpClient = createHttpClient()) {
+            TableCaller firstCaller = signIn(httpClient, ana, tableApp);
+
+            HttpResponse<String> uploadResponse = upload(firstCaller, "OWN");
+
+            assertStatus(uploadResponse, 201);
+
+            TableCaller renewedCaller = signIn(httpClient, ana, tableApp);
+
+            assertThat(Objects.equals(renewedCaller.userToken(), firstCaller.userToken())).isFalse();
+
+            String rowId = insertRowWithFile(renewedCaller, "OWN", uploadResponse);
+
+            HttpResponse<byte[]> readResponse = readFile(renewedCaller, "OWN", rowId);
+
+            assertThat(readResponse.statusCode()).isEqualTo(200);
+            assertThat(readResponse.body()).isEqualTo(CONTENT);
+            assertThat(countFiles(tableApp)).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void testAVisitorReadsAFileButUploadsNone() throws Exception {
+        User ana = createUser("ana", AuthorityConstants.USER, WorkspaceRole.VIEWER);
+
+        TableApp tableApp = insertTableApp(null);
+
+        try (HttpClient httpClient = createHttpClient()) {
+            TableCaller anaCaller = signIn(httpClient, ana, tableApp);
+            TableCaller visitor = new TableCaller(httpClient, tableApp.secretKey(), null);
+
+            String rowId = insertRowWithFile(anaCaller, "ALL", upload(anaCaller, "ALL"));
+
+            assertRefused(sendRead(visitor, "ALL", rowId), 401, "APP_USER_REQUIRED");
+
+            AppInstance appInstance = tableApp.appInstance();
+
+            appInstanceService.updateUserAuth(
+                Objects.requireNonNull(appInstance.getId()), AppUserAuthMode.OPTIONAL,
+                appInstance.getRegisteredClientId());
+
+            HttpResponse<byte[]> readResponse = readFile(visitor, "ALL", rowId);
+
+            assertThat(readResponse.statusCode()).isEqualTo(200);
+            assertThat(readResponse.body()).isEqualTo(CONTENT);
+
+            assertRefused(upload(visitor, "ALL"), 401, "APP_USER_REQUIRED");
+
+            assertThat(countFiles(tableApp)).isEqualTo(1);
         }
     }
 
     private static void assertRefused(HttpResponse<String> response, int statusCode, String errorCode) {
         assertStatus(response, statusCode);
 
+        HttpHeaders httpHeaders = response.headers();
+
+        assertThat(httpHeaders.allValues("X-ByteChef-App-Error")).containsExactly("true");
         assertThat(response.body()).contains(errorCode);
     }
 
@@ -224,6 +340,13 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
         assertThat(response.statusCode())
             .as(response.body())
             .isEqualTo(statusCode);
+    }
+
+    private int countFiles(TableApp tableApp) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM data_table_file WHERE data_table_id = ?", Integer.class, tableApp.dataTableId());
+
+        return count == null ? -1 : count;
     }
 
     private HttpResponse<String> deleteRow(TableCaller caller, String rowId) throws Exception {
@@ -260,16 +383,35 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
             .asString();
     }
 
+    private String insertRowWithFile(TableCaller caller, String rows, HttpResponse<String> uploadResponse)
+        throws Exception {
+
+        HttpResponse<String> response = sendInsertWithFile(caller, rows, uploadResponse);
+
+        assertStatus(response, 201);
+
+        JsonNode rowJsonNode = objectMapper.readTree(response.body());
+
+        return rowJsonNode.path("id")
+            .asString();
+    }
+
     private TableApp insertTableApp() {
+        return insertTableApp("requester");
+    }
+
+    private TableApp insertTableApp(@Nullable String ownerColumn) {
         long dataTableId = dataTableService.createTable(
             Workspace.DEFAULT_WORKSPACE_ID, "requests_" + System.nanoTime(), null,
-            List.of(new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("requester", ColumnType.STRING)),
+            List.of(
+                new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("requester", ColumnType.STRING),
+                new ColumnSpec("photo", ColumnType.FILE)),
             ENVIRONMENT_ID);
 
         TableNeed tableNeed = new TableNeed(
-            KEY, Map.of("requester", ColumnType.STRING, "title", ColumnType.STRING),
-            Set.of(AppDataTableOperation.values()), "requester",
-            List.of("title"), Map.of());
+            KEY, Map.of("photo", ColumnType.FILE, "requester", ColumnType.STRING, "title", ColumnType.STRING),
+            Set.of(AppDataTableOperation.values()), ownerColumn,
+            List.of("title", "photo"), Map.of());
 
         CreatedAppInstance createdAppInstance = insertAppInstanceWithUrl(
             owner, ResourceVisibility.WORKSPACE, new AppNeeds(Map.of(), Map.of(KEY, tableNeed), Map.of(), Map.of()),
@@ -299,21 +441,35 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
         return titles;
     }
 
+    private HttpRequest.Builder newRequest(TableCaller caller, String path, String contentType) {
+        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+            .uri(URI.create(baseUrl() + path))
+            .header("Authorization", "Bearer " + caller.secretKey())
+            .header("Content-Type", contentType);
+
+        if (caller.userToken() != null) {
+            requestBuilder.header(USER_TOKEN_HEADER, caller.userToken());
+        }
+
+        return requestBuilder;
+    }
+
+    private HttpResponse<byte[]> readFile(TableCaller caller, String rows, String rowId) throws Exception {
+        HttpRequest.Builder requestBuilder = newRequest(caller, FILES_PATH + "?rows=" + rows, "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(toReadBody(rowId)));
+
+        return caller.httpClient()
+            .send(requestBuilder.build(), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
     private HttpResponse<String> send(TableCaller caller, String method, String path, @Nullable String body)
         throws Exception {
 
         HttpRequest.BodyPublisher bodyPublisher = body == null
             ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body);
 
-        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-            .uri(URI.create(baseUrl() + path))
-            .header("Authorization", "Bearer " + caller.secretKey())
-            .header("Content-Type", "application/json")
+        HttpRequest.Builder requestBuilder = newRequest(caller, path, "application/json")
             .method(method, bodyPublisher);
-
-        if (caller.userToken() != null) {
-            requestBuilder.header(USER_TOKEN_HEADER, caller.userToken());
-        }
 
         return caller.httpClient()
             .send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
@@ -321,15 +477,33 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
 
     private List<HttpResponse<String>> sendEveryCall(TableCaller caller) throws Exception {
         return List.of(
-            sendQuery(caller), sendInsert(caller, "Desk"), updateRow(caller, "1", "Desk"), deleteRow(caller, "1"));
+            sendQuery(caller), sendInsert(caller, "Desk"), updateRow(caller, "1", "Desk"), deleteRow(caller, "1"),
+            upload(caller, "OWN"), sendRead(caller, "OWN", "1"));
     }
 
     private HttpResponse<String> sendInsert(TableCaller caller, String title) throws Exception {
         return send(caller, "POST", OWN_ROWS_PATH + "?rows=OWN", "{\"values\":{\"title\":\"" + title + "\"}}");
     }
 
+    private HttpResponse<String> sendInsertWithFile(
+        TableCaller caller, String rows, HttpResponse<String> uploadResponse) throws Exception {
+
+        JsonNode uploadJsonNode = objectMapper.readTree(uploadResponse.body());
+
+        String uploadId = uploadJsonNode.path("uploadId")
+            .asString();
+
+        return send(
+            caller, "POST", OWN_ROWS_PATH + "?rows=" + rows,
+            "{\"values\":{\"title\":\"Desk\",\"photo\":{\"uploadId\":\"" + uploadId + "\"}}}");
+    }
+
     private HttpResponse<String> sendQuery(TableCaller caller) throws Exception {
         return send(caller, "POST", OWN_ROWS_PATH + "/query?rows=OWN", "{}");
+    }
+
+    private HttpResponse<String> sendRead(TableCaller caller, String rows, String rowId) throws Exception {
+        return send(caller, "POST", FILES_PATH + "?rows=" + rows, toReadBody(rowId));
     }
 
     private void shortenAccessTokens(TableApp tableApp, int seconds) {
@@ -359,9 +533,23 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
         return new TableCaller(httpClient, tableApp.secretKey(), accessToken);
     }
 
+    private static String toReadBody(String rowId) {
+        return "{\"rowId\":\"" + rowId + "\",\"column\":\"photo\"}";
+    }
+
     private HttpResponse<String> updateRow(TableCaller caller, String rowId, String title) throws Exception {
         return send(
             caller, "PATCH", OWN_ROWS_PATH + "/" + rowId + "?rows=OWN", "{\"values\":{\"title\":\"" + title + "\"}}");
+    }
+
+    private HttpResponse<String> upload(TableCaller caller, String rows) throws Exception {
+        HttpRequest.Builder requestBuilder = newRequest(
+            caller, UPLOADS_PATH + "?rows=" + rows + "&column=photo", "application/octet-stream")
+                .header("X-ByteChef-File-Name", "%C5%BDaba%201.png")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(CONTENT));
+
+        return caller.httpClient()
+            .send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private record TableApp(AppInstance appInstance, String secretKey, long dataTableId) {

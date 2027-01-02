@@ -59,10 +59,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.AppTestFixture;
-import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
-import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
@@ -81,7 +78,6 @@ import com.bytechef.ee.automation.app.dto.AppTableRows;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
-import com.bytechef.ee.automation.app.facade.AppTableTestHelper.CommittedDataTableWebhookEvents;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -90,22 +86,14 @@ import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.reach.AppReach;
 import com.bytechef.ee.automation.app.reach.AppReach.TableReach;
-import com.bytechef.ee.automation.app.reach.AppReachResolver;
-import com.bytechef.ee.automation.app.repository.AppRepository;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
-import com.bytechef.ee.automation.app.service.AppDataTableService;
-import com.bytechef.ee.automation.app.service.AppDeploymentService;
-import com.bytechef.ee.automation.app.service.AppInstanceService;
-import com.bytechef.ee.automation.app.service.AppService;
-import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
-import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
@@ -120,15 +108,11 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Fun
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Unit;
-import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
-import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
 import com.bytechef.platform.external.invocation.ExternalInvocationKind;
-import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
-import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -156,7 +140,6 @@ import org.assertj.core.api.Assertions;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -167,111 +150,34 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.QueryTimeoutException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.TestingAuthenticationToken;
-import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.transaction.PlatformTransactionManager;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * @version ee
  *
  * @author Ivica Cardic
  */
-@ActiveProfiles("testint")
-@SpringBootTest(classes = AppIntTestConfiguration.class)
-@Import({
-    PostgreSQLContainerConfiguration.class,
-    CommittedDataTableWebhookEvents.class
-})
-class AppTableExecutionFacadeIntTest {
+class AppTableExecutionFacadeIntTest extends AppTableIntTestSupport {
 
     private static final Measure COUNT_MEASURE = new Measure("rows", Function.COUNT, null);
-    private static final int ENVIRONMENT_ID = Environment.PRODUCTION.ordinal();
     private static final String KEY = "requests";
     private static final String NO_OWN_ROWS_MESSAGE =
         "The live version of the app has no owner column for 'tickets', so there are no own rows.";
-    private static final int OTHER_ENVIRONMENT_ID = Environment.DEVELOPMENT.ordinal();
     private static final long OTHER_WORKSPACE_ID = 2L;
     private static final String OWN_ROWS_ONLY_MESSAGE =
         "Each person sees only their own rows of 'tickets'. Ask for rows=OWN.";
-    private static final String TENANT_ID = "public";
     private static final String TICKETS_KEY = "tickets";
     private static final String TICKETS_LIST_BODY = "{\"method\":\"list\",\"key\":\"tickets\"}";
-    private static final long USER_A_ID = 41L;
-    private static final long USER_B_ID = 42L;
-    private static final long WORKSPACE_ID = 1L;
 
-    @Autowired
-    private AppDataTableService appDataTableService;
-
-    @Autowired
-    private AppDeploymentService appDeploymentService;
-
-    @Autowired
-    private AppInstanceService appInstanceService;
-
-    @Autowired
-    private ApplicationProperties applicationProperties;
-
-    @MockitoSpyBean
-    private AppReachResolver appReachResolver;
-
-    @Autowired
-    private AppRepository appRepository;
-
-    @Autowired
-    private AppService appService;
-
-    @Autowired
-    private AppVersionService appVersionService;
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
-
-    @Autowired
-    private AppTableExecutionFacade appTableExecutionFacade;
-
-    @Autowired
-    private CommittedDataTableWebhookEvents committedDataTableWebhookEvents;
-
-    @MockitoSpyBean
-    private DataTableRowFacade dataTableRowFacade;
-
-    @MockitoSpyBean
-    private DataTableRowService dataTableRowService;
-
-    @Autowired
-    private DataTableService dataTableService;
-
-    @Autowired
-    private ExternalInvocationRecorder externalInvocationRecorder;
-
-    @Autowired
-    private ObjectMapper objectMapper;
-
-    @Autowired
-    private PlatformTransactionManager platformTransactionManager;
-
-    private long appInstanceId;
-    private final List<Long> createdDataTableIds = new ArrayList<>();
     private final Set<String> customerNames = new HashSet<>();
     private long customersTableId;
     private long requestsTableId;
-    private int tableCounter;
     private long ticketsTableId;
 
     @BeforeEach
@@ -283,23 +189,6 @@ class AppTableExecutionFacadeIntTest {
         authenticateAs(appInstanceId, USER_A_ID);
 
         committedDataTableWebhookEvents.clear();
-    }
-
-    @AfterEach
-    void afterEach() {
-        SecurityContextHolder.clearContext();
-
-        setMaxSizeBytes(0);
-
-        appRepository.deleteAll();
-
-        for (int index = createdDataTableIds.size() - 1; index >= 0; index--) {
-            dataTableService.dropTable(createdDataTableIds.get(index), ENVIRONMENT_ID);
-        }
-
-        createdDataTableIds.clear();
-
-        Mockito.reset(dataTableRowFacade, dataTableRowService, externalInvocationRecorder);
     }
 
     @Test
@@ -3797,19 +3686,6 @@ class AppTableExecutionFacadeIntTest {
                 event -> assertThat(event.errorMessage()).doesNotContain("Hidden", "constant", "not a number"));
     }
 
-    private void authenticateAs(long instanceId, @Nullable Long userId) {
-        AppInstance appInstance = appInstanceService.getAppInstance(instanceId);
-
-        AppUser appUser = userId == null ? null : new AppUser(userId, "user" + userId);
-
-        AppPrincipal appPrincipal = new AppPrincipal(
-            TENANT_ID, appInstance.getAppId(), instanceId, WORKSPACE_ID, Environment.PRODUCTION, appUser);
-
-        SecurityContext securityContext = SecurityContextHolder.getContext();
-
-        securityContext.setAuthentication(new TestingAuthenticationToken(appPrincipal, null));
-    }
-
     private void bind(AppDataTableOperation... operations) {
         confirmTable(appInstanceId, newBinding(operations));
     }
@@ -3830,14 +3706,6 @@ class AppTableExecutionFacadeIntTest {
                 Map.of("status", new AppServerSetValue(AppServerSetValueType.CONSTANT, status))));
     }
 
-    private List<ExternalInvocationEvent> captureRecordedEvents() {
-        ArgumentCaptor<ExternalInvocationEvent> eventCaptor = ArgumentCaptor.forClass(ExternalInvocationEvent.class);
-
-        verify(externalInvocationRecorder, Mockito.atLeastOnce()).record(eventCaptor.capture());
-
-        return eventCaptor.getAllValues();
-    }
-
     private long countListed(String key, @Nullable List<List<DataTableRowFilter>> conditions) {
         AppTablePageDTO page = list(key, conditions);
 
@@ -3850,63 +3718,9 @@ class AppTableExecutionFacadeIntTest {
         return dataTableRows.size();
     }
 
-    private AppDataTable confirmTable(long targetAppInstanceId, AppDataTableBindingDTO binding) {
-        DataTableInfo dataTableInfo = dataTableService.fetchDataTableInfo(binding.dataTableId(), ENVIRONMENT_ID)
-            .orElseThrow();
-
-        Map<String, ColumnType> columns = new HashMap<>();
-
-        for (ColumnSpec columnSpec : dataTableInfo.columns()) {
-            columns.put(columnSpec.name(), columnSpec.type());
-        }
-
-        return confirmTable(targetAppInstanceId, binding, columns);
-    }
-
-    private AppDataTable confirmTable(
-        long targetAppInstanceId, AppDataTableBindingDTO binding, Map<String, ColumnType> columns) {
-
-        AppDataTable appDataTable = AppTestFixture.confirmTable(
-            appDataTableService, targetAppInstanceId, binding, columns);
-
-        newAppTestFixture().nameConfirmedNeeds(targetAppInstanceId);
-
-        return appDataTable;
-    }
-
-    private AppTestFixture newAppTestFixture() {
-        return new AppTestFixture(appInstanceService, appService, appVersionService, jdbcTemplate);
-    }
-
-    private long insertAppInstance(String name, AppHostingTarget hostingTarget) {
-        App app = new App();
-
-        app.setName(name);
-        app.setOwnerUserId(1L);
-        app.setProjectId(WORKSPACE_ID);
-
-        App createdApp = appService.create(app);
-
-        AppTestFixture appTestFixture = newAppTestFixture();
-
-        AppInstance createdInstance = appTestFixture.insertAppInstance(
-            Objects.requireNonNull(createdApp.getId()), Environment.PRODUCTION, hostingTarget);
-
-        return Objects.requireNonNull(createdInstance.getId());
-    }
-
     private void changeDeleteRuleToClear(long linkingTableId) {
         dataTableService.changeLinkColumn(
             linkingTableId, "request", new LinkSpec(requestsTableId, LinkDeleteRule.CLEAR, null), ENVIRONMENT_ID);
-    }
-
-    private long createDataTable(long workspaceId, ColumnSpec... columnSpecs) {
-        long dataTableId = dataTableService.createTable(
-            workspaceId, "app_call_table_" + (++tableCounter), null, List.of(columnSpecs), ENVIRONMENT_ID);
-
-        createdDataTableIds.add(dataTableId);
-
-        return dataTableId;
     }
 
     private long createLinkingTable(LinkDeleteRule linkDeleteRule) {
@@ -4015,12 +3829,6 @@ class AppTableExecutionFacadeIntTest {
         return appTableExecutionFacade.summarize(
             KEY, null,
             new AppTableSummaryQueryDTO(conditions, groupColumns, List.of(measure), List.of(), 100, timeZone));
-    }
-
-    private void setMaxSizeBytes(long maxSizeBytes) {
-        ApplicationProperties.DataTable dataTable = applicationProperties.getDataTable();
-
-        dataTable.setMaxSizeBytes(maxSizeBytes);
     }
 
     private void assertCustomer(long ticketId, long customerId, String label, String... columnNames) {

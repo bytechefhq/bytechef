@@ -62,8 +62,7 @@ class AddDataTableRowToolCallbackIntTest extends AbstractDataTableToolIntTest {
 
         JsonNode errorNode = resultNode.get("error");
 
-        assertThat(errorNode.asString()).isEqualTo(
-            "Column 'photo' accepts only an uploaded file, the file it already has, or nothing");
+        assertThat(errorNode.asString()).isEqualTo("Column 'photo' accepts only an uploaded file or nothing");
         assertThat(listRows(dataTableId)).isEmpty();
 
         ToolDefinition toolDefinition = toolCallback.getToolDefinition();

@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.facade;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
+import com.bytechef.ee.automation.app.dto.AppFileUploadDTO;
 import com.bytechef.ee.automation.app.dto.AppTableDTO;
 import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
@@ -30,16 +31,22 @@ import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.table.AppFilePurpose;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableFileUploadRequest;
+import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.ReservedColumns;
 import com.bytechef.platform.data.table.exception.DataTableStorageLimitExceededException;
@@ -55,12 +62,14 @@ import com.bytechef.platform.data.table.execution.exception.DataTableColumnExcep
 import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
 import com.bytechef.platform.external.invocation.ExternalInvocationKind;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.charset.CharsetEncoder;
 import java.nio.charset.StandardCharsets;
@@ -77,8 +86,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -108,25 +121,45 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
     private static final Duration DEFAULT_SUMMARY_TIMEOUT = Duration.ofSeconds(10);
     private static final String DELETE_NOT_ALLOWED_MESSAGE =
         "Rows of this table cannot be deleted here, because other data would change.";
+    private static final String FILE_NAME_MISSING_MESSAGE = "The name of the file is missing or not valid";
+    private static final String FILE_NOT_FOUND_MESSAGE = "The file does not exist";
+    private static final String FILE_NOT_STORED_MESSAGE = "The file could not be stored";
     private static final String LINKED_ROW_NOT_FOUND_MESSAGE = "The chosen entry no longer exists.";
     private static final int MAX_LIMIT = 200;
     private static final int MAX_OPTIONS_LIMIT = 50;
     private static final int MAX_OPTIONS_OFFSET = 10_000;
     private static final int MAX_SEARCH_LENGTH = 200;
+    private static final int MAX_UPLOAD_ID_LENGTH = 64;
     private static final String OPTIONS_OPERATION_NAME = "OPTIONS";
+    private static final String READ_FILE_OPERATION_NAME = "READ_FILE";
     private static final String ROW_IN_USE_MESSAGE = "This row is still used by other data and cannot be deleted.";
     private static final String SUMMARIZE_OPERATION_NAME = "SUMMARIZE";
+    private static final String UPLOAD_ID_NAME = "uploadId";
+    private static final String UPLOAD_NOT_FOUND_MESSAGE = "The file is no longer there. Please choose it again.";
+    private static final String UPLOAD_OPERATION_NAME = "UPLOAD";
     private static final ZoneId UTC = ZoneId.of("UTC");
+
+    private static final Map<DataTableErrorType, AppErrorType> FILE_ERROR_TYPES = Map.of(
+        DataTableErrorType.FILE_EMPTY, AppErrorType.APP_FILE_EMPTY,
+        DataTableErrorType.FILE_NAME_INVALID, AppErrorType.APP_FILE_NAME_INVALID,
+        DataTableErrorType.FILE_NOT_READ, AppErrorType.APP_FILE_NOT_READ,
+        DataTableErrorType.FILE_NOT_STORED, AppErrorType.APP_FILE_NOT_STORED,
+        DataTableErrorType.FILE_SPACE_EXCEEDED, AppErrorType.APP_FILE_SPACE_EXCEEDED,
+        DataTableErrorType.FILE_TOO_LARGE, AppErrorType.APP_FILE_TOO_LARGE,
+        DataTableErrorType.FILE_UPLOAD_NOT_FOUND, AppErrorType.APP_FILE_UPLOAD_NOT_FOUND);
 
     private static final Set<String> FIXED_MESSAGES = Set.of(
         CALL_REFUSED_MESSAGE, LINKED_ROW_NOT_FOUND_MESSAGE, ROW_IN_USE_MESSAGE);
 
+    private final AppFileBodyReader appFileBodyReader;
+    private final AppFileUploadLimiter appFileUploadLimiter;
     private final AppInstanceService appInstanceService;
     private final AppInstanceUsageService appInstanceUsageService;
     private final ApplicationProperties applicationProperties;
     private final AppReachResolver appReachResolver;
     private final AppService appService;
     private final AppTableSummaryPlaces appTableSummaryPlaces;
+    private final ObjectProvider<DataTableFileFacade> dataTableFileFacadeProvider;
     private final ObjectProvider<DataTableRowFacade> dataTableRowFacadeProvider;
     private final ObjectProvider<DataTableRowService> dataTableRowServiceProvider;
     private final ObjectProvider<DataTableService> dataTableServiceProvider;
@@ -135,19 +168,24 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
     @SuppressFBWarnings("EI")
     public AppTableExecutionFacadeImpl(
+        AppFileBodyReader appFileBodyReader, AppFileUploadLimiter appFileUploadLimiter,
         AppInstanceService appInstanceService, AppInstanceUsageService appInstanceUsageService,
         ApplicationProperties applicationProperties, AppReachResolver appReachResolver, AppService appService,
-        AppTableSummaryPlaces appTableSummaryPlaces, ObjectProvider<DataTableRowFacade> dataTableRowFacadeProvider,
+        AppTableSummaryPlaces appTableSummaryPlaces, ObjectProvider<DataTableFileFacade> dataTableFileFacadeProvider,
+        ObjectProvider<DataTableRowFacade> dataTableRowFacadeProvider,
         ObjectProvider<DataTableRowService> dataTableRowServiceProvider,
         ObjectProvider<DataTableService> dataTableServiceProvider,
         ExternalInvocationRecorder externalInvocationRecorder, PlatformTransactionManager platformTransactionManager) {
 
+        this.appFileBodyReader = appFileBodyReader;
+        this.appFileUploadLimiter = appFileUploadLimiter;
         this.appInstanceService = appInstanceService;
         this.appInstanceUsageService = appInstanceUsageService;
         this.applicationProperties = applicationProperties;
         this.appReachResolver = appReachResolver;
         this.appService = appService;
         this.appTableSummaryPlaces = appTableSummaryPlaces;
+        this.dataTableFileFacadeProvider = dataTableFileFacadeProvider;
         this.dataTableRowFacadeProvider = dataTableRowFacadeProvider;
         this.dataTableRowServiceProvider = dataTableRowServiceProvider;
         this.dataTableServiceProvider = dataTableServiceProvider;
@@ -162,6 +200,33 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
             return transactionTemplate.execute(status -> deleteRow(tableCall, rowId));
         });
+    }
+
+    @Override
+    public DataTableFileContent getFile(
+        String key, @Nullable AppTableRows rows, long rowId, @Nullable String column,
+        @Nullable AppFilePurpose purpose) {
+
+        return execute(
+            key, rows, READ_FILE_OPERATION_NAME, principal -> {},
+            tableReaches -> getAllowedTableReaches(
+                AppInvocationTexts.toName(key), AppDataTableOperation.READ, tableReaches),
+            tableCall -> {
+                checkDataTable(tableCall, Set.of());
+
+                String columnName = getFileColumnName(tableCall, column);
+
+                DataTableFileFacade dataTableFileFacade = getAvailable(dataTableFileFacadeProvider, key);
+
+                return fetchFile(tableCall, rowId, columnName)
+                    .flatMap(
+                        dataTableFileInfo -> dataTableFileFacade.fetchFileContent(
+                            tableCall.dataTableId(), tableCall.environmentId(), dataTableFileInfo))
+                    .orElseThrow(
+                        () -> newFileRefusal(
+                            tableCall, FILE_NOT_FOUND_MESSAGE, AppErrorType.APP_FILE_NOT_FOUND));
+            },
+            dataTableFileContent -> purpose != AppFilePurpose.SHOW);
     }
 
     @Override
@@ -372,6 +437,24 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         });
     }
 
+    @Override
+    public AppFileUploadDTO uploadFile(
+        String key, @Nullable AppTableRows rows, @Nullable String column, @Nullable String name,
+        OptionalLong announcedLength, InputStream inputStream) {
+
+        return execute(
+            key, rows, UPLOAD_OPERATION_NAME, principal -> checkUploadingPerson(principal, key),
+            tableReaches -> getUploadTableReaches(column, tableReaches),
+            tableCall -> {
+                checkDataTable(tableCall, Set.of(column));
+
+                return appFileUploadLimiter.runWithPlace(
+                    AppPrincipal.getCurrent(),
+                    () -> storeUpload(tableCall, column, name, announcedLength.orElse(-1), inputStream));
+            },
+            appFileUpload -> true);
+    }
+
     private boolean canStore(TableCall tableCall, Map<String, Object> serverSetValues) {
         TableReach tableReach = tableCall.tableReach();
 
@@ -506,6 +589,14 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         }
     }
 
+    private void checkUploadingPerson(AppPrincipal principal, String sentKey) {
+        if (principal.userId() == null) {
+            throw newUserRequiredException(AppInvocationTexts.toName(sentKey));
+        }
+
+        appFileUploadLimiter.count(principal);
+    }
+
     private void checkRowExists(TableCall tableCall, long rowId) {
         TableReach tableReach = tableCall.tableReach();
         String key = tableReach.key();
@@ -561,6 +652,15 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         String sentKey, @Nullable AppTableRows rows, String operationName,
         UnaryOperator<List<TableReach>> allowedTableReachesOperator, Function<TableCall, T> function) {
 
+        return execute(
+            sentKey, rows, operationName, principal -> {}, allowedTableReachesOperator, function, result -> true);
+    }
+
+    private <T> T execute(
+        String sentKey, @Nullable AppTableRows rows, String operationName, Consumer<AppPrincipal> principalCheck,
+        UnaryOperator<List<TableReach>> allowedTableReachesOperator, Function<TableCall, T> function,
+        Predicate<T> successRecorded) {
+
         AppPrincipal principal = AppPrincipal.getCurrent();
         String key = AppInvocationTexts.toName(sentKey);
 
@@ -569,6 +669,8 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         T result;
 
         try {
+            principalCheck.accept(principal);
+
             result = executeTranslated(getTableCall(principal, rows, key, allowedTableReachesOperator), function);
         } catch (AppCallLimitExceededException limitExceededException) {
             throw limitExceededException;
@@ -578,10 +680,12 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             throw runtimeException;
         }
 
-        ExternalInvocationEvent.Builder builder = eventBuilder(principal, key, operationName, start)
-            .status(ExternalInvocationStatus.SUCCESS);
+        if (successRecorded.test(result)) {
+            ExternalInvocationEvent.Builder builder = eventBuilder(principal, key, operationName, start)
+                .status(ExternalInvocationStatus.SUCCESS);
 
-        externalInvocationRecorder.record(builder.build());
+            externalInvocationRecorder.record(builder.build());
+        }
 
         Long userId = principal.userId();
 
@@ -600,6 +704,15 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                 "The data table storage limit is reached", storageLimitExceededException,
                 AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED);
         } catch (DataIntegrityViolationException dataIntegrityViolationException) {
+            AppInstance appInstance = tableCall.appInstance();
+            TableReach tableReach = tableCall.tableReach();
+
+            Class<?> exceptionClass = dataIntegrityViolationException.getClass();
+
+            log.info(
+                "The database refused a value of app instance {} under '{}': {}", appInstance.getId(),
+                tableReach.key(), exceptionClass.getName());
+
             throw new ConfigurationException(
                 "The data table cannot hold a value that was sent", dataIntegrityViolationException,
                 AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
@@ -639,6 +752,29 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             .environment(environment.ordinal())
             .operationName(operationName)
             .durationMs(duration.toMillis());
+    }
+
+    private Optional<DataTableFileInfo> fetchFile(TableCall tableCall, long rowId, String columnName) {
+        TableReach tableReach = tableCall.tableReach();
+
+        DataTableRowService dataTableRowService = getAvailable(dataTableRowServiceProvider, tableReach.key());
+
+        List<DataTableRow> dataTableRows = readRows(
+            tableCall,
+            () -> dataTableRowService.findRows(
+                tableCall.dataTableId(), toRowConditions(tableCall, rowId), List.of(), 1, 0,
+                tableCall.environmentId()));
+
+        String columnKey = AppDataTableBindingRules.toColumnKey(columnName);
+
+        return dataTableRows.stream()
+            .map(DataTableRow::values)
+            .map(Map::entrySet)
+            .flatMap(Set::stream)
+            .filter(entry -> columnKey.equals(AppDataTableBindingRules.toColumnKey(entry.getKey())))
+            .filter(entry -> entry.getValue() instanceof Map<?, ?>)
+            .map(entry -> toFileInfo((Map<?, ?>) entry.getValue()))
+            .findFirst();
     }
 
     private List<DataTableRow> findOptionRows(
@@ -730,6 +866,20 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         return service;
     }
 
+    private static String getFileColumnName(TableCall tableCall, @Nullable String column) {
+        if (column == null) {
+            throw newRequestInvalidException("The column is missing");
+        }
+
+        String columnName = resolveColumnName(new AppDataTableColumnNames(getNamedColumnNames(tableCall)), column);
+
+        if (!tableCall.isFileColumn(columnName)) {
+            throw newNoFilesException(columnName);
+        }
+
+        return columnName;
+    }
+
     private static AppDataTableColumnNames getFilterableColumnNames(TableCall tableCall) {
         List<String> columnNames = new ArrayList<>(getNamedColumnNames(tableCall));
 
@@ -793,6 +943,20 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         return new AppLinkedRows(need.links(), linkedDataTableInfos);
     }
 
+    private static AppDataTableColumnNames getListedColumnNames(List<TableReach> tableReaches) {
+        Set<String> columnNames = new LinkedHashSet<>();
+
+        for (TableReach tableReach : tableReaches) {
+            TableNeed need = tableReach.need();
+
+            Map<String, ColumnType> columns = need.columns();
+
+            columnNames.addAll(columns.keySet());
+        }
+
+        return new AppDataTableColumnNames(columnNames);
+    }
+
     private static String getLogMessage(RuntimeException runtimeException) {
         Throwable cause = runtimeException.getCause();
         String message = runtimeException.getMessage();
@@ -842,22 +1006,12 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         }
 
         List<TableReach> linkTableReaches = tableReaches.stream()
-            .filter(tableReach -> isListedLink(tableReach.need(), column))
+            .filter(tableReach -> isListedColumn(tableReach.need(), column, ColumnType.LINK))
             .toList();
 
         if (linkTableReaches.isEmpty()) {
-            Set<String> columnNames = new LinkedHashSet<>();
-
-            for (TableReach tableReach : tableReaches) {
-                TableNeed need = tableReach.need();
-
-                Map<String, ColumnType> columns = need.columns();
-
-                columnNames.addAll(columns.keySet());
-            }
-
             throw newRequestInvalidException(
-                "'%s' is not a link".formatted(resolveColumnName(new AppDataTableColumnNames(columnNames), column)));
+                "'%s' is not a link".formatted(resolveColumnName(getListedColumnNames(tableReaches), column)));
         }
 
         List<TableReach> optionTableReaches = linkTableReaches.stream()
@@ -942,8 +1096,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             .map(TableReach::need)
             .anyMatch(TableNeed::dependsOnPerson)) {
 
-            throw new ConfigurationException(
-                "The data table '%s' needs a signed-in person.".formatted(key), AppErrorType.APP_USER_REQUIRED);
+            throw newUserRequiredException(key);
         }
 
         TableReach tableReach = allowedTableReaches.getFirst();
@@ -1002,6 +1155,33 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         return tableReachesOfRows;
     }
 
+    private static List<TableReach> getUploadTableReaches(@Nullable String column, List<TableReach> tableReaches) {
+        if (column == null) {
+            throw newRequestInvalidException("The column is missing");
+        }
+
+        List<TableReach> fileTableReaches = tableReaches.stream()
+            .filter(tableReach -> isListedColumn(tableReach.need(), column, ColumnType.FILE))
+            .toList();
+
+        if (fileTableReaches.isEmpty()) {
+            throw newNoFilesException(resolveColumnName(getListedColumnNames(tableReaches), column));
+        }
+
+        for (AppDataTableOperation operation : List.of(AppDataTableOperation.CREATE, AppDataTableOperation.UPDATE)) {
+            List<TableReach> uploadTableReaches = fileTableReaches.stream()
+                .filter(tableReach -> tableReach.allows(operation) && isWritableColumn(tableReach, column))
+                .toList();
+
+            if (!uploadTableReaches.isEmpty()) {
+                return uploadTableReaches;
+            }
+        }
+
+        throw new ConfigurationException(
+            "The app may not upload files for '%s'".formatted(column), AppErrorType.APP_OPERATION_NOT_ALLOWED);
+    }
+
     private static long getUserId(TableCall tableCall) {
         Long userId = tableCall.userId();
 
@@ -1045,10 +1225,10 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         }
     }
 
-    private static boolean isListedLink(TableNeed need, String column) {
+    private static boolean isListedColumn(TableNeed need, String column, ColumnType columnType) {
         Map<String, ColumnType> columns = need.columns();
 
-        return columns.get(column) == ColumnType.LINK;
+        return columns.get(column) == columnType;
     }
 
     private static boolean isNeedOfRows(@Nullable AppTableRows rows, TableNeed need) {
@@ -1075,8 +1255,25 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             (tableReach.allows(AppDataTableOperation.CREATE) || tableReach.allows(AppDataTableOperation.UPDATE));
     }
 
+    private static ConfigurationException newFileRefusal(
+        TableCall tableCall, String message, AppErrorType appErrorType) {
+
+        AppInstance appInstance = tableCall.appInstance();
+        TableReach tableReach = tableCall.tableReach();
+
+        log.info(
+            "The file call of app instance {} under '{}' was refused: {}", appInstance.getId(), tableReach.key(),
+            AppErrorType.nameOf(appErrorType.getErrorKey()));
+
+        return new ConfigurationException(message, appErrorType);
+    }
+
     private static ConfigurationException newLinkComparisonException(String columnName) {
         return newRequestInvalidException("'%s' can only be compared with an id.".formatted(columnName));
+    }
+
+    private static ConfigurationException newNoFilesException(String columnName) {
+        return newRequestInvalidException("'%s' does not hold files".formatted(columnName));
     }
 
     private static ConfigurationException newRefusal(
@@ -1197,6 +1394,11 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             AppErrorType.APP_DATA_TABLE_UNAVAILABLE);
     }
 
+    private static ConfigurationException newUserRequiredException(String key) {
+        return new ConfigurationException(
+            "The data table '%s' needs a signed-in person.".formatted(key), AppErrorType.APP_USER_REQUIRED);
+    }
+
     private <T> T readRows(TableCall tableCall, Supplier<T> supplier) {
         try {
             return supplier.get();
@@ -1233,6 +1435,56 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         }
 
         return resolvedColumnName;
+    }
+
+    private AppFileUploadDTO storeUpload(
+        TableCall tableCall, String column, @Nullable String name, long announcedLength, InputStream inputStream) {
+
+        if (name == null) {
+            throw newFileRefusal(tableCall, FILE_NAME_MISSING_MESSAGE, AppErrorType.APP_FILE_NAME_INVALID);
+        }
+
+        AppInstance appInstance = tableCall.appInstance();
+        TableReach tableReach = tableCall.tableReach();
+
+        DataTableFileFacade dataTableFileFacade = getAvailable(dataTableFileFacadeProvider, tableReach.key());
+
+        DataTableFileUploadRequest dataTableFileUploadRequest = new DataTableFileUploadRequest(
+            tableCall.dataTableId(), tableCall.environmentId(), column, name, getUserId(tableCall),
+            Objects.requireNonNull(appInstance.getId()));
+
+        DataTableStoredUpload dataTableStoredUpload;
+
+        try {
+            dataTableFileFacade.checkUpload(dataTableFileUploadRequest);
+
+            long maxFileSizeBytes = dataTableFileFacade.getMaxFileSizeBytes();
+
+            if (announcedLength > maxFileSizeBytes) {
+                throw AppFileBodyReader.newTooLargeException(maxFileSizeBytes);
+            }
+
+            dataTableStoredUpload = dataTableFileFacade.uploadFile(
+                dataTableFileUploadRequest, appFileBodyReader.read(inputStream, announcedLength, maxFileSizeBytes));
+        } catch (DataTableException dataTableException) {
+            if (dataTableException.getErrorType() == DataTableErrorType.COLUMN_NOT_FOUND) {
+                throw newNoFilesException(column);
+            }
+
+            throw dataTableException;
+        } catch (DataIntegrityViolationException dataIntegrityViolationException) {
+            Class<?> exceptionClass = dataIntegrityViolationException.getClass();
+
+            log.error(
+                "The file of app instance {} under '{}' could not be stored: {}", appInstance.getId(),
+                tableReach.key(), exceptionClass.getName());
+
+            throw new ConfigurationException(FILE_NOT_STORED_MESSAGE, AppErrorType.APP_FILE_NOT_STORED);
+        }
+
+        return new AppFileUploadDTO(
+            dataTableStoredUpload.uploadId(), dataTableStoredUpload.name(), dataTableStoredUpload.sizeBytes(),
+            dataTableStoredUpload.mimeType(), dataTableStoredUpload.picture());
     }
 
     private AppTableSummaryDTO summarizeRows(
@@ -1300,11 +1552,42 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         return DataTableRowConditions.anyOf(conditionGroups);
     }
 
+    private static DataTableFileInfo toFileInfo(Map<?, ?> fileValue) {
+        return new DataTableFileInfo(
+            (Long) fileValue.get("id"), (String) fileValue.get("name"), (String) fileValue.get("type"),
+            (Long) fileValue.get("size"), (Boolean) fileValue.get("isPicture"));
+    }
+
+    private static @Nullable Object toFileValue(TableCall tableCall, @Nullable Object value) {
+        if (!(value instanceof Map<?, ?> fileValue) || fileValue.size() != 1 ||
+            !(fileValue.get(UPLOAD_ID_NAME) instanceof String uploadId) || uploadId.length() > MAX_UPLOAD_ID_LENGTH) {
+
+            return value;
+        }
+
+        Long userId = tableCall.userId();
+
+        if (userId == null) {
+            throw newFileRefusal(tableCall, UPLOAD_NOT_FOUND_MESSAGE, AppErrorType.APP_FILE_UPLOAD_NOT_FOUND);
+        }
+
+        AppInstance appInstance = tableCall.appInstance();
+
+        return new DataTableFileUpload(uploadId, userId, Objects.requireNonNull(appInstance.getId()));
+    }
+
     private static DataTableRowFilter toFilter(
         TableCall tableCall, AppDataTableColumnNames columnNames, DataTableRowFilter filter) {
 
         String columnName = resolveColumnName(columnNames, filter.column());
         DataTableRowFilter.Operation operation = filter.operation();
+
+        if (tableCall.isFileColumn(columnName) && operation != DataTableRowFilter.Operation.EMPTY &&
+            operation != DataTableRowFilter.Operation.NOT_EMPTY) {
+
+            throw newRequestInvalidException(
+                "'%s' holds files and can only be checked for EMPTY or NOT_EMPTY".formatted(columnName));
+        }
 
         if (!tableCall.isLinkColumn(columnName)) {
             return new DataTableRowFilter(columnName, operation, filter.value());
@@ -1368,6 +1651,12 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         if (dataTableErrorType == DataTableErrorType.ROW_STILL_LINKED) {
             return newRefusal(
                 tableCall, ROW_IN_USE_MESSAGE, dataTableException, AppErrorType.APP_DATA_TABLE_ROW_IN_USE);
+        }
+
+        AppErrorType fileErrorType = FILE_ERROR_TYPES.get(dataTableErrorType);
+
+        if (fileErrorType != null) {
+            return newFileRefusal(tableCall, dataTableException.getMessage(), fileErrorType);
         }
 
         return newRefusal(
@@ -1580,6 +1869,10 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                 }
             }
 
+            if (tableCall.isFileColumn(columnName)) {
+                value = toFileValue(tableCall, value);
+            }
+
             writableValues.put(columnName, value);
         }
 
@@ -1657,6 +1950,14 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
 
         long environmentId() {
             return appInstance.getEnvironmentId();
+        }
+
+        boolean isFileColumn(String columnName) {
+            TableNeed need = tableReach.need();
+
+            Map<String, ColumnType> columns = need.columns();
+
+            return columns.get(columnName) == ColumnType.FILE;
         }
 
         boolean isLinkColumn(String columnName) {

@@ -11,16 +11,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
@@ -34,6 +38,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.dto.AppFileUploadDTO;
 import com.bytechef.ee.automation.app.dto.AppTableDTO;
 import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
@@ -48,13 +53,19 @@ import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.public_.web.rest.config.AppExecutionRestTestConfiguration;
+import com.bytechef.ee.automation.app.public_.web.rest.config.ResponseStreamFilter;
+import com.bytechef.ee.automation.app.public_.web.rest.config.TestClock;
 import com.bytechef.ee.automation.app.security.AppCallRateLimiter;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
+import com.bytechef.ee.automation.app.table.AppFilePurpose;
 import com.bytechef.exception.AbstractErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.exception.DataTableFileNotSentException;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.LinkKey;
@@ -64,29 +75,44 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Fun
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.GroupColumn;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Unit;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -94,8 +120,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.test.context.TestSecurityContextHolder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
@@ -124,7 +152,12 @@ class AppTableApiControllerIntTest {
         "public", 1L, 2L, 3L, Environment.PRODUCTION, null);
     private static final String BASE_PATH = "/api/app/v1";
     private static final String DELETE_CALL = "DELETE /tables/orders/rows/12";
+    private static final byte[] CONTENT = {
+        0, 1, -1
+    };
     private static final String FAILED_MESSAGE = "The call failed";
+    private static final String FILE_BODY = "{\"rowId\":7,\"column\":\"photo\"}";
+    private static final String FILES_CALL = "POST /tables/orders/files";
     private static final String INSERT_CALL = "POST /tables/orders/rows";
     private static final int MAX_REQUEST_BYTES = 2000;
     private static final String OPTIONS_CALL = "POST /tables/orders/options";
@@ -133,6 +166,7 @@ class AppTableApiControllerIntTest {
     private static final String SUMMARY_BODY = "{\"measures\":[{\"name\":\"rows\",\"function\":\"COUNT\"}]}";
     private static final String SUMMARY_CALL = "POST /tables/orders/summary";
     private static final String UPDATE_CALL = "PATCH /tables/orders/rows/12";
+    private static final String UPLOADS_PATH = BASE_PATH + "/tables/orders/uploads";
 
     @MockitoBean
     private AppCallRateLimiter appCallRateLimiter;
@@ -158,6 +192,9 @@ class AppTableApiControllerIntTest {
     @Autowired
     private RequestMappingHandlerMapping requestMappingHandlerMapping;
 
+    @Autowired
+    private TestClock testClock;
+
     @BeforeEach
     void beforeEach() {
         ApplicationProperties.App app = new ApplicationProperties.App();
@@ -168,6 +205,8 @@ class AppTableApiControllerIntTest {
 
         when(applicationProperties.getApp()).thenReturn(app);
 
+        when(appTableExecutionFacade.getFile(any(), any(), anyLong(), any(), any()))
+            .thenReturn(createFile("cat.png", CONTENT));
         when(appTableExecutionFacade.insert(any(), any(), any())).thenReturn(Map.of("id", 12L));
         when(appTableExecutionFacade.list(any(), any(), any())).thenReturn(new AppTablePageDTO(List.of(), 0));
         when(appTableExecutionFacade.options(any(), any(), any(), any(), anyInt(), anyInt()))
@@ -175,6 +214,8 @@ class AppTableApiControllerIntTest {
         when(appTableExecutionFacade.summarize(any(), any(), any()))
             .thenReturn(new AppTableSummaryDTO(List.of(), false, "UTC"));
         when(appTableExecutionFacade.update(any(), any(), anyLong(), any())).thenReturn(Map.of("id", 12L));
+        when(appTableExecutionFacade.uploadFile(any(), any(), any(), any(), any(), any()))
+            .thenReturn(new AppFileUploadDTO("upload-1", "cat.png", 3, "image/png", true));
 
         TestSecurityContextHolder.setAuthentication(new TestingAuthenticationToken(APP_PRINCIPAL, null));
     }
@@ -189,7 +230,8 @@ class AppTableApiControllerIntTest {
         when(appTableExecutionFacade.getTables()).thenReturn(
             List.of(
                 new AppTableDTO(
-                    "orders", AppTableRows.ALL, true, Map.of("title", ColumnType.STRING), List.of(),
+                    "orders", AppTableRows.ALL, true,
+                    Map.of("title", ColumnType.STRING, "photo", ColumnType.FILE), List.of(),
                     List.of(AppDataTableOperation.READ), Map.of(), false),
                 new AppTableDTO(
                     "orders", AppTableRows.OWN, false,
@@ -204,7 +246,8 @@ class AppTableApiControllerIntTest {
             .andExpect(
                 content().json(
                     """
-                        [{"tableKey": "orders", "rows": "ALL", "available": true, "columns": {"title": "STRING"},
+                        [{"tableKey": "orders", "rows": "ALL", "available": true,
+                          "columns": {"title": "STRING", "photo": "FILE"},
                           "writableColumns": [], "operations": ["READ"], "links": {}, "needsUser": false},
                          {"tableKey": "orders", "rows": "OWN", "available": false,
                           "columns": {"title": "STRING", "customer": "LINK"},
@@ -392,6 +435,303 @@ class AppTableApiControllerIntTest {
         verify(appTableExecutionFacade).options("orders", AppTableRows.OWN, "customer", null, 50, 0);
     }
 
+    @Test
+    void testUploadGivesTheUpload() throws Exception {
+        AtomicReference<byte[]> contentReference = new AtomicReference<>();
+
+        when(appTableExecutionFacade.uploadFile(any(), any(), any(), any(), any(), any()))
+            .thenAnswer(invocation -> {
+                InputStream inputStream = invocation.getArgument(5);
+
+                contentReference.set(inputStream.readAllBytes());
+
+                return new AppFileUploadDTO("upload-1", "cat.png", 3, "image/png", true);
+            });
+
+        mockMvc.perform(uploadRequest("?rows=OWN&column=photo"))
+            .andExpect(status().isCreated())
+            .andExpect(header().stringValues("Cache-Control", "no-store"))
+            .andExpect(header().doesNotExist("X-ByteChef-App-Error"))
+            .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+            .andExpect(
+                content().json(
+                    """
+                        {"uploadId": "upload-1", "name": "cat.png", "size": 3, "type": "image/png",
+                         "isPicture": true}
+                        """,
+                    JsonCompareMode.STRICT));
+
+        assertThat(contentReference.get()).isEqualTo(CONTENT);
+
+        verify(appTableExecutionFacade).uploadFile(
+            eq("orders"), eq(AppTableRows.OWN), eq("photo"), eq("\u017daba 1.png"), eq(OptionalLong.of(3)), any());
+        verifyNoInteractions(appCallRateLimiter);
+    }
+
+    @Test
+    void testUploadWithoutALengthTellsNone() throws Exception {
+        mockMvc.perform(
+            post(UPLOADS_PATH + "?rows=ALL&column=photo")
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .header("X-ByteChef-File-Name", "cat.png"))
+            .andExpect(status().isCreated());
+
+        verify(appTableExecutionFacade).uploadFile(
+            eq("orders"), eq(AppTableRows.ALL), eq("photo"), eq("cat.png"), eq(OptionalLong.empty()), any());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+        "application/json", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x", "image/png",
+        "nothing"
+    })
+    void testUploadOfAnotherContentTypeIsUnsupported(@Nullable String contentType) throws Exception {
+        MockHttpServletRequestBuilder requestBuilder = post(UPLOADS_PATH + "?rows=ALL&column=photo")
+            .content(CONTENT)
+            .header("X-ByteChef-File-Name", "cat.png");
+
+        if (contentType != null) {
+            requestBuilder.header("Content-Type", contentType);
+        }
+
+        assertError(mockMvc.perform(requestBuilder), 415, "INVALID_REQUEST");
+
+        verifyNoInteractions(appTableExecutionFacade);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", "?rows=ALL&column=photo&column=title"
+    })
+    void testUploadWithAFormBodyIsUnsupportedWhateverItsParametersAre(String query) throws Exception {
+        MockHttpServletRequestBuilder requestBuilder = post(UPLOADS_PATH + query)
+            .content("rows=ALL&column=photo")
+            .contentType(MediaType.APPLICATION_FORM_URLENCODED);
+
+        assertError(mockMvc.perform(requestBuilder), 415, "INVALID_REQUEST");
+
+        verifyNoInteractions(appTableExecutionFacade);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "files", "uploads"
+    })
+    void testMultipartBodyIsRefused(String route) throws Exception {
+        MockMultipartFile multipartFile = new MockMultipartFile("file", "cat.png", "image/png", CONTENT);
+
+        assertError(
+            mockMvc.perform(
+                multipart(BASE_PATH + "/tables/orders/" + route + "?rows=ALL&column=photo").file(multipartFile)
+                    .header("X-ByteChef-File-Name", "cat.png")),
+            415, "INVALID_REQUEST");
+
+        verifyNoInteractions(appTableExecutionFacade);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "?column=photo", "?rows=&column=photo", "?rows=own&column=photo", "?rows=ALL&rows=OWN&column=photo",
+        "?rows=ALL&rows=ALL&column=photo"
+    })
+    void testUploadNeedsRowsOnce(String query) throws Exception {
+        assertCallInvalid(mockMvc.perform(uploadRequest(query))).andExpect(jsonPath("$.message").value(ROWS_MESSAGE));
+
+        verifyNoInteractions(appTableExecutionFacade);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "?rows=ALL", "?rows=ALL&column=", "?rows=ALL&column=photo&column=title"
+    })
+    void testUploadNeedsAColumnOnce(String query) throws Exception {
+        assertCallInvalid(mockMvc.perform(uploadRequest(query)));
+
+        verifyNoInteractions(appTableExecutionFacade);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+        "", "a%2", "%BD", "my photo.png"
+    })
+    void testUploadNeedsAValidName(@Nullable String name) throws Exception {
+        MockHttpServletRequestBuilder requestBuilder = post(UPLOADS_PATH + "?rows=ALL&column=photo")
+            .content(CONTENT)
+            .contentType(MediaType.APPLICATION_OCTET_STREAM);
+
+        if (name != null) {
+            requestBuilder.header("X-ByteChef-File-Name", name);
+        }
+
+        assertError(mockMvc.perform(requestBuilder), 400, "APP_FILE_NAME_INVALID");
+
+        verifyNoInteractions(appTableExecutionFacade);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "APP_USER_REQUIRED, 401", "APP_OPERATION_NOT_ALLOWED, 403", "APP_DATA_TABLE_NOT_FOUND, 404",
+        "APP_DATA_TABLE_UNAVAILABLE, 409", "APP_DATA_TABLE_REQUEST_INVALID, 400", "APP_FILE_EMPTY, 400",
+        "APP_FILE_NAME_INVALID, 400", "APP_FILE_NOT_RECEIVED, 400", "APP_FILE_SPACE_EXCEEDED, 507",
+        "APP_FILE_TOO_LARGE, 413"
+    })
+    void testUploadErrors(String code, int status) throws Exception {
+        throwFromFacade(new ConfigurationException("refused", getAppErrorType(code)));
+
+        assertError(mockMvc.perform(uploadRequest("?rows=ALL&column=photo")), status, code)
+            .andExpect(jsonPath("$.message").value("refused"));
+    }
+
+    @Test
+    void testAFileThatDoesNotExistIsNotFound() throws Exception {
+        throwFromFacade(new ConfigurationException("refused", AppErrorType.APP_FILE_NOT_FOUND));
+
+        assertError(perform(FILES_CALL, "ALL", FILE_BODY), 404, "APP_FILE_NOT_FOUND")
+            .andExpect(header().doesNotExist("Content-Disposition"));
+    }
+
+    @Test
+    void testAFailedStorageTellsNothing() throws Exception {
+        List<RuntimeException> exceptions = List.of(
+            new ConfigurationException("not stored", AppErrorType.APP_FILE_NOT_STORED),
+            new ConfigurationException("not read", AppErrorType.APP_FILE_NOT_READ),
+            new IllegalStateException("table dt_1_7"));
+
+        for (RuntimeException exception : exceptions) {
+            throwFromFacade(exception);
+
+            assertError(
+                mockMvc.perform(uploadRequest("?rows=ALL&column=photo")), 500, "APP_EXECUTION_FAILED")
+                    .andExpect(jsonPath("$.message").value(FAILED_MESSAGE));
+            assertError(perform(FILES_CALL, "ALL", FILE_BODY), 500, "APP_EXECUTION_FAILED")
+                .andExpect(jsonPath("$.message").value(FAILED_MESSAGE));
+        }
+    }
+
+    @Test
+    void testTooManyUploadsAreRefusedWithRetryAfter() throws Exception {
+        throwFromFacade(new AppCallLimitExceededException("Too many files are being uploaded", 17));
+
+        assertError(mockMvc.perform(uploadRequest("?rows=ALL&column=photo")), 429, "APP_CALL_LIMIT_EXCEEDED")
+            .andExpect(header().stringValues("Retry-After", "17"))
+            .andExpect(jsonPath("$.message").value("Too many files are being uploaded"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource
+    void testReadGivesTheFile(@Nullable AppFilePurpose appFilePurpose) throws Exception {
+        String body = appFilePurpose == null
+            ? FILE_BODY : "{\"rowId\":\"7\",\"column\":\"photo\",\"purpose\":\"" + appFilePurpose + "\"}";
+
+        perform(FILES_CALL, "OWN", body)
+            .andExpect(status().isOk())
+            .andExpect(content().bytes(CONTENT))
+            .andExpect(header().stringValues("Content-Type", "image/png"))
+            .andExpect(header().longValue("Content-Length", 3))
+            .andExpect(header().string("Content-Disposition", startsWith("attachment;")))
+            .andExpect(header().stringValues("Cache-Control", "no-store"))
+            .andExpect(header().stringValues("X-Content-Type-Options", "nosniff"))
+            .andExpect(header().stringValues("Content-Security-Policy", "default-src 'none'; sandbox"))
+            .andExpect(header().stringValues("Cross-Origin-Resource-Policy", "same-origin"))
+            .andExpect(header().doesNotExist("X-ByteChef-App-Error"));
+
+        verify(appTableExecutionFacade).getFile("orders", AppTableRows.OWN, 7L, "photo", appFilePurpose);
+        verifyNoInteractions(appCallRateLimiter);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{}", "{\"rowId\":7}", "{\"column\":\"photo\"}", "{\"rowId\":\"a\",\"column\":\"photo\"}",
+        "{\"rowId\":7,\"column\":\"\"}", "{\"rowId\":7,\"column\":\"photo\",\"purpose\":null}",
+        "{\"rowId\":7,\"column\":\"photo\",\"purpose\":\"show\"}",
+        "{\"rowId\":7,\"column\":\"photo\",\"key\":\"orders\"}"
+    })
+    void testMalformedReadIsRefused(String body) throws Exception {
+        assertCallInvalid(perform(FILES_CALL, "ALL", body));
+
+        verifyNoInteractions(appTableExecutionFacade);
+    }
+
+    @Test
+    @Timeout(60)
+    void testReadKeepsItsPlaceUntilTheBytesAreWritten() throws Exception {
+        CountDownLatch writingLatch = new CountDownLatch(4);
+        CountDownLatch finishLatch = new CountDownLatch(1);
+        List<Future<ResultActions>> futures = new ArrayList<>();
+        SecurityContext securityContext = TestSecurityContextHolder.getContext();
+
+        try (ExecutorService executorService = Executors.newFixedThreadPool(4)) {
+            try {
+                for (int index = 0; index < 4; index++) {
+                    futures.add(
+                        executorService.submit(
+                            () -> {
+                                TestSecurityContextHolder.setContext(securityContext);
+
+                                return readInto(new BlockingOutputStream(writingLatch, finishLatch));
+                            }));
+                }
+
+                writingLatch.await();
+
+                assertError(perform(FILES_CALL, "ALL", FILE_BODY), 429, "APP_CALL_LIMIT_EXCEEDED")
+                    .andExpect(header().stringValues("Retry-After", "2"))
+                    .andExpect(header().doesNotExist("Content-Disposition"))
+                    .andExpect(
+                        jsonPath("$.message").value("Too many files are being opened. Try again in a moment."));
+
+                verify(appTableExecutionFacade, times(4)).getFile("orders", AppTableRows.ALL, 7L, "photo", null);
+            } finally {
+                finishLatch.countDown();
+            }
+
+            for (Future<ResultActions> future : futures) {
+                ResultActions resultActions = future.get();
+
+                resultActions.andExpect(status().isOk());
+            }
+        }
+
+        perform(FILES_CALL, "ALL", FILE_BODY).andExpect(status().isOk());
+    }
+
+    @Test
+    void testPlaceIsFreeAfterTheReaderHungUp() throws Exception {
+        for (int index = 0; index < 11; index++) {
+            readInto(new BrokenOutputStream(new IOException("Broken pipe")))
+                .andExpect(content().string(""))
+                .andExpect(header().doesNotExist("X-ByteChef-App-Error"));
+        }
+
+        perform(FILES_CALL, "ALL", FILE_BODY).andExpect(status().isOk());
+    }
+
+    @Test
+    void testSlowReaderLosesItsPlaceAfterTwoMinutes() throws Exception {
+        byte[] content = new byte[40_000];
+
+        Arrays.fill(content, (byte) 7);
+
+        when(appTableExecutionFacade.getFile(any(), any(), anyLong(), any(), any()))
+            .thenReturn(createFile("cat.png", content));
+
+        for (int index = 0; index < 11; index++) {
+            SlowOutputStream outputStream = new SlowOutputStream();
+
+            assertThatExceptionOfType(DataTableFileNotSentException.class)
+                .isThrownBy(() -> readInto(outputStream));
+
+            assertThat(outputStream.toByteArray()).isEqualTo(Arrays.copyOf(content, 16_384));
+        }
+
+        perform(FILES_CALL, "ALL", FILE_BODY)
+            .andExpect(status().isOk())
+            .andExpect(content().bytes(content));
+    }
+
     @ParameterizedTest
     @ValueSource(longs = {
         12L, -3L, 9007199254740993L, Long.MAX_VALUE
@@ -509,7 +849,7 @@ class AppTableApiControllerIntTest {
     }
 
     @ParameterizedTest
-    @MethodSource("calls")
+    @MethodSource("countedCalls")
     void testEveryCallIsCountedOnce(String call, String body) throws Exception {
         perform(call, "ALL", body).andExpect(status().is2xxSuccessful());
 
@@ -518,7 +858,7 @@ class AppTableApiControllerIntTest {
     }
 
     @ParameterizedTest
-    @MethodSource("calls")
+    @MethodSource("countedCalls")
     void testACallOverTheLimitIsRefusedBeforeItsBodyIsRead(String call, String body) throws Exception {
         doThrow(new AppCallLimitExceededException(17)).when(appCallRateLimiter)
             .countCall(APP_PRINCIPAL);
@@ -583,39 +923,53 @@ class AppTableApiControllerIntTest {
         }
     }
 
-    @Test
-    void testACallerWhoHangsUpGetsNoAnswerAndNoErrorIsLogged() throws Exception {
+    @ParameterizedTest
+    @MethodSource("disconnections")
+    void testACallerWhoHangsUpGetsNoAnswerAndNoErrorIsLogged(IOException exception) throws Exception {
+        List<MockHttpServletRequestBuilder> requestBuilders = new ArrayList<>();
+
+        for (Arguments callArguments : bodyCalls().toList()) {
+            Object[] arguments = callArguments.get();
+
+            requestBuilders.add(newRequest((String) arguments[0], (String) arguments[1]).queryParam("rows", "ALL"));
+        }
+
+        requestBuilders.add(get(BASE_PATH + "/tables"));
+        requestBuilders.add(uploadRequest("?rows=ALL&column=photo"));
+
         Logger logger = (Logger) LoggerFactory.getLogger(AppTableApiController.class);
+        Logger rootLogger = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
         ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
         Level level = logger.getLevel();
 
         listAppender.start();
-        logger.addAppender(listAppender);
+        rootLogger.addAppender(listAppender);
         logger.setLevel(Level.DEBUG);
 
         try {
-            throwFromFacade(new UncheckedIOException(new IOException("Broken pipe")));
+            for (MockHttpServletRequestBuilder requestBuilder : requestBuilders) {
+                BrokenOutputStream outputStream = new BrokenOutputStream(exception);
 
-            for (Arguments callArguments : calls().toList()) {
-                Object[] arguments = callArguments.get();
+                listAppender.list.clear();
 
-                perform((String) arguments[0], "ALL", (String) arguments[1])
+                mockMvc
+                    .perform(requestBuilder.requestAttr(ResponseStreamFilter.OUTPUT_STREAM_ATTRIBUTE, outputStream))
                     .andExpect(content().string(""))
                     .andExpect(header().doesNotExist("X-ByteChef-App-Error"));
+
+                assertThat(outputStream.writeCount).isEqualTo(1);
+                assertThat(listAppender.list)
+                    .filteredOn(event -> AppTableApiController.class.getName()
+                        .equals(event.getLoggerName()))
+                    .hasSize(1);
+                assertThat(listAppender.list)
+                    .filteredOn(event -> event.getLevel()
+                        .isGreaterOrEqual(Level.WARN))
+                    .isEmpty();
             }
-
-            mockMvc.perform(get(BASE_PATH + "/tables"))
-                .andExpect(content().string(""))
-                .andExpect(header().doesNotExist("X-ByteChef-App-Error"));
-
-            assertThat(appTableApiController.handleException(new AsyncRequestNotUsableException("Response not usable")))
-                .isNull();
-            assertThat(listAppender.list).isNotEmpty()
-                .extracting(ILoggingEvent::getLevel)
-                .containsOnly(Level.DEBUG);
         } finally {
             logger.setLevel(level);
-            logger.detachAppender(listAppender);
+            rootLogger.detachAppender(listAppender);
         }
     }
 
@@ -666,7 +1020,9 @@ class AppTableApiControllerIntTest {
         "PUT, /tables, 405", "POST, /tables, 405", "GET, /tables/orders/rows, 405",
         "DELETE, /tables/orders/rows, 405", "GET, /tables/orders/rows/12, 405", "PUT, /tables/orders/rows/12, 405",
         "GET, /tables/orders/rows/query, 405", "GET, /tables/orders/summary, 405",
-        "GET, /tables/orders/options, 405", "GET, /tables/, 404", "GET, /tables/orders, 404",
+        "GET, /tables/orders/options, 405", "GET, /tables/orders/uploads, 405", "PUT, /tables/orders/uploads, 405",
+        "GET, /tables/orders/files, 405", "DELETE, /tables/orders/files, 405", "GET, /tables/orders/files/7, 404",
+        "POST, /tables/orders/uploads/, 404", "GET, /tables/, 404", "GET, /tables/orders, 404",
         "POST, /tables/orders, 404", "GET, /tables/orders/rows/12/more, 404", "POST, /tables/orders/rows/, 404",
         "POST, /tables/orders/totals, 404"
     })
@@ -683,8 +1039,11 @@ class AppTableApiControllerIntTest {
             .andExpect(header().string("Allow", "DELETE,PATCH"));
         mockMvc.perform(post(BASE_PATH + "/tables"))
             .andExpect(header().string("Allow", "GET"));
-        mockMvc.perform(get(BASE_PATH + "/tables/orders/summary"))
-            .andExpect(header().string("Allow", "POST"));
+
+        for (String path : List.of("/tables/orders/summary", "/tables/orders/uploads", "/tables/orders/files")) {
+            mockMvc.perform(get(BASE_PATH + path))
+                .andExpect(header().string("Allow", "POST"));
+        }
     }
 
     @Test
@@ -735,7 +1094,7 @@ class AppTableApiControllerIntTest {
             }
         }
 
-        assertThat(registeredRoutes).hasSize(7)
+        assertThat(registeredRoutes).hasSize(9)
             .isEqualTo(describedRoutes);
     }
 
@@ -767,11 +1126,23 @@ class AppTableApiControllerIntTest {
         return Stream.of(
             Arguments.of(QUERY_CALL, "{}"), Arguments.of(INSERT_CALL, "{\"values\": {}}"),
             Arguments.of(UPDATE_CALL, "{\"values\": {}}"), Arguments.of(SUMMARY_CALL, SUMMARY_BODY),
-            Arguments.of(OPTIONS_CALL, "{\"column\": \"customer\"}"));
+            Arguments.of(OPTIONS_CALL, "{\"column\": \"customer\"}"), Arguments.of(FILES_CALL, FILE_BODY));
     }
 
     private static Stream<Arguments> calls() {
         return Stream.concat(bodyCalls(), Stream.of(Arguments.of(DELETE_CALL, null)));
+    }
+
+    private static Stream<Arguments> countedCalls() {
+        return calls().filter(arguments -> !FILES_CALL.equals(arguments.get()[0]));
+    }
+
+    private static DataTableFileContent createFile(String name, byte[] content) {
+        return new DataTableFileContent(new DataTableFileInfo(3, name, "image/png", content.length, true), content);
+    }
+
+    private static Stream<IOException> disconnections() {
+        return Stream.of(new IOException("Broken pipe"), new AsyncRequestNotUsableException("Response not usable"));
     }
 
     private static AppErrorType getAppErrorType(String name) throws ReflectiveOperationException {
@@ -809,6 +1180,13 @@ class AppTableApiControllerIntTest {
                 Map.of("since", java.sql.Date.valueOf(LocalDate.of(2026, 12, 1)))));
     }
 
+    private ResultActions readInto(OutputStream outputStream) throws Exception {
+        return mockMvc.perform(
+            newRequest(FILES_CALL, FILE_BODY)
+                .queryParam("rows", "ALL")
+                .requestAttr(ResponseStreamFilter.OUTPUT_STREAM_ATTRIBUTE, outputStream));
+    }
+
     private ResultActions perform(String call, String rows, String body) throws Exception {
         return mockMvc.perform(newRequest(call, body).queryParam("rows", rows));
     }
@@ -816,6 +1194,8 @@ class AppTableApiControllerIntTest {
     private void throwFromFacade(RuntimeException exception) {
         doThrow(exception).when(appTableExecutionFacade)
             .delete(any(), any(), anyLong());
+        doThrow(exception).when(appTableExecutionFacade)
+            .getFile(any(), any(), anyLong(), any(), any());
         doThrow(exception).when(appTableExecutionFacade)
             .getTables();
         doThrow(exception).when(appTableExecutionFacade)
@@ -828,5 +1208,65 @@ class AppTableApiControllerIntTest {
             .summarize(any(), any(), any());
         doThrow(exception).when(appTableExecutionFacade)
             .update(any(), any(), anyLong(), any());
+        doThrow(exception).when(appTableExecutionFacade)
+            .uploadFile(any(), any(), any(), any(), any(), any());
+    }
+
+    private static MockHttpServletRequestBuilder uploadRequest(String query) {
+        return post(UPLOADS_PATH + query)
+            .content(CONTENT)
+            .contentType(MediaType.APPLICATION_OCTET_STREAM)
+            .header("X-ByteChef-File-Name", "%C5%BDaba%201.png");
+    }
+
+    private static final class BlockingOutputStream extends ByteArrayOutputStream {
+
+        private final CountDownLatch finishLatch;
+        private final CountDownLatch writingLatch;
+
+        private BlockingOutputStream(CountDownLatch writingLatch, CountDownLatch finishLatch) {
+            this.finishLatch = finishLatch;
+            this.writingLatch = writingLatch;
+        }
+
+        @Override
+        public void write(byte[] bytes, int offset, int length) {
+            writingLatch.countDown();
+
+            try {
+                finishLatch.await();
+            } catch (InterruptedException interruptedException) {
+                throw new IllegalStateException(interruptedException);
+            }
+
+            super.write(bytes, offset, length);
+        }
+    }
+
+    private static final class BrokenOutputStream extends OutputStream {
+
+        private final IOException exception;
+        private int writeCount;
+
+        private BrokenOutputStream(IOException exception) {
+            this.exception = exception;
+        }
+
+        @Override
+        public void write(int value) throws IOException {
+            writeCount++;
+
+            throw exception;
+        }
+    }
+
+    private final class SlowOutputStream extends ByteArrayOutputStream {
+
+        @Override
+        public void write(byte[] bytes, int offset, int length) {
+            super.write(bytes, offset, length);
+
+            testClock.advance(Duration.ofSeconds(61));
+        }
     }
 }

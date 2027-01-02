@@ -47,6 +47,9 @@ class DataTableErrorTypeTest {
         assertThat(DataTableErrorType.FILE_SPACE_EXCEEDED.getErrorKey()).isEqualTo(123);
         assertThat(DataTableErrorType.FILE_EMPTY.getErrorKey()).isEqualTo(124);
         assertThat(DataTableErrorType.FILE_NOT_STORED.getErrorKey()).isEqualTo(125);
+        assertThat(DataTableErrorType.FILE_NOT_READ.getErrorKey()).isEqualTo(126);
+        assertThat(DataTableErrorType.FILE_NAME_INVALID.getErrorKey()).isEqualTo(127);
+        assertThat(DataTableErrorType.FILE_READ_LIMIT_EXCEEDED.getErrorKey()).isEqualTo(128);
     }
 
     @Test

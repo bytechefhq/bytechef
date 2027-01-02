@@ -38,6 +38,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * @author Ivica Cardic
@@ -125,6 +126,58 @@ class AppTableWarningsTest {
                 tableNeed("READ"), AppHostingTargetModel.BYTECHEF, AppUserAuthModeModel.REQUIRED));
     }
 
+    @ParameterizedTest(name = "{0}, operations {1}, writable {2}")
+    @CsvSource(delimiter = '|', nullValues = "null", value = {
+        "SELF_HOSTED | READ | title | Whoever the app lets in can open these files.",
+        "VERCEL | DELETE,READ | photo | Whoever the app lets in can open these files.",
+        "BYTECHEF | READ | title | Everyone who can see a row can also open its file.",
+        "SELF_HOSTED | CREATE | Photo | People can add a file to 'photo'. Files are not checked for viruses.",
+        "BYTECHEF | UPDATE | photo | People can add a file to 'photo'. Files are not checked for viruses.",
+        "SELF_HOSTED | UPDATE | title | null",
+        "BYTECHEF | DELETE | photo | null"
+    })
+    void testAFileColumnWarnsWhoCanOpenAndAddFiles(
+        AppHostingTargetModel hostingTarget, String operations, String writableColumn, String warning) {
+
+        assertEquals(
+            warning == null ? List.of() : List.of(warning),
+            describeFiles(fileNeed(operations).writableColumns(List.of(writableColumn)), hostingTarget));
+    }
+
+    @ParameterizedTest
+    @EnumSource(AppHostingTargetModel.class)
+    void testFilesOfOwnRowsWarnOnlyThatPeopleCanAddThem(AppHostingTargetModel hostingTarget) {
+        AppTableNeedModel ownerNeed = fileNeed("CREATE,READ").ownerColumn("owner");
+
+        assertEquals(List.of(), describeFiles(ownerNeed, hostingTarget));
+        assertEquals(
+            List.of(
+                "People can add a file to 'photo'. Files are not checked for viruses.",
+                "People can add a file to 'contract'. Files are not checked for viruses."),
+            describeFiles(
+                ownerNeed.putColumnsItem("contract", "FILE")
+                    .writableColumns(List.of("contract", "photo")),
+                hostingTarget));
+    }
+
+    @ParameterizedTest
+    @EnumSource(AppHostingTargetModel.class)
+    void testATableWithoutAFileColumnWarnsAboutNoFiles(AppHostingTargetModel hostingTarget) {
+        AppTableNeedModel need = tableNeed("CREATE,READ").putColumnsItem("title", "STRING")
+            .writableColumns(List.of("title"));
+
+        assertEquals(List.of(), describeFiles(need, hostingTarget));
+    }
+
+    @Test
+    void testTheWarningsNameTheRowsBeforeTheFiles() {
+        assertEquals(
+            List.of(
+                "Whoever the app lets in can see these rows.", "Whoever the app lets in can open these files."),
+            AppTableWarnings.describe(
+                fileNeed("READ"), AppHostingTargetModel.SELF_HOSTED, AppUserAuthModeModel.OPTIONAL));
+    }
+
     @Test
     void testTheSentencesAreThoseOfTheScreens() throws IOException {
         String screenTexts = Files.readString(repositoryRoot().resolve(SCREEN_TEXTS_FILE));
@@ -134,6 +187,11 @@ class AppTableWarningsTest {
         assertEquals(
             AppTableWarnings.OPEN_ROWS.formatted("{verbs}"),
             getScreenConstant(screenTexts, "TABLE_OPEN_ROWS_SENTENCE"));
+        assertEquals(
+            AppTableWarnings.ADD_FILES.formatted("{column}"),
+            getScreenConstant(screenTexts, "TABLE_ADD_FILES_SENTENCE"));
+        assertEquals(AppTableWarnings.OPEN_FILES, getScreenConstant(screenTexts, "TABLE_OPEN_FILES_SENTENCE"));
+        assertEquals(AppTableWarnings.ROW_FILES, getScreenConstant(screenTexts, "TABLE_ROW_FILES_SENTENCE"));
 
         String screenLinkTexts = Files.readString(repositoryRoot().resolve(SCREEN_LINK_TEXTS_FILE));
 
@@ -156,6 +214,26 @@ class AppTableWarningsTest {
             .toList();
 
         assertEquals(verbs, screenVerbs);
+    }
+
+    private static List<String> describeFiles(
+        AppTableNeedModel appTableNeedModel, AppHostingTargetModel hostingTarget) {
+
+        List<String> warnings = AppTableWarnings.describe(
+            appTableNeedModel, hostingTarget, AppUserAuthModeModel.REQUIRED);
+
+        return warnings.stream()
+            .filter(warning -> warning.contains("file"))
+            .toList();
+    }
+
+    private static AppTableNeedModel fileNeed(String operations) {
+        Map<String, String> columns = new LinkedHashMap<>();
+
+        columns.put("title", "STRING");
+        columns.put("photo", "FILE");
+
+        return tableNeed(operations).columns(columns);
     }
 
     private static String getScreenConstant(String screenTexts, String name) {

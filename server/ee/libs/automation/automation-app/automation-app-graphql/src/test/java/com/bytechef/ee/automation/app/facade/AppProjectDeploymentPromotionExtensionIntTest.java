@@ -28,7 +28,9 @@ import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTabl
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.AppDataTable;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
@@ -68,6 +70,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -310,6 +314,62 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
         assertThat(getConfirmedNeeds(targetAppInstance.getId()))
             .extracting(ConfirmedNeedDTO::kind)
             .doesNotContain(AppNeedFillings.TABLE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(AppKind.class)
+    void testAColumnThatBecomesAFileColumnIsConfirmedAgainBeforeItIsPromoted(AppKind appKind) {
+        long appId = appKind == AppKind.BYTECHEF ? createByteChefApp("Portal") : createStandaloneApp("Portal");
+
+        int projectVersion = publishTableNeeds(appId, photoNeeds(ColumnType.STRING));
+
+        long sourceProjectDeploymentId = deploy(projectVersion, Environment.DEVELOPMENT);
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, null);
+
+        AppInstance targetAppInstance = getAppInstance(appId, targetProjectDeploymentId);
+
+        long targetAppInstanceId = targetAppInstance.getId();
+
+        stubTable(7001L, "Items", new ColumnSpec("photo", ColumnType.STRING));
+
+        appConfirmedNeedsFacade.confirm(targetAppInstanceId, projectVersion, itemsChoice(7001L));
+        appInstanceFacade.enableAppInstance(targetAppInstanceId, true);
+
+        int fileVersion = publishTableNeeds(appId, photoNeeds(ColumnType.FILE));
+
+        AppVersion fileAppVersion = getAppVersion(appId, fileVersion);
+
+        assertThat(fileAppVersion.getNeeds()
+            .tables()).isEqualTo(photoNeeds(ColumnType.FILE));
+
+        changeVersion(sourceProjectDeploymentId, fileVersion);
+
+        assertThatThrownBy(() -> promote(sourceProjectDeploymentId, null))
+            .isInstanceOfSatisfying(
+                ConflictException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AppErrorType.APP_NEEDS_NOT_CONFIRMED.getErrorKey()));
+
+        assertErrorType(
+            () -> appConfirmedNeedsFacade.confirm(targetAppInstanceId, fileVersion, itemsChoice(7001L)),
+            AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+
+        stubTable(7002L, "Items", new ColumnSpec("photo", ColumnType.FILE));
+
+        PromotionChange appChange = getAppChange(preview(sourceProjectDeploymentId));
+
+        assertThat(appChange.detail()).contains(
+            appKind == AppKind.BYTECHEF
+                ? "everyone who can see a row can also open its file" : "whoever the app lets in can open these files");
+
+        appConfirmedNeedsFacade.confirm(targetAppInstanceId, fileVersion, itemsChoice(7002L));
+
+        promote(sourceProjectDeploymentId, null);
+
+        AppInstance promotedAppInstance = getAppInstance(appId, targetProjectDeploymentId);
+
+        assertThat(promotedAppInstance.getProjectVersion()).isEqualTo(fileVersion);
+        assertThat(promotedAppInstance.isEnabled()).isTrue();
     }
 
     @Test
@@ -1026,6 +1086,14 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
         return new DataTableInfo(
             dataTableId, "Items", null, null, List.of(new ColumnSpec("name", ColumnType.STRING, null)),
             Instant.now());
+    }
+
+    private static Map<String, TableNeed> photoNeeds(ColumnType columnType) {
+        return Map.of(
+            ITEMS,
+            new TableNeed(
+                ITEMS, Map.of("photo", columnType), Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE),
+                null, List.of("photo"), Map.of()));
     }
 
     private EnvironmentPromotionPreview preview(long sourceProjectDeploymentId) {

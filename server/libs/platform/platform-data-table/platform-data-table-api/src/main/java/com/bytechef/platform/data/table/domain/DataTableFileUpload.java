@@ -20,4 +20,9 @@ package com.bytechef.platform.data.table.domain;
  * @author Ivica Cardic
  */
 public record DataTableFileUpload(String uploadId, long uploadedBy, long appInstanceId) {
+
+    @Override
+    public String toString() {
+        return "DataTableFileUpload[hidden]";
+    }
 }

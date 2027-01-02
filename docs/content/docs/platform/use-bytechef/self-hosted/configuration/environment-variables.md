@@ -370,7 +370,7 @@ does not support.
 | Environment Variable | Description | Default Value |
 |---|---|---|
 | `BYTECHEF_DATA_TABLE_FILE_CLEANUP_CRON` | When the daily job runs that deletes files no longer in use and uploads that were not saved in a row within 24 hours, as a cron expression in the JVM time zone | `0 50 2 * * *` |
-| `BYTECHEF_DATA_TABLE_FILE_MAX_SIZE_BYTES` | Largest single file in a File column, in bytes | `10485760` (10 MB) |
+| `BYTECHEF_DATA_TABLE_FILE_MAX_SIZE_BYTES` | Largest single file in a File column, in bytes. `0` refuses every upload. A proxy in front of ByteChef must let request bodies of this size through; nginx allows 1 MB by default | `10485760` (10 MB) |
 | `BYTECHEF_DATA_TABLE_FILE_MAX_TOTAL_SIZE_BYTES` | Total bytes of the files in File columns per workspace and environment. `0` means unlimited | `1073741824` (1 GB) |
 | `BYTECHEF_DATA_TABLE_FILE_REMOVAL_CONCURRENCY_LIMIT` | Number of changes whose deleted files each server instance removes from the file storage at the same time. Must be at least `1` | `4` |
 | `BYTECHEF_DATA_TABLE_MAX_SIZE_BYTES` | Maximum total size in bytes of all data tables in a tenant. `0` means unlimited. Coming soon: this setting is not available yet | `52428800` (50 MB) |

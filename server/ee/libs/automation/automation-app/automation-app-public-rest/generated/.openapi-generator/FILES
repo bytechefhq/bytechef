@@ -13,6 +13,8 @@ src/main/java/com/bytechef/ee/automation/app/public_/web/rest/model/AppApiEndpoi
 src/main/java/com/bytechef/ee/automation/app/public_/web/rest/model/AppBindingModel.java
 src/main/java/com/bytechef/ee/automation/app/public_/web/rest/model/AppContextModel.java
 src/main/java/com/bytechef/ee/automation/app/public_/web/rest/model/AppCurrentUserModel.java
+src/main/java/com/bytechef/ee/automation/app/public_/web/rest/model/AppFileQueryModel.java
+src/main/java/com/bytechef/ee/automation/app/public_/web/rest/model/AppFileUploadModel.java
 src/main/java/com/bytechef/ee/automation/app/public_/web/rest/model/AppTableColumnTypeModel.java
 src/main/java/com/bytechef/ee/automation/app/public_/web/rest/model/AppTableConditionModel.java
 src/main/java/com/bytechef/ee/automation/app/public_/web/rest/model/AppTableGroupByModel.java

@@ -7,13 +7,11 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.commons.util.KeyedPlaces;
+import com.bytechef.commons.util.KeyedPlaces.Limit;
 import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Duration;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,61 +36,30 @@ class AppTableSummaryPlaces {
 
     private static final Logger log = LoggerFactory.getLogger(AppTableSummaryPlaces.class);
 
-    private final Cache<AppKey, Semaphore> appSemaphoreCache = Caffeine.newBuilder()
-        .weakValues()
-        .build();
-    private final Duration maxWait;
-    private final Semaphore serverSemaphore = new Semaphore(SERVER_PLACES, true);
+    private final KeyedPlaces<AppKey> keyedPlaces;
 
     AppTableSummaryPlaces() {
         this(MAX_WAIT);
     }
 
     AppTableSummaryPlaces(Duration maxWait) {
-        this.maxWait = maxWait;
+        this.keyedPlaces = new KeyedPlaces<>(APP_PLACES, SERVER_PLACES, maxWait);
     }
 
     <T> T runWithPlace(String tenantId, long appInstanceId, Supplier<T> supplier) {
-        Semaphore appSemaphore = appSemaphoreCache.get(
-            new AppKey(tenantId, appInstanceId), appKey -> new Semaphore(APP_PLACES, true));
-
-        long deadline = System.nanoTime() + maxWait.toNanos();
-
-        acquire(appSemaphore, deadline, appInstanceId, "app", APP_BUSY_MESSAGE);
-
-        try {
-            acquire(serverSemaphore, deadline, appInstanceId, "server", SERVER_BUSY_MESSAGE);
-
-            try {
-                return supplier.get();
-            } finally {
-                serverSemaphore.release();
-            }
-        } finally {
-            appSemaphore.release();
-        }
+        return keyedPlaces.run(
+            new AppKey(tenantId, appInstanceId), supplier, limit -> refuse(appInstanceId, limit));
     }
 
-    private static void acquire(
-        Semaphore semaphore, long deadline, long appInstanceId, String limitName, String refusalMessage) {
+    private static AppCallLimitExceededException refuse(long appInstanceId, Limit limit) {
+        boolean appLimit = limit == Limit.KEY;
 
-        boolean acquired = false;
+        log.info(
+            "A summary of app instance {} found no free place, the limit of the {} is full", appInstanceId,
+            appLimit ? "app" : "server");
 
-        try {
-            acquired = semaphore.tryAcquire(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
-        } catch (InterruptedException interruptedException) {
-            Thread currentThread = Thread.currentThread();
-
-            currentThread.interrupt();
-        }
-
-        if (!acquired) {
-            log.info(
-                "A summary of app instance {} found no free place, the limit of the {} is full", appInstanceId,
-                limitName);
-
-            throw new AppCallLimitExceededException(refusalMessage, RETRY_AFTER_SECONDS);
-        }
+        return new AppCallLimitExceededException(
+            appLimit ? APP_BUSY_MESSAGE : SERVER_BUSY_MESSAGE, RETRY_AFTER_SECONDS);
     }
 
     private record AppKey(String tenantId, long appInstanceId) {
