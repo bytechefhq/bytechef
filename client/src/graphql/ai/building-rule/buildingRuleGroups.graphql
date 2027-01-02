@@ -1,5 +1,5 @@
-query buildingRuleGroups($workspaceId: ID!, $projectId: ID) {
-    buildingRuleGroups(workspaceId: $workspaceId, projectId: $projectId) {
+query buildingRuleGroups($workspaceId: ID!) {
+    buildingRuleGroups(workspaceId: $workspaceId) {
         scope
         editable
         buildingRules {

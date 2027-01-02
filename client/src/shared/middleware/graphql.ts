@@ -492,7 +492,6 @@ export type UpdateAiAutoMemoryMutation = { updateAiAutoMemory: { id: string, wor
 
 export type BuildingRuleGroupsQueryVariables = Exact<{
   workspaceId: string | number;
-  projectId?: string | number | null | undefined;
 }>;
 
 
@@ -501,7 +500,7 @@ export type BuildingRuleGroupsQuery = { buildingRuleGroups: Array<{ scope: Types
 export type BuildingRuleOwnersQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type BuildingRuleOwnersQuery = { buildingRuleOwners: Array<{ scope: Types.BuildingRuleScope, workspaceId: string | null, workspaceName: string | null, projectId: string | null, projectName: string | null }> };
+export type BuildingRuleOwnersQuery = { buildingRuleOwners: Array<{ scope: Types.BuildingRuleScope, workspaceId: string | null, workspaceName: string | null }> };
 
 export type BuildingRuleSuggestionsEnabledQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -511,7 +510,7 @@ export type BuildingRuleSuggestionsEnabledQuery = { buildingRuleSuggestionsEnabl
 export type BuildingRulesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type BuildingRulesQuery = { buildingRules: Array<{ id: string, text: string, editable: boolean, scope: Types.BuildingRuleScope, workspaceId: string | null, workspaceName: string | null, projectId: string | null, projectName: string | null }> };
+export type BuildingRulesQuery = { buildingRules: Array<{ id: string, text: string, editable: boolean, scope: Types.BuildingRuleScope, workspaceId: string | null, workspaceName: string | null }> };
 
 export type CreateBuildingRuleMutationVariables = Exact<{
   input: Types.BuildingRuleInput;
@@ -5744,8 +5743,8 @@ export const useUpdateAiAutoMemoryMutation = <
     )};
 
 export const BuildingRuleGroupsDocument = new TypedDocumentString(`
-    query buildingRuleGroups($workspaceId: ID!, $projectId: ID) {
-  buildingRuleGroups(workspaceId: $workspaceId, projectId: $projectId) {
+    query buildingRuleGroups($workspaceId: ID!) {
+  buildingRuleGroups(workspaceId: $workspaceId) {
     scope
     editable
     buildingRules {
@@ -5779,8 +5778,6 @@ export const BuildingRuleOwnersDocument = new TypedDocumentString(`
     scope
     workspaceId
     workspaceName
-    projectId
-    projectName
   }
 }
     `);
@@ -5832,8 +5829,6 @@ export const BuildingRulesDocument = new TypedDocumentString(`
     scope
     workspaceId
     workspaceName
-    projectId
-    projectName
   }
 }
     `);

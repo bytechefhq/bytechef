@@ -6,7 +6,5 @@ query buildingRules {
         scope
         workspaceId
         workspaceName
-        projectId
-        projectName
     }
 }

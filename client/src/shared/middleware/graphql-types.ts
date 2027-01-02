@@ -1165,8 +1165,6 @@ export type BuildingRuleDetails = {
   __typename?: 'BuildingRuleDetails';
   editable: Scalars['Boolean']['output'];
   id: Scalars['ID']['output'];
-  projectId?: Maybe<Scalars['ID']['output']>;
-  projectName?: Maybe<Scalars['String']['output']>;
   scope: BuildingRuleScope;
   text: Scalars['String']['output'];
   workspaceId?: Maybe<Scalars['ID']['output']>;
@@ -1181,7 +1179,6 @@ export type BuildingRuleGroup = {
 };
 
 export type BuildingRuleInput = {
-  projectId?: InputMaybe<Scalars['ID']['input']>;
   scope: BuildingRuleScope;
   text: Scalars['String']['input'];
   workspaceId?: InputMaybe<Scalars['ID']['input']>;
@@ -1189,8 +1186,6 @@ export type BuildingRuleInput = {
 
 export type BuildingRuleOwner = {
   __typename?: 'BuildingRuleOwner';
-  projectId?: Maybe<Scalars['ID']['output']>;
-  projectName?: Maybe<Scalars['String']['output']>;
   scope: BuildingRuleScope;
   workspaceId?: Maybe<Scalars['ID']['output']>;
   workspaceName?: Maybe<Scalars['String']['output']>;
@@ -1198,7 +1193,6 @@ export type BuildingRuleOwner = {
 
 export enum BuildingRuleScope {
   Organization = 'ORGANIZATION',
-  Project = 'PROJECT',
   User = 'USER',
   Workspace = 'WORKSPACE'
 }
@@ -6222,7 +6216,6 @@ export type QueryAutomationSearchArgs = {
 
 
 export type QueryBuildingRuleGroupsArgs = {
-  projectId?: InputMaybe<Scalars['ID']['input']>;
   workspaceId: Scalars['ID']['input'];
 };
 

@@ -3,7 +3,5 @@ query buildingRuleOwners {
         scope
         workspaceId
         workspaceName
-        projectId
-        projectName
     }
 }
