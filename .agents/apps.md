@@ -554,6 +554,9 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 188 | `APP_FILE_INVALID` | 400 |
 | 189 | `APP_PREVIEW_NOT_SUPPORTED` | 400 |
 | 193 | `APP_DATA_TABLE_TIMEOUT` | 504 |
+| 194 | `APP_DATA_TABLE_LINKED_ROW_NOT_FOUND` | 400 |
+| 195 | `APP_DATA_TABLE_ROW_IN_USE` | 409 |
+| 196 | `APP_DATA_TABLE_DELETE_NOT_ALLOWED` | 409 |
 
 Keys 130, 131, 142, 143 and 177 to 179 are not used and must not be given out again. Keys 153 to 166 and 190 to 192 are
 listed in `AppErrorType`.
@@ -574,8 +577,8 @@ with `APP_USE` alone can't open it by its address. Only then is the body read. T
 facade call runs through `SecurityUtils.runAs` with an `AppPrincipal` in a new security context, because the session's
 own context object is shared by its parallel requests.
 
-- Methods: `runWorkflow`, `getRun`, `list`, `summarize`, `insert`, `update`, `delete`. The body is strict: an unknown,
-  missing or wrongly typed field is 400 `APP_CALL_INVALID`.
+- Methods: `runWorkflow`, `getRun`, `list`, `options`, `summarize`, `insert`, `update`, `delete`. The body is strict:
+  an unknown, missing or wrongly typed field is 400 `APP_CALL_INVALID`.
 - Reading stops at `bytechef.app.bytechef-hosting.max-request-bytes` counted bytes, whatever `Content-Length` says: 413
   `APP_CALL_TOO_LARGE`. A query takes at most 20 condition groups, 100 filters in all, 10 sorts and 500 values in one
   filter, else 400.
@@ -603,7 +606,8 @@ where `DataTableSummaryQuery` builds the SQL. In the app it is `useSummary`.
 - **Measures.** `COUNT` counts rows, `SUM` and `AVERAGE` take numbers, `MINIMUM` and `MAXIMUM` numbers and dates. Over
   nothing `COUNT` and `SUM` are 0, the others `null`. An average is rounded to 9 digits after the point and then to 15
   significant digits, so it always reaches the app as a number. A sum is exact and can arrive as text.
-- **Groups.** A link column can't be grouped. An empty text and no value are one group, `null`. A date without a unit is
+- **Groups.** A link column is grouped by the linked row, never by its label (**Linked data tables**). An empty text and
+  no value are one group, `null`. A date without a unit is
   grouped by day, weeks start on Monday, and a key is the first day of the period. Periods without rows are missing.
 - **Order.** The sorts come first, then the group columns, without a value last. The order of text groups is the one of
   the database, so it can differ between servers. When the first group column is a date and there is no sort, the newest
@@ -648,6 +652,95 @@ grouped as it is. The answer always names the zone it used.
   statement or unit needs a case there.
 
 `byteChefAppSummaries.spec.ts` shows the whole path in three browsers in the zone Pacific/Auckland.
+
+### Linked data tables
+
+A `LINK` column holds the id of a row in another data table. An app may read and write it when its table need lists the
+column in `columns` and in `links`:
+
+```json
+{
+  "tableName": "requests",
+  "columns": {"item": "STRING", "customer": "LINK"},
+  "operations": ["READ", "CREATE"],
+  "writableColumns": ["item", "customer"],
+  "links": {
+    "customer": {
+      "tableName": "customers",
+      "columns": {"name": "STRING", "city": "STRING"},
+      "labelColumn": "name"
+    }
+  }
+}
+```
+
+- **The need.** `labelColumn` is a text column of the linked table. A link inside a linked table can't be listed. A link
+  column that the need leaves out is not shown, and the table can still be used. A need without links keeps its hash.
+- **Reading.** In a row the column is `null` or `{id, label, values}`. `values` holds only the listed columns, and
+  `label` is the id when the label column is empty or missing. A listed column of the linked table that was removed or
+  has another type is left out of `values`. The external id is never sent.
+- **Writing.** The app sends the id or an object with an `id`, or `null`. The server checks that the row exists.
+- **Filters.** Only equal, not equal, empty and not empty, and only with ids. Rows can't be sorted by a link.
+- **`options {key, column, search, limit, offset}`** returns the rows a person can choose from as `{options,
+  isTruncated}`: at most 50 for one call, an `offset` of at most 10,000, a search of at most 200 characters in the label
+  column. It needs a link the app may write and `CREATE` or `UPDATE`, else 403 `APP_OPERATION_NOT_ALLOWED`. A column that
+  is no link gets 400 `APP_DATA_TABLE_REQUEST_INVALID`. Each of its up to three queries stops after
+  `bytechef.app.data-table.summary-timeout`: 504 `APP_DATA_TABLE_TIMEOUT`. In the app it is `LinkSelect`, which always
+  starts at offset 0.
+- **Summaries** group by the linked row, so two customers with one name are two groups. The answer carries the label and
+  the id: `customer` and `customerId` in `useSummary`.
+
+**A writable link opens every row.** To choose a customer, a person has to find it. So everybody who can use the app can
+search and read the listed columns of **all** rows of the linked table, also of rows that no request uses. The own-rows
+rule of the main table doesn't limit this. Every screen on which a person confirms says so. For the same reason a need
+is refused when it links to a table that another need of the app opens with an owner column. The ids are compared, so
+another name doesn't help.
+
+**The confirmed table is stored by id.** `app_data_table.linked_data_table_ids` holds the table each link pointed to when
+a person confirmed the need, for example `{"customer": 1051}`. A row without a value has no links.
+`AppLinkedTables.resolve` compares the id with the table the column points to now:
+
+| Stored id | Without a person (deploy, preview, promotion) | A person chooses the table and confirms |
+|---|---|---|
+| None | The name must be the one in the need | The same |
+| The table the column points to | Accepted, also after the table was renamed, while the link asks for no more than what was confirmed | The same |
+| Another table | Refused | The name must be the one in the need |
+
+In every case the linked table must be in the app's workspace and environment and have the listed columns with their
+types, and the label must be a text column. Otherwise it is `APP_DATA_TABLE_BINDING_INVALID`. A promotion never copies
+ids to the other environment.
+
+**A moved link** points to another table than the stored id, or the column is no longer a link. Every call to that table
+need answers 409 `APP_DATA_TABLE_UNAVAILABLE`, and nothing of the new table shows. The need counts as missing, and
+`linkColumn` of `appMissingNeeds` names the first such column. Switching the app on is refused with
+`APP_NEEDS_NOT_CONFIRMED` until a person confirms again. So are a new version and a promotion, but only while the app is
+switched on in that deployment. Confirming works when the new table has the name in the need, for example after it was
+deleted and created again. For a table with another name the need has to be changed first.
+
+A move doesn't switch the app off. `AppInstance.movedLinks` names every moved column of the tables the live version uses,
+and `AppConfirmedNeed.movedLinkColumns` those of one confirmed need. The row of the app in the deployment and its panel
+show them and who can confirm again, and the **Preview** tab shows them. `AppMovedLinks` reads the links of all instances in a list
+together. An app whose links didn't move costs no query of its own.
+
+**Deleting.** A link has a rule for the deletion of the row it points to: `BLOCK` or `CLEAR`. An app deletes rows only
+when every link to its table has `BLOCK`, because `CLEAR` would change rows of a table that the app may not touch. The
+rule is checked when a person confirms a need with `DELETE`, and before and after each delete in its transaction. Links
+in tables the app doesn't know count too. New link columns of a plan in AI Hub always get `BLOCK`.
+
+**What the app is told.** The texts are fixed and name no table, column or id of other data. The last one stands for the
+errors of the data table that have no text of their own. A value that can't be stored, the storage limit, an unknown
+column and a wrong comparison of a link have one. For the first, second and last row of this list the real reason is in
+the server log. The third is refused before anything is deleted, without a log line.
+
+| Error | Text |
+|---|---|
+| `APP_DATA_TABLE_LINKED_ROW_NOT_FOUND` | The chosen entry no longer exists. |
+| `APP_DATA_TABLE_ROW_IN_USE` | This row is still used by other data and cannot be deleted. |
+| `APP_DATA_TABLE_DELETE_NOT_ALLOWED` | Rows of this table cannot be deleted here, because other data would change. |
+| `APP_DATA_TABLE_REQUEST_INVALID` | The request could not be carried out. |
+
+`byteChefAppLinks.spec.ts` shows the whole path in three browsers. The attacks are in `byteChefAppHostileApp.spec.ts`,
+which compares whole answers: a new field in an answer fails there.
 
 ## Needs and accepting a draft
 
@@ -2548,6 +2641,30 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - A filter that changes on every render never matches the groups on screen, so `isLoading` stays true. The error about
   different options goes only to the bar above the app and to the report of a preview, not to the app.
 - Data tables have no index on their columns except on links, so a summary usually reads the whole table.
+
+### Linked data tables
+
+- An app can't limit the choices of a link to a person's own rows or by a filter.
+- A listed column that is removed from the linked table disappears from the rows without an error. Without its label
+  column a link shows ids, and only a summary by that link is unavailable.
+- A link rule that changes from `BLOCK` to `CLEAR` while an app deletes is noticed on PostgreSQL. On H2 a short gap
+  stays. There a delete while a link is moved to another table can also leave a link to a row that no longer exists.
+- In `options`, a search for `İ` finds every `i` on PostgreSQL, but not on H2.
+- `AppPreviews` drops the row of a moved link when it refreshes the preview, for example when new workflows are deployed.
+  The person then chooses the table again. When the plan uses the table under another key, a move is recognized only by
+  the name: another table with the same name isn't reported, and a linked table that was only renamed is reported as
+  moved.
+- Choosing the same table again in the needs editor adds its new plain columns to the need. **What saving accepts** lists
+  them.
+- `useTable` shows a changed label only after a reload, because a write to the linked table reloads only that table.
+- After a linked table is renamed, the **Preview** tab, the dialog that confirms the needs, the panel of the deployed app
+  and the text of a promotion still show the name in the need. The server compares the id, so the app keeps working.
+- A delete and a change of a link at the same moment can block each other when two tables link to the same table. The
+  database then stops one of them. If it is the delete, the app gets the general 500, nothing is deleted, and a second try
+  works.
+- A chart made from `data` remembers which labels are links for the 10,000 links used last. For older ones, two rows with
+  the same name become one line or give an error. A chart of a summary isn't affected.
+- A select with two empty options goes back to the first one.
 
 ### Execution and proxy
 

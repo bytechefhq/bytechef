@@ -86,6 +86,16 @@ const METHOD_FIELDS = new Map<string, Record<string, CheckType>>([
     ['getRun', {runId: isName}],
     ['insert', {key: isName, values: isRecord}],
     ['list', {key: isName, query: isQuery}],
+    [
+        'options',
+        {
+            column: isName,
+            key: isName,
+            limit: Number.isSafeInteger,
+            offset: Number.isSafeInteger,
+            search: (value) => typeof value === 'string',
+        },
+    ],
     ['runWorkflow', {input: isRecord, key: isName}],
     ['summarize', {key: isName, query: isSummaryQuery}],
     ['update', {key: isName, rowId: isRowId, values: isRecord}],

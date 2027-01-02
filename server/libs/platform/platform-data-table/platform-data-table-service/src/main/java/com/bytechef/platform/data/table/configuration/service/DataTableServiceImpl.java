@@ -34,6 +34,7 @@ import com.bytechef.platform.data.table.domain.ReservedColumns;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -352,6 +353,16 @@ public class DataTableServiceImpl implements DataTableService {
     @Transactional(readOnly = true)
     public List<DataTable> getWorkspaceDataTables(long workspaceId) {
         return dataTableRepository.findAllByWorkspaceIdOrderByName(workspaceId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DataTableLinkColumn> getLinkColumns(Collection<Long> dataTableIds, long environmentId) {
+        if (dataTableIds.isEmpty()) {
+            return List.of();
+        }
+
+        return dataTableLinkColumnRepository.findAllByDataTableIdInAndEnvironmentId(dataTableIds, environmentId);
     }
 
     @Override

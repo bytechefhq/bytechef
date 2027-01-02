@@ -42,6 +42,7 @@ import com.bytechef.platform.data.table.execution.domain.ExternalIdPatch;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
 import com.bytechef.platform.data.table.execution.event.DataTableWebhookEvent;
+import com.bytechef.platform.data.table.execution.exception.DataTableColumnException;
 import com.bytechef.platform.data.table.execution.exception.DataTableUnknownTimeZoneException;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import de.siegmar.fastcsv.reader.CsvReader;
@@ -99,6 +100,9 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCallback;
 import org.springframework.jdbc.core.PreparedStatementSetter;
+import org.springframework.jdbc.core.ResultSetExtractor;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.RowMapperResultSetExtractor;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Service;
@@ -117,6 +121,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
     private static final int MAX_EXTERNAL_ID_LENGTH = 255;
 
+    private static final int NO_TIMEOUT = 0;
+
     private static final TimeZone UTC_TIME_ZONE = TimeZone.getTimeZone(ZoneOffset.UTC);
 
     private static final String LINK_EXTERNAL_ID_SUFFIX = ".externalId";
@@ -124,7 +130,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     private static final Pattern LINK_CONSTRAINT_PATTERN =
         Pattern.compile("fk_dt_link_(\\d+)", Pattern.CASE_INSENSITIVE);
 
-    private static final Set<String> FOREIGN_KEY_VIOLATION_SQL_STATES = Set.of("23503", "23506");
+    private static final Set<String> FOREIGN_KEY_VIOLATION_SQL_STATES = Set.of("23001", "23503", "23506");
 
     private static final Set<String> UNKNOWN_TIME_ZONE_SQL_STATES = Set.of("22023", "90008");
 
@@ -774,79 +780,31 @@ public class DataTableRowServiceImpl implements DataTableRowService {
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     public List<DataTableRow> findRows(
         long dataTableId, DataTableRowConditions conditions, List<DataTableRowSort> sorts, int limit,
-        int offset, List<String> expand, long environmentId) {
+        int offset, Duration timeout, long environmentId) {
 
-        Objects.requireNonNull(conditions, "conditions");
-        Objects.requireNonNull(sorts, "sorts");
-        Objects.requireNonNull(expand, "expand");
-
-        if (limit < 0 || offset < 0) {
-            throw new IllegalArgumentException(
-                "limit and offset must not be negative, got limit=%d and offset=%d".formatted(limit, offset));
-        }
-
-        String physicalName = DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId);
-
-        checkHasId(dataTableId, physicalName);
-
-        List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
-
-        List<String> columnNames = getNonIdColumnNames(columnSpecs);
-
-        Map<String, LinkSpec> expandLinkSpecs = resolveExpandLinkSpecs(columnSpecs, expand);
-
-        WhereClause whereClause = buildWhereClause(columnSpecs, conditions);
-
-        StringBuilder orderByClause = new StringBuilder(" ORDER BY ");
-
-        for (DataTableRowSort sort : sorts) {
-            ColumnSpec sortColumnSpec = getColumnSpec(columnSpecs, sort.column());
-            DataTableRowSort.Direction direction = sort.direction();
-
-            orderByClause.append(escapeIdentifier(sortColumnSpec.name()))
-                .append(' ')
-                .append(direction.name())
-                .append(" NULLS LAST, ");
-        }
-
-        orderByClause.append("\"id\"");
-
-        String sql = "SELECT " + buildSelectColumns(columnNames) + " FROM " + escapeIdentifier(physicalName) +
-            whereClause.sql() + orderByClause + " LIMIT ? OFFSET ?";
-
-        List<DataTableRow> dataTableRows = jdbcTemplate.query(sql, preparedStatement -> {
-            int index = setFilterParameters(preparedStatement, 1, whereClause.filterParameters());
-
-            preparedStatement.setInt(index++, limit);
-            preparedStatement.setInt(index, offset);
-        }, (resultSet, rowNum) -> toDataTableRow(resultSet, columnNames));
-
-        return expandLinks(dataTableRows, expandLinkSpecs, environmentId);
+        return findRows(
+            dataTableId, conditions, sorts, limit, offset, List.of(), toTimeoutSeconds(timeout), environmentId);
     }
 
     @Override
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    public List<DataTableRow> findRows(
+        long dataTableId, DataTableRowConditions conditions, List<DataTableRowSort> sorts, int limit,
+        int offset, List<String> expand, long environmentId) {
+
+        return findRows(dataTableId, conditions, sorts, limit, offset, expand, NO_TIMEOUT, environmentId);
+    }
+
+    @Override
     public long countRows(long dataTableId, DataTableRowConditions conditions, long environmentId) {
-        Objects.requireNonNull(conditions, "conditions");
+        return countRows(dataTableId, conditions, NO_TIMEOUT, environmentId);
+    }
 
-        String physicalName = DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId);
+    @Override
+    public long countRows(
+        long dataTableId, DataTableRowConditions conditions, Duration timeout, long environmentId) {
 
-        checkHasId(dataTableId, physicalName);
-
-        WhereClause whereClause = buildWhereClause(listColumns(dataTableId, physicalName, environmentId), conditions);
-
-        Long count = jdbcTemplate.query(
-            "SELECT COUNT(*) FROM " + escapeIdentifier(physicalName) + whereClause.sql(),
-            preparedStatement -> setFilterParameters(preparedStatement, 1, whereClause.filterParameters()),
-            resultSet -> {
-                if (!resultSet.next()) {
-                    return 0L;
-                }
-
-                return resultSet.getLong(1);
-            });
-
-        return count == null ? 0L : count;
+        return countRows(dataTableId, conditions, toTimeoutSeconds(timeout), environmentId);
     }
 
     @Override
@@ -867,7 +825,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
 
         DataTableSummaryQuery summaryQuery = new DataTableSummaryQuery(
-            columnSpecs, summary, isH2(), this::escapeIdentifier);
+            columnSpecs, summary, isH2(), this::escapeIdentifier,
+            linkSpec -> getLinkedTable(linkSpec, environmentId));
         WhereClause whereClause = buildWhereClause(columnSpecs, conditions);
 
         List<String> zoneParameters = summaryQuery.zoneParameters();
@@ -878,7 +837,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 (PreparedStatementCallback<List<DataTableRowGroups.Group>>) preparedStatement -> {
                     preparedStatement.setQueryTimeout(timeoutSeconds);
 
-                    try (QueryTimeoutReset ignored = () -> preparedStatement.setQueryTimeout(0)) {
+                    try (QueryTimeoutReset ignored = () -> preparedStatement.setQueryTimeout(NO_TIMEOUT)) {
                         int index = 1;
 
                         for (String zoneParameter : zoneParameters) {
@@ -1632,7 +1591,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         }
 
         if (operation.textOnly() && columnType != ColumnType.STRING) {
-            throw new IllegalArgumentException(
+            throw new DataTableColumnException(
+                columnSpec.name(),
                 "Filter operation %s is only supported on text columns, but column '%s' is %s".formatted(
                     operation, columnSpec.name(), columnType));
         }
@@ -1675,7 +1635,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 Object upperValue = coerceFilterValue(columnSpec, values.getLast());
 
                 if (columnType != ColumnType.STRING && isGreater(lowerValue, upperValue)) {
-                    throw new IllegalArgumentException(
+                    throw new DataTableColumnException(
+                        columnSpec.name(),
                         "Filter on column '%s' with operation BETWEEN has Value %s after To Value %s".formatted(
                             columnSpec.name(), values.getFirst(), values.getLast()));
                 }
@@ -1756,7 +1717,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         }
 
         if (rawValue instanceof Collection<?> || rawValue instanceof Map<?, ?> || isArray(rawValue)) {
-            throw new IllegalArgumentException(
+            throw new DataTableColumnException(
+                columnSpec.name(),
                 "Value for column '%s' must be a single value, not a list or an object".formatted(columnSpec.name()));
         }
 
@@ -1770,7 +1732,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                 return dateValue;
             }
 
-            throw new IllegalArgumentException(
+            throw new DataTableColumnException(
+                columnSpec.name(),
                 "Value '%s' is not a valid %s for column '%s'; use an ISO format such as %s".formatted(
                     toMessageValue(rawValue), columnType == ColumnType.DATE ? "date" : "date_time", columnSpec.name(),
                     columnType == ColumnType.DATE ? "2026-01-31" : "2026-01-31T08:00:00"));
@@ -1786,7 +1749,8 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         };
 
         if (coercedValue == null) {
-            throw new IllegalArgumentException(
+            throw new DataTableColumnException(
+                columnSpec.name(),
                 "Value '%s' is not a valid %s for column '%s'".formatted(
                     toMessageValue(rawValue), columnType.name()
                         .toLowerCase(Locale.ROOT),
@@ -1839,6 +1803,14 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             .orElseThrow(() -> new IllegalArgumentException(
                 "Unknown column: %s; available columns: %s".formatted(
                     columnName, String.join(", ", getColumnNames(columnSpecs)))));
+    }
+
+    private DataTableSummaryQuery.LinkedTable getLinkedTable(LinkSpec linkSpec, long environmentId) {
+        String physicalName = DataTablePhysicalNameUtils.getPhysicalName(
+            environmentId, linkSpec.targetDataTableId());
+
+        return new DataTableSummaryQuery.LinkedTable(
+            escapeIdentifier(physicalName), listPhysicalColumns(physicalName));
     }
 
     private void checkHasId(long dataTableId, String physicalName) {
@@ -2670,6 +2642,120 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         }
 
         return groups;
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private List<DataTableRow> findRows(
+        long dataTableId, DataTableRowConditions conditions, List<DataTableRowSort> sorts, int limit,
+        int offset, List<String> expand, int timeoutSeconds, long environmentId) {
+
+        Objects.requireNonNull(conditions, "conditions");
+        Objects.requireNonNull(sorts, "sorts");
+        Objects.requireNonNull(expand, "expand");
+
+        if (limit < 0 || offset < 0) {
+            throw new IllegalArgumentException(
+                "limit and offset must not be negative, got limit=%d and offset=%d".formatted(limit, offset));
+        }
+
+        String physicalName = DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId);
+
+        checkHasId(dataTableId, physicalName);
+
+        List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
+
+        List<String> columnNames = getNonIdColumnNames(columnSpecs);
+
+        Map<String, LinkSpec> expandLinkSpecs = resolveExpandLinkSpecs(columnSpecs, expand);
+
+        WhereClause whereClause = buildWhereClause(columnSpecs, conditions);
+
+        StringBuilder orderByClause = new StringBuilder(" ORDER BY ");
+
+        for (DataTableRowSort sort : sorts) {
+            ColumnSpec sortColumnSpec = getColumnSpec(columnSpecs, sort.column());
+            DataTableRowSort.Direction direction = sort.direction();
+
+            orderByClause.append(escapeIdentifier(sortColumnSpec.name()))
+                .append(' ')
+                .append(direction.name())
+                .append(" NULLS LAST, ");
+        }
+
+        orderByClause.append("\"id\"");
+
+        String sql = "SELECT " + buildSelectColumns(columnNames) + " FROM " + escapeIdentifier(physicalName) +
+            whereClause.sql() + orderByClause + " LIMIT ? OFFSET ?";
+
+        List<DataTableRow> dataTableRows = queryRows(sql, timeoutSeconds, preparedStatement -> {
+            int index = setFilterParameters(preparedStatement, 1, whereClause.filterParameters());
+
+            preparedStatement.setInt(index++, limit);
+            preparedStatement.setInt(index, offset);
+        }, (resultSet, rowNum) -> toDataTableRow(resultSet, columnNames));
+
+        return expandLinks(dataTableRows, expandLinkSpecs, environmentId);
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private long countRows(
+        long dataTableId, DataTableRowConditions conditions, int timeoutSeconds, long environmentId) {
+
+        Objects.requireNonNull(conditions, "conditions");
+
+        String physicalName = DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId);
+
+        checkHasId(dataTableId, physicalName);
+
+        WhereClause whereClause = buildWhereClause(listColumns(dataTableId, physicalName, environmentId), conditions);
+
+        Long count = query(
+            "SELECT COUNT(*) FROM " + escapeIdentifier(physicalName) + whereClause.sql(), timeoutSeconds,
+            preparedStatement -> setFilterParameters(preparedStatement, 1, whereClause.filterParameters()),
+            resultSet -> {
+                if (!resultSet.next()) {
+                    return 0L;
+                }
+
+                return resultSet.getLong(1);
+            });
+
+        return count == null ? 0L : count;
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private List<DataTableRow> queryRows(
+        String sql, int timeoutSeconds, PreparedStatementSetter preparedStatementSetter,
+        RowMapper<DataTableRow> rowMapper) {
+
+        if (timeoutSeconds == NO_TIMEOUT) {
+            return jdbcTemplate.query(sql, preparedStatementSetter, rowMapper);
+        }
+
+        return Objects.requireNonNull(
+            query(sql, timeoutSeconds, preparedStatementSetter, new RowMapperResultSetExtractor<>(rowMapper)));
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private <T> @Nullable T query(
+        String sql, int timeoutSeconds, PreparedStatementSetter preparedStatementSetter,
+        ResultSetExtractor<T> resultSetExtractor) {
+
+        if (timeoutSeconds == NO_TIMEOUT) {
+            return jdbcTemplate.query(sql, preparedStatementSetter, resultSetExtractor);
+        }
+
+        return jdbcTemplate.execute(sql, (PreparedStatementCallback<T>) preparedStatement -> {
+            preparedStatement.setQueryTimeout(timeoutSeconds);
+
+            try (QueryTimeoutReset ignored = () -> preparedStatement.setQueryTimeout(NO_TIMEOUT)) {
+                preparedStatementSetter.setValues(preparedStatement);
+
+                try (ResultSet resultSet = preparedStatement.executeQuery()) {
+                    return resultSetExtractor.extractData(resultSet);
+                }
+            }
+        });
     }
 
     private static int toTimeoutSeconds(Duration timeout) {

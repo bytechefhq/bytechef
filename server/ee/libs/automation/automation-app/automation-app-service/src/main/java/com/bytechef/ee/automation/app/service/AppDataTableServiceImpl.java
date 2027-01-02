@@ -15,7 +15,9 @@ import com.bytechef.ee.automation.app.repository.AppDataTableRepository;
 import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,7 +40,9 @@ public class AppDataTableServiceImpl implements AppDataTableService {
     }
 
     @Override
-    public AppDataTable confirm(long appInstanceId, String key, TableNeed need, long dataTableId) {
+    public AppDataTable confirm(
+        long appInstanceId, String key, TableNeed need, long dataTableId, Map<String, Long> linkedDataTableIds) {
+
         String needHash = AppNeedRules.hash(need);
 
         AppDataTable appDataTable = appDataTableRepository
@@ -48,6 +52,7 @@ public class AppDataTableServiceImpl implements AppDataTableService {
         appDataTable.setAppInstanceId(appInstanceId);
         appDataTable.setDataTableId(dataTableId);
         appDataTable.setKey(key);
+        appDataTable.setLinkedDataTableIds(linkedDataTableIds);
         appDataTable.setNeed(JsonUtils.write(need), needHash);
 
         return appDataTableRepository.save(appDataTable);
@@ -79,6 +84,16 @@ public class AppDataTableServiceImpl implements AppDataTableService {
     @Transactional(readOnly = true)
     public List<AppDataTable> getConfirmedRows(long appInstanceId) {
         return appDataTableRepository.findAllByAppInstanceIdOrderById(appInstanceId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AppDataTable> getConfirmedRows(Collection<Long> appInstanceIds) {
+        if (appInstanceIds.isEmpty()) {
+            return List.of();
+        }
+
+        return appDataTableRepository.findAllByAppInstanceIdInOrderById(appInstanceIds);
     }
 
     @Override

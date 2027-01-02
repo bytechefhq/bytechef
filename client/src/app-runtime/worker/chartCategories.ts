@@ -26,9 +26,7 @@ export function findUnit(
 
     const values = groups.map((group) => readField(group, columnName)).filter((value) => !isWithoutValue(value));
 
-    const areDays = values.length > 0 && values.every(isDay);
-
-    return areDays ? 'DAY' : undefined;
+    return values.length > 0 && values.every(isDay) ? 'DAY' : undefined;
 }
 
 export function isMissingPairEmpty(groups: ChartRowType[], {isTruncated, query}: RememberedSummaryI) {

@@ -26,12 +26,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
@@ -50,6 +52,9 @@ class AppDataTableRepositoryIntTest {
 
     @Autowired
     private AppRepository appRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @AfterEach
     void afterEach() {
@@ -99,6 +104,41 @@ class AppDataTableRepositoryIntTest {
         assertThat(appDataTableRepository.findAllByAppInstanceIdOrderById(appInstance.getId())).hasSize(1);
         assertThat(appDataTableRepository.findAllByAppInstanceIdAndKeyOrderById(appInstance.getId(), "missing"))
             .isEmpty();
+    }
+
+    @Test
+    void testLinkedDataTableIdsSurviveStoring() {
+        AppInstance appInstance = saveAppInstance("requests-app");
+
+        AppDataTable appDataTable = newAppDataTable(appInstance.getId(), "requests");
+
+        appDataTable.setLinkedDataTableIds(Map.of("supplier", 1052L, "customer", 1051L));
+
+        long id = appDataTableRepository.save(appDataTable)
+            .getId();
+
+        assertThat(getStoredLinkedDataTableIds(id)).isEqualTo("{\"customer\":1051,\"supplier\":1052}");
+
+        AppDataTable found = appDataTableRepository.findById(id)
+            .orElseThrow();
+
+        assertThat(found.getLinkedDataTableIds()).isEqualTo(Map.of("customer", 1051L, "supplier", 1052L));
+
+        found.setLinkedDataTableIds(Map.of());
+
+        appDataTableRepository.save(found);
+
+        assertThat(getStoredLinkedDataTableIds(id)).isNull();
+
+        AppDataTable foundWithoutIds = appDataTableRepository.findById(id)
+            .orElseThrow();
+
+        assertThat(foundWithoutIds.getLinkedDataTableIds()).isEmpty();
+    }
+
+    private @Nullable String getStoredLinkedDataTableIds(long id) {
+        return jdbcTemplate.queryForObject(
+            "SELECT linked_data_table_ids FROM app_data_table WHERE id = ?", String.class, id);
     }
 
     private static AppDataTable newAppDataTable(long appInstanceId, String key) {

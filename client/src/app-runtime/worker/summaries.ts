@@ -1,12 +1,15 @@
 import {callServer} from './calls';
 import {toConditions} from './conditions';
 import {UNREADABLE_ANSWER_MESSAGE} from './errors';
+import {rememberLink, toIdName} from './links';
 
-import type {SummaryFunctionType, SummaryQueryI, SummaryUnitType} from './protocol';
+import type {RowIdType, SummaryFunctionType, SummaryQueryI, SummaryUnitType} from './protocol';
 
 export type SummaryGroupType = Record<string, unknown>;
 
 type GroupColumnType = string | {column: string; unit?: 'day' | 'month' | 'quarter' | 'week' | 'year'};
+
+type GroupColumnsType = NonNullable<SummaryQueryI['groupBy']>;
 
 type MeasureType = 'count' | {average: string} | {max: string} | {min: string} | {sum: string};
 
@@ -26,6 +29,7 @@ interface SummaryAnswerI {
 
 export interface RememberedSummaryI {
     isTruncated: boolean;
+    linkColumns: string[];
     query: SummaryQueryI;
 }
 
@@ -88,9 +92,11 @@ export async function loadSummary(key: string, options: SummaryOptionsI) {
 
     const {isTruncated, timeZone} = answer;
 
-    const groups = answer.groups.map(({keys, values}) => ({...keys, ...values}));
+    const linkColumns = listLinkColumns(answer, query);
 
-    rememberSummary(groups, query, isTruncated);
+    const groups = toGroups(answer, linkColumns);
+
+    rememberSummary(groups, query, isTruncated, linkColumns);
 
     return {groups, isTruncated, timeZone};
 }
@@ -111,8 +117,13 @@ export function rememberPartialRows(rows: unknown[], note: string) {
     }
 }
 
-export function rememberSummary(groups: SummaryGroupType[], query: SummaryQueryI, isTruncated: boolean) {
-    summariesByGroups.set(groups, {isTruncated, query});
+export function rememberSummary(
+    groups: SummaryGroupType[],
+    query: SummaryQueryI,
+    isTruncated: boolean,
+    linkColumns: string[] = []
+) {
+    summariesByGroups.set(groups, {isTruncated, linkColumns, query});
 
     if (isTruncated) {
         rememberPartialRows(groups, NOT_ALL_GROUPS_NOTE);
@@ -126,6 +137,8 @@ export function toSummaryQuery(
     const query: SummaryQueryI = {...toConditions(filter), measures: toMeasures(measures)};
 
     const groupColumns = toGroupColumns(groupBy);
+
+    checkIdNames(groupColumns, query);
 
     if (groupColumns.length > 0) {
         query.groupBy = groupColumns;
@@ -150,12 +163,32 @@ export function toSummaryQuery(
     return query;
 }
 
+function checkIdNames(groupColumns: GroupColumnsType, {measures}: SummaryQueryI) {
+    const usedNames = [...groupColumns.map(({column}) => column), ...measures.map(({name}) => name)];
+
+    for (const {column} of groupColumns.filter(({unit}) => !unit)) {
+        const idName = toIdName(column);
+
+        if (usedNames.includes(idName)) {
+            throw new Error(`The name '${idName}' is kept for the id of '${column}'. Use another name.`);
+        }
+    }
+}
+
 function isColumn(value: unknown): value is string {
     return typeof value === 'string' && value.trim() !== '';
 }
 
 function isMissing(value: unknown): value is null | undefined {
     return value === undefined || value === null;
+}
+
+function listLinkColumns({groups}: SummaryAnswerI, {groupBy = []}: SummaryQueryI) {
+    const linkColumns = groupBy.filter(
+        ({column, unit}) => !unit && groups.every(({keys}) => typeof keys[column] === 'object')
+    );
+
+    return linkColumns.map(({column}) => column);
 }
 
 function toGroupColumn(groupColumn: GroupColumnType) {
@@ -192,6 +225,25 @@ function toGroupColumns(groupBy: SummaryOptionsI['groupBy'] | null) {
     }
 
     return groupColumns.map(toGroupColumn);
+}
+
+function toGroups({groups}: SummaryAnswerI, linkColumns: string[]) {
+    return groups.map(({keys, values}) => {
+        const group = {...keys, ...values};
+
+        for (const column of linkColumns) {
+            const link = keys[column] as {id: RowIdType; label: string} | null;
+
+            group[column] = link && link.label;
+            group[toIdName(column)] = link && link.id;
+
+            if (link) {
+                rememberLink(column, link);
+            }
+        }
+
+        return group;
+    });
 }
 
 function toMeasure(name: string, measure: unknown) {

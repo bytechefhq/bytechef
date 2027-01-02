@@ -81,6 +81,7 @@ import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -213,9 +214,10 @@ public class AppIntTestConfiguration {
 
     @Bean
     DataTableStorageService dataTableStorageService(
-        ApplicationProperties applicationProperties, JdbcTemplate jdbcTemplate) {
+        ApplicationProperties applicationProperties, JdbcTemplate jdbcTemplate,
+        PlatformTransactionManager platformTransactionManager) {
 
-        return new DataTableStorageServiceImpl(applicationProperties, jdbcTemplate);
+        return new DataTableStorageServiceImpl(applicationProperties, jdbcTemplate, platformTransactionManager);
     }
 
     @Bean

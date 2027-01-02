@@ -22,11 +22,13 @@ import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppVersionDTO;
+import com.bytechef.ee.automation.app.dto.MovedLinkDTO;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppDeploymentResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppDeploymentsKey;
 import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppDeploymentsResponse;
+import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppMovedLinkResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppVersionResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppSummaryResponse;
@@ -186,6 +188,24 @@ class AppDeploymentGraphQlControllerTest {
             .current()).isTrue();
 
         verify(appDeploymentFacade).getCurrentDeployments(List.of(APP_INSTANCE_ID, OTHER_APP_INSTANCE_ID));
+        verifyNoMoreInteractions(appDeploymentFacade);
+    }
+
+    @Test
+    void testMovedLinksOfSeveralInstancesAreOneFacadeCall() {
+        AppInstanceResponse firstAppInstance = appInstanceResponse(APP_INSTANCE_ID, 91L);
+        AppInstanceResponse secondAppInstance = appInstanceResponse(OTHER_APP_INSTANCE_ID, 92L);
+
+        when(appDeploymentFacade.getMovedLinks(List.of(APP_INSTANCE_ID, OTHER_APP_INSTANCE_ID)))
+            .thenReturn(Map.of(APP_INSTANCE_ID, List.of(new MovedLinkDTO("requests", "customer"))));
+
+        assertThat(controller.movedLinks(List.of(firstAppInstance, secondAppInstance)))
+            .containsExactlyInAnyOrderEntriesOf(
+                Map.of(
+                    firstAppInstance, List.of(new AppMovedLinkResponse("requests", "customer")), secondAppInstance,
+                    List.of()));
+
+        verify(appDeploymentFacade).getMovedLinks(List.of(APP_INSTANCE_ID, OTHER_APP_INSTANCE_ID));
         verifyNoMoreInteractions(appDeploymentFacade);
     }
 

@@ -91,7 +91,7 @@ public class AppConfirmedNeedsFacadeImpl implements AppConfirmedNeedsFacade {
 
         List<AppNeeds> liveNeeds = getLiveNeeds(appInstance);
 
-        liveNeeds.forEach(needs -> appNeedFillings.getMissingNeeds(appInstance, needs));
+        liveNeeds.forEach(needs -> appNeedFillings.checkTableConflicts(appInstance, needs));
 
         appAuditPublisher.publish(
             AppAuditEvent.APP_NEEDS_CONFIRMED, app.getId(),

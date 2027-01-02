@@ -19,6 +19,7 @@ package com.bytechef.platform.data.table.execution.domain;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,5 +33,12 @@ public record DataTableRowGroups(List<Group> groups, boolean truncated) {
 
     @SuppressFBWarnings("EI")
     public record Group(Map<String, @Nullable Object> keys, Map<String, @Nullable Object> values) {
+    }
+
+    public record LinkKey(long id, String label) {
+
+        public LinkKey {
+            Objects.requireNonNull(label, "label must not be null");
+        }
     }
 }

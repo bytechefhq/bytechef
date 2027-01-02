@@ -19,7 +19,11 @@ public class ByteChefAppCallLimitExceededException extends ConfigurationExceptio
     private final long retryAfterSeconds;
 
     public ByteChefAppCallLimitExceededException(long retryAfterSeconds) {
-        super("Too many calls, try again later", AppErrorType.APP_CALL_LIMIT_EXCEEDED);
+        this("Too many calls, try again later", retryAfterSeconds);
+    }
+
+    public ByteChefAppCallLimitExceededException(String message, long retryAfterSeconds) {
+        super(message, AppErrorType.APP_CALL_LIMIT_EXCEEDED);
 
         this.retryAfterSeconds = retryAfterSeconds;
     }

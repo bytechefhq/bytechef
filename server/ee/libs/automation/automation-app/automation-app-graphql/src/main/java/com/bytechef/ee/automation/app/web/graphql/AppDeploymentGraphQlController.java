@@ -12,6 +12,7 @@ import com.bytechef.ee.automation.app.domain.AppDeploymentProviderType;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppVersionDTO;
+import com.bytechef.ee.automation.app.dto.MovedLinkDTO;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
@@ -113,6 +114,28 @@ class AppDeploymentGraphQlController {
         return appDeploymentResponses;
     }
 
+    @BatchMapping(typeName = "AppInstance", field = "movedLinks")
+    public Map<AppInstanceResponse, List<AppMovedLinkResponse>> movedLinks(List<AppInstanceResponse> appInstances) {
+        List<Long> appInstanceIds = appInstances.stream()
+            .map(AppInstanceResponse::id)
+            .toList();
+
+        Map<Long, List<MovedLinkDTO>> movedLinks = appDeploymentFacade.getMovedLinks(appInstanceIds);
+
+        Map<AppInstanceResponse, List<AppMovedLinkResponse>> movedLinkResponses = new HashMap<>();
+
+        for (AppInstanceResponse appInstance : appInstances) {
+            movedLinkResponses.put(
+                appInstance,
+                movedLinks.getOrDefault(appInstance.id(), List.of())
+                    .stream()
+                    .map(movedLink -> new AppMovedLinkResponse(movedLink.key(), movedLink.linkColumn()))
+                    .toList());
+        }
+
+        return movedLinkResponses;
+    }
+
     @SchemaMapping(typeName = "AppInstance", field = "deploymentProviderAvailable")
     public boolean deploymentProviderAvailable(AppInstanceResponse appInstance) {
         return appDeploymentFacade.isDeploymentProviderAvailable(appInstance.hostingTarget());
@@ -193,6 +216,9 @@ class AppDeploymentGraphQlController {
             appDeployment.errorMessage(), appDeployment.current(), appDeployment.createdBy(),
             AppGraphQlMapper.toDateString(appDeployment.createdDate()),
             AppGraphQlMapper.toDateString(appDeployment.finishedDate()), appDeployment.gitCommitSha());
+    }
+
+    public record AppMovedLinkResponse(String key, String linkColumn) {
     }
 
     record AppDeploymentsKey(long appInstanceId, int limit) {

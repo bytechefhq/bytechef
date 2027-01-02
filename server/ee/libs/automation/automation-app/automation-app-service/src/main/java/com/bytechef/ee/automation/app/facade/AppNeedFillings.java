@@ -25,6 +25,7 @@ import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
 import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
 import com.bytechef.ee.automation.app.dto.MissingNeedDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeedRules.MissingNeed;
@@ -51,7 +52,9 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
+import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
+import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -60,6 +63,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -87,6 +91,7 @@ public class AppNeedFillings {
     private final AppCallableWorkflowResolver appCallableWorkflowResolver;
     private final AppConnectionService appConnectionService;
     private final AppDataTableService appDataTableService;
+    private final AppLinkedTables appLinkedTables;
     private final AppProjectAccess appProjectAccess;
     private final AppWorkflowService appWorkflowService;
     private final ConnectionService connectionService;
@@ -100,7 +105,7 @@ public class AppNeedFillings {
         AppApiCollectionResolver appApiCollectionResolver, AppApiCollectionService appApiCollectionService,
         AppBindableApiCollections appBindableApiCollections,
         AppCallableWorkflowResolver appCallableWorkflowResolver, AppConnectionService appConnectionService,
-        AppDataTableService appDataTableService, AppProjectAccess appProjectAccess,
+        AppDataTableService appDataTableService, AppLinkedTables appLinkedTables, AppProjectAccess appProjectAccess,
         AppWorkflowService appWorkflowService, ConnectionService connectionService,
         ObjectProvider<DataTableService> dataTableServiceProvider, PermissionService permissionService,
         ProjectDeploymentService projectDeploymentService, ProjectService projectService) {
@@ -111,6 +116,7 @@ public class AppNeedFillings {
         this.appCallableWorkflowResolver = appCallableWorkflowResolver;
         this.appConnectionService = appConnectionService;
         this.appDataTableService = appDataTableService;
+        this.appLinkedTables = appLinkedTables;
         this.appProjectAccess = appProjectAccess;
         this.appWorkflowService = appWorkflowService;
         this.connectionService = connectionService;
@@ -130,6 +136,10 @@ public class AppNeedFillings {
         confirmFittingNeeds(appInstance, needs);
     }
 
+    void checkTableConflicts(AppInstance appInstance, AppNeeds needs) {
+        checkTableConflicts(needs, getConfirmedNeeds(appInstance.getId()));
+    }
+
     void confirmFittingNeeds(AppInstance appInstance, AppNeeds needs) {
         long appInstanceId = appInstance.getId();
         UUID appProjectUuid = UUID.fromString(appInstance.getProjectUuid());
@@ -137,20 +147,21 @@ public class AppNeedFillings {
 
         confirmFitting(
             needs.apiCollections(), confirmedNeeds.apiCollections(), AppNeedRules::match, AppNeedRules::hash,
-            (key, need, fillingId) -> appApiCollectionService.confirm(
-                appInstanceId, key, need, Objects.requireNonNull(fillingId)));
+            (key, need, confirmed) -> appApiCollectionService.confirm(
+                appInstanceId, key, need, Objects.requireNonNull(confirmed.fillingId())));
         confirmFitting(
             needs.connections(), confirmedNeeds.connections(), AppNeedRules::match, AppNeedRules::hash,
-            (key, need, fillingId) -> appConnectionService.confirm(
-                appInstanceId, key, need, Objects.requireNonNull(fillingId)));
+            (key, need, confirmed) -> appConnectionService.confirm(
+                appInstanceId, key, need, Objects.requireNonNull(confirmed.fillingId())));
         confirmFitting(
             needs.tables(), confirmedNeeds.tables(), AppNeedRules::match, AppNeedRules::hash,
-            (key, need, fillingId) -> appDataTableService.confirm(
-                appInstanceId, key, need, Objects.requireNonNull(fillingId)));
+            (key, need, confirmed) -> appDataTableService.confirm(
+                appInstanceId, key, need, Objects.requireNonNull(confirmed.fillingId()),
+                AppNeedRules.getLinkedDataTableIds(need, confirmed)));
         confirmFitting(
             needs.workflows(), confirmedNeeds.workflows(),
             (need, rows) -> AppNeedRules.match(need, rows, appProjectUuid), AppNeedRules::hash,
-            (key, need, fillingId) -> appWorkflowService.confirm(appInstanceId, key, need, fillingId));
+            (key, need, confirmed) -> appWorkflowService.confirm(appInstanceId, key, need, confirmed.fillingId()));
     }
 
     void copy(long sourceAppInstanceId, long targetAppInstanceId) {
@@ -168,7 +179,8 @@ public class AppNeedFillings {
 
         for (AppDataTable row : appDataTableService.getConfirmedRows(sourceAppInstanceId)) {
             appDataTableService.confirm(
-                targetAppInstanceId, row.getKey(), readNeed(row.getNeed(), TableNeed.class), row.getDataTableId());
+                targetAppInstanceId, row.getKey(), readNeed(row.getNeed(), TableNeed.class), row.getDataTableId(),
+                row.getLinkedDataTableIds());
         }
 
         for (AppWorkflow row : appWorkflowService.getConfirmedRows(sourceAppInstanceId)) {
@@ -195,13 +207,15 @@ public class AppNeedFillings {
             Long dataTableId = choices.tableIds()
                 .get(key);
 
+            Optional<Confirmed<TableNeed>> confirmedNeed = AppNeedRules.match(
+                need, getRows(confirmedNeeds.tables(), key));
+
             if (dataTableId != null) {
-                checkTable(appInstance, need, dataTableId);
+                Map<String, Long> linkedDataTableIds = checkTable(
+                    appInstance, need, dataTableId, confirmedNeed.orElse(null), true);
 
-                appDataTableService.confirm(appInstanceId, key, need, dataTableId);
-            } else if (AppNeedRules.match(need, getRows(confirmedNeeds.tables(), key))
-                .isEmpty()) {
-
+                appDataTableService.confirm(appInstanceId, key, need, dataTableId, linkedDataTableIds);
+            } else if (confirmedNeed.isEmpty() || hasMovedLink(appInstance, need, confirmedNeed.get())) {
                 missingNeeds.add(TABLE + " " + key);
             }
         }
@@ -287,28 +301,25 @@ public class AppNeedFillings {
         Map<String, List<Confirmed<ApiCollectionNeed>>> apiCollections = new LinkedHashMap<>();
 
         for (AppApiCollection row : appApiCollectionService.getConfirmedRows(appInstanceId)) {
-            addRow(apiCollections, row.getKey(), readNeed(row.getNeed(), ApiCollectionNeed.class),
-                row.getApiCollectionId());
+            addRow(apiCollections, row.getKey(), toConfirmed(row));
         }
 
         Map<String, List<Confirmed<ConnectionNeed>>> connections = new LinkedHashMap<>();
 
         for (AppConnection row : appConnectionService.getConfirmedRows(appInstanceId)) {
-            addRow(connections, row.getBindingKey(), readNeed(row.getNeed(), ConnectionNeed.class),
-                row.getConnectionId());
+            addRow(connections, row.getBindingKey(), toConfirmed(row));
         }
 
         Map<String, List<Confirmed<TableNeed>>> tables = new LinkedHashMap<>();
 
         for (AppDataTable row : appDataTableService.getConfirmedRows(appInstanceId)) {
-            addRow(tables, row.getKey(), readNeed(row.getNeed(), TableNeed.class), row.getDataTableId());
+            addRow(tables, row.getKey(), toConfirmed(row));
         }
 
         Map<String, List<Confirmed<WorkflowNeed>>> workflows = new LinkedHashMap<>();
 
         for (AppWorkflow row : appWorkflowService.getConfirmedRows(appInstanceId)) {
-            addRow(workflows, row.getWorkflowKey(), readNeed(row.getNeed(), WorkflowNeed.class),
-                row.getProjectDeploymentId());
+            addRow(workflows, row.getWorkflowKey(), toConfirmed(row));
         }
 
         return new ConfirmedNeeds(workflows, tables, connections, apiCollections);
@@ -327,8 +338,8 @@ public class AppNeedFillings {
                     API_COLLECTION, row.getKey(), row.getNeedHash(), row.getNeed(), row.getApiCollectionId(),
                     getLiveUse(
                         liveNeeds, AppNeeds::apiCollections, confirmedNeeds.apiCollections(), row.getKey(),
-                        readNeed(row.getNeed(), ApiCollectionNeed.class), row.getApiCollectionId(),
-                        AppNeedRules::match)));
+                        toConfirmed(row), AppNeedRules::match),
+                    List.of()));
         }
 
         for (AppConnection row : appConnectionService.getConfirmedRows(appInstanceId)) {
@@ -337,16 +348,21 @@ public class AppNeedFillings {
                     CONNECTION, row.getBindingKey(), row.getNeedHash(), row.getNeed(), row.getConnectionId(),
                     getLiveUse(
                         liveNeeds, AppNeeds::connections, confirmedNeeds.connections(), row.getBindingKey(),
-                        readNeed(row.getNeed(), ConnectionNeed.class), row.getConnectionId(), AppNeedRules::match)));
+                        toConfirmed(row), AppNeedRules::match),
+                    List.of()));
         }
 
         for (AppDataTable row : appDataTableService.getConfirmedRows(appInstanceId)) {
+            Confirmed<TableNeed> confirmed = toConfirmed(row);
+
             confirmedNeedDTOs.add(
                 toConfirmedNeedDTO(
                     TABLE, row.getKey(), row.getNeedHash(), row.getNeed(), row.getDataTableId(),
                     getLiveUse(
-                        liveNeeds, AppNeeds::tables, confirmedNeeds.tables(), row.getKey(),
-                        readNeed(row.getNeed(), TableNeed.class), row.getDataTableId(), AppNeedRules::match)));
+                        liveNeeds, AppNeeds::tables, confirmedNeeds.tables(), row.getKey(), confirmed,
+                        AppNeedRules::match),
+                    appLinkedTables.getMovedLinkColumns(
+                        appInstance.getWorkspaceId(), appInstance.getEnvironmentId(), confirmed.need(), confirmed)));
         }
 
         for (AppWorkflow row : appWorkflowService.getConfirmedRows(appInstanceId)) {
@@ -355,8 +371,8 @@ public class AppNeedFillings {
                     WORKFLOW, row.getWorkflowKey(), row.getNeedHash(), row.getNeed(), row.getProjectDeploymentId(),
                     getLiveUse(
                         liveNeeds, AppNeeds::workflows, confirmedNeeds.workflows(), row.getWorkflowKey(),
-                        readNeed(row.getNeed(), WorkflowNeed.class), row.getProjectDeploymentId(),
-                        (need, rows) -> AppNeedRules.match(need, rows, appProjectUuid))));
+                        toConfirmed(row), (need, rows) -> AppNeedRules.match(need, rows, appProjectUuid)),
+                    List.of()));
         }
 
         return new ConfirmedNeedsDTO(appInstanceId, confirmedNeedDTOs);
@@ -364,40 +380,46 @@ public class AppNeedFillings {
 
     public List<String> getMissingNeeds(AppInstance appInstance, AppNeeds needs) {
         return getMissingNeeds(
-            getConfirmedNeeds(appInstance.getId()), needs, UUID.fromString(appInstance.getProjectUuid()));
+            getConfirmedNeeds(appInstance.getId()), needs, UUID.fromString(appInstance.getProjectUuid()),
+            appInstance.getWorkspaceId(), appInstance.getEnvironmentId());
     }
 
     public List<MissingNeedDTO> getMissingNeedDTOs(AppInstance appInstance, AppNeeds needs) {
-        ConfirmedNeeds confirmedNeeds = getConfirmedNeeds(appInstance.getId());
-
-        List<MissingNeed> missingNeeds = AppNeedRules.missingNeeds(
-            needs, confirmedNeeds, UUID.fromString(appInstance.getProjectUuid()));
-
-        if (missingNeeds.isEmpty()) {
-            checkTableConflicts(needs, confirmedNeeds);
-        }
+        List<MissingNeed> missingNeeds = findMissingNeeds(
+            getConfirmedNeeds(appInstance.getId()), needs, UUID.fromString(appInstance.getProjectUuid()),
+            appInstance.getWorkspaceId(), appInstance.getEnvironmentId());
 
         return missingNeeds.stream()
             .map(missingNeed -> new MissingNeedDTO(
                 missingNeed.kind(), missingNeed.key(), missingNeed.needHash(),
-                JsonUtils.readMap(JsonUtils.write(missingNeed.need())), missingNeed.label()))
+                JsonUtils.readMap(JsonUtils.write(missingNeed.need())), missingNeed.label(),
+                missingNeed.linkColumn()))
             .toList();
     }
 
-    public List<String> getMissingNeeds(ConfirmedNeeds confirmedNeeds, AppNeeds needs, UUID appProjectUuid) {
-        List<String> missingNeeds = AppNeedRules.missing(needs, confirmedNeeds, appProjectUuid);
+    public List<String> getMissingNeeds(
+        ConfirmedNeeds confirmedNeeds, AppNeeds needs, UUID appProjectUuid, long workspaceId, long environmentId) {
 
-        if (missingNeeds.isEmpty()) {
-            checkTableConflicts(needs, confirmedNeeds);
+        return findMissingNeeds(confirmedNeeds, needs, appProjectUuid, workspaceId, environmentId).stream()
+            .map(MissingNeed::label)
+            .toList();
+    }
+
+    Optional<Map<String, Long>> fetchFittingLinkedTables(
+        AppInstance appInstance, TableNeed need, Confirmed<TableNeed> confirmed) {
+
+        long dataTableId = Objects.requireNonNull(confirmed.fillingId());
+
+        try {
+            return Optional.of(checkTable(appInstance, need, dataTableId, confirmed, false));
+        } catch (ConfigurationException configurationException) {
+            return Optional.empty();
         }
-
-        return missingNeeds;
     }
 
     boolean fitsShape(AppInstance appInstance, String kind, Object need, @Nullable Long fillingId) {
         try {
             switch (kind) {
-                case TABLE -> checkTable(appInstance, (TableNeed) need, Objects.requireNonNull(fillingId));
                 case CONNECTION ->
                     checkConnectionShape(appInstance, (ConnectionNeed) need, Objects.requireNonNull(fillingId));
                 case API_COLLECTION -> checkApiCollectionShape(appInstance, Objects.requireNonNull(fillingId));
@@ -426,11 +448,9 @@ public class AppNeedFillings {
         return JsonUtils.read(need, needClass);
     }
 
-    private static <T> void addRow(
-        Map<String, List<Confirmed<T>>> rows, String key, T need, @Nullable Long fillingId) {
-
+    private static <T> void addRow(Map<String, List<Confirmed<T>>> rows, String key, Confirmed<T> confirmed) {
         rows.computeIfAbsent(key, rowKey -> new ArrayList<>())
-            .add(new Confirmed<>(need, fillingId));
+            .add(confirmed);
     }
 
     private void checkApiCollection(AppInstance appInstance, long apiCollectionId) {
@@ -513,7 +533,10 @@ public class AppNeedFillings {
         }
     }
 
-    private void checkTable(AppInstance appInstance, TableNeed need, long dataTableId) {
+    private Map<String, Long> checkTable(
+        AppInstance appInstance, TableNeed need, long dataTableId,
+        @Nullable Confirmed<TableNeed> confirmed, boolean chosen) {
+
         DataTableService dataTableService = dataTableServiceProvider.getIfAvailable();
 
         if (dataTableService == null) {
@@ -529,10 +552,41 @@ public class AppNeedFillings {
             dataTableInfo, new AppDataTableBindingDTO(
                 "need", dataTableId, need.operations(), need.ownerColumn(), need.writableColumns(),
                 need.serverSetValues()));
+
+        if (chosen) {
+            checkDeleteClearsNoLinks(appInstance, need, dataTableService, dataTableInfo);
+        }
+
+        return appLinkedTables.resolve(
+            appInstance.getWorkspaceId(), appInstance.getEnvironmentId(), dataTableInfo, need, confirmed, chosen);
+    }
+
+    private static void checkDeleteClearsNoLinks(
+        AppInstance appInstance, TableNeed need, DataTableService dataTableService, DataTableInfo dataTableInfo) {
+
+        Set<AppDataTableOperation> operations = need.operations();
+
+        if (!operations.contains(AppDataTableOperation.DELETE)) {
+            return;
+        }
+
+        List<DataTableLinkColumn> linksToDataTable = dataTableService.getLinksTo(
+            dataTableInfo.id(), appInstance.getEnvironmentId());
+
+        for (DataTableLinkColumn linkToDataTable : linksToDataTable) {
+            if (linkToDataTable.getOnDelete() != LinkDeleteRule.BLOCK) {
+                throw new ConfigurationException(
+                    ("Rows of data table '%s' cannot be deleted by an app, because a link column of another table "
+                        + "that points to it would be cleared").formatted(dataTableInfo.name()),
+                    AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+            }
+        }
     }
 
     private void checkTableConflicts(AppNeeds needs, ConfirmedNeeds confirmedNeeds) {
         Map<Long, List<AppDataTableBindingDTO>> bindingsByTable = new HashMap<>();
+        Map<Long, String> ownedKeysByTable = new HashMap<>();
+        Map<String, Confirmed<TableNeed>> confirmedNeedsByKey = new LinkedHashMap<>();
 
         for (Map.Entry<String, TableNeed> entry : needs.tables()
             .entrySet()) {
@@ -559,6 +613,37 @@ public class AppNeedFillings {
             AppDataTableBindingRules.checkOwnerColumnConflicts(binding, bindingsOfTable);
 
             bindingsOfTable.add(binding);
+
+            if (need.ownerColumn() != null) {
+                ownedKeysByTable.put(dataTableId, entry.getKey());
+            }
+
+            confirmedNeedsByKey.put(entry.getKey(), confirmedNeed.get());
+        }
+
+        checkLinkedOwnerColumns(needs, confirmedNeedsByKey, ownedKeysByTable);
+    }
+
+    private static void checkLinkedOwnerColumns(
+        AppNeeds needs, Map<String, Confirmed<TableNeed>> confirmedNeedsByKey, Map<Long, String> ownedKeysByTable) {
+
+        Map<String, TableNeed> tableNeeds = needs.tables();
+
+        for (Map.Entry<String, Confirmed<TableNeed>> entry : confirmedNeedsByKey.entrySet()) {
+            TableNeed need = tableNeeds.get(entry.getKey());
+
+            Map<String, Long> linkedDataTableIds = AppNeedRules.getLinkedDataTableIds(need, entry.getValue());
+
+            for (Map.Entry<String, Long> linkedDataTableId : linkedDataTableIds.entrySet()) {
+                String ownedKey = ownedKeysByTable.get(linkedDataTableId.getValue());
+
+                if (ownedKey != null) {
+                    throw new ConfigurationException(
+                        "The link column '%s' of '%s' links to a table of which '%s' shows only own rows".formatted(
+                            linkedDataTableId.getKey(), entry.getKey(), ownedKey),
+                        AppErrorType.APP_DATA_TABLE_BINDING_INVALID);
+                }
+            }
         }
     }
 
@@ -637,9 +722,47 @@ public class AppNeedFillings {
             String needIdentity = toIdentity.apply(need);
 
             if (!Objects.equals(needIdentity, toIdentity.apply(confirmed.need()))) {
-                needConfirmer.confirm(key, need, confirmed.fillingId());
+                needConfirmer.confirm(key, need, confirmed);
             }
         }
+    }
+
+    private List<MissingNeed> findMissingNeeds(
+        ConfirmedNeeds confirmedNeeds, AppNeeds needs, UUID appProjectUuid, long workspaceId, long environmentId) {
+
+        List<MissingNeed> missingNeeds = AppNeedRules.missingNeeds(
+            needs, confirmedNeeds, appProjectUuid,
+            (need, confirmed) -> appLinkedTables.findMovedLinkColumn(workspaceId, environmentId, need, confirmed));
+
+        if (missingNeeds.isEmpty()) {
+            checkTableConflicts(needs, confirmedNeeds);
+        }
+
+        return missingNeeds;
+    }
+
+    private boolean hasMovedLink(AppInstance appInstance, TableNeed need, Confirmed<TableNeed> confirmed) {
+        String movedLinkColumn = appLinkedTables.findMovedLinkColumn(
+            appInstance.getWorkspaceId(), appInstance.getEnvironmentId(), need, confirmed);
+
+        return movedLinkColumn != null;
+    }
+
+    private static Confirmed<ApiCollectionNeed> toConfirmed(AppApiCollection row) {
+        return new Confirmed<>(readNeed(row.getNeed(), ApiCollectionNeed.class), row.getApiCollectionId());
+    }
+
+    private static Confirmed<ConnectionNeed> toConfirmed(AppConnection row) {
+        return new Confirmed<>(readNeed(row.getNeed(), ConnectionNeed.class), row.getConnectionId());
+    }
+
+    private static Confirmed<TableNeed> toConfirmed(AppDataTable row) {
+        return new Confirmed<>(
+            readNeed(row.getNeed(), TableNeed.class), row.getDataTableId(), row.getLinkedDataTableIds());
+    }
+
+    private static Confirmed<WorkflowNeed> toConfirmed(AppWorkflow row) {
+        return new Confirmed<>(readNeed(row.getNeed(), WorkflowNeed.class), row.getProjectDeploymentId());
     }
 
     private static <T> List<Confirmed<T>> getRows(Map<String, List<Confirmed<T>>> rows, String key) {
@@ -648,10 +771,9 @@ public class AppNeedFillings {
 
     private static <T> LiveUse getLiveUse(
         List<AppNeeds> liveNeeds, Function<AppNeeds, Map<String, T>> toNeedsOfKind,
-        Map<String, List<Confirmed<T>>> confirmedNeeds, String key, T need, @Nullable Long fillingId,
+        Map<String, List<Confirmed<T>>> confirmedNeeds, String key, Confirmed<T> row,
         BiFunction<T, List<Confirmed<T>>, Optional<Confirmed<T>>> match) {
 
-        Confirmed<T> row = new Confirmed<>(need, fillingId);
         List<Confirmed<T>> rows = getRows(confirmedNeeds, key);
         List<Confirmed<T>> otherRows = new ArrayList<>(rows);
 
@@ -678,7 +800,7 @@ public class AppNeedFillings {
             used = true;
 
             coveredByOtherRow = coveredByOtherRow && match.apply(liveNeed, otherRows)
-                .filter(otherRow -> Objects.equals(otherRow.fillingId(), fillingId))
+                .filter(otherRow -> AppNeedRules.isSameFilling(liveNeed, otherRow, row))
                 .isPresent();
         }
 
@@ -686,16 +808,18 @@ public class AppNeedFillings {
     }
 
     private static ConfirmedNeedDTO toConfirmedNeedDTO(
-        String kind, String key, String needHash, String need, @Nullable Long fillingId, LiveUse liveUse) {
+        String kind, String key, String needHash, String need, @Nullable Long fillingId, LiveUse liveUse,
+        List<String> movedLinkColumns) {
 
         return new ConfirmedNeedDTO(
-            kind, key, needHash, JsonUtils.readMap(need), fillingId, liveUse.used(), liveUse.coveredByOtherRow());
+            kind, key, needHash, JsonUtils.readMap(need), fillingId, liveUse.used(), liveUse.coveredByOtherRow(),
+            movedLinkColumns);
     }
 
     @FunctionalInterface
     private interface NeedConfirmer<T> {
 
-        void confirm(String key, T need, @Nullable Long fillingId);
+        void confirm(String key, T need, Confirmed<T> confirmed);
     }
 
     private record LiveUse(boolean used, boolean coveredByOtherRow) {

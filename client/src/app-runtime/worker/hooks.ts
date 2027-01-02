@@ -4,6 +4,7 @@ import {MAXIMUM_DOWNLOAD_ROWS} from '../shared/download';
 import {callServer} from './calls';
 import {toConditions} from './conditions';
 import {UNREADABLE_ANSWER_MESSAGE} from './errors';
+import {toLabel, toSentValues} from './links';
 import {
     type SummaryGroupType,
     type SummaryOptionsI,
@@ -112,11 +113,12 @@ export function useTable(key: string, options: TableOptionsI = {}) {
 
     const actions = useMemo(
         () => ({
-            insert: (values: Record<string, unknown>) => writeRow(tableName, {method: 'insert', values}),
+            insert: (values: Record<string, unknown>) =>
+                writeRow(tableName, {method: 'insert', values: toSentValues(values)}),
             reload,
             remove: (rowId: RowIdType) => writeRow(tableName, {method: 'delete', rowId}),
             update: (rowId: RowIdType, values: Record<string, unknown>) =>
-                writeRow(tableName, {method: 'update', rowId, values}),
+                writeRow(tableName, {method: 'update', rowId, values: toSentValues(values)}),
         }),
         [reload, tableName]
     );
@@ -257,8 +259,8 @@ function sortRows(rows: RowType[], {column, direction}: {column: string; directi
     const sign = direction === 'desc' ? -1 : 1;
 
     return rows.sort((firstRow, secondRow) => {
-        const firstValue = firstRow[column] ?? null;
-        const secondValue = secondRow[column] ?? null;
+        const firstValue = toLabel(firstRow[column]) ?? null;
+        const secondValue = toLabel(secondRow[column]) ?? null;
 
         if (firstValue === null || secondValue === null) {
             return Number(firstValue === null) - Number(secondValue === null);

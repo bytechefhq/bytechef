@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.web.rest;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
@@ -187,6 +188,8 @@ public class ByteChefAppCallApiController {
                 toRun(appWorkflowExecutionFacade.getWorkflowRun(runId));
             case ByteChefAppCallRequest.InsertRow(String key, Map<String, Object> values) ->
                 appTableExecutionFacade.insert(key, values);
+            case ByteChefAppCallRequest.ListOptions(String key, String column, String search, int limit, int offset) ->
+                toOptions(appTableExecutionFacade.options(key, column, search, limit, offset));
             case ByteChefAppCallRequest.ListRows listRows ->
                 toPage(appTableExecutionFacade.list(listRows.key(), listRows.query()));
             case ByteChefAppCallRequest.RunWorkflow(String key, Map<String, Object> input) ->
@@ -227,6 +230,15 @@ public class ByteChefAppCallApiController {
         problemDetail.setProperty("errorKey", errorKey);
 
         return toResponse(problemDetail, httpHeaders);
+    }
+
+    private static Map<String, Object> toOptions(AppTableOptionsDTO appTableOptionsDTO) {
+        Map<String, Object> options = new LinkedHashMap<>();
+
+        options.put("options", appTableOptionsDTO.options());
+        options.put("isTruncated", appTableOptionsDTO.truncated());
+
+        return options;
     }
 
     private static Map<String, Object> toPage(AppTablePageDTO appTablePageDTO) {

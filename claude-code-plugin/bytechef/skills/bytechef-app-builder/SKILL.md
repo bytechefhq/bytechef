@@ -149,6 +149,27 @@ bytechef automation app status --profile dev
   }
   ```
 
+- A table need of an app that runs in ByteChef lists a link to another data table in `columns` as `LINK` and in
+  `links`, with the columns of the linked table the app may show and the text column it shows as the name:
+
+  ```json
+  {
+    "tables": {
+      "requests": {
+        "tableName": "requests",
+        "columns": {"item": "STRING", "customer": "LINK"},
+        "operations": ["READ", "CREATE"],
+        "writableColumns": ["item", "customer"],
+        "links": {
+          "customer": {"tableName": "customers", "columns": {"name": "STRING"}, "labelColumn": "name"}
+        }
+      }
+    }
+  }
+  ```
+
+  A link in `writableColumns` lets everyone who can use the app search and read these columns of every row of the linked
+  table. Tell the person before you pass `--accept`.
 - `--connection crm=hubspot:1` declares a connection need without a file. It names no actions and tools, so it allows no
   call until a file names them. A connection need names its component,
   connection version, the actions for the app's code (`actionNames`), the tools for the app's own AI (`toolNames`)

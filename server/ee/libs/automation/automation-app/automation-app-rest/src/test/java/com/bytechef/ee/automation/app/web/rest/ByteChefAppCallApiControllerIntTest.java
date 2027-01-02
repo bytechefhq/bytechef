@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -33,6 +34,7 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
@@ -62,8 +64,10 @@ import com.bytechef.exception.AbstractErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
+import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.LinkKey;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
@@ -156,6 +160,8 @@ class ByteChefAppCallApiControllerIntTest {
     private static final String MARKER = "leakedMarker";
     private static final int MAX_REQUEST_BYTES = 1048576;
     private static final int MAX_REPORT_BYTES = 65536;
+    private static final String OPTIONS_BODY =
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\"}";
     private static final String PREVIEW_REPORTS_PATH =
         "/api/automation/internal/bytechef-app-instances/{id}/preview-reports";
     private static final String PUBLISHED_SOURCE_PATH =
@@ -392,6 +398,48 @@ class ByteChefAppCallApiControllerIntTest {
     }
 
     @Test
+    void testSummarizeByALinkAnswersItsIdAndLabel() throws Exception {
+        List<Group> groups = List.of(
+            new Group(Map.of("customer", new LinkKey(3, "smith")), Map.of("rows", 2L)),
+            new Group(Map.of("customer", new LinkKey(9007199254740993L, "adams")), Map.of("rows", 1L)));
+
+        when(appTableExecutionFacade.summarize(eq("requests"), any()))
+            .thenReturn(new AppTableSummaryDTO(groups, false, "UTC"));
+
+        call(session("viewer"), SUMMARIZE_BODY)
+            .andExpect(status().isOk())
+            .andExpect(
+                content().json(
+                    "{\"groups\":[{\"keys\":{\"customer\":{\"id\":3,\"label\":\"smith\"}},\"values\":{\"rows\":2}}," +
+                        "{\"keys\":{\"customer\":{\"id\":\"9007199254740993\",\"label\":\"adams\"}}," +
+                        "\"values\":{\"rows\":1}}],\"isTruncated\":false,\"timeZone\":\"UTC\"}",
+                    JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void testOptions() throws Exception {
+        Map<String, Object> values = new LinkedHashMap<>();
+
+        values.put("since", Date.valueOf("2026-12-02"));
+        values.put("city", null);
+
+        when(appTableExecutionFacade.options("requests", "customer", "mit", 20, 40)).thenReturn(
+            new AppTableOptionsDTO(List.of(Map.of("id", 3L, "label", "smith", "values", values)), true));
+
+        call(
+            session("viewer"),
+            "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"search\":\"mit\"," +
+                "\"limit\":20,\"offset\":40}")
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(
+                        content().json(
+                            "{\"options\":[{\"id\":3,\"label\":\"smith\"," +
+                                "\"values\":{\"since\":\"2026-12-02\",\"city\":null}}],\"isTruncated\":true}",
+                            JsonCompareMode.STRICT));
+    }
+
+    @Test
     void testSummarizeOverTheTimeoutIs504() throws Exception {
         when(appTableExecutionFacade.summarize(anyString(), any())).thenThrow(
             new ConfigurationException("Told to the viewer", AppErrorType.APP_DATA_TABLE_TIMEOUT));
@@ -406,11 +454,12 @@ class ByteChefAppCallApiControllerIntTest {
     @Test
     void testSummarizeWithoutAFreePlaceIs429() throws Exception {
         when(appTableExecutionFacade.summarize(anyString(), any())).thenThrow(
-            new ByteChefAppCallLimitExceededException(2));
+            new ByteChefAppCallLimitExceededException("The server is busy, try again later", 2));
 
         call(session("viewer"), SUMMARIZE_BODY)
             .andExpect(status().isTooManyRequests())
             .andExpect(header().string("Retry-After", "2"))
+            .andExpect(jsonPath("$.detail").value("The server is busy, try again later"))
             .andExpect(jsonPath("$.errorCode").value("APP_CALL_LIMIT_EXCEEDED"));
     }
 
@@ -510,6 +559,61 @@ class ByteChefAppCallApiControllerIntTest {
                         "\"tooLongDecimal\":\"12345678901234567890123456789.123456789\"," +
                         "\"tooManyDigits\":\"1234567890.123456789\"," +
                         "\"negative\":\"-12345678901234567890.5\"}],\"total\":1}"));
+    }
+
+    @Test
+    void testLinkedRowsKeepTheirFormAndTheirNumbers() throws Exception {
+        Map<String, Object> linkedValues = new LinkedHashMap<>();
+
+        linkedValues.put("name", "Ana");
+        linkedValues.put("since", Date.valueOf("2026-12-16"));
+        linkedValues.put("credit", new BigDecimal("12345678901234567890.500000000"));
+        linkedValues.put("city", null);
+
+        Map<String, Object> linkedRow = new LinkedHashMap<>();
+
+        linkedRow.put("id", 9007199254740993L);
+        linkedRow.put("label", "Ana");
+        linkedRow.put("values", linkedValues);
+
+        Map<String, Object> row = new LinkedHashMap<>();
+
+        row.put("id", 7L);
+        row.put("customer", linkedRow);
+        row.put("agent", null);
+
+        String expectedRow = "{\"id\":7,\"customer\":{\"id\":\"9007199254740993\",\"label\":\"Ana\"," +
+            "\"values\":{\"name\":\"Ana\",\"since\":\"2026-12-16\",\"credit\":\"12345678901234567890.5\"," +
+            "\"city\":null}},\"agent\":null}";
+
+        when(appTableExecutionFacade.list(eq("requests"), any()))
+            .thenReturn(new AppTablePageDTO(List.of(row), 1));
+        when(appTableExecutionFacade.insert(eq("requests"), any())).thenReturn(row);
+        when(appTableExecutionFacade.update(eq("requests"), anyLong(), any())).thenReturn(row);
+
+        call(session("viewer"), LIST_BODY)
+            .andExpect(status().isOk())
+            .andExpect(content().string("{\"rows\":[" + expectedRow + "],\"total\":1}"));
+        call(session("viewer"), "{\"method\":\"insert\",\"key\":\"requests\",\"values\":{\"customer\":1}}")
+            .andExpect(status().isOk())
+            .andExpect(content().string(expectedRow));
+        call(
+            session("viewer"),
+            "{\"method\":\"update\",\"key\":\"requests\",\"rowId\":7,\"values\":{\"customer\":\"1\"}}")
+                .andExpect(status().isOk())
+                .andExpect(content().string(expectedRow));
+    }
+
+    @Test
+    void testAWholeRowOfTheRowServiceNeverLeavesTheServer() throws Exception {
+        DataTableRow dataTableRow = new DataTableRow(9L, "secret-external-id", Map.of("salary", "secret-salary"));
+
+        when(appTableExecutionFacade.list(eq("requests"), any()))
+            .thenReturn(new AppTablePageDTO(List.of(Map.of("id", 7L, "customer", dataTableRow)), 1));
+
+        call(session("viewer"), LIST_BODY)
+            .andExpect(status().isInternalServerError())
+            .andExpect(content().string(not(containsString("secret"))));
     }
 
     @Test
@@ -689,6 +793,16 @@ class ByteChefAppCallApiControllerIntTest {
         "{\"method\":\"delete\",\"key\":\"requests\",\"rowId\":\"\"}",
         "{\"method\":\"delete\",\"key\":\"requests\",\"rowId\":9223372036854775808}",
         "{\"method\":\"delete\",\"key\":\"requests\",\"rowId\":\"9223372036854775808\"}",
+        "{\"method\":\"options\",\"key\":\"requests\"}",
+        "{\"method\":\"options\",\"column\":\"customer\"}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\" \"}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":{\"leakedMarker\":1}}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"search\":1}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"search\":[\"leakedMarker\"]}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"limit\":\"leakedMarker\"}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"offset\":1.5}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"labelColumn\":\"leakedMarker\"}",
+        "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\",\"query\":{}}",
         "{\"method\":\"list\",\"key\":\"requests\",\"query\":[]}",
         "{\"method\":\"list\",\"key\":\"requests\",\"query\":{\"leakedMarker\":1}}",
         "{\"method\":\"list\",\"key\":\"requests\",\"query\":{\"limit\":\"leakedMarker\"}}",
@@ -789,7 +903,7 @@ class ByteChefAppCallApiControllerIntTest {
             call(appInstanceId, session("viewer"), "not json").andExpect(status().isBadRequest());
             call(appInstanceId, session("viewer"), LIST_BODY).andExpect(status().isInternalServerError());
 
-            for (String body : List.of("not json", LIST_BODY)) {
+            for (String body : List.of("not json", LIST_BODY, OPTIONS_BODY)) {
                 MvcResult mvcResult = call(appInstanceId, session("viewer"), body)
                     .andExpect(status().isTooManyRequests())
                     .andExpect(header().string("Cache-Control", "no-store"))
@@ -1258,7 +1372,10 @@ class ByteChefAppCallApiControllerIntTest {
             Arguments.of(AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, 400),
             Arguments.of(AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND, 404),
             Arguments.of(AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED, 507),
-            Arguments.of(AppErrorType.APP_DATA_TABLE_TIMEOUT, 504));
+            Arguments.of(AppErrorType.APP_DATA_TABLE_TIMEOUT, 504),
+            Arguments.of(AppErrorType.APP_DATA_TABLE_LINKED_ROW_NOT_FOUND, 400),
+            Arguments.of(AppErrorType.APP_DATA_TABLE_ROW_IN_USE, 409),
+            Arguments.of(AppErrorType.APP_DATA_TABLE_DELETE_NOT_ALLOWED, 409));
     }
 
     static Stream<String> queriesAtTheLimits() {
@@ -1285,6 +1402,7 @@ class ByteChefAppCallApiControllerIntTest {
             "{\"groupBy\":[{\"column\":\"created\",\"unit\":\"month\"}]," + measures + "}",
             "{\"groupBy\":[{\"column\":\"created\",\"unit\":1}]," + measures + "}",
             "{\"groupBy\":[{\"column\":\"created\",\"leakedMarker\":1}]," + measures + "}",
+            "{\"groupBy\":[{\"column\":\"customer\",\"labelColumn\":\"leakedMarker\"}]," + measures + "}",
             "{\"sorts\":[{\"column\":\"rows\",\"direction\":\"desc\"}]," + measures + "}",
             measureQuery("\"name\":\"leakedMarker\""), measureQuery("\"function\":\"COUNT\""),
             measureQuery("\"name\":\"leakedMarker\",\"function\":\"count\""),

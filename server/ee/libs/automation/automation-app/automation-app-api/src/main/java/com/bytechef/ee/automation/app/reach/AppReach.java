@@ -13,6 +13,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -143,7 +144,13 @@ public final class AppReach {
         }
     }
 
-    public record TableReach(long id, String key, TableNeed need, long dataTableId) {
+    @SuppressFBWarnings("EI")
+    public record TableReach(
+        long id, String key, TableNeed need, long dataTableId, Map<String, Long> linkedDataTableIds) {
+
+        public TableReach(long id, String key, TableNeed need, long dataTableId) {
+            this(id, key, need, dataTableId, Map.of());
+        }
 
         public boolean allows(AppDataTableOperation operation) {
             return need.operations()

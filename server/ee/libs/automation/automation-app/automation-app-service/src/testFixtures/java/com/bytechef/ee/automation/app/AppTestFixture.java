@@ -153,7 +153,7 @@ public class AppTestFixture {
         }
 
         return appDataTableService.confirm(
-            appInstanceId, binding.key(), toTableNeed(binding, columns), binding.dataTableId());
+            appInstanceId, binding.key(), toTableNeed(binding, columns), binding.dataTableId(), Map.of());
     }
 
     public static AppConnection confirmConnection(

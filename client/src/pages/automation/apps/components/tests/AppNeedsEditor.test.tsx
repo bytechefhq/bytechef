@@ -54,6 +54,49 @@ vi.mock('@/shared/middleware/graphql', async () => ({
                     columns: [{id: '3', link: null, name: 'owner_id', type: 'NUMBER'}],
                     id: '41',
                 },
+                {
+                    baseName: 'customers',
+                    columns: [
+                        {id: '4', link: null, name: 'code', type: 'STRING'},
+                        {id: '5', link: null, name: 'name', type: 'STRING'},
+                        {id: '6', link: null, name: 'size', type: 'INTEGER'},
+                    ],
+                    id: '42',
+                },
+                {
+                    baseName: 'counters',
+                    columns: [{id: '7', link: null, name: 'total', type: 'INTEGER'}],
+                    id: '43',
+                },
+                {
+                    baseName: 'orders',
+                    columns: [
+                        {id: '8', link: null, name: 'title', type: 'STRING'},
+                        {
+                            id: '9',
+                            link: {
+                                displayColumnName: 'name',
+                                onDelete: 'RESTRICT',
+                                targetDataTableId: '42',
+                                targetDataTableName: 'customers',
+                            },
+                            name: 'customer',
+                            type: 'LINK',
+                        },
+                        {
+                            id: '10',
+                            link: {
+                                displayColumnName: null,
+                                onDelete: 'RESTRICT',
+                                targetDataTableId: '43',
+                                targetDataTableName: 'counters',
+                            },
+                            name: 'counter',
+                            type: 'LINK',
+                        },
+                    ],
+                    id: '44',
+                },
             ],
         },
     })),
@@ -152,6 +195,7 @@ describe('AppNeedsEditor', () => {
                             {name: 'owner_id', type: 'NUMBER'},
                         ],
                         key: 'requests',
+                        links: [],
                         operations: ['READ'],
                         ownerColumn: null,
                         serverSetValues: [],
@@ -366,6 +410,7 @@ describe('AppNeedsEditor', () => {
                         {name: 'owner_id', type: 'NUMBER'},
                     ],
                     key: 'requests',
+                    links: [],
                     operations: ['READ'],
                     ownerColumn: null,
                     serverSetValues: [
@@ -395,5 +440,201 @@ describe('AppNeedsEditor', () => {
                 }),
             })
         );
+    });
+
+    describe('with a link column', () => {
+        const nameColumn = {name: 'name', type: 'STRING'};
+
+        const customerLink = {
+            column: 'customer',
+            columns: [nameColumn],
+            labelColumn: 'name',
+            tableName: 'customers',
+        };
+
+        const ordersNeed = {
+            columns: [
+                {name: 'title', type: 'STRING'},
+                {name: 'customer', type: 'LINK'},
+            ],
+            key: 'orders',
+            links: [customerLink],
+            operations: ['READ'],
+            ownerColumn: null,
+            serverSetValues: [],
+            tableName: 'orders',
+            writableColumns: [],
+        };
+
+        const useOrdersNeed = (overrides: Record<string, unknown> = {}) => {
+            hoisted.draftNeeds = {...emptyNeeds, tables: [{...ordersNeed, ...overrides}]};
+        };
+
+        const saveAndGetTable = async () => {
+            await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
+
+            return updateNeedsMutation.mutate.mock.calls[0][0].needs.tables[0];
+        };
+
+        const readSentence = /^With each row, the app also shows name of its entry in 'customers'/;
+
+        const writeSentence = /^Everyone who can use the app can search and see every entry in 'customers'/;
+
+        it('adds the link with the column the data table shows, and leaves out a link without a text column', async () => {
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Add data table'}));
+            await userEvent.type(screen.getByRole('textbox', {name: 'Key'}), 'orders');
+            await chooseOption('Data table', 'orders');
+
+            expect(screen.getByRole('checkbox', {name: 'Linked customer name'})).toBeChecked();
+            expect(screen.getByRole('checkbox', {name: 'Linked customer code'})).not.toBeChecked();
+            expect(screen.queryByRole('checkbox', {name: 'Writable counter'})).not.toBeInTheDocument();
+            expect(
+                screen.getByText('Link columns of the data table that an app cannot use: counter')
+            ).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
+
+            expect(await saveAndGetTable()).toEqual(ordersNeed);
+        });
+
+        it('adds and removes linked columns and moves the label with them', async () => {
+            useOrdersNeed();
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Linked customer code'}));
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Linked customer name'}));
+
+            expect(screen.getByText('Label: code')).toBeInTheDocument();
+
+            expect((await saveAndGetTable()).links).toEqual([
+                {...customerLink, columns: [{name: 'code', type: 'STRING'}], labelColumn: 'code'},
+            ]);
+        });
+
+        it('keeps a label that was set elsewhere', async () => {
+            useOrdersNeed({
+                links: [{...customerLink, columns: [{name: 'code', type: 'STRING'}, nameColumn], labelColumn: 'code'}],
+            });
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Linked customer size'}));
+
+            expect((await saveAndGetTable()).links[0]).toMatchObject({
+                columns: [{name: 'code'}, {name: 'name'}, {name: 'size'}],
+                labelColumn: 'code',
+            });
+        });
+
+        it('refuses a link without a column', async () => {
+            useOrdersNeed();
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Linked customer name'}));
+            await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
+
+            expect(screen.getByRole('alert')).toHaveTextContent(
+                "The link column 'customer' lists no column of data table 'customers'."
+            );
+            expect(updateNeedsMutation.mutate).not.toHaveBeenCalled();
+        });
+
+        it('says what the link opens as the operations and writable columns change', async () => {
+            useOrdersNeed();
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            const links = screen.getByRole('group', {name: 'Linked columns'});
+
+            expect(within(links).getByText(readSentence)).toBeInTheDocument();
+            expect(within(links).queryByText(writeSentence)).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Create'}));
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Writable customer'}));
+
+            expect(within(links).getByText(readSentence)).toBeInTheDocument();
+            expect(within(links).getByText(writeSentence)).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
+
+            expect(within(links).queryByText(readSentence)).not.toBeInTheDocument();
+            expect(within(links).getByText(writeSentence)).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Writable customer'}));
+
+            expect(within(links).queryByText(writeSentence)).not.toBeInTheDocument();
+        });
+
+        it('offers no link column as the owner column', async () => {
+            useOrdersNeed();
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('combobox', {name: 'Owner column'}));
+
+            expect(await screen.findByRole('option', {name: 'title'})).toBeInTheDocument();
+            expect(screen.queryByRole('option', {name: 'customer'})).not.toBeInTheDocument();
+        });
+
+        it('keeps the owner column, the writable columns and the links when the same table is chosen again', async () => {
+            const editedNeed = {
+                columns: ordersNeed.columns,
+                links: [{...customerLink, columns: [{name: 'code', type: 'STRING'}, nameColumn], labelColumn: 'code'}],
+                ownerColumn: 'title',
+                writableColumns: ['customer'],
+            };
+
+            useOrdersNeed({...editedNeed, operations: ['READ', 'CREATE']});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await chooseOption('Data table', 'orders');
+
+            expect(await saveAndGetTable()).toMatchObject(editedNeed);
+        });
+
+        it('leaves a link column out and takes it back', async () => {
+            useOrdersNeed({operations: ['READ', 'CREATE'], writableColumns: ['customer']});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Use link customer'}));
+
+            expect(screen.queryByRole('checkbox', {name: 'Linked customer name'})).not.toBeInTheDocument();
+            expect(screen.queryByRole('checkbox', {name: 'Writable customer'})).not.toBeInTheDocument();
+            expect(screen.queryByText(readSentence)).not.toBeInTheDocument();
+            expect(screen.queryByRole('checkbox', {name: 'Use link counter'})).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Use link customer'}));
+
+            expect(screen.getByRole('checkbox', {name: 'Linked customer name'})).toBeChecked();
+            expect(screen.getByRole('checkbox', {name: 'Writable customer'})).not.toBeChecked();
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Use link customer'}));
+
+            expect(await saveAndGetTable()).toMatchObject({
+                columns: [{name: 'title', type: 'STRING'}],
+                links: [],
+                writableColumns: [],
+            });
+        });
+
+        it('offers no columns of another table once the link moved, and says how to follow it', () => {
+            useOrdersNeed({links: [{...customerLink, tableName: 'clients'}]});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.getByRole('checkbox', {name: 'Linked customer name'})).toBeChecked();
+            expect(screen.queryByRole('checkbox', {name: 'Linked customer code'})).not.toBeInTheDocument();
+            expect(
+                screen.getByText(
+                    "The column 'customer' now links to 'customers'. Choose the data table again to use it."
+                )
+            ).toBeInTheDocument();
+        });
     });
 });

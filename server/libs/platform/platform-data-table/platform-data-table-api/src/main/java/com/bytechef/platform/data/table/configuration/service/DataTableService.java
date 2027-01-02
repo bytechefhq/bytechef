@@ -22,6 +22,7 @@ import com.bytechef.platform.data.table.configuration.domain.DataTableLinkColumn
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.LinkSpec;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -52,6 +53,8 @@ public interface DataTableService {
     DataTable getDataTable(long dataTableId);
 
     List<DataTable> getWorkspaceDataTables(long workspaceId);
+
+    List<DataTableLinkColumn> getLinkColumns(Collection<Long> dataTableIds, long environmentId);
 
     List<DataTableLinkColumn> getLinksTo(long targetDataTableId, long environmentId);
 

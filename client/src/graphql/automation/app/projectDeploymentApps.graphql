@@ -27,6 +27,10 @@ query projectDeploymentApps($projectDeploymentId: ID!) {
         deployments(limit: 1) {
             ...AppReleaseFields
         }
+        movedLinks {
+            key
+            linkColumn
+        }
     }
 }
 

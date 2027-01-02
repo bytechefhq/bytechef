@@ -1,7 +1,8 @@
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import type {ChartOptionsI} from '../chartDescription';
 import type {ChartDescriptionType, SummaryFunctionType, SummaryQueryI, SummaryUnitType} from '../protocol';
+import type {SummaryOptionsI} from '../summaries';
 
 type DrawnDescriptionType = Extract<ChartDescriptionType, {categories: string[]}>;
 type GroupsType = Record<string, unknown>[];
@@ -350,6 +351,328 @@ describe('createChartDescription', () => {
             expect(() => describeChart({summary: remember(groups, createQuery())})).toThrow(
                 "Two groups of the summary have the same 'created'."
             );
+        });
+    });
+
+    describe('links', () => {
+        const CUSTOMER = 'customer';
+        const DAY = '2026-12-01';
+
+        interface CustomerI {
+            created?: string;
+            id: null | number | string;
+            label?: string;
+            total: number;
+        }
+
+        const SMITHS: CustomerI[] = [
+            {id: 1, label: 'smith', total: 3},
+            {id: 3, label: 'smith', total: 2},
+            {id: null, total: 1},
+        ];
+
+        const load = async (customers: CustomerI[], options: Partial<SummaryOptionsI> = {}) => {
+            const {settleRequest} = await import('../calls');
+
+            const postMessage = vi.spyOn(self, 'postMessage').mockImplementation(() => undefined);
+
+            const answer = summaries.loadSummary('requests', {
+                groupBy: CUSTOMER,
+                measures: {total: 'count'},
+                ...options,
+            });
+
+            const [{id: callId}] = postMessage.mock.calls.at(-1) as unknown as [{id: number}];
+
+            const groups = customers.map(({created = DAY, id, label, total}) => ({
+                keys: {
+                    ...(options.groupBy ? {created} : {}),
+                    customer: id === null ? null : {id, label},
+                },
+                values: {total},
+            }));
+
+            settleRequest({
+                id: callId,
+                kind: 'result',
+                value: {groups, isTruncated: false, timeZone: 'UTC'},
+                version: 1,
+            });
+
+            const {groups: loadedGroups} = await answer;
+
+            return {error: null, groups: loadedGroups, isLoading: false};
+        };
+
+        const loadPerMonth = (customers: CustomerI[]) =>
+            load(customers, {groupBy: [{column: 'created', unit: 'month'}, CUSTOMER]});
+
+        const drawCustomers = async (customers: CustomerI[], options: Partial<ChartOptionsI> = {}) =>
+            draw({summary: await load(customers), x: CUSTOMER, ...options});
+
+        const getSeries = ({series}: DrawnDescriptionType) => series.map(({label, values}) => [label, values]);
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it('are categories of their own, with their ids, when their names are the same', async () => {
+            const {categories, series} = await drawCustomers([...SMITHS, {id: 4, label: 'adams', total: 1}]);
+
+            expect(categories).toEqual(['smith (1)', 'smith (3)', 'adams', 'No value']);
+            expect(series[0].values).toEqual([3, 2, 1, 1]);
+        });
+
+        it('are slices with colors of their own', async () => {
+            const {series} = await drawCustomers(SMITHS, {type: 'pie'});
+
+            expect(series).toEqual([
+                {color: 0, label: 'smith (1)', values: [3]},
+                {color: 1, label: 'smith (3)', values: [2]},
+                {color: 2, label: 'No value', values: [1]},
+            ]);
+        });
+
+        it('are series that keep their colors in another chart', async () => {
+            await drawCustomers(SMITHS, {type: 'pie'});
+
+            const {series} = draw({
+                splitBy: CUSTOMER,
+                summary: await loadPerMonth([SMITHS[1], SMITHS[0], SMITHS[2]]),
+            });
+
+            expect(series).toEqual([
+                {color: 1, label: 'smith (3)', values: [2]},
+                {color: 0, label: 'smith (1)', values: [3]},
+                {color: 2, label: 'No value', values: [1]},
+            ]);
+        });
+
+        it('are added up by size beside a customer named "Other" and none', async () => {
+            const customers = [
+                {id: 1, label: 'Other', total: 20},
+                {id: null, total: 19},
+                ...Array.from({length: 8}, (_, index) => ({id: index + 2, label: 'smith', total: 10 - index})),
+            ];
+
+            const {series} = await drawCustomers(customers, {type: 'pie'});
+
+            expect(series.map(({color, label, values}) => [color, label, values[0]])).toEqual([
+                [0, 'Other', 20],
+                [1, 'No value', 19],
+                [2, 'smith (2)', 10],
+                [3, 'smith (3)', 9],
+                [4, 'smith (4)', 8],
+                [5, 'smith (5)', 7],
+                [6, 'smith (6)', 6],
+                [8, 'Other', 12],
+            ]);
+
+            const split = draw({splitBy: CUSTOMER, summary: await loadPerMonth(customers)});
+
+            expect(split.series.at(-1)).toEqual({color: 8, label: 'Other', values: [12]});
+            expect(split.series).toHaveLength(8);
+        });
+
+        it('are never days, whatever their names look like', async () => {
+            const {categories} = await drawCustomers([
+                {id: 1, label: '2026-12-01', total: 1},
+                {id: 2, label: '2026-12-09', total: 3},
+            ]);
+
+            expect(categories).toEqual(['2026-12-01', '2026-12-09']);
+        });
+
+        it('have a name when their label is blank', async () => {
+            const {categories} = await drawCustomers([{id: 5, label: ' ', total: 1}]);
+
+            expect(categories).toEqual(['Entry 5']);
+        });
+
+        it('show the id also behind long names and names that differ only in spaces', async () => {
+            const long = 'x'.repeat(300);
+
+            const {categories} = await drawCustomers([
+                {id: 1, label: `${long}a`, total: 1},
+                {id: 2, label: `${long}b`, total: 1},
+                {id: 3, label: 'ana  maria', total: 1},
+                {id: 4, label: ' ana maria', total: 1},
+            ]);
+
+            expect(categories).toEqual([
+                `${'x'.repeat(96)} (1)`,
+                `${'x'.repeat(96)} (2)`,
+                'ana maria (3)',
+                'ana maria (4)',
+            ]);
+        });
+
+        it('show no id when the same customer is there twice', () => {
+            const customer = {id: 3, label: 'smith', values: {}};
+
+            const {categories} = draw({
+                data: [
+                    {customer, total: 1},
+                    {customer, total: 2},
+                ],
+                x: CUSTOMER,
+            });
+
+            expect(categories).toEqual(['smith', 'smith']);
+        });
+
+        it('are apart in data, as linked rows, as groups, with a share and in new objects', async () => {
+            const {groups} = await load(SMITHS);
+
+            const rows = SMITHS.map(({id, label, total}) => ({customer: id && {id, label, values: {}}, total}));
+
+            const newGroups = groups.map(({customer, customerId, total}) => ({customer, customerId, total}));
+
+            for (const data of [rows, groups, groups.map((group) => ({...group, share: 1})), newGroups]) {
+                const splitRows = data.map((row) => ({created: 'Dec', ...row}));
+
+                expect(getSeries(draw({data: splitRows, splitBy: CUSTOMER}))).toEqual([
+                    ['smith (1)', [3]],
+                    ['smith (3)', [2]],
+                    ['No value', [1]],
+                ]);
+                expect(draw({data, x: CUSTOMER}).categories).toEqual(['smith (1)', 'smith (3)', 'No value']);
+            }
+        });
+
+        it('stay apart beside rows the app adds', async () => {
+            const {groups} = await load(SMITHS.slice(0, 2));
+
+            const ownRows = [
+                {customer: 'smith', total: 9},
+                {customer: 'Walk-in', customerId: 0, total: 8},
+            ];
+
+            const data = [...groups, ...ownRows].map((row) => ({created: 'Dec', ...row}));
+
+            expect(getSeries(draw({data, splitBy: CUSTOMER}))).toEqual([
+                ['smith (1)', [3]],
+                ['smith (3)', [2]],
+                ['smith', [9]],
+                ['Walk-in', [8]],
+            ]);
+        });
+
+        it.each([
+            [
+                'two texts with one id',
+                [
+                    {created: 'Mon', item: 'apples', itemId: 7, total: 2},
+                    {created: 'Tue', item: 'pears', itemId: 7, total: 3},
+                ],
+                [
+                    ['apples', [2, null]],
+                    ['pears', [null, 3]],
+                ],
+            ],
+            [
+                'an id of its own in every row',
+                [
+                    {created: 'Mon', item: 'open', itemId: 1, total: 2},
+                    {created: 'Tue', item: 'open', itemId: 2, total: 3},
+                ],
+                [['open', [2, 3]]],
+            ],
+            [
+                'an id in some rows',
+                [
+                    {created: 'Mon', item: 'open', itemId: 1, total: 2},
+                    {created: 'Tue', item: 'open', total: 3},
+                ],
+                [['open', [2, 3]]],
+            ],
+        ])('are not made of ordinary data with %s', (_, data, series) => {
+            expect(getSeries(draw({data, splitBy: 'item'}))).toEqual(series);
+        });
+
+        it('do not leave a mark on the same words of other data', async () => {
+            await load(SMITHS);
+
+            const drawRows = (rows: [string, string, number][]) =>
+                getSeries(
+                    draw({
+                        data: rows.map(([created, customer, customerId], index) => ({
+                            created,
+                            customer,
+                            customerId,
+                            total: index,
+                        })),
+                        splitBy: CUSTOMER,
+                    })
+                );
+
+            expect(
+                drawRows([
+                    ['Mon', 'smith', 1],
+                    ['Tue', 'smith', 2],
+                ])
+            ).toEqual([['smith', [0, 1]]]);
+            expect(
+                drawRows([
+                    ['Mon', 'smith', 1],
+                    ['Tue', 'adams', 1],
+                ])
+            ).toEqual([
+                ['smith', [0, null]],
+                ['adams', [null, 1]],
+            ]);
+        });
+
+        it('of two tables with one id but other names are not added up', async () => {
+            const {groups: requests} = await load([{id: 7, label: 'apples', total: 2}]);
+            const {groups: orders} = await load([{id: 7, label: 'pears', total: 3}]);
+
+            const data = [
+                ...requests.map((group) => ({created: 'Mon', ...group})),
+                ...orders.map((group) => ({created: 'Tue', ...group})),
+            ];
+
+            expect(getSeries(draw({data, splitBy: CUSTOMER}))).toEqual([
+                ['apples', [2, null]],
+                ['pears', [null, 3]],
+            ]);
+        });
+
+        it('are forgotten after 10,000 others, but not by the summary on screen', async () => {
+            const summary = await load(SMITHS);
+
+            const {hasRememberedLink} = await import('../links');
+
+            const others = Array.from({length: 10_000}, (_, index) => ({
+                id: index + 10,
+                label: `customer ${index}`,
+                total: 1,
+            }));
+
+            expect(hasRememberedLink(CUSTOMER, 1, 'smith')).toBe(true);
+
+            await load(others.slice(0, 9_000));
+            await load(SMITHS.slice(0, 1));
+            await load(others.slice(9_000));
+
+            expect(hasRememberedLink(CUSTOMER, 1, 'smith')).toBe(true);
+            expect(hasRememberedLink(CUSTOMER, 3, 'smith')).toBe(false);
+            expect(draw({summary, x: CUSTOMER}).categories).toEqual(['smith (1)', 'smith (3)', 'No value']);
+        });
+
+        it.each([
+            [3, 5],
+            [3, 3],
+        ])('are not made of a date beside a measure with the name of an id, %i and %i', (first, last) => {
+            const groups = [
+                {created: '2026-10-01', createdId: first, total: 2},
+                {created: '2026-12-01', createdId: last, total: 1},
+            ];
+
+            const {categories, series} = draw({summary: remember(groups, createQuery())});
+
+            expect(categories).toEqual(['Oct 2026', 'Nov 2026', 'Dec 2026']);
+            expect(series[0].values).toEqual([2, 0, 1]);
         });
     });
 

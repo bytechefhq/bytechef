@@ -1,3 +1,5 @@
+import {isLinkValue, toSentValue} from './links';
+
 import type {ConditionI, FilterOperationType} from './protocol';
 
 const FILTER_OPERATIONS: Record<string, FilterOperationType> = {
@@ -20,8 +22,12 @@ function isWithoutValue(value: unknown) {
 }
 
 function toColumnConditions(column: string, test: unknown): ConditionI[] {
-    if (typeof test !== 'object' || test === null) {
-        return [isWithoutValue(test) ? {column, operation: 'EMPTY'} : {column, operation: 'EQUALS', value: test}];
+    if (typeof test !== 'object' || test === null || isLinkValue(test)) {
+        return [
+            isWithoutValue(test)
+                ? {column, operation: 'EMPTY'}
+                : {column, operation: 'EQUALS', value: toSentValue(test)},
+        ];
     }
 
     return Object.entries(test).flatMap(([name, value]): ConditionI[] => {
@@ -33,6 +39,6 @@ function toColumnConditions(column: string, test: unknown): ConditionI[] {
             return name === 'ne' ? [{column, operation: 'NOT_EMPTY'}] : [];
         }
 
-        return [{column, operation: FILTER_OPERATIONS[name], value}];
+        return [{column, operation: FILTER_OPERATIONS[name], value: toSentValue(value)}];
     });
 }

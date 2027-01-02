@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
@@ -63,6 +64,9 @@ public class AppDataTable {
     @Column("last_modified_date")
     @LastModifiedDate
     private Instant lastModifiedDate;
+
+    @Column("linked_data_table_ids")
+    private @Nullable String linkedDataTableIds;
 
     @Column
     private String need = "{}";
@@ -151,6 +155,16 @@ public class AppDataTable {
 
     public void setLastModifiedDate(Instant lastModifiedDate) {
         this.lastModifiedDate = lastModifiedDate;
+    }
+
+    public Map<String, Long> getLinkedDataTableIds() {
+        return linkedDataTableIds == null
+            ? Map.of() : Collections.unmodifiableMap(JsonUtils.readMap(linkedDataTableIds, Long.class));
+    }
+
+    public void setLinkedDataTableIds(Map<String, Long> linkedDataTableIds) {
+        this.linkedDataTableIds = linkedDataTableIds.isEmpty()
+            ? null : JsonUtils.write(new TreeMap<>(linkedDataTableIds));
     }
 
     public String getNeed() {

@@ -148,6 +148,24 @@ class AutomationAppNeedsCommandTest {
     }
 
     @Test
+    void testNeedsSetSendsTheLinksOfTheFile() throws Exception {
+        String needs = """
+            {"tables":{"orders":{"tableName":"orders","columns":{"customer":"LINK"},"links":{"customer":\
+            {"tableName":"customers","columns":{"name":"STRING"},"labelColumn":"name"}}}}}""";
+
+        try (RoutedStubApi stub = RoutedStubApi.start(
+            Map.of("PUT " + NEEDS_PATH, RoutedStubApi.response(200, "{\"appId\":42,\"needs\":" + needs + "}")))) {
+
+            command(needs).needsSet("-", null, false, 42L, null, stub.host(), "btc_x", "DEVELOPMENT", "json");
+
+            assertEquals("customers", body(stub, "PUT", NEEDS_PATH).at("/needs/tables/orders/links/customer/tableName")
+                .asText());
+            assertEquals("name", printedJson().at("/needs/tables/orders/links/customer/labelColumn")
+                .asText());
+        }
+    }
+
+    @Test
     void testNeedsSetWithAcceptReadsStandardInput() throws Exception {
         try (RoutedStubApi stub = RoutedStubApi.start(
             Map.of("PUT " + NEEDS_PATH, RoutedStubApi.response(200, DRAFT)))) {

@@ -1,11 +1,12 @@
 import Button from '@/components/Button/Button';
+import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppNeedsConfirmDialog from '@/pages/automation/apps/components/AppNeedsConfirmDialog';
 import useAppWorkflowNames from '@/pages/automation/apps/hooks/useAppWorkflowNames';
 import useProjectDeploymentApps, {
     ProjectDeploymentAppInstanceType,
     ProjectDeploymentRefI,
 } from '@/pages/automation/apps/hooks/useProjectDeploymentApps';
-import {describeMissingAppNeed} from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {describeMissingAppNeed, getMissingNeedLinkTexts} from '@/pages/automation/apps/utils/appDeployedNeeds';
 import hasSameCallableInputSchema from '@/pages/automation/apps/utils/hasSameCallableInputSchema';
 import {toEnvironmentName} from '@/shared/constants';
 import {Workflow} from '@/shared/middleware/automation/configuration';
@@ -220,6 +221,14 @@ const AppReviewItem = ({
                     <p className="text-content-destructive-primary">
                         {`${appInstance.app.name} needs what nobody confirmed in ${environmentName} yet: ${missingNeeds.map(describeMissingAppNeed).join(', ')}`}
                     </p>
+
+                    {missingNeeds.map((missingNeed) => (
+                        <AppLinkTexts
+                            ariaLabel={`What the links of ${describeMissingAppNeed(missingNeed)} open`}
+                            key={`${missingNeed.kind}:${missingNeed.key}`}
+                            texts={getMissingNeedLinkTexts(missingNeed)}
+                        />
+                    ))}
 
                     <Button
                         label={canManage ? 'Confirm needs' : 'Who can confirm'}

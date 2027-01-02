@@ -48,7 +48,7 @@ const SECOND_USER = {
 
 const EXEMPT_MODE = 1;
 
-const SERVER_DATABASE = process.env.PLAYWRIGHT_DB_NAME || 'bytechef';
+const SERVER_DATABASE = process.env.PLAYWRIGHT_DB_NAME || '';
 
 const STATUS_FILTER = /\s*<Select\s+label="Status"[\s\S]*?\/>/;
 
@@ -152,6 +152,12 @@ const simpleSource = (title: string) =>
     `import {Page} from '@bytechef/app';\n\nexport default function App() {\n    return <Page title="${title}">Hello</Page>;\n}\n`;
 
 async function skipUnlessApprovalRulesAreReachable(): Promise<void> {
+    test.skip(
+        !process.env.PLAYWRIGHT_DB_HOST || !process.env.PLAYWRIGHT_DB_PORT || !process.env.PLAYWRIGHT_DB_NAME,
+        'this test changes rows in the database of the server: set PLAYWRIGHT_DB_HOST, PLAYWRIGHT_DB_PORT and ' +
+            'PLAYWRIGHT_DB_NAME to it'
+    );
+
     const tableName = await executeSql("SELECT to_regclass('ai_hub_tool_approval_rule')", SERVER_DATABASE).catch(
         () => ''
     );

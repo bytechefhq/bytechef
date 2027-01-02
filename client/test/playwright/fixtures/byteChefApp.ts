@@ -32,12 +32,14 @@ export type ByteChefAppFileType =
     | 'focus'
     | 'forgedRequests'
     | 'hostileChart'
+    | 'hostileLinks'
+    | 'links'
     | 'linksAndDownloads'
     | 'summaries';
 
 export type ByteChefAppFixturesType = {
     cleanUpAfterwards: (name: string, action: () => Promise<unknown>) => void;
-    createByteChefApp: (source: string) => Promise<{appId: string; instanceId: string}>;
+    createByteChefApp: (source: string) => Promise<{appId: string; instanceId: string; projectId: number}>;
     createProjectForApps: (name: string) => Promise<AppProjectI>;
 };
 
@@ -130,7 +132,7 @@ export const byteChefAppTest = base.extend<ByteChefAppFixturesType, ByteChefAppW
 
             await acceptAppDraft(adminApi, appId);
 
-            return {appId, instanceId: await getAppPreviewInstanceId(adminApi, appId)};
+            return {appId, instanceId: await getAppPreviewInstanceId(adminApi, appId), projectId: project.id};
         });
     },
     createProjectForApps: async ({adminApi, cleanUpAfterwards, workspaceId}, use) => {

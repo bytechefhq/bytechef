@@ -31,9 +31,11 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlanLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPublishSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
@@ -42,6 +44,7 @@ import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -87,7 +90,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
         List.of(
             new PlannedTable(
                 "requests", null, "requests", List.of(new PlannedColumn("title", ColumnType.STRING)), List.of(),
-                Set.of(AppDataTableOperation.READ), null, List.of(), Map.of())),
+                Set.of(AppDataTableOperation.READ), null, List.of(), Map.of(),
+                Map.of("customer", new PlannedLink(5L, List.of("name"), null)))),
         List.of(new PlannedWorkflow("notify", "Tells the manager", null, null)));
 
     private static final Map<String, Object> PLAN_INPUT = Map.of(
@@ -95,7 +99,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
         List.of(
             Map.of(
                 "key", "requests", "newTableName", "requests", "newColumns",
-                List.of(Map.of("name", "title", "type", "STRING")), "operations", List.of("READ"))),
+                List.of(Map.of("name", "title", "type", "STRING")), "operations", List.of("READ"), "links",
+                Map.of("customer", Map.of("dataTableId", "5", "columns", List.of("name"))))),
         "workflows", List.of(Map.of("key", "notify", "purpose", "Tells the manager")));
 
     private static final String REVIEW_DOCUMENT = """
@@ -105,6 +110,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             ) {
                 problems projectName tableNames workflowNames triggeredWorkflowNames changes builtWorkflowKeys
                 planPublishOpen planDeploymentOpen
+                links { key column tableName columns labelColumn writable blocksDeletes }
             }
         }""";
 
@@ -125,6 +131,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                 appId previewInstanceId projectId name plan planSha256 pendingWorkflowKeys
                 tables {
                     key tableName columns { name type } operations ownerColumn writableColumns serverSetColumns
+                    links { column tableName columns { name type } labelColumn }
                 }
                 workflows { key name inputSchema outputSchema }
                 missingNeeds draftAccepted needsAccepted acceptedSourceSha256 sourceUnread sourceUndoable
@@ -194,7 +201,9 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     void testPlanReviewOfANewApp() {
         ByteChefAppPlanReviewDTO planReview = new ByteChefAppPlanReviewDTO(
             List.of("The app needs a table"), null, Map.of("requests", "requests"), Map.of("notify", "Notify"),
-            Map.of("requests", List.of("Audit")), List.of(), List.of(), false, false);
+            Map.of("requests", List.of("Audit")), List.of(), List.of(), false, false,
+            List.of(
+                new PlanLink("requests", "customer", "customers", List.of("name"), "name", true, false)));
 
         doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
             .reviewNewPlan(anyLong(), any());
@@ -209,7 +218,13 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             .containsEntry("tableNames", Map.of("requests", "requests"))
             .containsEntry("workflowNames", Map.of("notify", "Notify"))
             .containsEntry("triggeredWorkflowNames", Map.of("requests", List.of("Audit")))
-            .containsEntry("changes", List.of());
+            .containsEntry("changes", List.of())
+            .containsEntry(
+                "links",
+                List.of(
+                    Map.of(
+                        "key", "requests", "column", "customer", "tableName", "customers", "columns", List.of("name"),
+                        "labelColumn", "name", "writable", true, "blocksDeletes", false)));
 
         verify(getTarget(byteChefAppBuilderFacade)).reviewNewPlan(WORKSPACE_A, PLAN);
     }
@@ -218,7 +233,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     void testPlanReviewOfAnExistingApp() {
         ByteChefAppPlanReviewDTO planReview = new ByteChefAppPlanReviewDTO(
             List.of(), "Equipment", Map.of(), Map.of(), Map.of(), List.of("The app loses its description"),
-            List.of("notify"), true, false);
+            List.of("notify"), true, false, List.of());
 
         doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
             .reviewChangedPlan(anyLong(), anyLong(), any(), any());
@@ -327,7 +342,10 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                 List.of(
                     new NeededTable(
                         "requests", "requests", Map.of("title", ColumnType.STRING), Set.of(AppDataTableOperation.READ),
-                        "owner", List.of("title"), List.of("status"))),
+                        "owner", List.of("title"), List.of("status"),
+                        Map.of(
+                            "customer",
+                            new LinkNeed("customers", Map.of("name", ColumnType.STRING), "name")))),
                 List.of(new NeededWorkflow("approve", "Approve", "{}", null)), List.of("requests"), true, false,
                 "abc", true, true, false, true, false)).when(getTarget(byteChefAppBuilderFacade))
                     .getState(APP);
@@ -349,7 +367,11 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                         "key", "requests", "tableName", "requests", "columns",
                         List.of(Map.of("name", "title", "type", "STRING")), "operations", List.of("READ"),
                         "ownerColumn", "owner", "writableColumns", List.of("title"), "serverSetColumns",
-                        List.of("status"))))
+                        List.of("status"), "links",
+                        List.of(
+                            Map.of(
+                                "column", "customer", "tableName", "customers", "columns",
+                                List.of(Map.of("name", "name", "type", "STRING")), "labelColumn", "name")))))
             .containsEntry("missingNeeds", List.of("requests"))
             .containsEntry("draftAccepted", true)
             .containsEntry("needsAccepted", false)

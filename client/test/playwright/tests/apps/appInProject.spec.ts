@@ -3,6 +3,7 @@ import {type APIRequestContext, type FrameLocator, expect} from '@playwright/tes
 import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
 import {byteChefAppTest, openViewer, readByteChefAppSource} from '../../fixtures/byteChefApp';
+import {clickWhenPointerArrives} from '../../pages/byteChefAppBuilderPage';
 import {
     chooseComboBoxOption,
     clickComboBoxOption,
@@ -73,7 +74,7 @@ function buildTableNeed(key: string, tableName: string): AppTableNeedInputI {
 async function expectScreenAndAnswer(appFrame: FrameLocator, screenTitle: string, answer: string): Promise<void> {
     await expect(appFrame.getByRole('heading', {name: screenTitle})).toBeVisible();
 
-    await appFrame.getByRole('button', {name: 'Ask'}).click();
+    await clickWhenPointerArrives(appFrame.getByRole('button', {name: 'Ask'}));
 
     await expect(appFrame.getByText(`Answer: ${answer}`, {exact: true})).toBeVisible({timeout: 60000});
 

@@ -11,6 +11,7 @@ const SOURCE_SHA256 = 'c'.repeat(64);
 const tableNeed = {
     columns: [{name: 'title', type: 'STRING'}],
     key: 'requests',
+    links: [],
     operations: ['READ'],
     ownerColumn: null,
     serverSetValues: [],

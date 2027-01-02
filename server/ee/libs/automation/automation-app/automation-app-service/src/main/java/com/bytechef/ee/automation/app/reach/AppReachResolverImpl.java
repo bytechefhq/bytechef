@@ -92,7 +92,8 @@ public class AppReachResolverImpl implements AppReachResolver {
 
         for (AppApiCollection row : appApiCollectionService.getConfirmedRows(appInstanceId)) {
             apiCollectionRows.add(
-                row.getKey(), readNeed(row.getNeed(), ApiCollectionNeed.class), row.getApiCollectionId(),
+                row.getKey(),
+                new Confirmed<>(readNeed(row.getNeed(), ApiCollectionNeed.class), row.getApiCollectionId()),
                 row.getId());
         }
 
@@ -100,21 +101,26 @@ public class AppReachResolverImpl implements AppReachResolver {
 
         for (AppConnection row : appConnectionService.getConfirmedRows(appInstanceId)) {
             connectionRows.add(
-                row.getBindingKey(), readNeed(row.getNeed(), ConnectionNeed.class), row.getConnectionId(),
-                row.getId());
+                row.getBindingKey(),
+                new Confirmed<>(readNeed(row.getNeed(), ConnectionNeed.class), row.getConnectionId()), row.getId());
         }
 
         ConfirmedRows<TableNeed> tableRows = new ConfirmedRows<>();
 
         for (AppDataTable row : appDataTableService.getConfirmedRows(appInstanceId)) {
-            tableRows.add(row.getKey(), readNeed(row.getNeed(), TableNeed.class), row.getDataTableId(), row.getId());
+            tableRows.add(
+                row.getKey(),
+                new Confirmed<>(
+                    readNeed(row.getNeed(), TableNeed.class), row.getDataTableId(), row.getLinkedDataTableIds()),
+                row.getId());
         }
 
         ConfirmedRows<WorkflowNeed> workflowRows = new ConfirmedRows<>();
 
         for (AppWorkflow row : appWorkflowService.getConfirmedRows(appInstanceId)) {
             workflowRows.add(
-                row.getWorkflowKey(), readNeed(row.getNeed(), WorkflowNeed.class), row.getProjectDeploymentId(),
+                row.getWorkflowKey(),
+                new Confirmed<>(readNeed(row.getNeed(), WorkflowNeed.class), row.getProjectDeploymentId()),
                 row.getId());
         }
 
@@ -158,7 +164,9 @@ public class AppReachResolverImpl implements AppReachResolver {
 
                 tableRows.match(key, need, AppNeedRules::match)
                     .ifPresent(row -> tables.add(
-                        new TableReach(row.id(), key, need, Objects.requireNonNull(row.fillingId()))));
+                        new TableReach(
+                            row.id(), key, need, Objects.requireNonNull(row.fillingId()),
+                            row.linkedDataTableIds())));
             }
 
             for (Map.Entry<String, WorkflowNeed> entry : needs.workflows()
@@ -210,9 +218,9 @@ public class AppReachResolverImpl implements AppReachResolver {
 
         private final Map<String, List<ConfirmedRow<T>>> rowsByKey = new HashMap<>();
 
-        void add(String key, T need, @Nullable Long fillingId, long id) {
+        void add(String key, Confirmed<T> confirmed, long id) {
             rowsByKey.computeIfAbsent(key, rowKey -> new ArrayList<>())
-                .add(new ConfirmedRow<>(new Confirmed<>(need, fillingId), id));
+                .add(new ConfirmedRow<>(confirmed, id));
         }
 
         Optional<ConfirmedRow<T>> match(
@@ -236,6 +244,10 @@ public class AppReachResolverImpl implements AppReachResolver {
         @Nullable
         Long fillingId() {
             return confirmed.fillingId();
+        }
+
+        Map<String, Long> linkedDataTableIds() {
+            return confirmed.linkedDataTableIds();
         }
     }
 }

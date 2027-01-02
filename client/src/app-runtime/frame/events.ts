@@ -55,7 +55,9 @@ export function listenToEvents(
         if (key === 'Enter' && !isComposing && elementNode.tag === 'input') {
             event.preventDefault();
 
-            submit(elementNode);
+            if (!repeat && !elementNode.attributes.has('form')) {
+                submit(elementNode);
+            }
         } else if (key === 'Enter' && !isComposing && !repeat && elementNode.tag === 'a') {
             followLink(elementNode, event);
         }

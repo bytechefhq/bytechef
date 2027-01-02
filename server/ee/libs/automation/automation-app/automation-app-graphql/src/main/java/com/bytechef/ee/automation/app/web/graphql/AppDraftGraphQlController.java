@@ -17,6 +17,7 @@ import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.web.graphql.AppDataTableGraphQlController.AppServerSetValueInput;
@@ -100,6 +101,11 @@ class AppDraftGraphQlController {
         return needs;
     }
 
+    static AppDataTableNeedLink toLink(String column, LinkNeed link) {
+        return new AppDataTableNeedLink(
+            column, link.tableName(), toList(link.columns(), AppDataTableNeedColumn::new), link.labelColumn());
+    }
+
     static <E, N> List<E> toList(Map<String, N> needs, BiFunction<String, N, E> toEntry) {
         Map<String, N> sortedNeeds = new TreeMap<>(needs);
 
@@ -169,14 +175,27 @@ class AppDraftGraphQlController {
         return new AppDataTableNeedResponse(
             key, need.tableName(), toList(need.columns(), AppDataTableNeedColumn::new),
             List.copyOf(new TreeSet<>(need.operations())), need.ownerColumn(), need.writableColumns(),
-            AppDataTableGraphQlController.toServerSetValueResponses(need.serverSetValues()));
+            AppDataTableGraphQlController.toServerSetValueResponses(need.serverSetValues()),
+            toList(need.links(), AppDraftGraphQlController::toLink));
     }
 
     private static TableNeed toTableNeed(AppDataTableNeedInput need) {
         return new TableNeed(
             need.tableName(), toMap(need.columns(), AppDataTableNeedColumn::name, AppDataTableNeedColumn::type),
             new LinkedHashSet<>(need.operations()), need.ownerColumn(), need.writableColumns(),
-            AppDataTableGraphQlController.toServerSetValues(need.serverSetValues()));
+            AppDataTableGraphQlController.toServerSetValues(need.serverSetValues()), toLinkNeeds(need.links()));
+    }
+
+    private static Map<String, LinkNeed> toLinkNeeds(@Nullable List<AppDataTableNeedLink> links) {
+        if (links == null) {
+            return Map.of();
+        }
+
+        return toMap(
+            links, AppDataTableNeedLink::column,
+            link -> new LinkNeed(
+                link.tableName(), toMap(link.columns(), AppDataTableNeedColumn::name, AppDataTableNeedColumn::type),
+                link.labelColumn()));
     }
 
     @SuppressFBWarnings("EI")
@@ -195,13 +214,20 @@ class AppDraftGraphQlController {
     @SuppressFBWarnings("EI")
     public record AppDataTableNeedInput(
         String key, String tableName, List<AppDataTableNeedColumn> columns, List<AppDataTableOperation> operations,
-        @Nullable String ownerColumn, List<String> writableColumns, List<AppServerSetValueInput> serverSetValues) {
+        @Nullable String ownerColumn, List<String> writableColumns, List<AppServerSetValueInput> serverSetValues,
+        @Nullable List<AppDataTableNeedLink> links) {
+    }
+
+    @SuppressFBWarnings("EI")
+    public record AppDataTableNeedLink(
+        String column, String tableName, List<AppDataTableNeedColumn> columns, String labelColumn) {
     }
 
     @SuppressFBWarnings("EI")
     public record AppDataTableNeedResponse(
         String key, String tableName, List<AppDataTableNeedColumn> columns, List<AppDataTableOperation> operations,
-        @Nullable String ownerColumn, List<String> writableColumns, List<AppServerSetValueResponse> serverSetValues) {
+        @Nullable String ownerColumn, List<String> writableColumns, List<AppServerSetValueResponse> serverSetValues,
+        List<AppDataTableNeedLink> links) {
     }
 
     @SuppressFBWarnings("EI")
