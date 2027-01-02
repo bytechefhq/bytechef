@@ -245,7 +245,7 @@ class AppProjectAccessIntTest {
         authenticate(WORKSPACE_ADMIN);
 
         assertThat(assetFileToolChangeGuard.fetchRefusal(5L)
-            .orElseThrow()).contains("buildByteChefAppUi with appId " + PRIVATE_APP);
+            .orElseThrow()).contains("saveAppSource over MCP, with appId " + PRIVATE_APP);
     }
 
     @Test

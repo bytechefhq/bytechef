@@ -8,6 +8,8 @@
 package com.bytechef.ee.automation.app.audit;
 
 import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.security.web.authentication.PlatformUserAuthentication;
+import com.bytechef.platform.security.web.mcp.McpApiKeyEntity;
 import java.util.HashMap;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -15,6 +17,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.actuate.audit.AuditEvent;
 import org.springframework.boot.actuate.audit.listener.AuditApplicationEvent;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -34,6 +39,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class AppAuditPublisherImpl implements AppAuditPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(AppAuditPublisherImpl.class);
+
+    private static final String MCP_ORIGIN = "MCP";
 
     private final ApplicationEventPublisher applicationEventPublisher;
 
@@ -82,6 +89,22 @@ public class AppAuditPublisherImpl implements AppAuditPublisher {
         }
     }
 
+    private static Map<String, Object> getOrigin() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        Authentication authentication = securityContext.getAuthentication();
+
+        if (authentication == null) {
+            return Map.of();
+        }
+
+        if (authentication.getPrincipal() instanceof McpApiKeyEntity mcpApiKeyEntity) {
+            return Map.of("origin", MCP_ORIGIN, "apiKeyId", mcpApiKeyEntity.getApiKeyId());
+        }
+
+        return authentication instanceof PlatformUserAuthentication ? Map.of("origin", MCP_ORIGIN) : Map.of();
+    }
+
     private static AuditApplicationEvent toAuditApplicationEvent(
         AppAuditEvent eventType, long appId, Map<String, Object> additionalData) {
 
@@ -105,6 +128,7 @@ public class AppAuditPublisherImpl implements AppAuditPublisher {
         }
 
         data.putIfAbsent("appId", String.valueOf(appId));
+        data.putAll(getOrigin());
 
         return new AuditApplicationEvent(new AuditEvent(principal, eventType.name(), data));
     }

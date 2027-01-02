@@ -7,28 +7,26 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppPreviewMessageType;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
+import com.bytechef.ee.automation.app.service.AppPreviewMessageService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
-import com.bytechef.tenant.TenantContext;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.Policy;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
@@ -47,8 +45,6 @@ import org.springframework.stereotype.Service;
 @ConditionalOnEEVersion
 public class ByteChefAppPreviewReportFacadeImpl implements ByteChefAppPreviewReportFacade {
 
-    static final int MAX_REPORTS = 1000;
-
     private static final Pattern CODE_PATTERN = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,49}");
     private static final int MAX_DETAIL_LENGTH = 200;
     private static final int MAX_ERRORS = 10;
@@ -59,34 +55,37 @@ public class ByteChefAppPreviewReportFacadeImpl implements ByteChefAppPreviewRep
         "[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zs}\\p{Zl}\\p{Zp}]+");
 
     private final AppInstanceService appInstanceService;
-    private final Cache<ReportKey, ByteChefAppPreviewReportDTO> reportCache;
+    private final AppPreviewMessageService appPreviewMessageService;
+    private final Clock clock;
     private final UserService userService;
 
     @Autowired
     @SuppressFBWarnings("EI")
-    public ByteChefAppPreviewReportFacadeImpl(AppInstanceService appInstanceService, UserService userService) {
-        this(appInstanceService, userService, Clock.systemUTC());
+    public ByteChefAppPreviewReportFacadeImpl(
+        AppInstanceService appInstanceService, AppPreviewMessageService appPreviewMessageService,
+        UserService userService) {
+
+        this(appInstanceService, appPreviewMessageService, Clock.systemUTC(), userService);
     }
 
     @SuppressFBWarnings("EI")
-    ByteChefAppPreviewReportFacadeImpl(AppInstanceService appInstanceService, UserService userService, Clock clock) {
+    ByteChefAppPreviewReportFacadeImpl(
+        AppInstanceService appInstanceService, AppPreviewMessageService appPreviewMessageService, Clock clock,
+        UserService userService) {
+
         this.appInstanceService = appInstanceService;
-        this.reportCache = Caffeine.newBuilder()
-            .executor(Runnable::run)
-            .expireAfterWrite(REPORT_LIFETIME)
-            .ticker(() -> TimeUnit.MILLISECONDS.toNanos(clock.millis()))
-            .build();
+        this.appPreviewMessageService = appPreviewMessageService;
+        this.clock = clock;
         this.userService = userService;
     }
 
     @Override
     @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
         "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
-    @SuppressFBWarnings(
-        value = "UNSAFE_HASH_EQUALS", justification = "The hash of a source names a version, it is not a secret")
     public Optional<ByteChefAppPreviewReportDTO> getReport(long appId, String sha256) {
-        return Optional.ofNullable(reportCache.getIfPresent(getReportKey(appId)))
-            .filter(report -> sha256.equals(report.sha256()));
+        return appPreviewMessageService
+            .fetchContent(appId, getCurrentUserId(), AppPreviewMessageType.REPORT, sha256, getOldestDate())
+            .map(content -> JsonUtils.read(content, ByteChefAppPreviewReportDTO.class));
     }
 
     @Override
@@ -98,59 +97,36 @@ public class ByteChefAppPreviewReportFacadeImpl implements ByteChefAppPreviewRep
             .filter(AppInstance::isPreview)
             .orElseThrow(() -> new AccessDeniedException("Access denied"));
 
-        putReport(getReportKey(appInstance.getAppId()), toCleanReport(report));
+        saveReport(appInstance.getAppId(), toCleanReport(report));
     }
 
-    long getReportCount() {
-        reportCache.cleanUp();
-
-        return reportCache.estimatedSize();
-    }
-
-    @SuppressFBWarnings(
-        value = "UNSAFE_HASH_EQUALS", justification = "The hash of a source names a version, it is not a secret")
-    private static boolean hasErrors(@Nullable ByteChefAppPreviewReportDTO report, String sha256) {
-        if (report == null || !sha256.equals(report.sha256())) {
-            return false;
-        }
-
-        List<PreviewError> errors = report.errors();
-
-        return !errors.isEmpty();
-    }
-
-    private ReportKey getReportKey(long appId) {
+    private long getCurrentUserId() {
         User user = userService.fetchCurrentUser()
             .orElseThrow(() -> new AccessDeniedException("Access denied"));
 
-        return new ReportKey(TenantContext.getCurrentTenantId(), user.getId(), appId);
+        return user.getId();
     }
 
-    private void putReport(ReportKey reportKey, ByteChefAppPreviewReportDTO report) {
-        synchronized (reportCache) {
-            if (report.state() == State.ASKING && hasErrors(reportCache.getIfPresent(reportKey), report.sha256())) {
-                return;
-            }
+    private Instant getOldestDate() {
+        Instant now = clock.instant();
 
-            reportCache.put(reportKey, report);
+        return now.minus(REPORT_LIFETIME);
+    }
 
-            long excessCount = getReportCount() - MAX_REPORTS;
+    private void saveReport(long appId, ByteChefAppPreviewReportDTO report) {
+        String content = JsonUtils.write(report);
+        List<PreviewError> errors = report.errors();
+        long userId = getCurrentUserId();
 
-            if (excessCount > 0) {
-                removeOldestReports(Math.toIntExact(excessCount));
-            }
+        if (report.state() == State.ASKING) {
+            appPreviewMessageService.saveMessageUnlessErrors(
+                appId, userId, AppPreviewMessageType.REPORT, report.sha256(), content, clock.instant(),
+                getOldestDate());
+        } else {
+            appPreviewMessageService.saveMessage(
+                appId, userId, AppPreviewMessageType.REPORT, report.sha256(), content, !errors.isEmpty(),
+                clock.instant());
         }
-    }
-
-    private void removeOldestReports(int count) {
-        Policy<ReportKey, ByteChefAppPreviewReportDTO> policy = reportCache.policy();
-
-        Policy.FixedExpiration<ReportKey, ByteChefAppPreviewReportDTO> fixedExpiration = policy.expireAfterWrite()
-            .orElseThrow();
-
-        Map<ReportKey, ByteChefAppPreviewReportDTO> oldestReports = fixedExpiration.oldest(count);
-
-        reportCache.invalidateAll(oldestReports.keySet());
     }
 
     private static @Nullable String toCleanCode(@Nullable String code) {
@@ -219,8 +195,5 @@ public class ByteChefAppPreviewReportFacadeImpl implements ByteChefAppPreviewRep
             .toList();
 
         return new ByteChefAppPreviewReportDTO(sha256, report.state(), cleanErrors);
-    }
-
-    private record ReportKey(String tenantId, long userId, long appId) {
     }
 }

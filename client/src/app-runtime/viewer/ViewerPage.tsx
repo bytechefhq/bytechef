@@ -34,6 +34,7 @@ import {type PreviewRunI, createPreviewReports} from './previewReports';
 import {useChatWidth} from './useChatWidth';
 import {useEarlyInputGuard} from './useEarlyInputGuard';
 import {useShownView} from './useShownView';
+import {useSourceChanges} from './useSourceChanges';
 
 import type {ChatRequestI} from '../shared/chatRequest';
 
@@ -311,6 +312,20 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             focusApp();
         }
     }, [barFile, focusApp]);
+
+    const isStoppedByPerson = state.type === 'ended' && state.end.type === 'person';
+
+    useSourceChanges({
+        instanceId,
+        isWatching:
+            mode === 'preview' &&
+            window.parent === window &&
+            state.type !== 'loading' &&
+            state.type !== 'starting' &&
+            !isStoppedByPerson,
+        onChange: open,
+        sha256: state.app?.sha256,
+    });
 
     const isStopped = state.type === 'ended' || state.type === 'failed';
     const shownFile = state.type === 'running' ? barFile : undefined;

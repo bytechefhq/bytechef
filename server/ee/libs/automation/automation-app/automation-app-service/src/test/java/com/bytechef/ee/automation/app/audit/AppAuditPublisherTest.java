@@ -15,11 +15,15 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.bytechef.platform.security.domain.ApiKey;
+import com.bytechef.platform.security.web.authentication.PlatformUserAuthentication;
+import com.bytechef.platform.security.web.mcp.McpApiKeyEntity;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -75,6 +79,41 @@ class AppAuditPublisherTest {
         assertThat(auditEvent.getPrincipal()).isEqualTo("SYSTEM");
         assertThat(auditEvent.getData()).containsEntry("appId", "5")
             .containsEntry("name", "crm");
+    }
+
+    @Test
+    void testAnEventOverMcpNamesItsOriginAndKey() {
+        ApiKey apiKey = new ApiKey();
+
+        apiKey.setId(7L);
+        apiKey.setSecretKey(String.valueOf(UUID.randomUUID()));
+
+        McpApiKeyEntity mcpApiKeyEntity = new McpApiKeyEntity(apiKey, "maker", List.of());
+
+        SecurityContextHolder.setContext(
+            new SecurityContextImpl(new UsernamePasswordAuthenticationToken(mcpApiKeyEntity, "n/a", List.of())));
+
+        AppAuditPublisher publisher = new AppAuditPublisherImpl(applicationEventPublisher);
+
+        publisher.publish(AppAuditEvent.APP_SOURCE_SAVED, 5L);
+
+        AuditEvent auditEvent = getPublishedAuditEvent();
+
+        assertThat(auditEvent.getPrincipal()).isEqualTo("maker");
+        assertThat(auditEvent.getData()).isEqualTo(Map.of("apiKeyId", 7L, "appId", "5", "origin", "MCP"));
+    }
+
+    @Test
+    void testAnEventAfterAnMcpSignInNamesItsOrigin() {
+        SecurityContextHolder.setContext(new SecurityContextImpl(new McpSignInToken("maker")));
+
+        AppAuditPublisher publisher = new AppAuditPublisherImpl(applicationEventPublisher);
+
+        publisher.publish(AppAuditEvent.APP_SOURCE_SAVED, 5L);
+
+        AuditEvent auditEvent = getPublishedAuditEvent();
+
+        assertThat(auditEvent.getData()).isEqualTo(Map.of("appId", "5", "origin", "MCP"));
     }
 
     @Test
@@ -163,6 +202,14 @@ class AppAuditPublisherTest {
 
     private static SecurityContext newSecurityContext(String login) {
         return new SecurityContextImpl(new UsernamePasswordAuthenticationToken(login, "n/a", List.of()));
+    }
+
+    private static class McpSignInToken extends UsernamePasswordAuthenticationToken
+        implements PlatformUserAuthentication {
+
+        McpSignInToken(String login) {
+            super(login, "n/a", List.of());
+        }
     }
 
     private static class TestTransactionManager extends AbstractPlatformTransactionManager {

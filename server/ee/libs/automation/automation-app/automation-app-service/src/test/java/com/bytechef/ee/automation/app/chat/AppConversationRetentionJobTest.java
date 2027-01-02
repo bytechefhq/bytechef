@@ -22,6 +22,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppConversation;
 import com.bytechef.ee.automation.app.service.AppChatUsageService;
 import com.bytechef.ee.automation.app.service.AppConversationService;
+import com.bytechef.ee.automation.app.service.AppPreviewMessageService;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import java.lang.reflect.Method;
@@ -49,13 +50,14 @@ class AppConversationRetentionJobTest {
     private final AppConversationRemover appConversationRemover = mock(AppConversationRemover.class);
     private final AppConversationService appConversationService = mock(AppConversationService.class);
     private final ApplicationProperties applicationProperties = new ApplicationProperties();
+    private final AppPreviewMessageService appPreviewMessageService = mock(AppPreviewMessageService.class);
 
     @SuppressWarnings("unchecked")
     private final ObjectProvider<TenantService> tenantServiceObjectProvider = mock(ObjectProvider.class);
 
     private final AppConversationRetentionJob appConversationRetentionJob = new AppConversationRetentionJob(
         appChatUsageService, appConversationRemover, appConversationService, applicationProperties,
-        tenantServiceObjectProvider);
+        appPreviewMessageService, tenantServiceObjectProvider);
 
     @BeforeEach
     void beforeEach() {
@@ -118,6 +120,24 @@ class AppConversationRetentionJobTest {
         appConversationRetentionJob.purgeExpiredConversations();
 
         verify(appConversationRemover).remove(appConversation);
+    }
+
+    @Test
+    void testOldPreviewMessagesAreDeletedAlsoWhenConversationsAreKept() {
+        setRetentionDays(0);
+
+        appConversationRetentionJob.purgeExpiredConversations();
+
+        ArgumentCaptor<Instant> instantCaptor = ArgumentCaptor.forClass(Instant.class);
+
+        verify(appPreviewMessageService).deleteMessages(instantCaptor.capture());
+
+        Instant now = Instant.now();
+
+        assertThat(instantCaptor.getValue()).isBetween(
+            now.minus(Duration.ofDays(1))
+                .minusSeconds(60),
+            now.minus(Duration.ofDays(1)));
     }
 
     @Test

@@ -12,6 +12,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSourceStateDTO;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
@@ -114,6 +115,14 @@ public class ByteChefAppCallApiController extends AbstractByteChefAppApiControll
     @GetMapping("/{id}/source")
     public ResponseEntity<ByteChefAppSourceDTO> getSource(@PathVariable long id) {
         return toSourceResponse(byteChefAppSourceFacade.getRunnableDraft(id));
+    }
+
+    @GetMapping("/{id}/source-state")
+    public ResponseEntity<ByteChefAppSourceStateDTO> getSourceState(@PathVariable long id) {
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(byteChefAppSourceFacade.getSourceState(id));
     }
 
     @PostMapping(path = "/{id}/preview-reports", consumes = MediaType.APPLICATION_JSON_VALUE)

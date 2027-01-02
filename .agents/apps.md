@@ -1569,11 +1569,35 @@ job inputs. Workflow calls of an app put theirs inside the input of the trigger 
   parameters still hold `__caller` (`JobInputUtils.containsCaller`), and the test of a single tool in the editor refuses it.
 - A run whose trigger is named `__caller` has no caller, because the input of the trigger would take its place.
 
+### In-app apps over MCP
+
+`ByteChefAppMcpTools` (`automation-app-tool`) gives an assistant outside ByteChef `listApps`, `getApp`, `getAppSource`,
+`saveAppSource`, `undoAppSource` and `getAppPreviewErrors`. `ByteChefAppMcpContributorConfiguration` registers them in the
+area `BYTECHEF_APPS` ("In-app apps") through `WorkspaceScopedFlatToolCallback`, only when the app module is present.
+
+- DEVELOPMENT only; the app has to be in the workspace of the call. The facades check the rights (`APP_MANAGE`), so a tool
+  adds none of its own. `saveAppSource` has the same name as the specialist's tool, which is never on the MCP server.
+- A refusal is an `ExecutionException`, whose message the wrapper returns as `{"error": ...}`. A `ConfigurationException`
+  would lose its message there, so `toRefusal` converts it and adds what to do next. Foreign messages never go out: only
+  the class name does, and after a failed save the note that it is not known whether the source was stored.
+- Names, descriptions, schemas and source are marked as data in the answers. No tool returns table rows.
+- A save is accepted at once and stays unread. `publishProject` over MCP refuses an unread source
+  (`AppErrorType.APP_SOURCE_UNREAD`), and `publishProjectWithApps`, which confirms it, is not on the server.
+- `AppAuditPublisherImpl` adds `origin: MCP` to the audit events of these calls, and `apiKeyId` for a key. A call that
+  reaches the app module from another service is not marked.
+- **The open preview** (`useSourceChanges.ts`) asks `GET /{id}/source-state` every three seconds for the hash of the
+  accepted source and starts a new one. It asks only while the page is visible, not inside another page (AI Hub's frame
+  starts new sources itself), not while the app loads and not after the person stopped the app; after a 401 or 403 it stops.
+  These requests keep the session of the person active.
+- `getAppPreviewErrors` reads the report of the person whose key or sign-in is used, so the same person has to open the
+  preview.
+
 ### Reports of the preview
 
 `POST /api/automation/internal/bytechef-app-instances/{id}/preview-reports` takes `{sha256, state, errors}` from the viewer
-page in preview mode and answers 204. `ByteChefAppPreviewReportFacade` keeps the newest report per tenant, person and app in
-memory for one hour, at most 1000 in all, on the node that took it. `getReport(appId, sha256)` answers only for the same
+page in preview mode and answers 204. `ByteChefAppPreviewReportFacade` keeps the newest report per person and app in the
+table `app_preview_message` for one hour, so every node can read it; `AppConversationRetentionJob` deletes rows older than
+a day. `getReport(appId, sha256)` answers only for the same
 person, app and source.
 
 - `report` needs `APP_MANAGE` and takes preview instances of ByteChef apps only; others get the same 403 as on the call
@@ -1843,7 +1867,8 @@ review and the publish `PROJECT_PUBLISH`.
   when a connection has to be chosen, which the model of an agent usually needs.
 - **Tools.** Build has the reads, the plan, deploy, preview and publish tools and `buildByteChefAppUi`; Ask only
   `listByteChefApps`, `getByteChefApp` and `listByteChefAppAgents`; both have
-  `openByteChefAppTab`. The Management MCP server has none of them.
+  `openByteChefAppTab`. The Management MCP server has none of them; it has its own, see
+  [In-app apps over MCP](#in-app-apps-over-mcp).
   The tools return columns and schemas, never table rows or the source.
 - **Saving.** Of the tools only the specialist's write the source, through `ByteChefAppSourceFacade.saveSource`. The save
   names the hash it started from (`SOURCE_CHANGED` when that is no longer the accepted one), needs accepted needs, and
@@ -2878,6 +2903,7 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   `automation-ai-tool`), registered by `AppLoopMcpContributorConfiguration` (`appLoopMcpContributor`) through
   `WorkspaceScopedFlatToolCallback`, contributed only when the app module is present. Refusals are returned as values
   (`status: refused`, `error`): the wrapper reduces a thrown exception to its class name.
+- **In-app apps over MCP:** see [In-app apps over MCP](#in-app-apps-over-mcp).
 - **REST for the CLI** in `openapi-management.yaml`: `GET /app-instances/{id}/bindable-connections?componentName=`,
   `GET /app-instances/{id}/bindable-workflows`, `GET /apps/component-operations`, `GET /connections` (new
   `WorkspaceConnectionApiController`, tag `workspace-connection`). Facades own the guards

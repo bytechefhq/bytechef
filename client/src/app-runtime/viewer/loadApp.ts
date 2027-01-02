@@ -18,6 +18,11 @@ export interface LoadedAppI {
     user: AppUserI;
 }
 
+export interface SourceStateI {
+    isRefused: boolean;
+    sha256?: string | null;
+}
+
 const UNLOADED_MESSAGE = 'The app could not be loaded.';
 
 export async function loadApp(instanceId: string, mode: ViewerModeType): Promise<LoadedAppI> {
@@ -55,6 +60,29 @@ export async function loadApp(instanceId: string, mode: ViewerModeType): Promise
         source,
         user,
     };
+}
+
+export async function loadSourceState(instanceId: string): Promise<SourceStateI> {
+    const response = await fetch(`${INSTANCES_URL}/${instanceId}/source-state`, {
+        credentials: 'same-origin',
+        method: 'GET',
+    });
+
+    if (response.status === 401 || response.status === 403) {
+        return {isRefused: true};
+    }
+
+    if (!response.ok) {
+        return {isRefused: false};
+    }
+
+    const value: unknown = await response.json();
+
+    if (!isRecord(value)) {
+        return {isRefused: false};
+    }
+
+    return {isRefused: false, sha256: typeof value.sha256 === 'string' ? value.sha256 : null};
 }
 
 async function getJson(url: string): Promise<Record<string, unknown>> {

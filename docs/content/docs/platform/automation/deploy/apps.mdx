@@ -362,6 +362,30 @@ Good to know:
   there was an error.
 - When very many large pictures are in view, some show only their description. They appear when you scroll.
 
+### Change an app from Claude Code
+
+Claude Code, or another assistant connected to the [management MCP server](/platform/settings/mcp-server), can change
+the page of an app that runs in ByteChef. It can't create such an app or change what the app needs; do that in AI Hub
+or on the app page.
+
+1. Connect the assistant to the management MCP server, by signing in with ByteChef or with your own workspace API key
+   of Development.
+2. Ask for the change and name the app. The assistant reads the source and saves the new one as the draft.
+3. Open the preview address that the assistant gives you, in a browser where you are signed in to ByteChef, and keep the
+   page open. It starts every new source by itself within a few seconds. What you typed into the app is gone then.
+4. The assistant reads the errors that your open preview reports and corrects them. Open the preview as the same person
+   who connected the assistant: it doesn't see the reports of others.
+5. Read the change on the app page and publish the project. The assistant can't confirm the source for you.
+
+You need `APP_MANAGE`, `ASSET_FILE_VIEW` and `ASSET_FILE_EDIT` in Development, and `APP_USE` for the data tables and
+workflows in the preview. The assistant can take back its saves one by one.
+
+If you changed the source file yourself and have not accepted it, the assistant can't save until you accept or restore
+the draft on the app page. The same holds for proposed needs that nobody has decided about.
+
+An administrator can switch the tools off under **Settings** → **MCP Server** → **Tools**, in **In-app apps**. An open
+preview asks the server for a new source every few seconds, so your session stays active while the page is visible.
+
 ## The app page
 
 Open the app from its project. The page has the **Draft**, **Needs**, **Preview** and **Activity** tabs, and

@@ -357,6 +357,21 @@ A [custom component](/platform/settings/components/custom-components) is a compo
 | `publishCustomComponent` | Publish a draft, so workflows can use it |
 | `deleteCustomComponent` | Delete a custom component |
 
+### Apps that ByteChef runs (Enterprise Edition)
+
+These tools read and change the source of an app that [runs in ByteChef](/platform/automation/deploy/apps#where-an-app-runs). They work in Development only and need `APP_MANAGE`, and `ASSET_FILE_EDIT` to save. See [Change an app from Claude Code](/platform/automation/deploy/apps#change-an-app-from-claude-code).
+
+| Tool | Description |
+|---|---|
+| `listApps` | List the apps that ByteChef runs in a workspace, with their ids |
+| `getApp` | Get an app with its screens, the data tables, workflows and agents it uses, what is missing, and the address of its preview |
+| `getAppSource` | Get the source of an app and its hash; pass `includeGuide` to get the guide for writing it too |
+| `saveAppSource` | Replace the source of an app. The call names the hash it started from, so a change made meanwhile is never overwritten |
+| `undoAppSource` | Take back the last accepted source |
+| `getAppPreviewErrors` | Get the errors that your open preview reported for one source |
+
+No tool publishes the source for the person: `publishProject` refuses a project whose app has a source that nobody has read.
+
 ### A2A servers
 
 An [A2A server](/platform/automation/deploy/a2a-servers) exposes workflows to other agents as skills. No tool creates or deletes a server or returns its secret key.

@@ -172,7 +172,7 @@ public class ByteChefAppUiSourceTools {
         }
     }
 
-    private static List<AppContextAgent> getAgents(ByteChefAppBuilderStateDTO state) {
+    static List<AppContextAgent> getAgents(ByteChefAppBuilderStateDTO state) {
         List<AppContextAgent> agents = new ArrayList<>();
 
         for (NeededAgent neededAgent : state.neededAgents()) {
@@ -263,14 +263,14 @@ public class ByteChefAppUiSourceTools {
         throw ByteChefAppToolChecks.newRefusal("No app was chosen for this run");
     }
 
-    private static List<AppContextTable> getTables(ByteChefAppBuilderStateDTO state) {
+    static List<AppContextTable> getTables(ByteChefAppBuilderStateDTO state) {
         return state.tables()
             .stream()
             .map(ByteChefAppUiSourceTools::toTable)
             .toList();
     }
 
-    private static List<AppContextWorkflow> getWorkflows(ByteChefAppBuilderStateDTO state) {
+    static List<AppContextWorkflow> getWorkflows(ByteChefAppBuilderStateDTO state) {
         ByteChefAppPlanDTO plan = state.plan();
         Map<String, String> purposes = new HashMap<>();
 
@@ -331,7 +331,7 @@ public class ByteChefAppUiSourceTools {
         return exception;
     }
 
-    private static boolean isAppError(AbstractException exception, AppErrorType errorType) {
+    static boolean isAppError(AbstractException exception, AppErrorType errorType) {
         return exception.getEntityClass() == App.class && exception.getErrorKey() == errorType.getErrorKey();
     }
 

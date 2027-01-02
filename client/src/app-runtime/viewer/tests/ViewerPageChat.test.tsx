@@ -15,7 +15,7 @@ import type {ChatRequestI} from '../../shared/chatRequest';
 
 vi.mock('../appSession', () => ({startAppSession: vi.fn()}));
 vi.mock('../compile', () => ({compileInWorker: vi.fn()}));
-vi.mock('../loadApp', () => ({loadApp: vi.fn()}));
+vi.mock('../loadApp', () => ({loadApp: vi.fn(), loadSourceState: vi.fn()}));
 
 const APP: LoadedAppI = {
     appName: 'Orders',

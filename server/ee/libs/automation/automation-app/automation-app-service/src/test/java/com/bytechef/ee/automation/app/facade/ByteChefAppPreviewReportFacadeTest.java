@@ -10,18 +10,22 @@ package com.bytechef.ee.automation.app.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppPreviewMessageType;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
+import com.bytechef.ee.automation.app.service.AppPreviewMessageService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
-import com.bytechef.tenant.TenantContext;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,12 +42,15 @@ import org.junit.jupiter.api.Test;
  */
 class ByteChefAppPreviewReportFacadeTest {
 
-    private static final ByteChefAppPreviewReportDTO REPORT = new ByteChefAppPreviewReportDTO(
+    private static final ByteChefAppPreviewReportDTO FAILED_REPORT = new ByteChefAppPreviewReportDTO(
+        "a".repeat(64), State.FAILED, List.of(new PreviewError(Place.RUNTIME, null, 3, null, "broken")));
+    private static final ByteChefAppPreviewReportDTO RUNNING_REPORT = new ByteChefAppPreviewReportDTO(
         "a".repeat(64), State.RUNNING, List.of());
     private static final Instant START = Instant.parse("2026-12-23T10:00:00Z");
 
     private final AppInstanceService appInstanceService = mock(AppInstanceService.class);
-    private final Clock clock = mock(Clock.class);
+    private final AppPreviewMessageService appPreviewMessageService = mock(AppPreviewMessageService.class);
+    private final Clock clock = Clock.fixed(START, ZoneOffset.UTC);
     private final UserService userService = mock(UserService.class);
 
     private ByteChefAppPreviewReportFacadeImpl byteChefAppPreviewReportFacade;
@@ -62,95 +69,47 @@ class ByteChefAppPreviewReportFacadeTest {
 
             return Optional.of(appInstance);
         });
-        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        when(clock.millis()).thenReturn(START.toEpochMilli());
         when(userService.fetchCurrentUser()).thenReturn(Optional.of(user));
 
         byteChefAppPreviewReportFacade = new ByteChefAppPreviewReportFacadeImpl(
-            appInstanceService, userService, clock);
+            appInstanceService, appPreviewMessageService, clock, userService);
     }
 
     @Test
-    void testReportIsKeptForOneHour() {
-        byteChefAppPreviewReportFacade.report(1L, REPORT);
+    void testReportIsReadBackForOneHour() {
+        when(appPreviewMessageService.fetchContent(
+            1L, 5L, AppPreviewMessageType.REPORT, FAILED_REPORT.sha256(), START.minus(Duration.ofHours(1))))
+                .thenReturn(Optional.of(JsonUtils.write(FAILED_REPORT)));
 
-        setElapsed(Duration.ofMinutes(59));
-
-        assertThat(byteChefAppPreviewReportFacade.getReport(1L, REPORT.sha256())).contains(REPORT);
-
-        setElapsed(Duration.ofMinutes(60));
-
-        assertThat(byteChefAppPreviewReportFacade.getReport(1L, REPORT.sha256())).isEmpty();
-        assertThat(byteChefAppPreviewReportFacade.getReportCount()).isZero();
+        assertThat(byteChefAppPreviewReportFacade.getReport(1L, FAILED_REPORT.sha256())).contains(FAILED_REPORT);
+        assertThat(byteChefAppPreviewReportFacade.getReport(2L, FAILED_REPORT.sha256())).isEmpty();
     }
 
     @Test
-    void testTheOldestReportsMakeRoomForNewOnes() {
-        for (long appId = 1; appId <= ByteChefAppPreviewReportFacadeImpl.MAX_REPORTS; appId++) {
-            setElapsed(Duration.ofMillis(appId));
+    void testReportSaysWhetherItHasErrors() {
+        byteChefAppPreviewReportFacade.report(1L, FAILED_REPORT);
 
-            byteChefAppPreviewReportFacade.report(appId, REPORT);
-        }
+        verify(appPreviewMessageService).saveMessage(
+            1L, 5L, AppPreviewMessageType.REPORT, FAILED_REPORT.sha256(), JsonUtils.write(FAILED_REPORT), true,
+            START);
 
-        setElapsed(Duration.ofSeconds(5));
+        byteChefAppPreviewReportFacade.report(1L, RUNNING_REPORT);
 
-        byteChefAppPreviewReportFacade.report(1L, REPORT);
-
-        for (long appId = 2001; appId <= 2100; appId++) {
-            byteChefAppPreviewReportFacade.report(appId, REPORT);
-
-            assertThat(byteChefAppPreviewReportFacade.getReport(appId, REPORT.sha256())).isPresent();
-        }
-
-        assertThat(byteChefAppPreviewReportFacade.getReportCount())
-            .isEqualTo(ByteChefAppPreviewReportFacadeImpl.MAX_REPORTS);
-        assertThat(byteChefAppPreviewReportFacade.getReport(1L, REPORT.sha256())).isPresent();
-        assertThat(byteChefAppPreviewReportFacade.getReport(2L, REPORT.sha256())).isEmpty();
-        assertThat(byteChefAppPreviewReportFacade.getReport(101L, REPORT.sha256())).isEmpty();
-        assertThat(byteChefAppPreviewReportFacade.getReport(102L, REPORT.sha256())).isPresent();
-        assertThat(byteChefAppPreviewReportFacade.getReport(2001L, REPORT.sha256())).isPresent();
+        verify(appPreviewMessageService).saveMessage(
+            1L, 5L, AppPreviewMessageType.REPORT, RUNNING_REPORT.sha256(), JsonUtils.write(RUNNING_REPORT), false,
+            START);
     }
 
     @Test
-    void testAnAskingPreviewIsReportedButKeepsTheErrorsOfItsSource() {
+    void testAnAskingPreviewKeepsTheErrorsOfTheLastHour() {
         ByteChefAppPreviewReportDTO askingReport = new ByteChefAppPreviewReportDTO(
-            REPORT.sha256(), State.ASKING, List.of());
-        ByteChefAppPreviewReportDTO failedReport = new ByteChefAppPreviewReportDTO(
-            REPORT.sha256(), State.FAILED, List.of(new PreviewError(Place.RUNTIME, null, null, null, "broken")));
+            "a".repeat(64), State.ASKING, List.of());
 
         byteChefAppPreviewReportFacade.report(1L, askingReport);
 
-        assertThat(byteChefAppPreviewReportFacade.getReport(1L, REPORT.sha256())).contains(askingReport);
-
-        byteChefAppPreviewReportFacade.report(1L, failedReport);
-        byteChefAppPreviewReportFacade.report(1L, askingReport);
-
-        assertThat(byteChefAppPreviewReportFacade.getReport(1L, REPORT.sha256())).contains(failedReport);
-
-        ByteChefAppPreviewReportDTO otherReport = new ByteChefAppPreviewReportDTO(
-            "c".repeat(64), State.ASKING, List.of());
-
-        byteChefAppPreviewReportFacade.report(1L, otherReport);
-
-        assertThat(byteChefAppPreviewReportFacade.getReport(1L, otherReport.sha256())).contains(otherReport);
-    }
-
-    @Test
-    void testReportOfAnotherTenantIsEmpty() {
-        TenantContext.runWithTenantId("first", () -> byteChefAppPreviewReportFacade.report(1L, REPORT));
-
-        assertThat(getReportOfTenant("first")).contains(REPORT);
-        assertThat(getReportOfTenant("second")).isEmpty();
-    }
-
-    private Optional<ByteChefAppPreviewReportDTO> getReportOfTenant(String tenantId) {
-        return TenantContext.callWithTenantId(
-            tenantId, () -> byteChefAppPreviewReportFacade.getReport(1L, REPORT.sha256()));
-    }
-
-    private void setElapsed(Duration duration) {
-        Instant instant = START.plus(duration);
-
-        when(clock.millis()).thenReturn(instant.toEpochMilli());
+        verify(appPreviewMessageService).saveMessageUnlessErrors(
+            1L, 5L, AppPreviewMessageType.REPORT, askingReport.sha256(), JsonUtils.write(askingReport), START,
+            START.minus(Duration.ofHours(1)));
+        verifyNoMoreInteractions(appPreviewMessageService);
     }
 }

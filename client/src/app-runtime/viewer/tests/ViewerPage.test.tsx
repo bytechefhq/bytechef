@@ -6,7 +6,7 @@ import {DOWNLOAD_TOO_LARGE_MESSAGE, type DownloadContentType, MAXIMUM_DOWNLOAD_B
 import {ViewerPage} from '../ViewerPage';
 import {type AppSessionOptionsI, startAppSession} from '../appSession';
 import {compileInWorker} from '../compile';
-import {type LoadedAppI, type ViewerModeType, loadApp} from '../loadApp';
+import {type LoadedAppI, type ViewerModeType, loadApp, loadSourceState} from '../loadApp';
 import {FakeUploadRequest} from './fakeUploadRequest';
 
 import type {FileAnswerType} from '../../frame/frameProtocol';
@@ -14,7 +14,7 @@ import type {FileTransfersI} from '../fileTransfers';
 
 vi.mock('../appSession', () => ({startAppSession: vi.fn()}));
 vi.mock('../compile', () => ({compileInWorker: vi.fn()}));
-vi.mock('../loadApp', () => ({loadApp: vi.fn()}));
+vi.mock('../loadApp', () => ({loadApp: vi.fn(), loadSourceState: vi.fn()}));
 
 const APP: LoadedAppI = {
     appName: 'Purchase requests',
@@ -303,6 +303,93 @@ describe('ViewerPage', () => {
         expect(screen.getByRole('alert')).toHaveTextContent(
             'Your session has ended. Sign in to ByteChef again, then reload this page.'
         );
+    });
+
+    describe('new sources in the preview', () => {
+        const NEW_APP: LoadedAppI = {...APP, sha256: 'b'.repeat(64), source: 'new source'};
+
+        beforeEach(() => {
+            vi.useFakeTimers({shouldAdvanceTime: true, toFake: ['clearTimeout', 'setTimeout']});
+
+            vi.mocked(loadSourceState).mockResolvedValue({isRefused: false, sha256: NEW_APP.sha256});
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+            vi.unstubAllGlobals();
+        });
+
+        const wait = async (seconds: number) => {
+            await act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+        };
+
+        it('starts a new source by itself', async () => {
+            renderPage('preview');
+
+            const session = await waitForSession();
+
+            vi.mocked(loadApp).mockResolvedValue(NEW_APP);
+
+            await wait(3.1);
+
+            await waitForSession(2);
+
+            expect(session.isStopped).toBe(true);
+            expect(compileInWorker).toHaveBeenLastCalledWith('new source');
+
+            await wait(6);
+
+            expect(sessions).toHaveLength(2);
+        });
+
+        it('starts a new source after a compile error', async () => {
+            vi.mocked(compileInWorker).mockResolvedValueOnce({column: 1, error: 'Unexpected token', line: 1});
+
+            renderPage('preview');
+
+            expect(await screen.findByText(/Unexpected token/)).toBeInTheDocument();
+
+            vi.mocked(loadApp).mockResolvedValue(NEW_APP);
+
+            await wait(3.1);
+
+            await waitForSession();
+
+            expect(screen.queryByText(/Unexpected token/)).not.toBeInTheDocument();
+        });
+
+        it('leaves an app alone that the person stopped', async () => {
+            renderPage('preview');
+
+            await waitForSession();
+
+            fireEvent.click(screen.getByRole('button', {name: 'Stop'}));
+
+            await wait(9);
+
+            expect(loadSourceState).not.toHaveBeenCalled();
+            expect(sessions).toHaveLength(1);
+        });
+
+        it('does not ask for the published app', async () => {
+            renderPage();
+
+            await waitForSession();
+            await wait(9);
+
+            expect(loadSourceState).not.toHaveBeenCalled();
+        });
+
+        it('does not ask inside another page, which starts new sources itself', async () => {
+            vi.stubGlobal('parent', {});
+
+            renderPage('preview');
+
+            await waitForSession();
+            await wait(9);
+
+            expect(loadSourceState).not.toHaveBeenCalled();
+        });
     });
 
     describe('files', () => {

@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSourceStateDTO;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -22,6 +23,8 @@ public interface ByteChefAppSourceFacade {
     ByteChefAppSourceDiffDTO getDraftDiff(long appId);
 
     ByteChefAppSourceDTO getRunnableDraft(long appInstanceId);
+
+    ByteChefAppSourceStateDTO getSourceState(long appInstanceId);
 
     String saveSource(long appId, String source, @Nullable String expectedSha256);
 
