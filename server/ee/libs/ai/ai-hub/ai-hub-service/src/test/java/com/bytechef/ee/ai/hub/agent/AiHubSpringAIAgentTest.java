@@ -27,6 +27,9 @@ import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.tool.ToolApprovalDefaults;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.ai.tool.rule.BuildingRuleContext;
+import com.bytechef.ai.tool.rule.BuildingRulePromptProvider;
+import com.bytechef.ai.tool.rule.BuildingRuleToolCallbacks;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.progress.SubagentProgressEmitter;
 import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkill;
@@ -44,6 +47,7 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.memory.ChatMemory;
@@ -148,6 +152,36 @@ class AiHubSpringAIAgentTest {
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .doesNotContain("braveWebSearch");
+    }
+
+    @Test
+    void testGivesTheBuildingRulesAndTheirToolsToTheVerifiedUser() throws AGUIException {
+        BuildingRulePromptProvider buildingRulePromptProvider = mock(BuildingRulePromptProvider.class);
+        BuildingRuleToolCallbacks buildingRuleToolCallbacks = mock(BuildingRuleToolCallbacks.class);
+        ToolCallback buildingRuleToolCallback = mock(ToolCallback.class);
+
+        when(buildingRuleToolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name("getBuildingRules")
+                .description("Read the rules")
+                .inputSchema("{}")
+                .build());
+        when(buildingRulePromptProvider.fetchChatPrompt(new BuildingRuleContext("acme", 10L, 7L), true))
+            .thenReturn(Optional.of("RULES 100%s"));
+        when(buildingRuleToolCallbacks.getChatToolCallbacks()).thenReturn(List.of(buildingRuleToolCallback));
+
+        AiHubSpringAIAgent aiHubSpringAIAgent = createAgentBuilder()
+            .buildingRulePromptProvider(buildingRulePromptProvider)
+            .buildingRuleToolCallbacks(buildingRuleToolCallbacks)
+            .build();
+
+        assertThat(aiHubSpringAIAgent.additionalToolCallbacks(createInput(verifiedState())))
+            .extracting(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .containsExactly("getBuildingRules");
+        assertThat(systemMessage(aiHubSpringAIAgent, verifiedState())).contains("RULES 100%s");
+        assertThat(aiHubSpringAIAgent.additionalToolCallbacks(createInput(new State()))).isEmpty();
+        assertThat(systemMessage(aiHubSpringAIAgent, new State())).doesNotContain("RULES");
     }
 
     @Test

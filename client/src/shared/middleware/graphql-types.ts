@@ -1154,6 +1154,49 @@ export type BooleanProperty = Property & {
   type: PropertyType;
 };
 
+export type BuildingRule = {
+  __typename?: 'BuildingRule';
+  id: Scalars['ID']['output'];
+  scope: BuildingRuleScope;
+  text: Scalars['String']['output'];
+};
+
+export type BuildingRuleDetails = {
+  __typename?: 'BuildingRuleDetails';
+  editable: Scalars['Boolean']['output'];
+  id: Scalars['ID']['output'];
+  scope: BuildingRuleScope;
+  text: Scalars['String']['output'];
+  workspaceId?: Maybe<Scalars['ID']['output']>;
+  workspaceName?: Maybe<Scalars['String']['output']>;
+};
+
+export type BuildingRuleGroup = {
+  __typename?: 'BuildingRuleGroup';
+  buildingRules: Array<BuildingRule>;
+  editable: Scalars['Boolean']['output'];
+  scope: BuildingRuleScope;
+};
+
+export type BuildingRuleInput = {
+  scope: BuildingRuleScope;
+  text: Scalars['String']['input'];
+  workspaceId?: InputMaybe<Scalars['ID']['input']>;
+};
+
+export type BuildingRuleOwner = {
+  __typename?: 'BuildingRuleOwner';
+  scope: BuildingRuleScope;
+  workspaceId?: Maybe<Scalars['ID']['output']>;
+  workspaceName?: Maybe<Scalars['String']['output']>;
+};
+
+export enum BuildingRuleScope {
+  Organization = 'ORGANIZATION',
+  User = 'USER',
+  Workspace = 'WORKSPACE'
+}
+
 export type Category = {
   __typename?: 'Category';
   id?: Maybe<Scalars['ID']['output']>;
@@ -3086,6 +3129,7 @@ export type Mutation = {
   createAutomationProjectCodeWorkflow: Scalars['ID']['output'];
   createAutomationProjectConfiguration: Scalars['ID']['output'];
   createAutomationProjectWorkflow: Scalars['ID']['output'];
+  createBuildingRule: BuildingRule;
   createCodeWorkflow: Scalars['ID']['output'];
   createCustomComponent: CustomComponent;
   createDataSync: DataSync;
@@ -3159,6 +3203,7 @@ export type Mutation = {
   deleteAutomationProject: Scalars['Boolean']['output'];
   deleteAutomationProjectConfiguration: Scalars['Boolean']['output'];
   deleteAutomationProjectWorkflow: Scalars['Boolean']['output'];
+  deleteBuildingRule: Scalars['Boolean']['output'];
   /** Deletes a rule. Admin-only. */
   deleteComponentRule: Scalars['Boolean']['output'];
   deleteConnectedUserMcpServer?: Maybe<Scalars['Boolean']['output']>;
@@ -3357,6 +3402,8 @@ export type Mutation = {
   updateAutomationProjectWorkflowMultipleCopiesAllowed: Scalars['Boolean']['output'];
   updateAutomationProjectWorkflowPermissionExpression: Scalars['Boolean']['output'];
   updateAutomationProjectWorkflowReferencesAllowed: Scalars['Boolean']['output'];
+  updateBuildingRule: BuildingRule;
+  updateBuildingRuleSuggestionsEnabled: Scalars['Boolean']['output'];
   updateCodeWorkflowSource: Scalars['Boolean']['output'];
   /** Disables (enabled: false) or re-enables (enabled: true) a single action or trigger tenant-wide. Admin-only. */
   updateComponentOperationPolicy: Scalars['Boolean']['output'];
@@ -3618,6 +3665,11 @@ export type MutationCreateAutomationProjectWorkflowArgs = {
 };
 
 
+export type MutationCreateBuildingRuleArgs = {
+  input: BuildingRuleInput;
+};
+
+
 export type MutationCreateCodeWorkflowArgs = {
   categoryId?: InputMaybe<Scalars['ID']['input']>;
   description?: InputMaybe<Scalars['String']['input']>;
@@ -3866,6 +3918,11 @@ export type MutationDeleteAutomationProjectConfigurationArgs = {
 
 export type MutationDeleteAutomationProjectWorkflowArgs = {
   workflowUuid: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteBuildingRuleArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -4713,6 +4770,17 @@ export type MutationUpdateAutomationProjectWorkflowReferencesAllowedArgs = {
 };
 
 
+export type MutationUpdateBuildingRuleArgs = {
+  id: Scalars['ID']['input'];
+  input: BuildingRuleInput;
+};
+
+
+export type MutationUpdateBuildingRuleSuggestionsEnabledArgs = {
+  enabled: Scalars['Boolean']['input'];
+};
+
+
 export type MutationUpdateCodeWorkflowSourceArgs = {
   content: Scalars['String']['input'];
   projectId: Scalars['ID']['input'];
@@ -5542,6 +5610,10 @@ export type Query = {
   automationProjectWorkflowProvidableValues: AutomationProjectConfigurationWorkflowProvidableValues;
   automationProjects: Array<AutomationProject>;
   automationSearch: Array<SearchResult>;
+  buildingRuleGroups: Array<BuildingRuleGroup>;
+  buildingRuleOwners: Array<BuildingRuleOwner>;
+  buildingRuleSuggestionsEnabled: Scalars['Boolean']['output'];
+  buildingRules: Array<BuildingRuleDetails>;
   clusterElementComponentConnections: Array<ComponentConnection>;
   clusterElementDefinition: ClusterElementDefinition;
   clusterElementDefinitions: Array<ClusterElementDefinition>;
@@ -6140,6 +6212,11 @@ export type QueryAutomationSearchArgs = {
   query: Scalars['String']['input'];
   types?: InputMaybe<Array<SearchAssetType>>;
   workspaceId?: InputMaybe<Scalars['ID']['input']>;
+};
+
+
+export type QueryBuildingRuleGroupsArgs = {
+  workspaceId: Scalars['ID']['input'];
 };
 
 

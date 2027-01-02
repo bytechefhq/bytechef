@@ -303,4 +303,34 @@ describe('toToolResultDataPart', () => {
             toToolResultDataPart('reportProblem', JSON.stringify({kind: 'problem-report', title: 'Wrong column'}))?.ok
         ).toBe(false);
     });
+
+    it('maps a building rule suggestion', () => {
+        const result = toToolResultDataPart(
+            'suggestBuildingRule',
+            JSON.stringify({
+                kind: 'building-rule-suggestion',
+                nextStep: 'Wait for the user.',
+                scope: 'WORKSPACE',
+                suggestionId: 'suggestion-1',
+                text: 'Post errors to #alerts',
+            })
+        );
+
+        expect(result).toEqual({
+            data: {
+                kind: 'building-rule-suggestion',
+                scope: 'WORKSPACE',
+                suggestionId: 'suggestion-1',
+                text: 'Post errors to #alerts',
+            },
+            ok: true,
+            type: 'data-building-rule-suggestion',
+        });
+    });
+
+    it('refuses a building rule suggestion without a text', () => {
+        const result = toToolResultDataPart('suggestBuildingRule', JSON.stringify({kind: 'building-rule-suggestion'}));
+
+        expect(result?.ok).toBe(false);
+    });
 });

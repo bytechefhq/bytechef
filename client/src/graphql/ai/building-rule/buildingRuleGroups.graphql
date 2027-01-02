@@ -1,0 +1,11 @@
+query buildingRuleGroups($workspaceId: ID!) {
+    buildingRuleGroups(workspaceId: $workspaceId) {
+        scope
+        editable
+        buildingRules {
+            id
+            scope
+            text
+        }
+    }
+}

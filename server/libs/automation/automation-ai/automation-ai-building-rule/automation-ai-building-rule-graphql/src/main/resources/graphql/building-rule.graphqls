@@ -1,0 +1,52 @@
+extend type Query {
+    buildingRuleGroups(workspaceId: ID!): [BuildingRuleGroup!]!
+    buildingRuleOwners: [BuildingRuleOwner!]!
+    buildingRules: [BuildingRuleDetails!]!
+    buildingRuleSuggestionsEnabled: Boolean!
+}
+
+extend type Mutation {
+    createBuildingRule(input: BuildingRuleInput!): BuildingRule!
+    deleteBuildingRule(id: ID!): Boolean!
+    updateBuildingRule(id: ID!, input: BuildingRuleInput!): BuildingRule!
+    updateBuildingRuleSuggestionsEnabled(enabled: Boolean!): Boolean!
+}
+
+type BuildingRule {
+    id: ID!
+    scope: BuildingRuleScope!
+    text: String!
+}
+
+type BuildingRuleDetails {
+    id: ID!
+    text: String!
+    editable: Boolean!
+    scope: BuildingRuleScope!
+    workspaceId: ID
+    workspaceName: String
+}
+
+type BuildingRuleOwner {
+    scope: BuildingRuleScope!
+    workspaceId: ID
+    workspaceName: String
+}
+
+type BuildingRuleGroup {
+    scope: BuildingRuleScope!
+    editable: Boolean!
+    buildingRules: [BuildingRule!]!
+}
+
+enum BuildingRuleScope {
+    USER
+    WORKSPACE
+    ORGANIZATION
+}
+
+input BuildingRuleInput {
+    scope: BuildingRuleScope!
+    workspaceId: ID
+    text: String!
+}

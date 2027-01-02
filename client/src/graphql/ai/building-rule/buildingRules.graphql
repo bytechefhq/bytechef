@@ -1,0 +1,10 @@
+query buildingRules {
+    buildingRules {
+        id
+        text
+        editable
+        scope
+        workspaceId
+        workspaceName
+    }
+}

@@ -54,7 +54,7 @@ describe('getSettingsNavItems', () => {
 
             const agentsNavItem = findAiGroup(organization)?.items?.find((item) => item.title === 'Agents');
 
-            expect(agentsNavItem).toMatchObject({badge: 'Beta', href: '/settings/ai/rules'});
+            expect(agentsNavItem).toMatchObject({badge: 'Beta', href: '/settings/ai/agents'});
         });
     });
 

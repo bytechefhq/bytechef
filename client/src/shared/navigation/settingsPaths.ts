@@ -17,7 +17,13 @@ export const ORGANIZATION_SETTINGS_PAGES: readonly string[] = [
     'audit-events',
 ];
 
-export const AGENT_RULES_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai/rules`;
+export const ORGANIZATION_AGENTS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai/agents`;
+
+export const AGENT_RULES_SETTINGS_PATH = `${ORGANIZATION_AGENTS_SETTINGS_PATH}/rules`;
+
+export const BUILDING_RULES_SETTINGS_PATH = `${ORGANIZATION_AGENTS_SETTINGS_PATH}/building-rules`;
+
+export const PERSONAL_BUILDING_RULES_SETTINGS_PATH = '/automation/account/building-rules';
 
 export const AI_PROVIDERS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai-providers`;
 
@@ -40,6 +46,8 @@ export const WEB_SEARCH_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai/web-se
 export const AGENTS_SETTINGS_PATH = '/automation/settings/ai/agents';
 
 export const WORKSPACE_AGENT_RULES_SETTINGS_PATH = `${AGENTS_SETTINGS_PATH}/rules`;
+
+export const WORKSPACE_BUILDING_RULES_SETTINGS_PATH = `${AGENTS_SETTINGS_PATH}/building-rules`;
 
 export const MEMORIES_SETTINGS_PATH = `${AGENTS_SETTINGS_PATH}/memories`;
 

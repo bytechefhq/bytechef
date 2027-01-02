@@ -1,11 +1,12 @@
 {
   "$schema": "../../../../../.source/json-schema/docs.meta.json",
   "title": "AI",
-  "description": "AI providers, skills, and memories",
+  "description": "AI providers, skills, memories, and building rules",
   "pages": [
     "ai-providers",
     "web-search",
     "skills",
-    "memories"
+    "memories",
+    "building-rules"
   ]
 }

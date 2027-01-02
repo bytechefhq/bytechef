@@ -1,12 +1,12 @@
 import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
 import {
     AGENTS_SETTINGS_PATH,
-    AGENT_RULES_SETTINGS_PATH,
     AI_HUB_SETTINGS_PATH,
     AI_PROVIDERS_SETTINGS_PATH,
     AI_SKILLS_SETTINGS_PATH,
     BILLING_SETTINGS_PATH,
     EMBEDDED_MEMORIES_SETTINGS_PATH,
+    ORGANIZATION_AGENTS_SETTINGS_PATH,
     ORGANIZATION_SETTINGS_PATH,
     WEB_SEARCH_SETTINGS_PATH,
 } from '@/shared/navigation/settingsPaths';
@@ -101,7 +101,7 @@ const organizationNavItems: SettingsNavItemI[] = [
             },
             {
                 badge: 'Beta',
-                href: AGENT_RULES_SETTINGS_PATH,
+                href: ORGANIZATION_AGENTS_SETTINGS_PATH,
                 title: 'Agents',
             },
         ],

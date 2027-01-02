@@ -1,0 +1,7 @@
+mutation updateBuildingRule($id: ID!, $input: BuildingRuleInput!) {
+    updateBuildingRule(id: $id, input: $input) {
+        id
+        scope
+        text
+    }
+}

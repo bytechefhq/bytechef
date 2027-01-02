@@ -37,6 +37,9 @@ import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.tool.ReportProblemToolCallbacks;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.advisor.UnknownToolRecoveringToolCallingManager;
+import com.bytechef.ai.tool.rule.BuildingRuleContext;
+import com.bytechef.ai.tool.rule.BuildingRulePromptProvider;
+import com.bytechef.ai.tool.rule.BuildingRuleToolCallbacks;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
@@ -76,6 +79,8 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
     private static final Logger log = LoggerFactory.getLogger(CopilotSpringAIAgent.class);
 
     private final @Nullable OverrideChatClientResolver overrideChatClientResolver;
+    private @Nullable BuildingRulePromptProvider buildingRulePromptProvider;
+    private @Nullable BuildingRuleToolCallbacks buildingRuleToolCallbacks;
     private @Nullable ReportProblemToolCallbacks reportProblemToolCallbacks;
     private @Nullable WebSearchToolCallbacks webSearchToolCallbackProvider;
 
@@ -118,6 +123,14 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
                     createAiUsageContext(input), () -> super.run(input, decoratedSubscriber))));
     }
 
+    public void setBuildingRulePromptProvider(@Nullable BuildingRulePromptProvider buildingRulePromptProvider) {
+        this.buildingRulePromptProvider = buildingRulePromptProvider;
+    }
+
+    public void setBuildingRuleToolCallbacks(@Nullable BuildingRuleToolCallbacks buildingRuleToolCallbacks) {
+        this.buildingRuleToolCallbacks = buildingRuleToolCallbacks;
+    }
+
     @Autowired(required = false)
     public void setReportProblemToolCallbacks(@Nullable ReportProblemToolCallbacks reportProblemToolCallbacks) {
         this.reportProblemToolCallbacks = reportProblemToolCallbacks;
@@ -142,6 +155,11 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
         return systemMessage;
     }
 
+    @Override
+    protected SystemMessage createSystemMessage(State state, List<Context> contexts) {
+        return buildSystemMessage(state, contexts);
+    }
+
     protected SystemMessage buildSystemMessage(State state, List<Context> contexts, String... sections) {
         return toSystemMessage(systemMessageContent(state, contexts, sections));
     }
@@ -154,6 +172,14 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
 
         for (String section : sections) {
             content.append("%n%s".formatted(section));
+        }
+
+        BuildingRuleContext buildingRuleContext = getBuildingRuleContext(state);
+
+        if (buildingRulePromptProvider != null && buildingRuleContext != null) {
+            buildingRulePromptProvider
+                .fetchChatPrompt(buildingRuleContext, buildingRuleToolCallbacks != null && hasTools())
+                .ifPresent(buildingRulesPrompt -> content.append("%n%n%s".formatted(buildingRulesPrompt)));
         }
 
         List<String> contextStrings = contexts.stream()
@@ -175,6 +201,10 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
             } else {
                 log.debug("{}: the run has no platform user, so reportProblem is not offered", getClass());
             }
+        }
+
+        if (buildingRuleToolCallbacks != null && hasTools() && getBuildingRuleContext(input.state()) != null) {
+            toolCallbacks.addAll(buildingRuleToolCallbacks.getChatToolCallbacks());
         }
 
         Integer environmentId = webSearchToolCallbackProvider == null ? null : getEnvironmentId(input);
@@ -379,6 +409,22 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
         }
 
         return builder.build();
+    }
+
+    private static @Nullable BuildingRuleContext getBuildingRuleContext(@Nullable State state) {
+        if (state == null || state.get(CopilotConstants.STATE_SCOPED_PROJECT_ID) != null) {
+            return null;
+        }
+
+        Long userId = NumberUtils.asLong(state.get(CopilotConstants.STATE_AUTHENTICATED_USER_ID));
+
+        if (userId == null) {
+            return null;
+        }
+
+        return new BuildingRuleContext(
+            StringUtils.asString(state.get(CopilotConstants.STATE_TENANT_ID)), userId,
+            NumberUtils.asLong(state.get(CopilotConstants.STATE_WORKSPACE_ID)));
     }
 
     private static boolean isPlatformUserRun(RunAgentInput input) {

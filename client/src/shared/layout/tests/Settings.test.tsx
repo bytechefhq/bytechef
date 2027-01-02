@@ -268,6 +268,24 @@ describe('Settings', () => {
     });
 
     it.each([
+        ['EE' as const, true],
+        ['EE' as const, false],
+        ['CE' as const, true],
+        ['CE' as const, false],
+    ])('on edition %s with an administrator %s shows both Agents entries', (edition, tenantAdmin) => {
+        hoisted.edition = edition;
+        hoisted.tenantAdmin = tenantAdmin;
+
+        renderSettings([
+            {href: '/automation/settings/ai/agents', title: 'Workspace Agents'},
+            {href: '/settings/ai/agents', title: 'Organization Agents'},
+        ]);
+
+        expect(screen.getByRole('link', {name: 'Workspace Agents'})).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Organization Agents'})).toBeInTheDocument();
+    });
+
+    it.each([
         ['EE' as const, true, true],
         ['EE' as const, false, false],
         ['CE' as const, true, false],

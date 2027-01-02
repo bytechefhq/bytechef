@@ -18,6 +18,8 @@ import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.ai.tool.rule.BuildingRulePromptProvider;
+import com.bytechef.ai.tool.rule.BuildingRuleToolCallbacks;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
@@ -190,6 +192,8 @@ public class AiHubConfiguration {
         WebSearchToolCallbacks webSearchToolCallbackProvider,
         AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         ObjectProvider<AiHubAppliedSkillResolver> aiHubAppliedSkillResolverProvider,
+        ObjectProvider<BuildingRulePromptProvider> buildingRulePromptProviderProvider,
+        ObjectProvider<BuildingRuleToolCallbacks> buildingRuleToolCallbacksProvider,
         @Qualifier("aiHubAskToolSearchToolCallAdvisor") //
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
@@ -198,7 +202,8 @@ public class AiHubConfiguration {
             AiHubAgentType.AI_HUB_ASK, Mode.ASK, promptAiHubAskResource, aiHubAskToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
             aiHubChatClientResolver, webSearchToolCallbackProvider, aiHubMemoryToolCallbackProvider,
-            aiHubAppliedSkillResolverProvider, toolSearchToolCallAdvisorProvider);
+            aiHubAppliedSkillResolverProvider, buildingRulePromptProviderProvider, buildingRuleToolCallbacksProvider,
+            toolSearchToolCallAdvisorProvider);
     }
 
     @Bean
@@ -210,6 +215,8 @@ public class AiHubConfiguration {
         WebSearchToolCallbacks webSearchToolCallbackProvider,
         AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         ObjectProvider<AiHubAppliedSkillResolver> aiHubAppliedSkillResolverProvider,
+        ObjectProvider<BuildingRulePromptProvider> buildingRulePromptProviderProvider,
+        ObjectProvider<BuildingRuleToolCallbacks> buildingRuleToolCallbacksProvider,
         @Qualifier("aiHubBuildToolSearchToolCallAdvisor") //
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
@@ -218,7 +225,8 @@ public class AiHubConfiguration {
             AiHubAgentType.AI_HUB_BUILD, Mode.BUILD, promptAiHubBuildResource, aiHubBuildToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
             aiHubChatClientResolver, webSearchToolCallbackProvider, aiHubMemoryToolCallbackProvider,
-            aiHubAppliedSkillResolverProvider, toolSearchToolCallAdvisorProvider);
+            aiHubAppliedSkillResolverProvider, buildingRulePromptProviderProvider, buildingRuleToolCallbacksProvider,
+            toolSearchToolCallAdvisorProvider);
     }
 
     @Bean
@@ -386,6 +394,8 @@ public class AiHubConfiguration {
         WebSearchToolCallbacks webSearchToolCallbackProvider,
         AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         ObjectProvider<AiHubAppliedSkillResolver> aiHubAppliedSkillResolverProvider,
+        ObjectProvider<BuildingRulePromptProvider> buildingRulePromptProviderProvider,
+        ObjectProvider<BuildingRuleToolCallbacks> buildingRuleToolCallbacksProvider,
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
 
@@ -417,6 +427,8 @@ public class AiHubConfiguration {
         builder.webSearchToolCallbackProvider(webSearchToolCallbackProvider);
         builder.memoryToolCallbackProvider(aiHubMemoryToolCallbackProvider);
         builder.appliedSkillResolver(aiHubAppliedSkillResolverProvider.getIfAvailable());
+        builder.buildingRulePromptProvider(buildingRulePromptProviderProvider.getIfAvailable());
+        builder.buildingRuleToolCallbacks(buildingRuleToolCallbacksProvider.getIfAvailable());
 
         return builder.build();
     }

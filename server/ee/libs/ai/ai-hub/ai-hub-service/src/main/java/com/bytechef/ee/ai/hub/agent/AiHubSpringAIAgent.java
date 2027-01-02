@@ -33,6 +33,9 @@ import com.bytechef.ai.tool.advisor.TokenUsageLoggerAdvisor;
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ScopedToolContextKeys;
+import com.bytechef.ai.tool.rule.BuildingRuleContext;
+import com.bytechef.ai.tool.rule.BuildingRulePromptProvider;
+import com.bytechef.ai.tool.rule.BuildingRuleToolCallbacks;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
@@ -69,6 +72,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -112,6 +116,8 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     private final @Nullable AiHubAppliedSkillResolver aiHubAppliedSkillResolver;
     private final AiHubChatClientResolver aiHubChatClientResolver;
     private final @Nullable AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider;
+    private final @Nullable BuildingRulePromptProvider buildingRulePromptProvider;
+    private final @Nullable BuildingRuleToolCallbacks buildingRuleToolCallbacks;
     private final Mode mode;
     private final Map<AgentSubscriber, CustomEvent> pendingAppliedSkillsEvents = new ConcurrentHashMap<>();
     private final List<ToolCallback> unwrappedToolCallbacks;
@@ -126,6 +132,8 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         this.aiHubAppliedSkillResolver = builder.aiHubAppliedSkillResolver;
         this.aiHubChatClientResolver = Objects.requireNonNull(builder.aiHubChatClientResolver, "chatClientResolver");
         this.aiHubMemoryToolCallbackProvider = builder.aiHubMemoryToolCallbackProvider;
+        this.buildingRulePromptProvider = builder.buildingRulePromptProvider;
+        this.buildingRuleToolCallbacks = builder.buildingRuleToolCallbacks;
         this.mode = Objects.requireNonNull(builder.mode, "mode");
         this.unwrappedToolCallbacks = List.copyOf(builder.pendingToolCallbacks);
         this.securityContextRehydrator =
@@ -166,6 +174,10 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         if (aiHubMemoryToolCallbackProvider != null && memoryOwner != null) {
             additionalToolCallbacks.addAll(
                 wrapToolCallbacks(aiHubMemoryToolCallbackProvider.getToolCallbacks(memoryOwner)));
+        }
+
+        if (buildingRuleToolCallbacks != null && buildingRuleContext(input.state()) != null) {
+            additionalToolCallbacks.addAll(wrapToolCallbacks(buildingRuleToolCallbacks.getChatToolCallbacks()));
         }
 
         if (aiHubAppliedSkillResolver != null && !appliedSkills(input.state()).isEmpty()) {
@@ -615,6 +627,18 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
                 + aiHubMemoryToolCallbackProvider.getSystemPrompt();
         }
 
+        BuildingRuleContext buildingRuleContext = buildingRuleContext(state);
+
+        if (buildingRulePromptProvider != null && buildingRuleContext != null) {
+            Optional<String> buildingRulesPrompt = buildingRulePromptProvider.fetchChatPrompt(
+                buildingRuleContext, buildingRuleToolCallbacks != null);
+
+            if (buildingRulesPrompt.isPresent()) {
+                resolvedMessage = resolvedMessage + System.lineSeparator() + System.lineSeparator()
+                    + buildingRulesPrompt.get();
+            }
+        }
+
         String message = "%s%n%s%s%n%nState:%n%s%n%nContext:%n%s%n".formatted(
             resolvedMessage, ADDITIONAL_RULES, appliedSkillsSection(state), withoutServerKeys(state),
             String.join("\n", contextStrings));
@@ -625,6 +649,22 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         systemMessage.setContent(message);
 
         return systemMessage;
+    }
+
+    private static @Nullable BuildingRuleContext buildingRuleContext(@Nullable State state) {
+        if (state == null) {
+            return null;
+        }
+
+        Long userId = NumberUtils.asLong(state.get(AiHubStateKeys.AUTHENTICATED_USER_ID));
+
+        if (userId == null) {
+            return null;
+        }
+
+        return new BuildingRuleContext(
+            StringUtils.asString(state.get(AiHubStateKeys.VERIFIED_TENANT_ID)), userId,
+            NumberUtils.asLong(state.get(AiHubStateKeys.VERIFIED_WORKSPACE_ID)));
     }
 
     private static String appliedSkillsSection(@Nullable State state) {
@@ -763,6 +803,8 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         private @Nullable SecurityContextRehydrator securityContextRehydrator;
         private @Nullable AiHubApprovalGate aiHubApprovalGate;
         private @Nullable AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider;
+        private @Nullable BuildingRulePromptProvider buildingRulePromptProvider;
+        private @Nullable BuildingRuleToolCallbacks buildingRuleToolCallbacks;
         private @Nullable Mode mode;
         private @Nullable WebSearchToolCallbacks webSearchToolCallbackProvider;
         private final List<ToolCallback> pendingToolCallbacks = new ArrayList<>();
@@ -810,6 +852,20 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
             @Nullable AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider) {
 
             this.aiHubMemoryToolCallbackProvider = aiHubMemoryToolCallbackProvider;
+
+            return this;
+        }
+
+        @SuppressFBWarnings("EI_EXPOSE_REP2")
+        public Builder buildingRulePromptProvider(@Nullable BuildingRulePromptProvider buildingRulePromptProvider) {
+            this.buildingRulePromptProvider = buildingRulePromptProvider;
+
+            return this;
+        }
+
+        @SuppressFBWarnings("EI_EXPOSE_REP2")
+        public Builder buildingRuleToolCallbacks(@Nullable BuildingRuleToolCallbacks buildingRuleToolCallbacks) {
+            this.buildingRuleToolCallbacks = buildingRuleToolCallbacks;
 
             return this;
         }

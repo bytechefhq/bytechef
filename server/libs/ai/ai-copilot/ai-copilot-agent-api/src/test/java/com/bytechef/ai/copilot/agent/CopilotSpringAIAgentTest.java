@@ -19,6 +19,7 @@ package com.bytechef.ai.copilot.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -43,6 +44,9 @@ import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.tool.ReportProblemToolCallbacks;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
+import com.bytechef.ai.tool.rule.BuildingRuleContext;
+import com.bytechef.ai.tool.rule.BuildingRulePromptProvider;
+import com.bytechef.ai.tool.rule.BuildingRuleToolCallbacks;
 import com.bytechef.automation.configuration.tool.agent.ConverterSpringAIAgent;
 import com.bytechef.platform.ai.llm.NoChatProviderActivatedException;
 import com.bytechef.platform.ai.usage.AiUsageContext;
@@ -57,6 +61,7 @@ import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -725,6 +730,95 @@ class CopilotSpringAIAgentTest {
             } catch (AGUIException exception) {
                 throw new IllegalStateException(exception);
             }
+        }
+    }
+
+    @Nested
+    class BuildingRulesTest {
+
+        @Test
+        void testGivesTheRulesAndTheToolsToAPlatformUser() throws AGUIException {
+            BuildingRulePromptProvider buildingRulePromptProvider = mock(BuildingRulePromptProvider.class);
+            BuildingRuleToolCallbacks buildingRuleToolCallbacks = mock(BuildingRuleToolCallbacks.class);
+            ToolCallback buildingRuleToolCallback = mock(ToolCallback.class);
+
+            when(
+                buildingRulePromptProvider.fetchChatPrompt(
+                    new BuildingRuleContext("acme", 7L, 1L), true))
+                        .thenReturn(Optional.of("RULES 100%s"));
+            when(buildingRuleToolCallbacks.getChatToolCallbacks()).thenReturn(List.of(buildingRuleToolCallback));
+
+            CopilotSpringAIAgent copilotSpringAIAgent = newAgent(List.of(mock(ToolCallback.class)));
+
+            copilotSpringAIAgent.setBuildingRulePromptProvider(buildingRulePromptProvider);
+            copilotSpringAIAgent.setBuildingRuleToolCallbacks(buildingRuleToolCallbacks);
+
+            State state = newPlatformUserState();
+
+            assertThat(copilotSpringAIAgent.additionalToolCallbacks(newInput(state)))
+                .containsExactly(buildingRuleToolCallback);
+            assertThat(copilotSpringAIAgent.systemMessageContent(state, List.of(), "section"))
+                .containsSubsequence("system", "section", "RULES 100%s", "State:");
+        }
+
+        @Test
+        void testAnAgentWithoutToolsOnlyGetsTheRules() throws AGUIException {
+            BuildingRulePromptProvider buildingRulePromptProvider = mock(BuildingRulePromptProvider.class);
+            BuildingRuleToolCallbacks buildingRuleToolCallbacks = mock(BuildingRuleToolCallbacks.class);
+
+            when(buildingRulePromptProvider.fetchChatPrompt(any(), eq(false))).thenReturn(Optional.of("RULES"));
+
+            CopilotSpringAIAgent copilotSpringAIAgent = newAgent(List.of());
+
+            copilotSpringAIAgent.setBuildingRulePromptProvider(buildingRulePromptProvider);
+            copilotSpringAIAgent.setBuildingRuleToolCallbacks(buildingRuleToolCallbacks);
+
+            State state = newPlatformUserState();
+
+            assertThat(copilotSpringAIAgent.additionalToolCallbacks(newInput(state))).isEmpty();
+            assertThat(copilotSpringAIAgent.systemMessageContent(state, List.of())).contains("RULES");
+        }
+
+        @Test
+        void testRunsWithoutAPlatformUserGetNeither() throws AGUIException {
+            BuildingRulePromptProvider buildingRulePromptProvider = mock(BuildingRulePromptProvider.class);
+            BuildingRuleToolCallbacks buildingRuleToolCallbacks = mock(BuildingRuleToolCallbacks.class);
+
+            CopilotSpringAIAgent copilotSpringAIAgent = newAgent(List.of(mock(ToolCallback.class)));
+
+            copilotSpringAIAgent.setBuildingRulePromptProvider(buildingRulePromptProvider);
+            copilotSpringAIAgent.setBuildingRuleToolCallbacks(buildingRuleToolCallbacks);
+
+            State scopedState = newPlatformUserState();
+
+            scopedState.set(CopilotConstants.STATE_SCOPED_PROJECT_ID, 3L);
+
+            for (State state : List.of(new State(), scopedState)) {
+                assertThat(copilotSpringAIAgent.additionalToolCallbacks(newInput(state))).isEmpty();
+                assertThat(copilotSpringAIAgent.systemMessageContent(state, List.of())).startsWith("system");
+            }
+
+            verifyNoInteractions(buildingRulePromptProvider, buildingRuleToolCallbacks);
+        }
+
+        private static CopilotSpringAIAgent newAgent(List<ToolCallback> toolCallbacks) throws AGUIException {
+            return ConverterSpringAIAgent.builder()
+                .agentId("test")
+                .chatModel(mock(ChatModel.class))
+                .systemMessage("system")
+                .state(new State())
+                .toolCallbacks(toolCallbacks)
+                .build();
+        }
+
+        private static State newPlatformUserState() {
+            State state = new State();
+
+            state.set(CopilotConstants.STATE_AUTHENTICATED_USER_ID, 7L);
+            state.set(CopilotConstants.STATE_TENANT_ID, "acme");
+            state.set(CopilotConstants.STATE_WORKSPACE_ID, 1L);
+
+            return state;
         }
     }
 

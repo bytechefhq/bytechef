@@ -17,15 +17,21 @@
 package com.bytechef.ai.copilot.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.agui.core.context.Context;
 import com.agui.core.exception.AGUIException;
 import com.agui.core.message.SystemMessage;
 import com.agui.core.state.State;
+import com.bytechef.ai.copilot.constant.CopilotConstants;
+import com.bytechef.ai.tool.rule.BuildingRulePromptProvider;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ChatModel;
 
@@ -84,6 +90,28 @@ class CopilotSpringAIAgentSystemMessageTest {
 
         assertThat(systemMessage.getContent()).isEqualTo(agent.systemMessageContent(state, CONTEXTS, "Rules"));
         assertThat(systemMessage.getId()).isNotBlank();
+    }
+
+    @Test
+    void testAnAgentWithoutItsOwnSystemMessageFollowsTheBuildingRules() throws Exception {
+        BuildingRulePromptProvider buildingRulePromptProvider = mock(BuildingRulePromptProvider.class);
+
+        when(buildingRulePromptProvider.fetchChatPrompt(any(), anyBoolean()))
+            .thenReturn(Optional.of("Add an error handler"));
+
+        TestAgent agent = newAgent();
+
+        agent.setBuildingRulePromptProvider(buildingRulePromptProvider);
+
+        State state = new State(
+            new HashMap<>(
+                Map.of(
+                    CopilotConstants.STATE_AUTHENTICATED_USER_ID, 1L, CopilotConstants.STATE_TENANT_ID, "public",
+                    CopilotConstants.STATE_WORKSPACE_ID, 1L)));
+
+        SystemMessage systemMessage = agent.createSystemMessage(state, CONTEXTS);
+
+        assertThat(systemMessage.getContent()).contains("Add an error handler");
     }
 
     private static TestAgent newAgent() throws AGUIException {
