@@ -19,20 +19,25 @@ import AppStatusSwitch from '@/pages/automation/apps/components/AppStatusSwitch'
 import AppVersionsTab from '@/pages/automation/apps/components/AppVersionsTab';
 import {APP_DEPLOY_SCOPE, APP_KIND_LABELS, APP_MANAGE_SCOPE} from '@/pages/automation/apps/constants';
 import ProjectBreadcrumb from '@/pages/automation/project/components/project-header/components/ProjectBreadcrumb';
+import ProjectHistoryButton from '@/pages/automation/project/components/project-header/components/ProjectHistoryButton';
 import ProjectItemSelect from '@/pages/automation/project/components/project-header/components/ProjectItemSelect';
 import ProjectPublishDeployButtons from '@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons';
 import ProjectsLeftSidebar from '@/pages/automation/project/components/projects-sidebar/ProjectsLeftSidebar';
 import useProjectOfItem from '@/pages/automation/project/hooks/useProjectOfItem';
 import useProjectsLeftSidebarStore from '@/pages/automation/project/stores/useProjectsLeftSidebarStore';
 import LeftSidebarButton from '@/shared/layout/LeftSidebarButton';
+import {Project} from '@/shared/middleware/automation/configuration';
 import {
     App as AppType,
+    AppKind,
+    AppVersionsQuery,
     EnvironmentEnum,
     useAppPreviewQuery,
     useAppQuery,
     useMyWorkspaceScopesQuery,
 } from '@/shared/middleware/graphql';
 import {useGetProjectWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
+import {useQueryClient} from '@tanstack/react-query';
 import {EditIcon, EllipsisVerticalIcon, TrashIcon} from 'lucide-react';
 import {useState} from 'react';
 import {useNavigate, useParams} from 'react-router-dom';
@@ -52,6 +57,8 @@ const AppDetail = () => {
     );
 
     const navigate = useNavigate();
+
+    const queryClient = useQueryClient();
 
     const {appId = '', projectId} = useParams<{appId: string; projectId: string}>();
 
@@ -81,14 +88,21 @@ const AppDetail = () => {
 
     const previewAppInstance = previewData?.appPreview?.appInstance;
 
-    const handleDeleted = () => {
-        const firstProjectWorkflowId = projectWorkflows?.[0]?.projectWorkflowId;
-
+    const leavePage = (firstProjectWorkflowId?: number) =>
         navigate(
             app && firstProjectWorkflowId !== undefined
                 ? `/automation/projects/${app.projectId}/project-workflows/${firstProjectWorkflowId}`
                 : '/automation/projects'
         );
+
+    const handleDeleted = () => leavePage(projectWorkflows?.[0]?.projectWorkflowId);
+
+    const handleProjectRestored = (restoredProject: Project, projectVersion: number) => {
+        const appVersions = queryClient.getQueryData<AppVersionsQuery>(['appVersions', {appId}])?.appVersions;
+
+        if (appVersions && !appVersions.some((appVersion) => appVersion.projectVersion === projectVersion)) {
+            return leavePage(restoredProject.projectWorkflowIds?.[0]);
+        }
     };
 
     return (
@@ -148,6 +162,10 @@ const AppDetail = () => {
 
                             {project && <ProjectPublishDeployButtons project={project} />}
 
+                            {project && (
+                                <ProjectHistoryButton onProjectRestored={handleProjectRestored} project={project} />
+                            )}
+
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button
@@ -204,7 +222,9 @@ const AppDetail = () => {
 
                                         <TabsTrigger value="preview">Preview</TabsTrigger>
 
-                                        <TabsTrigger value="versions">Versions</TabsTrigger>
+                                        {app.kind === AppKind.Standalone && (
+                                            <TabsTrigger value="versions">Versions</TabsTrigger>
+                                        )}
 
                                         <TabsTrigger value="activity">Activity</TabsTrigger>
                                     </TabsList>
@@ -225,9 +245,11 @@ const AppDetail = () => {
                                         <AppPreviewTab app={app} />
                                     </TabsContent>
 
-                                    <TabsContent value="versions">
-                                        <AppVersionsTab app={app} />
-                                    </TabsContent>
+                                    {app.kind === AppKind.Standalone && (
+                                        <TabsContent value="versions">
+                                            <AppVersionsTab app={app} />
+                                        </TabsContent>
+                                    )}
 
                                     <TabsContent value="activity">
                                         {previewAppInstance ? (
