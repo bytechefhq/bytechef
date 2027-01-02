@@ -479,6 +479,24 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.toastError).not.toHaveBeenCalled();
         });
 
+        it('skips toast for email change errors, which the account pages show themselves', async () => {
+            renderHook(() => useFetchInterceptor());
+
+            hoisted.registeredHandlers!.response(
+                createMockResponse({
+                    jsonData: {entityClass: 'AdminUserDTO', errorKey: 116},
+                    status: 400,
+                    url: 'http://localhost/api/account/email-change/confirm',
+                })
+            );
+
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+        });
+
         it('skips toast for resume errors, which the approval surfaces show themselves', async () => {
             renderHook(() => useFetchInterceptor());
 

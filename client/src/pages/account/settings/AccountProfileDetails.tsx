@@ -1,6 +1,7 @@
 import Button from '@/components/Button/Button';
 import {Input} from '@/components/Input/Input';
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
+import AccountProfilePendingEmail from '@/pages/account/settings/AccountProfilePendingEmail';
 import {useAccountStore} from '@/pages/account/settings/stores/useAccountStore';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {zodResolver} from '@hookform/resolvers/zod';
@@ -40,10 +41,20 @@ const AccountProfileDetails = () => {
         resolver: zodResolver(formSchema),
     });
 
-    const handleSubmit = ({email, firstName, lastName}: z.infer<typeof formSchema>) => {
+    const {dirtyFields} = form.formState;
+
+    const handleSubmit = async ({email, firstName, lastName}: z.infer<typeof formSchema>) => {
+        let currentEmail: string | undefined = email;
+
+        if (!dirtyFields.email) {
+            const currentAccount = await getAccount().catch(() => undefined);
+
+            currentEmail = currentAccount?.email ?? email;
+        }
+
         updateAccount({
             ...account,
-            email,
+            email: currentEmail,
             firstName,
             lastName,
         });
@@ -61,7 +72,13 @@ const AccountProfileDetails = () => {
         if (updateSuccess) {
             toast('Account has been updated.');
 
-            void getAccount();
+            getAccount()
+                .then((updatedAccount) => {
+                    if (updatedAccount?.email) {
+                        form.resetField('email', {defaultValue: updatedAccount.email});
+                    }
+                })
+                .catch(() => toast.error('Failed to load your account. Reload the page.'));
         }
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -130,6 +147,8 @@ const AccountProfileDetails = () => {
                                 </FormItem>
                             )}
                         />
+
+                        {account.pendingEmail && <AccountProfilePendingEmail pendingEmail={account.pendingEmail} />}
 
                         <div className="flex justify-end">
                             <Button label="Save" type="submit" />
