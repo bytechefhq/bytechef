@@ -1660,6 +1660,12 @@ person, app and source.
   lines of the source from that line on. `getAppSelection` returns it over MCP. In the AI Hub
   `ByteChefAppUiAgentToolCallback` adds it to the request itself, marked as data, so it also works after an approval and a
   retry. A selection that cannot be read is left out there.
+- **Buttons in the AI Hub.** A preview inside another page (`isInPanel` in `ViewerPage.tsx`) shows neither its bar nor the
+  line of the selected part. It posts `appViewerButtons` with the state of its buttons, `AiHubAppViewerButtons` draws
+  them beside Undo with the same `ViewerButtons`, and a press comes back as `pressAppViewerButton`. Both sides check the
+  origin and the source window, so neither the app nor its frame can send them. `focusAppViewerButton` returns the focus,
+  and the panel follows it only while its frame has the focus. A published app keeps its bar everywhere.
+  The lines of the viewer follow the dark mode of the page around it (`usePanelDarkMode`), the app and its chat stay light.
 - **AI Hub page.** The viewer page posts `appSelection` to its parent, and `useAppSelection` puts it into
   `useAiHubAppSelectionStore` for the chip. The state of the chat carries only `selectedAppId`, from which the system
   message says that a part is selected. `removeAppSelection` deletes the stored one when the run that could use it has
