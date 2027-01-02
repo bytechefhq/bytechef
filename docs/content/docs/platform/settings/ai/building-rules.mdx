@@ -16,7 +16,7 @@ Each rule has a scope. Three pages show the rules, so you find them next to the 
 | Page | Shows |
 |---|---|
 | **Settings → Organization → AI → Agents → Building Rules** (`/settings/ai/agents/building-rules`) | All rules you can see, with filters by scope and by workspace |
-| **Settings → Current Workspace → AI → Agents → Building Rules** (`/automation/settings/ai/agents/building-rules`) | The rules of the current workspace and its projects, and the organization rules, read only |
+| **Settings → Current Workspace → AI → Agents → Building Rules** (`/automation/settings/ai/agents/building-rules`) | The rules of the current workspace, and the organization rules, read only |
 | **Your Account → Building Rules** (`/automation/account/building-rules`) | Your personal rules |
 
 Everybody can open these pages, in both editions.
@@ -24,15 +24,14 @@ Everybody can open these pages, in both editions.
 | Scope | Applies to | Who can change the rules |
 |---|---|---|
 | **Only me** | You, in every workspace | You. Nobody else sees them, not even organization admins |
-| **Project** | Everybody who builds in the project | People who can change the settings of the project |
 | **Workspace** | Everybody who builds in the workspace | Workspace admins |
 | **Organization** | Everybody, in every workspace | Organization admins |
 
-The organization page shows the rules of the organization, your own rules, and the rules of the workspaces you can open and their projects. Organization admins see the rules of every workspace. A rule you cannot change is marked **Read only**.
+The organization page shows the rules of the organization, your own rules, and the rules of the workspaces you can open. Organization admins see the rules of every workspace. A rule you cannot change is marked **Read only**.
 
 On the organization page, you can filter the list by scope or by workspace. With a workspace selected, the list also shows the rules that apply everywhere. The workspace filter appears when there is more than one workspace.
 
-A scope holds up to 20 rules, for example 20 for each project, and a rule has up to 300 characters.
+A scope holds up to 20 rules, for example 20 for each workspace, and a rule has up to 300 characters.
 
 ---
 
@@ -51,7 +50,7 @@ A change applies from the next message in a chat.
 ## Which rule wins
 
 - What you ask for in the chat wins over a rule. The assistant does what you ask and says which rule it did not follow.
-- When two rules contradict each other, the wider one wins: organization, then workspace, then project, then personal.
+- When two rules contradict each other, the wider one wins: organization, then workspace, then personal.
 - A rule cannot give an assistant more rights. Permissions, tool approvals and agent rules apply as before. A building rule is guidance for a model, not a guarantee, so do not use it to block something.
 
 ---
