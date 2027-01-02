@@ -125,7 +125,7 @@ Starting with this release, a published workflow keeps using the version of each
 
 - **Workflows published before the upgrade** keep the skill text they have at the time of the upgrade, until you publish them again. The upgrade sets this up for you.
 - **During a rolling upgrade**, do not edit skills or publish anything until every server runs the new version. A server that still runs the old version does not record which skill version a published workflow uses.
-- **If a published workflow cannot be read**, the upgrade skips it, writes a warning with the workflow's ID to the server log, and continues. No skill version is recorded for it. Fix the workflow and publish it again.
+- **Published workflows stored as YAML** are not covered by the upgrade. They keep using the latest text of a skill until you publish them again.
 
 ## Before every upgrade
 
