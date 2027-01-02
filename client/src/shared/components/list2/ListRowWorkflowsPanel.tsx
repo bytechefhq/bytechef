@@ -9,10 +9,10 @@ interface ListRowWorkflowsPanelProps {
 }
 
 const ListRowWorkflowsPanel = ({children, className, embedded}: ListRowWorkflowsPanelProps) => (
-    <CollapsibleContent className={embedded ? 'pb-1.5 pl-12' : 'pr-1.5 pb-1.5 pl-12'}>
+    <CollapsibleContent className={embedded ? 'pb-1.5 pl-12 [li:last-child>div>div>&]:pb-0' : 'pr-1.5 pb-1.5 pl-12'}>
         <div
             className={twMerge(
-                'rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-2 pr-1.5 pl-3',
+                'rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary p-1.5',
                 embedded
                     ? '[&_li]:pr-0 [&_li>div:last-child]:-mr-1.5 [&_li>div:last-child>button:last-child]:mx-1.5 [&_li>div:last-child>button:last-child]:w-6'
                     : '[&_li]:pr-1.5',
