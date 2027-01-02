@@ -1,0 +1,69 @@
+{
+  "bridge": [ {
+    "text": "I ask the helper."
+  }, {
+    "other": {
+      "__eventType": "tool_execution",
+      "confidence": null,
+      "inputs": {
+        "message": "Help"
+      },
+      "output": "{\"status\":\"completed\",\"result\":{\"message\":\"The helper answers.\"}}",
+      "reasoning": null,
+      "toolName": "helper"
+    }
+  }, {
+    "text": "It said"
+  }, {
+    "text": " yes."
+  }, {
+    "end": "complete"
+  }, {
+    "end": "complete"
+  } ],
+  "reply": "It said yes.",
+  "state": "COMPLETED",
+  "endReason": null,
+  "text": "I ask the helper.It said yes.",
+  "stream": [ {
+    "event": "snapshot",
+    "data": {
+      "message": {
+        "id": "m2",
+        "role": "ASSISTANT",
+        "state": "RUNNING",
+        "endReason": null,
+        "text": ""
+      }
+    }
+  }, {
+    "event": "text",
+    "data": {
+      "offset": 0,
+      "text": "I ask the helper."
+    }
+  }, {
+    "event": "text",
+    "data": {
+      "offset": 17,
+      "text": "It said"
+    }
+  }, {
+    "event": "text",
+    "data": {
+      "offset": 24,
+      "text": " yes."
+    }
+  }, {
+    "event": "done",
+    "data": {
+      "message": {
+        "id": "m2",
+        "role": "ASSISTANT",
+        "state": "COMPLETED",
+        "endReason": null,
+        "text": "I ask the helper.It said yes."
+      }
+    }
+  } ]
+}

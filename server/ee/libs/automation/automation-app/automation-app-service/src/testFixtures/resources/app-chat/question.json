@@ -1,0 +1,49 @@
+{
+  "bridge": [ {
+    "other": {
+      "__eventType": "ask_user_question",
+      "resumeUrl": "http://localhost:8080/job/resume/RESUME_TOKEN",
+      "questions": [ {
+        "header": "Color",
+        "multiSelect": false,
+        "options": [ {
+          "label": "Blue",
+          "description": "A cold color"
+        }, {
+          "label": "Red",
+          "description": "A warm color"
+        } ],
+        "question": "Which color do you want?"
+      } ]
+    }
+  }, {
+    "end": "suspend"
+  } ],
+  "reply": null,
+  "state": "STOPPED",
+  "endReason": "QUESTION",
+  "text": "",
+  "stream": [ {
+    "event": "snapshot",
+    "data": {
+      "message": {
+        "id": "m2",
+        "role": "ASSISTANT",
+        "state": "RUNNING",
+        "endReason": null,
+        "text": ""
+      }
+    }
+  }, {
+    "event": "done",
+    "data": {
+      "message": {
+        "id": "m2",
+        "role": "ASSISTANT",
+        "state": "STOPPED",
+        "endReason": "QUESTION",
+        "text": ""
+      }
+    }
+  } ]
+}

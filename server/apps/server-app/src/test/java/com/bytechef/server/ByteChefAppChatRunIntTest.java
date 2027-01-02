@@ -42,7 +42,9 @@ import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.ee.automation.app.agent.AppAgentResolver;
 import com.bytechef.ee.automation.app.agent.AppAgentResolver.ResolvedAgent;
+import com.bytechef.ee.automation.app.chat.AppChatAnswerRegistry;
 import com.bytechef.ee.automation.app.chat.AppChatAnswerSweepJob;
+import com.bytechef.ee.automation.app.chat.AppChatListener;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
@@ -161,6 +163,9 @@ class ByteChefAppChatRunIntTest {
 
     @Autowired
     private AppChatAnswerSweepJob appChatAnswerSweepJob;
+
+    @Autowired
+    private AppChatAnswerRegistry appChatAnswerRegistry;
 
     @Autowired
     private AppConversationFacade appConversationFacade;
@@ -594,7 +599,8 @@ class ByteChefAppChatRunIntTest {
 
         assertThat(answer.role()).isEqualTo(AppConversationMessageRole.ASSISTANT);
 
-        assertAnswer(conversationId, AppConversationMessageState.COMPLETED, null, "The sum is 42.");
+        assertAnswer(
+            conversationId, AppConversationMessageState.COMPLETED, null, "Let me add.\n\nThe sum is 42.");
 
         scriptedModelServer.answerText("Still here.");
 
@@ -608,7 +614,7 @@ class ByteChefAppChatRunIntTest {
 
         assertThat(conversation.id()).isEqualTo(conversationId);
         assertThat(conversation.messages()).extracting(AppConversationMessageDTO::text)
-            .containsExactly("Add 40 and 2", "The sum is 42.", "Are you there?", "Still here.");
+            .containsExactly("Add 40 and 2", "Let me add.\n\nThe sum is 42.", "Are you there?", "Still here.");
         assertThat(getLastModelMessages()).contains("Add 40 and 2", "The sum is 42.", "Are you there?");
     }
 
@@ -668,13 +674,7 @@ class ByteChefAppChatRunIntTest {
 
         assertThat(hold.awaitReached()).isTrue();
 
-        Object bridgeCache = Objects.requireNonNull(ReflectionTestUtils.getField(sseStreamBridgeRegistry, "bridges"));
-
-        Map<?, ?> bridges = Objects.requireNonNull(ReflectionTestUtils.invokeMethod(bridgeCache, "asMap"));
-
-        assertThat(bridges).isNotEmpty();
-
-        bridges.clear();
+        clearBridges();
 
         hold.release();
 
@@ -774,7 +774,112 @@ class ByteChefAppChatRunIntTest {
             return true;
         });
 
-        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.PERSON, "");
+        assertAnswer(conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.PERSON, "One");
+
+        hold.release();
+
+        assertNextAnswerWorks(conversationId);
+    }
+
+    @Test
+    void testTextArrivesOverTheStream() throws InterruptedException {
+        createApp(createAgent("Teller"));
+
+        Hold hold = scriptedModelServer.answerTextWithHoldAfterTheFirstPiece("One", " two", " three");
+
+        String conversationId = newId();
+
+        AppConversationMessageDTO answer = sendToApp(conversationId, "Count");
+
+        RecordingListener recordingListener = listen(conversationId);
+
+        assertThat(hold.awaitReached()).isTrue();
+
+        await().atMost(TIMEOUT)
+            .untilAsserted(() -> assertThat(recordingListener.getText()).isEqualTo("One"));
+
+        RecordingListener lateRecordingListener = listen(conversationId);
+
+        await().atMost(TIMEOUT)
+            .untilAsserted(() -> assertThat(lateRecordingListener.snapshots).containsExactly("One"));
+
+        assertThat(recordingListener.ends).isEmpty();
+        assertThat(getLastMessage(conversationId)
+            .state()).isEqualTo(AppConversationMessageState.RUNNING);
+
+        hold.release();
+
+        AppConversationMessageDTO endedAnswer = new AppConversationMessageDTO(
+            answer.id(), AppConversationMessageRole.ASSISTANT, AppConversationMessageState.COMPLETED, null,
+            "One two three");
+
+        for (RecordingListener currentRecordingListener : List.of(recordingListener, lateRecordingListener)) {
+            await().atMost(TIMEOUT)
+                .untilAsserted(() -> assertThat(currentRecordingListener.ends).containsExactly(endedAnswer));
+
+            assertThat(currentRecordingListener.getText()).isEqualTo("One two three");
+        }
+
+        assertThat(getLastMessage(conversationId)).isEqualTo(endedAnswer);
+        assertThat(listen(conversationId).snapshots).containsExactly("One two three");
+    }
+
+    @Test
+    void testAnswerSurvivesALostBridge() throws InterruptedException {
+        createApp(createAgent("Teller"));
+
+        Hold hold = scriptedModelServer.answerTextWithHoldAfterTheFirstPiece("One", " two");
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Count");
+
+        assertThat(hold.awaitReached()).isTrue();
+
+        loseLiveText();
+
+        RecordingListener recordingListener = listen(conversationId);
+
+        hold.release();
+
+        await().atMost(TIMEOUT)
+            .untilAsserted(() -> assertThat(recordingListener.ends).extracting(AppConversationMessageDTO::text)
+                .containsExactly("One two"));
+
+        assertAnswer(conversationId, AppConversationMessageState.COMPLETED, null, "One two");
+    }
+
+    @Test
+    void testAnswerWorksAfterOneThatWasCutByARestart() throws InterruptedException {
+        createApp(createAgent("Teller"));
+
+        Hold hold = scriptedModelServer.answerTextWithHoldAfterTheFirstPiece("One", " two");
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Count");
+
+        assertThat(hold.awaitReached()).isTrue();
+
+        await().atMost(TIMEOUT)
+            .untilAsserted(() -> assertThat(getLastMessage(conversationId)
+                .text()).isEqualTo("One"));
+
+        loseLiveText();
+
+        RecordingListener recordingListener = listen(conversationId);
+
+        jdbcTemplate.update(
+            "UPDATE app_conversation_message SET created_date = created_date - INTERVAL '11 minutes' WHERE state = 0");
+
+        sweepAnswers();
+
+        assertAnswer(
+            conversationId, AppConversationMessageState.STOPPED, AppConversationEndReason.TIME_LIMIT, "One");
+
+        await().atMost(TIMEOUT)
+            .untilAsserted(() -> assertThat(recordingListener.ends).extracting(AppConversationMessageDTO::state)
+                .containsExactly(AppConversationMessageState.STOPPED));
 
         hold.release();
 
@@ -982,6 +1087,16 @@ class ByteChefAppChatRunIntTest {
             .untilAsserted(() -> assertThat(getStatus(jobId)).isEqualTo(status));
     }
 
+    private void clearBridges() {
+        Object bridgeCache = Objects.requireNonNull(ReflectionTestUtils.getField(sseStreamBridgeRegistry, "bridges"));
+
+        Map<?, ?> bridges = Objects.requireNonNull(ReflectionTestUtils.invokeMethod(bridgeCache, "asMap"));
+
+        assertThat(bridges).isNotEmpty();
+
+        bridges.clear();
+    }
+
     private long countJobs() {
         return Objects.requireNonNull(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM job", Long.class));
     }
@@ -1109,6 +1224,20 @@ class ByteChefAppChatRunIntTest {
             new AgentNeed(UUID.fromString(project.uuid()), getWorkflowUuid(aiAgent), null));
 
         return resolvedAgent.orElseThrow();
+    }
+
+    private RecordingListener listen(String conversationId) {
+        RecordingListener recordingListener = new RecordingListener();
+
+        asPerson(() -> appConversationFacade.listen(conversationId, recordingListener));
+
+        return recordingListener;
+    }
+
+    private void loseLiveText() {
+        clearBridges();
+
+        appChatAnswerRegistry.stop();
     }
 
     private String getAgentToolName(AiAgentDTO aiAgent) {
@@ -1349,6 +1478,47 @@ class ByteChefAppChatRunIntTest {
                 .filter(String.class::isInstance)
                 .map(String.class::cast)
                 .toList();
+        }
+    }
+
+    private static final class RecordingListener implements AppChatListener {
+
+        private final List<AppConversationMessageDTO> ends = new CopyOnWriteArrayList<>();
+        private final List<String> snapshots = new CopyOnWriteArrayList<>();
+        private final StringBuffer textBuffer = new StringBuffer();
+
+        @Override
+        public void onSnapshot(AppConversationMessageDTO answer) {
+            textBuffer.setLength(0);
+            textBuffer.append(answer.text());
+
+            snapshots.add(answer.text());
+        }
+
+        @Override
+        public void onText(int offset, String text) {
+            assertThat(offset).isEqualTo(textBuffer.length());
+
+            textBuffer.append(text);
+        }
+
+        @Override
+        public void onWorking() {
+            assertThat(ends).isEmpty();
+        }
+
+        @Override
+        public void onEnd(AppConversationMessageDTO answer) {
+            ends.add(answer);
+        }
+
+        @Override
+        public void onClose() {
+            assertThat(ends).isEmpty();
+        }
+
+        String getText() {
+            return textBuffer.toString();
         }
     }
 }

@@ -226,6 +226,27 @@ class AppConversationServiceIntTest {
     }
 
     @Test
+    void testEndWithoutATextKeepsTheStoredText() {
+        AppConversation appConversation = createConversation(userId, AGENT_WORKFLOW_UUID);
+
+        AppConversationMessage answer = startAnswer(appConversation, "Hello");
+
+        appConversationService.updateText(answer.getId(), "Let me", Instant.now());
+        appConversationService.updateEndReason(answer.getId(), AppConversationEndReason.PERSON);
+
+        assertThat(appConversationService.finishAnswer(answer.getId(), AppConversationMessageState.STOPPED)).isTrue();
+        assertThat(appConversationService.finishAnswer(answer.getId(), AppConversationMessageState.FAILED)).isFalse();
+
+        AppConversationMessage storedAnswer = getAnswer(answer);
+
+        assertThat(storedAnswer.getEndReason()).isEqualTo(AppConversationEndReason.PERSON);
+        assertThat(storedAnswer.getFinishedDate()).isNotNull();
+        assertThat(storedAnswer.getState()).isEqualTo(AppConversationMessageState.STOPPED);
+        assertThat(storedAnswer.getText()).isEqualTo("Let me");
+        assertThat(startAnswer(appConversation, "Again")).isNotNull();
+    }
+
+    @Test
     void testFinishingTwiceKeepsTheFirstEnd() {
         AppConversation appConversation = createConversation(userId, AGENT_WORKFLOW_UUID);
 

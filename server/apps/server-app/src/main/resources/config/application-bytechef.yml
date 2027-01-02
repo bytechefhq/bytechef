@@ -144,6 +144,8 @@ bytechef:
       max-answer-length: 200000
       # Longest message a person can send, in characters.
       max-message-length: 8000
+      # Open streams of live text of one person at the same time, on each server.
+      max-open-streams: 5
       # Answers of one person that can run at the same time.
       max-running-answers: 3
       # Messages of one person in one app per day (UTC).
@@ -156,6 +158,8 @@ bytechef:
       retention-cron: "0 45 2 * * *"
       # How many days a conversation is kept after its last message.
       retention-days: 90
+      # How often the text of a running answer is stored, and read for people who follow it on another server.
+      save-interval: 2s
       # Cron expression of the check of running answers and of conversations without an owner.
       sweep-cron: "20 * * * * *"
     data-table:

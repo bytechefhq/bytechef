@@ -8,22 +8,30 @@
 package com.bytechef.ee.automation.app.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.chat.AppChatListener;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
@@ -54,7 +62,11 @@ import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.domain.TenantKey;
 import jakarta.servlet.http.Cookie;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -65,11 +77,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockAsyncContext;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -87,6 +103,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.cors.CorsConfigurationSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * @version ee
@@ -96,7 +116,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 @ContextConfiguration(classes = ByteChefAppConversationTestConfiguration.class)
 @TestPropertySource(
     properties = {
-        "bytechef.app.bytechef-hosting.calls-per-minute=600",
+        "bytechef.app.chat.answer-time-limit=10m", "bytechef.app.bytechef-hosting.calls-per-minute=600",
         "bytechef.app.bytechef-hosting.max-request-bytes=1048576", "bytechef.edition=ee",
         "bytechef.security.content-security-policy=default-src 'self'", "bytechef.security.remember-me.key=test",
         "openapi.openAPIDefinition.base-path.automation=/api/automation"
@@ -115,10 +135,12 @@ class ByteChefAppConversationApiControllerIntTest {
 
     private static final String CHAT_PATH = ROOT_PATH + "/agents/support/chat";
     private static final String CONVERSATION_PATH = ROOT_PATH + "/conversations/" + CONVERSATION_ID;
+    private static final String EVENTS_PATH = CONVERSATION_PATH + "/events";
     private static final String MESSAGES_PATH =
         ROOT_PATH + "/agents/support/conversations/" + CONVERSATION_ID + "/messages";
     private static final String STOP_PATH = CONVERSATION_PATH + "/stop";
 
+    private final Runnable closeListener = mock(Runnable.class);
     private final String appKey = String.valueOf(TenantKey.of());
 
     @MockitoBean
@@ -160,6 +182,9 @@ class ByteChefAppConversationApiControllerIntTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private ObjectMapper objectMapper;
+
     @MockitoBean
     private PasswordEncoder passwordEncoder;
 
@@ -195,6 +220,7 @@ class ByteChefAppConversationApiControllerIntTest {
             new AppConversationDTO(CONVERSATION_ID, List.of()));
         when(appConversationFacade.sendMessage("support", CONVERSATION_ID, CLIENT_MESSAGE_ID, "Hello")).thenReturn(
             runningAnswer());
+        when(appConversationFacade.listen(any(), any())).thenReturn(closeListener);
     }
 
     @Test
@@ -421,6 +447,7 @@ class ByteChefAppConversationApiControllerIntTest {
 
             assertProblem(get(CHAT_PATH, APP_INSTANCE_ID), 429, "APP_CALL_LIMIT_EXCEEDED");
             assertProblem(get(CONVERSATION_PATH, APP_INSTANCE_ID), 429, "APP_CALL_LIMIT_EXCEEDED");
+            assertProblem(get(EVENTS_PATH, APP_INSTANCE_ID), 429, "APP_CALL_LIMIT_EXCEEDED");
 
             mockMvc.perform(messageRequest(MESSAGE_BODY).session(session()))
                 .andExpect(status().isAccepted());
@@ -484,6 +511,200 @@ class ByteChefAppConversationApiControllerIntTest {
         return appInstance;
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "approval", "called-agent", "cut-at-the-start", "failed", "plain", "question", "tool"
+    })
+    void testEventsHaveOnlyTheListedFields(String name) throws Exception {
+        JsonNode streamJsonNode = readRecordedStream(name);
+
+        MvcResult mvcResult = openEvents();
+
+        AppChatListener appChatListener = getAppChatListener();
+
+        for (JsonNode eventJsonNode : streamJsonNode) {
+            replay(appChatListener, eventJsonNode);
+        }
+
+        MockHttpServletResponse response = mvcResult.getResponse();
+
+        assertThat(response.getContentType()).startsWith(MediaType.TEXT_EVENT_STREAM_VALUE);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getHeader("X-Accel-Buffering")).isEqualTo("no");
+        assertThat(readEvents(response)).isEqualTo(streamJsonNode);
+    }
+
+    @Test
+    void testEventsStartWithASnapshotAndEndWithTheStream() throws Exception {
+        MvcResult mvcResult = openEvents();
+
+        AppChatListener appChatListener = getAppChatListener();
+
+        appChatListener.onSnapshot(runningAnswer());
+        appChatListener.onWorking();
+        appChatListener.onClose();
+
+        MockHttpServletResponse response = mvcResult.getResponse();
+
+        JsonNode eventsJsonNode = readEvents(response);
+
+        assertThat(eventsJsonNode.findValuesAsString("event")).containsExactly("snapshot", "working");
+        assertThat(eventsJsonNode.path(1)
+            .path("data")).isEmpty();
+
+        mockMvc.perform(asyncDispatch(mvcResult))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void testClosedBrowserRemovesTheListener() throws Exception {
+        MvcResult mvcResult = openEvents();
+
+        MockHttpServletRequest request = mvcResult.getRequest();
+
+        MockAsyncContext mockAsyncContext = (MockAsyncContext) Objects.requireNonNull(request.getAsyncContext());
+
+        verifyNoInteractions(closeListener);
+
+        mockAsyncContext.complete();
+
+        verify(closeListener, atLeastOnce()).run();
+    }
+
+    @Test
+    void testStreamEndsWhenThePersonLosesAccess() throws Exception {
+        MvcResult mvcResult = openEvents();
+
+        AppChatListener appChatListener = getAppChatListener();
+
+        appChatListener.onSnapshot(runningAnswer());
+
+        when(permissionService.hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_USE")).thenReturn(false);
+
+        assertThatThrownBy(appChatListener::onWorking).isInstanceOf(AccessDeniedException.class);
+
+        mockMvc.perform(asyncDispatch(mvcResult))
+            .andExpect(status().isOk());
+
+        assertThat(readEvents(mvcResult.getResponse()).findValuesAsString("event")).containsExactly("snapshot");
+    }
+
+    @Test
+    void testAccessIsCheckedAsThePersonOfTheStream() throws Exception {
+        List<String> logins = new ArrayList<>();
+
+        doAnswer(invocation -> {
+            logins.add(SecurityUtils.getCurrentUserLogin());
+
+            return Optional.of(user("viewer"));
+        }).when(userService)
+            .fetchCurrentUser();
+
+        openEvents();
+
+        AppChatListener appChatListener = getAppChatListener();
+
+        SecurityContextHolder.clearContext();
+
+        appChatListener.onWorking();
+
+        assertThat(logins).containsExactly("viewer", "viewer");
+    }
+
+    @Test
+    void testSixthStreamIsRefused() throws Exception {
+        when(appConversationFacade.listen(any(), any())).thenThrow(new AppCallLimitExceededException("Too many", 5));
+
+        mockMvc.perform(
+            get(EVENTS_PATH, APP_INSTANCE_ID).accept(MediaType.TEXT_EVENT_STREAM)
+                .session(session()))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(header().string("Retry-After", "5"));
+    }
+
+    @Test
+    void testEventsOfAnUnknownConversationAreNotFound() throws Exception {
+        when(appConversationFacade.listen(any(), any())).thenThrow(
+            new ConfigurationException("Conversation not found", AppErrorType.APP_CONVERSATION_NOT_FOUND));
+
+        assertProblem(get(EVENTS_PATH, APP_INSTANCE_ID), 404, "APP_CONVERSATION_NOT_FOUND");
+    }
+
+    private AppChatListener getAppChatListener() {
+        ArgumentCaptor<AppChatListener> appChatListenerArgumentCaptor = ArgumentCaptor.forClass(AppChatListener.class);
+
+        verify(appConversationFacade).listen(eq(CONVERSATION_ID), appChatListenerArgumentCaptor.capture());
+
+        return appChatListenerArgumentCaptor.getValue();
+    }
+
+    private MvcResult openEvents() throws Exception {
+        return mockMvc.perform(
+            get(EVENTS_PATH, APP_INSTANCE_ID).accept(MediaType.TEXT_EVENT_STREAM)
+                .session(session()))
+            .andExpect(status().isOk())
+            .andExpect(request().asyncStarted())
+            .andReturn();
+    }
+
+    private JsonNode readEvents(MockHttpServletResponse response) throws Exception {
+        ArrayNode eventsJsonNode = objectMapper.createArrayNode();
+        String content = response.getContentAsString(StandardCharsets.UTF_8);
+
+        for (String eventText : content.split("\n\n")) {
+            ObjectNode eventJsonNode = objectMapper.createObjectNode();
+
+            for (String line : eventText.split("\n")) {
+                if (line.startsWith("event:")) {
+                    eventJsonNode.put("event", line.substring("event:".length()));
+                } else if (line.startsWith("data:")) {
+                    eventJsonNode.set("data", objectMapper.readTree(line.substring("data:".length())));
+                } else {
+                    throw new IllegalStateException(line);
+                }
+            }
+
+            eventsJsonNode.add(eventJsonNode);
+        }
+
+        return eventsJsonNode;
+    }
+
+    private JsonNode readRecordedStream(String name) throws Exception {
+        try (InputStream inputStream = Objects.requireNonNull(
+            ByteChefAppConversationApiControllerIntTest.class.getResourceAsStream("/app-chat/" + name + ".json"))) {
+
+            JsonNode recordingJsonNode = objectMapper.readTree(inputStream);
+
+            return recordingJsonNode.path("stream");
+        }
+    }
+
+    private void replay(AppChatListener appChatListener, JsonNode eventJsonNode) {
+        JsonNode dataJsonNode = eventJsonNode.path("data");
+        String event = eventJsonNode.path("event")
+            .asString();
+
+        if (event.equals("text")) {
+            appChatListener.onText(
+                dataJsonNode.path("offset")
+                    .asInt(),
+                dataJsonNode.path("text")
+                    .asString());
+
+            return;
+        }
+
+        AppConversationMessageDTO message = objectMapper.treeToValue(
+            dataJsonNode.path("message"), AppConversationMessageDTO.class);
+
+        if (event.equals("snapshot")) {
+            appChatListener.onSnapshot(message);
+        } else {
+            appChatListener.onEnd(message);
+        }
+    }
+
     private void assertProblem(
         MockHttpServletRequestBuilder requestBuilder, int expectedStatus, String errorCode) throws Exception {
 
@@ -515,6 +736,7 @@ class ByteChefAppConversationApiControllerIntTest {
     private static List<Supplier<MockHttpServletRequestBuilder>> routes() {
         return List.of(
             () -> get(CHAT_PATH, APP_INSTANCE_ID), () -> get(CONVERSATION_PATH, APP_INSTANCE_ID),
+            () -> get(EVENTS_PATH, APP_INSTANCE_ID),
             () -> messageRequest(MESSAGE_BODY), () -> withCsrf(post(STOP_PATH, APP_INSTANCE_ID)));
     }
 

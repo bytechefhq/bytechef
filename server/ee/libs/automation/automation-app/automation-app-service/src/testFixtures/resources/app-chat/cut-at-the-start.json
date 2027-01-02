@@ -1,0 +1,50 @@
+{
+  "bridge": [ {
+    "text": " three"
+  }, {
+    "text": " four"
+  }, {
+    "end": "complete"
+  }, {
+    "end": "complete"
+  } ],
+  "reply": "One two three four",
+  "state": "COMPLETED",
+  "endReason": null,
+  "text": "One two three four",
+  "stream": [ {
+    "event": "snapshot",
+    "data": {
+      "message": {
+        "id": "m2",
+        "role": "ASSISTANT",
+        "state": "RUNNING",
+        "endReason": null,
+        "text": ""
+      }
+    }
+  }, {
+    "event": "text",
+    "data": {
+      "offset": 0,
+      "text": " three"
+    }
+  }, {
+    "event": "text",
+    "data": {
+      "offset": 6,
+      "text": " four"
+    }
+  }, {
+    "event": "done",
+    "data": {
+      "message": {
+        "id": "m2",
+        "role": "ASSISTANT",
+        "state": "COMPLETED",
+        "endReason": null,
+        "text": "One two three four"
+      }
+    }
+  } ]
+}

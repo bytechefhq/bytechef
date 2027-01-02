@@ -15,13 +15,16 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Semaphore;
 import org.slf4j.Logger;
@@ -43,6 +46,7 @@ public class AppChatJobStatusListener implements ApplicationEventListener {
     private static final Set<Job.Status> IGNORED_STATUSES = EnumSet.of(Job.Status.CREATED, Job.Status.STARTED);
 
     private final AppChatAnswerFinisher appChatAnswerFinisher;
+    private final AppChatAnswerRegistry appChatAnswerRegistry;
     private final Executor appChatExecutor;
     private final AppChatPauseHandler appChatPauseHandler;
     private final AppConversationService appConversationService;
@@ -51,7 +55,7 @@ public class AppChatJobStatusListener implements ApplicationEventListener {
 
     @SuppressFBWarnings("EI")
     public AppChatJobStatusListener(
-        AppChatAnswerFinisher appChatAnswerFinisher,
+        AppChatAnswerFinisher appChatAnswerFinisher, AppChatAnswerRegistry appChatAnswerRegistry,
         @Qualifier(AsyncConfiguration.APP_CHAT_EXECUTOR) Executor appChatExecutor,
         AppChatPauseHandler appChatPauseHandler, ApplicationProperties applicationProperties,
         AppConversationService appConversationService, JobService jobService) {
@@ -61,6 +65,7 @@ public class AppChatJobStatusListener implements ApplicationEventListener {
         ApplicationProperties.App.Chat chat = app.getChat();
 
         this.appChatAnswerFinisher = appChatAnswerFinisher;
+        this.appChatAnswerRegistry = appChatAnswerRegistry;
         this.appChatExecutor = appChatExecutor;
         this.appChatPauseHandler = appChatPauseHandler;
         this.appConversationService = appConversationService;
@@ -75,26 +80,14 @@ public class AppChatJobStatusListener implements ApplicationEventListener {
 
             long jobId = jobStatusApplicationEvent.getJobId();
 
-            appChatExecutor.execute(() -> handle(jobId));
+            appChatExecutor.execute(() -> runWithPermit(jobId, () -> handle(jobId)));
         }
     }
 
     private void handle(long jobId) {
-        if (!semaphore.tryAcquire()) {
-            log.debug("Left the state of job {} to the sweep of app chats", jobId);
-
-            return;
-        }
-
-        try {
-            jobService.fetchJob(jobId)
-                .filter(job -> MapUtils.getBoolean(job.getMetadata(), MetadataConstants.STARTED_FROM_APP, false))
-                .ifPresent(this::handle);
-        } catch (RuntimeException runtimeException) {
-            log.error("Could not handle the state of job {} for the chats of apps", jobId, runtimeException);
-        } finally {
-            semaphore.release();
-        }
+        jobService.fetchJob(jobId)
+            .filter(job -> MapUtils.getBoolean(job.getMetadata(), MetadataConstants.STARTED_FROM_APP, false))
+            .ifPresent(this::handle);
     }
 
     private void handle(Job job) {
@@ -102,7 +95,41 @@ public class AppChatJobStatusListener implements ApplicationEventListener {
             appChatPauseHandler.handleWait(job);
         } else {
             appConversationService.fetchAnswerByJobId(Objects.requireNonNull(job.getId()))
-                .ifPresent(answer -> appChatAnswerFinisher.finish(answer, job));
+                .ifPresent(answer -> handleEnd(answer, job));
+        }
+    }
+
+    private void handleEnd(AppConversationMessage answer, Job job) {
+        CompletableFuture<Void> textStored = appChatAnswerRegistry.whenTextIsStored(answer);
+
+        if (textStored.isDone()) {
+            appChatAnswerFinisher.finish(answer, job);
+
+            return;
+        }
+
+        long jobId = Objects.requireNonNull(job.getId());
+        String tenantId = TenantContext.getCurrentTenantId();
+
+        textStored.thenRun(
+            () -> appChatExecutor.execute(
+                () -> TenantContext.runWithTenantId(
+                    tenantId, () -> runWithPermit(jobId, () -> appChatAnswerFinisher.finish(answer, job)))));
+    }
+
+    private void runWithPermit(long jobId, Runnable runnable) {
+        if (!semaphore.tryAcquire()) {
+            log.debug("Left the state of job {} to the sweep of app chats", jobId);
+
+            return;
+        }
+
+        try {
+            runnable.run();
+        } catch (RuntimeException runtimeException) {
+            log.error("Could not handle the state of job {} for the chats of apps", jobId, runtimeException);
+        } finally {
+            semaphore.release();
         }
     }
 }

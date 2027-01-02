@@ -39,6 +39,8 @@ public interface AppConversationService {
 
     Optional<AppConversationMessage> fetchMessage(long conversationId, String clientMessageId);
 
+    boolean finishAnswer(long answerId, AppConversationMessageState state);
+
     boolean finishAnswer(long answerId, AppConversationMessageState state, String text);
 
     List<AppConversation> getExpiredConversations(Instant lastMessageBefore, int limit);

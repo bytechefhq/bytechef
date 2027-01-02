@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.chat;
 
+import java.util.OptionalInt;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -17,14 +18,41 @@ import java.util.regex.Pattern;
  */
 final class AppChatFileAddresses {
 
+    static final String FILE_PATH = "/file-entries/";
     static final String REPLACEMENT = "[file]";
 
     private static final String DELIMITERS = "\"'<>()[]{}|\\";
-    private static final String FILE_PATH = "/file-entries/";
     private static final Pattern SCHEME_PATTERN = Pattern.compile("https?://", Pattern.CASE_INSENSITIVE);
     private static final String TRAILING_PUNCTUATION = ".,;:!?*_`";
 
     private AppChatFileAddresses() {
+    }
+
+    static OptionalInt findScheme(String text) {
+        Matcher matcher = SCHEME_PATTERN.matcher(text);
+
+        return matcher.find() ? OptionalInt.of(matcher.start()) : OptionalInt.empty();
+    }
+
+    static int findStart(String text, int fromIndex, int pathIndex) {
+        int startIndex = pathIndex;
+
+        while (startIndex > fromIndex && isAddressCharacter(text.charAt(startIndex - 1))) {
+            startIndex--;
+        }
+
+        OptionalInt schemeIndexOptional = findScheme(text.substring(startIndex, pathIndex));
+
+        return schemeIndexOptional.isPresent() ? startIndex + schemeIndexOptional.getAsInt() : pathIndex;
+    }
+
+    static boolean isAddressCharacter(char character) {
+        return !Character.isWhitespace(character) && !Character.isISOControl(character) &&
+            DELIMITERS.indexOf(character) < 0;
+    }
+
+    static boolean isTrailingPunctuation(char character) {
+        return TRAILING_PUNCTUATION.indexOf(character) >= 0;
     }
 
     static String replace(String text) {
@@ -59,29 +87,10 @@ final class AppChatFileAddresses {
             endIndex++;
         }
 
-        while (endIndex > fromIndex && TRAILING_PUNCTUATION.indexOf(text.charAt(endIndex - 1)) >= 0) {
+        while (endIndex > fromIndex && isTrailingPunctuation(text.charAt(endIndex - 1))) {
             endIndex--;
         }
 
         return endIndex;
-    }
-
-    private static int findStart(String text, int fromIndex, int pathIndex) {
-        int startIndex = pathIndex;
-
-        while (startIndex > fromIndex && isAddressCharacter(text.charAt(startIndex - 1))) {
-            startIndex--;
-        }
-
-        String prefix = text.substring(startIndex, pathIndex);
-
-        Matcher matcher = SCHEME_PATTERN.matcher(prefix);
-
-        return matcher.find() ? startIndex + matcher.start() : pathIndex;
-    }
-
-    private static boolean isAddressCharacter(char character) {
-        return !Character.isWhitespace(character) && !Character.isISOControl(character) &&
-            DELIMITERS.indexOf(character) < 0;
     }
 }

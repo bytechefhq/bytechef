@@ -101,7 +101,7 @@ gathered in the last section, **Known limits and open decisions**.
 | `automation-app-deployment/automation-app-deployment-hook` | `DeployHookAppDeploymentProvider` (hosting target `SELF_HOSTED`); calls the HTTP Client component's `post` and `get` actions only |
 | `server/libs/modules/components/vercel` (component, not under `automation-app`) | the `vercel` component the Vercel provider calls: connection `BEARER_TOKEN`, actions `listProjects`, `createDeployment`, `getDeployment`, `cancelDeployment` |
 | `automation-app-rest` | the hand-written, session-authenticated icon endpoints `AppIconApiController` (see **The icon**) and `AppPortalApiController` (see **App Portal**), and `ByteChefAppCallApiController` (see **Calls of apps run by ByteChef**), which also serves the icon to a running app |
-| `automation-app-service`, package `...app.chat` | the chats of apps run by ByteChef (see **Chats of apps run by ByteChef**): `AppChatAgentReader`, `AppChatJobStopper`, `AppChatJobStatusListener`, `AppChatPauseHandler`, `AppChatAnswerFinisher`, `AppChatFileAddresses`, `AppChatAnswerSweepJob`, `AppConversationRemover`, `AppConversationRetentionJob`; served by `ByteChefAppConversationApiController` in `automation-app-rest` |
+| `automation-app-service`, package `...app.chat` | the chats of apps run by ByteChef (see **Chats of apps run by ByteChef**): `AppChatAgentReader`, `AppChatJobStopper`, `AppChatJobStatusListener`, `AppChatPauseHandler`, `AppChatAnswerFinisher`, `AppChatFileAddresses`, `AppChatAnswerRegistry` with `AppChatLiveAnswer`, `AppChatStreamBridge`, `AppChatFileAddressFilter` and `AppChatTexts` for the live text, `AppChatAnswerSweepJob`, `AppConversationRemover`, `AppConversationRetentionJob`; served by `ByteChefAppConversationApiController` in `automation-app-rest` |
 | `automation-app-graphql` | admin UI surface (`app.graphqls`; `AppSharingGraphQlController` for visibility and grants, `AppGraphQlController` for apps, `AppDraftGraphQlController` for needs and accepting, `AppInstanceGraphQlController` for instances and key, `AppConfirmedNeedsGraphQlController` for confirmed needs, `AppPreviewGraphQlController` for the preview, `AppWorkflowGraphQlController`, `AppApiCollectionGraphQlController`, `AppDeploymentGraphQlController` for deployments; they only delegate to the facades) |
 | `automation-app-public-rest` | two OpenAPI specs and generators: the app-facing `/api/app/v1` (`AppConnectionApiController`, `AppToolApiController`, `AppProxyApiController`) and the management `/api/automation/v1` (`AppApiController` under `/apps`; `AppInstanceApiController`, and the read-only `AppWorkflowBindingApiController` and `AppApiCollectionBindingApiController` under `/app-instances/{id}/...`; `AppReleaseApiController` for `/app-instances/{id}/releases`; `AppEnvironmentScope`); both extend `AbstractAppApiController`. Both generator tasks set `supportingFilesConstrainedTo=[ApiUtil.java]` so they do not collide on `org.openapitools.configuration.*` |
 | `automation-app-tool` | the app tools of AI Hub (`ByteChefAppReadTools`, `ByteChefAppTools`) with their `AgentToolCallbackContributor`, and the specialist behind `buildByteChefAppUi` (see **Building apps in AI Hub**) |
@@ -615,14 +615,15 @@ own context object is shared by its parallel requests.
 
 A person chats with an agent that the app needs (**Agent needs**). The routes stand beside `/calls`, take the same session
 and CSRF token, and are checked by the same `ByteChefAppCallAuthorizer`. The two reads count as calls of the app (600 per
-person and app in a minute), which leaves room for a page that asks every 2 seconds while an answer runs. A message and a
-stop do not count: messages have their own limits.
+person and app in a minute), which leaves room for a page that asks every 2 seconds while an answer runs. Opening the live
+text counts as one call, however long it stays open. A message and a stop do not count: messages have their own limits.
 
 | Route under `/api/automation/internal/bytechef-app-instances/{id}` | Answer |
 |---|---|
 | `GET /agents/{agentKey}/chat` | the agent's label, whether it remembers, the person's latest conversation, the longest message |
 | `POST /agents/{agentKey}/conversations/{conversationId}/messages` | body `{clientMessageId, text}`; 202 with the row of the answer |
 | `GET /conversations/{conversationId}` | the conversation with its last 200 messages |
+| `GET /conversations/{conversationId}/events` | the live text of the running answer (**Live text**) |
 | `POST /conversations/{conversationId}/stop` | 204 |
 
 **Flow of a message** (`AppConversationFacadeImpl.sendMessage`):
@@ -643,15 +644,61 @@ state of the job. Never take the end from the bridge: `onComplete` can come twic
 `AppChatAnswerSweepJob` runs every minute and finishes what the events missed: an answer without a job after 2 minutes, a
 job that ended or is gone, and an answer over the time limit. An answer whose end cannot be read is tried again until it is
 older than the time limit, then it ends `FAILED`. `finishAnswer` changes only a `RUNNING` row, so a second end
-changes nothing.
+changes nothing. An answer that ends `STOPPED` or `FAILED` keeps the text that is stored: `finishAnswer` without a text does
+not touch the column, so a text stored after the row was read is not lost.
 
 | Job | Answer | `end_reason` |
 |---|---|---|
-| `COMPLETED` | `COMPLETED` with the agent's reply | none, or `TOO_LONG` when the text was cut; the reason of a stop that came too late is removed |
+| `COMPLETED` | `COMPLETED` with the live text and the agent's reply, joined by `AppChatTexts.join` | none, or `TOO_LONG` when the text was cut; the reason of a stop that came too late is removed |
 | `COMPLETED`, but its output has no reply | `FAILED` | none |
-| `STOPPED`, `CANCELLED` | `STOPPED` | the stored one, else `PERSON` |
+| `STOPPED`, `CANCELLED` | `STOPPED` with the text so far | the stored one, else `PERSON`; `TOO_LONG` when the live text passed the limit |
 | `PAYMENT_REQUIRED` | `FAILED` | `PAYMENT_REQUIRED` |
-| `FAILED` | `FAILED` | none; the error stays in the execution |
+| `FAILED` | `FAILED` with the text so far | none; the error stays in the execution |
+
+The job output holds only the last reply of the agent, not what it wrote before a tool. So the text of a completed answer
+is the live text, followed by the part of the reply that the live text does not end with.
+
+**Live text.** `AppChatStreamBridge` takes only pieces of text from the run; tool calls, approvals and questions are dropped.
+`AppChatAnswerRegistry` keeps the text of each running answer in memory on the server that took the message and gives it to
+the readers of the route `/events`:
+
+| Event | Data | When |
+|---|---|---|
+| `snapshot` | `{message}` | first, once; `message` has the text so far |
+| `text` | `{offset, text}` | new text; `offset` is its place in the whole text, in UTF-16 units as in a JavaScript string |
+| `working` | `{}` | every 15 seconds while the answer runs |
+| `done` | `{message}` | the answer ended `COMPLETED` or `STOPPED`; `message` has the final text, which replaces what was shown |
+| `failed` | `{message}` | the answer ended `FAILED` |
+
+- `done` and `failed` come from the stored row, after the job wrote the end, never from the bridge. When no answer runs, the
+  route sends one `snapshot` of the last answer and closes.
+- A run never waits for a reader. The bridge only adds to the text; each reader has its own task on `appChatExecutor`, which
+  runs while there is something to send and reads from the one shared text by position. A slow reader gets larger pieces, a
+  reader that is gone is removed at the next send, at the latest after 15 seconds.
+- The text is stored every `save-interval` (2 seconds) when it changed, at the end of the stream, when the answer ends and
+  when the server stops. Without a change the row gets a sign of life every 15 seconds.
+- An address of a file can arrive in pieces, so `AppChatFileAddressFilter` holds text back from a possible start of an
+  address until it is clear. It also holds back half of a surrogate pair.
+- Before each `working` the access is checked again as the person who opened the stream. Without access the stream closes.
+- A person can have 5 streams (`max-open-streams`) on a server over all apps; the next one is 429 with `Retry-After: 5`. A
+  stream lives as long as an answer may take, plus a minute.
+- Text over the length limit is cut, the readers get no more, and the job is stopped with `TOO_LONG`.
+
+**On another server.** The live text exists only on the server that took the message. There, and after that server is gone,
+`/events` reads the row every `save-interval`, so the text comes in larger pieces and the end up to 2 seconds later. When
+the job ends on another server than the one with the live text, `AppChatJobStatusListener` waits up to one `save-interval`
+until the last text is stored, without a thread or a place of `event-concurrency-limit`. The sweep leaves such an answer to
+it for 10 seconds.
+
+**What the page does when the stream breaks.** Do not rely on `EventSource` to connect again: it also does so after a
+normal end.
+
+1. On `done`, on `failed`, and on a `snapshot` whose state is not `RUNNING`, close the `EventSource`. The answer is final.
+2. On an error, close it and read `GET /conversations/{conversationId}` once. When the last answer is not `RUNNING`, show it.
+3. Else open `/events` again after 1, 2, 4, 8, then every 15 seconds. The new `snapshot` replaces the shown text.
+4. When `/events` cannot be opened (429, or a proxy that lets no stream through), read the conversation every 5 seconds
+   until the answer has ended. `EventSource` does not show the status, so this is the way after two failed tries.
+5. A `text` whose `offset` is not the length of the shown text means a gap: open the stream again.
 
 The addresses of files (`/file-entries/...`) are replaced by `[file]` before a text is stored, because such an address
 opens the file for everybody who has it.
@@ -664,7 +711,7 @@ Whether a stopped job closed its approval is `JobSuspends.isStoppedWhileWaiting`
 
 **Limits** (`bytechef.app.chat.*`): 10 messages per person and app in a minute (each node counts for itself), 200 per
 person, app and day, 2000 per app and day, 3 running answers per person over all apps, 8000 characters in a message, 200000 in an
-answer, 10 minutes for an answer, 90 days without a message until a conversation is deleted. A body has at most 64 KB.
+answer, 10 minutes for an answer, 5 open streams per person on a server, 90 days without a message until a conversation is deleted. A body has at most 64 KB.
 
 **Tables.** `app_conversation` belongs to one person, one instance, one agent key and one agent workflow: a key that is
 bound to another agent starts a new conversation. `app_conversation_message` holds both sides; `client_message_id` stands
@@ -3515,7 +3562,10 @@ Everything below is still true. Add a limit here, not in the section it came fro
 
 ### Chats of apps run by ByteChef
 
-- The answer arrives as a whole; the routes have no live text yet.
+- The live text is only on the server that took the message. When that server is lost, up to 2 seconds of text
+  (`save-interval`) are lost too, and the answer ends after the time limit.
+- An open stream notices that the person signed out or lost the access at the next check, up to 15 seconds later. The check
+  uses the person who opened the stream, so signing out alone does not close it.
 - When `server-app` runs with separate coordinator, worker and execution apps, every message ends `FAILED` for now. The other
   apps do not contain the app modules.
 - An approval or a question ends the answer. A question of a called agent is not asked at all (`.agents/hitl-approvals.md`).

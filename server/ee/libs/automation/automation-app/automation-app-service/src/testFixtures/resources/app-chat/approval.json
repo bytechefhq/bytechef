@@ -1,0 +1,43 @@
+{
+  "bridge": [ {
+    "other": {
+      "__eventType": "approval_request",
+      "resumeId": "RESUME_TOKEN",
+      "formUrl": "http://localhost:8080/resume/RESUME_TOKEN",
+      "resumeUrl": "http://localhost:8080/job/resume/RESUME_TOKEN",
+      "formTitle": "Requires approval: approve tool call MATHHELPER_ADDITION",
+      "formDescription": "The AI agent wants to call the tool 'MATHHELPER_ADDITION' with these arguments:\n\n{\"firstNumber\":40,\"secondNumber\":2}",
+      "expiresAt": "2027-02-28T13:36:02.275005Z",
+      "inputs": [ ]
+    }
+  }, {
+    "end": "suspend"
+  } ],
+  "reply": null,
+  "state": "STOPPED",
+  "endReason": "APPROVAL",
+  "text": "",
+  "stream": [ {
+    "event": "snapshot",
+    "data": {
+      "message": {
+        "id": "m2",
+        "role": "ASSISTANT",
+        "state": "RUNNING",
+        "endReason": null,
+        "text": ""
+      }
+    }
+  }, {
+    "event": "done",
+    "data": {
+      "message": {
+        "id": "m2",
+        "role": "ASSISTANT",
+        "state": "STOPPED",
+        "endReason": "APPROVAL",
+        "text": ""
+      }
+    }
+  } ]
+}

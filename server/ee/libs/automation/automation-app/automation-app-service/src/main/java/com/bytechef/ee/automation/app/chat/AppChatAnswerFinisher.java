@@ -10,8 +10,8 @@ package com.bytechef.ee.automation.app.chat;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
-import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.chat.AppChatTexts.Reply;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
@@ -21,7 +21,6 @@ import com.bytechef.platform.workflow.execution.util.WorkflowCallResults;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -37,10 +36,9 @@ public class AppChatAnswerFinisher {
 
     private static final Logger log = LoggerFactory.getLogger(AppChatAnswerFinisher.class);
 
-    private static final String GUARDRAIL = "guardrail";
     private static final String MESSAGE = "message";
-    private static final String RESPONSE = "response";
 
+    private final AppChatAnswerRegistry appChatAnswerRegistry;
     private final AppConversationService appConversationService;
     private final ApplicationProperties applicationProperties;
     private final TaskExecutionService taskExecutionService;
@@ -48,9 +46,11 @@ public class AppChatAnswerFinisher {
 
     @SuppressFBWarnings("EI")
     public AppChatAnswerFinisher(
-        AppConversationService appConversationService, ApplicationProperties applicationProperties,
+        AppChatAnswerRegistry appChatAnswerRegistry, AppConversationService appConversationService,
+        ApplicationProperties applicationProperties,
         TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage) {
 
+        this.appChatAnswerRegistry = appChatAnswerRegistry;
         this.appConversationService = appConversationService;
         this.applicationProperties = applicationProperties;
         this.taskExecutionService = taskExecutionService;
@@ -86,7 +86,7 @@ public class AppChatAnswerFinisher {
 
         ApplicationProperties.App.Chat chat = app.getChat();
 
-        Optional<String> replyOptional = readReply(job);
+        Optional<Reply> replyOptional = readReply(job);
 
         if (replyOptional.isEmpty()) {
             end(answer, AppConversationMessageState.FAILED);
@@ -94,45 +94,45 @@ public class AppChatAnswerFinisher {
             return;
         }
 
-        String text = AppChatFileAddresses.replace(replyOptional.get());
-        int maxAnswerLength = Math.max(1, chat.getMaxAnswerLength());
+        long answerId = answer.getId();
+        Reply reply = replyOptional.get();
 
-        if (text.length() > maxAnswerLength) {
-            appConversationService.updateEndReason(answer.getId(), AppConversationEndReason.TOO_LONG);
+        String text = AppChatTexts.join(
+            readLiveText(answerId), new Reply(AppChatFileAddresses.replace(reply.text()), reply.replacesText()));
 
-            boolean splitsCharacter = Character.isSurrogatePair(
-                text.charAt(maxAnswerLength - 1), text.charAt(maxAnswerLength));
+        int cutLength = AppChatTexts.getCutLength(text, Math.max(1, chat.getMaxAnswerLength()));
 
-            text = text.substring(0, splitsCharacter ? maxAnswerLength - 1 : maxAnswerLength);
+        if (cutLength < text.length()) {
+            appConversationService.updateEndReason(answerId, AppConversationEndReason.TOO_LONG);
+
+            text = text.substring(0, cutLength);
         }
 
-        appConversationService.finishAnswer(answer.getId(), AppConversationMessageState.COMPLETED, text);
+        appConversationService.finishAnswer(answerId, AppConversationMessageState.COMPLETED, text);
+
+        appChatAnswerRegistry.end(answerId);
     }
 
     private void end(AppConversationMessage answer, AppConversationMessageState state) {
-        appConversationService.finishAnswer(answer.getId(), state, answer.getText());
+        long answerId = answer.getId();
+
+        appChatAnswerRegistry.save(answerId);
+
+        appConversationService.finishAnswer(answerId, state);
+
+        appChatAnswerRegistry.end(answerId);
     }
 
-    private Optional<String> readReply(Job job) {
+    private String readLiveText(long answerId) {
+        return appChatAnswerRegistry.fetchText(answerId)
+            .or(() -> appConversationService.fetchAnswer(answerId)
+                .map(AppConversationMessage::getText))
+            .orElse("");
+    }
+
+    private Optional<Reply> readReply(Job job) {
         return WorkflowCallResults.fetchCallableResponseOutput(job, taskExecutionService, taskFileStorage)
-            .map(output -> output instanceof Map<?, ?> outputMap ? toText(outputMap.get(MESSAGE)) : toText(output));
-    }
-
-    private static String toText(@Nullable Object message) {
-        if (message == null) {
-            return "";
-        }
-
-        if (message instanceof String text) {
-            return text;
-        }
-
-        if (message instanceof Map<?, ?> messageMap && messageMap.containsKey(GUARDRAIL) &&
-            messageMap.containsKey(RESPONSE)) {
-
-            return toText(messageMap.get(RESPONSE));
-        }
-
-        return JsonUtils.write(message);
+            .map(output -> AppChatTexts.toReply(
+                output instanceof Map<?, ?> outputMap ? outputMap.get(MESSAGE) : output));
     }
 }

@@ -101,17 +101,18 @@ public class AppConversationServiceImpl implements AppConversationService {
     }
 
     @Override
+    public boolean finishAnswer(long answerId, AppConversationMessageState state) {
+        int updatedRows = appConversationMessageRepository.updateState(answerId, state.ordinal(), Instant.now());
+
+        return clearRunningMessage(answerId, updatedRows);
+    }
+
+    @Override
     public boolean finishAnswer(long answerId, AppConversationMessageState state, String text) {
-        int updatedRows = appConversationMessageRepository.updateState(
+        int updatedRows = appConversationMessageRepository.updateStateAndText(
             answerId, state.ordinal(), withoutNul(text), Instant.now());
 
-        if (updatedRows == 0) {
-            return false;
-        }
-
-        appConversationRepository.clearRunningMessage(answerId);
-
-        return true;
+        return clearRunningMessage(answerId, updatedRows);
     }
 
     @Override
@@ -222,6 +223,16 @@ public class AppConversationServiceImpl implements AppConversationService {
     @Override
     public boolean updateText(long answerId, String text, Instant heartbeatDate) {
         return appConversationMessageRepository.updateText(answerId, withoutNul(text), heartbeatDate) == 1;
+    }
+
+    private boolean clearRunningMessage(long answerId, int updatedRows) {
+        if (updatedRows == 0) {
+            return false;
+        }
+
+        appConversationRepository.clearRunningMessage(answerId);
+
+        return true;
     }
 
     private static boolean isOpenFor(
