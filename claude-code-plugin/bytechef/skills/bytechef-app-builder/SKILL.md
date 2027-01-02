@@ -213,9 +213,10 @@ live on the app's draft and ship with the project's next version.
 
   A link in `writableColumns` lets everyone who can use the app search and read these columns of every row of the linked
   table, also when the need has an `ownerColumn`. Tell the person before you pass `--accept`.
-- A table need of an app on its own host lists a column that holds files in `columns` as `FILE`, and also in
-  `writableColumns` when people add files. A `FILE` column can't be the `ownerColumn`, a server-set value or a column of a
-  linked table. Apps that ByteChef runs can't show or upload files yet.
+- A table need lists a column that holds files in `columns` as `FILE`, and also in `writableColumns` when people add
+  files. A `FILE` column can't be the `ownerColumn`, a server-set value or a column of a linked table. An app that
+  ByteChef runs uses the blocks `FileInput`, `Picture` and `FileButton` for them. The two routes below are for an app on
+  its own host.
 
   ```json
   {

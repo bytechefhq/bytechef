@@ -11,6 +11,8 @@ export interface AttributeRuleI {
 export const CHOICE_TYPES = ['checkbox', 'radio'];
 export const DATE_TYPES = ['date', 'datetime-local', 'time'];
 export const FIELD_TAGS = ['input', 'select', 'textarea'];
+export const FILE_FIELD_TAG = 'filefield';
+export const PICTURE_TAG = 'picture';
 
 export const MAXIMUM_FIELD_LENGTH = 100_000;
 
@@ -142,6 +144,24 @@ export function toAppIdentifier(identifier = '') {
     return identifier.slice(IDENTIFIER_PREFIX.length);
 }
 
+export function toIdentifier(value: unknown): AttributeTextType {
+    const text = toText(value);
+
+    return text && !/\s/.test(text) ? IDENTIFIER_PREFIX + text : undefined;
+}
+
+export function toIdentifiers(value: unknown): AttributeTextType {
+    if (typeof value !== 'string' || value.length > MAXIMUM_IDENTIFIERS_LENGTH) {
+        return undefined;
+    }
+
+    return value
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((identifier) => IDENTIFIER_PREFIX + identifier)
+        .join(' ');
+}
+
 export function toText(value: unknown): AttributeTextType {
     if (typeof value === 'string') {
         return value;
@@ -170,24 +190,6 @@ function toFlag(value: unknown): AttributeTextType {
     }
 
     return value ? '' : null;
-}
-
-function toIdentifier(value: unknown): AttributeTextType {
-    const text = toText(value);
-
-    return text && !/\s/.test(text) ? IDENTIFIER_PREFIX + text : undefined;
-}
-
-function toIdentifiers(value: unknown): AttributeTextType {
-    if (typeof value !== 'string' || value.length > MAXIMUM_IDENTIFIERS_LENGTH) {
-        return undefined;
-    }
-
-    return value
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((identifier) => IDENTIFIER_PREFIX + identifier)
-        .join(' ');
 }
 
 function toInteger(minimum: number, maximum: number) {

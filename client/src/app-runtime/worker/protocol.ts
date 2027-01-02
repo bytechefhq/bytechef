@@ -26,6 +26,52 @@ export interface UiMessageI {
     version: number;
 }
 
+export interface UploadedFileI {
+    isPicture: boolean;
+    name: string;
+    size: number;
+    type: string;
+    uploadId: string;
+}
+
+export interface FileFieldDescriptionI {
+    attempt: number;
+    canceled: number;
+    column: string;
+    descriptionIds: string;
+    hasValue: boolean;
+    isDisabled: boolean;
+    isInvalid: boolean;
+    isPictures: boolean;
+    labelId: string;
+    labelText: string;
+    required: boolean;
+    tableKey: string;
+}
+
+export type PictureSizeType = 'large' | 'medium' | 'small';
+
+export interface PictureDescriptionI {
+    alt: string;
+    column: string;
+    fileId: number | string | null;
+    rowId: RowIdType;
+    size: PictureSizeType;
+    tableKey: string;
+}
+
+export interface SavedFileDescriptionI {
+    column: string;
+    rowId: RowIdType;
+    tableKey: string;
+}
+
+export type FileEventDetailType =
+    | {canRetry: boolean; message: string; state: 'failed'}
+    | {choice: number; name: string; state: 'preparing' | 'sending'}
+    | {state: 'busy' | 'canceled' | 'ready'}
+    | {state: 'uploaded'; upload: UploadedFileI};
+
 export type FilterOperationType =
     | 'CONTAINS_IGNORE_CASE'
     | 'EMPTY'
@@ -128,6 +174,7 @@ export const EVENT_TYPES = [
     'change',
     'click',
     'dblclick',
+    'file',
     'focusin',
     'focusout',
     'input',
@@ -147,6 +194,7 @@ export interface EventTargetI {
 
 export interface EventMessageI {
     ctrlKey?: boolean;
+    detail?: FileEventDetailType;
     key?: string;
     kind: 'event';
     metaKey?: boolean;
@@ -170,6 +218,10 @@ function isMessage(data: unknown, kind: string): data is Record<string, unknown>
     return message.kind === kind && message.version === PROTOCOL_VERSION;
 }
 
+function isFileEventDetail(detail: unknown) {
+    return typeof detail === 'object' && detail !== null && 'state' in detail && typeof detail.state === 'string';
+}
+
 export function isEventMessage(data: unknown): data is EventMessageI {
     return (
         isMessage(data, 'event') &&
@@ -177,7 +229,8 @@ export function isEventMessage(data: unknown): data is EventMessageI {
         typeof data.sequence === 'number' &&
         typeof data.target === 'object' &&
         data.target !== null &&
-        EVENT_TYPES.some((type) => type === data.type)
+        EVENT_TYPES.some((type) => type === data.type) &&
+        (data.type !== 'file' || isFileEventDetail(data.detail))
     );
 }
 

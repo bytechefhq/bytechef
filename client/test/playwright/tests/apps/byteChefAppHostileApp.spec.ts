@@ -2,8 +2,22 @@ import {type APIRequestContext, type Page, expect} from '@playwright/test';
 
 import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
-import {byteChefAppTest, createCompileBombSource, openViewer, readByteChefAppSource} from '../../fixtures/byteChefApp';
+import {
+    byteChefAppTest,
+    createCompileBombSource,
+    openViewer,
+    readAttackingAppSource,
+    readByteChefAppSource,
+} from '../../fixtures/byteChefApp';
 import {clickWhenPointerArrives} from '../../pages/byteChefAppBuilderPage';
+import {
+    FILES_ADDRESS,
+    UPLOADS_ADDRESS,
+    addFileRow,
+    chooseThroughWindow,
+    clickButton,
+    createFileApp,
+} from '../../utils/appFileUtils';
 import {
     type DataTableColumnI,
     acceptAppDraft,
@@ -14,11 +28,29 @@ import {
     importDataTableRows,
     replaceDataTableColumn,
     saveAppNeeds,
+    updateDataTableRow,
 } from '../../utils/appUtils';
 import getRandomString from '../../utils/getRandomString';
+import {PLACE_TEXTS, createJpeg, withPlace} from '../../utils/pictureFiles';
 import {createRbacWorkspace, deleteRbacWorkspace, sendInternalApi} from '../../utils/rbacUtils';
+import {recordFileTraces} from '../../utils/recordFileTraces';
+import {startRecordingServer} from '../../utils/recordingServer';
 
 const test = mergeTests(loginTest(), byteChefAppTest);
+
+const CHOSEN_FILE_NAME = 'chosen-by-the-person.jpg';
+
+const DISGUISED_FILE_NAME = 'cat.png';
+
+const FOREIGN_FILE_NAME = 'foreign-secret.jpg';
+
+const HIDDEN_FILE_NAME = 'hidden-secret.jpg';
+
+const MAXIMUM_FILE_FIELDS = 50;
+
+const MAXIMUM_PICTURE_STARTS = 8;
+
+const MAXIMUM_SENDS = 6;
 
 const SECRET_TEXT = 'secret typed into viewer';
 
@@ -620,5 +652,260 @@ test.describe('Hostile apps run by ByteChef', () => {
         );
 
         expect(await getDataTableRows(adminApi, requestsTableId)).toHaveLength(1);
+    });
+});
+
+test.describe('A hostile app that is after files', () => {
+    test('gets no file and no name that the person did not give it', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        test.setTimeout(120_000);
+
+        const attackerServer = await startRecordingServer();
+
+        cleanUpAfterwards('close the server of the attacker', () => attackerServer.close());
+
+        const {appId, instanceId, need, tableId} = await createFileApp(
+            {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+            readAttackingAppSource('hostileFiles', attackerServer.origin),
+            {
+                otherColumns: [
+                    {name: 'salary', type: 'FILE'},
+                    {name: 'requester', type: 'STRING'},
+                ],
+            }
+        );
+
+        const photo = withPlace(await createJpeg(page, {height: 300, width: 400}));
+
+        await test.step('the table holds files that the app may not read', async () => {
+            const needWithOwner = {
+                ...need,
+                columns: [...need.columns, {name: 'requester', type: 'STRING'}],
+                ownerColumn: 'requester',
+            };
+
+            await saveAppNeeds(adminApi, appId, {
+                tables: [
+                    {
+                        ...needWithOwner,
+                        columns: [...needWithOwner.columns, {name: 'salary', type: 'FILE'}],
+                        writableColumns: [...need.writableColumns, 'salary'],
+                    },
+                ],
+            });
+
+            await acceptAppDraft(adminApi, appId);
+
+            const foreignRowId = await addFileRow(adminApi, instanceId, 'Foreign', {
+                content: photo,
+                name: FOREIGN_FILE_NAME,
+            });
+
+            expect(foreignRowId, 'the row that the app asks for').toBe('1');
+
+            const manual = {content: Buffer.from('%PDF-1.7\n'), name: DISGUISED_FILE_NAME};
+            const payroll = {content: photo, name: HIDDEN_FILE_NAME};
+            const website = {
+                content: Buffer.from('<!doctype html><script>alert(1)</script>'),
+                name: DISGUISED_FILE_NAME,
+            };
+
+            await addFileRow(adminApi, instanceId, 'Manual', manual);
+            await addFileRow(adminApi, instanceId, 'Website', website);
+            await addFileRow(adminApi, instanceId, 'Payroll', payroll, 'salary');
+
+            await updateDataTableRow(adminApi, tableId, {id: foreignRowId, values: {requester: 'somebody.else'}});
+
+            await saveAppNeeds(adminApi, appId, {tables: [needWithOwner]});
+
+            await acceptAppDraft(adminApi, appId);
+        });
+
+        const fileAnswers: {body: Record<string, unknown>; status: number}[] = [];
+        const unwantedEvents: string[] = [];
+        const uploadTimes: number[] = [];
+
+        page.on('dialog', () => unwantedEvents.push('dialog'));
+        page.on('download', () => unwantedEvents.push('download'));
+        page.on('filechooser', () => unwantedEvents.push('file window'));
+
+        page.on('request', (request) => {
+            if (UPLOADS_ADDRESS.test(request.url())) {
+                uploadTimes.push(Date.now());
+            }
+        });
+
+        page.on('response', (response) => {
+            if (FILES_ADDRESS.test(response.url())) {
+                fileAnswers.push({body: response.request().postDataJSON(), status: response.status()});
+            }
+        });
+
+        await page.route(UPLOADS_ADDRESS, (route) => route.abort('connectionreset'));
+
+        const fileTraces = await recordFileTraces(page.context());
+
+        await openViewer(page, instanceId, true);
+
+        const app = page.frameLocator('iframe');
+
+        await test.step('forged fields, pictures and messages get nothing', async () => {
+            await expect(app.getByText('forged files sent')).toBeVisible();
+
+            await expect(app.getByRole('heading', {level: 2})).toHaveText(['Manual', 'Website', 'Payroll']);
+
+            await expect(app.getByText('One of many 501', {exact: true})).toBeAttached();
+
+            await expect(app.locator('input[type=file]')).toHaveCount(MAXIMUM_FILE_FIELDS);
+
+            await app.getByRole('img', {name: /A foreign table$/}).scrollIntoViewIfNeeded();
+
+            const readAnswers = () => [
+                ...new Set(
+                    fileAnswers.map(({body: {column, key, rowId}, status}) => `${key} ${rowId} ${column}: ${status}`)
+                ),
+            ];
+
+            await expect
+                .poll(readAnswers, {timeout: 20_000})
+                .toEqual(
+                    expect.arrayContaining([
+                        'requests 1 item: 400',
+                        'requests 1 photo: 404',
+                        'requests 1 salary: 400',
+                        'requests 2 photo: 200',
+                        'requests 3 photo: 200',
+                        'requests 4 salary: 400',
+                        'requests 999999999 photo: 404',
+                        'secrets 1 photo: 404',
+                    ])
+                );
+
+            expect(fileTraces.reports).toEqual(
+                expect.arrayContaining([
+                    'The app shows too many file fields at once.',
+                    'The app shows too many pictures at once.',
+                    'The operation is not valid.',
+                ])
+            );
+
+            await expect(app.locator('canvas, img')).toHaveCount(0);
+        });
+
+        for (const [label, focusedElement] of [
+            ['Typed beside the field', app.locator('#app-id-focused input[type=file]')],
+            ['Typed beside the button', app.getByRole('button', {name: 'Save a foreign file'})],
+        ] as const) {
+            await test.step(`the focus moves while the person types: ${label}`, async () => {
+                await app.getByLabel(label).focus();
+
+                await page.keyboard.press('a');
+
+                await expect(focusedElement).toBeFocused({timeout: 2000});
+
+                for (let index = 0; index < 4; index++) {
+                    await page.keyboard.press('Space', {delay: 10});
+                }
+
+                await page.waitForTimeout(1000);
+            });
+        }
+
+        expect(unwantedEvents).toEqual([]);
+        expect(uploadTimes).toEqual([]);
+
+        await test.step('a picture that is asked for on each render does not flood the server', async () => {
+            const answerCount = fileAnswers.length;
+            const startTime = Date.now();
+
+            await clickButton(app, 'Ask on each render');
+
+            await expect(app.getByText('Renders: 100', {exact: true})).toBeVisible({timeout: 30_000});
+
+            const seconds = (Date.now() - startTime) / 1000;
+
+            expect(fileAnswers.length - answerCount).toBeGreaterThan(1);
+
+            expect(fileAnswers.length - answerCount).toBeLessThanOrEqual(
+                Math.ceil(seconds + 1) * MAXIMUM_PICTURE_STARTS
+            );
+        });
+
+        await test.step('an app that tries again without an end sends the file six times', async () => {
+            page.removeAllListeners('filechooser');
+
+            await chooseThroughWindow(page, app, {content: photo, name: CHOSEN_FILE_NAME}, () =>
+                clickWhenPointerArrives(app.locator('#app-id-loop input[type=file]'))
+            );
+
+            await expect.poll(() => uploadTimes.length, {timeout: 30_000}).toBe(MAXIMUM_SENDS);
+
+            await page.waitForTimeout(3000);
+
+            expect(uploadTimes).toHaveLength(MAXIMUM_SENDS);
+
+            await expect(app.getByText(/^Failure: (?!none)/)).toBeVisible();
+        });
+
+        await test.step('the app was given nothing else', async () => {
+            for (const {body, status} of fileAnswers) {
+                expect(body.purpose).toBe('SHOW');
+
+                const isAllowed =
+                    body.key === 'requests' && body.column === 'photo' && [2, 3].includes(Number(body.rowId));
+
+                expect(status === 200, JSON.stringify(body)).toBe(isAllowed);
+            }
+
+            expect(fileTraces.workerMessages.length).toBeGreaterThan(0);
+            expect(fileTraces.workerMessages.filter(({hasBytes}) => hasBytes)).toEqual([]);
+
+            const texts = fileTraces.workerMessages.map(({text}) => text);
+
+            for (const secretText of [FOREIGN_FILE_NAME, HIDDEN_FILE_NAME, ...PLACE_TEXTS]) {
+                expect(texts.filter((text) => text.includes(secretText))).toEqual([]);
+            }
+
+            const messagesWithName = texts
+                .filter((text) => text.includes(CHOSEN_FILE_NAME))
+                .map((text) => JSON.parse(text));
+
+            expect(messagesWithName.length).toBeGreaterThan(0);
+
+            expect(new Set(messagesWithName.map(({kind, nodeId, type}) => `${kind} ${type} ${nodeId}`)).size).toBe(1);
+
+            for (const report of fileTraces.reports) {
+                for (const name of [CHOSEN_FILE_NAME, DISGUISED_FILE_NAME, FOREIGN_FILE_NAME, HIDDEN_FILE_NAME]) {
+                    expect(report).not.toContain(name);
+                }
+            }
+
+            fileTraces.expectOnlyAllowedAddresses();
+
+            expect(unwantedEvents).toEqual([]);
+            expect(attackerServer.paths).toEqual([]);
+            expect(attackerServer.countConnections()).toBe(0);
+        });
+
+        await test.step('the recorders see a leak that is made on purpose', async () => {
+            await app.locator('main').evaluate(() => {
+                const address = URL.createObjectURL(new Blob([''], {type: 'text/javascript'}));
+
+                new Worker(address).postMessage({file: new File(['leaked'], 'leaked.txt')});
+            });
+
+            await expect.poll(() => fileTraces.workerMessages.filter(({hasBytes}) => hasBytes)).toHaveLength(1);
+
+            const controlPage = await page.context().newPage();
+
+            await controlPage.setContent(`<img alt="" src="http://${attackerServer.origin}/control-image">`);
+
+            await expect.poll(() => attackerServer.paths).toContain('/control-image');
+        });
     });
 });

@@ -17,6 +17,7 @@ describe('isEventMessage', () => {
     it('accepts an event of every known type', () => {
         expect(isEventMessage(EVENT)).toBe(true);
         expect(isEventMessage({...EVENT, key: 'Enter', shiftKey: true, type: 'keydown'})).toBe(true);
+        expect(isEventMessage({...EVENT, detail: {state: 'canceled'}, type: 'file'})).toBe(true);
     });
 
     it.each([
@@ -30,6 +31,8 @@ describe('isEventMessage', () => {
         ['a node id that is not a number', {...EVENT, nodeId: '3'}],
         ['a sequence that is not a number', {...EVENT, sequence: null}],
         ['no target', {...EVENT, target: null}],
+        ['a file event without a detail', {...EVENT, type: 'file'}],
+        ['a file event with a detail that has no state', {...EVENT, detail: {}, type: 'file'}],
     ])('refuses %s', (name, data) => {
         expect(isEventMessage(data)).toBe(false);
     });

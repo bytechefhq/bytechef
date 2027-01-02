@@ -1,23 +1,20 @@
-import {fireEvent, waitFor, within} from '@testing-library/dom';
+import {fireEvent, waitFor} from '@testing-library/dom';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import * as appModule from '../../worker/appModule';
-import {createTestRuntime, readFixture, stopTestRuntime} from '../../worker/tests/testRuntime';
+import {readFixture, stopTestRuntime} from '../../worker/tests/testRuntime';
 import {installTestResizeObserver} from '../charts/tests/testResizeObserver';
-import {listenToEvents} from '../events';
-import {createRenderer} from '../renderer';
-
-import type {CallMessageI, EventMessageI} from '../../worker/protocol';
-import type {RendererMessageType} from '../frameProtocol';
+import {startFrameRuntime} from './testFrameRuntime';
 
 const COMPONENTS_APP = `
 import {useRef, useState} from 'react';
 import {
-    Alert, Badge, Button, Card, Chart, Checkbox, Columns, Dialog, DownloadButton, Form, Input, Link, LinkSelect, Page, Row, Select,
-    Spinner, Stack, Stat, Table, Tabs, Textarea
+    Alert, Badge, Button, Card, Chart, Checkbox, Columns, Dialog, DownloadButton, FileButton, FileInput, Form, Input,
+    Link, LinkSelect, Page, Picture, Row, Select, Spinner, Stack, Stat, Table, Tabs, Textarea
 } from '@bytechef/app';
 
 const MONTHS = [{cost: 30.5, month: 'Oct', total: 3}, {cost: 20, month: 'Nov', total: 5}];
+const FILE = {id: 9, isPicture: true, name: 'desk.jpg', size: 81234, type: 'image/jpeg'};
 
 export default function App() {
     const [isOpen, setIsOpen] = useState(true);
@@ -45,6 +42,10 @@ export default function App() {
                         required value={{id: 3, label: 'smith', values: {}}} onChange={() => undefined} />
                     <LinkSelect tableKey="requests" column="owner" label="Owner" disabled value={null}
                         onChange={() => undefined} />
+                    <FileInput tableKey="requests" column="photo" label="Photo" hint="Small" error="Blurred" pictures
+                        required value={FILE} onChange={() => undefined} />
+                    <FileInput tableKey="requests" column="manual" label="Manual" disabled value={null}
+                        onChange={() => undefined} />
                     <Button type="submit">Send</Button>
                 </Form>
             </Card>
@@ -62,6 +63,8 @@ export default function App() {
                 {key: 'site', render: (row) => <Link href={row.site}>Site</Link>, title: 'Site'}]}
                 rows={[{id: 1, name: 'Row one', site: 'https://example.com/one'}]} onRowClick={() => setText('row')} />
             <DownloadButton fileName="a.txt" getContent={() => { throw new Error('No text'); }}>Export</DownloadButton>
+            <Picture tableKey="requests" column="photo" rowId={1} file={FILE} alt="A desk" size="small" />
+            <FileButton tableKey="requests" column="photo" rowId={1}>Save the photo</FileButton>
             <Table columns={[]} rows={[]} empty="No rows" />
             <Button variant="danger" onClick={() => inputRef.current.focus()}>Focus</Button>
             <Button variant="ghost" disabled>Off</Button>
@@ -227,42 +230,6 @@ describe('the renderer with the runtime of the worker', () => {
         vi.unstubAllGlobals();
     });
 
-    const startRuntime = async (source: string, answer?: (call: CallMessageI) => unknown) => {
-        const openedAddresses: string[] = [];
-        const refusals: RendererMessageType[] = [];
-
-        const runtime = await createTestRuntime(answer, (post) => {
-            const root = document.createElement('div');
-
-            document.body.appendChild(root);
-
-            let sequence = 0;
-
-            const renderer = createRenderer(root, (message) => refusals.push(message));
-
-            const sendEvent = (message: EventMessageI) => {
-                ({sequence} = message);
-
-                post(message);
-            };
-
-            listenToEvents(root, renderer, sendEvent, (address) => openedAddresses.push(address));
-
-            return {
-                apply: renderer.apply,
-                getCounts: () => ({known: 0, live: root.querySelectorAll('*').length}),
-                getSequence: () => sequence,
-                root,
-            };
-        });
-
-        runtime.start(source);
-
-        await waitFor(() => expect(runtime.root).not.toBeEmptyDOMElement());
-
-        return {...runtime, openedAddresses, refusals, screen: within(runtime.root)};
-    };
-
     it('draws every component and refuses nothing', async () => {
         vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
 
@@ -272,7 +239,7 @@ describe('the renderer with the runtime of the worker', () => {
             expect(COMPONENTS_APP).toContain(`<${name}`);
         }
 
-        const {getErrors, openedAddresses, refusals, root, screen} = await startRuntime(COMPONENTS_APP, () => ({
+        const {getErrors, openedAddresses, refusals, root, screen} = await startFrameRuntime(COMPONENTS_APP, () => ({
             isTruncated: true,
             options: [{id: 3, label: 'smith', values: {}}],
         }));
@@ -286,6 +253,9 @@ describe('the renderer with the runtime of the worker', () => {
 
         expect(searches.map(({form}) => form)).toEqual([null, null]);
         expect(searches[1]).toBeDisabled();
+        expect(screen.getByRole('group', {name: 'Photo'})).toHaveTextContent('desk.jpg, 79 KB');
+        expect(screen.getByLabelText('Manual Choose a file')).toBeDisabled();
+        expect(screen.getByRole('img', {name: 'A desk'})).toBeInTheDocument();
         expect(screen.getByLabelText('Amount')).toHaveValue(4);
         expect(screen.getByLabelText('Day')).toHaveValue('2026-12-16');
         expect(screen.getByText('Total').parentElement!.parentElement).toHaveStyle({
@@ -343,7 +313,7 @@ describe('the renderer with the runtime of the worker', () => {
     });
 
     it('draws the plain elements of the guide and refuses nothing', async () => {
-        const {getErrors, refusals, screen} = await startRuntime(ELEMENTS_APP);
+        const {getErrors, refusals, screen} = await startFrameRuntime(ELEMENTS_APP);
 
         expect(screen.getByText('End')).toBeInTheDocument();
         expect(screen.getByRole('progressbar', {hidden: true})).toHaveAttribute('value', '4');
@@ -359,7 +329,7 @@ describe('the renderer with the runtime of the worker', () => {
             ),
         }));
 
-        const {refusals, root, screen} = await startRuntime(TABLE_APP, () => ({rows, total: 200}));
+        const {refusals, root, screen} = await startFrameRuntime(TABLE_APP, () => ({rows, total: 200}));
 
         await screen.findByText(/^199 9/, {}, {timeout: 10_000});
 
@@ -379,7 +349,7 @@ describe('the renderer with the runtime of the worker', () => {
     it('saves the whole value of a dialog over a full table, and one more character', async () => {
         const rows = createRows('text '.repeat(28));
 
-        const {getCalls, refusals, screen} = await startRuntime(EDIT_APP, ({method}) =>
+        const {getCalls, refusals, screen} = await startFrameRuntime(EDIT_APP, ({method}) =>
             method === 'list' ? {rows, total: 200} : rows[0]
         );
 
@@ -405,7 +375,7 @@ describe('the renderer with the runtime of the worker', () => {
     }, 30_000);
 
     it('keeps the value of long fields and saves what a person types', async () => {
-        const {getCalls, refusals, screen} = await startRuntime(FIELD_APP, ({method}) =>
+        const {getCalls, refusals, screen} = await startFrameRuntime(FIELD_APP, ({method}) =>
             method === 'list' ? {rows: [], total: 0} : {id: 1}
         );
 
@@ -455,7 +425,7 @@ describe('the renderer with the runtime of the worker', () => {
     });
 
     it('draws many short texts in boxes of their own', async () => {
-        const {refusals, root} = await startRuntime(BOXES_APP);
+        const {refusals, root} = await startFrameRuntime(BOXES_APP);
 
         await waitFor(() => expect(root.querySelectorAll('span')).toHaveLength(4300), {timeout: 10_000});
 
@@ -464,7 +434,7 @@ describe('the renderer with the runtime of the worker', () => {
     }, 30_000);
 
     it('fills every cell again after a filter', async () => {
-        const {refusals, root, screen} = await startRuntime(FILTER_APP);
+        const {refusals, root, screen} = await startFrameRuntime(FILTER_APP);
 
         const readCells = () => [...root.querySelectorAll('td')].map((cell) => cell.textContent);
 
@@ -498,7 +468,7 @@ describe('the renderer with the runtime of the worker', () => {
         async (name, word) => {
             const rows = createRows(word.repeat(15));
 
-            const {refusals, root, screen} = await startRuntime(TABLE_APP, () => ({rows, total: 200}));
+            const {refusals, root, screen} = await startFrameRuntime(TABLE_APP, () => ({rows, total: 200}));
 
             await screen.findByText(/^199 9/, {}, {timeout: 10_000});
 
@@ -537,7 +507,7 @@ describe('the renderer with the runtime of the worker', () => {
             title: 'Book train',
         };
 
-        const {getErrors, refusals, root, screen} = await startRuntime(readFixture(name), () => ({
+        const {getErrors, refusals, root, screen} = await startFrameRuntime(readFixture(name), () => ({
             rows: [row, {...row, id: 2}],
             total: 2,
         }));

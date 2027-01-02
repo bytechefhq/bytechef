@@ -12,7 +12,15 @@ import {isRecord} from './attributes';
 import {MAXIMUMS, createRateLimit} from './budgets';
 import {createCallCheck} from './callData';
 import {listenToEvents} from './events';
-import {type FrameMessageType, type RendererMessageType, isPingMessage, isStartMessage} from './frameProtocol';
+import {createFileRequests} from './files/fileRequests';
+import {
+    type FileRequestType,
+    type FrameMessageType,
+    type RendererMessageType,
+    isFileAnswerMessage,
+    isPingMessage,
+    isStartMessage,
+} from './frameProtocol';
 import {createRenderer} from './renderer';
 import {createReportFilter, cutText} from './reports';
 
@@ -31,7 +39,12 @@ const viewer = window.parent;
 
 const root = document.createElement('div');
 
-const renderer = createRenderer(root, postFromRenderer);
+const fileRequests = createFileRequests(postFileRequest);
+
+const renderer = createRenderer(root, postFromRenderer, {
+    requests: fileRequests,
+    sendEvent: (elementNode, detail) => sendFileEvent(elementNode, detail),
+});
 
 const checkCall = createCallCheck();
 const shouldReport = createReportFilter(MAXIMUM_ERRORS);
@@ -46,7 +59,7 @@ let worker: Worker | undefined;
 
 document.body.appendChild(root);
 
-listenToEvents(root, renderer, (message) => worker?.postMessage(message), openLink);
+const {sendFileEvent} = listenToEvents(root, renderer, (message) => worker?.postMessage(message), openLink);
 
 window.addEventListener('message', ({data, source}) => {
     if (source !== viewer || isEnded) {
@@ -59,6 +72,8 @@ window.addEventListener('message', ({data, source}) => {
         startWorker(data.code);
     } else if (isResultMessage(data)) {
         worker?.postMessage(data);
+    } else if (isFileAnswerMessage(data)) {
+        fileRequests.receive(data);
     }
 });
 
@@ -88,6 +103,12 @@ function postError(message: unknown, where: unknown, line?: unknown) {
 
     if (shouldReport(JSON.stringify(errorMessage))) {
         post(errorMessage);
+    }
+}
+
+function postFileRequest(message: FileRequestType) {
+    if (!isEnded) {
+        post(message);
     }
 }
 

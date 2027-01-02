@@ -4,6 +4,7 @@ import {
     type ErrorMessageI,
     PROTOCOL_VERSION,
     type ResultMessageI,
+    type UploadedFileI,
 } from '../worker/protocol';
 
 export type BudgetType =
@@ -22,10 +23,74 @@ export interface CallErrorMessageI {
     where: 'call';
 }
 
+export interface CancelFileMessageI {
+    kind: 'cancelFile';
+    requestId: number;
+    version: number;
+}
+
+export interface ChooseFileMessageI {
+    column: string;
+    file: File;
+    kind: 'chooseFile';
+    pictures: boolean;
+    requestId: number;
+    tableKey: string;
+    version: number;
+}
+
+export interface FileFailedMessageI {
+    canRetry: boolean;
+    kind: 'fileFailed';
+    message: string;
+    requestId: number;
+    version: number;
+}
+
+export interface FileProgressMessageI {
+    kind: 'fileProgress';
+    percent: number;
+    requestId: number;
+    state: 'preparing' | 'sending';
+    version: number;
+}
+
+export interface FileReadyMessageI {
+    kind: 'fileReady';
+    requestId: number;
+    version: number;
+}
+
+export interface FileUploadedMessageI {
+    kind: 'fileUploaded';
+    requestId: number;
+    upload: UploadedFileI;
+    version: number;
+}
+
+export interface LoadPictureMessageI {
+    column: string;
+    kind: 'loadPicture';
+    requestId: number;
+    rowId: number | string;
+    tableKey: string;
+    version: number;
+}
+
 export interface OpenLinkMessageI {
     address: string;
     kind: 'openLink';
     version: number;
+}
+
+export interface PictureLoadedMessageI {
+    bytes: ArrayBuffer;
+    height: number;
+    kind: 'pictureLoaded';
+    requestId: number;
+    type: 'image/jpeg' | 'image/png' | 'image/webp';
+    version: number;
+    width: number;
 }
 
 export interface PingMessageI {
@@ -57,6 +122,15 @@ export interface RenderErrorMessageI {
     version: number;
 }
 
+export interface SaveFileMessageI {
+    column: string;
+    kind: 'saveFile';
+    requestId: number;
+    rowId: number | string;
+    tableKey: string;
+    version: number;
+}
+
 export interface StartMessageI {
     code: string;
     kind: 'start';
@@ -65,18 +139,36 @@ export interface StartMessageI {
 
 export type RendererMessageType = BudgetExceededMessageI | RenderErrorMessageI;
 
+export type FileAnswerType =
+    FileFailedMessageI | FileProgressMessageI | FileReadyMessageI | FileUploadedMessageI | PictureLoadedMessageI;
+
+export type FileRequestType = CancelFileMessageI | ChooseFileMessageI | LoadPictureMessageI | SaveFileMessageI;
+
+export type WithoutRequestType<MessageType> = MessageType extends unknown
+    ? Omit<MessageType, 'requestId' | 'version'>
+    : never;
+
 export type FrameMessageType =
     | CallErrorMessageI
     | CallMessageI
     | DownloadMessageType
     | ErrorMessageI
+    | FileRequestType
     | OpenLinkMessageI
     | PongMessageI
     | ReadyMessageI
     | RenderedMessageI
     | RendererMessageType;
 
-export type ViewerMessageType = PingMessageI | ResultMessageI | StartMessageI;
+export type ViewerMessageType = FileAnswerType | PingMessageI | ResultMessageI | StartMessageI;
+
+const FILE_ANSWER_KINDS: FileAnswerType['kind'][] = [
+    'fileFailed',
+    'fileProgress',
+    'fileReady',
+    'fileUploaded',
+    'pictureLoaded',
+];
 
 function isMessage(data: unknown, kind: string): data is Record<string, unknown> {
     if (typeof data !== 'object' || data === null) {
@@ -86,6 +178,10 @@ function isMessage(data: unknown, kind: string): data is Record<string, unknown>
     const message = data as Record<string, unknown>;
 
     return message.kind === kind && message.version === PROTOCOL_VERSION;
+}
+
+export function isFileAnswerMessage(data: unknown): data is FileAnswerType {
+    return FILE_ANSWER_KINDS.some((kind) => isMessage(data, kind) && Number.isSafeInteger(data.requestId));
 }
 
 export function isPingMessage(data: unknown): data is PingMessageI {

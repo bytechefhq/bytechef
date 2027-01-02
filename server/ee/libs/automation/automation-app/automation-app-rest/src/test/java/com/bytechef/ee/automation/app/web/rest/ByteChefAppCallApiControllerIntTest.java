@@ -1086,7 +1086,7 @@ class ByteChefAppCallApiControllerIntTest {
 
             return new ByteChefAppSourceDTO(
                 "<script>alert(1)</script>", "hash", "Purchase requests", Environment.PRODUCTION, "Marko Horvat",
-                "https://bytechef.example.com");
+                "https://bytechef.example.com", 10485760);
         });
 
         mockMvc.perform(
@@ -1101,7 +1101,7 @@ class ByteChefAppCallApiControllerIntTest {
                 content().json(
                     "{\"source\":\"<script>alert(1)</script>\",\"sha256\":\"hash\",\"appName\":\"Purchase requests\","
                         + "\"environment\":\"PRODUCTION\",\"ownerName\":\"Marko Horvat\","
-                        + "\"publicUrl\":\"https://bytechef.example.com\"}",
+                        + "\"publicUrl\":\"https://bytechef.example.com\",\"maxFileSizeBytes\":10485760}",
                     JsonCompareMode.STRICT));
 
         assertThat(loginReference).hasValue("viewer");
@@ -1170,7 +1170,7 @@ class ByteChefAppCallApiControllerIntTest {
 
             return new ByteChefAppSourceDTO(
                 "<script>alert(1)</script>", "hash", "Purchase requests", Environment.PRODUCTION, "Marko Horvat",
-                "https://bytechef.example.com");
+                "https://bytechef.example.com", 10485760);
         });
 
         mockMvc.perform(
@@ -1185,7 +1185,7 @@ class ByteChefAppCallApiControllerIntTest {
                 content().json(
                     "{\"source\":\"<script>alert(1)</script>\",\"sha256\":\"hash\",\"appName\":\"Purchase requests\","
                         + "\"environment\":\"PRODUCTION\",\"ownerName\":\"Marko Horvat\","
-                        + "\"publicUrl\":\"https://bytechef.example.com\"}",
+                        + "\"publicUrl\":\"https://bytechef.example.com\",\"maxFileSizeBytes\":10485760}",
                     JsonCompareMode.STRICT));
 
         assertThat(loginReference).hasValue("viewer");

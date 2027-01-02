@@ -72,8 +72,8 @@ class ByteChefAppPlanReviewerTest {
 
     private static final long DATA_TABLE_ID = 5L;
     private static final String FILE_COLUMN_PROBLEM =
-        "Data table 'requests': Column 'photo' holds files, which an app that ByteChef runs cannot show yet. " +
-            "Leave it out";
+        "Data table 'requests': Column 'photo' holds files, which a plan cannot add. Leave it out; a person can add " +
+            "it in the app's needs";
     private static final long OTHER_DATA_TABLE_ID = 7L;
     private static final long PROJECT_ID = 6L;
     private static final long WORKSPACE_ID = 1L;
@@ -273,9 +273,8 @@ class ByteChefAppPlanReviewerTest {
             newPhotoTable("requests", DATA_TABLE_ID, List.of("item", "photo"), List.of("item", writableColumn)));
 
         assertThat(review.problems()).containsExactly(
-            "Data table 'requests': Column 'photo' holds files, and an app run by ByteChef cannot add files yet. Keep "
-                +
-                "it in columns and take it out of writableColumns");
+            "Data table 'requests': Column 'photo' holds files, and a plan cannot make it writable. Keep it in " +
+                "columns and take it out of writableColumns; a person can change it in the app's needs");
 
         ByteChefAppPlanReviewDTO followingReview = review(
             newCurrentPlan(ColumnType.FILE, List.of("item")),

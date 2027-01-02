@@ -27,14 +27,19 @@ export type ByteChefAppFileType =
     | 'equipmentRequests'
     | 'evil7'
     | 'exfil'
+    | 'fileField'
+    | 'files'
     | 'floodcall'
     | 'floodui'
     | 'focus'
     | 'forgedRequests'
     | 'hostileChart'
+    | 'hostileFiles'
     | 'hostileLinks'
     | 'links'
     | 'linksAndDownloads'
+    | 'openFileForm'
+    | 'pictures'
     | 'summaries';
 
 export type ByteChefAppFixturesType = {

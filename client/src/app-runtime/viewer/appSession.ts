@@ -2,11 +2,13 @@ import {DOWNLOAD_TOO_LARGE_MESSAGE, type DownloadContentType, readDownload} from
 import {PROTOCOL_VERSION} from '../worker/protocol';
 import {createCallQueue} from './callQueue';
 import {CallError} from './callSender';
+import {isFileRequest} from './fileTransfers';
 import {isRecord, toCallRequest} from './frameCalls';
 import {createHeartbeat} from './heartbeat';
 
-import type {BudgetType, ViewerMessageType} from '../frame/frameProtocol';
+import type {BudgetType, FileAnswerType, ViewerMessageType} from '../frame/frameProtocol';
 import type {CallRequestI, ErrorPlaceType} from '../worker/protocol';
+import type {FileTransfersI} from './fileTransfers';
 
 export type AppEndType = 'budget' | 'overflow' | 'start' | 'unresponsive';
 
@@ -24,6 +26,7 @@ export interface AppReportI {
 
 export interface AppSessionOptionsI {
     container: HTMLElement;
+    createFileTransfers: (send: (message: FileAnswerType, transfer?: Transferable[]) => void) => FileTransfersI;
     frameDocument: string;
     onCallError: (error: Error) => void;
     onDownload: (content: DownloadContentType) => void;
@@ -59,6 +62,7 @@ const START_TIME = 15_000;
 
 export function startAppSession({
     container,
+    createFileTransfers,
     frameDocument,
     onCallError,
     onDownload,
@@ -93,6 +97,7 @@ export function startAppSession({
 
         clearTimeout(startTimeoutId);
 
+        fileTransfers.stop();
         heartbeat.stop();
         queue.stop();
     };
@@ -105,11 +110,13 @@ export function startAppSession({
         }
     };
 
-    const send = (message: ViewerMessageType) => {
+    const send = (message: ViewerMessageType, transfer?: Transferable[]) => {
         if (!isEnded) {
-            frameWindow?.postMessage(message, '*');
+            frameWindow?.postMessage(message, '*', transfer);
         }
     };
+
+    const fileTransfers = createFileTransfers(send);
 
     const queue = createCallQueue({onOverflow: () => end({type: 'overflow'}), send: sendCall});
 
@@ -264,6 +271,8 @@ export function startAppSession({
             const budget = BUDGETS.find((name) => name === data.budget);
 
             end({...(budget && {budget}), type: 'budget'});
+        } else if (isFileRequest(data)) {
+            fileTransfers.receive(data);
         }
     };
 

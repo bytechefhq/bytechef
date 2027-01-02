@@ -9,7 +9,7 @@ import {
     countDownloadCharacters,
 } from '../shared/download';
 import {sendRequest} from './calls';
-import {isLinkValue} from './links';
+import {toLabel} from './links';
 import {findNote} from './summaries';
 
 type ColumnType = string | {key: string; title?: unknown};
@@ -86,7 +86,9 @@ function toCell(value: unknown): CellType {
         return value.toJSON();
     }
 
-    return isLinkValue(value) ? value.label : (JSON.stringify(value) ?? null);
+    const label = toLabel(value);
+
+    return typeof label === 'string' ? label : (JSON.stringify(value) ?? null);
 }
 
 function toTable({columns, rows}: TableContentType) {

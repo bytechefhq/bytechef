@@ -1,7 +1,10 @@
 import {getLayoutFactor} from './layoutCost';
 
+import type {SavedFileDescriptionI} from '../worker/protocol';
 import type {TallyType} from './budgets';
 import type {ChartI} from './charts/createChart';
+import type {FileFieldI} from './files/createFileField';
+import type {PictureI} from './files/createPicture';
 
 interface NodeI {
     node: Node;
@@ -19,6 +22,8 @@ export interface ElementNodeI extends NodeI {
     childTextLength: number;
     children: Set<NodeType>;
     childrenCost: number;
+    fileField?: FileFieldI;
+    fileFieldText?: string;
     focusedAt?: number;
     hasValues: boolean;
     height: number;
@@ -27,6 +32,9 @@ export interface ElementNodeI extends NodeI {
     layoutFactor: number;
     linkAddress?: string;
     node: HTMLElement;
+    picture?: PictureI;
+    pictureText?: string;
+    savedFile?: SavedFileDescriptionI;
     style: string;
     styleDisplay?: string;
     tag: string;

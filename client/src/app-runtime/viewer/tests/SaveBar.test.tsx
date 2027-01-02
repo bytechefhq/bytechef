@@ -2,7 +2,7 @@ import {act, createEvent, fireEvent, render, screen} from '@testing-library/reac
 import {userEvent} from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {SaveBar} from '../SaveBar';
+import {LoadingBar, SaveBar} from '../SaveBar';
 
 describe('SaveBar', () => {
     let onDismiss: ReturnType<typeof vi.fn<() => void>>;
@@ -11,8 +11,8 @@ describe('SaveBar', () => {
 
     const wait = (time: number) => act(() => vi.advanceTimersByTime(time));
 
-    const showBar = (isPartial = false) => {
-        render(<SaveBar fileName="requests.csv" isPartial={isPartial} onDismiss={onDismiss} onSave={onSave} />);
+    const showBar = (props: {isPartial?: boolean; isStored?: boolean} = {}) => {
+        render(<SaveBar fileName="requests.csv" onDismiss={onDismiss} onSave={onSave} {...props} />);
 
         act(() => {
             vi.advanceTimersToNextFrame();
@@ -68,7 +68,7 @@ describe('SaveBar', () => {
     });
 
     it('says that rows are missing and still saves', () => {
-        showBar(true);
+        showBar({isPartial: true});
 
         expect(screen.getByText('There are more rows than this file holds.')).toBeInTheDocument();
 
@@ -338,5 +338,63 @@ describe('SaveBar', () => {
         }
 
         expect(fireEvent.keyUp(getButton('Save requests.csv'), {key: ' '})).toBe(false);
+    });
+
+    it('says that a stored file is ready', () => {
+        showBar({isStored: true});
+
+        expect(screen.getByText('requests.csv').parentElement).toHaveTextContent(/^The file is ready: requests\.csv$/);
+        expect(getButton('Save requests.csv')).toHaveTextContent(/^Save$/);
+        expect(getButton('Dismiss')).toBeInTheDocument();
+    });
+
+    describe('LoadingBar', () => {
+        let onCancel: ReturnType<typeof vi.fn<() => void>>;
+
+        beforeEach(() => {
+            onCancel = vi.fn<() => void>();
+
+            render(<LoadingBar onCancel={onCancel} />);
+
+            act(() => {
+                vi.advanceTimersToNextFrame();
+                vi.advanceTimersToNextFrame();
+            });
+        });
+
+        it('offers only to cancel', () => {
+            expect(screen.getByText('Getting the file\u2026')).toBeInTheDocument();
+            expect(screen.getAllByRole('button').map(({textContent}) => textContent)).toEqual(['Cancel']);
+        });
+
+        it('takes a click only after 500 ms', () => {
+            wait(490);
+
+            fireEvent.click(getButton('Cancel'));
+
+            expect(onCancel).not.toHaveBeenCalled();
+
+            wait(500);
+
+            fireEvent.click(getButton('Cancel'));
+
+            expect(onCancel).toHaveBeenCalledTimes(1);
+        });
+
+        it.each(['{Enter}', ' '])('takes the key "%s" only after 500 ms', async (key) => {
+            wait(400);
+
+            act(() => getButton('Cancel').focus());
+
+            await user.keyboard(key);
+
+            expect(onCancel).not.toHaveBeenCalled();
+
+            wait(500);
+
+            await user.keyboard(key);
+
+            expect(onCancel).toHaveBeenCalledTimes(1);
+        });
     });
 });

@@ -1,0 +1,56 @@
+import {useState} from 'react';
+import {Button, FileInput, Form, Page, useTable} from '@bytechef/app';
+
+const LABEL = 'Photo';
+const OTHER_FILE = {id: 999999, isPicture: false, name: 'other.pdf', size: 5, type: 'application/pdf'};
+
+export default function App() {
+    const [isDisabled, setIsDisabled] = useState(false);
+    const [isHidden, setIsHidden] = useState(false);
+    const [message, setMessage] = useState('No message');
+    const [photo, setPhoto] = useState<any>(null);
+    const [saveCount, setSaveCount] = useState(0);
+    const [rowId, setRowId] = useState<number | null>(null);
+
+    const {insert, update} = useTable('requests');
+
+    const run = async (write: () => Promise<any>, text: string) => {
+        const count = saveCount + 1;
+
+        setSaveCount(count);
+
+        try {
+            const row = await write();
+
+            setRowId(row.id);
+            setMessage(`${count}: ${text}`);
+        } catch (error: any) {
+            setMessage(`${count}: ${error.message}`);
+        }
+    };
+
+    return (
+        <Page title="Requests">
+            <p role="status">{message}</p>
+            <Form onSubmit={() => run(() => insert({item: 'first', photo}), 'Inserted')}>
+                <div style={{display: isHidden ? 'none' : 'block'}}>
+                    <FileInput
+                        column="photo"
+                        disabled={isDisabled}
+                        label={LABEL}
+                        onChange={setPhoto}
+                        tableKey="requests"
+                        value={photo}
+                    />
+                </div>
+                <Button type="submit">Insert</Button>
+            </Form>
+            <Button onClick={() => run(() => update(rowId!, {item: 'second', photo}), 'Updated')}>Update</Button>
+            <Button onClick={() => run(() => update(rowId!, {photo}), 'Updated the photo')}>Update the photo</Button>
+            <Button onClick={() => run(() => update(rowId!, {photo: null}), 'Cleared')}>Clear the photo</Button>
+            <Button onClick={() => setIsDisabled(true)}>Disable</Button>
+            <Button onClick={() => setIsHidden(true)}>Hide</Button>
+            <Button onClick={() => setPhoto(OTHER_FILE)}>Show another row</Button>
+        </Page>
+    );
+}

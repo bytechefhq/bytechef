@@ -1,16 +1,30 @@
 import {type AttributesType, type OperationType, PROTOCOL_VERSION, type UiMessageI} from '../../worker/protocol';
+import {createFileRequests} from '../files/fileRequests';
 import {createRenderer} from '../renderer';
 
-import type {RendererMessageType} from '../frameProtocol';
+import type {FileEventDetailType} from '../../worker/protocol';
+import type {FileRequestType, RendererMessageType} from '../frameProtocol';
+import type {ElementNodeI} from '../nodes';
 
 export function createTestRenderer() {
     const root = document.createElement('div');
 
     document.body.appendChild(root);
 
+    const fileEvents: [nodeId: number, detail: FileEventDetailType][] = [];
+    const fileMessages: FileRequestType[] = [];
     const messages: RendererMessageType[] = [];
 
-    const renderer = createRenderer(root, (message) => messages.push(message));
+    const fileRequests = createFileRequests((message) => fileMessages.push(message));
+
+    const files = {
+        requests: fileRequests,
+        sendEvent: ({nodeId}: ElementNodeI, detail: FileEventDetailType) => {
+            fileEvents.push([nodeId, detail]);
+        },
+    };
+
+    const renderer = createRenderer(root, (message) => messages.push(message), files);
 
     const draw = (operations: unknown, acknowledgedSequence: unknown = 0) =>
         renderer.apply(
@@ -33,6 +47,10 @@ export function createTestRenderer() {
 
             return root.lastElementChild as HTMLElement;
         },
+        fileEvents,
+        fileMessages,
+        fileRequests,
+        files,
         getBudgets: () => messages.flatMap((message) => (message.kind === 'budgetExceeded' ? [message.budget] : [])),
         getErrors: () => messages.filter((message) => message.kind === 'renderError'),
         messages,

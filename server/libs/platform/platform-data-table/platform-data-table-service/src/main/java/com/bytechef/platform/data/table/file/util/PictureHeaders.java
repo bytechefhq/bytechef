@@ -37,8 +37,10 @@ public final class PictureHeaders {
     private static final int JPEG_FILL_BYTE = 0xFF;
     private static final int JPEG_HUFFMAN_TABLE_MARKER = 0xC4;
     private static final int JPEG_MIN_FRAME_LENGTH = 11;
+    private static final int JPEG_MIN_SCAN_LENGTH = 8;
     private static final int JPEG_PROGRESSIVE_FRAME_MARKER = 0xC2;
     private static final int JPEG_QUANTIZATION_TABLE_MARKER = 0xDB;
+    private static final int JPEG_SCAN_MARKER = 0xDA;
 
     private static final byte[] PNG_HEADER_CHUNK_TYPE = toBytes("IHDR");
     private static final int PNG_HEADER_CHUNK_SIZE = 13;
@@ -88,6 +90,7 @@ public final class PictureHeaders {
         }
 
         ByteBuffer byteBuffer = ByteBuffer.wrap(content);
+        boolean frameRead = false;
         int offset = JPEG_FIRST_BYTES.length;
 
         while (offset + 4 <= content.length && Byte.toUnsignedInt(content[offset]) == JPEG_FILL_BYTE) {
@@ -101,14 +104,23 @@ public final class PictureHeaders {
 
             int segmentLength = Short.toUnsignedInt(byteBuffer.getShort(offset + 2));
 
-            if (marker >= JPEG_BASELINE_FRAME_MARKER && marker <= JPEG_PROGRESSIVE_FRAME_MARKER) {
-                return segmentLength >= JPEG_MIN_FRAME_LENGTH && offset + 2 + segmentLength <= content.length &&
-                    isAllowedSize(
-                        Short.toUnsignedInt(byteBuffer.getShort(offset + 7)),
-                        Short.toUnsignedInt(byteBuffer.getShort(offset + 5)));
+            if (marker == JPEG_SCAN_MARKER) {
+                return frameRead && segmentLength >= JPEG_MIN_SCAN_LENGTH &&
+                    offset + 2 + segmentLength <= content.length;
             }
 
-            if (segmentLength < 2 || !isJpegSegmentBeforeFrame(marker)) {
+            if (marker >= JPEG_BASELINE_FRAME_MARKER && marker <= JPEG_PROGRESSIVE_FRAME_MARKER) {
+                if (frameRead || segmentLength < JPEG_MIN_FRAME_LENGTH ||
+                    offset + 2 + segmentLength > content.length ||
+                    !isAllowedSize(
+                        Short.toUnsignedInt(byteBuffer.getShort(offset + 7)),
+                        Short.toUnsignedInt(byteBuffer.getShort(offset + 5)))) {
+
+                    return false;
+                }
+
+                frameRead = true;
+            } else if (segmentLength < 2 || !isJpegSegmentBeforeScan(marker)) {
                 return false;
             }
 
@@ -118,7 +130,7 @@ public final class PictureHeaders {
         return false;
     }
 
-    private static boolean isJpegSegmentBeforeFrame(int marker) {
+    private static boolean isJpegSegmentBeforeScan(int marker) {
         return marker == JPEG_HUFFMAN_TABLE_MARKER || marker == JPEG_ARITHMETIC_CONDITIONING_MARKER ||
             marker >= JPEG_QUANTIZATION_TABLE_MARKER;
     }

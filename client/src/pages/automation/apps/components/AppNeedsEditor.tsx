@@ -15,7 +15,9 @@ import {
     addLink,
     chooseDataTable,
     getLinkableColumns,
-    hasFileColumn,
+    getMissingColumns,
+    getUnsavedColumnNames,
+    removeColumn,
     removeLink,
     toLinkNeeds,
     toggleLinkedColumn,
@@ -35,12 +37,14 @@ import {
     diffAppNeeds,
     getAllowedNeedGroups,
     toAppNeedsInput,
+    toColumnKey,
     validateAppNeeds,
 } from '@/pages/automation/apps/utils/appNeeds';
 import {TABLE_VISITORS_LABEL, getTableVisitorTexts} from '@/pages/automation/apps/utils/appTableVisitorTexts';
 import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {
+    AppDataTableOperation,
     AppKind,
     ColumnType,
     DataTablesQuery,
@@ -53,8 +57,8 @@ import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/compo
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {toVisibleName} from '@/shared/util/visible-text-utils';
 import {useQueryClient} from '@tanstack/react-query';
-import {TrashIcon} from 'lucide-react';
-import {ReactNode, useMemo, useState} from 'react';
+import {PlusIcon, TrashIcon, XIcon} from 'lucide-react';
+import {ReactNode, useEffect, useMemo, useRef, useState} from 'react';
 
 const ADD_NEED_LABELS: Record<AppNeedGroupType, string> = {
     apiCollections: 'Add API collection',
@@ -232,9 +236,12 @@ const LinkNeedEditor = ({
 
 interface TableNeedEditorProps extends NeedEditorProps<AppTableNeedType> {
     isStandalone: boolean;
+    savedNeed?: AppTableNeedType;
 }
 
-const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: TableNeedEditorProps) => {
+const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, savedNeed, workspaceId}: TableNeedEditorProps) => {
+    const nextFocusIdRef = useRef<string | undefined>(undefined);
+
     const {data} = useDataTablesQuery({environmentId: String(DEVELOPMENT_ENVIRONMENT), workspaceId});
 
     const dataTables = useMemo(() => data?.dataTables ?? [], [data]);
@@ -255,19 +262,38 @@ const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: 
         ),
     ];
 
-    const unusableFileColumns = isStandalone
-        ? []
-        : (needDataTable?.columns ?? []).filter(
-              ({name, type}) => type === ColumnType.File && !hasFileColumn(need, name)
-          );
+    const missingColumns = needDataTable ? getMissingColumns(need, needDataTable) : [];
+
+    const unsavedColumnNames = getUnsavedColumnNames(need, savedNeed);
 
     const unusableLinkColumns = (needDataTable?.columns ?? []).filter(
         ({name, type}) => type === ColumnType.Link && !links.some(({column}) => column === name)
     );
 
+    const tableGroupId = `${idPrefix}-table`;
+    const columnsGroupId = `${idPrefix}-columns`;
+
+    const getAddButtonId = (columnName: string) => `${idPrefix}-add-${toColumnKey(columnName)}`;
+
+    const getWritableId = (columnName: string) => `${idPrefix}-writable-${columnName}`;
+
+    useEffect(() => {
+        if (!nextFocusIdRef.current) {
+            return;
+        }
+
+        const nextFocusElement = [nextFocusIdRef.current, columnsGroupId, tableGroupId]
+            .map((id) => document.getElementById(id))
+            .find((element) => element !== null);
+
+        nextFocusIdRef.current = undefined;
+
+        nextFocusElement?.focus();
+    }, [columnsGroupId, need, tableGroupId]);
+
     return (
         <>
-            <fieldset className="space-y-1 border-0 p-0">
+            <fieldset className="space-y-1 border-0 p-0" id={tableGroupId} tabIndex={-1}>
                 <Label>Data table</Label>
 
                 <ComboBox
@@ -277,7 +303,7 @@ const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: 
                         const dataTable = dataTables.find((table) => table.baseName === item?.value);
 
                         if (dataTable) {
-                            onChange(chooseDataTable(need, dataTable, dataTables, isStandalone));
+                            onChange(chooseDataTable(need, dataTable, dataTables));
                         }
                     }}
                     value={need.tableName || undefined}
@@ -310,26 +336,73 @@ const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: 
             </fieldset>
 
             {need.columns.length > 0 && (
-                <fieldset className="space-y-1 border-0 p-0">
+                <fieldset className="space-y-1 border-0 p-0" id={columnsGroupId} tabIndex={-1}>
                     <legend className="text-sm font-medium">Columns the app can write</legend>
 
                     <div className="flex flex-wrap gap-4">
                         {need.columns.map((column) => (
-                            <CheckboxField
-                                ariaLabel={`Writable ${column.name}`}
-                                checked={need.writableColumns.includes(column.name)}
-                                id={`${idPrefix}-writable-${column.name}`}
+                            <div className="flex min-w-0 items-center gap-1" key={column.name}>
+                                <CheckboxField
+                                    ariaLabel={`Writable ${column.name}`}
+                                    checked={need.writableColumns.includes(column.name)}
+                                    id={getWritableId(column.name)}
+                                    label={column.name}
+                                    onCheckedChange={(checked) =>
+                                        onChange({
+                                            ...need,
+                                            writableColumns: toggleValue(need.writableColumns, column.name, checked),
+                                        })
+                                    }
+                                />
+
+                                {unsavedColumnNames.includes(column.name) && (
+                                    <Button
+                                        aria-label={`Remove ${toVisibleName(column.name)}`}
+                                        icon={<XIcon />}
+                                        onClick={() => {
+                                            nextFocusIdRef.current = getAddButtonId(column.name);
+
+                                            onChange(removeColumn(need, column.name));
+                                        }}
+                                        size="iconXs"
+                                        variant="ghost"
+                                    />
+                                )}
+                            </div>
+                        ))}
+                    </div>
+
+                    {need.operations.includes(AppDataTableOperation.Read) && (
+                        <p className="text-sm text-content-neutral-secondary">The app can read all of these columns.</p>
+                    )}
+                </fieldset>
+            )}
+
+            {missingColumns.length > 0 && (
+                <fieldset className="space-y-1 border-0 p-0">
+                    <legend className="text-sm font-medium">Columns the app does not have</legend>
+
+                    <div className="flex flex-wrap gap-2">
+                        {missingColumns.map((column) => (
+                            <Button
+                                icon={<PlusIcon />}
+                                id={getAddButtonId(column.name)}
                                 key={column.name}
-                                label={column.name}
-                                onCheckedChange={(checked) =>
-                                    onChange({
-                                        ...need,
-                                        writableColumns: toggleValue(need.writableColumns, column.name, checked),
-                                    })
-                                }
+                                label={`Add ${toVisibleName(column.name)}`}
+                                onClick={() => {
+                                    nextFocusIdRef.current = getWritableId(column.name);
+
+                                    onChange({...need, columns: [...need.columns, column]});
+                                }}
+                                size="sm"
+                                variant="outline"
                             />
                         ))}
                     </div>
+
+                    <p className="text-sm text-content-neutral-secondary">
+                        Choosing the data table again adds all of them.
+                    </p>
                 </fieldset>
             )}
 
@@ -366,12 +439,6 @@ const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: 
             {unusableLinkColumns.length > 0 && (
                 <p className="text-sm break-words text-content-neutral-secondary">
                     {`Link columns of the data table that an app cannot use: ${unusableLinkColumns.map(({name}) => toVisibleName(name)).join(', ')}`}
-                </p>
-            )}
-
-            {unusableFileColumns.length > 0 && (
-                <p className="text-sm break-words text-content-neutral-secondary">
-                    {`File columns that an app run by ByteChef cannot use yet: ${unusableFileColumns.map(({name}) => toVisibleName(name)).join(', ')}`}
                 </p>
             )}
 
@@ -647,6 +714,7 @@ interface AppNeedsEditorProps {
 const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
     const [editedNeeds, setEditedNeeds] = useState<AppNeedsType | undefined>();
     const [errors, setErrors] = useState<string[]>([]);
+    const [editedSavedTables, setEditedSavedTables] = useState<(AppTableNeedType | undefined)[] | undefined>();
 
     const queryClient = useQueryClient();
 
@@ -657,6 +725,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
     const updateAppNeedsMutation = useUpdateAppNeedsMutation({
         onSuccess: () => {
             setEditedNeeds(undefined);
+            setEditedSavedTables(undefined);
 
             void invalidateAppDraftQueries(queryClient);
         },
@@ -667,6 +736,8 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
     const acceptedNeeds = data?.appDraft.acceptedNeeds;
 
     const needs = editedNeeds ?? draftNeeds ?? EMPTY_APP_NEEDS;
+
+    const savedTables = editedSavedTables ?? draftNeeds?.tables ?? [];
 
     const savable = !!editedNeeds || data?.appDraft.needsAccepted === false;
 
@@ -693,10 +764,15 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
         }
 
         setEditedNeeds({...needs, [group]: groupNeeds});
+        setEditedSavedTables(
+            group === 'tables' && !need ? savedTables.filter((_, tableIndex) => tableIndex !== index) : savedTables
+        );
     };
 
-    const addNeed = (group: AppNeedGroupType) =>
+    const addNeed = (group: AppNeedGroupType) => {
         setEditedNeeds({...needs, [group]: [...needs[group], NEW_NEEDS[group]]});
+        setEditedSavedTables(savedTables);
+    };
 
     const saveNeeds = () => {
         const validationErrors = validateAppNeeds(app.kind, needs);
@@ -720,6 +796,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                     isStandalone={isStandalone}
                     need={need as AppTableNeedType}
                     onChange={onChange}
+                    savedNeed={savedTables[index]}
                     workspaceId={app.workspaceId}
                 />
             );
@@ -820,6 +897,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                             label="Discard changes"
                             onClick={() => {
                                 setEditedNeeds(undefined);
+                                setEditedSavedTables(undefined);
                                 setErrors([]);
                             }}
                             variant="outline"

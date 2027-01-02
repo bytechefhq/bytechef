@@ -11,6 +11,11 @@ export default defineConfig(({mode}) => ({
             name: 'appRuntime',
         },
         outDir: 'dist-app-runtime',
+        rolldownOptions: {
+            output: {
+                charset: 'ascii',
+            },
+        },
         target: 'es2022',
     },
     define: {

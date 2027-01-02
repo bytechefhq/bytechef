@@ -508,8 +508,6 @@ describe('AppNeedsEditor', () => {
 
         const fileColumns = [fileColumn, {name: 'contract', type: 'FILE'}];
 
-        const cannotUseText = /^File columns that an app run by ByteChef cannot use yet/;
-
         const addPeopleNeed = async () => {
             await userEvent.click(screen.getByRole('button', {name: 'Add data table'}));
             await userEvent.type(screen.getByRole('textbox', {name: 'Key'}), 'people');
@@ -530,66 +528,212 @@ describe('AppNeedsEditor', () => {
             return updateNeedsMutation.mutate.mock.calls[0][0].needs.tables;
         };
 
-        it('leaves them out for an app run by ByteChef and names them', async () => {
-            render(<AppNeedsEditor app={byteChefApp} />);
+        it.each([
+            [true, 'Whoever the app lets in can open these files.'],
+            [false, 'Everyone who can see a row can also open its file.'],
+        ])(
+            'offers them, also to write, and says what that means (standalone: %s)',
+            async (isStandalone, openFilesText) => {
+                const addFilesText = "People can add a file to 'photo'. Files are not checked for viruses.";
 
-            await addPeopleNeed();
+                render(<AppNeedsEditor app={isStandalone ? standaloneApp : byteChefApp} />);
 
-            expect(screen.getByRole('checkbox', {name: 'Writable name'})).toBeInTheDocument();
-            expect(screen.queryByRole('checkbox', {name: 'Writable photo'})).not.toBeInTheDocument();
-            expect(
-                screen.getByText('File columns that an app run by ByteChef cannot use yet: photo, contract')
-            ).toBeInTheDocument();
-            expect(screen.queryByText(/^Link columns of the data table/)).not.toBeInTheDocument();
+                await addPeopleNeed();
 
-            await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
+                expect(screen.queryByText(/^(File|Link) columns/)).not.toBeInTheDocument();
+                expect(screen.getByRole('checkbox', {name: 'Writable photo'})).not.toBeChecked();
+                expect(screen.getByRole('checkbox', {name: 'Writable contract'})).not.toBeChecked();
 
-            expect(await saveAndGetTables()).toEqual([peopleNeed]);
-        });
+                await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
+                await userEvent.click(screen.getByRole('checkbox', {name: 'Create'}));
 
-        it('offers them to a standalone app, also to write, and says what that means', async () => {
-            render(<AppNeedsEditor app={standaloneApp} />);
+                const [visitorTexts] = screen.getAllByRole('list', {name: 'Who reaches the rows'});
 
-            await addPeopleNeed();
+                expect(within(visitorTexts).getByText(openFilesText)).toBeInTheDocument();
+                expect(within(visitorTexts).queryByText(addFilesText)).not.toBeInTheDocument();
 
-            expect(screen.queryByText(cannotUseText)).not.toBeInTheDocument();
+                await userEvent.click(screen.getByRole('checkbox', {name: 'Writable photo'}));
 
-            await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
-            await userEvent.click(screen.getByRole('checkbox', {name: 'Create'}));
-            await userEvent.click(screen.getByRole('checkbox', {name: 'Writable photo'}));
+                const acceptedChanges = screen.getByRole('region', {name: 'What saving accepts'});
 
-            const [visitorTexts] = screen.getAllByRole('list', {name: 'Who reaches the rows'});
+                for (const text of [openFilesText, addFilesText]) {
+                    expect(within(visitorTexts).getByText(text)).toBeInTheDocument();
+                    expect(within(acceptedChanges).getByText(text)).toBeInTheDocument();
+                }
 
-            expect(within(visitorTexts).getByText('Whoever the app lets in can open these files.')).toBeInTheDocument();
-            expect(
-                within(visitorTexts).getByText("People can add a file to 'photo'. Files are not checked for viruses.")
-            ).toBeInTheDocument();
+                expect(await saveAndGetTables()).toEqual([
+                    {
+                        ...peopleNeed,
+                        columns: [...peopleNeed.columns, ...fileColumns],
+                        operations: ['READ', 'CREATE'],
+                        writableColumns: ['photo'],
+                    },
+                ]);
+            }
+        );
 
-            expect(await saveAndGetTables()).toEqual([
-                {
-                    ...peopleNeed,
-                    columns: [...peopleNeed.columns, ...fileColumns],
-                    operations: ['READ', 'CREATE'],
-                    writableColumns: ['photo'],
-                },
-            ]);
-        });
-
-        it('keeps one the need of an app run by ByteChef already has, also when the table is chosen again', async () => {
+        it('keeps one that is writable when an app run by ByteChef chooses the table again', async () => {
             usePeopleNeed({writableColumns: ['photo']});
 
             render(<AppNeedsEditor app={byteChefApp} />);
 
             expect(screen.getByRole('checkbox', {name: 'Writable photo'})).toBeChecked();
-            expect(
-                screen.getByText('File columns that an app run by ByteChef cannot use yet: contract')
-            ).toBeInTheDocument();
 
             await chooseOption('Data table', 'people');
 
             expect(await saveAndGetTables()).toEqual([
+                {...peopleNeed, columns: [...peopleNeed.columns, ...fileColumns], writableColumns: ['photo']},
+            ]);
+        });
+
+        it.each([true, false])(
+            'adds one missing column on its own, readable and writable only when ticked (standalone: %s)',
+            async (isStandalone) => {
+                usePeopleNeed({columns: [fileColumn], operations: ['READ', 'CREATE'], writableColumns: ['photo']});
+
+                render(<AppNeedsEditor app={isStandalone ? standaloneApp : byteChefApp} />);
+
+                const missingColumns = screen.getByRole('group', {name: 'Columns the app does not have'});
+
+                expect(within(missingColumns).getAllByRole('button')).toHaveLength(2);
+                expect(
+                    within(missingColumns).getByText('Choosing the data table again adds all of them.')
+                ).toBeInTheDocument();
+                expect(screen.queryByRole('checkbox', {name: 'Writable contract'})).not.toBeInTheDocument();
+
+                await userEvent.click(within(missingColumns).getByRole('button', {name: 'Add contract'}));
+
+                expect(screen.getByRole('checkbox', {name: 'Writable contract'})).not.toBeChecked();
+                expect(screen.getByRole('checkbox', {name: 'Writable photo'})).toBeChecked();
+                expect(within(missingColumns).queryByRole('button', {name: 'Add contract'})).not.toBeInTheDocument();
+                expect(within(missingColumns).getByRole('button', {name: 'Add name'})).toBeInTheDocument();
+
+                expect(await saveAndGetTables()).toEqual([
+                    {
+                        ...peopleNeed,
+                        columns: fileColumns,
+                        operations: ['READ', 'CREATE'],
+                        writableColumns: ['photo'],
+                    },
+                ]);
+            }
+        );
+
+        it('offers nothing to add when the need has every column or its table is gone', () => {
+            usePeopleNeed({columns: [...peopleNeed.columns, ...fileColumns]});
+
+            const {unmount} = render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.queryByRole('group', {name: 'Columns the app does not have'})).not.toBeInTheDocument();
+
+            unmount();
+
+            usePeopleNeed({tableName: 'former_people'});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.getByRole('checkbox', {name: 'Writable photo'})).toBeInTheDocument();
+            expect(screen.queryByRole('group', {name: 'Columns the app does not have'})).not.toBeInTheDocument();
+        });
+
+        it('does not offer a column that the need writes with other capital letters', () => {
+            usePeopleNeed({columns: [{name: 'Photo', type: 'FILE'}]});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.getByRole('button', {name: 'Add contract'})).toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Add photo'})).not.toBeInTheDocument();
+        });
+
+        it('keeps a column that the table no longer has when another one is added', async () => {
+            usePeopleNeed({columns: [{name: 'nickname', type: 'STRING'}], writableColumns: ['nickname']});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Add photo'}));
+
+            expect(screen.getByRole('checkbox', {name: 'Writable nickname'})).toBeChecked();
+            expect(screen.getByRole('checkbox', {name: 'Writable photo'})).not.toBeChecked();
+        });
+
+        it('moves the focus to the write tick of an added column, also of the last one', async () => {
+            usePeopleNeed();
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Add contract'}));
+
+            expect(screen.queryByRole('group', {name: 'Columns the app does not have'})).not.toBeInTheDocument();
+            expect(screen.getByRole('checkbox', {name: 'Writable contract'})).toHaveFocus();
+        });
+
+        it('removes only a column that was added since the last save and moves the focus to its Add button', async () => {
+            usePeopleNeed({writableColumns: ['photo']});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.queryByRole('button', {name: /^Remove (name|photo|contract)$/})).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Add contract'}));
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Writable contract'}));
+
+            expect(screen.queryByRole('button', {name: /^Remove (name|photo)$/})).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Remove contract'}));
+
+            expect(screen.queryByRole('checkbox', {name: 'Writable contract'})).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Add contract'})).toHaveFocus();
+            expect(await saveAndGetTables()).toEqual([
                 {...peopleNeed, columns: [...peopleNeed.columns, fileColumn], writableColumns: ['photo']},
             ]);
+        });
+
+        it('removes a column that came with choosing the table again, also as the owner column', async () => {
+            usePeopleNeed({columns: [fileColumn]});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await chooseOption('Data table', 'people');
+            await chooseOption('Owner column', 'name');
+
+            expect(screen.queryByRole('button', {name: 'Remove photo'})).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Remove name'}));
+
+            expect(await saveAndGetTables()).toEqual([{...peopleNeed, columns: fileColumns}]);
+        });
+
+        it('knows the saved columns after the key changed and a need above was removed', async () => {
+            usePeopleNeed();
+
+            hoisted.draftNeeds = {
+                ...emptyNeeds,
+                tables: [
+                    {...peopleNeed, columns: [], key: 'first'},
+                    ...(hoisted.draftNeeds as {tables: unknown[]}).tables,
+                ],
+            };
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getAllByRole('button', {name: 'Remove need'})[0]);
+            await userEvent.type(screen.getByRole('textbox', {name: 'Key'}), '2');
+            await userEvent.click(screen.getByRole('button', {name: 'Add contract'}));
+
+            expect(screen.getByRole('button', {name: 'Remove contract'})).toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: /^Remove (name|photo)$/})).not.toBeInTheDocument();
+        });
+
+        it('says that the app can read all its columns, not only the ones it writes', async () => {
+            usePeopleNeed();
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.getByText('The app can read all of these columns.')).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
+
+            expect(screen.queryByText('The app can read all of these columns.')).not.toBeInTheDocument();
         });
 
         it.each([true, false])('never offers one as the owner column (standalone: %s)', async (isStandalone) => {
@@ -798,6 +942,28 @@ describe('AppNeedsEditor', () => {
                 links: [],
                 writableColumns: [],
             });
+        });
+
+        it('offers no Remove for a link column that was not saved yet', async () => {
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Add data table'}));
+            await chooseOption('Data table', 'orders');
+
+            expect(screen.getByRole('button', {name: 'Remove title'})).toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Remove customer'})).not.toBeInTheDocument();
+        });
+
+        it('leaves link columns to their own checkboxes when other columns are missing', () => {
+            useOrdersNeed({columns: [], links: []});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            const missingColumns = screen.getByRole('group', {name: 'Columns the app does not have'});
+
+            expect(within(missingColumns).getAllByRole('button')).toHaveLength(1);
+            expect(within(missingColumns).getByRole('button', {name: 'Add title'})).toBeInTheDocument();
+            expect(screen.getByRole('checkbox', {name: 'Use link customer'})).not.toBeChecked();
         });
 
         it('offers no columns of another table once the link moved, and says how to follow it', () => {

@@ -55,7 +55,7 @@ App Platform containers have ephemeral local storage, and file storage defaults 
        docker.bytechef.io/bytechef/bytechef:latest
    ```
 
-3. Front the Droplet with a reverse proxy (nginx, Caddy) or a DigitalOcean Load Balancer to terminate HTTPS, forwarding to port `8080`.
+3. Front the Droplet with a reverse proxy (nginx, Caddy) or a DigitalOcean Load Balancer to terminate HTTPS, forwarding to port `8080`. nginx refuses files above 1 MB until you raise `client_max_body_size`. See [the limit for files in data tables](/platform/use-bytechef/self-hosted/configuration/environment-variables#data-table-configuration).
 
 </Tab>
 </Tabs>

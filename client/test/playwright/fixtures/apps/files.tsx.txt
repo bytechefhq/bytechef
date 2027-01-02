@@ -1,0 +1,119 @@
+import {useState} from 'react';
+import {Button, FileButton, FileInput, Form, Input, Page, Picture, Row, useTable} from '@bytechef/app';
+
+export default function App() {
+    const [changedRowId, setChangedRowId] = useState<number | null>(null);
+    const [message, setMessage] = useState('No message');
+
+    const requests = useTable('requests');
+
+    const run = async (write: () => Promise<unknown>, text: string) => {
+        try {
+            await write();
+
+            setMessage(text);
+
+            return true;
+        } catch (error: any) {
+            setMessage(error.message);
+
+            return false;
+        }
+    };
+
+    const changedRow = requests.rows.find(({id}: any) => id === changedRowId);
+
+    return (
+        <Page title="Requests">
+            <p role="status">{message}</p>
+            <NewRequest run={run} insert={requests.insert} />
+            {changedRow && (
+                <ChangedRequest
+                    key={changedRow.id}
+                    onDone={() => setChangedRowId(null)}
+                    row={changedRow}
+                    run={run}
+                    update={requests.update}
+                />
+            )}
+            <ul style={{padding: 0}}>
+                {requests.rows.map((row: any) => (
+                    <li key={row.id}>
+                        <Row>
+                            <span>{row.item}</span>
+                            <Picture
+                                alt={`Photo of ${row.item}`}
+                                column="photo"
+                                file={row.photo}
+                                rowId={row.id}
+                                size="small"
+                                tableKey="requests"
+                            />
+                            {row.photo && (
+                                <FileButton column="photo" rowId={row.id} tableKey="requests">
+                                    Save the photo of {row.item}
+                                </FileButton>
+                            )}
+                            <Button onClick={() => setChangedRowId(row.id)}>Change {row.item}</Button>
+                        </Row>
+                    </li>
+                ))}
+            </ul>
+        </Page>
+    );
+}
+
+function ChangedRequest({onDone, row, run, update}: any) {
+    const [photo, setPhoto] = useState(row.photo);
+
+    const save = async () => {
+        if (await run(() => update(row.id, {photo}), 'The change was saved')) {
+            onDone();
+        }
+    };
+
+    return (
+        <section>
+            <FileInput
+                column="photo"
+                label="New photo"
+                onChange={setPhoto}
+                pictures
+                tableKey="requests"
+                value={photo}
+            />
+            <Button onClick={save}>Save the change</Button>
+        </section>
+    );
+}
+
+function NewRequest({insert, run}: any) {
+    const [item, setItem] = useState('');
+    const [photo, setPhoto] = useState<any>(null);
+
+    const save = async () => {
+        if (await run(() => insert({item, photo}), `The ${item} was saved`)) {
+            setItem('');
+            setPhoto(null);
+        }
+    };
+
+    return (
+        <Form onSubmit={save}>
+            <Input label="Item" onChange={(event: any) => setItem(event.target.value)} value={item} />
+            <FileInput
+                column="photo"
+                label="Photo"
+                onChange={setPhoto}
+                pictures
+                required
+                tableKey="requests"
+                value={photo}
+            />
+            <Button type="submit">Save</Button>
+            <Button onClick={save} variant="secondary">
+                Save without the form
+            </Button>
+        </Form>
+    );
+}

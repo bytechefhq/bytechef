@@ -1,8 +1,14 @@
+import {fireEvent, waitFor} from '@testing-library/dom';
 import {readFileSync} from 'node:fs';
 import * as path from 'node:path';
-import {describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {UPLOAD, installTestFileChoice} from '../frame/tests/testFileChoice';
+import {startFrameRuntime} from '../frame/tests/testFrameRuntime';
 import * as appModule from '../worker/appModule';
+import {stopTestRuntime} from '../worker/tests/testRuntime';
+
+vi.mock('../frame/personEvents', () => ({isPersonEvent: () => true}));
 
 const guide = readFileSync(path.join(import.meta.dirname, '..', 'GUIDE.md'), 'utf8');
 
@@ -94,5 +100,118 @@ describe('guide', () => {
 
         expect(start).toBeGreaterThan(0);
         expect(new TextEncoder().encode(guide.slice(start, end) + componentLine).length).toBeLessThanOrEqual(1600);
+    });
+
+    describe('files', () => {
+        const files = guide.slice(guide.indexOf('## Files'), guide.indexOf('## Components'));
+
+        const [exampleCode, listCode] = [...files.matchAll(/(?:^ {4}.*\n|^\n(?= {4}))+/gm)].map(([block]) => block);
+
+        const savedFile = {id: 5, isPicture: true, name: 'desk.jpg', size: 81234, type: 'image/jpeg'};
+
+        it('spends at most 2,200 bytes on files', () => {
+            const componentLines = guide
+                .split('\n')
+                .filter((line) => /^- `(FileButton|FileInput|Picture) /.test(line))
+                .join('\n');
+
+            expect(files.length).toBeGreaterThan(1000);
+            expect(componentLines.split('\n')).toHaveLength(3);
+            expect(new TextEncoder().encode(files + componentLines).length).toBeLessThanOrEqual(2200);
+        });
+
+        it('says how files are chosen, shown and saved', () => {
+            const words = files.replace(/\s+/g, ' ');
+
+            for (const phrase of [
+                "photo: {id: 5, name: 'desk.jpg', size: 81234, type: 'image/jpeg', isPicture: true}",
+                'one file or `null`',
+                'row.photo?.isPicture && <Picture',
+                'Set it to `null` after an insert.',
+                'Save rows with files from a `Form`. Write the row with the file before awaiting anything else.',
+                'While a file uploads, every `insert` and `update` of its table is rejected',
+                'an `update` only if it names the column',
+                'always send the column, even as `null`, and show the error',
+                'scans belong in a PDF',
+                'Filter files only by `null` or `{ne: null}`',
+                "your code can't create or read files",
+            ]) {
+                expect(words).toContain(phrase);
+            }
+        });
+
+        describe('examples', () => {
+            beforeEach(() => {
+                vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
+            });
+
+            afterEach(stopTestRuntime);
+
+            it('has an example that saves a row with a photo and shows why it waits', async () => {
+                const choice = installTestFileChoice();
+
+                const {answerFile, getCalls, getErrors, refusals, root, screen} = await startFrameRuntime(
+                    `
+                import {useState} from 'react';
+                import {Button, FileInput, Form, useTable} from '@bytechef/app';
+
+                export default ${exampleCode.trim()}
+                `,
+                    ({method}) => (method === 'list' ? {rows: [], total: 0} : {id: 1})
+                );
+
+                const input = root.querySelector<HTMLInputElement>('input[type=file]')!;
+
+                const getInserts = () => getCalls().filter(({method}) => method === 'insert');
+
+                choice.choose(input, new File(['bytes'], 'desk.jpg'));
+
+                await waitFor(() => expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument());
+
+                fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+                expect(input.validationMessage).toBe('Wait until the file for "Photo" is uploaded.');
+                expect(getInserts()).toEqual([]);
+
+                answerFile({kind: 'fileUploaded', upload: UPLOAD});
+
+                await waitFor(() => expect(screen.getByRole('button', {name: 'Remove'})).toBeInTheDocument());
+
+                fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+                await waitFor(() => expect(input).toBeDisabled());
+                await waitFor(() => expect(screen.getByText('Saved')).toBeInTheDocument());
+
+                expect(input).toBeEnabled();
+
+                expect(getInserts()).toEqual([
+                    expect.objectContaining({key: 'requests', values: {photo: {uploadId: UPLOAD.uploadId}}}),
+                ]);
+                expect(screen.getByText('Choose a picture')).toBeInTheDocument();
+                expect([...getErrors(), ...refusals]).toEqual([]);
+            });
+
+            it('has a line for lists that draws a row with a photo and one without', async () => {
+                const rows = [
+                    {id: 1, photo: savedFile},
+                    {id: 2, photo: null},
+                ];
+
+                const {getErrors, refusals, screen} = await startFrameRuntime(`
+                import {FileButton, Picture} from '@bytechef/app';
+
+                export default function App() {
+                    return <ul>{${JSON.stringify(rows)}.map((row) => <li key={row.id}>${listCode}</li>)}</ul>;
+                }
+            `);
+
+                const [firstRow, secondRow] = screen.getAllByRole('listitem');
+
+                expect(firstRow.querySelector('.picture-small')).not.toBeNull();
+                expect(firstRow.querySelector('button')).toHaveTextContent('Save desk.jpg');
+                expect(secondRow).toBeEmptyDOMElement();
+                expect([...getErrors(), ...refusals]).toEqual([]);
+            });
+        });
     });
 });

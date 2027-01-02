@@ -1,12 +1,16 @@
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {StrictMode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {DOWNLOAD_TOO_LARGE_MESSAGE, type DownloadContentType} from '../../shared/download';
+import {DOWNLOAD_TOO_LARGE_MESSAGE, type DownloadContentType, MAXIMUM_DOWNLOAD_BYTES} from '../../shared/download';
 import {ViewerPage} from '../ViewerPage';
 import {type AppSessionOptionsI, startAppSession} from '../appSession';
 import {compileInWorker} from '../compile';
 import {type LoadedAppI, type ViewerModeType, loadApp} from '../loadApp';
+import {FakeUploadRequest} from './fakeUploadRequest';
+
+import type {FileAnswerType} from '../../frame/frameProtocol';
+import type {FileTransfersI} from '../fileTransfers';
 
 vi.mock('../appSession', () => ({startAppSession: vi.fn()}));
 vi.mock('../compile', () => ({compileInWorker: vi.fn()}));
@@ -15,6 +19,7 @@ vi.mock('../loadApp', () => ({loadApp: vi.fn()}));
 const APP: LoadedAppI = {
     appName: 'Purchase requests',
     environment: 'PRODUCTION',
+    maxFileSizeBytes: 10485760,
     ownerName: 'Marko Horvat',
     sha256: 'a'.repeat(64),
     source: 'app source',
@@ -288,6 +293,100 @@ describe('ViewerPage', () => {
         );
     });
 
+    describe('files', () => {
+        const PLACE = {column: 'photo', rowId: 7, tableKey: 'requests'};
+
+        const chooseFile = (options: AppSessionOptionsI, file: File) => {
+            const send = vi.fn();
+
+            options.createFileTransfers(send).receive({
+                column: 'photo',
+                file,
+                kind: 'chooseFile',
+                pictures: false,
+                requestId: 1,
+                tableKey: 'requests',
+            });
+
+            return send;
+        };
+
+        beforeEach(() => {
+            FakeUploadRequest.requests = [];
+
+            vi.stubGlobal('XMLHttpRequest', FakeUploadRequest);
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        it('says that the session has ended when an upload is refused', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            chooseFile(options, new File(['a'], 'a.pdf'));
+
+            await waitFor(() => expect(FakeUploadRequest.requests).toHaveLength(1));
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+            FakeUploadRequest.requests[0].answer(401);
+
+            expect(await screen.findByRole('alert')).toHaveTextContent('Your session has ended.');
+        });
+
+        it.each(['loadPicture', 'saveFile'])('says that the session has ended when %s is refused', async (kind) => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async () => new Response('', {status: 401}))
+            );
+
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            options.createFileTransfers(vi.fn()).receive({...PLACE, kind, requestId: 1});
+
+            expect(await screen.findByRole('alert')).toHaveTextContent('Your session has ended.');
+        });
+
+        it('takes the size limit from the server', async () => {
+            vi.mocked(loadApp).mockResolvedValue({...APP, maxFileSizeBytes: 1_048_576});
+
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            const send = chooseFile(options, new File([new Uint8Array(1_048_577)], 'a.pdf'));
+
+            await waitFor(() =>
+                expect(send.mock.lastCall?.[0]).toMatchObject({
+                    kind: 'fileFailed',
+                    message: 'The file is larger than 1 MB',
+                })
+            );
+        });
+
+        it('offers a stored file in the bar', async () => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(
+                    async () => new Response('file', {headers: {'Content-Disposition': 'attachment; filename="a.pdf"'}})
+                )
+            );
+
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            options.createFileTransfers(vi.fn()).receive({...PLACE, kind: 'saveFile', requestId: 1});
+
+            expect(await screen.findByRole('button', {name: 'Save a.pdf'})).toBeInTheDocument();
+        });
+    });
+
     describe('links', () => {
         const openLink = (options: AppSessionOptionsI, address: string) => {
             act(() => options.onOpenLink(address));
@@ -490,6 +589,7 @@ describe('ViewerPage', () => {
         const clickButton = (name: string) => fireEvent.click(screen.getByRole('button', {name}));
 
         const expectNoBar = () => {
+            expect(screen.queryByRole('button', {name: 'Cancel'})).not.toBeInTheDocument();
             expect(screen.queryByRole('button', {name: 'Dismiss'})).not.toBeInTheDocument();
             expect(screen.getByRole('status')).toBeEmptyDOMElement();
         };
@@ -738,6 +838,395 @@ describe('ViewerPage', () => {
             releaseTouch('Save notes.txt');
 
             expect(savedFiles.map(({name}) => name)).toEqual(['notes.txt']);
+        });
+
+        describe('stored', () => {
+            const PLACE = {column: 'photo', rowId: 7, tableKey: 'requests'};
+
+            let loads: {answer: (response: Response) => void; signal: AbortSignal}[];
+            let send: ReturnType<typeof vi.fn<(message: FileAnswerType) => void>>;
+            let transfers: FileTransfersI;
+
+            const openPage = async () => {
+                renderPage();
+
+                const {options} = await waitForSession();
+
+                transfers = options.createFileTransfers(send);
+
+                vi.useFakeTimers({
+                    toFake: [
+                        'cancelAnimationFrame',
+                        'clearTimeout',
+                        'performance',
+                        'requestAnimationFrame',
+                        'setTimeout',
+                    ],
+                });
+
+                return options;
+            };
+
+            const startLoading = (requestId: number) =>
+                act(async () => transfers.receive({...PLACE, kind: 'saveFile', requestId}));
+
+            const requestFile = async (requestId: number) => {
+                await startLoading(requestId);
+
+                act(() => vi.advanceTimersByTime(300));
+            };
+
+            const waitUntil = (check: () => void) =>
+                act(async () => {
+                    await vi.waitFor(check, {interval: 1, timeout: 1000});
+                });
+
+            const answer = async (index: number, name = 'a.pdf', content: BodyInit = 'file') => {
+                const headers = {'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`};
+
+                loads[index].answer(new Response(content, {headers}));
+
+                await waitUntil(() => expect(send.mock.lastCall?.[0]).toMatchObject({kind: 'fileReady'}));
+
+                expect(screen.getByRole('button', {name: /^Save /})).toBeInTheDocument();
+            };
+
+            beforeEach(() => {
+                loads = [];
+                send = vi.fn<(message: FileAnswerType) => void>();
+
+                vi.stubGlobal(
+                    'fetch',
+                    vi.fn<typeof fetch>(
+                        (_, init) =>
+                            new Promise((resolve, reject) => {
+                                const signal = init!.signal!;
+
+                                loads.push({answer: resolve, signal});
+
+                                signal.addEventListener('abort', () => reject(signal.reason));
+                            })
+                    )
+                );
+            });
+
+            it('says that it gets the file, then offers and saves it, also above 5 MB', async () => {
+                const content = new Uint8Array(MAXIMUM_DOWNLOAD_BYTES + 1);
+
+                await openPage();
+                await requestFile(1);
+
+                expect(screen.getByRole('status')).toHaveTextContent(/^Getting the file\u2026$/);
+                expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+                expect(screen.queryByRole('button', {name: 'Dismiss'})).not.toBeInTheDocument();
+
+                await answer(0, 'a.pdf', content);
+
+                expect(screen.getByRole('status')).toHaveTextContent(/^The file is ready: a\.pdf$/);
+                expect(screen.queryByRole('button', {name: 'Cancel'})).not.toBeInTheDocument();
+                expect(savedFiles).toEqual([]);
+
+                wait(600);
+                clickButton('Save a.pdf');
+
+                expect(savedFiles.map(({name}) => name)).toEqual(['a.pdf']);
+                expect(savedFiles[0].blob.size).toBe(content.length);
+                expect(savedFiles[0].blob.type).toBe('application/octet-stream');
+                expectNoBar();
+            });
+
+            it('shows and saves the cleaned name', async () => {
+                await openPage();
+                await requestFile(1);
+                await answer(0, '../photo.jpg\u202egnp.exe');
+
+                expect(screen.getByRole('status')).toHaveTextContent(/^The file is ready: _photo\.jpggnp\.exe$/);
+
+                wait(600);
+                clickButton('Save _photo.jpggnp.exe');
+
+                expect(savedFiles.map(({name}) => name)).toEqual(['_photo.jpggnp.exe']);
+            });
+
+            it('cancels the request, frees the button and gives the focus to the app', async () => {
+                const options = await openPage();
+
+                const frame = options.container.appendChild(document.createElement('iframe'));
+
+                await requestFile(1);
+
+                wait(600);
+                clickButton('Cancel');
+
+                expect(loads[0].signal.aborted).toBe(true);
+                expect(send.mock.calls.map(([message]) => message)).toMatchObject([{kind: 'fileReady', requestId: 1}]);
+                expect(frame).toHaveFocus();
+                expectNoBar();
+            });
+
+            it('starts the time anew when the file arrives under the pointer', async () => {
+                await openPage();
+                await requestFile(1);
+
+                wait(5000);
+
+                await answer(0);
+
+                wait(400);
+                clickButton('Save a.pdf');
+                clickButton('Dismiss');
+
+                expect(savedFiles).toEqual([]);
+                expect(screen.getByRole('button', {name: 'Save a.pdf'})).toBeInTheDocument();
+            });
+
+            it('keeps Cancel within reach when the app asks for one file after the other', async () => {
+                await openPage();
+                await requestFile(1);
+
+                wait(400);
+
+                await requestFile(2);
+
+                wait(200);
+                clickButton('Cancel');
+
+                expect(loads.map(({signal}) => signal.aborted)).toEqual([true, true]);
+                expectNoBar();
+            });
+
+            it.each(['Save requests.csv', 'Dismiss'])(
+                'keeps the bar of a load that starts right before a click on %s',
+                async (name) => {
+                    const options = await openPage();
+
+                    prepareFile(options);
+
+                    await act(async () => {
+                        transfers.receive({...PLACE, kind: 'saveFile', requestId: 1});
+
+                        clickButton(name);
+                    });
+
+                    wait(300);
+
+                    expect(loads[0].signal.aborted).toBe(false);
+                    expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+                }
+            );
+
+            it('keeps the bar of a load that starts right before a click on Cancel of the one before', async () => {
+                await openPage();
+                await requestFile(1);
+
+                wait(600);
+
+                await act(async () => {
+                    transfers.receive({...PLACE, kind: 'saveFile', requestId: 2});
+
+                    clickButton('Cancel');
+                });
+
+                expect(loads.map(({signal}) => signal.aborted)).toEqual([true, false]);
+                expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+            });
+
+            it('replaces a prepared file by a stored one', async () => {
+                const options = await openPage();
+
+                prepareFile(options);
+
+                await requestFile(1);
+
+                expect(screen.queryByRole('button', {name: 'Save requests.csv'})).not.toBeInTheDocument();
+
+                await answer(0);
+
+                expect(screen.getByRole('button', {name: 'Save a.pdf'})).toBeInTheDocument();
+            });
+
+            it('ends the running load for a prepared file and keeps that file', async () => {
+                const options = await openPage();
+
+                await requestFile(1);
+
+                prepareFile(options, NOTES);
+
+                await act(async () => undefined);
+
+                expect(loads[0].signal.aborted).toBe(true);
+                expect(send).toHaveBeenCalledTimes(1);
+                expect(screen.getByRole('status')).toHaveTextContent(/^The app prepared a file: notes\.txt$/);
+                expect(screen.queryByRole('button', {name: 'Cancel'})).not.toBeInTheDocument();
+            });
+
+            it('goes on loading when a prepared file is too large', async () => {
+                const options = await openPage();
+
+                await requestFile(1);
+
+                expect(() => options.onDownload({fileName: 'a', text: 'a'.repeat(MAXIMUM_DOWNLOAD_BYTES + 1)})).toThrow(
+                    DOWNLOAD_TOO_LARGE_MESSAGE
+                );
+
+                expect(loads[0].signal.aborted).toBe(false);
+                expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+            });
+
+            it('removes the bar and gives its focus to the app when the load fails', async () => {
+                const options = await openPage();
+
+                const frame = options.container.appendChild(document.createElement('iframe'));
+
+                await requestFile(1);
+
+                act(() => screen.getByRole('button', {name: 'Cancel'}).focus());
+
+                await act(async () => loads[0].answer(new Response('{"detail": "No file"}', {status: 404})));
+
+                await waitUntil(() => expect(send).toHaveBeenCalled());
+
+                expectNoBar();
+
+                expect(frame).toHaveFocus();
+                expect(send.mock.lastCall?.[0]).toMatchObject({kind: 'fileFailed', message: 'No file'});
+            });
+
+            it.each([
+                ['the person stops the app', () => clickButton('Stop')],
+                ['the app ends', ({onEnd}: AppSessionOptionsI) => act(() => onEnd({type: 'unresponsive'}))],
+            ])('removes the bar of a running load when %s', async (_, end) => {
+                const options = await openPage();
+
+                await requestFile(1);
+
+                end(options);
+
+                expectNoBar();
+                expect(screen.queryByRole('button', {name: 'Cancel'})).not.toBeInTheDocument();
+            });
+
+            it('shows and says nothing before 300 ms, but takes an older file away at once', async () => {
+                const options = await openPage();
+
+                prepareFile(options);
+
+                await startLoading(1);
+
+                expectNoBar();
+
+                act(() => vi.advanceTimersByTime(299));
+
+                expectNoBar();
+
+                act(() => vi.advanceTimersByTime(1));
+
+                expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+                expect(screen.getByRole('status')).toHaveTextContent(/^Getting the file\u2026$/);
+            });
+
+            it('goes straight to the file when it arrives before 300 ms', async () => {
+                await openPage();
+                await startLoading(1);
+                await answer(0);
+
+                wait(1000);
+
+                expect(screen.getByRole('status')).toHaveTextContent(/^The file is ready: a\.pdf$/);
+                expect(screen.queryByRole('button', {name: 'Cancel'})).not.toBeInTheDocument();
+            });
+
+            it.each([
+                [
+                    'the load fails',
+                    0,
+                    async () => {
+                        loads[0].answer(new Response('', {status: 404}));
+
+                        await waitUntil(() => expect(send).toHaveBeenCalled());
+                    },
+                ],
+                ['the frame cancels', 0, async () => transfers.receive({kind: 'cancelFile', requestId: 1})],
+                ['the person stops the app', 1, async () => clickButton('Stop')],
+                ['the app ends', 1, async ({onEnd}: AppSessionOptionsI) => onEnd({type: 'overflow'})],
+            ])(
+                'never shows the bar when %s before 300 ms, and leaves only the time limits of the request',
+                async (_, timerCount, end) => {
+                    const options = await openPage();
+
+                    await startLoading(1);
+                    await act(async () => end(options));
+
+                    expect(vi.getTimerCount()).toBe(timerCount);
+
+                    wait(1000);
+
+                    expectNoBar();
+                }
+            );
+
+            it('leaves only the time limit of the request when the page is closed', async () => {
+                await openPage();
+                await startLoading(1);
+
+                cleanup();
+
+                expect(vi.getTimerCount()).toBe(1);
+            });
+
+            it('keeps a prepared file that arrives before 300 ms', async () => {
+                const options = await openPage();
+
+                await startLoading(1);
+
+                prepareFile(options, NOTES, 1000);
+
+                expect(loads[0].signal.aborted).toBe(true);
+                expect(screen.getByRole('status')).toHaveTextContent(/^The app prepared a file: notes\.txt$/);
+            });
+
+            it('counts the 300 ms anew for a newer load', async () => {
+                await openPage();
+                await startLoading(1);
+
+                act(() => vi.advanceTimersByTime(200));
+
+                await startLoading(2);
+
+                act(() => vi.advanceTimersByTime(299));
+
+                expectNoBar();
+
+                act(() => vi.advanceTimersByTime(1));
+
+                wait(600);
+                clickButton('Cancel');
+
+                expect(loads.map(({signal}) => signal.aborted)).toEqual([true, true]);
+                expectNoBar();
+            });
+
+            it('leaves a visible bar and its focus alone for the next load', async () => {
+                const options = await openPage();
+
+                options.container.appendChild(document.createElement('iframe'));
+
+                await requestFile(1);
+
+                const cancelButton = screen.getByRole('button', {name: 'Cancel'});
+
+                act(() => cancelButton.focus());
+
+                await startLoading(2);
+
+                expect(screen.getByRole('button', {name: 'Cancel'})).toBe(cancelButton);
+                expect(cancelButton).toHaveFocus();
+
+                wait(600);
+                clickButton('Cancel');
+
+                expect(loads.map(({signal}) => signal.aborted)).toEqual([true, true]);
+            });
         });
 
         it('never restarts the app', async () => {

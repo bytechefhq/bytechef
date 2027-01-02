@@ -1,0 +1,91 @@
+import {useRef, useState} from 'react';
+import {useTable} from '@bytechef/app';
+
+const COLUMN_WIDTH = 240;
+
+const SPACE_FOR_VALIDATION_BUBBLE = 120;
+
+export default function App() {
+    const [attempt, setAttempt] = useState(0);
+    const [canceled, setCanceled] = useState(0);
+    const [choice, setChoice] = useState(0);
+    const [events, setEvents] = useState<string[]>([]);
+    const [message, setMessage] = useState('No message');
+    const [sentForms, setSentForms] = useState(0);
+    const [upload, setUpload] = useState<any>(null);
+
+    const fieldRef = useRef<any>(null);
+
+    const requests = useTable('requests');
+
+    function receive({detail}: any) {
+        setEvents((previousEvents) => [...previousEvents, detail.state]);
+
+        if (detail.state === 'preparing') {
+            setChoice(detail.choice);
+        }
+
+        if (detail.state === 'uploaded') {
+            setUpload(detail.upload);
+        } else if (detail.state === 'failed') {
+            setMessage(`${detail.message} (${detail.canRetry ? 'can' : 'cannot'} be sent again)`);
+        } else {
+            setMessage('No message');
+        }
+    }
+
+    async function save() {
+        setSentForms((previousSentForms) => previousSentForms + 1);
+
+        try {
+            await requests.insert({item: 'chair', photo: {uploadId: upload.uploadId}});
+
+            setMessage('The request was saved');
+        } catch (error: any) {
+            setMessage(error.message);
+        }
+    }
+
+    const description = {
+        attempt,
+        canceled,
+        column: 'photo',
+        descriptionIds: 'photo-hint',
+        hasValue: upload !== null,
+        isDisabled: false,
+        isInvalid: false,
+        isPictures: true,
+        labelId: 'photo-label',
+        labelText: 'Photo',
+        required: true,
+        tableKey: 'requests',
+    };
+
+    return (
+        <main style={{padding: 16}}>
+            <form
+                onSubmit={(event: any) => {
+                    event.preventDefault();
+
+                    save();
+                }}
+            >
+                <fieldset style={{width: COLUMN_WIDTH}}>
+                    <legend id="photo-label">Photo</legend>
+                    <filefield fileField={JSON.stringify(description)} onFile={receive} ref={fieldRef} />
+                    <p id="photo-hint">Up to 10 MB</p>
+                </fieldset>
+                <button style={{marginTop: SPACE_FOR_VALIDATION_BUBBLE}} type="submit">
+                    Save
+                </button>
+            </form>
+            <button onClick={() => setAttempt(attempt + 1)}>Try again</button>
+            <button onClick={() => setCanceled(choice)}>Cancel</button>
+            <button onKeyDown={() => fieldRef.current.focus()}>Go to the photo</button>
+            <p role="status">{message}</p>
+            <p>Events: {events.join(' ') || 'none'}</p>
+            <p>Sent forms: {sentForms}</p>
+            <p>Uploaded: {upload ? `${upload.name} ${upload.type} ${upload.isPicture}` : 'nothing'}</p>
+        </main>
+    );
+}

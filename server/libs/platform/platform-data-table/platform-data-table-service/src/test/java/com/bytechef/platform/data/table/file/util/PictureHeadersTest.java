@@ -97,6 +97,41 @@ class PictureHeadersTest {
         assertThat(PictureHeaders.isPicture(byteBuffer.array())).isTrue();
     }
 
+    @Test
+    void testAJpegWithTwoFrameHeadersIsNoPicture() {
+        byte[] content = PictureTestFiles.createJpeg(3, 2);
+        byte[] hugeContent = content.clone();
+
+        setJpegSize(hugeContent, 12_000, 12_000);
+
+        assertThat(PictureHeaders.isPicture(insertFrame(hugeContent, content, findFrame(content, 0xC0)))).isFalse();
+        assertThat(PictureHeaders.isPicture(insertFrame(content, hugeContent, findFrame(content, 0xDA)))).isFalse();
+        assertThat(PictureHeaders.isPicture(insertFrame(content, content, findFrame(content, 0xDA)))).isFalse();
+    }
+
+    @Test
+    void testAJpegWithoutAFrameHeaderBeforeItsScanIsNoPicture() {
+        byte[] content = PictureTestFiles.createJpeg(3, 2);
+
+        int frameOffset = findFrame(content, 0xC0);
+
+        content[frameOffset + 1] = (byte) 0xFE;
+
+        assertThat(PictureHeaders.isPicture(content)).isFalse();
+    }
+
+    @Test
+    void testASecondPictureAfterTheFirstOneIsAllowed() {
+        byte[] content = PictureTestFiles.createJpeg(3, 2);
+
+        ByteBuffer byteBuffer = ByteBuffer.allocate(content.length * 2);
+
+        byteBuffer.put(content);
+        byteBuffer.put(content);
+
+        assertThat(PictureHeaders.isPicture(byteBuffer.array())).isTrue();
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("largestPictures")
     void testSixteenMillionPixelsAreTheLimit(String name, byte[] content, byte[] contentWithOneRowMore) {
@@ -181,14 +216,30 @@ class PictureHeadersTest {
         return -1;
     }
 
-    private static int getJpegHeaderLength(byte[] content, int startOffset, int marker) {
+    private static int getJpegHeaderLength(byte[] content, int startOffset) {
         byte[] remainingContent = Arrays.copyOfRange(content, startOffset, content.length);
 
-        int frameOffset = startOffset + findFrame(remainingContent, marker);
+        int frameOffset = startOffset + findFrame(remainingContent, 0xDA);
 
         ByteBuffer byteBuffer = ByteBuffer.wrap(content);
 
         return frameOffset + 2 + byteBuffer.getShort(frameOffset + 2);
+    }
+
+    private static byte[] insertFrame(byte[] content, byte[] frameContent, int offset) {
+        int frameOffset = findFrame(frameContent, 0xC0);
+
+        ByteBuffer frameByteBuffer = ByteBuffer.wrap(frameContent);
+
+        int frameLength = 2 + frameByteBuffer.getShort(frameOffset + 2);
+
+        ByteBuffer byteBuffer = ByteBuffer.allocate(content.length + frameLength);
+
+        byteBuffer.put(content, 0, offset);
+        byteBuffer.put(frameContent, frameOffset, frameLength);
+        byteBuffer.put(content, offset, content.length - offset);
+
+        return byteBuffer.array();
     }
 
     private static Stream<Arguments> largestPictures() {
@@ -216,10 +267,10 @@ class PictureHeadersTest {
 
         return Stream.of(
             Arguments.of("PNG", PictureTestFiles.createPng(3, 2), 33),
-            Arguments.of("baseline JPEG", jpeg, getJpegHeaderLength(jpeg, 0, 0xC0)),
-            Arguments.of("progressive JPEG", progressiveJpeg, getJpegHeaderLength(progressiveJpeg, 0, 0xC2)),
+            Arguments.of("baseline JPEG", jpeg, getJpegHeaderLength(jpeg, 0)),
+            Arguments.of("progressive JPEG", progressiveJpeg, getJpegHeaderLength(progressiveJpeg, 0)),
             Arguments.of(
-                "JPEG with EXIF", jpegWithExif, getJpegHeaderLength(jpegWithExif, exifLength + 2, 0xC0)),
+                "JPEG with EXIF", jpegWithExif, getJpegHeaderLength(jpegWithExif, exifLength + 2)),
             Arguments.of("VP8 ", PictureTestFiles.createWebpLossy(3, 2), 30),
             Arguments.of("VP8L", PictureTestFiles.createWebpLossless(3, 2), 25),
             Arguments.of("VP8X", PictureTestFiles.createWebpExtended(3, 2), 30),

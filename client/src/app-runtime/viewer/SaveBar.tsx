@@ -3,17 +3,46 @@ import {type MouseEvent, type Ref} from 'react';
 
 import {useEarlyInputGuard} from './useEarlyInputGuard';
 
+interface LoadingBarProps {
+    onCancel: () => void;
+    ref?: Ref<HTMLDivElement>;
+}
+
 interface SaveBarProps {
     fileName: string;
     isPartial?: boolean;
+    isStored?: boolean;
     onDismiss: () => void;
     onSave: () => void;
     ref?: Ref<HTMLDivElement>;
 }
 
+export const LOADING_FILE_TEXT = 'Getting the file\u2026';
 export const PARTIAL_FILE_TEXT = 'There are more rows than this file holds.';
+export const PREPARED_FILE_TEXT = 'The app prepared a file:';
+export const STORED_FILE_TEXT = 'The file is ready:';
 
-export const SaveBar = ({fileName, isPartial, onDismiss, onSave, ref}: SaveBarProps) => {
+const BAR_CLASS_NAME = 'flex shrink-0 items-center gap-2 border-b border-stroke-neutral-secondary px-3 py-1 text-sm';
+
+export const LoadingBar = ({onCancel, ref}: LoadingBarProps) => {
+    const {ignoreKeys, refuseEarlyInput} = useEarlyInputGuard();
+
+    const cancel = (event: MouseEvent) => {
+        if (!refuseEarlyInput(event)) {
+            onCancel();
+        }
+    };
+
+    return (
+        <div className={BAR_CLASS_NAME} onKeyDown={ignoreKeys} onKeyUp={ignoreKeys} ref={ref}>
+            <p className="min-w-0 flex-1 break-words">{LOADING_FILE_TEXT}</p>
+
+            <Button label="Cancel" onClick={cancel} size="sm" variant="ghost" />
+        </div>
+    );
+};
+
+export const SaveBar = ({fileName, isPartial, isStored, onDismiss, onSave, ref}: SaveBarProps) => {
     const {ignoreKeys, refuseEarlyInput} = useEarlyInputGuard();
 
     const dismiss = (event: MouseEvent) => {
@@ -29,15 +58,10 @@ export const SaveBar = ({fileName, isPartial, onDismiss, onSave, ref}: SaveBarPr
     };
 
     return (
-        <div
-            className="flex shrink-0 items-center gap-2 border-b border-stroke-neutral-secondary px-3 py-1 text-sm"
-            onKeyDown={ignoreKeys}
-            onKeyUp={ignoreKeys}
-            ref={ref}
-        >
+        <div className={BAR_CLASS_NAME} onKeyDown={ignoreKeys} onKeyUp={ignoreKeys} ref={ref}>
             <div className="min-w-0 flex-1 break-words">
                 <p>
-                    The app prepared a file: <bdi>{fileName}</bdi>
+                    {isStored ? STORED_FILE_TEXT : PREPARED_FILE_TEXT} <bdi>{fileName}</bdi>
                 </p>
 
                 {isPartial && <p className="text-content-warning-primary">{PARTIAL_FILE_TEXT}</p>}

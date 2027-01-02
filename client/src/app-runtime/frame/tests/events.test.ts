@@ -6,7 +6,11 @@ import {createTestChart} from '../charts/tests/testCharts';
 import {installTestResizeObserver} from '../charts/tests/testResizeObserver';
 import {listenToEvents} from '../events';
 import {isPersonEvent} from '../personEvents';
+import {describeFileField, installTestFileChoice} from './testFileChoice';
+import {SAVED_FILE} from './testPictures';
 import {createTestRenderer} from './testRenderer';
+
+import type {FileAnswerType} from '../frameProtocol';
 
 vi.mock('../personEvents', () => ({isPersonEvent: vi.fn()}));
 
@@ -17,7 +21,9 @@ function createEventFrame() {
 
     const openLink = vi.fn();
 
-    listenToEvents(frame.root, frame.renderer, (message) => events.push(message), openLink);
+    const {sendFileEvent} = listenToEvents(frame.root, frame.renderer, (message) => events.push(message), openLink);
+
+    frame.files.sendEvent = sendFileEvent;
 
     return {...frame, events, getTypes: () => events.map(({nodeId, type}) => [type, nodeId]), openLink};
 }
@@ -637,6 +643,465 @@ describe('events', () => {
             fireEvent.click(frame.root.querySelector('a')!);
 
             expect(frame.openLink.mock.calls).toEqual([[LINK_ADDRESS]]);
+        });
+    });
+
+    describe('file fields', () => {
+        const drawFileField = () => {
+            const choice = installTestFileChoice();
+
+            const frame = createEventFrame();
+
+            frame.draw([
+                ['create', 1, 'form'],
+                ['create', 2, 'a'],
+                ['attributes', 2, {linkAddress: 'https://example.com/a'}],
+                ['create', 3, 'filefield'],
+                ['attributes', 3, {fileField: describeFileField()}],
+                ['append', 2, 3],
+                ['append', 1, 2],
+                ['create', 4, 'button'],
+                ['attributes', 4, {type: 'submit'}],
+                ['append', 1, 4],
+                ['create', 5, 'textarea'],
+                ['append', 0, 5],
+                ['append', 0, 1],
+            ]);
+
+            const input = frame.root.querySelector<HTMLInputElement>('input[type=file]')!;
+
+            return {
+                ...frame,
+                button: frame.root.querySelector('button')!,
+                choose: (file: File) => choice.choose(input, file),
+                input,
+                textarea: frame.root.querySelector('textarea')!,
+            };
+        };
+
+        const FILE = new File(['a'], 'a.txt');
+
+        it('sends the event file and neither input nor change, and never a path', () => {
+            const {choose, events, getTypes} = drawFileField();
+
+            choose(FILE);
+
+            expect(getTypes()).toEqual([['file', 3]]);
+            expect(events[0]).toEqual({
+                detail: {choice: 1, name: 'a.txt', state: 'preparing'},
+                kind: 'event',
+                nodeId: 3,
+                sequence: 1,
+                target: {id: '', name: '', type: '', value: undefined},
+                type: 'file',
+                version: 1,
+            });
+            expect(isEventMessage(events[0])).toBe(true);
+            expect(structuredClone(events)).toEqual(events);
+        });
+
+        it('sends clicks, keys and the focus as events of the field, and follows no link around it', () => {
+            const {getTypes, input, openLink} = drawFileField();
+
+            fireEvent.focusIn(input);
+            fireEvent.click(input);
+
+            expect(fireEvent.keyDown(input, {key: 'Enter'})).toBe(true);
+
+            expect(getTypes()).toEqual([
+                ['focusin', 3],
+                ['click', 3],
+                ['keydown', 3],
+            ]);
+            expect(openLink).not.toHaveBeenCalled();
+        });
+
+        it('keeps the form while a file is uploaded or has failed', () => {
+            const {button, choose, draw, fileRequests, getTypes} = drawFileField();
+
+            choose(FILE);
+
+            fireEvent.click(button);
+
+            fileRequests.receive({canRetry: true, kind: 'fileFailed', message: 'x', requestId: 0, version: 1});
+
+            fireEvent.click(button);
+
+            expect(getTypes().filter(([type]) => type === 'submit')).toEqual([]);
+
+            draw([['attributes', 3, {fileField: describeFileField({canceled: 1})}]]);
+
+            fireEvent.click(button);
+
+            expect(getTypes().filter(([type]) => type === 'submit')).toEqual([['submit', 1]]);
+        });
+
+        const fireAt = (event: Event, element: Element, time: number) => {
+            Object.defineProperty(event, 'timeStamp', {value: time});
+
+            return fireEvent(element, event);
+        };
+
+        it('shows no message of the browser over the buttons below a pending field, and goes to the field', () => {
+            vi.useFakeTimers({toFake: ['performance']});
+
+            const reportValidity = vi.spyOn(HTMLFormElement.prototype, 'reportValidity');
+
+            const {button, choose, draw, getTypes, input} = drawFileField();
+
+            choose(FILE);
+
+            button.focus();
+
+            fireEvent.click(button);
+
+            expect(reportValidity).not.toHaveBeenCalled();
+            expect(input).toHaveFocus();
+            expect(fireAt(createEvent.keyDown(input, {key: 'Enter'}), input, performance.now() + 499)).toBe(false);
+            expect(fireAt(createEvent.keyDown(input, {key: 'Enter'}), input, performance.now() + 500)).toBe(true);
+
+            draw([['attributes', 3, {fileField: describeFileField({canceled: 1})}]]);
+
+            fireEvent.click(button);
+
+            expect(reportValidity).toHaveBeenCalledTimes(1);
+            expect(getTypes().filter(([type]) => type === 'submit')).toHaveLength(1);
+        });
+
+        it.each(['its description', 'a block around it'])(
+            'keeps the form and shows the field while a file is pending and %s is disabled',
+            (place) => {
+                vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+                    const isInForm = this.closest('form') !== null;
+
+                    return new DOMRect(0, isInForm ? 5000 : 0, 10, 10);
+                });
+
+                const {button, choose, draw, fileRequests, getTypes, input, root} = drawFileField();
+
+                const countForms = () => getTypes().filter(([type]) => type === 'submit').length;
+
+                const describeField = (changes: Record<string, unknown> = {}) =>
+                    describeFileField({...changes, isDisabled: place === 'its description'});
+
+                choose(FILE);
+
+                draw([
+                    ['create', 6, 'fieldset'],
+                    ['attributes', 6, {disabled: place === 'a block around it'}],
+                    ['append', 1, 6],
+                    ['append', 6, 3],
+                    ['attributes', 3, {fileField: describeField()}],
+                ]);
+
+                fireEvent.click(button);
+
+                expect(input).toBeDisabled();
+                expect(countForms()).toBe(0);
+                expect(root.scrollTop).toBe(5000);
+
+                fileRequests.receive({canRetry: true, kind: 'fileFailed', message: 'x', requestId: 0, version: 1});
+
+                fireEvent.click(button);
+
+                expect(countForms()).toBe(0);
+
+                draw([['attributes', 3, {fileField: describeField({canceled: 1})}]]);
+
+                fireEvent.click(button);
+
+                expect(countForms()).toBe(1);
+            }
+        );
+
+        const drawGroup = (changes: Record<string, unknown>, tabIndex?: number) => {
+            const frame = drawFileField();
+
+            frame.choose(FILE);
+
+            frame.draw([
+                ['create', 6, 'fieldset'],
+                ['attributes', 6, {tabIndex}],
+                ['append', 1, 6],
+                ['append', 6, 3],
+                ['attributes', 3, {fileField: describeFileField(changes)}],
+            ]);
+
+            return {...frame, group: frame.root.querySelector('fieldset')!};
+        };
+
+        it('gives the focus to the group of a pending field that is disabled', () => {
+            const {button, getErrors, group} = drawGroup({isDisabled: true}, -1);
+
+            fireEvent.click(button);
+
+            expect(group).toHaveFocus();
+            expect(getErrors()).toEqual([]);
+        });
+
+        it('tells the developer once that a form waits for a field that cannot be reached', () => {
+            const {button, getErrors} = drawGroup({isDisabled: true});
+
+            fireEvent.click(button);
+            fireEvent.click(button);
+
+            expect(getErrors()).toEqual([
+                {
+                    kind: 'renderError',
+                    message: 'The form waits for the file of a file field that is hidden or disabled.',
+                    op: 'submit',
+                    version: 1,
+                },
+            ]);
+        });
+
+        it('gives the focus to the group when the app focuses a disabled field', () => {
+            vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
+
+            const {draw, group} = drawGroup({isDisabled: true}, -1);
+
+            draw([['focus', 3]]);
+
+            expect(group).toHaveFocus();
+        });
+
+        it.each([
+            ['a click', (input: Element) => createEvent.click(input)],
+            ['the Enter key', (input: Element) => createEvent.keyDown(input, {key: 'Enter'})],
+            ['the space key', (input: Element) => createEvent.keyDown(input, {key: ' '})],
+        ])('opens no window by %s shortly after the app moved the focus to the field', (_, createFieldEvent) => {
+            vi.useFakeTimers({toFake: ['performance']});
+            vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
+
+            const {draw, input} = drawFileField();
+
+            vi.advanceTimersByTime(1000);
+
+            draw([['focus', 3]]);
+
+            expect(input).toHaveFocus();
+
+            const focusedAt = performance.now();
+
+            vi.advanceTimersByTime(4000);
+
+            expect(fireAt(createFieldEvent(input), input, focusedAt - 100)).toBe(false);
+            expect(fireAt(createFieldEvent(input), input, focusedAt + 499)).toBe(false);
+            expect(fireAt(createFieldEvent(input), input, focusedAt + 500)).toBe(true);
+        });
+
+        it('leaves other keys alone and opens nothing by a key that stays down', () => {
+            vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
+
+            const {draw, input} = drawFileField();
+
+            expect(fireEvent.keyDown(input, {key: 'Enter', repeat: true})).toBe(false);
+            expect(fireEvent.keyDown(input, {key: ' ', repeat: true})).toBe(false);
+
+            draw([['focus', 3]]);
+
+            expect(fireEvent.keyDown(input, {key: 'Tab'})).toBe(true);
+        });
+
+        const fireWithTypes = (type: string, element: Element, types: string[]) => {
+            const event = new Event(type, {bubbles: true, cancelable: true});
+
+            Object.defineProperty(event, 'dataTransfer', {value: {dropEffect: 'copy', types}});
+
+            element.dispatchEvent(event);
+
+            return event as DragEvent;
+        };
+
+        it.each(['dragover', 'drop'])('cancels %s with files in the whole frame and leaves text alone', (type) => {
+            const {input, textarea} = drawFileField();
+
+            for (const element of [input, textarea, document.body]) {
+                const event = fireWithTypes(type, element, ['Files', 'text/uri-list']);
+
+                expect(event.defaultPrevented).toBe(true);
+                expect(event.dataTransfer!.dropEffect).toBe('none');
+                expect(fireWithTypes(type, element, ['text/plain']).defaultPrevented).toBe(false);
+            }
+        });
+
+        it('cancels a paste only in a file field', () => {
+            const {input, textarea} = drawFileField();
+
+            expect(fireEvent.paste(input)).toBe(false);
+            expect(fireEvent.paste(textarea)).toBe(true);
+        });
+    });
+
+    describe('buttons that save a file', () => {
+        const REQUEST = {...SAVED_FILE, kind: 'saveFile', version: 1};
+
+        const drawSaveButton = (attributes: Record<string, unknown> = {savedFile: JSON.stringify(SAVED_FILE)}) => {
+            const frame = createEventFrame();
+
+            frame.draw([
+                ['create', 1, 'button'],
+                ['attributes', 1, attributes],
+                ['create', 2, 'span'],
+                ['append', 1, 2],
+                ['append', 0, 1],
+            ]);
+
+            return {
+                ...frame,
+                answer: (answer: Record<string, unknown>) =>
+                    frame.fileRequests.receive({requestId: 0, version: 1, ...answer} as unknown as FileAnswerType),
+                button: frame.root.querySelector('button')!,
+                getDetails: () => frame.events.flatMap(({detail}) => detail ?? []),
+                label: frame.root.querySelector('span')!,
+            };
+        };
+
+        it('asks for the file by a click on a part of the button and says that it is busy', () => {
+            const {button, events, fileMessages, getTypes, label} = drawSaveButton();
+
+            fireEvent.click(label);
+
+            expect(fileMessages).toEqual([{...REQUEST, requestId: 0}]);
+            expect(getTypes()).toEqual([
+                ['click', 2],
+                ['file', 1],
+            ]);
+            expect(events[1].detail).toEqual({state: 'busy'});
+            expect(events.every(isEventMessage)).toBe(true);
+            expect(button.getAttributeNames()).not.toContain('savedfile');
+        });
+
+        it('does nothing by a second click while it is busy, and asks again afterwards', () => {
+            const {answer, button, fileMessages, getDetails} = drawSaveButton();
+
+            fireEvent.click(button);
+            fireEvent.click(button);
+
+            answer({kind: 'fileProgress', percent: 50});
+
+            fireEvent.click(button);
+
+            expect(fileMessages).toHaveLength(1);
+
+            answer({kind: 'fileReady'});
+
+            fireEvent.click(button);
+
+            expect(fileMessages).toHaveLength(2);
+            expect(getDetails()).toEqual([{state: 'busy'}, {state: 'ready'}, {state: 'busy'}]);
+        });
+
+        it('tells the app why it failed', () => {
+            const {answer, button, getDetails} = drawSaveButton();
+
+            fireEvent.click(button);
+
+            answer({canRetry: false, kind: 'fileFailed', message: 'The row does not exist'});
+
+            expect(getDetails()).toEqual([
+                {state: 'busy'},
+                {canRetry: false, message: 'The row does not exist', state: 'failed'},
+            ]);
+        });
+
+        it('asks for nothing by an event that no person caused or on a disabled button', () => {
+            const {button, draw, fileMessages} = drawSaveButton();
+
+            vi.mocked(isPersonEvent).mockReturnValue(false);
+
+            fireEvent.click(button);
+
+            vi.mocked(isPersonEvent).mockReturnValue(true);
+
+            draw([['attributes', 1, {disabled: true, savedFile: JSON.stringify(SAVED_FILE)}]]);
+
+            fireEvent(button, new MouseEvent('click', {bubbles: true}));
+
+            expect(fileMessages).toEqual([]);
+        });
+
+        it('asks for nothing shortly after the app moved the focus to the button', () => {
+            vi.useFakeTimers({toFake: ['performance']});
+            vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
+
+            const {button, draw, fileMessages} = drawSaveButton();
+
+            vi.advanceTimersByTime(1000);
+
+            draw([['focus', 1]]);
+
+            const focusedAt = performance.now();
+
+            for (const [time, count] of [
+                [focusedAt + 499, 0],
+                [focusedAt + 500, 1],
+            ]) {
+                const event = createEvent.click(button);
+
+                Object.defineProperty(event, 'timeStamp', {value: time});
+
+                fireEvent(button, event);
+
+                expect(fileMessages).toHaveLength(count);
+            }
+        });
+
+        it('refuses a held key, so that one press asks once', () => {
+            const {button} = drawSaveButton();
+
+            expect(fireEvent.keyDown(button, {key: 'Enter'})).toBe(true);
+            expect(fireEvent.keyDown(button, {key: 'Enter', repeat: true})).toBe(false);
+        });
+
+        it.each([
+            ['text that is no JSON', '{'],
+            ['an unknown field', JSON.stringify({...SAVED_FILE, purpose: 'SAVE'})],
+            ['a row that is no id', JSON.stringify({...SAVED_FILE, rowId: {}})],
+            ['an object', SAVED_FILE],
+        ])('reports %s and asks for nothing', (_, savedFile) => {
+            const {button, fileMessages, getErrors} = drawSaveButton({savedFile});
+
+            fireEvent.click(button);
+
+            expect(getErrors().map(({message}) => message)).toEqual([
+                'The description of the saved file is not valid.',
+            ]);
+            expect(fileMessages).toEqual([]);
+        });
+
+        it('takes the attribute on a button only', () => {
+            const frame = createEventFrame();
+
+            const box = frame.drawElement('div', {savedFile: JSON.stringify(SAVED_FILE)});
+
+            fireEvent.click(box);
+
+            expect(frame.getErrors()).toHaveLength(1);
+            expect(frame.fileMessages).toEqual([]);
+        });
+
+        it('goes on saving when the app removes the button, without an event', () => {
+            const {answer, button, draw, fileMessages, getDetails} = drawSaveButton();
+
+            fireEvent.click(button);
+
+            draw([['remove', 1]]);
+
+            answer({kind: 'fileReady'});
+
+            expect(fileMessages).toHaveLength(1);
+            expect(getDetails()).toEqual([{state: 'busy'}]);
+        });
+
+        it('cancels at the end of the app', () => {
+            const {button, fileMessages, renderer} = drawSaveButton();
+
+            fireEvent.click(button);
+
+            renderer.end();
+
+            expect(fileMessages.map(({kind}) => kind)).toEqual(['saveFile', 'cancelFile']);
         });
     });
 

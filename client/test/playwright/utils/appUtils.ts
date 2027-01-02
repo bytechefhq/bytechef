@@ -94,7 +94,7 @@ export interface AppProjectWorkflowI {
 export interface DataTableColumnI {
     link?: {displayColumnName?: string; onDelete?: 'BLOCK' | 'CLEAR'; targetDataTableId: string};
     name: string;
-    type: 'BOOLEAN' | 'DATE' | 'DATE_TIME' | 'INTEGER' | 'LINK' | 'NUMBER' | 'STRING';
+    type: 'BOOLEAN' | 'DATE' | 'DATE_TIME' | 'FILE' | 'INTEGER' | 'LINK' | 'NUMBER' | 'STRING';
 }
 
 export interface DataTableRowI {

@@ -1,6 +1,6 @@
 import {ColumnType, DataTablesQuery} from '@/shared/middleware/graphql';
 
-import {AppTableNeedType, isReservedColumnName} from './appNeeds';
+import {AppTableNeedType, isReservedColumnName, toColumnKey} from './appNeeds';
 
 type DataTableType = DataTablesQuery['dataTables'][number];
 
@@ -90,6 +90,35 @@ export const addLink = (need: AppTableNeedType, link: AppLinkNeedType): AppTable
     links: [...need.links.filter(({column}) => column !== link.column), link],
 });
 
+export const getMissingColumns = (need: AppTableNeedType, dataTable: DataTableType): AppTableNeedType['columns'] => {
+    const columnKeys = need.columns.map(({name}) => toColumnKey(name));
+
+    return dataTable.columns
+        .filter(({name, type}) => type !== ColumnType.Link && !columnKeys.includes(toColumnKey(name)))
+        .map(({name, type}) => ({name, type}));
+};
+
+export const getUnsavedColumnNames = (need: AppTableNeedType, savedNeed?: AppTableNeedType): string[] => {
+    const sameTable = savedNeed?.tableName.toLowerCase() === need.tableName.toLowerCase();
+    const savedColumnKeys = sameTable ? savedNeed.columns.map(({name}) => toColumnKey(name)) : [];
+
+    return need.columns
+        .filter(({name, type}) => type !== ColumnType.Link && !savedColumnKeys.includes(toColumnKey(name)))
+        .map(({name}) => name);
+};
+
+export const removeColumn = (need: AppTableNeedType, columnName: string): AppTableNeedType => {
+    const isOtherColumn = (name: string) => toColumnKey(name) !== toColumnKey(columnName);
+
+    return {
+        ...need,
+        columns: need.columns.filter(({name}) => isOtherColumn(name)),
+        ownerColumn: need.ownerColumn && isOtherColumn(need.ownerColumn) ? need.ownerColumn : null,
+        serverSetValues: need.serverSetValues.filter(({column}) => isOtherColumn(column)),
+        writableColumns: need.writableColumns.filter(isOtherColumn),
+    };
+};
+
 const refreshLinks = (links: AppLinkNeedType[], dataTable: DataTableType, linkNeeds: AppLinkNeedType[]) =>
     links.flatMap((link) => {
         const columnLink = dataTable.columns.find(({name}) => name === link.column)?.link;
@@ -101,28 +130,18 @@ const refreshLinks = (links: AppLinkNeedType[], dataTable: DataTableType, linkNe
         return linkNeeds.filter(({column}) => column === link.column);
     });
 
-export const hasFileColumn = (need: AppTableNeedType, columnName: string): boolean =>
-    need.columns.some(({name, type}) => name === columnName && type === ColumnType.File);
-
 export const chooseDataTable = (
     need: AppTableNeedType,
     dataTable: DataTableType,
-    dataTables: DataTableType[],
-    isStandalone: boolean
+    dataTables: DataTableType[]
 ): AppTableNeedType => {
     const sameTable = need.tableName.toLowerCase() === dataTable.baseName.toLowerCase();
     const linkNeeds = toLinkNeeds(dataTable, dataTables);
     const links = sameTable ? refreshLinks(need.links, dataTable, linkNeeds) : linkNeeds;
 
-    const isOffered = ({name, type}: DataTableType['columns'][number]) => {
-        if (type === ColumnType.File) {
-            return isStandalone || (sameTable && hasFileColumn(need, name));
-        }
-
-        return type !== ColumnType.Link || links.some(({column}) => column === name);
-    };
-
-    const columns = dataTable.columns.filter(isOffered).map(({name, type}) => ({name, type}));
+    const columns = dataTable.columns
+        .filter(({name, type}) => type !== ColumnType.Link || links.some(({column}) => column === name))
+        .map(({name, type}) => ({name, type}));
 
     const columnNames = columns.map(({name}) => name);
 

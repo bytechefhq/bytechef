@@ -136,6 +136,8 @@ Then browse to `http://<external-ip>:8080` and click **Create account** to regis
   sudo certbot --nginx -d your-domain.com
   ```
 
+  nginx refuses files above 1 MB until you raise `client_max_body_size`. See [the limit for files in data tables](/platform/use-bytechef/self-hosted/configuration/environment-variables#data-table-configuration).
+
 - **Back up PostgreSQL.** See [Upgrades and backups](/platform/use-bytechef/self-hosted/management/upgrades).
 
 ## Storage note (Cloud Run)

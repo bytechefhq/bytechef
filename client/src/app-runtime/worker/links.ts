@@ -1,6 +1,7 @@
 import {callServer} from './calls';
 import {cutText} from './cutText';
 import {UNREADABLE_ANSWER_MESSAGE} from './errors';
+import {isFileValue, isUpload} from './files';
 import {registerEveryTableLoad} from './tableWrites';
 
 import type {RowIdType} from './protocol';
@@ -98,7 +99,11 @@ export function toIdName(column: string) {
 }
 
 export function toLabel(value: unknown) {
-    return isLinkValue(value) ? value.label : value;
+    if (isLinkValue(value)) {
+        return value.label;
+    }
+
+    return isFileValue(value) ? value.name : value;
 }
 
 export function toShortLinkLabel(id: RowIdType, label: string, maximumLength: number) {
@@ -106,7 +111,11 @@ export function toShortLinkLabel(id: RowIdType, label: string, maximumLength: nu
 }
 
 export function toSentValue(value: unknown) {
-    return isLinkValue(value) ? value.id : value;
+    if (isLinkValue(value)) {
+        return value.id;
+    }
+
+    return isUpload(value) ? {uploadId: value.uploadId} : value;
 }
 
 export function toSentValues(values: Record<string, unknown>) {

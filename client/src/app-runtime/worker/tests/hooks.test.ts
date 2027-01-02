@@ -189,6 +189,478 @@ describe('hooks', () => {
             expect(calls[1].values).toEqual({customer});
         });
 
+        it('sends of an upload only its id, and the file of a row whole', async () => {
+            const {result} = renderHook(() => hooks.useTable('requests'));
+
+            const file = {id: 9, isPicture: true, name: 'desk.jpg', size: 5, type: 'image/jpeg'};
+            const upload = {isPicture: true, name: 'new.jpg', size: 5, type: 'image/jpeg', uploadId: 'upload-1'};
+
+            act(() => {
+                void result.current.insert({manual: null, photo: upload});
+                void result.current.update(1, {photo: file});
+            });
+
+            expect(getCalls('insert')[0].values).toEqual({manual: null, photo: {uploadId: 'upload-1'}});
+            expect(getCalls('update')[0].values).toEqual({photo: file});
+        });
+
+        describe('while files are on their way', () => {
+            const BUSY_MESSAGE = 'Wait until the file for "Photo" is uploaded.';
+            const FAILED_MESSAGE =
+                'The file for "Photo" was not uploaded. Try again, or click Cancel to save without it.';
+            const FINAL_MESSAGE =
+                'The file for "Photo" was not uploaded. Choose another one, or click Cancel to save without it.';
+
+            let files: typeof import('../files');
+
+            beforeEach(async () => {
+                files = await import('../files');
+            });
+
+            const addField = (state: 'busy' | 'failed' | 'free', column = 'photo', label = 'Photo') => {
+                const field = files.registerFileField('requests', column, label);
+
+                field.setState(state, true);
+
+                return field;
+            };
+
+            const useTables = (key = 'requests') => {
+                const {result} = renderHook(() => hooks.useTable(key));
+
+                const {insert, remove, update} = result.current;
+
+                return {insert, remove, update};
+            };
+
+            const expectSent = async (write: () => Promise<unknown>, isSent: boolean | string) => {
+                const previousCount = calls.length;
+
+                if (typeof isSent === 'string') {
+                    await expect(write()).rejects.toThrow(new Error(isSent));
+                } else {
+                    void write();
+                }
+
+                await act(async () => undefined);
+
+                expect(calls.length - previousCount).toBe(isSent === true ? 1 : 0);
+            };
+
+            it.each([
+                ['busy', 'an insert', {photo: null}, 'insert', BUSY_MESSAGE],
+                ['busy', 'an insert without the column', {item: 'a'}, 'insert', BUSY_MESSAGE],
+                ['busy', 'an update', {photo: null}, 'update', BUSY_MESSAGE],
+                ['busy', 'an update without the column', {item: 'a'}, 'update', BUSY_MESSAGE],
+                ['failed', 'an insert', {photo: null}, 'insert', FAILED_MESSAGE],
+                ['failed', 'an insert without the column', {item: 'a'}, 'insert', FAILED_MESSAGE],
+                ['failed', 'an update', {photo: null}, 'update', FAILED_MESSAGE],
+                ['failed', 'an update whose value is missing', {photo: undefined}, 'update', FAILED_MESSAGE],
+                ['failed', 'an update without the column', {item: 'a'}, 'update', true],
+                ['free', 'an insert', {photo: null}, 'insert', true],
+                ['free', 'an update', {photo: null}, 'update', true],
+            ] as const)('with a field that is %s: %s', async (state, _, values, method, result) => {
+                addField(state);
+
+                const {insert, update} = useTables();
+
+                await expectSent(() => (method === 'insert' ? insert(values) : update(2, values)), result);
+            });
+
+            it.each(['busy', 'failed'] as const)(
+                'never holds a delete and other tables with a field that is %s',
+                async (state) => {
+                    addField(state);
+
+                    const {remove} = useTables();
+                    const {insert, update} = useTables('tools');
+
+                    await expectSent(() => remove(1), true);
+                    await expectSent(() => insert({photo: null}), true);
+                    await expectSent(() => update(1, {photo: null}), true);
+                }
+            );
+
+            it('asks for another file after a failure that cannot be repeated', async () => {
+                addField('free').setState('failed');
+
+                const {insert} = useTables();
+
+                await expectSent(() => insert({item: 'a'}), FINAL_MESSAGE);
+            });
+
+            it('never holds a workflow', () => {
+                addField('busy');
+
+                const {result} = renderHook(() => hooks.useWorkflow('send'));
+
+                act(() => void result.current.run({photo: null}));
+
+                expect(getCalls('runWorkflow')).toHaveLength(1);
+            });
+
+            it('names the busy field before a failed one, and the failed one whose column is saved', async () => {
+                addField('failed');
+
+                const manual = addField('failed', 'manual', 'Manual');
+
+                const {insert, update} = useTables();
+
+                await expectSent(() => update(1, {manual: null}), FAILED_MESSAGE.replace('Photo', 'Manual'));
+                await expectSent(() => update(1, {photo: null}), FAILED_MESSAGE);
+
+                manual.setState('busy');
+
+                await expectSent(() => insert({photo: null}), BUSY_MESSAGE.replace('Photo', 'Manual'));
+                await expectSent(() => update(1, {photo: null}), BUSY_MESSAGE.replace('Photo', 'Manual'));
+            });
+
+            it('waits for each of two fields, also of the same column', async () => {
+                const fields = [addField('busy'), addField('busy')];
+
+                const {insert} = useTables();
+
+                fields[0].setState('free');
+
+                await expectSent(() => insert({item: 'a'}), BUSY_MESSAGE);
+
+                fields[1].remove();
+
+                await expectSent(() => insert({item: 'a'}), true);
+            });
+
+            it('does not count a field that was removed, whatever it says later', async () => {
+                const field = addField('busy');
+
+                field.remove();
+                field.setState('busy');
+
+                const {insert} = useTables();
+
+                await expectSent(() => insert({item: 'a'}), true);
+            });
+
+            it('asks for the name of the table first', async () => {
+                files.registerFileField('', 'photo', 'Photo').setState('busy');
+
+                await expect(useTables('').insert({})).rejects.toThrow('useTable needs the name of a table first');
+            });
+        });
+
+        describe('saves an uploaded file again', () => {
+            const STORED = {id: 9, isPicture: true, name: 'cat.jpg', size: 5, type: 'image/jpeg'};
+            const UPLOAD = {isPicture: true, name: 'cat.jpg', size: 5, type: 'image/jpeg', uploadId: 'upload-1'};
+
+            const useWrites = (key = 'requests') => {
+                const {result} = renderHook(() => hooks.useTable(key));
+
+                const {insert, remove, update} = result.current;
+
+                const send = async (write: Promise<unknown>, value?: unknown) => {
+                    const call = calls.at(-1)!;
+
+                    if (value instanceof Error) {
+                        const refusal = expect(write).rejects.toThrow(value.message);
+
+                        await refuse(call, value.message);
+                        await refusal;
+                    } else {
+                        await answer(call, value);
+                    }
+
+                    return call.values;
+                };
+
+                return {
+                    insert: (values: Record<string, unknown>, value: unknown) => send(insert(values), value),
+                    remove: (rowId: number | string) => send(remove(rowId)),
+                    update: (rowId: number | string, values: Record<string, unknown>, value: unknown = {id: rowId}) =>
+                        send(update(rowId, values), value),
+                };
+            };
+
+            it('sends the stored file after an update that answered with it', async () => {
+                const {update} = useWrites();
+
+                const row = {id: 2, item: 'a', photo: STORED};
+
+                expect(await update(2, {item: 'a', photo: UPLOAD}, row)).toEqual({
+                    item: 'a',
+                    photo: {uploadId: 'upload-1'},
+                });
+
+                for (const item of ['b', 'c']) {
+                    expect(await update(2, {item, photo: UPLOAD}, row)).toEqual({item, photo: STORED});
+                }
+            });
+
+            it('leaves out a column that the app cannot read', async () => {
+                const {update} = useWrites();
+
+                await update(2, {item: 'a', photo: UPLOAD}, {id: 2, item: 'a'});
+
+                expect(await update(2, {item: 'b', photo: UPLOAD}, {id: 2, item: 'b'})).toEqual({item: 'b'});
+                expect(await update(2, {photo: UPLOAD}, {id: 2, item: 'b'})).toEqual({});
+                expect(await update('2', {photo: UPLOAD}, {id: 2, item: 'b'})).toEqual({});
+            });
+
+            it('knows the row of an insert by its answer', async () => {
+                const {insert, update} = useWrites();
+
+                await insert({photo: UPLOAD}, {id: 7, photo: STORED});
+
+                expect(await update(7, {photo: UPLOAD})).toEqual({photo: STORED});
+            });
+
+            it('keeps rows, columns and tables apart', async () => {
+                const {insert, update} = useWrites();
+                const tools = useWrites('tools');
+
+                const sent = {uploadId: 'upload-1'};
+
+                await update(2, {photo: UPLOAD}, {id: 2, photo: STORED});
+
+                expect(await update(3, {photo: UPLOAD}, new Error('gone'))).toEqual({photo: sent});
+                expect(await update(2, {manual: UPLOAD}, new Error('gone'))).toEqual({manual: sent});
+                expect(await tools.update(2, {photo: UPLOAD}, new Error('gone'))).toEqual({photo: sent});
+                expect(await insert({photo: UPLOAD}, new Error('gone'))).toEqual({photo: sent});
+                expect(await update(2, {photo: {...UPLOAD, uploadId: 'upload-2'}}, new Error('gone'))).toEqual({
+                    photo: {uploadId: 'upload-2'},
+                });
+                expect(await update(2, {photo: UPLOAD})).toEqual({photo: STORED});
+            });
+
+            it('remembers nothing after a refused save', async () => {
+                const {update} = useWrites();
+
+                await update(2, {photo: UPLOAD}, new Error('Broken'));
+
+                expect(await update(2, {photo: UPLOAD})).toEqual({photo: {uploadId: 'upload-1'}});
+            });
+
+            it.each([
+                ['null', null],
+                ['another upload', {...UPLOAD, uploadId: 'upload-2'}],
+                ['a stored file', {...STORED, id: 10}],
+            ])('forgets the upload after %s was saved there', async (_, photo) => {
+                const {update} = useWrites();
+
+                await update(2, {photo: UPLOAD}, {id: 2, photo: STORED});
+                await update(2, {item: 'b'}, {id: 2, photo: STORED});
+
+                expect(await update(2, {photo: UPLOAD})).toEqual({photo: STORED});
+
+                await update(2, {photo});
+
+                expect(await update(2, {photo: UPLOAD})).toEqual({photo: {uploadId: 'upload-1'}});
+            });
+
+            it('forgets the uploads of a deleted row', async () => {
+                const {remove, update} = useWrites();
+
+                await update(2, {photo: UPLOAD}, {id: 2, photo: STORED});
+                await update(3, {photo: {...UPLOAD, uploadId: 'upload-3'}}, {id: 3, photo: STORED});
+                await remove(2);
+
+                expect(await update(2, {photo: UPLOAD})).toEqual({photo: {uploadId: 'upload-1'}});
+                expect(await update(3, {photo: {...UPLOAD, uploadId: 'upload-3'}})).toEqual({photo: STORED});
+            });
+
+            describe('when the next save starts before the answer', () => {
+                const ROW = {id: 2, photo: STORED};
+                const SENT = {uploadId: 'upload-1'};
+
+                const useQuickWrites = () => {
+                    const {result} = renderHook(() => hooks.useTable('requests'));
+
+                    const {insert, remove, update} = result.current;
+
+                    calls.length = 0;
+
+                    const start = (write: Promise<unknown>) => {
+                        void write.catch(() => undefined);
+
+                        return write;
+                    };
+
+                    return {
+                        insert: (values: Record<string, unknown>) => start(insert(values)),
+                        remove: (rowId: number) => start(remove(rowId)),
+                        update: (rowId: number | string, values: Record<string, unknown>) =>
+                            start(update(rowId, values)),
+                    };
+                };
+
+                const getWrites = () =>
+                    calls
+                        .filter(({method}) => method !== 'list')
+                        .map(({method, rowId, values}) => [method, rowId, values]);
+
+                const findWrite = (index: number) => calls.filter(({method}) => method !== 'list')[index];
+
+                it('waits for the save of the upload and then sends the stored file', async () => {
+                    const {update} = useQuickWrites();
+
+                    void update(2, {photo: UPLOAD});
+
+                    const secondWrite = update('2', {item: 'b', photo: UPLOAD});
+
+                    await act(async () => undefined);
+
+                    expect(getWrites()).toEqual([['update', 2, {photo: SENT}]]);
+
+                    await answer(findWrite(0), ROW);
+
+                    expect(getWrites().slice(1)).toEqual([['update', '2', {item: 'b', photo: STORED}]]);
+
+                    await answer(findWrite(1), {...ROW, item: 'b'});
+
+                    for (const call of getCalls('list')) {
+                        await answer(call, PAGE);
+                    }
+
+                    await expect(secondWrite).resolves.toEqual({...ROW, item: 'b'});
+                });
+
+                it('sends the upload again after a save that failed, one save after the other', async () => {
+                    const {update} = useQuickWrites();
+
+                    const firstWrite = update(2, {item: 'a', photo: UPLOAD});
+
+                    void update(2, {item: 'b', photo: UPLOAD});
+                    void update(2, {item: 'c', photo: UPLOAD});
+
+                    await refuse(findWrite(0), 'Broken');
+                    await expect(firstWrite).rejects.toThrow('Broken');
+
+                    expect(getWrites().slice(1)).toEqual([['update', 2, {item: 'b', photo: SENT}]]);
+
+                    await answer(findWrite(1), ROW);
+
+                    expect(getWrites().slice(2)).toEqual([['update', 2, {item: 'c', photo: STORED}]]);
+                });
+
+                it('keeps the order of a save without the file', async () => {
+                    const {update} = useQuickWrites();
+
+                    void update(2, {photo: UPLOAD});
+                    void update(2, {photo: null});
+                    void update(2, {photo: UPLOAD});
+
+                    await answer(findWrite(0), ROW);
+
+                    expect(getWrites().slice(1)).toEqual([['update', 2, {photo: null}]]);
+
+                    await answer(findWrite(1), {id: 2, photo: null});
+
+                    expect(getWrites().slice(2)).toEqual([['update', 2, {photo: SENT}]]);
+                });
+
+                it('does not wait for a save without an upload that waited itself', async () => {
+                    const {update} = useQuickWrites();
+
+                    void update(2, {photo: UPLOAD});
+                    void update(2, {item: 'b'});
+
+                    await answer(findWrite(0), ROW);
+
+                    void update(2, {item: 'c'});
+
+                    expect(getWrites().slice(1)).toEqual([
+                        ['update', 2, {item: 'b'}],
+                        ['update', 2, {item: 'c'}],
+                    ]);
+                });
+
+                it('lets everything else go at once', async () => {
+                    const {insert, remove, update} = useQuickWrites();
+
+                    void update(2, {item: 'a'});
+                    void update(2, {photo: UPLOAD});
+                    void update(3, {photo: {...UPLOAD, uploadId: 'upload-3'}});
+                    void update(4, {item: 'd'});
+                    void insert({photo: {...UPLOAD, uploadId: 'upload-4'}});
+                    void remove(2);
+
+                    expect(getWrites().map(([method, rowId]) => `${method} ${rowId}`)).toEqual([
+                        'update 2',
+                        'update 2',
+                        'update 3',
+                        'update 4',
+                        'insert undefined',
+                        'delete 2',
+                    ]);
+                });
+
+                it('leaves the answer for a row that was removed meanwhile to the server', async () => {
+                    const {remove, update} = useQuickWrites();
+
+                    void update(2, {photo: UPLOAD});
+
+                    const secondWrite = update(2, {photo: UPLOAD});
+
+                    void remove(2);
+
+                    await answer(findWrite(1), null);
+
+                    expect(getWrites()).toHaveLength(2);
+
+                    await refuse(findWrite(0), 'The row does not exist');
+
+                    expect(getWrites().slice(2)).toEqual([['update', 2, {photo: SENT}]]);
+
+                    await refuse(findWrite(2), 'The row does not exist');
+                    await expect(secondWrite).rejects.toThrow('The row does not exist');
+                });
+
+                it('waits for at most a minute', async () => {
+                    vi.useFakeTimers();
+
+                    const {update} = useQuickWrites();
+
+                    void update(2, {photo: UPLOAD});
+                    void update(2, {item: 'b'});
+
+                    await advance(59_999);
+
+                    expect(getWrites()).toHaveLength(1);
+
+                    await advance(1);
+
+                    expect(getWrites().slice(1)).toEqual([['update', 2, {item: 'b'}]]);
+
+                    await answer(findWrite(1), {id: 2, item: 'b'});
+
+                    void update(2, {item: 'c'});
+
+                    expect(getWrites()).toHaveLength(3);
+                });
+            });
+
+            it('remembers the last 1,000 uploads', async () => {
+                const {forgetSavedUploads, rememberSavedUploads, replaceSavedUploads} = await import('../savedUploads');
+
+                const toRequest = (rowId: number) =>
+                    ({
+                        key: 'requests',
+                        method: 'update',
+                        rowId,
+                        values: {photo: {uploadId: `upload-${rowId}`}},
+                    }) as const;
+
+                for (let rowId = 1; rowId <= 1001; rowId++) {
+                    rememberSavedUploads(toRequest(rowId), {id: rowId});
+                }
+
+                expect(replaceSavedUploads(toRequest(1)).values).toEqual({photo: {uploadId: 'upload-1'}});
+                expect(replaceSavedUploads(toRequest(2)).values).toEqual({});
+
+                forgetSavedUploads('requests', 2);
+
+                expect(replaceSavedUploads(toRequest(2)).values).toEqual({photo: {uploadId: 'upload-2'}});
+            });
+        });
+
         it('filters by the id of a linked row', () => {
             const customer = {id: 3, label: 'ana', values: {city: 'split'}};
 

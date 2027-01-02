@@ -26,10 +26,12 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -50,6 +52,7 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
     private final AppService appService;
     private final AppVersionService appVersionService;
     private final ByteChefAppSourceFiles byteChefAppSourceFiles;
+    private final ObjectProvider<DataTableFileFacade> dataTableFileFacadeProvider;
     private final PermissionService permissionService;
     private final @Nullable String publicUrl;
     private final UserService userService;
@@ -58,12 +61,14 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
     public ByteChefAppPublishFacadeImpl(
         AppFileStorage appFileStorage, AppInstanceService appInstanceService, AppService appService,
         AppVersionService appVersionService, ApplicationProperties applicationProperties,
-        PermissionService permissionService, UserService userService) {
+        ObjectProvider<DataTableFileFacade> dataTableFileFacadeProvider, PermissionService permissionService,
+        UserService userService) {
 
         this.appInstanceService = appInstanceService;
         this.appService = appService;
         this.appVersionService = appVersionService;
         this.byteChefAppSourceFiles = new ByteChefAppSourceFiles(appFileStorage);
+        this.dataTableFileFacadeProvider = dataTableFileFacadeProvider;
         this.permissionService = permissionService;
         this.publicUrl = applicationProperties.getPublicUrl();
         this.userService = userService;
@@ -129,7 +134,8 @@ public class ByteChefAppPublishFacadeImpl implements ByteChefAppPublishFacade {
 
         ByteChefAppSourceContent content = readContent(appVersion);
 
-        return ByteChefAppSources.toByteChefAppSourceDTO(app, appInstance, content, publicUrl, userService);
+        return ByteChefAppSources.toByteChefAppSourceDTO(
+            app, appInstance, content, publicUrl, dataTableFileFacadeProvider, userService);
     }
 
     private boolean isOpenToCurrentUser(AppInstance appInstance) {
