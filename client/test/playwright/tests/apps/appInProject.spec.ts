@@ -29,7 +29,6 @@ import {
     getDeployedApps,
     getProjectDeploymentDetail,
     getProjectDeployments,
-    promote,
     publishAppProject,
     saveAppNeeds,
     sendDeploy,
@@ -357,15 +356,6 @@ test.describe('An app that belongs to a project', () => {
 
         const stagingDeploymentId =
             await test.step('promoted to Staging, the app is off until its table is confirmed there', async () => {
-                const [developmentTableId] = await findDataTableIds(
-                    adminApi,
-                    workspaceId,
-                    'DEVELOPMENT',
-                    notesTableName
-                );
-
-                await promote(adminApi, 'DATA_TABLE', developmentTableId, 'STAGING');
-
                 await setCurrentEnvironment(page, ENVIRONMENT_IDS.DEVELOPMENT);
 
                 await page.goto(`/automation/projects?projectId=${project.id}&tab=deployments`);
@@ -373,6 +363,10 @@ test.describe('An app that belongs to a project', () => {
                 const promotionDialog = await openPromotionDialog(page, deploymentName);
 
                 await promoteAndWaitForToast(page, promotionDialog, STAGING_LABEL);
+
+                const [stagingTableId] = await findDataTableIds(adminApi, workspaceId, 'STAGING', notesTableName);
+
+                expect(stagingTableId, 'the table that only the app uses was promoted with it').toBeTruthy();
 
                 const [stagingDeployment] = await getProjectDeployments(adminApi, workspaceId, project.id, 'STAGING');
 

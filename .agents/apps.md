@@ -1434,7 +1434,8 @@ listeners), so a refusal leaves the deployment unchanged.
   deletes an instance that is out of the version only (409 `APP_VERSION_IN_USE` otherwise).
 - **Promotion.** `AppProjectDeploymentPromotionExtension` adds the apps to the preview of a project deployment promotion:
   which apps are created, updated or leave the version, and which needs somebody still has to confirm in the target. A
-  table that the same promotion creates is shown as such. It confirms nothing and copies no filling, and promoting a
+  table that the same promotion creates or updates is shown as such. `getDataTableNames` names the tables of the apps,
+  the confirmed one of the source or else the one of the need, so they are promoted with the project. It confirms nothing and copies no filling, and promoting a
   version with apps needs `APP_DEPLOY` in the target environment.
   For a standalone app each table of the change also says what whoever the app lets in can do with its rows, and that it
   needs sign-in when it has an owner column or a `CALLER_ID` column and the target's sign-in is `NONE`

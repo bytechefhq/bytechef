@@ -501,6 +501,19 @@ class ProjectDeploymentPromotionContributorIntTest {
     }
 
     @Test
+    void testDependenciesIncludeTheDataTablesOfAnExtensionOnce() {
+        long sourceProjectDeploymentId = createDataTableProjectDeployment("orders");
+
+        stubDataTables(Environment.DEVELOPMENT, 11L, "orders", "reports");
+
+        testProjectDeploymentPromotionExtension.setDataTableNames(List.of("ORDERS", "reports"));
+
+        assertThat(dependencies(sourceProjectDeploymentId))
+            .extracting(PromotionDependency::name)
+            .containsExactly("orders", "reports");
+    }
+
+    @Test
     void testDependenciesIgnoreKnowledgeBaseOfAnotherWorkspace() {
         long sourceProjectDeploymentId = createAgentProjectDeployment();
 

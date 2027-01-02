@@ -130,15 +130,14 @@ After publishing:
 The App Portal never shows an app that runs in ByteChef in Development. To open the app to other people, a person does
 these steps:
 
-1. Make sure that the app's data tables exist in Staging or Production. The promotion creates only the tables that a
-   workflow of the project uses. For any other table, open **Data Tables** and click **⋮** and **Promote to
-   environment…**. This needs `DATA_TABLE_VIEW`, `DATA_TABLE_CREATE` and `DATA_TABLE_EDIT`.
-2. Promote the project deployment to Staging or Production. This needs `DEPLOYMENT_CREATE` and `APP_DEPLOY` in that
-   environment.
-3. There, [confirm the needs, switch the app on](#confirm-the-needs-and-switch-the-app-on) and turn on the deployment.
+1. Promote the project deployment to Staging or Production. This needs `DEPLOYMENT_CREATE` and `APP_DEPLOY` in that
+   environment. The data tables of the app are promoted with it, without their rows, which needs `DATA_TABLE_VIEW`,
+   `DATA_TABLE_CREATE` and `DATA_TABLE_EDIT`. A workflow or an agent of another project is not promoted: promote the
+   deployment of that project first.
+2. There, [confirm the needs, switch the app on](#confirm-the-needs-and-switch-the-app-on) and turn on the deployment.
    This needs `APP_MANAGE`, `APP_DEPLOY` and `DEPLOYMENT_EDIT` in that environment.
-4. On the app's page, switch the app to **Active**. This needs `APP_MANAGE` in every environment.
-5. On the same page, click **⋮** and **Edit**, and turn on **Show in App Portal**. This needs `APP_MANAGE` in Development.
+3. On the app's page, switch the app to **Active**. This needs `APP_MANAGE` in every environment.
+4. On the same page, click **⋮** and **Edit**, and turn on **Show in App Portal**. This needs `APP_MANAGE` in Development.
 
 Members of the workspace who can see the app and have `APP_USE` in that environment, which **Viewer** includes, then find
 it in the App Portal when they select that environment.

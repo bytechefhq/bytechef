@@ -158,7 +158,8 @@ public class ProjectDeploymentPromoter {
             .map(ProjectDeploymentWorkflow::getWorkflowId)
             .toList();
 
-        return collectReferences(workflowIds);
+        return collectReferences(
+            workflowIds, getExtensionDataTableNames(getProjectId(source), source.getProjectVersion(), source.getId()));
     }
 
     public WorkflowReferences collectReferences(long projectId, int projectVersion) {
@@ -167,7 +168,7 @@ public class ProjectDeploymentPromoter {
             .map(ProjectWorkflow::getWorkflowId)
             .toList();
 
-        return collectReferences(workflowIds);
+        return collectReferences(workflowIds, getExtensionDataTableNames(projectId, projectVersion, null));
     }
 
     public ExistingTargetConnectionMap existingTargetConnectionMap(ProjectDeployment source, ProjectDeployment target) {
@@ -600,7 +601,7 @@ public class ProjectDeploymentPromoter {
         return workflowIdMapping;
     }
 
-    private WorkflowReferences collectReferences(List<String> workflowIds) {
+    private WorkflowReferences collectReferences(List<String> workflowIds, List<String> extensionDataTableNames) {
         Set<String> dataTableNames = new LinkedHashSet<>();
         Set<Long> knowledgeBaseIds = new LinkedHashSet<>();
         Set<String> knowledgeBaseNames = new LinkedHashSet<>();
@@ -634,6 +635,8 @@ public class ProjectDeploymentPromoter {
                 }
             });
         }
+
+        dataTableNames.addAll(extensionDataTableNames);
 
         return new WorkflowReferences(
             List.copyOf(dataTableNames), List.copyOf(knowledgeBaseNames), List.copyOf(knowledgeBaseIds));
@@ -735,6 +738,20 @@ public class ProjectDeploymentPromoter {
         }
 
         return projectWorkflowsByWorkflowId;
+    }
+
+    private List<String> getExtensionDataTableNames(
+        long projectId, int projectVersion, @Nullable Long sourceProjectDeploymentId) {
+
+        List<String> dataTableNames = new ArrayList<>();
+
+        for (ProjectDeploymentPromotionExtension projectDeploymentPromotionExtension : getExtensions()) {
+            dataTableNames.addAll(
+                projectDeploymentPromotionExtension.getDataTableNames(
+                    projectId, projectVersion, sourceProjectDeploymentId));
+        }
+
+        return dataTableNames;
     }
 
     private List<ProjectDeploymentPromotionExtension> getExtensions() {
