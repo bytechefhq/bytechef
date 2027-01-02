@@ -41,6 +41,7 @@ import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.configuration.service.DataTableServiceImpl;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -56,6 +57,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Limit;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
@@ -74,6 +76,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Import({
     DataTableServiceImpl.class, PostgreSQLContainerConfiguration.class
 })
+@MockitoBean(types = DataTableFileService.class)
 public class AiHubChatArtifactServiceIntTest {
 
     private static final long DATA_TABLE_ENVIRONMENT_ID = Environment.DEVELOPMENT.ordinal();

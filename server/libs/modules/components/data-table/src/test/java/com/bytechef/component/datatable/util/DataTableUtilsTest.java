@@ -63,6 +63,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -168,6 +169,31 @@ class DataTableUtilsTest {
                 .toList());
         assertEquals(Property.Type.INTEGER, properties.get(2)
             .getType());
+    }
+
+    @Test
+    void testFileColumnHasTheSameFieldsInSchemaAndSample() {
+        DataTableInfo dataTableInfo = new DataTableInfo(
+            1L, "products", 7L, null, List.of(new ColumnSpec("photo", ColumnType.FILE)), Instant.EPOCH);
+
+        ObjectProperty rowSchema = (ObjectProperty) DataTableUtils.rowObjectSchema(dataTableInfo, List.of());
+
+        List<? extends ValueProperty<?>> properties = rowSchema.getProperties();
+
+        ObjectProperty photoProperty = (ObjectProperty) properties.get(1);
+
+        assertEquals("photo", photoProperty.getName());
+        assertEquals(
+            List.of("id", "name", "size", "type", "isPicture"),
+            photoProperty.getProperties()
+                .stream()
+                .map(Property::getName)
+                .toList());
+
+        Map<String, Object> sampleOutput = DataTableUtils.createSampleOutput(dataTableInfo, 1L, Map.of());
+
+        assertThat(sampleOutput.get("photo")).asInstanceOf(InstanceOfAssertFactories.MAP)
+            .containsOnlyKeys("id", "name", "size", "type", "isPicture");
     }
 
     @Test

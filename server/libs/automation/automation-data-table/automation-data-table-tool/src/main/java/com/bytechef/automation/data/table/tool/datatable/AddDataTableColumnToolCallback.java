@@ -28,7 +28,6 @@ import com.bytechef.platform.data.table.configuration.exception.DataTableExcepti
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Arrays;
 import java.util.Locale;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
@@ -46,7 +45,8 @@ public class AddDataTableColumnToolCallback implements ToolCallback {
 
     private static final String TOOL_NAME = "addDataTableColumn";
 
-    private static final String SUPPORTED_TYPES = Arrays.stream(ColumnType.values())
+    private static final String SUPPORTED_TYPES = ColumnType.availableTypes()
+        .stream()
         .map(ColumnType::name)
         .collect(Collectors.joining(", "));
 

@@ -8,8 +8,11 @@ dependencies {
     implementation("org.apache.commons:commons-lang3")
     implementation("org.springframework:spring-context")
     implementation("org.springframework.data:spring-data-jdbc")
+    implementation(libs.net.javacrumbs.shedlock.shedlock.spring)
+    implementation(project(":server:libs:atlas:atlas-coordinator:atlas-coordinator-api"))
     implementation(project(":server:libs:config:app-config"))
     implementation(project(":server:libs:platform:platform-data-table:platform-data-table-api"))
+    implementation(project(":server:libs:platform:platform-data-table:platform-data-table-file-storage:platform-data-table-file-storage-api"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:core:commons:commons-data"))
     implementation(project(":server:libs:core:commons:commons-util"))
@@ -21,6 +24,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-validator:platform-workflow-validator-api"))
 
+    testImplementation("org.awaitility:awaitility")
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("com.h2database:h2")
     testImplementation("io.micrometer:micrometer-core")
@@ -38,11 +42,18 @@ dependencies {
     testImplementation(project(":server:libs:config:app-config"))
     testImplementation(project(":server:libs:config:jackson-config"))
     testImplementation(project(":server:libs:config:liquibase-config"))
+    testImplementation(project(":server:libs:core:file-storage:file-storage-base64-impl"))
+    testImplementation(project(":server:libs:core:file-storage:file-storage-filesystem-impl"))
     testImplementation(project(":server:libs:core:message:message-event:message-event-impl"))
     testImplementation(project(":server:libs:platform:platform-category:platform-category-service"))
+    testImplementation(project(":server:libs:platform:platform-data-table:platform-data-table-file-storage:platform-data-table-file-storage-impl"))
     testImplementation(project(":server:libs:platform:platform-security:platform-security-service"))
     testImplementation(project(":server:libs:platform:platform-tag:platform-tag-service"))
     testImplementation(project(":server:libs:test:test-int-support"))
 
     testRuntimeOnly("org.postgresql:postgresql")
+}
+
+tasks.named<Test>("testIntegration") {
+    maxHeapSize = "1g"
 }

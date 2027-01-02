@@ -317,7 +317,7 @@ public class CreateDataTableFromCsvToolCallback implements ToolCallback {
                     yield false;
                 }
             }
-            case LINK -> false;
+            case LINK, FILE -> false;
             case STRING -> true;
         };
     }
@@ -384,7 +384,7 @@ public class CreateDataTableFromCsvToolCallback implements ToolCallback {
                 case NUMBER -> new BigDecimal(trimmed);
                 case DATE -> LocalDate.parse(trimmed);
                 case DATE_TIME -> LocalDateTime.parse(trimmed);
-                case LINK, STRING -> raw;
+                case LINK, FILE, STRING -> raw;
             };
         } catch (NumberFormatException | DateTimeParseException exception) {
             return raw;

@@ -38,6 +38,7 @@ public final class ColumnValues {
                     "false".equalsIgnoreCase(text);
                 case INTEGER -> value instanceof Integer || value instanceof Long || parsesAsLong(text);
                 case LINK -> isLinkValue(value, text);
+                case FILE -> false;
                 case NUMBER -> NumberColumnValues.toNumber(value) != null;
                 case DATE -> DateUtils.parseSqlDate(text) != null;
                 case DATE_TIME -> DateUtils.parseSqlTimestamp(text) != null;

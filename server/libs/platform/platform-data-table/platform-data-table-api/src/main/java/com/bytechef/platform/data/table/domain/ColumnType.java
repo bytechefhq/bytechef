@@ -16,6 +16,9 @@
 
 package com.bytechef.platform.data.table.domain;
 
+import java.util.Arrays;
+import java.util.List;
+
 /**
  * Supported logical column types for dynamic tables.
  *
@@ -29,5 +32,12 @@ public enum ColumnType {
     DATE,
     DATE_TIME,
     BOOLEAN,
-    LINK
+    LINK,
+    FILE;
+
+    public static List<ColumnType> availableTypes() {
+        return Arrays.stream(values())
+            .filter(columnType -> columnType != FILE)
+            .toList();
+    }
 }

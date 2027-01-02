@@ -106,6 +106,12 @@ class DataTableToolsTest {
             .isInstanceOf(ExecutionException.class)
             .hasMessageContaining("Unknown column type 'MONEY'");
 
+        List<DataTableTools.DataTableColumn> fileColumns = List.of(new DataTableTools.DataTableColumn("a", "FILE"));
+
+        assertThatThrownBy(() -> dataTableTools.createDataTable("Receipts", fileColumns, null, null, toolContext))
+            .isInstanceOf(ExecutionException.class)
+            .hasMessageContaining("Unknown column type 'FILE'");
+
         verify(workspaceDataTableFacade, never()).createTable(anyString(), anyString(), anyList(), anyLong(),
             anyLong());
     }

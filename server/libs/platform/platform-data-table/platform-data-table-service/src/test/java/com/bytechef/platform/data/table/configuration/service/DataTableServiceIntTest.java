@@ -582,6 +582,47 @@ class DataTableServiceIntTest {
     }
 
     @Test
+    void testAddFileColumnIsRefused() {
+        long tableId = createTable("products", null, DEV_ENVIRONMENT_ID);
+
+        assertThatThrownBy(
+            () -> dataTableService.addColumn(
+                tableId, new ColumnSpec("photo", ColumnType.FILE), DEV_ENVIRONMENT_ID))
+                    .isExactlyInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Column 'photo': file columns are not available yet");
+
+        assertFalse(
+            physicalColumnExists(DataTablePhysicalNameUtils.getPhysicalName(DEV_ENVIRONMENT_ID, tableId), "photo"));
+    }
+
+    @Test
+    void testCreateTableWithFileColumnIsRefused() {
+        List<ColumnSpec> columnSpecs = List.of(
+            new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE));
+
+        assertThatThrownBy(
+            () -> dataTableService.createTable(WORKSPACE_ID, "products", null, columnSpecs, DEV_ENVIRONMENT_ID))
+                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Column 'photo': file columns are not available yet");
+
+        assertThat(dataTableService.fetchDataTable(WORKSPACE_ID, "products")).isEmpty();
+        assertThat(dataTableService.listTables(WORKSPACE_ID, DEV_ENVIRONMENT_ID)).isEmpty();
+    }
+
+    @Test
+    void testChangeColumnTypeToFileIsRefused() {
+        long tableId = createTable("products", null, DEV_ENVIRONMENT_ID);
+
+        assertThatThrownBy(
+            () -> dataTableService.changeColumnType(tableId, "title", ColumnType.FILE, DEV_ENVIRONMENT_ID))
+                .isExactlyInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("'title'")
+                .hasMessageEndingWith("is not supported for FILE columns");
+
+        assertEquals(ColumnType.STRING, findColumnType(tableId, "title"));
+    }
+
+    @Test
     void testChangeLinkColumnWithSameTargetTableKeepsValuesAndAppliesNewDeleteRule() {
         long targetId = createTable("link_targets", null, DEV_ENVIRONMENT_ID);
         long sourceId = createTable("link_sources", null, DEV_ENVIRONMENT_ID);

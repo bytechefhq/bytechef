@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd"
+                   logicalFilePath="config/liquibase/changelog/platform/data_table/20261226000001_platform_data_table_file.xml">
+
+    <changeSet id="20261226000001-1" author="Ivica Cardic">
+        <createTable tableName="data_table_file_column">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="data_table_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="environment_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="column_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addForeignKeyConstraint
+            baseTableName="data_table_file_column"
+            baseColumnNames="data_table_id"
+            constraintName="fk_data_table_file_column_data_table"
+            referencedTableName="data_table"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+
+        <addUniqueConstraint
+            tableName="data_table_file_column"
+            columnNames="data_table_id,environment_id,column_name"
+            constraintName="uk_data_table_file_column"/>
+    </changeSet>
+
+    <changeSet id="20261226000001-2" author="Ivica Cardic">
+        <createTable tableName="data_table_file">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="data_table_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="environment_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="column_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="mime_type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="size_bytes" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="picture" type="BOOLEAN">
+                <constraints nullable="false"/>
+            </column>
+            <column name="state" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="upload_id" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="storage_name" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="storage_url" type="TEXT"/>
+            <column name="uploaded_by" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="app_instance_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint
+            tableName="data_table_file"
+            columnNames="upload_id"
+            constraintName="uk_data_table_file_upload_id"/>
+
+        <addUniqueConstraint
+            tableName="data_table_file"
+            columnNames="storage_name"
+            constraintName="uk_data_table_file_storage_name"/>
+    </changeSet>
+
+    <changeSet id="20261226000001-3" author="Ivica Cardic">
+        <createIndex tableName="data_table_file" indexName="idx_data_table_file_table_column">
+            <column name="data_table_id"/>
+            <column name="environment_id"/>
+            <column name="column_name"/>
+        </createIndex>
+
+        <createIndex tableName="data_table_file" indexName="idx_data_table_file_state">
+            <column name="state"/>
+            <column name="created_date"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

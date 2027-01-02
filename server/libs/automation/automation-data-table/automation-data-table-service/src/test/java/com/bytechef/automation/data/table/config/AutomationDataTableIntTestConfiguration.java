@@ -23,7 +23,9 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade;
+import com.bytechef.platform.data.table.file.storage.DataTableFileStorage;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -46,6 +48,11 @@ import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 public class AutomationDataTableIntTestConfiguration {
 
     @Bean
+    DataTableFileStorage dataTableFileStorage() {
+        return mock(DataTableFileStorage.class);
+    }
+
+    @Bean
     ProjectService projectService() {
         return mock(ProjectService.class);
     }
@@ -58,6 +65,11 @@ public class AutomationDataTableIntTestConfiguration {
     @Bean
     JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry() {
         return mock(JobPrincipalAccessorRegistry.class);
+    }
+
+    @Bean
+    TenantService tenantService() {
+        return mock(TenantService.class);
     }
 
     @Bean

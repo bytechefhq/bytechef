@@ -472,6 +472,12 @@ bytechef:
   data-storage:
     # Data storage provider (AWS(EE) | FILESYSTEM | JDBC) default: JDBC
     provider: JDBC
+  data-table:
+    file:
+      cleanup-cron: "0 50 2 * * *"
+      max-size-bytes: 10485760
+      max-total-size-bytes: 1073741824
+      removal-concurrency-limit: 4
   # Microservice discovery service provider (REDIS). Required for api-gateway routing and remote worker calls.
   discovery-service:
     provider: REDIS

@@ -58,7 +58,9 @@ import tools.jackson.databind.ObjectMapper;
  *
  * @author Ivica Cardic
  */
-@SpringBootTest(classes = DataTableRemoteClientIntTestConfiguration.class)
+@SpringBootTest(
+    classes = DataTableRemoteClientIntTestConfiguration.class,
+    properties = "bytechef.data-table.file.removal-concurrency-limit=4")
 class RemoteDataTableClientsIntTest {
 
     private static final long ENVIRONMENT_ID = 0;
