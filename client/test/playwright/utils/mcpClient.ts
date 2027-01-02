@@ -56,9 +56,9 @@ export class McpClient {
     private readonly environment: string;
     private readonly request: APIRequestContext;
 
-    constructor(request: APIRequestContext, secretKey: string, bearerToken?: string) {
+    constructor(request: APIRequestContext, secretKey: string, bearerToken?: string, endpointSuffix = '') {
         this.request = request;
-        this.endpointPath = `/api/management/${secretKey}/mcp`;
+        this.endpointPath = `/api/management/${secretKey}/mcp${endpointSuffix}`;
         this.bearerToken = bearerToken ?? process.env.PLAYWRIGHT_MCP_BEARER_TOKEN;
         this.environment = process.env.PLAYWRIGHT_MCP_ENVIRONMENT ?? 'DEVELOPMENT';
     }

@@ -51,7 +51,8 @@ jobs:
           npm ci
 
           for viewer in workflow-viewer workflow-execution-viewer api-collection-viewer ai-agent-viewer \
-              data-table-viewer file-viewer code-workflow-viewer custom-component-viewer; do
+              data-table-viewer file-viewer code-workflow-viewer custom-component-viewer \
+              app-viewer; do
             npm run "build:mcp-$viewer"
           done
 

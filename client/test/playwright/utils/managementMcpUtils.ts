@@ -45,13 +45,15 @@ export async function deleteAdminApiKey(page: Page, name: string): Promise<void>
 export async function connectManagementMcp(
     page: Page,
     request: APIRequestContext,
-    apiKeyName: string
+    apiKeyName: string,
+    endpointSuffix = ''
 ): Promise<McpClient> {
     const bearerToken = process.env.PLAYWRIGHT_MCP_BEARER_TOKEN || (await createAdminApiKey(page, apiKeyName));
     const mcpClient = new McpClient(
         request,
         process.env.PLAYWRIGHT_MCP_SECRET_KEY || (await readManagementMcpSecretKey(page)),
-        bearerToken
+        bearerToken,
+        endpointSuffix
     );
 
     await mcpClient.initialize();
