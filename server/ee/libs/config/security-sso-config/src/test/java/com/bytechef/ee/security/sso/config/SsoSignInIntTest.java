@@ -468,6 +468,24 @@ class SsoSignInIntTest {
     }
 
     @Test
+    void testUnreadableSavedSamlCertificateIsIgnored() throws Exception {
+        testIdentityProviderServer.publishMetadataWithAnotherDescriptorWithoutCertificate();
+
+        long identityProviderId = createIdentityProvider(Protocol.SAML, "example.com");
+
+        IdentityProvider identityProvider = identityProviderService.getIdentityProvider(identityProviderId);
+
+        identityProvider.setSigningCertificate("unreadable");
+
+        identityProviderRepository.save(identityProvider);
+
+        mockMvc.perform(get("/saml2/metadata/saml-" + identityProviderId))
+            .andExpect(status().isOk());
+
+        assertSignedIn(signIn(Protocol.SAML, identityProviderId, SUBJECT, EMAIL), EMAIL);
+    }
+
+    @Test
     void testSamlRequestAsksForTheNameIdFormat() throws Exception {
         long identityProviderId = createSamlIdentityProvider(null, TRANSIENT_NAME_ID_FORMAT);
         long defaultIdentityProviderId = createIdentityProvider(Protocol.SAML, "other.com");

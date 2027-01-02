@@ -98,6 +98,7 @@ final class TestIdentityProviderServer implements AutoCloseable {
     private volatile String idToken;
     private final KeyPair keyPair;
     private volatile String metadataKeyDescriptors;
+    private volatile String otherMetadataDescriptors = "";
 
     TestIdentityProviderServer() throws GeneralSecurityException, IOException {
         KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
@@ -219,6 +220,14 @@ final class TestIdentityProviderServer implements AutoCloseable {
 
     String getMetadataUri() {
         return getIssuer() + "/metadata";
+    }
+
+    void publishMetadataWithAnotherDescriptorWithoutCertificate() {
+        this.otherMetadataDescriptors = """
+            <md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:1.1:protocol"
+                ><md:SingleSignOnService Binding="urn:mace:shibboleth:1.0:profiles:AuthnRequest" Location="%s/saml1"
+                /></md:IDPSSODescriptor>"""
+            .formatted(getIssuer());
     }
 
     void publishMetadataWithoutCertificate() {
@@ -346,9 +355,9 @@ final class TestIdentityProviderServer implements AutoCloseable {
                 WantAuthnRequestsSigned="true"
                 protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">%2$s<md:SingleSignOnService
                 Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="%1$s/saml"
-                /></md:IDPSSODescriptor></md:EntityDescriptor>
+                /></md:IDPSSODescriptor>%3$s</md:EntityDescriptor>
             """
-            .formatted(getIssuer(), metadataKeyDescriptors);
+            .formatted(getIssuer(), metadataKeyDescriptors, otherMetadataDescriptors);
     }
 
     private String getTokenResponse() {

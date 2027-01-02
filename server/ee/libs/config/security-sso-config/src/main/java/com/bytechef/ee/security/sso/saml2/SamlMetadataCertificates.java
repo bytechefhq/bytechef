@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.security.sso.saml2;
 
-import com.bytechef.ee.platform.user.util.SamlCertificateUtils;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -45,7 +44,7 @@ final class SamlMetadataCertificates {
     private SamlMetadataCertificates() {
     }
 
-    static InputStream addMissingSigningCertificate(InputStream metadata, String signingCertificate) {
+    static InputStream addMissingSigningCertificate(InputStream metadata, X509Certificate signingCertificate) {
         try {
             Document document = parse(metadata);
 
@@ -55,7 +54,7 @@ final class SamlMetadataCertificates {
                 Element descriptor = (Element) descriptors.item(i);
 
                 if (!hasSigningCertificate(descriptor)) {
-                    addSigningCertificate(descriptor, SamlCertificateUtils.parse(signingCertificate));
+                    addSigningCertificate(descriptor, signingCertificate);
                 }
             }
 
