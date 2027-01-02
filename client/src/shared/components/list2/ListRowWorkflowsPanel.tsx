@@ -13,7 +13,9 @@ const ListRowWorkflowsPanel = ({children, className, embedded}: ListRowWorkflows
         <div
             className={twMerge(
                 'rounded-md border border-stroke-neutral-secondary bg-surface-neutral-primary py-2 pr-1.5 pl-3',
-                embedded ? '[&_li]:-mr-1.5 [&_li]:pr-0' : '[&_li]:pr-1.5',
+                embedded
+                    ? '[&_li]:pr-0 [&_li>div:last-child]:-mr-1.5 [&_li>div:last-child>button:last-child]:mx-1.5 [&_li>div:last-child>button:last-child]:w-6'
+                    : '[&_li]:pr-1.5',
                 className
             )}
         >
