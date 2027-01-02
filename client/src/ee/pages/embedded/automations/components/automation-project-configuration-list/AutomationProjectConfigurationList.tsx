@@ -9,6 +9,7 @@ import {
     useAutomationProjectConfigurationsQuery,
 } from '@/shared/middleware/graphql';
 import {AlertTriangleIcon, SendIcon, Settings2Icon} from 'lucide-react';
+import {ReactNode} from 'react';
 
 import AutomationProjectConfigurationListItem from './AutomationProjectConfigurationListItem';
 import {getEnvironmentName} from './automationProjectConfigurationList-utils';
@@ -25,6 +26,7 @@ interface AutomationProjectConfigurationListProps {
     onPublishProject?: (projectId: string) => void;
     onUpdateVersion: (configuration: AutomationProjectConfigurationType) => void;
     project: AutomationProjectType;
+    renderConfigurations?: (configurations: AutomationProjectConfigurationType[]) => ReactNode;
     showOpenInProject?: boolean;
     showProjectName?: boolean;
 }
@@ -37,6 +39,7 @@ const AutomationProjectConfigurationList = ({
     onPublishProject,
     onUpdateVersion,
     project,
+    renderConfigurations,
     showOpenInProject = false,
     showProjectName = false,
 }: AutomationProjectConfigurationListProps) => {
@@ -107,6 +110,10 @@ const AutomationProjectConfigurationList = ({
                 title="Publish the project to configure it"
             />
         );
+    }
+
+    if (renderConfigurations) {
+        return <>{renderConfigurations(configurations)}</>;
     }
 
     return (
