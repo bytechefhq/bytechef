@@ -188,6 +188,36 @@ class BuildingRuleFacadeTest {
     }
 
     @Test
+    void testOrganizationGroupNeedsATenantAdminAndNoWorkspace() {
+        when(buildingRuleService.getOrganizationBuildingRules())
+            .thenReturn(List.of(BuildingRule.ofOrganization("everybody")));
+
+        assertDenied(() -> buildingRuleFacade.getOrganizationBuildingRuleGroup());
+
+        when(permissionService.isTenantAdmin()).thenReturn(true);
+
+        BuildingRuleGroupDTO buildingRuleGroupDTO = buildingRuleFacade.getOrganizationBuildingRuleGroup();
+
+        assertThat(buildingRuleGroupDTO.scope()).isEqualTo(BuildingRule.Scope.ORGANIZATION);
+        assertThat(buildingRuleGroupDTO.editable()).isTrue();
+        assertThat(buildingRuleGroupDTO.buildingRules()).extracting(BuildingRule::getText)
+            .containsExactly("everybody");
+    }
+
+    @Test
+    void testEverybodyReadsTheirOwnGroupWithoutAWorkspace() {
+        when(buildingRuleService.getUserBuildingRules(CURRENT_USER_ID))
+            .thenReturn(List.of(BuildingRule.ofUser(CURRENT_USER_ID, "mine")));
+
+        BuildingRuleGroupDTO buildingRuleGroupDTO = buildingRuleFacade.getUserBuildingRuleGroup();
+
+        assertThat(buildingRuleGroupDTO.scope()).isEqualTo(BuildingRule.Scope.USER);
+        assertThat(buildingRuleGroupDTO.editable()).isTrue();
+        assertThat(buildingRuleGroupDTO.buildingRules()).extracting(BuildingRule::getText)
+            .containsExactly("mine");
+    }
+
+    @Test
     void testReadingNeedsTheWorkspace() {
         assertDenied(() -> buildingRuleFacade.getBuildingRuleGroups(WORKSPACE_ID, null));
         assertDenied(() -> buildingRuleFacade.getBuildingRuleProjects(WORKSPACE_ID));
@@ -253,6 +283,7 @@ class BuildingRuleFacadeTest {
 
         assertDenied(() -> buildingRuleFacade.getBuildingRuleGroups(WORKSPACE_ID, null));
         assertDenied(() -> buildingRuleFacade.getBuildingRuleProjects(WORKSPACE_ID));
+        assertDenied(() -> buildingRuleFacade.getUserBuildingRuleGroup());
         assertDenied(() -> buildingRuleFacade.createBuildingRule(BuildingRule.Scope.USER, null, null, "rule"));
         assertDenied(
             () -> buildingRuleFacade.createBuildingRule(BuildingRule.Scope.ORGANIZATION, null, null, "rule"));

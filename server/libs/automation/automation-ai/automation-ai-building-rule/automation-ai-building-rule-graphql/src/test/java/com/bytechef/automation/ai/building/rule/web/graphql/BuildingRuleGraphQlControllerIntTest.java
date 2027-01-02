@@ -73,6 +73,46 @@ class BuildingRuleGraphQlControllerIntTest {
     }
 
     @Test
+    void testOrganizationBuildingRuleGroup() {
+        when(buildingRuleFacade.getOrganizationBuildingRuleGroup()).thenReturn(
+            new BuildingRuleGroupDTO(
+                BuildingRule.Scope.ORGANIZATION, true,
+                List.of(createBuildingRule(BuildingRule.ofOrganization("rule")))));
+
+        graphQlTester.document("""
+            query {
+                organizationBuildingRuleGroup {
+                    scope
+                    editable
+                    buildingRules { id scope text }
+                }
+            }
+            """)
+            .execute()
+            .path("organizationBuildingRuleGroup")
+            .matchesJson("""
+                {
+                    "scope": "ORGANIZATION",
+                    "editable": true,
+                    "buildingRules": [{"id": "5", "scope": "ORGANIZATION", "text": "rule"}]
+                }
+                """);
+    }
+
+    @Test
+    void testUserBuildingRuleGroup() {
+        when(buildingRuleFacade.getUserBuildingRuleGroup()).thenReturn(
+            new BuildingRuleGroupDTO(
+                BuildingRule.Scope.USER, true, List.of(createBuildingRule(BuildingRule.ofUser(7, "rule")))));
+
+        graphQlTester.document("query { userBuildingRuleGroup { buildingRules { text } } }")
+            .execute()
+            .path("userBuildingRuleGroup.buildingRules[0].text")
+            .entity(String.class)
+            .isEqualTo("rule");
+    }
+
+    @Test
     void testCreateBuildingRule() {
         when(buildingRuleFacade.createBuildingRule(BuildingRule.Scope.WORKSPACE, 1L, null, "rule"))
             .thenReturn(createBuildingRule(BuildingRule.ofWorkspace(1, "rule")));

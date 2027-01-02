@@ -65,6 +65,11 @@ public class BuildingRuleGraphQlController {
         return true;
     }
 
+    @QueryMapping
+    public BuildingRuleGroupDTO organizationBuildingRuleGroup() {
+        return buildingRuleFacade.getOrganizationBuildingRuleGroup();
+    }
+
     @MutationMapping
     public BuildingRule updateBuildingRule(@Argument long id, @Argument String text) {
         return buildingRuleFacade.updateBuildingRule(id, text);
@@ -73,6 +78,11 @@ public class BuildingRuleGraphQlController {
     @MutationMapping
     public boolean updateBuildingRuleSuggestionsEnabled(@Argument boolean enabled) {
         return buildingRuleFacade.updateSuggestionsEnabled(enabled);
+    }
+
+    @QueryMapping
+    public BuildingRuleGroupDTO userBuildingRuleGroup() {
+        return buildingRuleFacade.getUserBuildingRuleGroup();
     }
 
     public record CreateBuildingRuleInput(

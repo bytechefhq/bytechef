@@ -1,6 +1,8 @@
 extend type Query {
     buildingRuleGroups(workspaceId: ID!, projectId: ID): [BuildingRuleGroup!]!
     buildingRuleSuggestionsEnabled: Boolean!
+    organizationBuildingRuleGroup: BuildingRuleGroup!
+    userBuildingRuleGroup: BuildingRuleGroup!
 }
 
 extend type Mutation {

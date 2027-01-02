@@ -112,11 +112,7 @@ public class BuildingRuleFacadeImpl implements BuildingRuleFacade {
 
         buildingRuleGroupDTOs.add(
             toBuildingRuleGroupDTO(
-                BuildingRule.Scope.USER, workspaceId, projectId,
-                userService.fetchCurrentUser()
-                    .map(User::getId)
-                    .map(buildingRuleService::getUserBuildingRules)
-                    .orElse(List.of())));
+                BuildingRule.Scope.USER, workspaceId, projectId, getCurrentUserBuildingRules()));
 
         return buildingRuleGroupDTOs;
     }
@@ -135,6 +131,19 @@ public class BuildingRuleFacadeImpl implements BuildingRuleFacade {
             .filter(project -> Objects.equals(project.getWorkspaceId(), workspaceId))
             .map(project -> new BuildingRuleProjectDTO(project.getId(), project.getName()))
             .toList();
+    }
+
+    @Override
+    @PreAuthorize("isTenantAdmin()")
+    public BuildingRuleGroupDTO getOrganizationBuildingRuleGroup() {
+        return toBuildingRuleGroupDTO(
+            BuildingRule.Scope.ORGANIZATION, null, null, buildingRuleService.getOrganizationBuildingRules());
+    }
+
+    @Override
+    @PreAuthorize("@buildingRuleAuthorizer.isPlatformUser()")
+    public BuildingRuleGroupDTO getUserBuildingRuleGroup() {
+        return toBuildingRuleGroupDTO(BuildingRule.Scope.USER, null, null, getCurrentUserBuildingRules());
     }
 
     @Override
@@ -161,6 +170,13 @@ public class BuildingRuleFacadeImpl implements BuildingRuleFacade {
         return suggestionsEnabled;
     }
 
+    private List<BuildingRule> getCurrentUserBuildingRules() {
+        return userService.fetchCurrentUser()
+            .map(User::getId)
+            .map(buildingRuleService::getUserBuildingRules)
+            .orElse(List.of());
+    }
+
     private long getCurrentUserId() {
         User user = userService.getCurrentUser();
 
@@ -168,7 +184,8 @@ public class BuildingRuleFacadeImpl implements BuildingRuleFacade {
     }
 
     private BuildingRuleGroupDTO toBuildingRuleGroupDTO(
-        BuildingRule.Scope scope, long workspaceId, @Nullable Long projectId, List<BuildingRule> buildingRules) {
+        BuildingRule.Scope scope, @Nullable Long workspaceId, @Nullable Long projectId,
+        List<BuildingRule> buildingRules) {
 
         return new BuildingRuleGroupDTO(
             scope, buildingRuleAuthorizer.canCreate(scope, workspaceId, projectId), buildingRules);

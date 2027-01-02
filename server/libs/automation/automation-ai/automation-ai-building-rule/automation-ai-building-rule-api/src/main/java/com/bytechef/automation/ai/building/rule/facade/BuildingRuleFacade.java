@@ -36,6 +36,10 @@ public interface BuildingRuleFacade {
 
     List<BuildingRuleProjectDTO> getBuildingRuleProjects(long workspaceId);
 
+    BuildingRuleGroupDTO getOrganizationBuildingRuleGroup();
+
+    BuildingRuleGroupDTO getUserBuildingRuleGroup();
+
     boolean isSuggestionsEnabled();
 
     BuildingRule updateBuildingRule(long id, String text);
