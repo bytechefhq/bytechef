@@ -20,13 +20,16 @@ RUN --mount=type=cache,target=/root/.gradle/caches \
     --mount=type=cache,target=/root/.gradle/wrapper \
     ./gradlew bootJar --no-daemon
 
+RUN java -Djarmode=tools -jar server/apps/server-app/build/libs/server-app*.jar extract --destination /build/extracted --application-filename server-app.jar
+
 FROM ghcr.io/graalvm/jdk-community:25i2-25.0.4
 
 WORKDIR /opt
 
 ENV JAVA_TOOL_OPTIONS="--enable-native-access=ALL-UNNAMED"
 
-COPY --from=build /build/server/apps/server-app/build/libs/server-app*.jar server-app.jar
+COPY --from=build /build/extracted/lib lib
+COPY --from=build /build/extracted/server-app.jar server-app.jar
 
 EXPOSE 9555
 

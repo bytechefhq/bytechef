@@ -8,6 +8,45 @@ JAVA_BASE_OPTS="-Dfile.encoding=UTF-8 -Duser.timezone=GMT \
 JAVA_SERVER_OPTS="-Dserver.tomcat.basedir=/opt/bytechef/server \
   -Dserver.tomcat.accesslog.directory=/opt/bytechef/server/logs"
 
+available_cpus() {
+  cpus=$(nproc 2>/dev/null || echo 1)
+  quota=""
+  period=""
+
+  if [ -r /sys/fs/cgroup/cpu.max ]; then
+    read -r quota period < /sys/fs/cgroup/cpu.max
+  elif [ -r /sys/fs/cgroup/cpu/cpu.cfs_quota_us ] && [ -r /sys/fs/cgroup/cpu/cpu.cfs_period_us ]; then
+    quota=$(cat /sys/fs/cgroup/cpu/cpu.cfs_quota_us)
+    period=$(cat /sys/fs/cgroup/cpu/cpu.cfs_period_us)
+  fi
+
+  case "$quota" in
+    ''|max|-1)
+    ;;
+    *)
+      quota_cpus=$(( (quota + period - 1) / period ))
+
+      if [ "$quota_cpus" -lt "$cpus" ]; then
+        cpus=$quota_cpus
+      fi
+    ;;
+  esac
+
+  echo "$cpus"
+}
+
+if [ -z "${SPRING_THREADS_VIRTUAL_ENABLED:-}" ]; then
+  AVAILABLE_CPUS=$(available_cpus)
+
+  if [ "$AVAILABLE_CPUS" -le 2 ]; then
+    echo "Disabling virtual threads on a host with ${AVAILABLE_CPUS} CPU(s). Set SPRING_THREADS_VIRTUAL_ENABLED=true to enable them."
+
+    SPRING_THREADS_VIRTUAL_ENABLED=false
+
+    export SPRING_THREADS_VIRTUAL_ENABLED
+  fi
+fi
+
 SPRING_PROFILES="${SPRING_PROFILES_ACTIVE:-}"
 
 case "${BYTECHEF_DATABASE:-}" in
