@@ -80,6 +80,10 @@ public class CalledWorkflowSuspendDetector {
         Workflow workflow, boolean editorEnvironment, Set<String> visitedWorkflowIds) {
 
         for (Call call : getCalls(workflow)) {
+            if (call.isDynamic()) {
+                return true;
+            }
+
             Optional<Workflow> calledWorkflowOptional = fetchCalledWorkflow(
                 call, workflow.getId(), editorEnvironment, visitedWorkflowIds);
 
@@ -192,5 +196,11 @@ public class CalledWorkflowSuspendDetector {
     }
 
     private record Call(boolean agent, String uuid) {
+
+        private boolean isDynamic() {
+            String strippedUuid = uuid.strip();
+
+            return strippedUuid.startsWith("=") || strippedUuid.contains("${");
+        }
     }
 }
