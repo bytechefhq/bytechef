@@ -215,14 +215,14 @@ describe('AppNeedsEditor', () => {
     });
 
     describe('with agents', () => {
-        const chatText = 'The app cannot show a chat yet.';
+        const chatText = 'A standalone app cannot show a chat yet.';
 
         const savedAgent = {key: 'support', label: 'Support agent', projectUuid: 'project-4', workflowUuid: 'agent-41'};
 
         it.each([
-            ['an app that ByteChef runs', byteChefApp],
-            ['a standalone app', standaloneApp],
-        ])('adds an agent to %s and saves it', async (_label, app) => {
+            ['an app that ByteChef runs, without a word about chats', byteChefApp, 0],
+            ['a standalone app, which cannot show a chat yet', standaloneApp, 1],
+        ])('adds an agent to %s, and saves it', async (_label, app, chatTextCount) => {
             render(<AppNeedsEditor app={app} />);
 
             expect(screen.queryByText(chatText)).not.toBeInTheDocument();
@@ -238,7 +238,7 @@ describe('AppNeedsEditor', () => {
 
             await userEvent.click(screen.getByRole('option', {name: 'Shared / Support agent'}));
 
-            expect(screen.getByText(chatText)).toBeInTheDocument();
+            expect(screen.queryAllByText(chatText)).toHaveLength(chatTextCount);
             expect(
                 within(screen.getByRole('region', {name: 'What saving accepts'})).getByText('Shared / Support agent')
             ).toBeInTheDocument();
@@ -410,7 +410,7 @@ describe('AppNeedsEditor', () => {
                 ],
             };
 
-            render(<AppNeedsEditor app={byteChefApp} />);
+            render(<AppNeedsEditor app={standaloneApp} />);
 
             const workflows = screen.getByRole('region', {name: 'Workflow'});
 

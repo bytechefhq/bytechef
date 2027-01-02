@@ -1,3 +1,4 @@
+import type {ChatRequestI} from '../shared/chatRequest';
 import type {DownloadContentType} from '../shared/download';
 
 export const PROTOCOL_VERSION = 1;
@@ -150,6 +151,21 @@ export interface CallMessageI extends CallRequestI {
     version: number;
 }
 
+export interface ChatAnsweredMessageI {
+    kind: 'chatAnswered';
+    version: number;
+}
+
+export interface ChatClosedMessageI {
+    kind: 'chatClosed';
+    version: number;
+}
+
+export interface ChatMessageI extends ChatRequestI {
+    kind: 'chat';
+    version: number;
+}
+
 export type DownloadMessageType = DownloadContentType & {id: number; kind: 'download'; version: number};
 
 export type ErrorPlaceType = 'event' | 'promise' | 'render' | 'script';
@@ -206,7 +222,8 @@ export interface EventMessageI {
     version: number;
 }
 
-export type WorkerMessageType = CallMessageI | DownloadMessageType | ErrorMessageI | UiMessageI;
+export type WorkerMessageType =
+    CallMessageI | ChatClosedMessageI | ChatMessageI | DownloadMessageType | ErrorMessageI | UiMessageI;
 
 function isMessage(data: unknown, kind: string): data is Record<string, unknown> {
     if (typeof data !== 'object' || data === null) {
@@ -220,6 +237,10 @@ function isMessage(data: unknown, kind: string): data is Record<string, unknown>
 
 function isFileEventDetail(detail: unknown) {
     return typeof detail === 'object' && detail !== null && 'state' in detail && typeof detail.state === 'string';
+}
+
+export function isChatAnsweredMessage(data: unknown): data is ChatAnsweredMessageI {
+    return isMessage(data, 'chatAnswered');
 }
 
 export function isEventMessage(data: unknown): data is EventMessageI {

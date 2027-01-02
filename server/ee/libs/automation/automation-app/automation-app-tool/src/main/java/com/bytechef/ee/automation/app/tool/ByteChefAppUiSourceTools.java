@@ -8,7 +8,13 @@
 package com.bytechef.ee.automation.app.tool;
 
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.Approval;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.Kind;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.Source;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
@@ -90,6 +96,13 @@ public class ByteChefAppUiSourceTools {
             "now: neither can be called. While workflowsDeployed is false, a new workflow of the app is not deployed " +
             "yet and calls to it fail, or Development still runs an older version of it. workflowsDeployed is null " +
             "for an app without new workflows: then only the status of each workflow counts. " +
+            "agents are the agents a Chat of the app may use. READY: write the Chat with its key. NOT_DEPLOYED: " +
+            "write it too, and say in your answer that the chat works in the preview after the project is deployed. " +
+            "NOT_CONFIRMED: the agent is in another project and nobody has confirmed it for this app. Write the Chat " +
+            "only if the person wants it, and say that somebody who manages the app has to confirm the agent. " +
+            "UNAVAILABLE: the agent can't be found or read now. Write the Chat only if the person wants it, and say " +
+            "that it may not work. With mayPause the agent can need an approval or ask a question, and its answer is " +
+            "stopped there. remembers says if it knows the earlier messages of the chat. " +
             "A new app has no source: currentSource and sourceSha256 are null.")
     public AppContext getAppContext(ToolContext toolContext) {
         long appId = getAppId(toolContext);
@@ -108,7 +121,7 @@ public class ByteChefAppUiSourceTools {
 
             return new AppContext(
                 state.name(), plan.description(), plan.screens(), getTables(state), getWorkflows(state),
-                state.workflowsDeployed(),
+                getAgents(state), state.workflowsDeployed(),
                 sourceDiff == null ? null : sourceDiff.currentSource(),
                 sourceDiff == null ? null : sourceDiff.currentSha256());
         } catch (RuntimeException exception) {
@@ -157,6 +170,37 @@ public class ByteChefAppUiSourceTools {
 
             throw toSaveFailure(failure, run);
         }
+    }
+
+    private static List<AppContextAgent> getAgents(ByteChefAppBuilderStateDTO state) {
+        List<AppContextAgent> agents = new ArrayList<>();
+
+        for (NeededAgent neededAgent : state.neededAgents()) {
+            AppAgentAbilitiesDTO abilities = neededAgent.abilities();
+
+            String label = abilities.state() == State.HIDDEN ? null : abilities.label();
+
+            agents.add(
+                new AppContextAgent(
+                    neededAgent.key(), label, getAgentStatus(abilities), abilities.chatMemory(),
+                    mayPause(abilities)));
+        }
+
+        return agents;
+    }
+
+    private static AppContextAgentStatus getAgentStatus(AppAgentAbilitiesDTO abilities) {
+        Source source = abilities.source();
+
+        if (abilities.state() != State.AVAILABLE || source == null) {
+            return AppContextAgentStatus.UNAVAILABLE;
+        }
+
+        return switch (source) {
+            case DEPLOYED -> AppContextAgentStatus.READY;
+            case DRAFT -> AppContextAgentStatus.NOT_DEPLOYED;
+            case PUBLISHED -> AppContextAgentStatus.NOT_CONFIRMED;
+        };
     }
 
     private static long getAppId(ToolContext toolContext) {
@@ -253,6 +297,18 @@ public class ByteChefAppUiSourceTools {
         return workflows;
     }
 
+    private static boolean mayPause(AppAgentAbilitiesDTO abilities) {
+        if (abilities.state() != State.AVAILABLE || abilities.mayAskByItself()) {
+            return true;
+        }
+
+        return abilities.tools()
+            .stream()
+            .anyMatch(
+                tool -> tool.approval() != Approval.NONE ||
+                    tool.kind() == Kind.AGENT && tool.state() != State.AVAILABLE);
+    }
+
     private static AbstractException toSaveFailure(AbstractException exception, ByteChefAppUiRun run) {
         if (isAppError(exception, AppErrorType.SOURCE_CHANGED)) {
             return withHint(
@@ -315,8 +371,16 @@ public class ByteChefAppUiSourceTools {
     @SuppressFBWarnings("EI")
     public record AppContext(
         String name, @Nullable String description, List<String> screens, List<AppContextTable> tables,
-        List<AppContextWorkflow> workflows, @Nullable Boolean workflowsDeployed, @Nullable String currentSource,
-        @Nullable String sourceSha256) {
+        List<AppContextWorkflow> workflows, List<AppContextAgent> agents, @Nullable Boolean workflowsDeployed,
+        @Nullable String currentSource, @Nullable String sourceSha256) {
+    }
+
+    public record AppContextAgent(
+        String key, @Nullable String label, AppContextAgentStatus status, boolean remembers, boolean mayPause) {
+    }
+
+    public enum AppContextAgentStatus {
+        NOT_CONFIRMED, NOT_DEPLOYED, READY, UNAVAILABLE
     }
 
     public record AppContextColumn(String name, ColumnType type, boolean readable, boolean writable) {

@@ -243,7 +243,11 @@ const AppNeedsConfirmDialog = ({
         canManage && listScopes.projectDeployments && hasKind(missingNeeds, AppNeedKind.Workflow)
     );
 
-    const {data: bindableAgentsData, isError: bindableAgentsError} = useAppBindableAgentsQuery(
+    const {
+        data: bindableAgentsData,
+        isError: bindableAgentsError,
+        refetch: refetchBindableAgents,
+    } = useAppBindableAgentsQuery(
         {appInstanceId: appInstance.id},
         {enabled: canManage && hasKind(missingNeeds, AppNeedKind.Agent)}
     );
@@ -546,6 +550,14 @@ const AppNeedsConfirmDialog = ({
             .filter(([, id]) => !!id)
             .map(([key, id]) => ({id, key}));
 
+    const handleRetry = () => {
+        appAgents.retry();
+
+        if (bindableAgentsError) {
+            void refetchBindableAgents();
+        }
+    };
+
     const handleConfirm = () =>
         confirmAppNeedsMutation.mutate({
             appInstanceId: appInstance.id,
@@ -689,7 +701,7 @@ const AppNeedsConfirmDialog = ({
                                     {AGENTS_UNREAD_TEXT}
                                 </p>
 
-                                <Button label="Try again" onClick={appAgents.retry} size="sm" variant="outline" />
+                                <Button label="Try again" onClick={handleRetry} size="sm" variant="outline" />
                             </div>
                         )}
                     </DialogBody>

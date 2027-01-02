@@ -126,6 +126,9 @@ an `Error`) are those of the last run. `onClick={workflow.run}` runs it without 
 `onClick={() => workflow.run({id: row.id})}`. Call `useWorkflow` in a component that stays on screen: when the component is
 removed, a run that still goes on is no longer followed and its promise never settles.
 
+`useChatAnswered(callback)` returns nothing. It calls `callback` when an answer in the app's `Chat` has ended, with nothing
+from the answer: `useChatAnswered(() => orders.reload())`.
+
 `useUser()` returns `{id, login, name}`.
 
 Calls are paced: at most 20 start in one second and 4 run at the same time, the others wait their turn. An app with more
@@ -205,6 +208,14 @@ In a list:
   `Alert {tone?: 'info' | 'success' | 'warning' | 'error', title?}`
 - `Dialog {open, title, onClose, actions?}`, `Tabs {tabs: {label, value}[], value, onChange(value)}`, `Stat {label, value}`,
   `Spinner {label?}`
+- `Chat {agent, side?: 'left' | 'full', width?, suggestions?}`: shows ByteChef's chat with one of the app's agents beside
+  the app, drawn by ByteChef and not by your code. Write it once, anywhere in the page.
+    - `agent` is the key of an agent the app may use. Never build a chat from inputs and lists.
+    - `side` is `'left'` by default. Use `'full'` only when the chat is the whole app. `width` is the share of the page in
+      percent, 25 to 75, 40 by default.
+    - `suggestions` are up to 4 first questions of at most 200 characters.
+    - The app can't read, write or press anything in the chat. Reload tables the agent changes with `useChatAnswered`.
+    - Show one chat at a time. An agent that needs an approval or asks a question is stopped there for now.
 - `Chart {type: 'bar' | 'line' | 'pie', summary | data, x, series: {key, label}[], splitBy?, title, format?}`: `x` is the
   column with the categories, each `key` a measure or a column with numbers.
 

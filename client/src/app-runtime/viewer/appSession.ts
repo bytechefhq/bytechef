@@ -1,3 +1,5 @@
+import {limitChatRequests} from '../shared/chatLimit';
+import {type ChatRequestI, readChatRequest} from '../shared/chatRequest';
 import {DOWNLOAD_TOO_LARGE_MESSAGE, type DownloadContentType, readDownload} from '../shared/download';
 import {PROTOCOL_VERSION} from '../worker/protocol';
 import {createCallQueue} from './callQueue';
@@ -29,6 +31,7 @@ export interface AppSessionOptionsI {
     createFileTransfers: (send: (message: FileAnswerType, transfer?: Transferable[]) => void) => FileTransfersI;
     frameDocument: string;
     onCallError: (error: Error) => void;
+    onChat: (request: ChatRequestI | undefined) => void;
     onDownload: (content: DownloadContentType) => void;
     onEnd: (end: AppEndI) => void;
     onOpenLink: (address: string) => void;
@@ -40,6 +43,7 @@ export interface AppSessionOptionsI {
 }
 
 export interface AppSessionI {
+    sendChatAnswered: () => void;
     stop: () => void;
 }
 
@@ -65,6 +69,7 @@ export function startAppSession({
     createFileTransfers,
     frameDocument,
     onCallError,
+    onChat,
     onDownload,
     onEnd,
     onOpenLink,
@@ -163,6 +168,20 @@ export function startAppSession({
         }
     };
 
+    const changeChat = limitChatRequests<ChatRequestI | undefined>((request) => {
+        if (!isEnded) {
+            onChat(request);
+        }
+    });
+
+    const receiveChat = (message: Record<string, unknown>) => {
+        const request = readChatRequest(message);
+
+        if (request) {
+            changeChat(request);
+        }
+    };
+
     const receiveDownload = (message: Record<string, unknown>) => {
         const {id} = message;
 
@@ -255,6 +274,10 @@ export function startAppSession({
             return;
         } else if (data.kind === 'call') {
             void receiveCall(data);
+        } else if (data.kind === 'chat') {
+            receiveChat(data);
+        } else if (data.kind === 'chatClosed') {
+            changeChat(undefined);
         } else if (data.kind === 'download') {
             receiveDownload(data);
         } else if (data.kind === 'error' || data.kind === 'renderError') {
@@ -284,7 +307,7 @@ export function startAppSession({
 
     const startTimeoutId = setTimeout(() => end({type: 'start'}), START_TIME);
 
-    return {stop};
+    return {sendChatAnswered: () => send({kind: 'chatAnswered', version: PROTOCOL_VERSION}), stop};
 }
 
 function getFailedRunMessage({errorMessage}: Record<string, unknown>) {

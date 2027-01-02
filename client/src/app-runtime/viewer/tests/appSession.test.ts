@@ -5,6 +5,7 @@ import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from '
 import {CallError} from '../callSender';
 
 import type {FileAnswerType} from '../../frame/frameProtocol';
+import type {ChatRequestI} from '../../shared/chatRequest';
 import type {DownloadContentType} from '../../shared/download';
 import type {CallRequestI} from '../../worker/protocol';
 import type {FileTransfersI} from '../fileTransfers';
@@ -13,6 +14,7 @@ const WORKER_CODE = 'worker code';
 
 describe('startAppSession', () => {
     let callErrors: Error[];
+    let chats: (ChatRequestI | undefined)[];
     let container: HTMLElement;
     let ends: AppEndI[];
     let fileTransfers: {[Name in keyof FileTransfersI]: ReturnType<typeof vi.fn<FileTransfersI[Name]>>};
@@ -44,6 +46,7 @@ describe('startAppSession', () => {
         vi.useFakeTimers();
 
         callErrors = [];
+        chats = [];
         container = document.body.appendChild(document.createElement('div'));
         ends = [];
         fileTransfers = {receive: vi.fn(), stop: vi.fn()};
@@ -64,6 +67,7 @@ describe('startAppSession', () => {
             },
             frameDocument: '<!doctype html><title>app</title>',
             onCallError: (error) => callErrors.push(error),
+            onChat: (request) => chats.push(request),
             onDownload,
             onEnd: (end) => ends.push(end),
             onOpenLink: (address) => openedLinks.push(address),
@@ -567,6 +571,62 @@ describe('startAppSession', () => {
             {kind: 'error', message: 'Elsewhere'},
             {kind: 'renderError', message: "The attribute 'pattern' is not available."},
         ]);
+    });
+
+    it('checks a chat request again', () => {
+        const chat = {agent: 'helper', kind: 'chat', side: 'left', suggestions: [], version: 1, width: 40};
+
+        receive(chat);
+
+        receiveReady();
+
+        receive({...chat, html: '<b>'});
+        receive({...chat, side: 'right'});
+        receive({...chat, version: 2});
+        receive({kind: 'chatClosed', version: 1});
+
+        expect(chats).toEqual([{agent: 'helper', side: 'left', suggestions: [], width: 40}, undefined]);
+    });
+
+    it('takes only the last of too many chat requests, and later', async () => {
+        receiveReady();
+
+        for (let width = 25; width <= 40; width++) {
+            receive({agent: 'helper', kind: 'chat', side: 'left', suggestions: [], version: 1, width});
+        }
+
+        receive({kind: 'chatClosed', version: 1});
+
+        expect(chats).toHaveLength(10);
+
+        await vi.advanceTimersByTimeAsync(10_001);
+
+        expect(chats).toHaveLength(11);
+        expect(chats.at(-1)).toBeUndefined();
+    });
+
+    it('sends the app nothing but the bare signal that an answer finished', () => {
+        receiveReady();
+
+        const messageCount = sentToFrame.length;
+
+        session.sendChatAnswered();
+
+        expect(sentToFrame.slice(messageCount)).toEqual([{kind: 'chatAnswered', version: 1}]);
+    });
+
+    it('ignores a chat request after the app stopped', () => {
+        receiveReady();
+
+        const messageCount = sentToFrame.length;
+
+        session.stop();
+        session.sendChatAnswered();
+
+        receive({agent: 'helper', kind: 'chat', side: 'left', suggestions: [], version: 1, width: 40});
+
+        expect(chats).toEqual([]);
+        expect(sentToFrame).toHaveLength(messageCount);
     });
 
     it('ends a frame that stops answering', async () => {

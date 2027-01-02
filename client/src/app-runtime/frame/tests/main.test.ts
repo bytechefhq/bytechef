@@ -222,6 +222,47 @@ describe('main', () => {
         expect(messages.slice(1)).toEqual([]);
     });
 
+    describe('chat', () => {
+        const chat = {agent: 'helper', kind: 'chat', side: 'left', suggestions: ['Hello'], version: 1, width: 40};
+
+        it('passes on a checked copy', () => {
+            const worker = startApp();
+
+            worker.send({...chat, html: '<b>'});
+            worker.send({...chat, side: 'right'});
+            worker.send({kind: 'chatClosed', text: 'x', version: 1});
+
+            expect(messages.slice(1)).toEqual([chat, {kind: 'chatClosed', version: 1}]);
+        });
+
+        it('sends only the last of too many requests, and later', () => {
+            vi.useFakeTimers({toFake: ['clearTimeout', 'performance', 'setTimeout']});
+
+            const worker = startApp();
+
+            for (let width = 25; width <= 40; width++) {
+                worker.send({...chat, width});
+            }
+
+            expect(messages.slice(1)).toHaveLength(10);
+            expect(messages.at(-1)).toMatchObject({width: 34});
+
+            vi.advanceTimersByTime(10_001);
+
+            expect(messages.slice(1)).toHaveLength(11);
+            expect(messages.at(-1)).toMatchObject({width: 40});
+            expect(worker.isTerminated).toBe(false);
+        });
+
+        it('tells the app only that an answer finished', () => {
+            const worker = startApp();
+
+            sendFromParent({kind: 'chatAnswered', text: 'secret', version: 1});
+
+            expect(worker.received).toEqual([{kind: 'chatAnswered', version: 1}]);
+        });
+    });
+
     describe('files', () => {
         const drawFileField = () => {
             const worker = startApp();

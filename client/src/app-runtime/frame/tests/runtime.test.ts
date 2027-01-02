@@ -9,7 +9,7 @@ import {startFrameRuntime} from './testFrameRuntime';
 const COMPONENTS_APP = `
 import {useRef, useState} from 'react';
 import {
-    Alert, AppIcon, Badge, Button, Card, Chart, Checkbox, Columns, Dialog, DownloadButton, FileButton, FileInput, Form,
+    Alert, AppIcon, Badge, Button, Card, Chart, Chat, Checkbox, Columns, Dialog, DownloadButton, FileButton, FileInput, Form,
     Input, Link, LinkSelect, Page, Picture, Row, Select, Spinner, Stack, Stat, Table, Tabs, Textarea
 } from '@bytechef/app';
 
@@ -67,6 +67,7 @@ export default function App() {
             <Picture tableKey="requests" column="photo" rowId={1} file={FILE} alt="A desk" size="small" />
             <FileButton tableKey="requests" column="photo" rowId={1}>Save the photo</FileButton>
             <Table columns={[]} rows={[]} empty="No rows" />
+            <Chat agent="helper" />
             <Button variant="danger" onClick={() => inputRef.current.focus()}>Focus</Button>
             <Button variant="ghost" disabled>Off</Button>
             <Dialog open={isOpen} title="Question" onClose={() => setIsOpen(false)} actions={<Button>Yes</Button>}>

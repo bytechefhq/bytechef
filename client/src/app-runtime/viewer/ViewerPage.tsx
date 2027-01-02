@@ -1,5 +1,6 @@
 import Button from '@/components/Button/Button';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 import {toStoredFileName} from '../shared/fileNames';
 import {parseLinkAddress} from '../shared/linkAddress';
@@ -16,6 +17,9 @@ import {
 import {ViewerBar} from './ViewerBar';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from './appSession';
 import {SessionEndedError, createCallSender} from './callSender';
+import {ChatErrorBoundary} from './chat/ChatErrorBoundary';
+import {LOADING_CHAT_TEXT} from './chat/chatMessages';
+import {EarlyInputGuardContext} from './chat/earlyInputGuardContext';
 import {compileInWorker} from './compile';
 import {type DownloadFileI, saveFile, toDownloadFile} from './downloadFile';
 import {type EndMemoryI, createEndMemory} from './endMemory';
@@ -23,6 +27,12 @@ import {createFileTransfers} from './fileTransfers';
 import {type LoadedAppI, type ViewerModeType, loadApp} from './loadApp';
 import {toOpenableAddress} from './openableAddress';
 import {type PreviewRunI, createPreviewReports} from './previewReports';
+import {useEarlyInputGuard} from './useEarlyInputGuard';
+import {useShownView} from './useShownView';
+
+import type {ChatRequestI} from '../shared/chatRequest';
+
+const ChatPane = lazy(() => import('./chat/ChatPane'));
 
 export interface ViewerPageProps {
     frameDocument: string;
@@ -62,6 +72,7 @@ const MAXIMUM_REPORTS = 20;
 const NO_REPORTS: ReportsI = {count: 0, latest: []};
 
 export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: ViewerPageProps) => {
+    const [chatRequest, setChatRequest] = useState<ChatRequestI | undefined>(undefined);
     const [barFile, setBarFile] = useState<BarFileType | undefined>(undefined);
     const [isSessionEnded, setIsSessionEnded] = useState(false);
     const [linkAddress, setLinkAddress] = useState<URL | undefined>(undefined);
@@ -71,9 +82,13 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     const containerRef = useRef<HTMLDivElement>(null);
     const fileCountRef = useRef(0);
     const isAskingAboutLinkRef = useRef(false);
+    const linkSourceRef = useRef<Element | null>(null);
     const requestRef = useRef(0);
     const saveBarRef = useRef<HTMLDivElement>(null);
     const sessionRef = useRef<AppSessionI | null>(null);
+
+    const earlyInputGuard = useEarlyInputGuard();
+    const {shownView, switchView} = useShownView(chatRequest?.side);
 
     const previewReports = useMemo(
         () => (mode === 'preview' ? createPreviewReports(instanceId) : undefined),
@@ -196,6 +211,28 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         frame?.focus();
     }, []);
 
+    const askAboutChatLink = useCallback((address: URL) => {
+        linkSourceRef.current = document.activeElement;
+
+        setLinkAddress((currentAddress) => currentAddress ?? address);
+    }, []);
+
+    const endSession = useCallback(() => setIsSessionEnded(true), []);
+
+    const sendChatAnswered = useCallback(() => sessionRef.current?.sendChatAnswered(), []);
+
+    const focusLinkSource = useCallback(() => {
+        const linkSource = linkSourceRef.current;
+
+        linkSourceRef.current = null;
+
+        if (linkSource instanceof HTMLElement && linkSource.isConnected) {
+            linkSource.focus();
+        } else {
+            focusApp();
+        }
+    }, [focusApp]);
+
     const openLink = useCallback(() => {
         if (linkAddress) {
             window.open(linkAddress.href, '_blank', 'noopener,noreferrer');
@@ -226,6 +263,22 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
     const isStopped = state.type === 'ended' || state.type === 'failed';
     const shownFile = state.type === 'running' ? barFile : undefined;
+    const shownFileId = shownFile?.type === 'offered' ? shownFile.id : shownFile?.type;
+
+    const {restart: restartGuard} = earlyInputGuard;
+
+    useLayoutEffect(() => {
+        restartGuard();
+    }, [
+        chatRequest?.agent,
+        chatRequest?.side,
+        chatRequest?.width,
+        isSessionEnded,
+        reports.count,
+        restartGuard,
+        shownFileId,
+        shownView,
+    ]);
 
     useEffect(() => {
         isAskingAboutLinkRef.current = linkAddress !== undefined;
@@ -320,6 +373,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                 }),
             frameDocument,
             onCallError: reportCallError,
+            onChat: setChatRequest,
             onDownload: (content) => offerFile(toDownloadFile(content), {isPartial: 'isPartial' in content}),
             onEnd: (end) => {
                 previewRun?.reportEnd(end);
@@ -369,88 +423,129 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
             setLinkAddress(undefined);
             setBarFile(undefined);
+            setChatRequest(undefined);
 
             run.finish('clean');
         };
     }, [focusApp, frameDocument, instanceId, state]);
 
     return (
-        <div className="flex h-screen flex-col overflow-hidden bg-surface-neutral-primary text-content-neutral-primary">
-            <ViewerBar
-                appName={state.app?.appName}
-                environment={state.app?.environment}
-                isPreview={mode === 'preview'}
-                isRunning={state.type === 'running'}
-                onStart={isStopped ? () => void open() : undefined}
-                onStop={stop}
-                ownerName={state.app?.ownerName}
-            />
-
-            <p aria-live="polite" className="sr-only" role="status">
-                {shownFile?.type === 'loading' && <span>{LOADING_FILE_TEXT}</span>}
-
-                {shownFile?.type === 'offered' && <span key={shownFile.id}>{getOfferText(shownFile)}</span>}
-            </p>
-
-            {shownFile?.type === 'loading' && <LoadingBar onCancel={cancelFile} ref={saveBarRef} />}
-
-            {shownFile?.type === 'offered' && (
-                <SaveBar
-                    fileName={shownFile.file.name}
-                    isPartial={shownFile.isPartial}
-                    isStored={shownFile.isStored}
-                    key={shownFile.id}
-                    onDismiss={dismissFile}
-                    onSave={saveOfferedFile}
-                    ref={saveBarRef}
+        <EarlyInputGuardContext.Provider value={earlyInputGuard}>
+            <div className="flex h-screen flex-col overflow-hidden bg-surface-neutral-primary text-content-neutral-primary">
+                <ViewerBar
+                    appName={state.app?.appName}
+                    environment={state.app?.environment}
+                    isPreview={mode === 'preview'}
+                    isRunning={state.type === 'running'}
+                    onStart={isStopped ? () => void open() : undefined}
+                    onStop={stop}
+                    onSwitchView={shownView === 'both' ? undefined : switchView}
+                    ownerName={state.app?.ownerName}
+                    switchViewLabel={shownView === 'chat' ? 'Show the app' : 'Show the chat'}
                 />
-            )}
 
-            {isSessionEnded && (
-                <p
-                    className="shrink-0 border-b border-stroke-neutral-secondary px-3 py-2 text-sm font-semibold"
-                    role="alert"
-                >
-                    Your session has ended. Sign in to ByteChef again, then reload this page.
+                <p aria-live="polite" className="sr-only" role="status">
+                    {shownFile?.type === 'loading' && <span>{LOADING_FILE_TEXT}</span>}
+
+                    {shownFile?.type === 'offered' && <span key={shownFile.id}>{getOfferText(shownFile)}</span>}
                 </p>
-            )}
 
-            {reports.count > 0 && <Reports reports={reports} />}
+                {shownFile?.type === 'loading' && <LoadingBar onCancel={cancelFile} ref={saveBarRef} />}
 
-            {state.type === 'running' ? (
-                <div className="min-h-0 flex-1 [&>iframe]:size-full [&>iframe]:border-0" ref={containerRef} />
-            ) : (
-                <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-                    {state.type === 'loading' && <p>The app is loading.</p>}
+                {shownFile?.type === 'offered' && (
+                    <SaveBar
+                        fileName={shownFile.file.name}
+                        isPartial={shownFile.isPartial}
+                        isStored={shownFile.isStored}
+                        key={shownFile.id}
+                        onDismiss={dismissFile}
+                        onSave={saveOfferedFile}
+                        ref={saveBarRef}
+                    />
+                )}
 
-                    {state.type === 'starting' && <p>The app is starting.</p>}
+                {isSessionEnded && (
+                    <p
+                        className="shrink-0 border-b border-stroke-neutral-secondary px-3 py-2 text-sm font-semibold"
+                        role="alert"
+                    >
+                        Your session has ended. Sign in to ByteChef again, then reload this page.
+                    </p>
+                )}
 
-                    {state.type === 'failed' && <p className="max-w-2xl whitespace-pre-wrap">{state.message}</p>}
+                {reports.count > 0 && <Reports reports={reports} />}
 
-                    {state.type === 'asking' && (
-                        <>
-                            <p className="max-w-2xl">
-                                This app did not end normally the last time it ran in this browser. It may have frozen
-                                the page.
-                            </p>
+                {state.type === 'running' ? (
+                    <div className="flex min-h-0 flex-1">
+                        {chatRequest && (
+                            <div
+                                className={twMerge(
+                                    'min-w-0',
+                                    shownView === 'app' && 'hidden',
+                                    shownView === 'both' && 'shrink-0 border-r border-stroke-neutral-secondary',
+                                    shownView === 'chat' && 'flex-1'
+                                )}
+                                style={shownView === 'both' ? {width: `${chatRequest.width}%`} : undefined}
+                            >
+                                <ChatErrorBoundary key={chatRequest.agent}>
+                                    <Suspense fallback={<p className="p-4 text-sm">{LOADING_CHAT_TEXT}</p>}>
+                                        <ChatPane
+                                            agentKey={chatRequest.agent}
+                                            instanceId={instanceId}
+                                            isPreview={mode === 'preview'}
+                                            isShown={shownView !== 'app'}
+                                            onAnswered={sendChatAnswered}
+                                            onOpenLink={askAboutChatLink}
+                                            onSessionEnded={endSession}
+                                            publicUrl={state.app.publicUrl}
+                                            suggestions={chatRequest.suggestions}
+                                        />
+                                    </Suspense>
+                                </ChatErrorBoundary>
+                            </div>
+                        )}
 
-                            <Button label="Start anyway" onClick={confirm} />
-                        </>
-                    )}
+                        <div
+                            className={twMerge(
+                                'min-w-0 flex-1 [&>iframe]:size-full [&>iframe]:border-0',
+                                chatRequest && shownView === 'chat' && 'hidden'
+                            )}
+                            ref={containerRef}
+                        />
+                    </div>
+                ) : (
+                    <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+                        {state.type === 'loading' && <p>The app is loading.</p>}
 
-                    {state.type === 'ended' && <EndMessage end={state.end} />}
-                </main>
-            )}
+                        {state.type === 'starting' && <p>The app is starting.</p>}
 
-            {state.type === 'running' && linkAddress && (
-                <LinkDialog
-                    address={linkAddress}
-                    onClose={closeLinkDialog}
-                    onCloseAutoFocus={focusApp}
-                    onOpen={openLink}
-                />
-            )}
-        </div>
+                        {state.type === 'failed' && <p className="max-w-2xl whitespace-pre-wrap">{state.message}</p>}
+
+                        {state.type === 'asking' && (
+                            <>
+                                <p className="max-w-2xl">
+                                    This app did not end normally the last time it ran in this browser. It may have
+                                    frozen the page.
+                                </p>
+
+                                <Button label="Start anyway" onClick={confirm} />
+                            </>
+                        )}
+
+                        {state.type === 'ended' && <EndMessage end={state.end} />}
+                    </main>
+                )}
+
+                {state.type === 'running' && linkAddress && (
+                    <LinkDialog
+                        address={linkAddress}
+                        onClose={closeLinkDialog}
+                        onCloseAutoFocus={focusLinkSource}
+                        onOpen={openLink}
+                    />
+                )}
+            </div>
+        </EarlyInputGuardContext.Provider>
     );
 };
 

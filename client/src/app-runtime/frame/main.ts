@@ -1,3 +1,5 @@
+import {limitChatRequests} from '../shared/chatLimit';
+import {type ChatRequestI, readChatRequest} from '../shared/chatRequest';
 import {DOWNLOAD_TOO_LARGE_MESSAGE, readDownload} from '../shared/download';
 import {
     type CallMessageI,
@@ -6,6 +8,7 @@ import {
     PROTOCOL_VERSION,
     type ResultMessageI,
     type UiMessageI,
+    isChatAnsweredMessage,
     isResultMessage,
 } from '../worker/protocol';
 import {isRecord} from './attributes';
@@ -47,6 +50,7 @@ const renderer = createRenderer(root, postFromRenderer, {
 });
 
 const checkCall = createCallCheck();
+const postChat = limitChatRequests<ChatRequestI | undefined>(sendChat);
 const shouldReport = createReportFilter(MAXIMUM_ERRORS);
 const takeCall = createRateLimit(MAXIMUMS.calls);
 const takeDownload = createRateLimit(MAXIMUM_DOWNLOADS, DOWNLOAD_WINDOW_LENGTH);
@@ -72,6 +76,8 @@ window.addEventListener('message', ({data, source}) => {
         startWorker(data.code);
     } else if (isResultMessage(data)) {
         worker?.postMessage(data);
+    } else if (isChatAnsweredMessage(data)) {
+        worker?.postMessage({kind: 'chatAnswered', version: PROTOCOL_VERSION});
     } else if (isFileAnswerMessage(data)) {
         fileRequests.receive(data);
     }
@@ -150,6 +156,30 @@ function receiveCall(message: CallMessageI) {
     }
 }
 
+function receiveChat(message: Record<string, unknown>) {
+    if (message.kind === 'chatClosed') {
+        postChat(undefined);
+
+        return;
+    }
+
+    const request = readChatRequest(message);
+
+    if (request) {
+        postChat(request);
+    }
+}
+
+function sendChat(request: ChatRequestI | undefined) {
+    if (!isEnded) {
+        post(
+            request
+                ? {...request, kind: 'chat', version: PROTOCOL_VERSION}
+                : {kind: 'chatClosed', version: PROTOCOL_VERSION}
+        );
+    }
+}
+
 function receiveDownload(message: Record<string, unknown>, id: number) {
     if (!takeDownload()) {
         refuse(id, TOO_MANY_DOWNLOADS_MESSAGE);
@@ -193,6 +223,8 @@ function receiveFromWorker(event: MessageEvent) {
         receiveCall(message as unknown as CallMessageI);
     } else if (message.kind === 'download' && Number.isSafeInteger(message.id)) {
         receiveDownload(message, message.id as number);
+    } else if (message.kind === 'chat' || message.kind === 'chatClosed') {
+        receiveChat(message);
     } else if (message.kind === 'error' && typeof message.message === 'string') {
         postError(message.message, message.where, message.line);
     }

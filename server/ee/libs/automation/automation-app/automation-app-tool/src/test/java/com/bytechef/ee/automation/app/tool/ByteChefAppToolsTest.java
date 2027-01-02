@@ -1107,7 +1107,7 @@ class ByteChefAppToolsTest {
 
         ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
-        assertThat(toolDefinition.description()).contains("The app cannot show a chat yet.");
+        assertThat(toolDefinition.description()).contains("An app shows a chat with one of them at a time.");
         assertThat(toolDefinition.inputSchema()).doesNotContain("workspaceId");
         assertThat(toolCallback.call("{}", newToolContext())).contains("agent-41", "Order helper", "91");
         assertThat(toolCallback.call("{\"projectId\": 4}", newToolContext())).isEqualTo("[]");

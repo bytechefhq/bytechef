@@ -1,5 +1,8 @@
 import {
     type CallMessageI,
+    type ChatAnsweredMessageI,
+    type ChatClosedMessageI,
+    type ChatMessageI,
     type DownloadMessageType,
     type ErrorMessageI,
     PROTOCOL_VERSION,
@@ -158,6 +161,8 @@ export type WithoutRequestType<MessageType> = MessageType extends unknown
 export type FrameMessageType =
     | CallErrorMessageI
     | CallMessageI
+    | ChatClosedMessageI
+    | ChatMessageI
     | DownloadMessageType
     | ErrorMessageI
     | FileRequestType
@@ -167,7 +172,7 @@ export type FrameMessageType =
     | RenderedMessageI
     | RendererMessageType;
 
-export type ViewerMessageType = FileAnswerType | PingMessageI | ResultMessageI | StartMessageI;
+export type ViewerMessageType = ChatAnsweredMessageI | FileAnswerType | PingMessageI | ResultMessageI | StartMessageI;
 
 const FILE_ANSWER_KINDS: FileAnswerType['kind'][] = [
     'fileFailed',
