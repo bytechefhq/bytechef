@@ -22,7 +22,7 @@ const ProjectDataSyncList = ({onDataSyncOpen, project}: ProjectDataSyncListProps
     );
 
     return (
-        <div className="pt-3">
+        <div>
             {projectDataSyncs.length > 0 ? (
                 <ul className="divide-y divide-stroke-neutral-primary">
                     {projectDataSyncs.map((dataSync) => (
