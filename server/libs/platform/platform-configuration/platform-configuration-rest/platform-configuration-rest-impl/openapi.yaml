@@ -3334,6 +3334,7 @@ components:
       - "LISTENER"
       - "POLLING"
       - "DYNAMIC_WEBHOOK"
+      - "WEBSOCKET"
     UnifiedApiCategory:
       description: "A category of unified API."
       type: "string"
@@ -3789,6 +3790,14 @@ components:
         - "name"
         - "type"
       properties:
+        clusterRoot:
+          type: boolean
+          default: false
+          readOnly: true
+        clusterElements:
+          type: object
+          additionalProperties: true
+          readOnly: true
         connections:
           type: "array"
           items:

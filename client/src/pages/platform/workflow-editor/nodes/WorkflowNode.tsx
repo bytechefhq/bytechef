@@ -37,8 +37,8 @@ import useWorkflowDataStore from '../stores/useWorkflowDataStore';
 import useWorkflowEditorStore, {type WorkflowTestNodeStateI} from '../stores/useWorkflowEditorStore';
 import useWorkflowNodeDetailsPanelStore from '../stores/useWorkflowNodeDetailsPanelStore';
 import {mapHandlePosition} from '../utils/directionUtils';
+import {getClusterRootTask} from '../utils/getClusterRootTask';
 import {getDisabledNodeReferences} from '../utils/getDisabledNodeReferences';
-import {getTask} from '../utils/getTask';
 import getTestNodeStateBorderClassName from '../utils/getTestNodeStateBorderClassName';
 import {GRAPH_MEMBER_BOX_WIDTH} from '../utils/graph/graphFrameGeometry';
 import isBetaComponent from '../utils/isBetaComponent';
@@ -803,10 +803,10 @@ const WorkflowNode = ({data, id}: {data: NodeDataType; id: string}) => {
 
                 if (isClusterElement && mainClusterRootName && workflow.definition) {
                     const workflowDefinition = JSON.parse(workflow.definition);
-                    const workflowDefinitionTasks = workflowDefinition.tasks ?? [];
 
-                    const mainClusterRootTask = getTask({
-                        tasks: workflowDefinitionTasks,
+                    const mainClusterRootTask = getClusterRootTask({
+                        tasks: workflowDefinition.tasks,
+                        triggers: workflowDefinition.triggers,
                         workflowNodeName: mainClusterRootName,
                     });
 

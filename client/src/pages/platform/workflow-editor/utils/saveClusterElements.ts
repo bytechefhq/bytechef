@@ -2,7 +2,7 @@ import {ClusterElementsType, UpdateWorkflowMutationType} from '@/shared/types';
 
 import useWorkflowDataStore from '../stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '../stores/useWorkflowEditorStore';
-import {getTask} from './getTask';
+import {getClusterRootTask} from './getClusterRootTask';
 import saveWorkflowDefinition from './saveWorkflowDefinition';
 import {enqueuePendingSave, isWorkflowMutating} from './workflowMutationGuard';
 
@@ -22,7 +22,9 @@ export function getStoredClusterElements(
         return undefined;
     }
 
-    return getTask({tasks: JSON.parse(definition).tasks ?? [], workflowNodeName: clusterRootName})?.clusterElements;
+    const {tasks, triggers} = JSON.parse(definition);
+
+    return getClusterRootTask({tasks, triggers, workflowNodeName: clusterRootName})?.clusterElements;
 }
 
 export default function saveClusterElements(props: SaveClusterElementsProps): void {
@@ -36,9 +38,13 @@ export default function saveClusterElements(props: SaveClusterElementsProps): vo
         return;
     }
 
-    const clusterRootTask = workflow.definition
-        ? getTask({tasks: JSON.parse(workflow.definition).tasks ?? [], workflowNodeName: clusterRootName})
-        : undefined;
+    const workflowDefinition = workflow.definition ? JSON.parse(workflow.definition) : undefined;
+
+    const clusterRootTask = getClusterRootTask({
+        tasks: workflowDefinition?.tasks,
+        triggers: workflowDefinition?.triggers,
+        workflowNodeName: clusterRootName,
+    });
 
     if (!clusterRootTask?.clusterElements) {
         onError?.();
