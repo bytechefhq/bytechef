@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Tells whether a streamed run, with the workflows it called, can only go on after a person answers.
@@ -42,7 +43,8 @@ final class StreamedRunWaitDetector {
         ALSO_PEOPLE, NOBODY, ONLY_PEOPLE
     }
 
-    private static final int MAX_JOBS = 200;
+    private static final int JOBS_PER_QUERY = 200;
+    private static final int MAX_OPEN_JOBS = 200;
 
     private final JobService jobService;
     private final TaskExecutionService taskExecutionService;
@@ -53,7 +55,13 @@ final class StreamedRunWaitDetector {
     }
 
     WaitState getWaitState(long streamJobId) {
-        List<Job> openJobs = getOpenJobs(streamJobId);
+        OpenJobs openJobsResult = getOpenJobs(streamJobId);
+
+        if (!openJobsResult.complete()) {
+            return WaitState.ALSO_PEOPLE;
+        }
+
+        List<Job> openJobs = openJobsResult.jobs();
 
         if (openJobs.stream()
             .noneMatch(StreamedRunWaitDetector::hasOpenRequest)) {
@@ -83,36 +91,54 @@ final class StreamedRunWaitDetector {
             .allMatch(job -> isPaused(job, openJobIds) && hasOnlyPausedTasks(job, callingTaskExecutionIds));
     }
 
-    private List<Job> getOpenJobs(long streamJobId) {
-        List<Job> openJobs = new ArrayList<>();
-        Deque<Long> jobIds = new ArrayDeque<>(List.of(streamJobId));
-        Set<Long> visitedJobIds = new HashSet<>();
+    private OpenJobs getOpenJobs(long streamJobId) {
+        Job streamJob = jobService.fetchJob(streamJobId)
+            .orElse(null);
 
-        while (!jobIds.isEmpty()) {
-            long jobId = jobIds.remove();
-
-            if (!visitedJobIds.add(jobId)) {
-                continue;
-            }
-
-            if (visitedJobIds.size() > MAX_JOBS) {
-                return List.of();
-            }
-
-            Job job = jobService.fetchJob(jobId)
-                .orElse(null);
-
-            if (job != null && isOpen(job)) {
-                openJobs.add(job);
-
-                jobIds.addAll(jobService.getChildJobIds(jobId));
-                jobIds.addAll(JobSuspends.fetchRunningSubflowJobIds(job));
-            } else if (jobId == streamJobId) {
-                return List.of();
-            }
+        if (streamJob == null || !isOpen(streamJob)) {
+            return new OpenJobs(List.of(), true);
         }
 
-        return openJobs;
+        List<Job> openJobs = new ArrayList<>(List.of(streamJob));
+        Deque<Job> remainingJobs = new ArrayDeque<>(openJobs);
+        Set<Long> visitedJobIds = new HashSet<>(Set.of(streamJobId));
+
+        while (!remainingJobs.isEmpty()) {
+            List<Job> openCalledJobs = getOpenCalledJobs(remainingJobs.remove(), visitedJobIds);
+
+            if (openJobs.size() + openCalledJobs.size() > MAX_OPEN_JOBS) {
+                return new OpenJobs(openJobs, false);
+            }
+
+            openJobs.addAll(openCalledJobs);
+            remainingJobs.addAll(openCalledJobs);
+        }
+
+        return new OpenJobs(openJobs, true);
+    }
+
+    private List<Job> getOpenCalledJobs(Job job, Set<Long> visitedJobIds) {
+        List<Long> calledJobIds = Stream.concat(
+            jobService.getChildJobIds(Objects.requireNonNull(job.getId()))
+                .stream(),
+            JobSuspends.fetchRunningSubflowJobIds(job)
+                .stream())
+            .filter(visitedJobIds::add)
+            .toList();
+
+        List<Job> openCalledJobs = new ArrayList<>();
+
+        for (int index = 0; index < calledJobIds.size(); index += JOBS_PER_QUERY) {
+            List<Long> queriedJobIds = calledJobIds.subList(
+                index, Math.min(index + JOBS_PER_QUERY, calledJobIds.size()));
+
+            jobService.getJobs(queriedJobIds)
+                .stream()
+                .filter(StreamedRunWaitDetector::isOpen)
+                .forEach(openCalledJobs::add);
+        }
+
+        return openCalledJobs;
     }
 
     private static boolean isOpen(Job job) {
@@ -197,5 +223,8 @@ final class StreamedRunWaitDetector {
     private static String getJobResumeId(TaskExecution taskExecution) {
         return String.valueOf(taskExecution.getMetadata()
             .get(MetadataConstants.JOB_RESUME_ID));
+    }
+
+    private record OpenJobs(List<Job> jobs, boolean complete) {
     }
 }

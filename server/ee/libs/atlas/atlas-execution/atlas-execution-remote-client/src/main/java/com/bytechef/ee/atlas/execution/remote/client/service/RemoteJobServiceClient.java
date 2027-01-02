@@ -13,6 +13,7 @@ import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobIdsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobResult;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.SetStatusToStartedResponse;
@@ -131,7 +132,15 @@ public class RemoteJobServiceClient implements JobService {
 
     @Override
     public List<Job> getJobs(List<Long> ids) {
-        throw new UnsupportedOperationException();
+        JobIdsRequest jobIdsRequest = JobIdsRequest.newBuilder()
+            .addAllIds(ids)
+            .build();
+
+        return getStub().getJobs(jobIdsRequest)
+            .getJobsList()
+            .stream()
+            .map(atlasExecutionProtoMapper::toJob)
+            .toList();
     }
 
     @Override
