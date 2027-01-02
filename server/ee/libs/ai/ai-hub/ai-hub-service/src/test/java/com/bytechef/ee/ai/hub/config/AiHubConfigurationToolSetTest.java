@@ -276,7 +276,10 @@ class AiHubConfigurationToolSetTest {
 
         assertThat(appsPrompt).contains(
             "choose one from listByteChefAppAgents", "Never build an agent for the app here",
-            "The app cannot show a chat yet.");
+            "The app shows a chat with the agent only when its source has a Chat component, and with one agent at a time: "
+                +
+                "tell buildByteChefAppUi that the user wants a chat, with the agent's key.",
+            "The chat cannot approve a tool or answer a question of the agent yet");
     }
 
     @Test

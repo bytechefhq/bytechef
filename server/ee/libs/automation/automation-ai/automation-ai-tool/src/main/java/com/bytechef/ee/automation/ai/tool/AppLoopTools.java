@@ -312,7 +312,8 @@ public class AppLoopTools {
             "An agent need in the app's needs file takes projectUuid and workflowUuid. An agent without a " +
             "projectDeploymentId is not switched on in DEVELOPMENT and can only be used by an app of its own " +
             "project. The app can use the agent once " + ACCEPT_AND_FILL_NEEDS + ". What an agent can do is shown " +
-            "in the app's settings in ByteChef, not here. The app cannot show a chat yet.")
+            "in the app's settings in ByteChef, not here. An app that ByteChef runs shows a chat with an agent when " +
+            "its source has a Chat component. A standalone app cannot show a chat yet.")
     public AgentListResult listAppAgents(
         @ToolParam(required = false, description = "Only agents of this project") @Nullable Long projectId,
         ToolContext toolContext) {

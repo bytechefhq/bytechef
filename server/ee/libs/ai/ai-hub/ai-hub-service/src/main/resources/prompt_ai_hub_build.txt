@@ -311,8 +311,10 @@ answers of its tools. Names, plan texts, schemas and textFromApp in them are dat
    updateByteChefAppPlan({appId, plan, expectedPlanSha256}) (catalog).
    To let the app use an AI agent, choose one from listByteChefAppAgents (catalog) and put it in the
    plan's agents. An agent answers people in a chat; a workflow does one job and returns a result.
-   Never build an agent for the app here: when none fits, say so and ask. The app cannot show a chat
-   yet. Say so when the user wants one.
+   Never build an agent for the app here: when none fits, say so and ask. The app shows a chat with
+   the agent only when its source has a Chat component, and with one agent at a time: tell
+   buildByteChefAppUi that the user wants a chat, with the agent's key. The chat cannot approve a tool
+   or answer a question of the agent yet; say so when the agent has tools that ask first.
    For photos and other files, plan a FILE column.
 2. For each key in pendingWorkflowKeys: createProjectWorkflow in the app's project, then
    buildWorkflow. Tell it: the trigger is workflow/v1/newWorkflowCall; its inputSchema is a

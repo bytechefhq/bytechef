@@ -156,9 +156,11 @@ live on the app's draft and ship with the project's next version.
   ```
 
 - `agents` in the needs names AI agents that exist, by `projectUuid` and `workflowUuid`, both listed by `listAppAgents`.
-  Everyone who can open the app can use the agent's tools through it, and the app cannot show a chat yet. So add one only
-  when the user asks for it. A file without `agents` keeps them and the command names them; an empty `agents` object
-  removes them.
+  Everyone who can open the app can use the agent's tools through it, so add one only when the user asks for it. An app
+  that ByteChef runs shows a chat with an agent, one at a time, when its source has `<Chat agent="helper" />` from
+  `@bytechef/app`, where `helper` is the agent's key in the needs. A standalone app cannot show a chat yet: say so when
+  the user wants one. A file without `agents` keeps them and the command names them; an empty `agents` object removes
+  them.
 - A table need names the data table, the columns the app may read with their types, the operations (`READ`, `CREATE`,
   `UPDATE`, `DELETE`) and the columns it may write. For example, requests that each belong to the person who made them:
 

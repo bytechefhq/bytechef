@@ -106,7 +106,7 @@ const agentPlan = {
     ],
 };
 
-const NO_CHAT_SENTENCE = 'The app cannot show a chat yet.';
+const NO_CHAT_SENTENCE = /cannot show a chat/;
 
 const review = {
     agents: [] as Record<string, unknown>[],
@@ -804,7 +804,7 @@ describe('agents of a new app', () => {
         expect(sales).toHaveTextContent('This agent has no tools.');
         expect(sales).toHaveTextContent('This agent does not remember earlier messages.');
 
-        expect(screen.getAllByText(NO_CHAT_SENTENCE)).toHaveLength(1);
+        expect(screen.queryByText(NO_CHAT_SENTENCE)).not.toBeInTheDocument();
     });
 
     it('shows the uuid of an agent the person cannot see', async () => {
@@ -935,7 +935,6 @@ describe('agents of a new app', () => {
         await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
 
         expect(screen.queryByRole('region', {name: 'Agents'})).not.toBeInTheDocument();
-        expect(screen.queryByText(NO_CHAT_SENTENCE)).not.toBeInTheDocument();
     });
 });
 
