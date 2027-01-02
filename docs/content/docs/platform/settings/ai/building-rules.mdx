@@ -11,16 +11,16 @@ The rules guide building only. A running workflow or a deployed AI agent never s
 
 ## Where the rules are
 
-Open **Settings → Current Workspace → AI → Agents** and choose the **Building Rules** tab. The page opens at `/automation/settings/ai/agents/building-rules` and has four sections:
+Each kind of rule is next to the other settings of its level:
 
-| Section | Applies to | Who can change the rules |
-|---|---|---|
-| **Personal** | You, in every workspace | You. Nobody else sees them |
-| **Project** | Everybody who builds in the selected project | People who can change the settings of the project |
-| **Workspace** | Everybody who builds in the current workspace | Workspace admins |
-| **Organization** | Everybody, in every workspace | Organization admins |
+| Rules | Applies to | Who can change them | Where to change them |
+|---|---|---|---|
+| **Personal** | You, in every workspace | You. Nobody else sees them | **Your Account → Building Rules** (`/automation/account/building-rules`) |
+| **Workspace** | Everybody who builds in the current workspace | Workspace admins | **Settings → Current Workspace → AI → Agents → Building Rules** (`/automation/settings/ai/agents/building-rules`) |
+| **Project** | Everybody who builds in the selected project | People who can change the settings of the project | The same page as the workspace rules |
+| **Organization** | Everybody, in every workspace | Organization admins | **Settings → Organization → AI → Agents → Building Rules** (`/settings/ai/agents/building-rules`) |
 
-You can read the rules of a section even when you cannot change them. A section holds up to 20 rules, and a rule has up to 300 characters.
+The page of the workspace also shows the organization rules, so everybody can read them there. You can read the rules of a section even when you cannot change them. A section holds up to 20 rules, and a rule has up to 300 characters.
 
 ---
 
@@ -46,7 +46,7 @@ A change applies from the next message in a chat.
 
 When you state a lasting preference in a chat, for example "always post errors to #alerts", the assistant can offer to save it. A card shows the rule. You can change its text, choose who it applies to, and click **Save rule**, or click **Dismiss**. Nothing is saved until you click **Save rule**, and the list offers only the sections you can change.
 
-Organization admins can turn these offers off for the whole organization with **Suggest rules in chats** at the top of the tab.
+Organization admins can turn these offers off for the whole organization with **Suggest rules in chats** at the top of the page with the organization rules.
 
 ---
 
