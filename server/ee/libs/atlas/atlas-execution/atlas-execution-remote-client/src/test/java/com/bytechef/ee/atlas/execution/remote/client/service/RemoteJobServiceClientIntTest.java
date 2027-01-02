@@ -9,6 +9,7 @@ package com.bytechef.ee.atlas.execution.remote.client.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -23,6 +24,8 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.ee.atlas.execution.remote.client.config.AtlasExecutionRemoteClientIntTestConfiguration;
 import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
 import com.bytechef.ee.atlas.execution.remote.grpc.JobRemoteServiceGrpcServer;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJobs;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.UnfinishedChildJobsRequest;
 import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
 import com.bytechef.ee.remote.grpc.GrpcRemoteExceptionHandler;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -33,6 +36,7 @@ import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
+import io.grpc.stub.StreamObserver;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -85,28 +89,13 @@ class RemoteJobServiceClientIntTest {
     void beforeEach() throws IOException {
         delegatingJobService = mock(JobService.class, delegatesTo(jobService));
 
-        String name = InProcessServerBuilder.generateName();
-
-        server = InProcessServerBuilder.forName(name)
-            .directExecutor()
-            .addService(
-                ServerInterceptors.intercept(
-                    new JobRemoteServiceGrpcServer(delegatingJobService, new AtlasExecutionProtoMapper(objectMapper)),
-                    new GrpcExceptionHandlerInterceptor(new GrpcRemoteExceptionHandler())))
-            .build()
-            .start();
-
-        managedChannel = InProcessChannelBuilder.forName(name)
-            .directExecutor()
-            .build();
-
-        remoteJobServiceClient = new RemoteJobServiceClient(new FixedGrpcChannels(managedChannel), objectMapper);
+        startServer(
+            new JobRemoteServiceGrpcServer(delegatingJobService, new AtlasExecutionProtoMapper(objectMapper)));
     }
 
     @AfterEach
     void afterEach() {
-        managedChannel.shutdownNow();
-        server.shutdownNow();
+        stopServer();
 
         for (Job job : jobRepository.findAll()) {
             if (job.getParentTaskExecutionId() != null) {
@@ -325,6 +314,49 @@ class RemoteJobServiceClientIntTest {
     }
 
     @Test
+    void testGetJobsReturnsTheJobsOfTheIds() {
+        long firstJobId = saveJob("workflow-1", Job.Status.STARTED);
+        long secondJobId = saveJob("workflow-2", Job.Status.COMPLETED);
+
+        saveJob("workflow-3", Job.Status.STARTED);
+
+        assertThat(remoteJobServiceClient.getJobs(List.of(firstJobId, secondJobId)))
+            .extracting(Job::getId, Job::getStatus)
+            .containsExactlyInAnyOrder(
+                tuple(firstJobId, Job.Status.STARTED), tuple(secondJobId, Job.Status.COMPLETED));
+    }
+
+    @Test
+    void testGetUnfinishedChildJobsFromAServerWithoutTheCall() throws IOException {
+        stopServer();
+
+        startServer(
+            new JobRemoteServiceGrpcServer(delegatingJobService, new AtlasExecutionProtoMapper(objectMapper)) {
+
+                @Override
+                public void getUnfinishedChildJobs(
+                    UnfinishedChildJobsRequest request, StreamObserver<RemoteJobs> responseObserver) {
+
+                    responseObserver.onError(Status.UNIMPLEMENTED.asRuntimeException());
+                }
+            });
+
+        long parentJobId = saveJob("workflow-1", Job.Status.STARTED);
+
+        long parentTaskExecutionId = saveTaskExecution(parentJobId);
+
+        saveJob("workflow-2", Job.Status.COMPLETED, parentTaskExecutionId);
+
+        long startedJobId = saveJob("workflow-2", Job.Status.STARTED, parentTaskExecutionId);
+        long waitingJobId = saveJob("workflow-2", Job.Status.WAITING, parentTaskExecutionId);
+
+        assertThat(remoteJobServiceClient.getUnfinishedChildJobs(parentJobId, 10)).extracting(Job::getId)
+            .containsExactly(startedJobId, waitingJobId);
+        assertThat(remoteJobServiceClient.getUnfinishedChildJobs(parentJobId, 1)).extracting(Job::getId)
+            .containsExactly(startedJobId);
+    }
+
+    @Test
     void testGetUnfinishedChildJobsLeavesOutTheFinishedOnes() {
         long parentJobId = saveJob("workflow-1", Job.Status.STARTED);
 
@@ -411,5 +443,29 @@ class RemoteJobServiceClientIntTest {
         TaskExecution createdTaskExecution = taskExecutionService.create(taskExecution);
 
         return Objects.requireNonNull(createdTaskExecution.getId());
+    }
+
+    private void startServer(JobRemoteServiceGrpcServer jobRemoteServiceGrpcServer) throws IOException {
+        String name = InProcessServerBuilder.generateName();
+
+        server = InProcessServerBuilder.forName(name)
+            .directExecutor()
+            .addService(
+                ServerInterceptors.intercept(
+                    jobRemoteServiceGrpcServer,
+                    new GrpcExceptionHandlerInterceptor(new GrpcRemoteExceptionHandler())))
+            .build()
+            .start();
+
+        managedChannel = InProcessChannelBuilder.forName(name)
+            .directExecutor()
+            .build();
+
+        remoteJobServiceClient = new RemoteJobServiceClient(new FixedGrpcChannels(managedChannel), objectMapper);
+    }
+
+    private void stopServer() {
+        managedChannel.shutdownNow();
+        server.shutdownNow();
     }
 }

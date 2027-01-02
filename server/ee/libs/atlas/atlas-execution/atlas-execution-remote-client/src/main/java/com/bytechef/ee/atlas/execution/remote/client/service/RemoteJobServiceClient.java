@@ -13,6 +13,7 @@ import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobIdsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobResult;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.SetStatusToStartedResponse;
@@ -27,6 +28,7 @@ import io.grpc.StatusRuntimeException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -43,6 +45,9 @@ import tools.jackson.databind.ObjectMapper;
 public class RemoteJobServiceClient implements JobService {
 
     private static final String EXECUTION_APP = "execution-app";
+    private static final Set<Job.Status> UNFINISHED_STATUSES = Set.of(
+        Job.Status.CREATED, Job.Status.STARTED, Job.Status.WAITING);
+
     private final AtlasExecutionProtoMapper atlasExecutionProtoMapper;
     private final GrpcChannels grpcChannels;
 
@@ -132,7 +137,15 @@ public class RemoteJobServiceClient implements JobService {
 
     @Override
     public List<Job> getJobs(List<Long> ids) {
-        throw new UnsupportedOperationException();
+        JobIdsRequest jobIdsRequest = JobIdsRequest.newBuilder()
+            .addAllIds(ids)
+            .build();
+
+        return getStub().getJobs(jobIdsRequest)
+            .getJobsList()
+            .stream()
+            .map(atlasExecutionProtoMapper::toJob)
+            .toList();
     }
 
     @Override
@@ -142,11 +155,28 @@ public class RemoteJobServiceClient implements JobService {
             .setLimit(limit)
             .build();
 
-        return getStub().getUnfinishedChildJobs(unfinishedChildJobsRequest)
-            .getJobsList()
-            .stream()
-            .map(atlasExecutionProtoMapper::toJob)
-            .toList();
+        try {
+            return getStub().getUnfinishedChildJobs(unfinishedChildJobsRequest)
+                .getJobsList()
+                .stream()
+                .map(atlasExecutionProtoMapper::toJob)
+                .toList();
+        } catch (StatusRuntimeException statusRuntimeException) {
+            Status status = statusRuntimeException.getStatus();
+
+            if (status.getCode() != Status.Code.UNIMPLEMENTED) {
+                throw statusRuntimeException;
+            }
+
+            return getChildJobIds(parentJobId)
+                .stream()
+                .sorted()
+                .map(this::fetchJob)
+                .flatMap(Optional::stream)
+                .filter(job -> UNFINISHED_STATUSES.contains(job.getStatus()))
+                .limit(limit)
+                .toList();
+        }
     }
 
     @Override
