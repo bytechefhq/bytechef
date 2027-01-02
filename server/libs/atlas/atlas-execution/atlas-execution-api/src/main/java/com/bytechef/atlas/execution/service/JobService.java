@@ -85,5 +85,7 @@ public interface JobService {
      */
     Job setStatusToStopped(long id);
 
+    List<Job> getUnfinishedChildJobs(long parentJobId, int limit);
+
     Job update(Job job);
 }

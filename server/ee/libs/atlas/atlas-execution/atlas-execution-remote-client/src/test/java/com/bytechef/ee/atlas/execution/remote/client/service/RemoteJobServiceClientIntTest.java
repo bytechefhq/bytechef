@@ -9,7 +9,6 @@ package com.bytechef.ee.atlas.execution.remote.client.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -36,6 +35,7 @@ import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -325,16 +325,27 @@ class RemoteJobServiceClientIntTest {
     }
 
     @Test
-    void testGetJobsReturnsTheJobsOfTheIds() {
-        long firstJobId = saveJob("workflow-1", Job.Status.STARTED);
-        long secondJobId = saveJob("workflow-2", Job.Status.COMPLETED);
+    void testGetUnfinishedChildJobsLeavesOutTheFinishedOnes() {
+        long parentJobId = saveJob("workflow-1", Job.Status.STARTED);
 
-        saveJob("workflow-3", Job.Status.STARTED);
+        long parentTaskExecutionId = saveTaskExecution(parentJobId);
 
-        assertThat(remoteJobServiceClient.getJobs(List.of(firstJobId, secondJobId)))
-            .extracting(Job::getId, Job::getStatus)
-            .containsExactlyInAnyOrder(
-                tuple(firstJobId, Job.Status.STARTED), tuple(secondJobId, Job.Status.COMPLETED));
+        List<Long> unfinishedJobIds = new ArrayList<>();
+
+        for (Job.Status status : Job.Status.values()) {
+            long childJobId = saveJob("workflow-2", status, parentTaskExecutionId);
+
+            if (status == Job.Status.CREATED || status == Job.Status.STARTED || status == Job.Status.WAITING) {
+                unfinishedJobIds.add(childJobId);
+            }
+        }
+
+        saveJob("workflow-2", Job.Status.STARTED);
+
+        assertThat(remoteJobServiceClient.getUnfinishedChildJobs(parentJobId, 10)).extracting(Job::getId)
+            .containsExactlyElementsOf(unfinishedJobIds);
+        assertThat(remoteJobServiceClient.getUnfinishedChildJobs(parentJobId, 2)).extracting(Job::getId)
+            .containsExactlyElementsOf(unfinishedJobIds.subList(0, 2));
     }
 
     @Test

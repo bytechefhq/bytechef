@@ -121,6 +121,12 @@ public class JobServiceImpl implements JobService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<Job> getUnfinishedChildJobs(long parentJobId, int limit) {
+        return jobRepository.findAllUnfinishedByParentJobId(parentJobId, limit);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Job> getChildJobs(List<Long> parentTaskExecutionIds) {
         return jobRepository.findAllByParentTaskExecutionIdIn(parentTaskExecutionIds);
     }

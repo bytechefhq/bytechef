@@ -10,6 +10,7 @@ package com.bytechef.ee.ai.hub.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
@@ -136,6 +137,18 @@ class WorkflowChatRequestFollowerTest {
         workflowChatHistory = new WorkflowChatHistory(new AiHubSessionMemory(sessionRepository, null), JSON_MAPPER);
 
         workflowChatRequestFollower = createFollower(PUBLIC_URL);
+
+        when(jobService.getUnfinishedChildJobs(anyLong(), anyInt())).thenAnswer(invocation -> {
+            List<Long> childJobIds = jobService.getChildJobIds(invocation.getArgument(0));
+            int limit = invocation.getArgument(1);
+
+            return childJobIds.stream()
+                .map(jobService::fetchJob)
+                .flatMap(Optional::stream)
+                .filter(WorkflowChatRequestFollowerTest::isUnfinished)
+                .limit(limit)
+                .toList();
+        });
 
         when(taskFileStorage.readTaskExecutionOutput(any(FileEntry.class))).thenAnswer(invocation -> {
             FileEntry fileEntry = invocation.getArgument(0);
@@ -445,6 +458,29 @@ class WorkflowChatRequestFollowerTest {
             when(jobService.fetchJob(calledJobId)).thenReturn(
                 Optional.of(job(calledJobId, Job.Status.STARTED, Map.of())));
         }
+
+        when(jobService.getChildJobIds(JOB_ID)).thenReturn(calledJobIds);
+
+        assertThat(workflowChatRequestFollower.fetchWaitingRequest(THREAD_ID, JOB_ID)
+            .orElseThrow()).containsEntry("askedJobId", CALLED_JOB_ID);
+    }
+
+    @Test
+    void testARequestBehindManyFinishedCallsIsFound() {
+        givenJob(job(Job.Status.STARTED, Map.of()));
+        givenCalledJob(calledApprovalJob(createJobResumeId(CALLED_JOB_ID)));
+        givenSuspend(Map.of(), Instant.now());
+
+        List<Long> calledJobIds = new ArrayList<>();
+
+        for (long calledJobId = 1000; calledJobId < 1300; calledJobId++) {
+            calledJobIds.add(calledJobId);
+
+            when(jobService.fetchJob(calledJobId)).thenReturn(
+                Optional.of(job(calledJobId, Job.Status.COMPLETED, Map.of())));
+        }
+
+        calledJobIds.add(CALLED_JOB_ID);
 
         when(jobService.getChildJobIds(JOB_ID)).thenReturn(calledJobIds);
 
@@ -1195,6 +1231,13 @@ class WorkflowChatRequestFollowerTest {
             Map.of(
                 MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.JOB_RESUME_ID, jobResumeId,
                 MetadataConstants.TASK_EXECUTION_RESUME_ID, TASK_EXECUTION_ID));
+    }
+
+    private static boolean isUnfinished(Job job) {
+        return switch (job.getStatus()) {
+            case CREATED, STARTED, WAITING -> true;
+            case CANCELLED, COMPLETED, FAILED, PAYMENT_REQUIRED, STOPPED -> false;
+        };
     }
 
     private static Job approvalJob(String jobResumeId, @Nullable String consumedJobResumeId) {
