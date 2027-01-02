@@ -352,7 +352,7 @@ const DeploymentRow = ({
                                     componentDefinitions={componentDefinitions}
                                     environmentId={projectDeployment.environmentId!}
                                     hideOpenInProject={hideOpenWorkflowInProject}
-                                    hideTitle={!hasAgents && !hasDataSyncs}
+                                    hideTitle={!hasAgents && !hasDataSyncs && appInstances.length === 0}
                                     projectDeploymentEnabled={projectDeploymentEnabled}
                                     projectDeploymentId={projectDeployment.id!}
                                     projectDeploymentWorkflows={workflows}

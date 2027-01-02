@@ -22,7 +22,7 @@ vi.mock('@/pages/automation/apps/hooks/useProjectDeploymentApps', () => ({
     default: (projectDeployment: unknown, enabled: boolean) => {
         hoisted.useProjectDeploymentAppsMock(projectDeployment, enabled);
 
-        return {appInstances: enabled ? hoisted.appInstances : [], error: enabled ? hoisted.appsError : null};
+        return {appInstances: hoisted.appInstances, error: enabled ? hoisted.appsError : null};
     },
 }));
 
@@ -188,6 +188,14 @@ describe('DeploymentRow', () => {
         renderRow(false);
 
         expect(screen.getByTestId('deployment-workflow-list')).toHaveAttribute('data-hide-title', 'true');
+    });
+
+    it('names the workflows when the deployment lists apps below them', () => {
+        hoisted.appInstances = [{id: '11'}];
+
+        renderRow(false);
+
+        expect(screen.getByTestId('deployment-workflow-list')).toHaveAttribute('data-hide-title', 'false');
     });
 
     it('lets the box of an open deployment in a project close it off without a divider below', () => {

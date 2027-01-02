@@ -1,5 +1,12 @@
 import Button from '@/components/Button/Button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/DropdownMenu/DropdownMenu';
 import EmptyList from '@/components/EmptyList';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import AppInstanceEnableSwitch from '@/pages/automation/apps/components/AppInstanceEnableSwitch';
 import AppNeedsConfirmDialog from '@/pages/automation/apps/components/AppNeedsConfirmDialog';
 import DeployedAppPanel from '@/pages/automation/apps/components/DeployedAppPanel';
@@ -21,10 +28,14 @@ import {
     useAppVersionsQuery,
     useRetryAppReleaseMutation,
 } from '@/shared/middleware/graphql';
-import {AppWindowIcon} from 'lucide-react';
+import {AppWindowIcon, EllipsisVerticalIcon, ExternalLinkIcon, PanelRightOpenIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 const SHORT_COMMIT_LENGTH = 7;
+
+const OPEN_LINK_CLASS_NAME =
+    'inline-flex size-9 items-center justify-center rounded-md p-2.5 text-content-neutral-primary hover:bg-surface-neutral-primary-hover focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-hidden [&_svg]:size-4';
 
 const DEPLOYMENT_OFF_TEXT = 'Off: the deployment is off';
 
@@ -259,70 +270,107 @@ const ProjectDeploymentAppRow = ({
     return (
         <li
             aria-label={appInstance.app.name}
-            className="flex items-center gap-4 border-b border-b-border/50 px-3 py-2 last:border-b-0"
+            className="@container flex items-center justify-between gap-x-4 rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover"
         >
-            <AppInstanceEnableSwitch
-                appInstance={appInstance}
-                canDeploy={canDeploy}
-                hasMissingNeeds={missingNeeds.length > 0}
-            />
+            <div className="relative flex min-w-0 flex-1 items-center">
+                <div className="flex w-full max-w-80 min-w-0 shrink flex-col gap-1 @lg:w-44 @lg:shrink-0 @3xl:w-80">
+                    <button
+                        className="line-clamp-1 min-w-0 cursor-pointer truncate text-start after:absolute after:inset-0"
+                        onClick={onOpenPanel}
+                        type="button"
+                    >
+                        <span
+                            className={twMerge(
+                                'text-sm font-semibold',
+                                !appInstance.enabled && 'text-content-neutral-secondary'
+                            )}
+                        >
+                            {appInstance.app.name}
+                        </span>
+                    </button>
+                </div>
 
-            <Button
-                className="min-w-40 justify-start font-semibold"
-                label={appInstance.app.name}
-                onClick={onOpenPanel}
-                size="inline"
-                variant="link"
-            />
+                <div className="ml-6 flex min-w-0 flex-col">
+                    <span className="text-xs">{releaseStatus.text}</span>
 
-            <div className="flex min-w-0 flex-1 flex-col">
-                <span className="text-sm text-content-neutral-secondary">{releaseStatus.text}</span>
+                    {releaseStatus.errorMessage && (
+                        <span className="truncate text-xs text-content-destructive-primary">
+                            {releaseStatus.errorMessage}
+                        </span>
+                    )}
 
-                {releaseStatus.errorMessage && (
-                    <span className="truncate text-xs text-content-destructive-primary">
-                        {releaseStatus.errorMessage}
-                    </span>
-                )}
-
-                {linkMoved && (
-                    <span className="text-xs break-words text-content-warning-primary">
-                        {[
-                            ...describeMovedTableLinks(appInstance.movedLinks),
-                            describeConfirmAgain(appInstance.environmentId, canManage),
-                        ].join(' ')}
-                    </span>
-                )}
+                    {linkMoved && (
+                        <span className="text-xs break-words text-content-warning-primary">
+                            {[
+                                ...describeMovedTableLinks(appInstance.movedLinks),
+                                describeConfirmAgain(appInstance.environmentId, canManage),
+                            ].join(' ')}
+                        </span>
+                    )}
+                </div>
             </div>
 
-            {missingNeeds.length > 0 && (!linkMoved || canManage) && (
-                <Button
-                    label={linkMoved ? 'Confirm again' : 'Set up'}
-                    onClick={() => setNeedsDialogOpen(true)}
-                    size="sm"
-                    variant="outline"
-                />
-            )}
+            <div className="flex shrink-0 items-center gap-x-4">
+                {missingNeeds.length > 0 && (!linkMoved || canManage) && (
+                    <Button
+                        label={linkMoved ? 'Confirm again' : 'Set up'}
+                        onClick={() => setNeedsDialogOpen(true)}
+                        size="sm"
+                        variant="outline"
+                    />
+                )}
 
-            {releaseStatus.retryable && canDeploy && (
-                <Button
-                    disabled={retryAppReleaseMutation.isPending}
-                    label="Retry"
-                    onClick={() => retryAppReleaseMutation.mutate({appInstanceId: appInstance.id})}
-                    size="sm"
-                    variant="outline"
-                />
-            )}
+                {releaseStatus.retryable && canDeploy && (
+                    <Button
+                        disabled={retryAppReleaseMutation.isPending}
+                        label="Retry"
+                        onClick={() => retryAppReleaseMutation.mutate({appInstanceId: appInstance.id})}
+                        size="sm"
+                        variant="outline"
+                    />
+                )}
 
-            {launchUrl && (
-                <a
-                    className="text-sm font-medium text-content-brand-primary hover:underline"
-                    href={launchUrl}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                >
-                    Open
-                </a>
-            )}
+                <div className="size-9 shrink-0">
+                    {launchUrl && (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <a
+                                    aria-label="Open"
+                                    className={OPEN_LINK_CLASS_NAME}
+                                    href={launchUrl}
+                                    rel="noopener noreferrer"
+                                    target="_blank"
+                                >
+                                    <ExternalLinkIcon />
+                                </a>
+                            </TooltipTrigger>
+
+                            <TooltipContent>Open app</TooltipContent>
+                        </Tooltip>
+                    )}
+                </div>
+
+                <AppInstanceEnableSwitch
+                    appInstance={appInstance}
+                    canDeploy={canDeploy}
+                    hasMissingNeeds={missingNeeds.length > 0}
+                />
+
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button
+                            aria-label="More App Actions"
+                            icon={<EllipsisVerticalIcon />}
+                            size="icon"
+                            variant="ghost"
+                        />
+                    </DropdownMenuTrigger>
+
+                    <DropdownMenuContent align="end">
+                        <DropdownMenuItem icon={<PanelRightOpenIcon />} label="Details" onClick={onOpenPanel} />
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </div>
 
             {needsDialogOpen && projectVersion !== undefined && (
                 <AppNeedsConfirmDialog
@@ -374,7 +422,7 @@ const ProjectDeploymentApps = ({projectDeployment, title}: ProjectDeploymentApps
             )}
 
             {appInstances.length > 0 && (
-                <ul>
+                <ul className="divide-y divide-stroke-neutral-primary">
                     {appInstances.map((appInstance) => (
                         <ProjectDeploymentAppRow
                             appInstance={appInstance}

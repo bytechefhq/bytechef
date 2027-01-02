@@ -1,5 +1,7 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {render, screen, stubMutation, userEvent, within} from '@/shared/util/test-utils';
+import {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ProjectDeploymentApps from '../ProjectDeploymentApps';
@@ -123,6 +125,8 @@ const projectDeployment = {
     projectVersion: 7,
 };
 
+const renderApps = (apps: ReactNode) => render(<TooltipProvider>{apps}</TooltipProvider>);
+
 const getRow = (name: string) => screen.getByRole('listitem', {name});
 
 describe('ProjectDeploymentApps', () => {
@@ -177,7 +181,7 @@ describe('ProjectDeploymentApps', () => {
     });
 
     it('shows each app with its switch, what is live, what needs setup, a failed release and a hand deploy', () => {
-        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+        renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
 
         const invoiceRow = getRow('Invoice approvals');
 
@@ -227,7 +231,7 @@ describe('ProjectDeploymentApps', () => {
             }),
         ];
 
-        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+        renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
 
         const invoiceRow = within(getRow('Invoice approvals'));
 
@@ -257,7 +261,7 @@ describe('ProjectDeploymentApps', () => {
             }),
         ];
 
-        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+        renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
 
         const portalRow = within(getRow('Customer portal'));
 
@@ -280,7 +284,7 @@ describe('ProjectDeploymentApps', () => {
             }),
         ];
 
-        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+        renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
 
         const invoiceRow = within(getRow('Invoice approvals'));
 
@@ -293,7 +297,7 @@ describe('ProjectDeploymentApps', () => {
     });
 
     it('asks for no missing needs of a live app without a moved link', () => {
-        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+        renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
 
         const askedAppInstanceIds = vi
             .mocked(useAppMissingNeedsQuery)
@@ -304,7 +308,7 @@ describe('ProjectDeploymentApps', () => {
     });
 
     it('calls no app live and opens none while the deployment is switched off', () => {
-        render(<ProjectDeploymentApps projectDeployment={{...projectDeployment, enabled: false}} />);
+        renderApps(<ProjectDeploymentApps projectDeployment={{...projectDeployment, enabled: false}} />);
 
         expect(within(getRow('Invoice approvals')).getByText('Off: the deployment is off')).toBeInTheDocument();
         expect(within(getRow('Stock overview')).getByText('Needs setup: table "stock"')).toBeInTheDocument();
@@ -313,7 +317,7 @@ describe('ProjectDeploymentApps', () => {
     });
 
     it('keeps a failed release and a release by hand in view while the deployment is switched off', async () => {
-        render(<ProjectDeploymentApps projectDeployment={{...projectDeployment, enabled: false}} />);
+        renderApps(<ProjectDeploymentApps projectDeployment={{...projectDeployment, enabled: false}} />);
 
         const portalRow = getRow('Customer portal');
 
@@ -335,7 +339,7 @@ describe('ProjectDeploymentApps', () => {
     ])('calls an app with the status %s by it and does not open it', (status, text) => {
         hoisted.appInstances = [appInstance({app: {id: '1', name: 'Invoice approvals', status}, id: '11'})];
 
-        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+        renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
 
         expect(within(getRow('Invoice approvals')).getByText(text)).toBeInTheDocument();
         expect(screen.queryByRole('link', {name: 'Open'})).not.toBeInTheDocument();
@@ -344,7 +348,7 @@ describe('ProjectDeploymentApps', () => {
     it('calls an app that was never activated live, as the server lets it run', () => {
         hoisted.appInstances = [appInstance({app: {id: '1', name: 'Invoice approvals', status: 'DRAFT'}, id: '11'})];
 
-        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+        renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
 
         expect(within(getRow('Invoice approvals')).getByText('v7 live')).toBeInTheDocument();
         expect(screen.getByRole('link', {name: 'Open'})).toBeInTheDocument();
@@ -355,7 +359,7 @@ describe('ProjectDeploymentApps', () => {
             appInstance({app: {id: '5', name: 'Old screen', status: 'ACTIVE'}, id: '15', inVersion: false}),
         ];
 
-        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+        renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
 
         await userEvent.click(within(getRow('Old screen')).getByRole('switch'));
 
@@ -363,7 +367,7 @@ describe('ProjectDeploymentApps', () => {
     });
 
     it('switches an app and retries the release of a failed one', async () => {
-        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+        renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
 
         await userEvent.click(within(getRow('Invoice approvals')).getByRole('switch'));
 
@@ -374,8 +378,17 @@ describe('ProjectDeploymentApps', () => {
         expect(retryMutation.mutate).toHaveBeenCalledWith({appInstanceId: '13'});
     });
 
+    it('opens the panel of a deployed app from the menu of its row', async () => {
+        renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+
+        await userEvent.click(within(getRow('Customer portal')).getByRole('button', {name: 'More App Actions'}));
+        await userEvent.click(await screen.findByRole('menuitem', {name: 'Details'}));
+
+        expect(screen.getByTestId('deployed-app-panel')).toHaveTextContent('Customer portal');
+    });
+
     it('opens the panel of a deployed app and the setup of its needs', async () => {
-        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+        renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
 
         await userEvent.click(within(getRow('Customer portal')).getByRole('button', {name: 'Customer portal'}));
 
@@ -389,7 +402,7 @@ describe('ProjectDeploymentApps', () => {
     it('offers no switch or Retry without APP_DEPLOY in the environment of the deployment', () => {
         hoisted.scopes = ['APP_VIEW'];
 
-        render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+        renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
 
         expect(within(getRow('Invoice approvals')).getByRole('switch')).toBeDisabled();
         expect(within(getRow('Customer portal')).queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
@@ -399,7 +412,7 @@ describe('ProjectDeploymentApps', () => {
         hoisted.appInstances = [];
         hoisted.error = new Error('Not available');
 
-        render(<ProjectDeploymentApps projectDeployment={projectDeployment} title="Apps" />);
+        renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} title="Apps" />);
 
         expect(screen.getByRole('alert')).toHaveTextContent('The apps of this deployment could not be loaded.');
     });
@@ -407,7 +420,7 @@ describe('ProjectDeploymentApps', () => {
     it('asks for the apps only with APP_VIEW in the environment of the deployment', () => {
         hoisted.scopes = [];
 
-        const {container} = render(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
+        const {container} = renderApps(<ProjectDeploymentApps projectDeployment={projectDeployment} />);
 
         expect(vi.mocked(useProjectDeploymentAppsQuery)).toHaveBeenCalledWith(
             {projectDeploymentId: '50'},
