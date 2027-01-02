@@ -14,14 +14,19 @@ work as usual. To attach a debugger from elsewhere, add `--debug-jvm` and connec
 - `spring.main.lazy-initialization=true`: a bean is created when it is first used
 - `-Xmx1g`: a smaller heap
 
-Beans that do work at start-up (`InitializingBean` or `@PostConstruct` classes in `com.bytechef`) are
-still created at start. `LazyInitializationConfiguration` selects them. Scheduled triggers also keep working.
+Beans that do work at start-up must not wait for their first use:
+
+- `LazyInitializationConfiguration` keeps every `com.bytechef` bean that implements `InitializingBean` or has a
+  `@PostConstruct` method. A `@Bean` method has to declare the concrete type for this to work.
+- A bean that does such work in its constructor or in its `@Bean` method, or that listens to a queue, needs
+  `@Lazy(false)`. `ReactorContextPropagationConfiguration` is an example.
 
 Limits of fast mode:
 
 - The first request to each page is slower.
 - A broken bean definition shows up when the bean is first used, not at start. Start without `-Pfast` before you push
   a change to the Spring configuration.
+- The heap is limited to 1 GB. Start without `-Pfast` for work that needs more.
 
 ## Measurements
 
@@ -48,16 +53,26 @@ The `ServerApplication (Fast Dev)` and `ServerApplication (Pre-built JARs)` conf
 they are affected. The `intellij` profile they use reduces logging and turns Liquibase off. With that profile, new
 database migrations do not run.
 
+`useComponentJars=true` in `gradle.properties` puts the jars of the components on the IntelliJ classpath, after
+`./gradlew buildComponentJars`. The other modules stay folders, so the start is still slow.
+
+`ServerApplication (Gradle Delegated)` is the same as `bootRun` without `-Pfast`.
+
 ## Load fewer components
 
 ```bash
 ./gradlew -p server/apps/server-app bootRun -Pfast -PincludeComponents=http-client,script,var,data-mapper,logger
 ```
 
-Names are directory names under `server/libs/modules/components/`. `-PexcludeComponents=...` loads all components
-except the listed ones. Both can also be set in `gradle.properties`; refresh the Gradle project in IntelliJ after that.
+Use the name of the component's own directory, for example `amazon-bedrock` for `ai/llm/amazon-bedrock`. Unknown names
+are ignored. `-PexcludeComponents=...` leaves out the listed components and has no effect together with
+`includeComponents`. Both can also be set in `gradle.properties`.
 
 ## Find slow beans
 
-Add the `startup-timing` profile to log every bean that takes more than 100 ms to initialize, or `startup-analysis` for
-detailed auto-configuration logging.
+```bash
+SPRING_PROFILES_INCLUDE=startup-timing ./gradlew -p server/apps/server-app bootRun
+```
+
+This logs every bean whose initialization callbacks take more than 100 ms. Leave out `-Pfast`, otherwise most beans are
+not created at start. Use `startup-analysis` instead for detailed auto-configuration logging.
