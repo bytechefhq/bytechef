@@ -10,6 +10,7 @@ import {
     getBuildingRuleOwnerKey,
     getBuildingRuleOwnerLabel,
 } from '@/pages/automation/ai/building-rules/utils/buildingRuleOwners';
+import {BuildingRuleScope} from '@/shared/middleware/graphql';
 import {FormEvent, useState} from 'react';
 
 interface BuildingRuleFormProps {
@@ -47,8 +48,13 @@ const BuildingRuleForm = ({
             ? [initialOwner, ...owners]
             : owners;
 
+    const defaultOwner =
+        selectableOwners.length === 1 || selectableOwners[0]?.scope !== BuildingRuleScope.Project
+            ? selectableOwners[0]
+            : undefined;
+
     const selectedOwner =
-        selectableOwners.find((owner) => getBuildingRuleOwnerKey(owner) === selectedOwnerKey) ?? selectableOwners[0];
+        selectableOwners.find((owner) => getBuildingRuleOwnerKey(owner) === selectedOwnerKey) ?? defaultOwner;
 
     const ownerKey = selectedOwner && getBuildingRuleOwnerKey(selectedOwner);
     const trimmedText = text.trim();
@@ -97,18 +103,27 @@ const BuildingRuleForm = ({
                 </span>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    <div className="w-64">
-                        <ComboBox
-                            aria-label="Scope"
-                            emptyMessage="No scope found."
-                            items={selectableOwners.map((owner) => ({
-                                label: getBuildingRuleOwnerLabel(owner, withWorkspace),
-                                value: getBuildingRuleOwnerKey(owner),
-                            }))}
-                            onChange={(item) => setSelectedOwnerKey(item?.value)}
-                            value={ownerKey}
-                        />
-                    </div>
+                    {selectableOwners.length > 1 && (
+                        <div className="w-64">
+                            <ComboBox
+                                aria-label="Scope"
+                                emptyMessage="No scope found."
+                                items={selectableOwners.map((owner) => ({
+                                    label: getBuildingRuleOwnerLabel(owner, withWorkspace),
+                                    value: getBuildingRuleOwnerKey(owner),
+                                }))}
+                                onChange={(item) => setSelectedOwnerKey(item?.value)}
+                                placeholder="Choose a scope"
+                                value={ownerKey}
+                            />
+                        </div>
+                    )}
+
+                    {selectableOwners.length === 1 && (
+                        <span className="text-sm text-muted-foreground">
+                            {getBuildingRuleOwnerLabel(selectableOwners[0], withWorkspace)}
+                        </span>
+                    )}
 
                     {onCancel && (
                         <Button disabled={pending} label="Cancel" onClick={onCancel} type="button" variant="outline" />

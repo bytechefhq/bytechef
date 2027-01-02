@@ -5,6 +5,7 @@ import {
     ComponentsTabToolbarProvider,
     ComponentsTabToolbarSlot,
 } from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
+import BuildingRules from '@/pages/automation/ai/building-rules/BuildingRules';
 import Memories from '@/pages/automation/ai/memories/Memories';
 import {type MemoryOwnerType} from '@/pages/automation/ai/memories/hooks/useOwnedAiAutoMemories';
 import Memories2 from '@/pages/automation/ai/memories2/Memories2';
@@ -12,19 +13,25 @@ import BetaBadge from '@/shared/components/BetaBadge';
 import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
-import {MEMORIES_SETTINGS_PATH, WORKSPACE_AGENT_RULES_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
+import {
+    MEMORIES_SETTINGS_PATH,
+    WORKSPACE_AGENT_RULES_SETTINGS_PATH,
+    WORKSPACE_BUILDING_RULES_SETTINGS_PATH,
+} from '@/shared/navigation/settingsPaths';
 import {EditionType, useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useNavigate} from 'react-router-dom';
 
-export type AgentsTabType = 'memories' | 'rules';
+export type AgentsTabType = 'building-rules' | 'memories' | 'rules';
 
 const DESCRIPTIONS: Record<AgentsTabType, string> = {
+    'building-rules': 'Standing rules the assistants follow when they build workflows and agents in this workspace.',
     memories: 'Facts agents stored while working in this workspace.',
     rules: "Choose which tool calls AI agents in this workspace may make. The organization's rules apply here too.",
 };
 
 const TAB_PATHS: Record<AgentsTabType, string> = {
+    'building-rules': WORKSPACE_BUILDING_RULES_SETTINGS_PATH,
     memories: MEMORIES_SETTINGS_PATH,
     rules: WORKSPACE_AGENT_RULES_SETTINGS_PATH,
 };
@@ -32,6 +39,7 @@ const TAB_PATHS: Record<AgentsTabType, string> = {
 const TABS: {label: string; value: AgentsTabType}[] = [
     {label: 'Memories', value: 'memories'},
     {label: 'Agent Rules', value: 'rules'},
+    {label: 'Building Rules', value: 'building-rules'},
 ];
 
 interface AgentsProps {
@@ -51,9 +59,7 @@ const Agents = ({tab}: AgentsProps) => {
     const memoryOwner: MemoryOwnerType = edition === EditionType.EE && aiHubEnabled ? 'deployments' : 'all';
     const rulesVisible = edition === EditionType.EE && tenantAdmin;
 
-    if (!rulesVisible) {
-        return <MemoriesComponent owner={memoryOwner} />;
-    }
+    const visibleTabs = TABS.filter(({value}) => value !== 'rules' || rulesVisible);
 
     return (
         <LayoutContainer
@@ -80,7 +86,7 @@ const Agents = ({tab}: AgentsProps) => {
                 <ComponentsTabToolbarProvider>
                     <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 3xl:mx-auto 3xl:w-4/5">
                         <TabsList>
-                            {TABS.map(({label, value}) => (
+                            {visibleTabs.map(({label, value}) => (
                                 <TabsTrigger key={value} value={value}>
                                     {label}
 
@@ -96,9 +102,15 @@ const Agents = ({tab}: AgentsProps) => {
                         <MemoriesComponent owner={memoryOwner} tabbed />
                     </TabsContent>
 
-                    <TabsContent className="flex flex-col" value="rules">
-                        <AgentRulesPanel level="workspace" />
+                    <TabsContent className="flex flex-col" value="building-rules">
+                        <BuildingRules level="workspace" />
                     </TabsContent>
+
+                    {rulesVisible && (
+                        <TabsContent className="flex flex-col" value="rules">
+                            <AgentRulesPanel level="workspace" />
+                        </TabsContent>
+                    )}
                 </ComponentsTabToolbarProvider>
             </Tabs>
         </LayoutContainer>

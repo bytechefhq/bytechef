@@ -90,7 +90,7 @@ const OrganizationAgents = ({tab}: OrganizationAgentsProps) => {
                     )}
 
                     <TabsContent className="flex flex-col" value="building-rules">
-                        <BuildingRules />
+                        <BuildingRules level="organization" />
                     </TabsContent>
                 </ComponentsTabToolbarProvider>
             </Tabs>
