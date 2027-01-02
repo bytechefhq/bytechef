@@ -36,9 +36,8 @@ export const SelectionBar = ({selecting: {clear, selectedPart}}: {selecting: Sel
     selectedPart && (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-stroke-neutral-secondary px-3 py-1 text-sm">
             <p className="min-w-0 flex-1 basis-60 break-words">
-                Selected: <strong className="font-semibold">{describePart(selectedPart)}</strong>
-
-                {window.parent === window && '. Your connected assistant can read it now.'}
+                Selected: <strong className="font-semibold">{describePart(selectedPart)}</strong>. Now say in the AI Hub
+                what should change. Claude works too, if you connected it to ByteChef.
             </p>
 
             <Button icon={<XIcon />} label="Clear" onClick={() => void clear()} size="sm" variant="ghost" />

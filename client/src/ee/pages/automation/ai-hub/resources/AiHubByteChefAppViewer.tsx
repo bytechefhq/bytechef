@@ -1,10 +1,13 @@
+import {TooltipIconButton} from '@/app-runtime/viewer/TooltipIconButton';
 import Button from '@/components/Button/Button';
 import AiHubOpenInFullViewLink from '@/ee/pages/automation/ai-hub/AiHubOpenInFullViewLink';
 import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import AiHubViewerMessage from '@/ee/pages/automation/ai-hub/AiHubViewerMessage';
+import AiHubAppViewerButtons from '@/ee/pages/automation/ai-hub/resources/AiHubAppViewerButtons';
 import {AiHubResourceViewerProps} from '@/ee/pages/automation/ai-hub/resources/AiHubResourceViewerProps';
 import getAiHubResourceLoadState from '@/ee/pages/automation/ai-hub/resources/getAiHubResourceLoadState';
 import useAppSelection from '@/ee/pages/automation/ai-hub/resources/useAppSelection';
+import useAppViewerButtons, {type AppViewerButtonsI} from '@/ee/pages/automation/ai-hub/resources/useAppViewerButtons';
 import {useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import AppDraftPanel from '@/pages/automation/apps/components/AppDraftPanel';
 import AppNeedsEditor from '@/pages/automation/apps/components/AppNeedsEditor';
@@ -27,7 +30,7 @@ import {
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {Undo2Icon} from 'lucide-react';
-import {useRef, useState} from 'react';
+import {type RefObject, useRef, useState} from 'react';
 
 type BuilderStateType = ByteChefAppBuilderStateQuery['byteChefAppBuilderState'];
 
@@ -106,18 +109,22 @@ const getFrameKey = (
 
 interface AppPreviewFrameProps {
     builderState: BuilderStateType;
+    frameRef: RefObject<HTMLIFrameElement | null>;
+    onButtonsChange: (buttons: AppViewerButtonsI | undefined) => void;
 }
 
-const AppPreviewFrame = ({builderState}: AppPreviewFrameProps) => {
+const AppPreviewFrame = ({builderState, frameRef, onButtonsChange}: AppPreviewFrameProps) => {
     const [knownSchemas, setKnownSchemas] = useState<Record<string, string>>({});
-
-    const frameRef = useRef<HTMLIFrameElement>(null);
 
     const {appId, name, previewInstanceId, workflows} = builderState;
 
     const workflowSchemas = getWorkflowSchemas(workflows, knownSchemas);
 
+    const frameKey = getFrameKey(builderState, workflowSchemas);
+
     useAppSelection({appId, frameRef, instanceId: previewInstanceId});
+
+    useAppViewerButtons({frameKey, frameRef, instanceId: previewInstanceId, onButtonsChange});
 
     if (JSON.stringify(workflowSchemas) !== JSON.stringify(knownSchemas)) {
         setKnownSchemas(workflowSchemas);
@@ -126,7 +133,7 @@ const AppPreviewFrame = ({builderState}: AppPreviewFrameProps) => {
     return (
         <iframe
             className="size-full border-0"
-            key={getFrameKey(builderState, workflowSchemas)}
+            key={frameKey}
             ref={frameRef}
             src={`/app-viewer.html?instance=${previewInstanceId}&mode=preview`}
             title={`Preview of ${name}`}
@@ -135,6 +142,10 @@ const AppPreviewFrame = ({builderState}: AppPreviewFrameProps) => {
 };
 
 const AiHubByteChefAppViewer = ({resourceId}: AiHubResourceViewerProps) => {
+    const [buttons, setButtons] = useState<AppViewerButtonsI | undefined>(undefined);
+
+    const frameRef = useRef<HTMLIFrameElement>(null);
+
     const chatId = useAiHubStore((state) => state.chatId);
     const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const development = useEnvironmentStore((state) => state.currentEnvironmentId === DEVELOPMENT_ENVIRONMENT);
@@ -263,7 +274,11 @@ const AiHubByteChefAppViewer = ({resourceId}: AiHubResourceViewerProps) => {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">
-                    <Button
+                    {buttons && (
+                        <AiHubAppViewerButtons buttons={buttons} frameRef={frameRef} instanceId={previewInstanceId} />
+                    )}
+
+                    <TooltipIconButton
                         disabled={
                             buildRunning ||
                             !canEditFiles ||
@@ -274,8 +289,7 @@ const AiHubByteChefAppViewer = ({resourceId}: AiHubResourceViewerProps) => {
                         icon={<Undo2Icon />}
                         label="Undo"
                         onClick={handleUndo}
-                        size="sm"
-                        variant="outline"
+                        tooltip="Undo the last change"
                     />
 
                     <AiHubOpenInFullViewLink to={getAppPath({id: appId, projectId})} />
@@ -315,7 +329,9 @@ const AiHubByteChefAppViewer = ({resourceId}: AiHubResourceViewerProps) => {
             )}
 
             <div className="min-h-0 flex-1">
-                {accepted && <AppPreviewFrame builderState={builderState} />}
+                {accepted && (
+                    <AppPreviewFrame builderState={builderState} frameRef={frameRef} onButtonsChange={setButtons} />
+                )}
 
                 {!accepted && sourceExists && (
                     <div className="size-full overflow-y-auto p-3">

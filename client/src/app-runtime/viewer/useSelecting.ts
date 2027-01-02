@@ -21,6 +21,7 @@ interface SavedSelectionI {
 
 interface UseSelectingProps {
     elements?: SourceElementI[];
+    focusButton: () => void;
     instanceId: string;
     isPreview: boolean;
     onSessionEnded: () => void;
@@ -32,13 +33,20 @@ const NO_OUTLINE: OutlineI = {};
 const NOT_FOUND_MESSAGE = 'This part could not be found.';
 const SELECTION_TIME = 3_600_000;
 
-export function useSelecting({elements, instanceId, isPreview, onSessionEnded, sessionRef, sha256}: UseSelectingProps) {
+export function useSelecting({
+    elements,
+    focusButton,
+    instanceId,
+    isPreview,
+    onSessionEnded,
+    sessionRef,
+    sha256,
+}: UseSelectingProps) {
     const [isSelecting, setIsSelecting] = useState(false);
     const [message, setMessage] = useState<string | undefined>(undefined);
     const [outline, setOutline] = useState(NO_OUTLINE);
     const [selection, setSelection] = useState<SavedSelectionI | undefined>(undefined);
 
-    const buttonRef = useRef<HTMLButtonElement>(null);
     const isAskingRef = useRef(false);
     const isForgottenRef = useRef(false);
     const isHoveringRef = useRef(false);
@@ -79,10 +87,10 @@ export function useSelecting({elements, instanceId, isPreview, onSessionEnded, s
             reset();
 
             if (isFocusReturned) {
-                buttonRef.current?.focus();
+                focusButton();
             }
         },
-        [reset, sessionRef]
+        [focusButton, reset, sessionRef]
     );
 
     const start = useCallback(() => {
@@ -95,14 +103,14 @@ export function useSelecting({elements, instanceId, isPreview, onSessionEnded, s
         forget();
         setMessage(undefined);
 
-        buttonRef.current?.focus();
+        focusButton();
 
         try {
             await deleteSelection(instanceId);
         } catch (error) {
             fail(error, 'The selection could not be removed.');
         }
-    }, [fail, forget, instanceId]);
+    }, [fail, focusButton, forget, instanceId]);
 
     const select = useCallback(
         async (part: SelectedPartI | undefined) => {
@@ -313,7 +321,6 @@ export function useSelecting({elements, instanceId, isPreview, onSessionEnded, s
     }, [instanceId, isPreview, selectedPart]);
 
     return {
-        buttonRef,
         choose,
         clear,
         confirm,

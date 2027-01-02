@@ -62,6 +62,34 @@ describe('ViewerPage while selecting', () => {
         return await screen.findByRole('application', {name: LAYER_NAME});
     };
 
+    const panel = {document: document.implementation.createHTMLDocument(), postMessage: vi.fn()};
+
+    const getPanelMessages = (kind: string) =>
+        panel.postMessage.mock.calls.filter(([message]) => message.kind === kind);
+
+    const sendFromPanel = (data: object, {origin = window.location.origin, source = panel as unknown} = {}) => {
+        const event = new MessageEvent('message', {data, origin});
+
+        Object.defineProperty(event, 'source', {value: source});
+
+        fireEvent(window, event);
+    };
+
+    const startInPanel = async (mode: 'preview' | 'published' = 'preview') => {
+        vi.spyOn(window, 'parent', 'get').mockReturnValue(panel as unknown as Window);
+        vi.stubGlobal('location', {...window.location, origin: 'https://bytechef.example.com'});
+
+        await start(mode);
+    };
+
+    const startSelectingInPanel = async () => {
+        await startInPanel();
+
+        sendFromPanel({button: 'select', instanceId: '7', kind: 'pressAppViewerButton'});
+
+        return await screen.findByRole('application', {name: LAYER_NAME});
+    };
+
     beforeEach(() => {
         vi.mocked(compileInWorker).mockResolvedValue({code: 'compiled app', elements: ELEMENTS});
         vi.mocked(loadApp).mockResolvedValue(APP);
@@ -81,6 +109,7 @@ describe('ViewerPage while selecting', () => {
 
     afterEach(() => {
         vi.clearAllMocks();
+        vi.restoreAllMocks();
         vi.unstubAllGlobals();
 
         localStorage.clear();
@@ -109,7 +138,7 @@ describe('ViewerPage while selecting', () => {
         fireEvent.click(layer, {clientX: 12, clientY: 14});
 
         expect(await screen.findByText('Button in Card')).toBeInTheDocument();
-        expect(screen.getByText(/Your connected assistant can read it now/)).toBeInTheDocument();
+        expect(screen.getByText(/Now say in the AI Hub what should change/)).toBeInTheDocument();
         expect(locate).toHaveBeenCalledWith({point: {x: 12, y: 14}, withLine: true});
 
         const [[url, init]] = getChanges();
@@ -352,17 +381,12 @@ describe('ViewerPage while selecting', () => {
     });
 
     it('tells the page around it', async () => {
-        const parent = {postMessage: vi.fn()};
+        fireEvent.click(await startSelectingInPanel());
 
-        vi.spyOn(window, 'parent', 'get').mockReturnValue(parent as unknown as Window);
-        vi.stubGlobal('location', {...window.location, origin: 'https://bytechef.example.com'});
+        await screen.findByText('Selected: Button in Card');
 
-        fireEvent.click(await startSelecting());
-
-        await screen.findByText('Button in Card');
-
-        expect(screen.queryByText(/Your connected assistant/)).not.toBeInTheDocument();
-        expect(parent.postMessage.mock.calls).toEqual([
+        expect(screen.queryByRole('button', {name: 'Clear'})).not.toBeInTheDocument();
+        expect(getPanelMessages('appSelection')).toEqual([
             [{instanceId: '7', kind: 'appSelection', selection: null}, window.location.origin],
             [
                 {
@@ -374,23 +398,87 @@ describe('ViewerPage while selecting', () => {
             ],
         ]);
 
-        const forget = (origin: string, source: unknown) => {
-            const event = new MessageEvent('message', {data: {kind: 'forgetAppSelection'}, origin});
+        const forget = (origin: string, source: unknown) =>
+            sendFromPanel({kind: 'forgetAppSelection'}, {origin, source});
 
-            Object.defineProperty(event, 'source', {value: source});
-
-            fireEvent(window, event);
-        };
-
-        forget('https://example.com', parent);
+        forget('https://example.com', panel);
         forget(window.location.origin, null);
 
-        expect(screen.getByText('Button in Card')).toBeInTheDocument();
+        expect(screen.getByText('Selected: Button in Card')).toBeInTheDocument();
 
-        forget(window.location.origin, parent);
+        forget(window.location.origin, panel);
 
-        expect(screen.queryByText('Button in Card')).not.toBeInTheDocument();
+        expect(screen.queryByText('Selected: Button in Card')).not.toBeInTheDocument();
+    });
 
-        vi.restoreAllMocks();
+    it('leaves its bar out in the panel and tells the panel which buttons to show', async () => {
+        await startInPanel();
+
+        expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        expect(getPanelMessages('appViewerButtons').at(-1)).toEqual([
+            {
+                instanceId: '7',
+                kind: 'appViewerButtons',
+                state: {isRunning: true, isSelectable: true, isSelecting: false, isStartable: false},
+            },
+            window.location.origin,
+        ]);
+    });
+
+    it('follows the dark mode of the panel, but leaves the app alone', async () => {
+        panel.document.documentElement.classList.add('dark');
+
+        const layer = await startSelectingInPanel();
+
+        const hint = screen.getByText(/Press Escape to leave/);
+
+        expect(hint.closest('.dark')).not.toBeNull();
+        expect(layer.closest('.dark')).toBeNull();
+
+        panel.document.documentElement.classList.remove('dark');
+
+        await waitFor(() => expect(hint.closest('.dark')).toBeNull());
+    });
+
+    it('keeps its bar in a published app inside another page', async () => {
+        await startInPanel('published');
+
+        expect(screen.getByRole('button', {name: 'Stop'})).toBeInTheDocument();
+        expect(getPanelMessages('appViewerButtons')).toEqual([]);
+    });
+
+    it('takes presses only from the panel around it', async () => {
+        await startInPanel();
+
+        const press = {button: 'stop', instanceId: '7', kind: 'pressAppViewerButton'};
+
+        sendFromPanel(press, {origin: 'null'});
+        sendFromPanel(press, {source: window});
+        sendFromPanel({...press, instanceId: '8'});
+        sendFromPanel({...press, button: 'start'});
+
+        expect(screen.queryByText('You stopped the app.')).not.toBeInTheDocument();
+        expect(loadApp).toHaveBeenCalledOnce();
+
+        sendFromPanel(press);
+
+        expect(screen.getByText('You stopped the app.')).toBeInTheDocument();
+
+        sendFromPanel({...press, button: 'start'});
+
+        await waitFor(() => expect(loadApp).toHaveBeenCalledTimes(2));
+    });
+
+    it('gives the focus back to the button in the panel', async () => {
+        const layer = await startSelectingInPanel();
+
+        expect(getPanelMessages('focusAppViewerButton')).toEqual([]);
+
+        fireEvent.keyDown(layer, {key: 'Escape'});
+
+        expect(getPanelMessages('focusAppViewerButton')).toEqual([
+            [{button: 'select', instanceId: '7', kind: 'focusAppViewerButton'}, window.location.origin],
+        ]);
     });
 });

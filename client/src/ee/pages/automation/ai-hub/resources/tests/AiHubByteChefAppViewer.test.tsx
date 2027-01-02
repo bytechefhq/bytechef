@@ -164,6 +164,11 @@ const sendMessage = (data: unknown, init: MessageEventInit = {}) =>
 const selectPart = (selection: unknown = BUTTON_PART) =>
     sendMessage({instanceId: '31', kind: 'appSelection', selection});
 
+const BUTTONS_STATE = {isRunning: true, isSelectable: true, isSelecting: false, isStartable: false};
+
+const showButtons = (state: Partial<typeof BUTTONS_STATE> = {}) =>
+    sendMessage({instanceId: '31', kind: 'appViewerButtons', state: {...BUTTONS_STATE, ...state}});
+
 const setRunning = (running: boolean, chatId = 'chat-1') =>
     act(() => aiHubRunStateStore.getState().setChatRunning(chatId, running));
 
@@ -520,6 +525,94 @@ describe('AiHubByteChefAppViewer', () => {
         expect(screen.getByText('Switch to Development to preview this app.')).toBeInTheDocument();
         expectNoFrame();
         expectNoAppRequest();
+    });
+
+    it('shows the buttons of its frame beside Undo and sends the presses', async () => {
+        renderViewer();
+
+        expect(screen.queryByRole('button', {name: 'Select'})).not.toBeInTheDocument();
+
+        showButtons();
+
+        const postMessage = vi.spyOn(getFrame().contentWindow!, 'postMessage');
+
+        await userEvent.click(screen.getByRole('button', {name: 'Select'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Stop'}));
+
+        expect(postMessage.mock.calls).toEqual(
+            ['select', 'stop'].map((button) => [
+                {button, instanceId: '31', kind: 'pressAppViewerButton'},
+                window.location.origin,
+            ])
+        );
+
+        showButtons({isSelecting: true});
+
+        expect(screen.getByRole('button', {name: 'Select'})).toHaveAttribute('aria-pressed', 'true');
+
+        showButtons({isRunning: false, isSelectable: false, isStartable: true});
+
+        expect(screen.getByRole('button', {name: 'Start again'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Select'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Stop'})).not.toBeInTheDocument();
+    });
+
+    it('believes no buttons of other pages, frames and apps', () => {
+        renderViewer();
+
+        const data = {instanceId: '31', kind: 'appViewerButtons', state: BUTTONS_STATE};
+
+        sendMessage(data, {origin: 'null'});
+        sendMessage(data, {source: window});
+        sendMessage(data, {source: null});
+        sendMessage({...data, instanceId: '32'});
+
+        expect(screen.queryByRole('button', {name: 'Select'})).not.toBeInTheDocument();
+    });
+
+    it('takes the buttons away with the frame that they belong to', () => {
+        const rerender = renderViewer();
+
+        showButtons();
+
+        setState({acceptedSourceSha256: 'b'.repeat(64)});
+        rerender();
+
+        expect(screen.queryByRole('button', {name: 'Select'})).not.toBeInTheDocument();
+
+        showButtons();
+
+        setState({draftAccepted: false});
+        rerender();
+
+        expect(screen.queryByRole('button', {name: 'Select'})).not.toBeInTheDocument();
+    });
+
+    it('takes the focus back only while the frame has it', () => {
+        renderViewer();
+
+        showButtons();
+
+        const focusSelect = () => sendMessage({button: 'select', instanceId: '31', kind: 'focusAppViewerButton'});
+
+        focusSelect();
+
+        expect(screen.getByRole('button', {name: 'Select'})).not.toHaveFocus();
+
+        act(() => getFrame().focus());
+
+        act(() => {
+            focusSelect();
+            showButtons({isSelecting: false});
+        });
+
+        expect(screen.getByRole('button', {name: 'Select'})).toHaveFocus();
+
+        act(() => getFrame().focus());
+
+        showButtons({isSelecting: true});
+
+        expect(getFrame()).toHaveFocus();
     });
 
     it('takes over the part selected in its frame', () => {

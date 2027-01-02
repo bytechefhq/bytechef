@@ -29,7 +29,7 @@ import {
 } from './SaveBar';
 import {SelectLayer} from './SelectLayer';
 import {SelectingBar, SelectionBar} from './SelectionBar';
-import {type ChatViewI, ViewerBar} from './ViewerBar';
+import {ViewerBar} from './ViewerBar';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from './appSession';
 import {SessionEndedError, createCallSender} from './callSender';
 import {ChatErrorBoundary} from './chat/ChatErrorBoundary';
@@ -46,11 +46,14 @@ import {type PreviewRunI, createPreviewReports} from './previewReports';
 import {describePart} from './selection';
 import {useChatWidth} from './useChatWidth';
 import {useEarlyInputGuard} from './useEarlyInputGuard';
+import {focusPanelButton, usePanelButtons} from './usePanelButtons';
+import {usePanelDarkMode} from './usePanelDarkMode';
 import {useSelecting} from './useSelecting';
 import {useShownView} from './useShownView';
 import {useSourceChanges} from './useSourceChanges';
 
 import type {ChatRequestI} from '../shared/chatRequest';
+import type {ViewerButtonType, ViewerButtonsStateI} from './buttonMessages';
 import type {SourceElementI} from './sourceElements';
 
 const ChatPane = lazy(() => import('./chat/ChatPane'));
@@ -117,6 +120,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     const linkSourceRef = useRef<Element | null>(null);
     const requestRef = useRef(0);
     const saveBarRef = useRef<HTMLDivElement>(null);
+    const selectButtonRef = useRef<HTMLButtonElement>(null);
     const sessionRef = useRef<AppSessionI | null>(null);
 
     const earlyInputGuard = useEarlyInputGuard();
@@ -128,6 +132,8 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     );
 
     const isChatShown = shownView !== 'app';
+    const isInPanel = mode === 'preview' && window.parent !== window;
+    const isDark = usePanelDarkMode(isInPanel);
 
     if (hasNewAnswer && (isChatShown || !chatRequest)) {
         setHasNewAnswer(false);
@@ -335,8 +341,17 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         }
     }, [barFile, focusApp]);
 
+    const focusSelectButton = useCallback(() => {
+        if (isInPanel) {
+            focusPanelButton(instanceId, 'select');
+        } else {
+            selectButtonRef.current?.focus();
+        }
+    }, [instanceId, isInPanel]);
+
     const selecting = useSelecting({
         elements: state.type === 'running' ? state.elements : undefined,
+        focusButton: focusSelectButton,
         instanceId,
         isPreview: mode === 'preview',
         onSessionEnded: endSession,
@@ -367,6 +382,37 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         startSelecting();
     };
 
+    const isStopped = state.type === 'ended' || state.type === 'failed';
+
+    const pressButton = (button: ViewerButtonType) => {
+        if (button === 'app') {
+            showApp();
+        } else if (button === 'chat') {
+            showChat();
+        } else if (button === 'select') {
+            pressSelect();
+        } else if (button === 'start' && isStopped) {
+            void open();
+        } else if (button === 'stop') {
+            stop();
+        }
+    };
+
+    const buttonsState: ViewerButtonsStateI = {
+        chat: chatRequest && {
+            hasNewAnswer,
+            isAppShown: shownView !== 'chat',
+            isChatShown,
+            isNarrow,
+        },
+        isRunning: state.type === 'running',
+        isSelectable: mode === 'preview' && state.type === 'running',
+        isSelecting,
+        isStartable: isStopped,
+    };
+
+    usePanelButtons({instanceId, isInPanel, onPress: pressButton, state: buttonsState});
+
     const endSelectingOutside = ({currentTarget, relatedTarget, target}: FocusEvent) => {
         if (isSelecting && document.activeElement !== target && !currentTarget.contains(relatedTarget)) {
             endSelecting(false);
@@ -379,7 +425,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         instanceId,
         isWatching:
             mode === 'preview' &&
-            window.parent === window &&
+            !isInPanel &&
             state.type !== 'loading' &&
             state.type !== 'starting' &&
             !isStoppedByPerson,
@@ -387,7 +433,6 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         sha256: state.app?.sha256,
     });
 
-    const isStopped = state.type === 'ended' || state.type === 'failed';
     const shownFile = state.type === 'running' ? barFile : undefined;
     const shownFileId = shownFile?.type === 'offered' ? shownFile.id : shownFile?.type;
 
@@ -417,12 +462,14 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
         if (target === 'box') {
             chatHost.focus();
+        } else if (target === 'button' && isInPanel) {
+            focusPanelButton(instanceId, 'chat');
         } else if (target === 'button') {
             chatButtonRef.current?.focus();
         } else if (target === 'header') {
             chatHost.focusHeader();
         }
-    }, [chatHost, shownView]);
+    }, [chatHost, instanceId, isInPanel, shownView]);
 
     useEffect(() => {
         isAskingAboutLinkRef.current = linkAddress !== undefined;
@@ -576,15 +623,9 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         };
     }, [focusApp, forgetChoices, frameDocument, instanceId, receiveSelecting, resetSelecting, state]);
 
-    const chatView: ChatViewI | undefined = chatRequest && {
-        buttonRef: attachChatButton,
-        hasNewAnswer,
-        isAppShown: shownView !== 'chat',
-        isChatShown,
-        isNarrow,
-        onShowApp: showApp,
-        onShowChat: showChat,
-    };
+    const themeClassName = isDark ? 'dark' : undefined;
+
+    const barsClassName = twMerge('shrink-0 bg-surface-neutral-primary text-content-neutral-primary', themeClassName);
 
     const isChatRight = chatRequest?.side === 'right';
 
@@ -618,66 +659,69 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     return (
         <EarlyInputGuardContext.Provider value={earlyInputGuard}>
             <div className="flex h-dvh flex-col overflow-hidden bg-surface-neutral-primary text-content-neutral-primary">
-                <ViewerBar
-                    appName={state.app?.appName}
-                    chatView={chatView}
-                    environment={state.app?.environment}
-                    isPreview={mode === 'preview'}
-                    isRunning={state.type === 'running'}
-                    onStart={isStopped ? () => void open() : undefined}
-                    onStop={stop}
-                    ownerName={state.app?.ownerName}
-                    selectButton={
-                        mode === 'preview' && state.type === 'running'
-                            ? {buttonRef: selecting.buttonRef, isPressed: isSelecting, onPress: pressSelect}
-                            : undefined
-                    }
-                />
-
-                <p aria-live="polite" className="sr-only" role="status">
-                    {shownFile?.type === 'loading' && <span>{LOADING_FILE_TEXT}</span>}
-
-                    {selecting.selectedPart && <span>{`Selected: ${describePart(selecting.selectedPart)}`}</span>}
-
-                    {shownFile?.type === 'offered' && <span key={shownFile.id}>{getOfferText(shownFile)}</span>}
-                </p>
-
-                {shownFile?.type === 'loading' && <LoadingBar onCancel={cancelFile} ref={saveBarRef} />}
-
-                {shownFile?.type === 'offered' && (
-                    <SaveBar
-                        fileName={shownFile.file.name}
-                        isPartial={shownFile.isPartial}
-                        isStored={shownFile.isStored}
-                        key={shownFile.id}
-                        onDismiss={dismissFile}
-                        onSave={saveOfferedFile}
-                        ref={saveBarRef}
+                {!isInPanel && (
+                    <ViewerBar
+                        appName={state.app?.appName}
+                        chatButtonRef={attachChatButton}
+                        environment={state.app?.environment}
+                        isPreview={mode === 'preview'}
+                        onPress={pressButton}
+                        ownerName={state.app?.ownerName}
+                        selectButtonRef={selectButtonRef}
+                        state={buttonsState}
                     />
                 )}
 
-                {isSessionEnded && (
-                    <p
-                        className="shrink-0 border-b border-stroke-neutral-secondary px-3 py-2 text-sm font-semibold"
-                        role="alert"
-                    >
-                        Your session has ended. Sign in to ByteChef again, then reload this page.
+                <div className={barsClassName}>
+                    <p aria-live="polite" className="sr-only" role="status">
+                        {shownFile?.type === 'loading' && <span>{LOADING_FILE_TEXT}</span>}
+
+                        {selecting.selectedPart && <span>{`Selected: ${describePart(selecting.selectedPart)}`}</span>}
+
+                        {shownFile?.type === 'offered' && <span key={shownFile.id}>{getOfferText(shownFile)}</span>}
                     </p>
-                )}
 
-                {reports.count > 0 && <Reports reports={reports} />}
+                    {shownFile?.type === 'loading' && <LoadingBar onCancel={cancelFile} ref={saveBarRef} />}
 
-                {selecting.message && (
-                    <p className="shrink-0 border-b border-stroke-neutral-secondary px-3 py-2 text-sm" role="alert">
-                        {selecting.message}
-                    </p>
-                )}
+                    {shownFile?.type === 'offered' && (
+                        <SaveBar
+                            fileName={shownFile.file.name}
+                            isPartial={shownFile.isPartial}
+                            isStored={shownFile.isStored}
+                            key={shownFile.id}
+                            onDismiss={dismissFile}
+                            onSave={saveOfferedFile}
+                            ref={saveBarRef}
+                        />
+                    )}
 
-                <SelectionBar selecting={selecting} />
+                    {isSessionEnded && (
+                        <p
+                            className="shrink-0 border-b border-stroke-neutral-secondary px-3 py-2 text-sm font-semibold"
+                            role="alert"
+                        >
+                            Your session has ended. Sign in to ByteChef again, then reload this page.
+                        </p>
+                    )}
+
+                    {reports.count > 0 && <Reports reports={reports} />}
+
+                    {selecting.message && (
+                        <p className="shrink-0 border-b border-stroke-neutral-secondary px-3 py-2 text-sm" role="alert">
+                            {selecting.message}
+                        </p>
+                    )}
+
+                    {!isInPanel && <SelectionBar selecting={selecting} />}
+                </div>
 
                 {state.type === 'running' ? (
                     <div className="flex min-h-0 flex-1 flex-col" onBlur={endSelectingOutside}>
-                        {isSelecting && <SelectingBar selecting={selecting} />}
+                        {isSelecting && (
+                            <div className={barsClassName}>
+                                <SelectingBar selecting={selecting} />
+                            </div>
+                        )}
 
                         <div className="flex min-h-0 flex-1">
                             {!isChatRight && chatSlot}
@@ -699,7 +743,12 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                         </div>
                     </div>
                 ) : (
-                    <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+                    <main
+                        className={twMerge(
+                            barsClassName,
+                            'flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center'
+                        )}
+                    >
                         {state.type === 'loading' && <p>The app is loading.</p>}
 
                         {state.type === 'starting' && <p>The app is starting.</p>}

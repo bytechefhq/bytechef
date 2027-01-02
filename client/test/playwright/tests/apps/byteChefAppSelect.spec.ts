@@ -53,7 +53,7 @@ const openPreview = async (page: Page, instanceId: string) => {
 };
 
 const getSelectionBar = (page: Page, part: string) =>
-    page.getByText(`Selected: ${part}. Your connected assistant can read it now.`);
+    page.getByText(`Selected: ${part}. Now say in the AI Hub what should change.`);
 
 const pointAt = (page: Page, {x, y}: {x: number; y: number}) =>
     expect(async () => {
