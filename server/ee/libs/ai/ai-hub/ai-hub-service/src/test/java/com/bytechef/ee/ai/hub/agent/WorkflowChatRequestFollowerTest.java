@@ -432,6 +432,27 @@ class WorkflowChatRequestFollowerTest {
     }
 
     @Test
+    void testARequestOfARunThatCalledTooManyWorkflowsIsStillFound() {
+        givenJob(job(Job.Status.STARTED, Map.of()));
+        givenCalledJob(calledApprovalJob(createJobResumeId(CALLED_JOB_ID)));
+        givenSuspend(Map.of(), Instant.now());
+
+        List<Long> calledJobIds = new ArrayList<>(List.of(CALLED_JOB_ID));
+
+        for (long calledJobId = 1000; calledJobId < 1300; calledJobId++) {
+            calledJobIds.add(calledJobId);
+
+            when(jobService.fetchJob(calledJobId)).thenReturn(
+                Optional.of(job(calledJobId, Job.Status.STARTED, Map.of())));
+        }
+
+        when(jobService.getChildJobIds(JOB_ID)).thenReturn(calledJobIds);
+
+        assertThat(workflowChatRequestFollower.fetchWaitingRequest(THREAD_ID, JOB_ID)
+            .orElseThrow()).containsEntry("askedJobId", CALLED_JOB_ID);
+    }
+
+    @Test
     void testARequestOfACalledWorkflowStaysOpenWhileItWaits() {
         givenRequest(calledJobResumeId);
         givenJob(job(Job.Status.STARTED, Map.of()));
