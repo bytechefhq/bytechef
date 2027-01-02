@@ -20,11 +20,14 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.data.table.execution.domain.CreateStrategy;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary;
 import com.bytechef.platform.data.table.execution.domain.ExternalIdPatch;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -189,6 +192,14 @@ public class RemoteDataTableRowServiceClient extends AbstractRemoteDataTableClie
 
     @Override
     public long countRows(long dataTableId, DataTableRowConditions conditions, long environmentId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public DataTableRowGroups summarizeRows(
+        long dataTableId, DataTableRowConditions conditions, DataTableRowSummary summary, Duration timeout,
+        long environmentId) {
+
         throw new UnsupportedOperationException();
     }
 

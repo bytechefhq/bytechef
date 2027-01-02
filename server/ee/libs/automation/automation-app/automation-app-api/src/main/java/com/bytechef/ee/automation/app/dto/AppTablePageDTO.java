@@ -7,11 +7,9 @@
 
 package com.bytechef.ee.automation.app.dto;
 
-import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
-import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
+import java.util.Map;
 
 /**
  * @version ee
@@ -19,7 +17,5 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("EI")
-public record ByteChefAppTableQueryDTO(
-    @Nullable List<List<DataTableRowFilter>> conditions, @Nullable List<DataTableRowSort> sorts, int limit,
-    int offset) {
+public record AppTablePageDTO(List<Map<String, Object>> rows, long total) {
 }

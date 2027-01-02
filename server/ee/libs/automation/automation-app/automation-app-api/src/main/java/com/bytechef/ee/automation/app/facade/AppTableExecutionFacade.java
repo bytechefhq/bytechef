@@ -7,8 +7,10 @@
 
 package com.bytechef.ee.automation.app.facade;
 
-import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
+import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import java.util.Map;
 
 /**
@@ -16,13 +18,15 @@ import java.util.Map;
  *
  * @author Ivica Cardic
  */
-public interface ByteChefAppTableExecutionFacade {
+public interface AppTableExecutionFacade {
 
     void delete(String key, long rowId);
 
     Map<String, Object> insert(String key, Map<String, Object> values);
 
-    ByteChefAppTablePageDTO list(String key, ByteChefAppTableQueryDTO query);
+    AppTablePageDTO list(String key, AppTableQueryDTO query);
+
+    AppTableSummaryDTO summarize(String key, AppTableSummaryQueryDTO query);
 
     Map<String, Object> update(String key, long rowId, Map<String, Object> values);
 }

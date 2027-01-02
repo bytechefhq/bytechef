@@ -1,12 +1,14 @@
-import {useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useInsertionEffect, useMemo, useRef, useState} from 'react';
 
 import {MAXIMUM_DOWNLOAD_ROWS} from '../shared/download';
 import {callServer} from './calls';
-import {reportError} from './errors';
-import {getAcknowledgedSequence} from './operationQueue';
-import {refreshAfterWrite, registerTableLoad} from './tableWrites';
+import {toConditions} from './conditions';
+import {UNREADABLE_ANSWER_MESSAGE} from './errors';
+import {type SummaryGroupType, type SummaryOptionsI, TIME_ZONE, loadSummary, refuseFunction} from './summaries';
+import {refreshAfterWrite} from './tableWrites';
+import {checkTableName, readOptions, serialize, toTableName, useServerData} from './useServerData';
 
-import type {ConditionI, FilterOperationType, RowIdType, TableQueryI} from './protocol';
+import type {CallRequestI, RowIdType, TableQueryI} from './protocol';
 import type {AppUserI} from './workerSource';
 
 export type RowType = {id: RowIdType} & Record<string, unknown>;
@@ -16,6 +18,14 @@ export interface TableOptionsI {
     limit?: number;
     offset?: number;
     sort?: {column: string; direction?: 'asc' | 'desc'};
+}
+
+interface SummaryStateI {
+    error: Error | null;
+    groups: SummaryGroupType[];
+    isLoading: boolean;
+    isTruncated: boolean;
+    timeZone: string;
 }
 
 interface TableStateI {
@@ -38,26 +48,20 @@ interface WorkflowStateI {
     isRunning: boolean;
 }
 
-const FILTER_OPERATIONS: Record<string, FilterOperationType> = {
-    contains: 'CONTAINS_IGNORE_CASE',
-    gt: 'GREATER',
-    gte: 'GREATER_EQUALS',
-    lt: 'LESS',
-    lte: 'LESS_EQUALS',
-    ne: 'NOT_EQUALS',
-};
-
 const ALL_ROWS_PAGE_SIZE = 200;
 const FIRST_POLL_DELAY = 1000;
+const INITIAL_SUMMARY_STATE: SummaryStateI = {
+    error: null,
+    groups: [],
+    isLoading: true,
+    isTruncated: false,
+    timeZone: TIME_ZONE,
+};
 const INITIAL_TABLE_STATE: TableStateI = {error: null, isLoading: true, rows: [], total: 0};
 const INITIAL_WORKFLOW_STATE: WorkflowStateI = {data: null, error: null, isRunning: false};
 const MAXIMUM_POLL_DELAY = 10_000;
-const MAXIMUM_QUICK_RELOADS = 10;
 const POLL_DELAY_FACTOR = 1.5;
-const QUICK_RELOAD_TIME = 1000;
-const SLOW_RELOAD_INTERVAL = 2000;
 const TOO_MANY_ROWS_MESSAGE = 'The table has more than 5,000 matching rows. Narrow the filter.';
-const UNREADABLE_ANSWER_MESSAGE = 'The server sent an answer the app cannot read.';
 
 let currentUser: AppUserI;
 
@@ -65,102 +69,51 @@ export function setUser(user: AppUserI) {
     currentUser = Object.freeze({...user});
 }
 
+export function useSummary(key: string, options: SummaryOptionsI) {
+    const {reload, state} = useServerData({
+        hookName: 'useSummary',
+        initialState: INITIAL_SUMMARY_STATE,
+        isOneAtATime: true,
+        key: toTableName(key),
+        load: loadSummary,
+        options: options || {},
+        replacer: refuseFunction,
+    });
+
+    return {...state, reload};
+}
+
 export function useTable(key: string, options: TableOptionsI = {}) {
-    const [keyedState, setKeyedState] = useState({key, state: INITIAL_TABLE_STATE});
+    const tableName = toTableName(key);
 
-    const lastLoadRef = useRef({quickReloads: 0, selection: '', sequence: 0, startedAt: -Infinity});
-    const latestRequestRef = useRef(0);
-    const loadRef = useRef<(() => Promise<void>) | null>(null);
+    const {reload, state} = useServerData({
+        hookName: 'useTable',
+        initialState: INITIAL_TABLE_STATE,
+        key: tableName,
+        load: loadRows,
+        options,
+    });
 
-    const selection = JSON.stringify([key, {...options, limit: undefined, offset: undefined}]);
-    const serializedOptions = JSON.stringify(options);
+    const serializedOptions = serialize(options);
 
-    const load = useCallback(async () => {
-        const request = ++latestRequestRef.current;
+    const loadAll = useCallback(async () => {
+        checkTableName('useTable', tableName);
 
-        lastLoadRef.current.startedAt = performance.now();
-
-        const updateState = (getNextState: (previousState: TableStateI) => TableStateI) => {
-            if (request === latestRequestRef.current) {
-                setKeyedState((previous) => ({
-                    key,
-                    state: getNextState(previous.key === key ? previous.state : INITIAL_TABLE_STATE),
-                }));
-            }
-        };
-
-        try {
-            const {rows, total} = await listRows(key, toQuery(JSON.parse(serializedOptions)));
-
-            updateState(() => ({error: null, isLoading: false, rows, total}));
-        } catch (error) {
-            updateState((previousState) => ({...previousState, error: error as Error, isLoading: false}));
-        }
-    }, [key, serializedOptions]);
-
-    const loadAll = useCallback(() => listAllRows(key, JSON.parse(serializedOptions)), [key, serializedOptions]);
-
-    const reload = useCallback(async () => {
-        await loadRef.current?.();
-    }, []);
+        return await listAllRows(tableName, readOptions('useTable', tableName, serializedOptions));
+    }, [serializedOptions, tableName]);
 
     const actions = useMemo(
         () => ({
-            insert: (values: Record<string, unknown>) =>
-                refreshAfterWrite(key, callServer({key, method: 'insert', values})),
+            insert: (values: Record<string, unknown>) => writeRow(tableName, {method: 'insert', values}),
             reload,
-            remove: (rowId: RowIdType) => refreshAfterWrite(key, callServer({key, method: 'delete', rowId})),
+            remove: (rowId: RowIdType) => writeRow(tableName, {method: 'delete', rowId}),
             update: (rowId: RowIdType, values: Record<string, unknown>) =>
-                refreshAfterWrite(key, callServer({key, method: 'update', rowId, values})),
+                writeRow(tableName, {method: 'update', rowId, values}),
         }),
-        [key, reload]
+        [reload, tableName]
     );
 
-    useEffect(() => registerTableLoad(key, reload), [key, reload]);
-
-    useEffect(() => {
-        const lastLoad = lastLoadRef.current;
-
-        const sequence = getAcknowledgedSequence();
-        const passedTime = performance.now() - lastLoad.startedAt;
-
-        const isSlowedDown = lastLoad.quickReloads > MAXIMUM_QUICK_RELOADS;
-
-        const isQuickReload =
-            selection !== lastLoad.selection &&
-            sequence === lastLoad.sequence &&
-            passedTime < (isSlowedDown ? SLOW_RELOAD_INTERVAL : QUICK_RELOAD_TIME);
-
-        lastLoad.quickReloads = isQuickReload ? lastLoad.quickReloads + 1 : 0;
-        lastLoad.selection = selection;
-        lastLoad.sequence = sequence;
-
-        loadRef.current = load;
-
-        let timeoutId: ReturnType<typeof setTimeout> | undefined;
-
-        if (lastLoad.quickReloads > MAXIMUM_QUICK_RELOADS) {
-            reportError(
-                new Error(
-                    `useTable('${key}') gets different options on every render, so it loads its rows again and again. ` +
-                        'Keep values such as new Date() in state or useMemo.'
-                ),
-                'render'
-            );
-
-            timeoutId = setTimeout(() => void load(), SLOW_RELOAD_INTERVAL - passedTime);
-        } else {
-            void load();
-        }
-
-        return () => {
-            clearTimeout(timeoutId);
-
-            loadRef.current = null;
-        };
-    }, [key, load, selection]);
-
-    return {...(keyedState.key === key ? keyedState.state : INITIAL_TABLE_STATE), ...actions, loadAll};
+    return {...state, ...actions, loadAll};
 }
 
 export function useUser() {
@@ -256,6 +209,12 @@ async function listRows(key: string, query: TableQueryI) {
     return page;
 }
 
+async function loadRows(key: string, options: TableOptionsI) {
+    const {rows, total} = await listRows(key, toQuery(options));
+
+    return {rows, total};
+}
+
 async function runWorkflow(key: string, input: Record<string, unknown>, signal?: AbortSignal) {
     let run = toRun(await callServer({input, key, method: 'runWorkflow'}));
     let delay = FIRST_POLL_DELAY;
@@ -281,10 +240,6 @@ async function runWorkflow(key: string, input: Record<string, unknown>, signal?:
     }
 }
 
-function isWithoutValue(value: unknown) {
-    return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
-}
-
 function sortRows(rows: RowType[], {column, direction}: {column: string; direction?: 'asc' | 'desc'}) {
     const isNumberColumn = rows.some((row) => typeof row[column] === 'number');
     const sign = direction === 'desc' ? -1 : 1;
@@ -306,24 +261,6 @@ function sortRows(rows: RowType[], {column, direction}: {column: string; directi
     });
 }
 
-function toConditions(column: string, test: unknown): ConditionI[] {
-    if (typeof test !== 'object' || test === null) {
-        return [isWithoutValue(test) ? {column, operation: 'EMPTY'} : {column, operation: 'EQUALS', value: test}];
-    }
-
-    return Object.entries(test).flatMap(([name, value]): ConditionI[] => {
-        if (!Object.hasOwn(FILTER_OPERATIONS, name)) {
-            throw new Error(`Unknown filter operation '${name}' for the column '${column}'.`);
-        }
-
-        if (isWithoutValue(value)) {
-            return name === 'ne' ? [{column, operation: 'NOT_EMPTY'}] : [];
-        }
-
-        return [{column, operation: FILTER_OPERATIONS[name], value}];
-    });
-}
-
 function toInput(input: unknown) {
     const isEvent = typeof (input as {preventDefault?: unknown} | null | undefined)?.preventDefault === 'function';
 
@@ -331,13 +268,7 @@ function toInput(input: unknown) {
 }
 
 function toQuery({filter, limit, offset, sort}: TableOptionsI) {
-    const query: TableQueryI = {};
-
-    const conditions = Object.entries(filter || {}).flatMap(([column, test]) => toConditions(column, test));
-
-    if (conditions.length > 0) {
-        query.conditions = [conditions];
-    }
+    const query: TableQueryI = toConditions(filter);
 
     if (sort) {
         query.sorts = [{column: sort.column, direction: sort.direction === 'desc' ? 'DESC' : 'ASC'}];
@@ -380,4 +311,10 @@ function wait(delay: number, signal?: AbortSignal) {
 
         signal?.addEventListener('abort', stopWaiting);
     });
+}
+
+async function writeRow(key: string, request: Omit<CallRequestI, 'key'>) {
+    checkTableName('useTable', key);
+
+    return await refreshAfterWrite(key, callServer({...request, key}));
 }

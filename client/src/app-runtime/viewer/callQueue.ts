@@ -33,6 +33,7 @@ export function createCallQueue({
     const waitingCalls: WaitingCallI[] = [];
 
     let isStopped = false;
+    let isSummarizing = false;
     let runningCount = 0;
     let startTimes: number[] = [];
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -40,7 +41,13 @@ export function createCallQueue({
     const startNext = () => {
         clearTimeout(timeoutId);
 
-        while (!isStopped && waitingCalls.length > 0 && runningCount < concurrency) {
+        while (!isStopped && runningCount < concurrency) {
+            const nextIndex = waitingCalls.findIndex(({call}) => call.method !== 'summarize' || !isSummarizing);
+
+            if (nextIndex < 0) {
+                return;
+            }
+
             const now = performance.now();
 
             startTimes = startTimes.filter((startTime) => now - startTime < WINDOW_TIME);
@@ -53,12 +60,17 @@ export function createCallQueue({
 
             startTimes.push(now);
 
-            void run(waitingCalls.shift()!);
+            const [nextCall] = waitingCalls.splice(nextIndex, 1);
+
+            void run(nextCall);
         }
     };
 
     const run = async ({call, reject, resolve}: WaitingCallI) => {
+        const isSummary = call.method === 'summarize';
+
         runningCount++;
+        isSummarizing ||= isSummary;
 
         try {
             resolve(await send(call, abortController.signal));
@@ -66,6 +78,7 @@ export function createCallQueue({
             reject(error);
         } finally {
             runningCount--;
+            isSummarizing &&= !isSummary;
 
             startNext();
         }

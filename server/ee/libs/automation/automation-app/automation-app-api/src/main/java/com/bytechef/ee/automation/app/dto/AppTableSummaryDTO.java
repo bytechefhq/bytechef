@@ -7,9 +7,9 @@
 
 package com.bytechef.ee.automation.app.dto;
 
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
-import java.util.Map;
 
 /**
  * @version ee
@@ -17,5 +17,5 @@ import java.util.Map;
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("EI")
-public record ByteChefAppTablePageDTO(List<Map<String, Object>> rows, long total) {
+public record AppTableSummaryDTO(List<Group> groups, boolean truncated, String timeZone) {
 }

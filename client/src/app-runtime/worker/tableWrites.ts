@@ -1,7 +1,11 @@
 type LoadType = () => Promise<void>;
 
+interface LoadOptionsI {
+    isAwaited: boolean;
+}
+
 interface TableI {
-    loads: Set<LoadType>;
+    loads: Map<LoadType, LoadOptionsI>;
     openWrites: number;
     refresh: RefreshI | null;
 }
@@ -15,10 +19,10 @@ const MAXIMUM_REFRESH_DELAY = 1000;
 
 const tables = new Map<string, TableI>();
 
-export function registerTableLoad(key: string, load: LoadType) {
+export function registerTableLoad(key: string, load: LoadType, options: LoadOptionsI) {
     const {loads} = getTable(key);
 
-    loads.add(load);
+    loads.set(load, options);
 
     return () => {
         loads.delete(load);
@@ -66,7 +70,13 @@ function createRefresh(table: TableI): RefreshI {
 
             table.refresh = null;
 
-            resolve(Promise.all([...table.loads].map((load) => load())));
+            const startedLoads = [...table.loads].map(([load, {isAwaited}]) => {
+                const loading = load();
+
+                return isAwaited ? loading : undefined;
+            });
+
+            resolve(Promise.all(startedLoads));
         };
     });
 
@@ -76,7 +86,7 @@ function createRefresh(table: TableI): RefreshI {
 }
 
 function getTable(key: string) {
-    const table: TableI = tables.get(key) || {loads: new Set(), openWrites: 0, refresh: null};
+    const table: TableI = tables.get(key) || {loads: new Map(), openWrites: 0, refresh: null};
 
     tables.set(key, table);
 

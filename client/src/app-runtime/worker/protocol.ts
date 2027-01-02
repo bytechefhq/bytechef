@@ -50,13 +50,26 @@ export interface TableQueryI {
     sorts?: {column: string; direction: 'ASC' | 'DESC'}[];
 }
 
+export type SummaryFunctionType = 'AVERAGE' | 'COUNT' | 'MAXIMUM' | 'MINIMUM' | 'SUM';
+
+export type SummaryUnitType = 'DAY' | 'MONTH' | 'QUARTER' | 'WEEK' | 'YEAR';
+
+export interface SummaryQueryI {
+    conditions?: ConditionI[][];
+    groupBy?: {column: string; unit?: SummaryUnitType}[];
+    limit?: number;
+    measures: {column?: string; function: SummaryFunctionType; name: string}[];
+    sorts?: {column: string; direction: 'ASC' | 'DESC'}[];
+    timeZone?: string;
+}
+
 export type RowIdType = number | string;
 
 export interface CallRequestI {
     input?: Record<string, unknown>;
     key?: string;
-    method: 'delete' | 'getRun' | 'insert' | 'list' | 'runWorkflow' | 'update';
-    query?: TableQueryI;
+    method: 'delete' | 'getRun' | 'insert' | 'list' | 'runWorkflow' | 'summarize' | 'update';
+    query?: SummaryQueryI | TableQueryI;
     rowId?: RowIdType;
     runId?: string;
     values?: Record<string, unknown>;

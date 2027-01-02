@@ -2,6 +2,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {CallError, UnreachableError, createCallSender} from '../callSender';
 
+import type {CallRequestI} from '../../worker/protocol';
+
 const toProblem = (status: number, detail?: unknown, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(detail === undefined ? {status} : {detail, status}), {
         headers: {'Content-Type': 'application/problem+json', ...headers},
@@ -10,7 +12,7 @@ const toProblem = (status: number, detail?: unknown, headers: Record<string, str
 
 describe('createCallSender', () => {
     let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
-    let wait: ReturnType<typeof vi.fn<(milliseconds: number) => Promise<void>>>;
+    let wait: ReturnType<typeof vi.fn<(milliseconds: number, signal?: AbortSignal) => Promise<void>>>;
 
     beforeEach(() => {
         document.cookie = 'XSRF-TOKEN=token%2B1';
@@ -61,14 +63,14 @@ describe('createCallSender', () => {
             .mockResolvedValueOnce(new Response('{"runId":"run-1"}'));
 
         expect(await createCallSender('7', wait)({method: 'getRun', runId: 'run-1'})).toEqual({runId: 'run-1'});
-        expect(wait.mock.calls).toEqual([[7000], [60_000]]);
+        expect(wait.mock.calls.map(([milliseconds]) => milliseconds)).toEqual([7000, 60_000]);
 
         fetchMock.mockReset();
         fetchMock.mockImplementation(async () => toProblem(429, 'Too many calls', {'Retry-After': 'soon'}));
 
         await expect(createCallSender('7', wait)({method: 'getRun', runId: 'run-1'})).rejects.toThrow('Too many calls');
         expect(fetchMock).toHaveBeenCalledTimes(4);
-        expect(wait.mock.calls.slice(2)).toEqual([[1000], [1000], [1000]]);
+        expect(wait.mock.calls.slice(2).map(([milliseconds]) => milliseconds)).toEqual([1000, 1000, 1000]);
     });
 
     it('does not send a waiting call again after the app was stopped', async () => {
@@ -135,5 +137,173 @@ describe('createCallSender', () => {
             createCallSender('7', wait)({key: 'requests', method: 'insert', values: {item: 'ž'.repeat(600_000)}})
         ).rejects.toThrow('A call can send at most 1 MB.');
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('createCallSender when no place for a summary is free', () => {
+    const SUMMARY: CallRequestI = {
+        key: 'requests',
+        method: 'summarize',
+        query: {measures: [{function: 'COUNT', name: 'requests'}]},
+    };
+
+    let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
+    let sentAt: number[];
+
+    const answerBusy = (retryAfter: string) => {
+        fetchMock.mockImplementation(async () => {
+            sentAt.push(performance.now() - startTime);
+
+            return toProblem(429, 'Too many summaries', {'Retry-After': retryAfter});
+        });
+    };
+
+    const send = (call: CallRequestI, signal?: AbortSignal) => {
+        const outcome: {error?: unknown; value?: unknown} = {};
+
+        createCallSender('7')(call, signal).then(
+            (value) => (outcome.value = value),
+            (error: unknown) => (outcome.error = error)
+        );
+
+        return outcome;
+    };
+
+    let startTime: number;
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+
+        fetchMock = vi.fn<typeof fetch>();
+        sentAt = [];
+        startTime = performance.now();
+
+        vi.stubGlobal('fetch', fetchMock);
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+
+    it('tries again after the named time until a wait would end after 60 seconds', async () => {
+        answerBusy('2');
+
+        const outcome = send(SUMMARY);
+
+        await vi.advanceTimersByTimeAsync(59_999);
+
+        expect(outcome.error).toBeUndefined();
+
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(sentAt).toEqual(Array.from({length: 31}, (_, index) => index * 2000));
+        expect(outcome.error).toEqual(new CallError('Too many summaries'));
+    });
+
+    it.each([undefined, '0', '-5'])('waits a second when the server names the time %s', async (retryAfter) => {
+        fetchMock
+            .mockResolvedValueOnce(toProblem(429, 'Busy', retryAfter === undefined ? {} : {'Retry-After': retryAfter}))
+            .mockResolvedValue(new Response('{"groups":[]}'));
+
+        const outcome = send(SUMMARY);
+
+        await vi.advanceTimersByTimeAsync(999);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(outcome.value).toEqual({groups: []});
+    });
+
+    it('gives the answer of a later try', async () => {
+        answerBusy('2');
+
+        const outcome = send(SUMMARY);
+
+        await vi.advanceTimersByTimeAsync(9000);
+
+        fetchMock.mockResolvedValue(new Response('{"groups":[]}'));
+
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(outcome.value).toEqual({groups: []});
+    });
+
+    it('does not wait for a time that ends after 60 seconds of the first try', async () => {
+        fetchMock
+            .mockImplementationOnce(
+                () =>
+                    new Promise((resolve) =>
+                        setTimeout(() => resolve(toProblem(429, 'Busy', {'Retry-After': '60'})), 59_000)
+                    )
+            )
+            .mockResolvedValue(new Response('{}'));
+
+        const outcome = send(SUMMARY);
+
+        await vi.advanceTimersByTimeAsync(59_000);
+
+        expect(outcome.error).toEqual(new CallError('Busy'));
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not shorten a longer wait than 60 seconds', async () => {
+        answerBusy('900');
+
+        const outcome = send(SUMMARY);
+
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(outcome.error).toEqual(new CallError('Too many summaries'));
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops every other method after three retries', async () => {
+        answerBusy('2');
+
+        const outcome = send({key: 'requests', method: 'list', query: {}});
+
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(sentAt).toEqual([0, 2000, 4000, 6000]);
+        expect(outcome.error).toEqual(new CallError('Too many summaries'));
+    });
+
+    it('ends the waiting when the app is stopped', async () => {
+        const abortController = new AbortController();
+
+        answerBusy('30');
+
+        const outcome = send(SUMMARY, abortController.signal);
+
+        await vi.advanceTimersByTimeAsync(1000);
+
+        abortController.abort();
+
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(outcome.error).toEqual(new Error('The app is stopped.'));
+        expect(vi.getTimerCount()).toBe(0);
+
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts no waiting when the app was stopped before the answer', async () => {
+        const abortController = new AbortController();
+
+        answerBusy('30');
+
+        const outcome = send(SUMMARY, abortController.signal);
+
+        abortController.abort();
+
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(outcome.error).toEqual(new Error('The app is stopped.'));
+        expect(vi.getTimerCount()).toBe(0);
     });
 });

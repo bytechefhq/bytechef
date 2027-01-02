@@ -19,10 +19,13 @@ package com.bytechef.platform.data.table.execution.service;
 import com.bytechef.platform.data.table.execution.domain.CreateStrategy;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary;
 import com.bytechef.platform.data.table.execution.domain.ExternalIdPatch;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -143,6 +146,10 @@ public interface DataTableRowService {
         int offset, List<String> expand, long environmentId);
 
     long countRows(long dataTableId, DataTableRowConditions conditions, long environmentId);
+
+    DataTableRowGroups summarizeRows(
+        long dataTableId, DataTableRowConditions conditions, DataTableRowSummary summary, Duration timeout,
+        long environmentId);
 
     Optional<DataTableRow> fetchRowByExternalId(long dataTableId, String externalId, long environmentId);
 

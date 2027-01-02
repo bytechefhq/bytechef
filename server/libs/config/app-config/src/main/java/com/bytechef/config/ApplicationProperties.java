@@ -965,6 +965,8 @@ public class ApplicationProperties implements InitializingBean {
 
         private BytechefHosting bytechefHosting = new BytechefHosting();
 
+        private DataTable dataTable = new DataTable();
+
         /**
          * Following deployments that a hosting provider builds
          */
@@ -989,6 +991,10 @@ public class ApplicationProperties implements InitializingBean {
             return bytechefHosting;
         }
 
+        public DataTable getDataTable() {
+            return dataTable;
+        }
+
         public Deployment getDeployment() {
             return deployment;
         }
@@ -1007,6 +1013,10 @@ public class ApplicationProperties implements InitializingBean {
 
         public void setBytechefHosting(BytechefHosting bytechefHosting) {
             this.bytechefHosting = bytechefHosting;
+        }
+
+        public void setDataTable(DataTable dataTable) {
+            this.dataTable = dataTable;
         }
 
         public void setDeployment(Deployment deployment) {
@@ -1045,6 +1055,19 @@ public class ApplicationProperties implements InitializingBean {
 
             public void setMaxRequestBytes(long maxRequestBytes) {
                 this.maxRequestBytes = maxRequestBytes;
+            }
+        }
+
+        public static class DataTable {
+
+            private Duration summaryTimeout;
+
+            public Duration getSummaryTimeout() {
+                return summaryTimeout;
+            }
+
+            public void setSummaryTimeout(Duration summaryTimeout) {
+                this.summaryTimeout = summaryTimeout;
             }
         }
 

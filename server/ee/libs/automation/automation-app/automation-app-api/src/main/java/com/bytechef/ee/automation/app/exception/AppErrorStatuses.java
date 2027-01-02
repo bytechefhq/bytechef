@@ -78,7 +78,9 @@ public final class AppErrorStatuses {
             return HttpStatus.CONFLICT;
         }
 
-        if (errorKey == AppErrorType.APP_EXECUTION_TIMEOUT.getErrorKey()) {
+        if (errorKey == AppErrorType.APP_EXECUTION_TIMEOUT.getErrorKey() ||
+            errorKey == AppErrorType.APP_DATA_TABLE_TIMEOUT.getErrorKey()) {
+
             return HttpStatus.GATEWAY_TIMEOUT;
         }
 

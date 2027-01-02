@@ -33,6 +33,10 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
+import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryDTO;
+import com.bytechef.ee.automation.app.dto.AppTableSummaryQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunStatus;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
@@ -40,14 +44,13 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
-import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
+import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
-import com.bytechef.ee.automation.app.facade.ByteChefAppTableExecutionFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.security.AppUser;
@@ -60,7 +63,10 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowGroups.Group;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowSort;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Function;
+import com.bytechef.platform.data.table.execution.domain.DataTableRowSummary.Measure;
 import com.bytechef.platform.security.service.ApiKeyService;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
@@ -74,6 +80,7 @@ import java.sql.Date;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -158,6 +165,8 @@ class ByteChefAppCallApiControllerIntTest {
     private static final String RUN_WORKFLOW_BODY = "{\"method\":\"runWorkflow\",\"key\":\"approve\"}";
     private static final String SOURCE_PATH = "/api/automation/internal/bytechef-app-instances/{id}/source";
     private static final String SESSION_PRINCIPAL_PATH = "/api/automation/internal/principal";
+    private static final String SUMMARIZE_BODY = summarizeBody(
+        "{\"measures\":[{\"name\":\"rows\",\"function\":\"COUNT\"}]}");
 
     private final String appKey = String.valueOf(TenantKey.of());
 
@@ -201,7 +210,7 @@ class ByteChefAppCallApiControllerIntTest {
     private ByteChefAppSourceFacade byteChefAppSourceFacade;
 
     @MockitoBean
-    private ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade;
+    private AppTableExecutionFacade appTableExecutionFacade;
 
     @MockitoBean(name = "corsConfigurationSource")
     private CorsConfigurationSource corsConfigurationSource;
@@ -241,8 +250,8 @@ class ByteChefAppCallApiControllerIntTest {
         when(appService.fetchApp(1L)).thenReturn(Optional.of(app));
         when(userService.fetchCurrentUser()).thenAnswer(
             invocation -> Optional.of(user(SecurityUtils.getCurrentUserLogin())));
-        when(byteChefAppTableExecutionFacade.list(anyString(), any()))
-            .thenReturn(new ByteChefAppTablePageDTO(List.of(), 0));
+        when(appTableExecutionFacade.list(anyString(), any()))
+            .thenReturn(new AppTablePageDTO(List.of(), 0));
     }
 
     @Test
@@ -311,8 +320,8 @@ class ByteChefAppCallApiControllerIntTest {
 
     @Test
     void testList() throws Exception {
-        when(byteChefAppTableExecutionFacade.list(eq("requests"), any()))
-            .thenReturn(new ByteChefAppTablePageDTO(List.of(Map.of("id", 7L, "status", "Waiting")), 41));
+        when(appTableExecutionFacade.list(eq("requests"), any()))
+            .thenReturn(new AppTablePageDTO(List.of(Map.of("id", 7L, "status", "Waiting")), 41));
 
         call(
             session("viewer"),
@@ -328,7 +337,7 @@ class ByteChefAppCallApiControllerIntTest {
                             JsonCompareMode.STRICT));
 
         assertThat(captureQuery()).isEqualTo(
-            new ByteChefAppTableQueryDTO(
+            new AppTableQueryDTO(
                 List.of(
                     List.of(
                         new DataTableRowFilter(
@@ -345,7 +354,84 @@ class ByteChefAppCallApiControllerIntTest {
     void testListWithoutQueryReadsTheFirstFiftyRows(String body) throws Exception {
         call(session("viewer"), body).andExpect(status().isOk());
 
-        assertThat(captureQuery()).isEqualTo(new ByteChefAppTableQueryDTO(List.of(), List.of(), 50, 0));
+        assertThat(captureQuery()).isEqualTo(new AppTableQueryDTO(List.of(), List.of(), 50, 0));
+    }
+
+    @Test
+    void testSummarize() throws Exception {
+        Map<String, Object> keys = new LinkedHashMap<>();
+
+        keys.put("created", LocalDate.of(2026, 12, 1));
+        keys.put("status", null);
+
+        Map<String, Object> values = new LinkedHashMap<>();
+
+        values.put("rows", 3L);
+        values.put("total", new BigDecimal("9007199254740993.000000000"));
+        values.put("average", new BigDecimal("10000000.6666667"));
+        values.put("firstDay", Date.valueOf("2026-12-02"));
+        values.put("lastTime", Timestamp.from(Instant.parse("2026-12-16T23:30:00Z")));
+
+        when(appTableExecutionFacade.summarize(eq("requests"), any()))
+            .thenReturn(new AppTableSummaryDTO(List.of(new Group(keys, values)), true, "Europe/Zagreb"));
+
+        call(session("viewer"), SUMMARIZE_BODY)
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(
+                content().string(
+                    "{\"groups\":[{\"keys\":{\"created\":\"2026-12-01\",\"status\":null}," +
+                        "\"values\":{\"rows\":3,\"total\":\"9007199254740993\",\"average\":10000000.6666667," +
+                        "\"firstDay\":\"2026-12-02\",\"lastTime\":\"2026-12-16T23:30:00Z\"}}]," +
+                        "\"isTruncated\":true,\"timeZone\":\"Europe/Zagreb\"}"));
+
+        verify(appTableExecutionFacade).summarize(
+            "requests",
+            new AppTableSummaryQueryDTO(
+                List.of(), List.of(), List.of(new Measure("rows", Function.COUNT, null)), List.of(), 100, null));
+    }
+
+    @Test
+    void testSummarizeOverTheTimeoutIs504() throws Exception {
+        when(appTableExecutionFacade.summarize(anyString(), any())).thenThrow(
+            new ConfigurationException("Told to the viewer", AppErrorType.APP_DATA_TABLE_TIMEOUT));
+
+        call(session("viewer"), SUMMARIZE_BODY)
+            .andExpect(status().isGatewayTimeout())
+            .andExpect(jsonPath("$.detail").value("Told to the viewer"))
+            .andExpect(jsonPath("$.errorCode").value("APP_DATA_TABLE_TIMEOUT"))
+            .andExpect(jsonPath("$.errorKey").value(193));
+    }
+
+    @Test
+    void testSummarizeWithoutAFreePlaceIs429() throws Exception {
+        when(appTableExecutionFacade.summarize(anyString(), any())).thenThrow(
+            new ByteChefAppCallLimitExceededException(2));
+
+        call(session("viewer"), SUMMARIZE_BODY)
+            .andExpect(status().isTooManyRequests())
+            .andExpect(header().string("Retry-After", "2"))
+            .andExpect(jsonPath("$.errorCode").value("APP_CALL_LIMIT_EXCEEDED"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("summariesAtTheLimits")
+    void testSummaryAtItsLimitsIsTaken(String query) throws Exception {
+        when(appTableExecutionFacade.summarize(anyString(), any()))
+            .thenReturn(new AppTableSummaryDTO(List.of(), false, "UTC"));
+
+        call(session("viewer"), summarizeBody(query)).andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @MethodSource("malformedSummaries")
+    void testMalformedSummaryIs400(String query) throws Exception {
+        assertMalformed(summarizeBody(query));
+    }
+
+    @Test
+    void testSummarizeWithoutAQueryIs400() throws Exception {
+        assertMalformed("{\"method\":\"summarize\",\"key\":\"requests\"}");
     }
 
     @Test
@@ -356,7 +442,7 @@ class ByteChefAppCallApiControllerIntTest {
         values.put("amount", 12.5);
         values.put("note", null);
 
-        when(byteChefAppTableExecutionFacade.insert("requests", values))
+        when(appTableExecutionFacade.insert("requests", values))
             .thenReturn(Map.of("id", 8L, "title", "Laptop"));
 
         call(
@@ -372,7 +458,7 @@ class ByteChefAppCallApiControllerIntTest {
         "9007199254740993", "\"9007199254740993\""
     })
     void testUpdateTakesTheRowIdAsANumberOrAsText(String rowId) throws Exception {
-        when(byteChefAppTableExecutionFacade.update("requests", 9007199254740993L, Map.of("title", "Phone")))
+        when(appTableExecutionFacade.update("requests", 9007199254740993L, Map.of("title", "Phone")))
             .thenReturn(Map.of("id", 9007199254740993L, "title", "Phone"));
 
         call(
@@ -390,7 +476,7 @@ class ByteChefAppCallApiControllerIntTest {
             .andExpect(status().isOk())
             .andExpect(content().string("{}"));
 
-        verify(byteChefAppTableExecutionFacade).delete("requests", 7L);
+        verify(appTableExecutionFacade).delete("requests", 7L);
     }
 
     @Test
@@ -410,8 +496,8 @@ class ByteChefAppCallApiControllerIntTest {
         row.put("tooManyDigits", new BigDecimal("1234567890.123456789"));
         row.put("negative", new BigDecimal("-12345678901234567890.5"));
 
-        when(byteChefAppTableExecutionFacade.list(eq("requests"), any()))
-            .thenReturn(new ByteChefAppTablePageDTO(List.of(row), 1));
+        when(appTableExecutionFacade.list(eq("requests"), any()))
+            .thenReturn(new AppTablePageDTO(List.of(row), 1));
 
         call(session("viewer"), LIST_BODY)
             .andExpect(status().isOk())
@@ -452,7 +538,7 @@ class ByteChefAppCallApiControllerIntTest {
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.errorCode").value("ACCESS_DENIED"));
 
-        verifyNoInteractions(appWorkflowExecutionFacade, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(appWorkflowExecutionFacade, appTableExecutionFacade);
     }
 
     @Test
@@ -474,7 +560,7 @@ class ByteChefAppCallApiControllerIntTest {
             missingScopeBody.replace("/12/", "/99999999999999999999/"));
         assertThat(getForbiddenBody("abc")).isEqualTo(missingScopeBody.replace("/12/", "/abc/"));
 
-        verifyNoInteractions(appWorkflowExecutionFacade, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(appWorkflowExecutionFacade, appTableExecutionFacade);
     }
 
     @Test
@@ -492,7 +578,7 @@ class ByteChefAppCallApiControllerIntTest {
 
         assertThat(getForbiddenBody("12")).isEqualTo(missingScopeBody);
 
-        verifyNoInteractions(appWorkflowExecutionFacade, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(appWorkflowExecutionFacade, appTableExecutionFacade);
     }
 
     @Test
@@ -506,14 +592,14 @@ class ByteChefAppCallApiControllerIntTest {
 
         call(session("viewer"), LIST_BODY).andExpect(status().isOk());
 
-        verify(byteChefAppTableExecutionFacade).list(eq("requests"), any());
+        verify(appTableExecutionFacade).list(eq("requests"), any());
     }
 
     @Test
     void testProductionInstanceTakesCallsWithAppUseOnly() throws Exception {
         call(session("viewer"), LIST_BODY).andExpect(status().isOk());
 
-        verify(byteChefAppTableExecutionFacade).list(eq("requests"), any());
+        verify(appTableExecutionFacade).list(eq("requests"), any());
         verify(permissionService, never()).hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_MANAGE");
     }
 
@@ -530,7 +616,7 @@ class ByteChefAppCallApiControllerIntTest {
         mockMvc.perform(requestBuilder.cookie(new Cookie("XSRF-TOKEN", CSRF_TOKEN)))
             .andExpect(status().isForbidden());
 
-        verifyNoInteractions(permissionService, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(permissionService, appTableExecutionFacade);
     }
 
     @Test
@@ -538,7 +624,7 @@ class ByteChefAppCallApiControllerIntTest {
         mockMvc.perform(callRequest(LIST_BODY))
             .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(permissionService, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(permissionService, appTableExecutionFacade);
     }
 
     @Test
@@ -552,7 +638,7 @@ class ByteChefAppCallApiControllerIntTest {
         mockMvc.perform(callRequest(LIST_BODY).header("X-App-Key", appKey))
             .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(permissionService, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(permissionService, appTableExecutionFacade);
     }
 
     @Test
@@ -652,7 +738,7 @@ class ByteChefAppCallApiControllerIntTest {
             .andReturn();
 
         assertNothingInternal(mvcResult);
-        verifyNoInteractions(appWorkflowExecutionFacade, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(appWorkflowExecutionFacade, appTableExecutionFacade);
 
         call(session("viewer"), largestBody).andExpect(status().isOk());
     }
@@ -680,7 +766,7 @@ class ByteChefAppCallApiControllerIntTest {
         mockMvc.perform(requestBuilder)
             .andExpect(status().isUnsupportedMediaType());
 
-        verifyNoInteractions(byteChefAppTableExecutionFacade);
+        verifyNoInteractions(appTableExecutionFacade);
     }
 
     @Test
@@ -695,7 +781,7 @@ class ByteChefAppCallApiControllerIntTest {
         when(permissionService.hasResourceScope(appInstanceId, "AppInstance", "APP_USE")).thenReturn(true);
         when(appInstanceService.fetchAppInstance(appInstanceId))
             .thenReturn(Optional.of(appInstance(appInstanceId, AppHostingTarget.BYTECHEF)));
-        when(byteChefAppTableExecutionFacade.list(anyString(), any())).thenThrow(new IllegalStateException());
+        when(appTableExecutionFacade.list(anyString(), any())).thenThrow(new IllegalStateException());
 
         bytechefHosting.setCallsPerMinute(2);
 
@@ -749,7 +835,7 @@ class ByteChefAppCallApiControllerIntTest {
     @ParameterizedTest
     @MethodSource("appErrors")
     void testAppErrorsAnswerTheirStatusAndName(AppErrorType errorType, int expectedStatus) throws Exception {
-        when(byteChefAppTableExecutionFacade.list(anyString(), any())).thenThrow(
+        when(appTableExecutionFacade.list(anyString(), any())).thenThrow(
             new ConfigurationException("Told to the viewer", new SQLException("SELECT secret"), errorType));
 
         MvcResult mvcResult = call(session("viewer"), LIST_BODY)
@@ -768,7 +854,7 @@ class ByteChefAppCallApiControllerIntTest {
     @ParameterizedTest
     @MethodSource("unexpectedExceptions")
     void testUnexpectedExceptionIs500WithAGeneralMessage(Exception exception) throws Exception {
-        doThrow(exception).when(byteChefAppTableExecutionFacade)
+        doThrow(exception).when(appTableExecutionFacade)
             .delete(anyString(), anyLong());
 
         MvcResult mvcResult = call(session("viewer"), DELETE_BODY)
@@ -796,7 +882,7 @@ class ByteChefAppCallApiControllerIntTest {
             appPrincipalReference.set(AppPrincipal.getCurrent());
 
             return null;
-        }).when(byteChefAppTableExecutionFacade)
+        }).when(appTableExecutionFacade)
             .delete(anyString(), anyLong());
 
         try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
@@ -829,14 +915,14 @@ class ByteChefAppCallApiControllerIntTest {
         when(permissionService.hasResourceScope(otherAppInstanceId, "AppInstance", "APP_USE")).thenReturn(true);
         when(appInstanceService.fetchAppInstance(otherAppInstanceId))
             .thenReturn(Optional.of(appInstance(otherAppInstanceId, AppHostingTarget.BYTECHEF)));
-        when(byteChefAppTableExecutionFacade.list(anyString(), any())).thenAnswer(invocation -> {
+        when(appTableExecutionFacade.list(anyString(), any())).thenAnswer(invocation -> {
             cyclicBarrier.await(30, TimeUnit.SECONDS);
 
             AppPrincipal appPrincipal = AppPrincipal.getCurrent();
 
             cyclicBarrier.await(30, TimeUnit.SECONDS);
 
-            return new ByteChefAppTablePageDTO(List.of(), appPrincipal.appInstanceId());
+            return new AppTablePageDTO(List.of(), appPrincipal.appInstanceId());
         });
 
         try (ExecutorService executorService = Executors.newFixedThreadPool(2)) {
@@ -861,7 +947,7 @@ class ByteChefAppCallApiControllerIntTest {
     void testSessionStillWorksAfterAFailedCall() throws Exception {
         MockHttpSession session = session("viewer");
 
-        when(byteChefAppTableExecutionFacade.list(anyString(), any())).thenThrow(new IllegalStateException());
+        when(appTableExecutionFacade.list(anyString(), any())).thenThrow(new IllegalStateException());
 
         call(session, LIST_BODY).andExpect(status().isInternalServerError());
 
@@ -1171,7 +1257,8 @@ class ByteChefAppCallApiControllerIntTest {
             Arguments.of(AppErrorType.APP_DATA_TABLE_UNAVAILABLE, 409),
             Arguments.of(AppErrorType.APP_DATA_TABLE_REQUEST_INVALID, 400),
             Arguments.of(AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND, 404),
-            Arguments.of(AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED, 507));
+            Arguments.of(AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED, 507),
+            Arguments.of(AppErrorType.APP_DATA_TABLE_TIMEOUT, 504));
     }
 
     static Stream<String> queriesAtTheLimits() {
@@ -1183,6 +1270,37 @@ class ByteChefAppCallApiControllerIntTest {
         return Stream.of(
             conditionsQuery(21, 1), conditionsQuery(21, 0), conditionsQuery(1, 101), conditionsQuery(17, 6),
             sortsQuery(11), inQuery(501));
+    }
+
+    static Stream<String> malformedSummaries() {
+        String measures = "\"measures\":[{\"name\":\"rows\",\"function\":\"COUNT\"}]";
+
+        return Stream.of(
+            summaryQuery(3, 1, 0), summaryQuery(0, 6, 0), summaryQuery(0, 0, 0), summaryQuery(0, 1, 8), "{}", "null",
+            "[]", "{\"measures\":{}}", "{\"measures\":[\"leakedMarker\"]}",
+            "{\"leakedMarker\":1," + measures + "}", "{\"offset\":0," + measures + "}",
+            "{\"limit\":\"leakedMarker\"," + measures + "}", "{\"timeZone\":1," + measures + "}",
+            "{\"groupBy\":{\"column\":\"leakedMarker\"}," + measures + "}",
+            "{\"groupBy\":[\"leakedMarker\"]," + measures + "}", "{\"groupBy\":[{}]," + measures + "}",
+            "{\"groupBy\":[{\"column\":\"created\",\"unit\":\"month\"}]," + measures + "}",
+            "{\"groupBy\":[{\"column\":\"created\",\"unit\":1}]," + measures + "}",
+            "{\"groupBy\":[{\"column\":\"created\",\"leakedMarker\":1}]," + measures + "}",
+            "{\"sorts\":[{\"column\":\"rows\",\"direction\":\"desc\"}]," + measures + "}",
+            measureQuery("\"name\":\"leakedMarker\""), measureQuery("\"function\":\"COUNT\""),
+            measureQuery("\"name\":\"leakedMarker\",\"function\":\"count\""),
+            measureQuery("\"name\":\" \",\"function\":\"COUNT\""),
+            measureQuery("\"name\":\"" + "a".repeat(101) + "\",\"function\":\"COUNT\""),
+            measureQuery("\"name\":\"leakedMarker\",\"function\":\"COUNT\",\"column\":\"amount\""),
+            measureQuery("\"name\":\"leakedMarker\",\"function\":\"SUM\""),
+            measureQuery("\"name\":\"leakedMarker\",\"function\":\"SUM\",\"column\":\" \""),
+            measureQuery("\"name\":\"rows\",\"function\":\"COUNT\",\"leakedMarker\":1"));
+    }
+
+    static Stream<String> summariesAtTheLimits() {
+        return Stream.of(
+            summaryQuery(2, 5, 7), measureQuery("\"name\":\"" + "a".repeat(100) + "\",\"function\":\"COUNT\""),
+            "{\"groupBy\":[{\"column\":\"status\",\"unit\":null}],\"timeZone\":null,\"measures\":[" +
+                "{\"name\":\"rows\",\"function\":\"COUNT\",\"column\":null}]}");
     }
 
     static Stream<Arguments> publishedSourceErrors() {
@@ -1237,7 +1355,7 @@ class ByteChefAppCallApiControllerIntTest {
         assertThat(response.getContentAsString()).hasSizeLessThan(400)
             .doesNotContain(MARKER);
 
-        verifyNoInteractions(appWorkflowExecutionFacade, byteChefAppTableExecutionFacade);
+        verifyNoInteractions(appWorkflowExecutionFacade, appTableExecutionFacade);
     }
 
     private static void assertNothingInternal(MvcResult mvcResult) throws Exception {
@@ -1282,11 +1400,11 @@ class ByteChefAppCallApiControllerIntTest {
                 .content(body));
     }
 
-    private ByteChefAppTableQueryDTO captureQuery() {
-        ArgumentCaptor<ByteChefAppTableQueryDTO> queryArgumentCaptor = ArgumentCaptor.forClass(
-            ByteChefAppTableQueryDTO.class);
+    private AppTableQueryDTO captureQuery() {
+        ArgumentCaptor<AppTableQueryDTO> queryArgumentCaptor = ArgumentCaptor.forClass(
+            AppTableQueryDTO.class);
 
-        verify(byteChefAppTableExecutionFacade).list(eq("requests"), queryArgumentCaptor.capture());
+        verify(appTableExecutionFacade).list(eq("requests"), queryArgumentCaptor.capture());
 
         return queryArgumentCaptor.getValue();
     }
@@ -1306,6 +1424,24 @@ class ByteChefAppCallApiControllerIntTest {
 
     private static String listBody(String query) {
         return "{\"method\":\"list\",\"key\":\"requests\",\"query\":" + query + "}";
+    }
+
+    private static String measureQuery(String fields) {
+        return "{\"measures\":[{" + fields + "}]}";
+    }
+
+    private static String summarizeBody(String query) {
+        return "{\"method\":\"summarize\",\"key\":\"requests\",\"query\":" + query + "}";
+    }
+
+    private static String summaryQuery(int groupCount, int measureCount, int sortCount) {
+        String group = "{\"column\":\"note\"}";
+        String measure = "{\"name\":\"total\",\"function\":\"SUM\",\"column\":\"amount\"}";
+        String sort = "{\"column\":\"note\",\"direction\":\"ASC\"}";
+
+        return "{\"groupBy\":[" + String.join(",", Collections.nCopies(groupCount, group)) +
+            "],\"measures\":[" + String.join(",", Collections.nCopies(measureCount, measure)) +
+            "],\"sorts\":[" + String.join(",", Collections.nCopies(sortCount, sort)) + "]}";
     }
 
     private static String sortsQuery(int sortCount) {
