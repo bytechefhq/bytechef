@@ -48,9 +48,9 @@ abstract class AbstractWorkflowAiSkillVersionBackfillIntTest {
     private static final int PUBLISHED = 1;
 
     private Connection connection;
-    private String defaultSchema;
+    protected String defaultSchema;
     private JdbcTemplate jdbcTemplate;
-    private String tenantSchema;
+    protected String tenantSchema;
 
     protected abstract Connection openConnection() throws SQLException;
 
@@ -223,16 +223,6 @@ abstract class AbstractWorkflowAiSkillVersionBackfillIntTest {
     }
 
     @Test
-    void testOnlyTheGivenSchemaIsMigrated() throws LiquibaseException {
-        createTenantSchema();
-
-        runChangelog(tenantSchema);
-
-        assertThat(findRecordedVersions(tenantSchema)).containsExactly("tenant-workflow:12:0:1200");
-        assertThat(findRecordedVersions(defaultSchema)).isEmpty();
-    }
-
-    @Test
     void testPinnedDisabledAndRepeatedReferencesGetOneUnpinnedRow() throws LiquibaseException {
         createWorkflowTables(defaultSchema);
         insertSkill(defaultSchema, 12);
@@ -276,7 +266,7 @@ abstract class AbstractWorkflowAiSkillVersionBackfillIntTest {
                 "ai_skill_version_id BIGINT NOT NULL, UNIQUE (workflow_id, ai_skill_id, pinned_version))");
     }
 
-    private void createTenantSchema() {
+    protected void createTenantSchema() {
         jdbcTemplate.execute("CREATE SCHEMA tenant_1");
 
         tenantSchema = jdbcTemplate.queryForObject(
@@ -313,7 +303,7 @@ abstract class AbstractWorkflowAiSkillVersionBackfillIntTest {
             "\"parameters\": {\"skills\": [" + skills + "]}}]}";
     }
 
-    private List<String> findRecordedVersions(String schema) {
+    protected List<String> findRecordedVersions(String schema) {
         return jdbcTemplate.query(
             "SELECT workflow_id, ai_skill_id, pinned_version, ai_skill_version_id FROM " +
                 qualify(schema, "workflow_ai_skill_version") + " ORDER BY workflow_id, ai_skill_id, pinned_version",
@@ -357,7 +347,7 @@ abstract class AbstractWorkflowAiSkillVersionBackfillIntTest {
             ownerId, version, workflowId);
     }
 
-    private void runChangelog(String schema) throws LiquibaseException {
+    protected void runChangelog(String schema) throws LiquibaseException {
         Database database = DatabaseFactory.getInstance()
             .findCorrectDatabaseImplementation(new JdbcConnection(connection));
 

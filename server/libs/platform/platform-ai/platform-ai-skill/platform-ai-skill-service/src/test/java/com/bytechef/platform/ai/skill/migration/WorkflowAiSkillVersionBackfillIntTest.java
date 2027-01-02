@@ -16,12 +16,16 @@
 
 package com.bytechef.platform.ai.skill.migration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import liquibase.exception.LiquibaseException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 /**
@@ -39,6 +43,16 @@ class WorkflowAiSkillVersionBackfillIntTest extends AbstractWorkflowAiSkillVersi
     @AfterAll
     static void afterAll() {
         POSTGRESQL_CONTAINER.stop();
+    }
+
+    @Test
+    void testOnlyTheGivenSchemaIsMigrated() throws LiquibaseException {
+        createTenantSchema();
+
+        runChangelog(tenantSchema);
+
+        assertThat(findRecordedVersions(tenantSchema)).containsExactly("tenant-workflow:12:0:1200");
+        assertThat(findRecordedVersions(defaultSchema)).isEmpty();
     }
 
     @Override
