@@ -25,6 +25,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -53,7 +56,10 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.security.AppConnectionUsabilityImpl;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
+import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
+import com.bytechef.ee.automation.app.security.AppUser;
+import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizer;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
@@ -63,6 +69,7 @@ import com.bytechef.ee.automation.app.util.AppSecretKeys;
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.file.storage.exception.FileStorageException;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.service.CategoryService;
 import com.bytechef.platform.component.domain.ActionDefinition;
@@ -92,8 +99,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -169,6 +178,9 @@ class AppFacadeTest {
     private AppVersionService appVersionService;
 
     @Mock
+    private ByteChefAppCallAuthorizer byteChefAppCallAuthorizer;
+
+    @Mock
     private CategoryService categoryService;
 
     @Mock
@@ -220,7 +232,7 @@ class AppFacadeTest {
             new AppRemover(
                 appAuditPublisher, appDeploymentService, appFileStorage, appInstanceClients, appInstanceService,
                 appService, appVersionService, resourceGrantService),
-            appService, categoryService, clusterElementDefinitionService, permissionService,
+            appService, byteChefAppCallAuthorizer, categoryService, clusterElementDefinitionService, permissionService,
             projectOwnershipService, projectService, tagService, userService,
             workspaceConnectionFacade);
 
@@ -278,6 +290,8 @@ class AppFacadeTest {
             .isEqualTo("isAuthenticated()");
         assertThat(preAuthorize("getApp", long.class)).isEqualTo(view);
         assertThat(preAuthorize("getAppIcon", long.class)).isEqualTo(view);
+        assertThat(preAuthorize("getAppInstanceIcon", long.class))
+            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_USE')");
         assertThat(
             preAuthorize("updateApp", long.class, String.class, String.class, AppCategoryDTO.class, Boolean.class))
                 .isEqualTo(manage);
@@ -1081,6 +1095,172 @@ class AppFacadeTest {
         verifyNoInteractions(appFileStorage);
     }
 
+    @ParameterizedTest
+    @MethodSource("supportedIcons")
+    void testGetAppInstanceIconAnswersTheIconOfTheAppWithItsDetectedType(String filename, byte[] content) {
+        FileEntry icon = iconFileEntry("icon.bin");
+
+        stubRunningApp(icon);
+
+        when(appFileStorage.readIcon(icon)).thenReturn(content);
+
+        Map<String, String> contentTypes = Map.of(
+            "icon.jpg", "image/jpeg", "icon.png", "image/png", "icon.webp", "image/webp");
+
+        assertThat(appFacade.getAppInstanceIcon(40L)).hasValueSatisfying(appIconDTO -> {
+            assertThat(appIconDTO.content()).isEqualTo(content);
+            assertThat(appIconDTO.contentType()).isEqualTo(contentTypes.get(filename));
+        });
+    }
+
+    @Test
+    void testGetAppInstanceIconRefusedByTheAuthorizerReadsNothing() {
+        AccessDeniedException accessDeniedException = new AccessDeniedException("Access denied");
+
+        when(byteChefAppCallAuthorizer.authorizeWithoutCounting(40L)).thenThrow(accessDeniedException);
+
+        assertThatThrownBy(() -> appFacade.getAppInstanceIcon(40L)).isSameAs(accessDeniedException);
+
+        verify(byteChefAppCallAuthorizer, never()).authorize(anyLong());
+        verifyNoInteractions(appFileStorage, appInstanceService, appService);
+    }
+
+    @ParameterizedTest
+    @MethodSource("switchedOffApps")
+    void testGetAppInstanceIconOfASwitchedOffAppIsRefused(
+        String description, AppStatus appStatus, Consumer<AppInstance> appInstanceConsumer) {
+
+        AppInstance appInstance = stubRunningApp(iconFileEntry("icon.png"));
+
+        App app = appService.getApp(4L);
+
+        app.setStatus(appStatus);
+
+        appInstanceConsumer.accept(appInstance);
+
+        assertThatThrownBy(() -> appFacade.getAppInstanceIcon(40L))
+            .as(description)
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                exception -> assertThat(exception.getErrorKey()).isEqualTo(AppErrorType.APP_DISABLED.getErrorKey()));
+
+        verifyNoInteractions(appFileStorage);
+    }
+
+    @Test
+    void testGetAppInstanceIconOfThePreviewOfASwitchedOffAppIsAnswered() {
+        FileEntry icon = iconFileEntry("icon.png");
+        AppInstance preview = stubRunningApp(icon);
+
+        App app = appService.getApp(4L);
+
+        app.setStatus(AppStatus.SUSPENDED);
+
+        preview.setEnabled(false);
+        preview.setProjectDeploymentId(null);
+
+        when(appFileStorage.readIcon(icon)).thenReturn(PNG);
+
+        assertThat(appFacade.getAppInstanceIcon(40L)).isPresent();
+    }
+
+    @Test
+    void testGetAppInstanceIconOfThePreviewOfARemovedAppIsRefusedLikeItsSource() {
+        AppInstance preview = stubRunningApp(iconFileEntry("icon.png"));
+
+        App app = appService.getApp(4L);
+
+        app.setRemovedId(4L);
+
+        preview.setProjectDeploymentId(null);
+
+        assertThatThrownBy(() -> appFacade.getAppInstanceIcon(40L))
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                exception -> assertThat(exception.getErrorKey()).isEqualTo(AppErrorType.APP_NOT_FOUND.getErrorKey()));
+
+        verifyNoInteractions(appFileStorage);
+    }
+
+    @Test
+    void testGetAppInstanceIconOfARemovedAppThatStillRunsIsAnswered() {
+        FileEntry icon = iconFileEntry("icon.png");
+
+        stubRunningApp(icon);
+
+        App app = appService.getApp(4L);
+
+        app.setRemovedId(4L);
+
+        when(appFileStorage.readIcon(icon)).thenReturn(PNG);
+
+        assertThat(appFacade.getAppInstanceIcon(40L)).isPresent();
+    }
+
+    @Test
+    void testGetAppInstanceIconOfAnAppWithoutIconIsEmpty() {
+        stubRunningApp(null);
+
+        assertThat(appFacade.getAppInstanceIcon(40L)).isEmpty();
+
+        verify(byteChefAppCallAuthorizer).authorizeWithoutCounting(40L);
+        verifyNoInteractions(appFileStorage);
+    }
+
+    @Test
+    void testIconsWhoseFileIsNoPictureOrIsGoneFailTheSameWayForTheAppAndItsInstance() {
+        FileEntry icon = iconFileEntry("icon.png");
+
+        stubRunningApp(icon);
+
+        when(appFileStorage.readIcon(icon)).thenReturn("<svg/>".getBytes(StandardCharsets.UTF_8));
+
+        List<ThrowingCallable> reads = List.of(
+            () -> appFacade.getAppIcon(4L), () -> appFacade.getAppInstanceIcon(40L));
+
+        for (ThrowingCallable read : reads) {
+            assertThatThrownBy(read)
+                .isInstanceOfSatisfying(
+                    ConfigurationException.class,
+                    exception -> assertThat(exception.getErrorKey())
+                        .isEqualTo(AppErrorType.APP_ICON_INVALID.getErrorKey()));
+        }
+
+        FileStorageException fileStorageException = new FileStorageException("gone");
+
+        when(appFileStorage.readIcon(icon)).thenThrow(fileStorageException);
+
+        for (ThrowingCallable read : reads) {
+            assertThatThrownBy(read).isSameAs(fileStorageException);
+        }
+    }
+
+    @Test
+    void testIconThatCannotBeReadIsLoggedWithItsAppAndWithoutItsContent() {
+        FileEntry icon = iconFileEntry("icon.png");
+
+        stubRunningApp(icon);
+
+        FileStorageException fileStorageException = new FileStorageException("gone");
+
+        when(appFileStorage.readIcon(icon)).thenReturn("<svg/>".getBytes(StandardCharsets.UTF_8))
+            .thenThrow(fileStorageException);
+
+        List<ILoggingEvent> loggingEvents = AppTableTestHelper.getLogEvents(AppIcons.class, () -> {
+            assertThatThrownBy(() -> appFacade.getAppInstanceIcon(40L)).isInstanceOf(ConfigurationException.class);
+            assertThatThrownBy(() -> appFacade.getAppInstanceIcon(40L)).isSameAs(fileStorageException);
+        });
+
+        assertThat(loggingEvents).hasSize(2)
+            .allSatisfy(loggingEvent -> {
+                IThrowableProxy throwableProxy = loggingEvent.getThrowableProxy();
+
+                assertThat(loggingEvent.getLevel()).isEqualTo(Level.WARN);
+                assertThat(loggingEvent.getFormattedMessage()).isEqualTo("The icon of app 4 could not be read");
+                assertThat(throwableProxy.getMessage()).doesNotContain("svg");
+            });
+    }
+
     @Test
     void testGetAppTellsWhetherTheAppHasAnIconWithoutCarryingTheFileEntry() {
         App app = persisted(new App(), 4L);
@@ -1284,6 +1464,41 @@ class AppFacadeTest {
 
     private static FileEntry iconFileEntry(String filename) {
         return new FileEntry(filename, "base64:///app_icons/" + UUID.randomUUID() + "/" + filename);
+    }
+
+    private AppInstance stubRunningApp(@Nullable FileEntry icon) {
+        App app = persisted(new App(), 4L);
+
+        app.setIcon(icon);
+        app.setStatus(AppStatus.ACTIVE);
+
+        AppInstance appInstance = persistedInstance(40L, 4L);
+
+        appInstance.setEnabled(true);
+        appInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
+        appInstance.setInVersion(true);
+        appInstance.setProjectDeploymentEnabled(true);
+
+        when(appInstanceService.getAppInstance(40L)).thenReturn(appInstance);
+        when(appService.getApp(4L)).thenReturn(app);
+        when(byteChefAppCallAuthorizer.authorizeWithoutCounting(40L)).thenReturn(
+            new AppPrincipal("public", 4L, 40L, 7L, Environment.PRODUCTION, new AppUser(5L, "viewer")));
+
+        return appInstance;
+    }
+
+    private static List<Arguments> switchedOffApps() {
+        Consumer<AppInstance> unchanged = appInstance -> {};
+        Consumer<AppInstance> disabled = appInstance -> appInstance.setEnabled(false);
+        Consumer<AppInstance> deploymentDisabled = appInstance -> appInstance.setProjectDeploymentEnabled(false);
+        Consumer<AppInstance> notInVersion = appInstance -> appInstance.setInVersion(false);
+
+        return List.of(
+            Arguments.of("suspended app", AppStatus.SUSPENDED, unchanged),
+            Arguments.of("archived app", AppStatus.ARCHIVED, unchanged),
+            Arguments.of("instance switched off", AppStatus.ACTIVE, disabled),
+            Arguments.of("deployment switched off", AppStatus.ACTIVE, deploymentDisabled),
+            Arguments.of("app not in the deployed version", AppStatus.ACTIVE, notInVersion));
     }
 
     private static List<Arguments> supportedIcons() {

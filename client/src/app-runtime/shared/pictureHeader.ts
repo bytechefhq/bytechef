@@ -1,4 +1,4 @@
-import {MAXIMUM_SHOWN_PIXELS} from '../shared/pictureSize';
+import {MAXIMUM_SHOWN_PIXELS} from './pictureSize';
 
 export interface PictureHeaderI {
     height: number;

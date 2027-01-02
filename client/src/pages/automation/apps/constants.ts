@@ -11,6 +11,7 @@ import {
     AppServerSetValueType,
     AppStatus,
     AppUserAuthMode,
+    ColumnType,
     EnvironmentEnum,
 } from '@/shared/middleware/graphql';
 
@@ -132,6 +133,17 @@ export const APP_DATA_TABLE_OPERATION_LABELS: Record<AppDataTableOperation, stri
     [AppDataTableOperation.Delete]: 'Delete',
     [AppDataTableOperation.Read]: 'Read',
     [AppDataTableOperation.Update]: 'Update',
+};
+
+export const APP_COLUMN_TYPE_LABELS: Record<ColumnType, string> = {
+    [ColumnType.Boolean]: 'Boolean',
+    [ColumnType.Date]: 'Date',
+    [ColumnType.DateTime]: 'Date and time',
+    [ColumnType.File]: 'File',
+    [ColumnType.Integer]: 'Integer',
+    [ColumnType.Link]: 'Link',
+    [ColumnType.Number]: 'Number',
+    [ColumnType.String]: 'Text',
 };
 
 export const APP_SERVER_SET_VALUE_TYPE_LABELS: Record<AppServerSetValueType, string> = {

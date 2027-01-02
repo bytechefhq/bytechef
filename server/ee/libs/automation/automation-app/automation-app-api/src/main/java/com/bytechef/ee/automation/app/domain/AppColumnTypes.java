@@ -19,10 +19,6 @@ public final class AppColumnTypes {
 
     public static final List<ColumnType> TYPES = List.of(ColumnType.values());
 
-    public static final List<ColumnType> PLAN_TYPES = TYPES.stream()
-        .filter(columnType -> columnType != ColumnType.FILE)
-        .toList();
-
     private AppColumnTypes() {
     }
 }

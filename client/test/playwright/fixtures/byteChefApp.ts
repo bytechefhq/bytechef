@@ -39,6 +39,7 @@ export type ByteChefAppFileType =
     | 'links'
     | 'linksAndDownloads'
     | 'openFileForm'
+    | 'photoRequests'
     | 'pictures'
     | 'summaries';
 
@@ -66,6 +67,14 @@ export function readAttackingAppSource(appFile: ByteChefAppFileType, attackerOri
     expect(source, `${appFile} attacks the recording server`).toContain(`http://${attackerOrigin}/`);
 
     return source;
+}
+
+export function replaceInSource(source: string, replacements: Record<string, string>): string {
+    return Object.entries(replacements).reduce((replacedSource, [text, replacement]) => {
+        expect(replacedSource.split(text), `the source contains "${text}" once`).toHaveLength(2);
+
+        return replacedSource.replace(text, () => replacement);
+    }, source);
 }
 
 export function createCompileBombSource(nesting: number, sizeInBytes: number): string {

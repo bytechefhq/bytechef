@@ -1,4 +1,5 @@
 import {expect} from '@playwright/test';
+import {writeFileSync} from 'fs';
 
 import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
@@ -92,5 +93,45 @@ test.describe('Files in a browser that hides what a page draws', () => {
         fileTraces.expectOnlyAllowedAddresses();
 
         expect(fileTraces.workerMessages.filter(({hasBytes}) => hasBytes)).toEqual([]);
+    });
+
+    test('a photo is refused as the icon of an app and never sent', async ({
+        adminApi,
+        authenticatedPage: page,
+        createByteChefApp,
+    }) => {
+        const {appId, projectId} = await createByteChefApp(readByteChefAppSource('focus'));
+
+        const photoPath = test.info().outputPath('garden.jpg');
+
+        writeFileSync(photoPath, await createJpeg(page, {height: 300, width: 400}));
+
+        const sentAddresses: string[] = [];
+
+        page.on('request', (request) => {
+            if (request.method() === 'POST' && request.url().endsWith('/icon')) {
+                sentAddresses.push(request.url());
+            }
+        });
+
+        await page.goto(`/automation/projects/${projectId}/apps/${appId}`);
+
+        await page.getByRole('button', {name: 'App actions'}).click();
+
+        await page.getByRole('menuitem', {name: 'Edit'}).click();
+
+        const dialog = page.getByRole('dialog', {name: 'Edit App'});
+
+        await dialog.getByLabel('Icon file').setInputFiles(photoPath);
+
+        await expect(dialog.getByRole('alert')).toContainText("Your browser's privacy settings");
+
+        await dialog.getByRole('button', {name: 'Save'}).click();
+
+        await expect(dialog).toBeHidden();
+
+        expect(sentAddresses).toEqual([]);
+
+        expect((await adminApi.get(`/api/automation/internal/apps/${appId}/icon`)).status()).toBe(404);
     });
 });

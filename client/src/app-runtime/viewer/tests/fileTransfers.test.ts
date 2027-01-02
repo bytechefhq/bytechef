@@ -1,15 +1,15 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {PictureError, preparePicture} from '../../shared/preparePicture';
+import {createBrands, createExif, createJpeg, createPng, toBytes} from '../../shared/tests/pictureTestFiles';
 import {type FileTransfersI, createFileTransfers} from '../fileTransfers';
-import {PictureError, preparePicture} from '../preparePicture';
 import {FakeUploadRequest} from './fakeUploadRequest';
-import {createBrands, createExif, createJpeg, createPng, toBytes} from './pictureTestFiles';
 
 import type {CallError} from '../callSender';
 import type {DownloadFileI} from '../downloadFile';
 
-vi.mock('../preparePicture', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../preparePicture')>()),
+vi.mock('../../shared/preparePicture', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../shared/preparePicture')>()),
     preparePicture: vi.fn(),
 }));
 
@@ -504,6 +504,114 @@ describe('createFileTransfers', () => {
         expect(transfers).toEqual([[sent[0].bytes]]);
     });
 
+    describe('the icon', () => {
+        it('is answered to each request with bytes of its own, whatever else the message holds', async () => {
+            fetchMock.mockImplementation(async () => new Response(PICTURE));
+
+            receive('loadIcon', 1);
+            receive('loadIcon', 2, {
+                ...PLACE,
+                instanceId: '8',
+                mode: 'published',
+                url: '/api/automation/internal/bytechef-app-instances/8/icon',
+            });
+
+            await waitUntil(() => expect(sent).toHaveLength(2));
+
+            receive('loadIcon', 3, {column: ['photo'], rowId: -1});
+
+            await waitUntil(() => expect(sent).toHaveLength(3));
+
+            expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+                '/api/automation/internal/bytechef-app-instances/7/icon',
+            ]);
+            expect(sent).toEqual(
+                [1, 2, 3].map((requestId) => ({
+                    bytes: expect.any(ArrayBuffer),
+                    height: 30,
+                    kind: 'pictureLoaded',
+                    requestId,
+                    type: 'image/png',
+                    version: 1,
+                    width: 40,
+                }))
+            );
+            expect(transfers).toEqual(sent.map(({bytes}) => [bytes]));
+            expect(new Set(sent.map(({bytes}) => bytes)).size).toBe(3);
+        });
+
+        it.each([
+            [
+                'is missing on the server',
+                () => new Response(JSON.stringify({detail: 'No icon'}), {status: 404}),
+                'No icon',
+            ],
+            ['has too many pixels', () => new Response(createPng(4001, 4000)), 'The picture could not be loaded'],
+        ])('fails without bytes when it %s', async (_, createAnswer, message) => {
+            fetchMock.mockImplementation(async () => createAnswer());
+
+            receive('loadIcon', 1);
+
+            await waitForFailure();
+
+            expect(sent).toEqual([{canRetry: false, kind: 'fileFailed', message, requestId: 1, version: 1}]);
+            expect(problems).toEqual([]);
+        });
+
+        it('is not sent to a request that was canceled, and is sent to the others', async () => {
+            let answer: (response: Response) => void = () => undefined;
+
+            fetchMock.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+
+            receive('loadIcon', 1);
+            receive('loadIcon', 2);
+            receive('cancelFile', 1);
+
+            answer(new Response(PICTURE));
+
+            await waitUntil(() => expect(sent).toHaveLength(1));
+            await settle();
+
+            expect(sent).toMatchObject([{kind: 'pictureLoaded', requestId: 2}]);
+        });
+
+        it('is never sent after everything stopped, loaded before or not', async () => {
+            let answer: (response: Response) => void = () => undefined;
+
+            fetchMock.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+
+            receive('loadIcon', 1);
+
+            answer(new Response(PICTURE));
+
+            await waitUntil(() => expect(sent).toHaveLength(1));
+
+            receive('loadIcon', 2);
+
+            fileTransfers.stop();
+
+            receive('loadIcon', 3);
+
+            await vi.advanceTimersByTimeAsync(200_000);
+
+            expect(sent).toHaveLength(1);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it('that is still loading ends when everything stops', async () => {
+            receive('loadIcon', 1);
+
+            fileTransfers.stop();
+
+            await vi.advanceTimersByTimeAsync(200_000);
+
+            expect(fetchMock.mock.calls[0][1]!.signal!.aborted).toBe(true);
+            expect(sent).toEqual([]);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+    });
+
     it('hands a stored file to the page and tells the frame only that it is ready', async () => {
         fetchMock.mockResolvedValue(
             new Response('file', {headers: {'Content-Disposition': 'attachment; filename="a.pdf"'}})
@@ -698,6 +806,7 @@ describe('createFileTransfers', () => {
     });
 
     it.each([undefined, '1', -1, 1.5, 2 ** 53])('ignores the request id %s and unknown kinds', async (requestId) => {
+        receive('loadIcon', requestId);
         receive('loadPicture', requestId, PLACE);
         receive('cancelFile', requestId);
         receive('constructor', 1, PLACE);

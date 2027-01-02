@@ -49,6 +49,8 @@ interface UploadPlaceI {
     instanceId: string;
 }
 
+const keepWindowIntercepted = () => undefined;
+
 export async function addFileRow(
     apiContext: APIRequestContext,
     instanceId: string,
@@ -83,6 +85,8 @@ export async function chooseThroughWindow(
     const filePath = test.info().outputPath(name);
 
     writeFileSync(filePath, content);
+
+    page.on('filechooser', keepWindowIntercepted);
 
     const windowPromise = page.waitForEvent('filechooser');
 

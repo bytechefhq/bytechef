@@ -148,8 +148,8 @@ class ByteChefAppPlanLinksTest {
         assertThat(getProblems(newOrders(new PlannedLink(null, List.of("name", "phone"), null)))).containsExactly(
             "Data table 'orders': the link 'customer' needs the id of the table it links to. Give it dataTableId 6, " +
                 "the id of 'customers'",
-            "Data table 'orders': the column 'customer' links to the table 'customers', which has no column 'phone'. " +
-                "It has the columns name, city, visits");
+            "Data table 'orders': the column 'customer' links to the table 'customers', which has no column 'phone' " +
+                "in Development. It has the columns name, city, visits");
         assertThat(getProblems(newOrders(new PlannedLink(null, List.of("name", "city"), null)))).hasSize(1);
     }
 
@@ -268,8 +268,8 @@ class ByteChefAppPlanLinksTest {
     @Test
     void testLinkedColumnsMustExistAndBeNoLinks() {
         assertThat(getProblems(newOrders(new PlannedLink(CUSTOMERS, List.of("name", "phone"), null)))).containsExactly(
-            "Data table 'orders': the column 'customer' links to the table 'customers', which has no column 'phone'. " +
-                "It has the columns name, city, visits");
+            "Data table 'orders': the column 'customer' links to the table 'customers', which has no column 'phone' " +
+                "in Development. It has the columns name, city, visits");
         assertThat(getProblems(newOrders(new PlannedLink(CUSTOMERS, List.of("name", "account"), null))))
             .containsExactly(
                 "Data table 'orders': the column 'customer' links to the table 'customers', whose column 'account' is a "
@@ -505,6 +505,17 @@ class ByteChefAppPlanLinksTest {
             getChanges(tableNeed, CUSTOMERS,
                 currentTable -> newOrders(new PlannedLink(CUSTOMERS, List.of("name", "city"), "name"))))
                     .containsExactly("Data table 'orders': the app can now also show 'city' of 'customers'");
+    }
+
+    @Test
+    void testChangedTypeOfALinkedColumnIsListed() {
+        TableNeed tableNeed = newOrdersNeed("customers", List.of(), "name", "name", "visits");
+
+        assertThat(
+            getChanges(tableNeed, CUSTOMERS,
+                currentTable -> newOrders(new PlannedLink(CUSTOMERS, List.of("name", "visits"), "name"))))
+                    .containsExactly(
+                        "Data table 'orders': the column 'visits' of 'customers' is now of type Number instead of Text");
     }
 
     @Test

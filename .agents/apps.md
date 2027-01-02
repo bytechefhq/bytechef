@@ -100,7 +100,7 @@ gathered in the last section, **Known limits and open decisions**.
 | `automation-app-deployment/automation-app-deployment-vercel` | `VercelAppDeploymentProvider` (hosting target `VERCEL`); calls the `vercel` component's actions only |
 | `automation-app-deployment/automation-app-deployment-hook` | `DeployHookAppDeploymentProvider` (hosting target `SELF_HOSTED`); calls the HTTP Client component's `post` and `get` actions only |
 | `server/libs/modules/components/vercel` (component, not under `automation-app`) | the `vercel` component the Vercel provider calls: connection `BEARER_TOKEN`, actions `listProjects`, `createDeployment`, `getDeployment`, `cancelDeployment` |
-| `automation-app-rest` | the hand-written, session-authenticated icon endpoints `AppIconApiController` (see **The icon**) and `AppPortalApiController` (see **App Portal**), and `ByteChefAppCallApiController` (see **Calls of apps run by ByteChef**) |
+| `automation-app-rest` | the hand-written, session-authenticated icon endpoints `AppIconApiController` (see **The icon**) and `AppPortalApiController` (see **App Portal**), and `ByteChefAppCallApiController` (see **Calls of apps run by ByteChef**), which also serves the icon to a running app |
 | `automation-app-graphql` | admin UI surface (`app.graphqls`; `AppSharingGraphQlController` for visibility and grants, `AppGraphQlController` for apps, `AppDraftGraphQlController` for needs and accepting, `AppInstanceGraphQlController` for instances and key, `AppConfirmedNeedsGraphQlController` for confirmed needs, `AppPreviewGraphQlController` for the preview, `AppWorkflowGraphQlController`, `AppApiCollectionGraphQlController`, `AppDeploymentGraphQlController` for deployments; they only delegate to the facades) |
 | `automation-app-public-rest` | two OpenAPI specs and generators: the app-facing `/api/app/v1` (`AppConnectionApiController`, `AppToolApiController`, `AppProxyApiController`) and the management `/api/automation/v1` (`AppApiController` under `/apps`; `AppInstanceApiController`, and the read-only `AppWorkflowBindingApiController` and `AppApiCollectionBindingApiController` under `/app-instances/{id}/...`; `AppReleaseApiController` for `/app-instances/{id}/releases`; `AppEnvironmentScope`); both extend `AbstractAppApiController`. Both generator tasks set `supportingFilesConstrainedTo=[ApiUtil.java]` so they do not collide on `org.openapitools.configuration.*` |
 | `automation-app-tool` | the app tools of AI Hub (`ByteChefAppReadTools`, `ByteChefAppTools`) with their `AgentToolCallbackContributor`, and the specialist behind `buildByteChefAppUi` (see **Building apps in AI Hub**) |
@@ -610,7 +610,8 @@ own context object is shared by its parallel requests.
 `ByteChefAppFileApiController` has the two routes for `FILE` columns, both under
 `/api/automation/internal/bytechef-app-instances/{id}`. The session, the CSRF token, the checks of who calls and the form
 of errors are those of `/calls` (`AbstractByteChefAppApiController`), but neither route counts as a call
-(`authorizeWithoutCounting`). Uploads and reads have limits of their own.
+(`authorizeWithoutCounting`). Uploads and reads have limits of their own. The icon of the app has a third route,
+`GET /icon`, in `ByteChefAppCallApiController` (**The icon**).
 
 | Route | Body | Answer |
 |---|---|---|
@@ -641,14 +642,16 @@ below are in `client/src/app-runtime`.
 | Part | Work |
 |---|---|
 | `worker/FileInput.tsx`, `Picture.tsx`, `FileButton.tsx` | The three blocks. Each sends one JSON description |
+| `worker/AppIcon.tsx` | The icon of the app. Sends only its size, and nothing when the app has no icon (**The icon**) |
 | `worker/files.ts`, `writeRow` in `worker/hooks.ts` | Knows every `FileInput` on the page and holds the save |
 | `frame/files/readDescription.ts` | Checks the descriptions, at most 5,000 characters each |
 | `frame/files/createFileField.ts` | The real `input type=file`, its text and its validity |
 | `frame/files/createPicture.ts`, `pictureDecoder.ts`, `pictureMemory.ts` | Asks for the pictures near the view, decodes and draws them, bounds the memory |
+| `frame/files/createIcon.ts` | Asks for the icon once and shares one decoded picture among all `AppIcon`s |
 | `frame/files/createSavedFiles.ts`, `fileRequests.ts` | The click on a `FileButton`; the number of each request |
-| `frame/files/createPlaces.ts`, `frame/budgets.ts` | 50 file fields and 500 pictures at once |
+| `frame/files/createPlaces.ts`, `frame/budgets.ts` | 50 file fields and 500 pictures, icons included, at once |
 | `viewer/fileTransfers.ts` | Takes the requests of the frame and gives each one answer |
-| `viewer/pictureHeader.ts`, `preparePicture.ts` | Reads the format, refuses or redraws a picture |
+| `shared/readPictureFile.ts`, `pictureHeader.ts`, `preparePicture.ts` | Reads the format, refuses or redraws a picture. `AppIconField` uses them too |
 | `viewer/uploadSender.ts`, `fileReader.ts`, `fileErrors.ts` | `/uploads` and `/files`, with the session of the person |
 | `viewer/SaveBar.tsx`, `downloadFile.ts` | The bar for a stored file, its name and its bytes |
 
@@ -676,6 +679,7 @@ answer, and none after `cancelFile`.
 |---|---|---|
 | `chooseFile {tableKey, column, file, pictures}` | `fileUploaded {upload}` or `fileFailed` | `fileProgress {percent, state}` |
 | `loadPicture {tableKey, column, rowId}` | `pictureLoaded {bytes, type, width, height}` or `fileFailed` | |
+| `loadIcon`, without other fields | as for `loadPicture` | |
 | `saveFile {tableKey, column, rowId}` | `fileReady` or `fileFailed` | |
 | `cancelFile` | | |
 
@@ -703,6 +707,7 @@ answer, and none after `cancelFile`.
 - After 429, 408 or no answer all pictures pause, for 2 seconds and then twice as long up to 60. After a 5xx only that
   picture does. Any other 4xx is final until the picture leaves the view: it is asked for once more when it comes back.
   When the browser is online again, all go on at once.
+- The icon takes one place in this queue. When it gets no answer, only the icon pauses; after 429 or 408 all pictures do.
 - In the frame, a picture that failed and can be repeated is asked for again while it is near the view, one a minute.
 - Drawings share 64 MB. Those out of view go first. Without enough room a picture is drawn at half or a quarter of its size,
   and after that it waits with its `alt`.
@@ -919,15 +924,15 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
 | A person on the data table page | See name and size, save the file, clear the cell, see the space used | Add a file |
 | A workflow, the public API, the tools | Read `{id, name, size, type, isPicture}`, clear the cell of a row they update or upsert | Add a file, read its content |
 | A standalone app | Upload, save in a row, read and clear files, over the API with its key | Use the SDK for it |
-| An app run by ByteChef | Upload, save in a row, show, offer and clear files with `FileInput`, `Picture` and `FileButton`, when its need lists the column (**Files of apps run by ByteChef**) | Get the column from a plan: a plan can't add a `FILE` column or make one writable, but keeps what its table already lists. A person does both in the needs |
+| An app run by ByteChef | Upload, save in a row, show, offer and clear files with `FileInput`, `Picture` and `FileButton`, when its need lists the column (**Files of apps run by ByteChef**). It gets the column from a plan of the assistant or from a person in the needs | |
 
 - **Creating and clearing need `DATA_TABLE_EDIT`** (a new table `DATA_TABLE_CREATE`), reading and saving `DATA_TABLE_VIEW`.
 - **Clearing is `null` in the API, GraphQL and the tools,** in an update and in an upsert, also in a batch. In
   the action **Update Record** only `true` in the field "Remove the file from ..." clears it, because the editor stores
   `null` for a field that looks empty.
-- **Apps take their column types from `AppColumnTypes`** (`automation-app-api`): needs from `TYPES`, which holds every type,
-  plans of the assistant from `PLAN_TYPES`, all but `FILE`. Use them, not `ColumnType.values()`, wherever an app names a
-  type. Data table code uses `ColumnType.values()`.
+- **Apps take their column types from `AppColumnTypes.TYPES`** (`automation-app-api`), needs and plans of the assistant alike.
+  It holds every type. Use it, not `ColumnType.values()`, wherever an app names a type. Data table code uses
+  `ColumnType.values()`.
 - **What a need can't do with a `FILE` column:** use it as the owner column, set it on the server, or list it for a linked
   table (`AppDataTableBindingRules`, in the client `appNeeds.ts`).
 - **The needs editor offers `FILE` columns to both kinds of apps.** Choosing a table takes them all to read, and a person
@@ -936,9 +941,9 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
   for every type but links, which have their own checkbox. Choosing the table again gives the app all columns, also ones
   that a person left out on purpose, except link columns they left out (`chooseDataTable` keeps to `need.links`).
 - **Who can open and add files** is said wherever a person fills or confirms the need, for both kinds of apps
-  (`appTableVisitorTexts.ts`, in the CLI `AppTableWarnings`), and in the text of a promotion (`AppTableVisitors`). The plan
-  card doesn't say it yet. The note about files that only the person of a row can open speaks for one need: another key on
-  the same table without an owner column opens the same files. The CLI leaves this note out.
+  (`appTableVisitorTexts.ts`, in the CLI `AppTableWarnings`), on the card of a plan (**`FILE` in plans**), and in the text of
+  a promotion (`AppTableVisitors`). The note about files that only the person of a row can open speaks for one need: another
+  key on the same table without an owner column opens the same files. The CLI leaves this note out.
 
 **The address of a file** names the row and the column, never the id of the file:
 `GET /api/automation/internal/data-tables/{id}/rows/{rowId}/files/{columnName}/content?environmentId=`
@@ -966,8 +971,26 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
 - `bytechef.data-table.file.max-size-bytes` is the limit of one file; `0` refuses every upload.
   `max-total-size-bytes` is the limit per workspace and environment; there `0` means unlimited.
 
-**Adding `FILE` in plans is still to do** (a plan only keeps a `FILE` column that its table already lists): `PLAN_TYPES`,
-together with `toolApprovalArguments.ts` and the shared examples in `toolApprovalArguments.json`.
+**`FILE` in plans.** For a plan `FILE` is a type like the others: in `newColumns` of a new table, in `columns` of an existing
+one, and in `writableColumns` when people may add files. A plan never adds a column to an existing table, whatever its type;
+the assistant calls `addDataTableColumn` first. Confirming the plan confirms the need.
+
+- **The review names the file columns.** The plan of an existing table holds only names of columns, so the card can't know
+  their types. `ByteChefAppPlanReviewDTO.fileColumnNames` maps the key of a table to its planned file columns, in the
+  spelling of the data table. A table with a problem and one without file columns have no entry. The card uses it only
+  while the review is current, as it does `links`, and adds the `FILE` columns of `newColumns` itself
+  (`byteChefAppPlanDescription.ts`).
+- **The card** writes `photo (File)` and shows the texts of the needs dialog (`getTableVisitorTexts`). In "Readable columns"
+  and "Writable columns" only the text has "(File)"; the `id` stays the name, because `comparePlans` goes by it.
+- **Types have names for people**, such as Text and "Date and time": `APP_COLUMN_TYPE_LABELS` in the client and `toText` in
+  `ByteChefAppPlanChanges`. Keep the two the same. The `id` of a new column keeps the type of the plan.
+- **`changes` has two sentences of its own** (`ByteChefAppPlanChanges`): "the app can now also open the files in 'photo'" and
+  "people can now also add files to 'photo'". The first also comes when the app gets `READ` for a file column it had
+  listed before, and the second when it gets `CREATE` or `UPDATE` for one that was listed as writable.
+- **The open card checks again** after a tool in the same chat changed a table or its columns: these tools refresh
+  `byteChefAppPlanReview` (`aiHubResources.ts`). Tools for rows don't.
+- The form of a plan is in three places that change together: `ByteChefAppToolArgumentChecks`, `toolApprovalArguments.ts` and
+  the shared examples in `toolApprovalArguments.json`.
 
 **Two tables.** `data_table_file_column` marks a column as a file column, because in the data table itself it is a
 `BIGINT` with the id of a file. `data_table_file` has one row per file: name, type, size, who uploaded it and its state.
@@ -1379,6 +1402,8 @@ Where each check lives:
 - **`maxFileSizeBytes`** comes the same way (`ByteChefAppSources`, from `bytechef.data-table.file.max-size-bytes` through
   `DataTableFileFacade.getMaxFileSizeBytes()`). It is 0 when that bean is missing, and `loadApp.ts` reads anything but a
   positive whole number as 0. With 0 every upload fails with "Files cannot be uploaded on this server".
+- **`hasIcon`** comes the same way. `loadApp.ts` reads anything but `true` as `false`, so an older server means no icon
+  (**The icon**).
 - **A file needs no click in the app to be offered,** because the content is often ready long after the click, and a
   click can't be proved across the worker. Offering only shows the bar, which names the app as the source. **Saving needs
   a click in the bar,** which belongs to the viewer, so the app can't make it. The bar stays above the reports, so that an
@@ -1499,29 +1524,29 @@ review and the publish `PROJECT_PUBLISH`.
   `expectedPlanSha256`: when the app was changed since, also while the card was open, the review reports it as a problem
   and `updatePlan` refuses after it holds the lock (`APP_PLAN_CHANGED`, 409). The review of an existing app lists in
   `changes` what a plan takes away or opens up: a table or workflow no longer used, another deployment for a workflow, a
-  restriction removed or loosened, a newly read column, a changed column type, a cleared description. For an entry that
-  keeps its key and table it also lists what the app loses: an operation, a column it read, a column it could write.
-  Rights count per key, so an entry that keeps its key and table is compared with itself, and any other entry with the
-  closest current one of its table; an owner limit that is added is not listed, nor a lost column of a linked table.
-  An unchanged workflow keeps its need even when its deployment, project or workflow is gone; `missingNeeds` then names it, and it blocks no other change. Only a plan
-  keeps such a workflow of the app's own project (`NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS`); saving the needs
-  in Studio still refuses it. The plan holds the server-set values, so the model sees a `CONSTANT`; it is written to
-  rows as plain text and must not hold a secret. The plan is stored per app (`AppBuilderPlan`), and `createApp` and
-  `updatePlan` refuse one with problems (`APP_PLAN_INVALID`). `workflowsDeployed` in the state says whether the
-  preview's deployment is on and runs every needed workflow of the project, each switched on and with the definition of
-  the draft. After a change of a needed workflow it is false until the project is deployed again;
-  `AppBuilderPlan.planDeploymentDone` is another thing, the one deployment that the plan allows without approval.
-  `planPublishOpen` and `planDeploymentOpen` in the state and in the review of a changed plan say which of the two steps
-  can still go without another card, and the card names only that one. `ByteChefAppWorkflowDeployer.getOpenPlanSteps`
-  decides both with the reasons that `deploy` uses, so add a new reason there and nowhere else. The open choices of a
-  workflow (a connection, a required input, a trigger of its own) are the exception: `deploy` asks because of them, but
-  they close neither flag, because the assistant can edit them away and then deploy without a card. The card says that
-  the deployment asks again if a workflow still needs a connection or a value. Neither read looks at connections, so an
-  unknown component cannot fail them. The card of `updateByteChefAppPlan` reads the review, which looks at the
-  changed plan; the card of `requestByteChefAppChange` reads the state.
-  `deployWorkflows` publishes and deploys only when that needs no approval; otherwise its outcome is
-  `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to call first. The outcome is
-  `NOTHING_TO_DEPLOY` when the app needs no workflow of its project.
+  restriction removed or loosened, a newly read column, files that the app can now open or people can now add, a changed
+  column type, a cleared description. For an entry that keeps its key and table it also lists what the app loses: an
+  operation, a column it read, a column it could write. Rights count per key, so an entry that keeps its key and table
+  is compared with itself, and any other entry with the closest current one of its table; an owner limit that is added
+  is not listed, nor a lost column of a linked table. An unchanged workflow keeps its need even when its deployment,
+  project or workflow is gone; `missingNeeds` then names it, and it blocks no other change. Only a plan keeps such a
+  workflow of the app's own project (`NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS`); saving the needs in Studio
+  still refuses it. The plan holds the server-set values, so the model sees a `CONSTANT`; it is written to rows as plain
+  text and must not hold a secret. The plan is stored per app (`AppBuilderPlan`), and `createApp` and `updatePlan`
+  refuse one with problems (`APP_PLAN_INVALID`). `workflowsDeployed` in the state says whether the preview's deployment
+  is on and runs every needed workflow of the project, each switched on and with the definition of the draft. After a
+  change of a needed workflow it is false until the project is deployed again; `AppBuilderPlan.planDeploymentDone` is
+  another thing, the one deployment that the plan allows without approval. `planPublishOpen` and `planDeploymentOpen` in
+  the state and in the review of a changed plan say which of the two steps can still go without another card, and the
+  card names only that one. `ByteChefAppWorkflowDeployer.getOpenPlanSteps` decides both with the reasons that `deploy`
+  uses, so add a new reason there and nowhere else. The open choices of a workflow (a connection, a required input, a
+  trigger of its own) are the exception: `deploy` asks because of them, but they close neither flag, because the
+  assistant can edit them away and then deploy without a card. The card says that the deployment asks again if a
+  workflow still needs a connection or a value. Neither read looks at connections, so an unknown component cannot fail
+  them. The card of `updateByteChefAppPlan` reads the review, which looks at the changed plan; the card of
+  `requestByteChefAppChange` reads the state. `deployWorkflows` publishes and deploys only when that needs no approval;
+  otherwise its outcome is `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to
+  call first. The outcome is `NOTHING_TO_DEPLOY` when the app needs no workflow of its project.
 - **Tools.** Build has the reads, the plan, deploy, preview and publish tools and `buildByteChefAppUi`; Ask only
   `listByteChefApps` and `getByteChefApp`; both have `openByteChefAppTab`. The Management MCP server has none of them.
   The tools return columns and schemas, never table rows or the source.
@@ -2077,18 +2102,22 @@ Reassigning an owner is not built. There is no test of the listener's Spring wir
 
 ## The icon
 
-An app's icon is an image in ByteChef file storage, never a URL, so nothing loads an image from a host ByteChef does
-not control. `AppFileStorage` (`automation-app-file-storage-api`; `AppFileStorageImpl`, built by
-`AppFileStorageConfiguration` from `FileStorageServiceRegistry` and `bytechef.file-storage.provider`) wraps the core `FileStorageService` in the directory
-`app_icons`; like `KnowledgeBaseFileStorage` it is called from facades, not services. `app.icon` is a `FileEntry`.
+An app's icon is an image in ByteChef file storage, never a URL, so nothing loads an image from a host ByteChef does not
+control. `AppFileStorage` (`automation-app-file-storage-api`; `AppFileStorageImpl`, built by
+`AppFileStorageConfiguration` from `FileStorageServiceRegistry` and `bytechef.file-storage.provider`) wraps the core
+`FileStorageService` in the directory `app_icons`; like `KnowledgeBaseFileStorage` it is called from facades, not
+services. `app.icon` is a `FileEntry`.
 
-- `AppFacade.updateAppIcon` (`APP_MANAGE`) reads at most 256 KB plus one byte, then decides the type from the
-  content's magic bytes: PNG, JPEG or WebP. The user's file name and declared content type are never used; SVG, GIF
-  and empty input fail with `APP_ICON_INVALID` (400), as does anything over 256 KB, before storage is touched. The file
-  is stored under a name the storage provider makes unique (`storeFileContent(dir, name, content, true)`, so two apps
-  never share a key on the AWS provider), then the previous file is deleted. `deleteAppIcon` and `deleteApp` delete
-  the file too; a failed file delete is logged at WARN and does not fail the operation.
-- `getAppIcon` (`APP_VIEW`) detects the type again from the stored bytes and refuses non-image bytes.
+- `AppFacade.updateAppIcon` (`APP_MANAGE`) reads at most 256 KB plus one byte and doesn't redraw anything. It decides
+  the type from the content's magic bytes: PNG, JPEG or WebP. The user's file name and declared content type are never
+  used; SVG, GIF and empty input fail with `APP_ICON_INVALID` (400), as does anything over 256 KB, before storage is
+  touched. The file is stored under a name the storage provider makes unique
+  (`storeFileContent(dir, name, content, true)`, so two apps never share a key on the AWS
+  provider), then the previous file is deleted. `deleteAppIcon` and `deleteApp` delete the file too; a failed file delete
+  is logged at WARN and does not fail the operation.
+- Three facade methods read it: `getAppIcon` (`APP_VIEW`), `getAppInstanceIcon` for a running app and `getPortalAppIcon`
+  for the portal. Each goes through `AppIcons.read`, which detects the type again from the stored bytes and refuses
+  non-image bytes. A failure is logged at WARN with the id of the app and thrown again.
 - Endpoint (`automation-app-rest`, `AppIconApiController`, session security, CSRF cookie token, not the API-key
   surface): `POST|GET|DELETE /api/automation/internal/apps/{id}/icon`; the POST takes a multipart field `file` and
   answers 204; the GET answers the image with the detected `Content-Type` and `X-Content-Type-Options: nosniff`, or
@@ -2096,6 +2125,57 @@ not control. `AppFileStorage` (`automation-app-file-storage-api`; `AppFileStorag
 - Read models expose only `hasIcon` (`AppDTO`, `AppInstanceDTO.AppSummary`, GraphQL `App`/`AppSummary`, management
   REST `App.hasIcon` and `AppInstance.appHasIcon`), never the `FileEntry`; a client builds the endpoint path from the
   app id. Changing the icon publishes `APP_UPDATED` with `changedFields: ["icon"]`.
+
+**The browser redraws an icon before it uploads it** (`prepareAppIcon` in
+`client/src/pages/automation/apps/appIcon.ts`), so the place in a photo is never sent.
+
+- The dialog for editing an app is the only place that uploads one (`AppIconField`). "New App" has no icon field.
+- A person can choose a PNG, JPEG or WebP of up to 50 MB and 64 million pixels. The first bytes decide the type, not the
+  name.
+- It uses `readPictureFile` and `preparePicture` of the viewer (`client/src/app-runtime/shared`) with steps of its own:
+  at most 512 pixels on the longer side, then 256 when the result is above 256 KB. Only a picture that is still larger
+  is refused. With `steps` a PNG is made smaller too; without them, as for files of rows, it is drawn only once.
+- **Save** is blocked while a picture is prepared. A second choice, **Remove icon** and closing the dialog end the
+  preparation. After 60 seconds (`shared/timeLimit.ts`) it fails, and the current icon stays.
+- The dialog says when the current icon can't be loaded. For an app that ByteChef runs it also says when the icon has more
+  than 16 million pixels (`MAXIMUM_SHOWN_PIXELS`), because the app doesn't show such an icon. The person has to upload it
+  again. A running app says nothing on the page; the viewer writes one warning into the console of the browser.
+- The limit of 256 KB is the server's. The server doesn't redraw, so a call of the endpoint without the dialog stores
+  the original.
+
+**A running app gets its icon** from `GET /api/automation/internal/bytechef-app-instances/{id}/icon`
+(`ByteChefAppCallApiController`, `AppFacade.getAppInstanceIcon`). The two older routes don't fit: one needs `APP_VIEW`,
+the other leaves out previews and apps that the portal doesn't show.
+
+- The facade checks everything itself: `APP_USE` on the instance, then `authorizeWithoutCounting` (hosting target,
+  `APP_MANAGE` in Development, the checks of a preview). Each refusal is the same 403. A switched-off app that isn't a
+  preview gets 409 `APP_DISABLED`, a preview of an app that was removed from the draft 404 `APP_NOT_FOUND`.
+- Unlike `getPublishedSource` it doesn't ask for a published version.
+- 404 without an icon. The answer has the detected type, `nosniff`, `no-store` and `Cross-Origin-Resource-Policy:
+  same-origin`.
+- **It takes no place of the read limiter.** `AppFileReads` guards files of up to 10 MB with 4 places per person, and a
+  logo would take one from the pictures of the same page. An icon has at most 256 KB, and the viewer asks once per run.
+- A read is not in Activity, because it holds no data of a row.
+
+**`AppIcon {size?}`** shows it on the page: 32, 64 or 128 pixels, `small` when nothing is said.
+
+- `hasIcon` in the answer with the source goes into the worker as the last argument of `createWorkerSource` and
+  `startApp`, after the code of the app, so the line numbers of errors don't move. Without an icon `AppIcon` returns
+  `null`: no element, no request, no gap. So the assistant can place it without knowing whether an icon exists.
+- The guide puts it into the title, not beside it. In a `Row` the icon and a title don't stand on one line.
+- It is decorative: `aria-hidden`, no `alt`, and an empty place when it can't be loaded. The title names the app
+  already.
+- It takes the way of pictures (**Files of apps run by ByteChef**) as an element `appicon` with one attribute `icon`,
+  the size. `loadIcon` names no app, so there is nothing to forge: the address has the viewer's own instance id. The
+  code of the app gets neither the bytes nor the name of the app.
+- The viewer asks the server once per run and answers each further `loadIcon` with a copy. The frame asks once for all
+  `AppIcon`s and decodes once, at 256 pixels. That bitmap isn't counted in the 64 MB of drawings.
+- With forced colors and a dark scheme the drawing gets a white ground, because a dark see-through logo can't be read
+  there.
+
+**A new icon is seen when the app is opened again,** in every environment and without publishing, because the icon
+belongs to the app and not to a version. The portal can show the old one for five minutes (`max-age=300`). Promotion
+moves nothing, and export, import and Git leave the icon out (**Carrying apps with their project**).
 
 ## App Portal
 
@@ -2186,8 +2266,8 @@ them launch an instance. It exists in EE only; CE has no `automation-app` module
   endpoint when `hasIcon`, with a glyph fallback; every server string renders as plain text. The app dialog
   (`AppDialog`) has the category (`CategoryFormField`, creatable, fed by `appCategories`; an existing one is sent as
   `{id}`, a typed one as `{name}`, and an untouched one is omitted on update), the "Show in App Portal" switch and the
-  icon upload (`AppIconField`: type and size checked first, applied after the save; a per-app version query string
-  refreshes the preview after a change).
+  icon upload when an app is edited (`AppIconField`: type read from the first bytes, redrawn, then applied after the save, see
+  **The icon**; a per-app version query string refreshes the preview after a change).
 - **Audit.** Publishing and unpublishing are audited; favorites and launches are deliberately not. See **Audit,
   metrics and the Activity tab**.
 
@@ -3010,6 +3090,27 @@ Everything below is still true. Add a limit here, not in the section it came fro
   the app tab and the turn of the chat can run on different ones: `getByteChefAppPreviewErrors` then answers `NOT_OPENED`
   although the tab is open, so the assistant asks the person to open it and does not see the errors of the app. A restart
   loses the reports too. Sticky sessions help only when both requests reach the same node.
+- `addDataTableColumn` changes the table at once, in the environment selected in the chat, and no card asks first. An app is
+  planned in Development. So in a chat with another environment the review still says that the table has no such column.
+- A column can be replaced by a `FILE` column of the same name between the review of a plan and **Allow**. When the same chat
+  does it, the card checks again. When another person or chat does it, nothing notices: **Allow** computes the need again, and
+  the app can open files that the card didn't name. When the column is writable, people can also add files there, and the card
+  didn't say that nobody checks them for viruses. This reaches only the preview in Development, which needs `APP_MANAGE`;
+  other environments confirm their needs. It holds for every type of column.
+- An answered card has only the plan. It names the file columns of new tables, but not those of existing ones, and calls an
+  existing table by its number.
+
+### The icon
+
+- An icon stored by an older version may still hold the place of a photo until it is uploaded again. So may one that a client
+  sends to the endpoint itself.
+- An old icon above 16 million pixels isn't shown on the page, because the viewer refuses it. Its place stays empty.
+- The viewer keeps a final failure of the icon (400, 403, 404, 409, no picture, too many pixels) for the rest of the run, so
+  that an app can't ask again and again. After one, the icon shows only when the app is opened again.
+- A person with `APP_MANAGE` changes the logo of a running app in every environment, and nobody else looks at it before.
+- The route of a running app's icon has no counter and no read limit. The viewer asks once per run, but a person with `APP_USE`
+  and a client of their own can fetch the 256 KB as often as they like. The portal's route is the same. Each
+  request for an icon that can't be read writes one warning into the log of the server.
 
 ### Portal
 

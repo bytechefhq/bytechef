@@ -9,6 +9,7 @@ export type ViewerModeType = 'preview' | 'published';
 export interface LoadedAppI {
     appName: string;
     environment: string;
+    hasIcon: boolean;
     maxFileSizeBytes: number;
     ownerName?: string;
     publicUrl?: string;
@@ -28,7 +29,7 @@ export async function loadApp(instanceId: string, mode: ViewerModeType): Promise
 
     const app = await getJson(`${INSTANCES_URL}/${instanceId}/${mode === 'preview' ? 'source' : 'published-source'}`);
 
-    const {appName, environment, maxFileSizeBytes, ownerName, publicUrl, sha256, source} = app;
+    const {appName, environment, hasIcon, maxFileSizeBytes, ownerName, publicUrl, sha256, source} = app;
 
     if (
         typeof appName !== 'string' ||
@@ -46,6 +47,7 @@ export async function loadApp(instanceId: string, mode: ViewerModeType): Promise
     return {
         appName,
         environment,
+        hasIcon: hasIcon === true,
         maxFileSizeBytes: toMaxFileSizeBytes(maxFileSizeBytes),
         ...(typeof ownerName === 'string' && {ownerName}),
         ...(typeof publicUrl === 'string' && {publicUrl}),

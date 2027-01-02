@@ -1,3 +1,4 @@
+export {AppIcon} from './AppIcon';
 export {Chart} from './Chart';
 export * from './components';
 export {FileButton} from './FileButton';

@@ -5,6 +5,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {UPLOAD, installTestFileChoice} from '../frame/tests/testFileChoice';
 import {startFrameRuntime} from '../frame/tests/testFrameRuntime';
+import {installTestPictures} from '../frame/tests/testPictures';
 import * as appModule from '../worker/appModule';
 import {stopTestRuntime} from '../worker/tests/testRuntime';
 
@@ -100,6 +101,55 @@ describe('guide', () => {
 
         expect(start).toBeGreaterThan(0);
         expect(new TextEncoder().encode(guide.slice(start, end) + componentLine).length).toBeLessThanOrEqual(1600);
+    });
+
+    it('says who uploads the icon, where it stands and that it can be missing', () => {
+        const words = guide.replace(/\s+/g, ' ');
+
+        expect(words).toContain(
+            "- `AppIcon {size?: 'small' | 'medium' | 'large'}`: the app's icon, which only people upload, as a logo " +
+                'inside the title: `<Page title={<><AppIcon /> Requests</>}>` or `<h2><AppIcon /> Requests</h2>`. ' +
+                'Decorative; shows nothing without an icon.'
+        );
+    });
+
+    describe('icon', () => {
+        beforeEach(() => {
+            installTestPictures();
+        });
+
+        afterEach(async () => {
+            await stopTestRuntime();
+
+            vi.unstubAllGlobals();
+        });
+
+        it.each([
+            ['with', true, 1],
+            ['without', false, 0],
+        ])('has examples that start %s an icon and add nothing to the name of the title', async (_, hasIcon, count) => {
+            const [titleExample] = guide.match(/title=\{<>.*?<\/>\}/)!;
+            const [headingExample] = guide.match(/<h2><AppIcon.*?<\/h2>/)!;
+
+            const {getErrors, refusals, root, screen} = await startFrameRuntime(
+                `
+                import {AppIcon, Page} from '@bytechef/app';
+
+                export default function App() {
+                    return <Page ${titleExample}>${headingExample}</Page>;
+                }
+                `,
+                undefined,
+                hasIcon
+            );
+
+            const titles = screen.getAllByRole('heading', {name: /^Requests$/});
+
+            expect(titles.map(({tagName}) => tagName)).toEqual(['H1', 'H2']);
+            expect(titles.map((title) => title.querySelectorAll('.icon').length)).toEqual([count, count]);
+            expect(root.querySelectorAll('.icon')).toHaveLength(2 * count);
+            expect([...getErrors(), ...refusals]).toEqual([]);
+        });
     });
 
     describe('files', () => {

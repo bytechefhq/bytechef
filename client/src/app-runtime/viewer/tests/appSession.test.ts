@@ -339,11 +339,13 @@ describe('startAppSession', () => {
 
             expect(fileTransfers.receive).not.toHaveBeenCalled();
 
-            const messages = ['chooseFile', 'loadPicture', 'saveFile', 'cancelFile'].map((kind, requestId) => ({
-                kind,
-                requestId,
-                version: 1,
-            }));
+            const messages = ['chooseFile', 'loadIcon', 'loadPicture', 'saveFile', 'cancelFile'].map(
+                (kind, requestId) => ({
+                    kind,
+                    requestId,
+                    version: 1,
+                })
+            );
 
             messages.forEach((message) => receive(message));
 

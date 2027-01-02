@@ -19,6 +19,7 @@ vi.mock('../loadApp', () => ({loadApp: vi.fn()}));
 const APP: LoadedAppI = {
     appName: 'Purchase requests',
     environment: 'PRODUCTION',
+    hasIcon: false,
     maxFileSizeBytes: 10485760,
     ownerName: 'Marko Horvat',
     sha256: 'a'.repeat(64),
@@ -79,6 +80,16 @@ describe('ViewerPage', () => {
             '__start({"id":1050,"login":"ana@example.com","name":"Ana Kovac"},function(require,exports,React){'
         );
         expect(localStorage).toHaveLength(1);
+    });
+
+    it.each([true, false])('tells the app whether it has an icon: %s', async (hasIcon) => {
+        vi.mocked(loadApp).mockResolvedValue({...APP, hasIcon});
+
+        renderPage();
+
+        const {options} = await waitForSession();
+
+        expect(options.workerCode).toMatch(new RegExp(`\\n},\\d+,${hasIcon}\\);\\n$`));
     });
 
     it('does not call the published app a preview', async () => {

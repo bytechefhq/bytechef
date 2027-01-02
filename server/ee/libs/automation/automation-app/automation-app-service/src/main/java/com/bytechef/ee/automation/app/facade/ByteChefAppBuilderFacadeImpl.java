@@ -307,8 +307,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
 
         if (!isStartedFrom(currentPlan, expectedPlanSha256)) {
             return new ByteChefAppPlanReviewDTO(
-                List.of(PLAN_CHANGED_MESSAGE), null, Map.of(), Map.of(), Map.of(), List.of(), List.of(), false,
-                false, List.of());
+                List.of(PLAN_CHANGED_MESSAGE), null, Map.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of(),
+                false, false, List.of());
         }
 
         ByteChefAppPlanDTO changedPlan = currentPlan.withBuiltWorkflows(plan);

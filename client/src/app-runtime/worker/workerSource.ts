@@ -4,10 +4,15 @@ export interface AppUserI {
     name: string;
 }
 
-export function createWorkerSource(runtimeSource: string, user: AppUserI, compiledApp: string): string {
+export function createWorkerSource(
+    runtimeSource: string,
+    user: AppUserI,
+    compiledApp: string,
+    hasIcon: boolean
+): string {
     const opening = `${runtimeSource}\n;__start(${JSON.stringify(user)},function(require,exports,React){`;
 
     const firstAppLine = opening.split('\n').length;
 
-    return `${opening}${compiledApp}\n},${firstAppLine});\n`;
+    return `${opening}${compiledApp}\n},${firstAppLine},${hasIcon});\n`;
 }

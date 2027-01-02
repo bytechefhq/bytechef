@@ -4,12 +4,15 @@ import type {
     ChooseFileMessageI,
     FileAnswerType,
     FileRequestType,
+    LoadIconMessageI,
     LoadPictureMessageI,
     SaveFileMessageI,
     WithoutRequestType,
 } from '../frameProtocol';
 
-export type NewFileRequestType = WithoutRequestType<ChooseFileMessageI | LoadPictureMessageI | SaveFileMessageI>;
+export type NewFileRequestType = WithoutRequestType<
+    ChooseFileMessageI | LoadIconMessageI | LoadPictureMessageI | SaveFileMessageI
+>;
 
 export interface FileRequestI {
     cancel: () => void;

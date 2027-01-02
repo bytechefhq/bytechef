@@ -135,6 +135,7 @@ interface AppDialogProps {
 
 const AppDialog = ({app = NEW_APP, onCreated, onOpenChange, open, projectId, triggerNode}: AppDialogProps) => {
     const [iconError, setIconError] = useState<string | undefined>();
+    const [iconPreparing, setIconPreparing] = useState(false);
     const [iconSaving, setIconSaving] = useState(false);
     const [isOpen, setIsOpen] = useState(!triggerNode && open === undefined);
     const [pendingIconFile, setPendingIconFile] = useState<File | undefined>();
@@ -220,6 +221,9 @@ const AppDialog = ({app = NEW_APP, onCreated, onOpenChange, open, projectId, tri
 
     const updateAppTagsMutation = useUpdateAppTagsMutation();
 
+    const saving =
+        iconSaving || createAppMutation.isPending || updateAppMutation.isPending || updateAppTagsMutation.isPending;
+
     const appCategories = useMemo(
         () =>
             appCategoriesData?.appCategories.flatMap((appCategory): AppCategoryI[] =>
@@ -287,6 +291,7 @@ const AppDialog = ({app = NEW_APP, onCreated, onOpenChange, open, projectId, tri
         reset(getFormValues(app, appCategories, appTags));
 
         setIconError(undefined);
+        setIconPreparing(false);
         setPendingIconFile(undefined);
         setRemoveIcon(false);
         setIsOpen(false);
@@ -461,11 +466,14 @@ const AppDialog = ({app = NEW_APP, onCreated, onOpenChange, open, projectId, tri
                                         )}
                                     />
 
-                                    {!creating && (
+                                    {!creating && dialogOpen && (
                                         <AppIconField
                                             appId={app.id}
+                                            disabled={saving}
                                             hasIcon={!!app.hasIcon}
+                                            isShownInApp={app.kind !== AppKind.Standalone}
                                             onPendingFileChange={setPendingIconFile}
+                                            onPreparingChange={setIconPreparing}
                                             onRemoveChange={setRemoveIcon}
                                             pendingFile={pendingIconFile}
                                             remove={removeIcon}
@@ -488,12 +496,7 @@ const AppDialog = ({app = NEW_APP, onCreated, onOpenChange, open, projectId, tri
                                 <DialogCancelButton label="Cancel" />
 
                                 <Button
-                                    disabled={
-                                        iconSaving ||
-                                        createAppMutation.isPending ||
-                                        updateAppMutation.isPending ||
-                                        updateAppTagsMutation.isPending
-                                    }
+                                    disabled={iconPreparing || saving}
                                     label={creating ? 'Create' : 'Save'}
                                     type="submit"
                                 />

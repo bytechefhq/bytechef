@@ -561,8 +561,8 @@ final class ByteChefAppPlanLinks {
 
             String targetColumn = findColumn(targetColumns.keySet(), plannedColumn).orElseThrow(
                 () -> newLinkException(
-                    "the column '%s' links to the table '%s', which has no column '%s'. It has the columns %s"
-                        .formatted(
+                    ("the column '%s' links to the table '%s', which has no column '%s' in Development. It has the "
+                        + "columns %s").formatted(
                             linkColumn, tableName, plannedColumn, String.join(", ", showableColumns))));
 
             ColumnType columnType = targetColumns.get(targetColumn);

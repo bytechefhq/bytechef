@@ -23,11 +23,4 @@ class AppColumnTypesTest {
     void testTypesAreAllColumnTypes() {
         assertThat(AppColumnTypes.TYPES).containsExactly(ColumnType.values());
     }
-
-    @Test
-    void testPlanTypesLeaveOutFile() {
-        assertThat(AppColumnTypes.PLAN_TYPES).containsExactly(
-            ColumnType.STRING, ColumnType.NUMBER, ColumnType.INTEGER, ColumnType.DATE, ColumnType.DATE_TIME,
-            ColumnType.BOOLEAN, ColumnType.LINK);
-    }
 }

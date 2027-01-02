@@ -70,6 +70,7 @@ const plan = {
 const review = {
     builtWorkflowKeys: [] as string[],
     changes: [] as string[],
+    fileColumnNames: {} as Record<string, string[]>,
     links: [] as Record<string, unknown>[],
     planDeploymentOpen: false,
     planPublishOpen: false,
@@ -156,6 +157,33 @@ const UNNAMED_READ_SENTENCE =
 const UNNAMED_WRITE_SENTENCE =
     "Everyone who can use the app can search and see every entry in the table that the column 'customer' links to (name, city), to choose one.";
 
+const OPEN_FILES_SENTENCE = 'Everyone who can see a row can also open its file.';
+
+const OWN_FILES_SENTENCE = 'Through this use of the table, only the person whose row it is can open the file.';
+
+const ADD_FILES_SENTENCE = "People can add a file to 'photo'. Files are not checked for viruses.";
+
+const newFileTable = {
+    key: 'reports',
+    newColumns: [
+        {name: 'title', type: 'STRING'},
+        {name: 'photo', type: 'FILE'},
+    ],
+    newTableName: 'reports',
+    operations: ['READ', 'CREATE'],
+    writableColumns: ['title', 'photo'],
+};
+
+const existingFileTable = {
+    columns: ['title', 'photo'],
+    dataTableId: 42,
+    key: 'reports',
+    operations: ['READ', 'CREATE'],
+    writableColumns: ['title', 'photo'],
+};
+
+const toFilePlan = (...tables: Record<string, unknown>[]) => ({...plan, tables, workflows: []});
+
 const getReason = () => document.getElementById('reason');
 
 describe('CreateByteChefAppApprovalBody', () => {
@@ -191,7 +219,7 @@ describe('CreateByteChefAppApprovalBody', () => {
 
         expect(notes).toHaveTextContent('New');
         expect(notes).toHaveTextContent('request_notes');
-        expect(notes).toHaveTextContent('body (STRING)');
+        expect(notes).toHaveTextContent('body (Text)');
         expect(notes).toHaveTextContent('None, so the operations reach the rows of all people');
 
         const approve = screen.getByRole('listitem', {name: 'Workflow approve'});
@@ -532,6 +560,129 @@ describe('CreateByteChefAppApprovalBody', () => {
         });
     });
 
+    describe('with a file column', () => {
+        const fileColumnNames = {reports: ['photo']};
+
+        it.each([
+            ['a new table', newFileTable, 'New columns, all readable'],
+            ['an existing table', existingFileTable, 'Readable columns'],
+        ])('says who can open and add files of %s', async (_case, table, label) => {
+            stubGraphQl(answer({fileColumnNames}));
+
+            const onBlockedChange = renderCreate({plan: toFilePlan(table)});
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+            const reports = screen.getByRole('listitem', {name: 'Data table reports'});
+
+            const getItem = (fieldLabel: string) =>
+                within(within(reports).getByText(fieldLabel).parentElement!).getByText('photo (File)');
+
+            expect(getItem(label)).toBeVisible();
+            expect(getItem('Writable columns')).toBeVisible();
+
+            [OPEN_FILES_SENTENCE, ADD_FILES_SENTENCE].forEach((sentence) => {
+                expect(within(reports).getByText(sentence)).toBeVisible();
+                expect(within(reports).getByText(sentence).parentElement).toHaveClass('text-content-warning-primary');
+            });
+        });
+
+        it('makes hidden characters in the name of a second file column visible', async () => {
+            const columns = ['photo', 'rec\u202Eeipt'];
+
+            stubGraphQl(answer({fileColumnNames: {reports: columns}}));
+
+            renderCreate({plan: toFilePlan({...existingFileTable, columns, writableColumns: columns})});
+
+            const receiptSentence = "People can add a file to 'rec<U+202E>eipt'. Files are not checked for viruses.";
+
+            expect(await screen.findByText(receiptSentence)).toBeInTheDocument();
+            expect(screen.getByText(ADD_FILES_SENTENCE)).toBeInTheDocument();
+
+            ['Readable columns', 'Writable columns'].forEach((label) => {
+                const field = within(screen.getByText(label).parentElement!);
+
+                expect(field.getByText('photo (File)')).toBeInTheDocument();
+                expect(field.getByText('rec<U+202E>eipt (File)')).toBeInTheDocument();
+            });
+        });
+
+        it('says that only the owner of a row can open its file', async () => {
+            stubGraphQl(answer({fileColumnNames}));
+
+            renderCreate({plan: toFilePlan({...existingFileTable, ownerColumn: 'requester'})});
+
+            expect((await screen.findByText(OWN_FILES_SENTENCE)).parentElement).not.toHaveClass(
+                'text-content-warning-primary'
+            );
+            expect(screen.queryByText(OPEN_FILES_SENTENCE)).not.toBeInTheDocument();
+        });
+
+        it('knows the files of a new table from the plan while the review is pending', async () => {
+            stubGraphQl({...answer(), byteChefAppPlanReview: neverAnswer});
+
+            renderCreate({plan: toFilePlan(newFileTable)});
+
+            await waitFor(() => expect(operationNames()).toContain('byteChefAppPlanReview'));
+
+            expect(screen.getByText(OPEN_FILES_SENTENCE)).toBeInTheDocument();
+            expect(screen.getByText(ADD_FILES_SENTENCE)).toBeInTheDocument();
+        });
+
+        it('says nothing of an existing table while the review runs again and says it once more before Allow', async () => {
+            stubGraphQl(answer({fileColumnNames}));
+
+            const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+
+            const onBlockedChange = vi.fn();
+
+            renderWithoutProviders(
+                <QueryClientProvider client={queryClient}>
+                    <CreateByteChefAppApprovalBody
+                        args={{plan: toFilePlan(existingFileTable)}}
+                        blockedReasonId="reason"
+                        onBlockedChange={onBlockedChange}
+                        resolved={false}
+                    />
+                </QueryClientProvider>
+            );
+
+            expect(await screen.findByText(ADD_FILES_SENTENCE)).toBeInTheDocument();
+
+            let answerReview: (value: unknown) => void = () => {};
+
+            stubGraphQl({
+                ...answer(),
+                byteChefAppPlanReview: () => new Promise((resolve) => (answerReview = resolve)),
+            });
+
+            act(() => void queryClient.refetchQueries({queryKey: ['byteChefAppPlanReview']}));
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(true));
+
+            expect(screen.queryByText(ADD_FILES_SENTENCE)).not.toBeInTheDocument();
+            expect(screen.queryByText(OPEN_FILES_SENTENCE)).not.toBeInTheDocument();
+
+            await act(async () => answerReview({byteChefAppPlanReview: {...review, fileColumnNames}}));
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+            expect(screen.getByText(ADD_FILES_SENTENCE)).toBeInTheDocument();
+            expect(screen.getByText(OPEN_FILES_SENTENCE)).toBeInTheDocument();
+        });
+
+        it('says it once the card is resolved for new tables only', () => {
+            renderCreate({plan: toFilePlan(newFileTable, {...existingFileTable, key: 'archive'})}, true);
+
+            const reports = screen.getByRole('listitem', {name: 'Data table reports'});
+            const archive = screen.getByRole('listitem', {name: 'Data table archive'});
+
+            expect(within(reports).getByText(OPEN_FILES_SENTENCE)).toBeInTheDocument();
+            expect(within(reports).getByText(ADD_FILES_SENTENCE)).toBeInTheDocument();
+            expect(archive).not.toHaveTextContent(/file/i);
+        });
+    });
+
     it('makes no request once it is resolved and shows the plan of its arguments', () => {
         renderCreate({plan}, true);
 
@@ -563,7 +714,7 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
             plan: currentPlan,
             planSha256: 'f'.repeat(64),
             projectId: '3',
-            tables: [{key: 'requests', links: [], tableName: 'equipment_requests'}],
+            tables: [{columns: [], key: 'requests', links: [], tableName: 'equipment_requests'}],
             workflows: [
                 {key: 'notify', name: 'Notify team'},
                 {key: 'escalate', name: 'Escalate'},
@@ -646,6 +797,7 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
                         planSha256,
                         tables: [
                             {
+                                columns: [],
                                 key: 'requests',
                                 links: [
                                     {
@@ -705,6 +857,7 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
                     plan: {...linkedPlan, screens: ['An old screen']},
                     tables: [
                         {
+                            columns: [],
                             key: 'requests',
                             links: [
                                 {
@@ -751,6 +904,103 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
 
             expect(screen.getByRole('listitem', {name: 'Data table requests, removed'})).toBeInTheDocument();
             expect(screen.queryByText(/^With each row|^Everyone who can use the app/)).not.toBeInTheDocument();
+        });
+    });
+
+    describe('with a file column', () => {
+        const readableTable = {...existingFileTable, writableColumns: ['title']};
+
+        const stubFileState = (currentTable: Record<string, unknown> = readableTable, planSha256 = 'f'.repeat(64)) =>
+            stubGraphQl({
+                ...answer({
+                    changes: ["Data table 'reports': people can now also add files to 'photo'"],
+                    fileColumnNames: {reports: ['photo']},
+                }),
+                byteChefAppBuilderState: () =>
+                    builderState({
+                        plan: toFilePlan(currentTable),
+                        planSha256,
+                        tables: [
+                            {
+                                columns: [
+                                    {name: 'title', type: 'STRING'},
+                                    {name: 'photo', type: 'FILE'},
+                                ],
+                                key: 'reports',
+                                links: [],
+                                tableName: 'reports',
+                            },
+                        ],
+                        workflows: [],
+                    }),
+            });
+
+        const getField = (label: string) => {
+            const reports = screen.getByRole('listitem', {name: 'Data table reports'});
+
+            return within(within(reports).getByText(label).parentElement!);
+        };
+
+        it('marks a file column that becomes writable only there and says who can add files', async () => {
+            stubFileState();
+
+            const onBlockedChange = renderUpdate({...args, plan: toFilePlan(existingFileTable)});
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+            expect(getField('Readable columns').getByText('photo (File)').closest('li')).toHaveTextContent(
+                /^photo \(File\)$/
+            );
+            expect(getField('Writable columns').getByText('photo (File)').closest('li')).toHaveTextContent(/Added$/);
+            expect(screen.getByText(OPEN_FILES_SENTENCE)).toBeVisible();
+            expect(screen.getByText(ADD_FILES_SENTENCE)).toBeVisible();
+        });
+
+        it('says that everyone can open the files when the plan drops the owner column', async () => {
+            stubFileState({...readableTable, ownerColumn: 'requester'});
+
+            const onBlockedChange = renderUpdate({...args, plan: toFilePlan(readableTable)});
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+            expect(getField('Owner column').getByText('requester').closest('li')).toHaveTextContent(/Removed$/);
+            expect(screen.getByText(OPEN_FILES_SENTENCE)).toBeVisible();
+            expect(screen.queryByText(OWN_FILES_SENTENCE)).not.toBeInTheDocument();
+        });
+
+        it('names the type of a file column that the plan drops', async () => {
+            stubFileState();
+
+            const onBlockedChange = renderUpdate({
+                ...args,
+                plan: toFilePlan({...readableTable, columns: ['title']}),
+            });
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+            expect(getField('Readable columns').getByText('photo (File)').closest('li')).toHaveTextContent(/Removed$/);
+        });
+
+        it('says nothing about files from a review of a plan that was replaced', async () => {
+            stubFileState(readableTable, 'e'.repeat(64));
+
+            renderUpdate({...args, plan: toFilePlan(existingFileTable)});
+
+            await waitFor(() => expect(getReason()).toHaveTextContent('The app was changed after this card was made.'));
+
+            expect(screen.queryByText(OPEN_FILES_SENTENCE)).not.toBeInTheDocument();
+            expect(screen.queryByText('photo (File)')).not.toBeInTheDocument();
+        });
+
+        it('says of a removed table nothing about its files', async () => {
+            stubFileState();
+
+            const onBlockedChange = renderUpdate({...args, plan: toFilePlan()});
+
+            await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+            expect(screen.getByRole('listitem', {name: 'Data table reports, removed'})).toBeInTheDocument();
+            expect(screen.queryByText(OPEN_FILES_SENTENCE)).not.toBeInTheDocument();
         });
     });
 

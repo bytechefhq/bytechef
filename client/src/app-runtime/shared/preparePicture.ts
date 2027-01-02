@@ -1,17 +1,22 @@
-import {type PictureSizeI, toBitmapOptions, toTargetSize} from '../shared/pictureSize';
+import {type PictureSizeI, toBitmapOptions, toTargetSize} from './pictureSize';
 
 import type {PictureHeaderI} from './pictureHeader';
 
+export interface PictureStepI {
+    maximumSide: number;
+    quality: number;
+}
+
 export const MAXIMUM_PICTURE_BYTES = 50 * 1024 * 1024;
+export const TOO_LARGE_MESSAGE = 'This picture is too large. Please choose a smaller one.';
 export const UNOPENED_MESSAGE = 'This picture could not be opened. Please choose another one.';
 
 const DECODING_ERROR_NAMES = ['EncodingError', 'InvalidStateError'];
 const MAXIMUM_PICTURE_PIXELS = 64_000_000;
 
-const MAXIMUM_SIDE = 2048;
-const QUALITY = 0.9;
-const SMALLER_STEPS = [
-    {maximumSide: MAXIMUM_SIDE, quality: 0.8},
+const DEFAULT_STEPS: PictureStepI[] = [
+    {maximumSide: 2048, quality: 0.9},
+    {maximumSide: 2048, quality: 0.8},
     {maximumSide: 1024, quality: 0.8},
 ];
 
@@ -25,7 +30,6 @@ const PICTURE_EXTENSION = /\.(jpe?g|png|webp)$/i;
 const PRIVACY_MESSAGE =
     "Your browser's privacy settings keep ByteChef from removing the place from photos, so pictures can't be " +
     'uploaded here. Allow this site to read canvas data, or use another browser.';
-const TOO_LARGE_MESSAGE = 'This picture is too large. Please choose a smaller one.';
 
 let isCanvasReadable = false;
 
@@ -42,7 +46,8 @@ export async function preparePicture(
     file: File,
     header: PictureHeaderI,
     maxFileSizeBytes: number,
-    signal: AbortSignal
+    signal: AbortSignal,
+    steps?: PictureStepI[]
 ): Promise<File> {
     signal.throwIfAborted();
 
@@ -57,7 +62,7 @@ export async function preparePicture(
     }
 
     try {
-        return await redrawPicture(file, header, maxFileSizeBytes, signal);
+        return await redrawPicture(file, header, maxFileSizeBytes, signal, steps);
     } catch (error) {
         signal.throwIfAborted();
 
@@ -133,8 +138,19 @@ function readTestPattern() {
     }
 }
 
-async function redrawPicture(file: File, header: PictureHeaderI, maxFileSizeBytes: number, signal: AbortSignal) {
-    const bitmap = await createImageBitmap(file, toBitmapOptions(header, MAXIMUM_SIDE, MAXIMUM_PICTURE_PIXELS));
+async function redrawPicture(
+    file: File,
+    header: PictureHeaderI,
+    maxFileSizeBytes: number,
+    signal: AbortSignal,
+    steps?: PictureStepI[]
+) {
+    const [firstStep, ...smallerSteps] = steps ?? DEFAULT_STEPS;
+
+    const bitmap = await createImageBitmap(
+        file,
+        toBitmapOptions(header, firstStep.maximumSide, MAXIMUM_PICTURE_PIXELS)
+    );
 
     const canvas = document.createElement('canvas');
     const longerSide = Math.max(header.height, header.width);
@@ -151,24 +167,23 @@ async function redrawPicture(file: File, header: PictureHeaderI, maxFileSizeByte
     try {
         signal.throwIfAborted();
 
-        drawPicture(canvas, bitmap, toTargetSize(bitmap, Math.min(longerSide, MAXIMUM_SIDE)));
+        drawPicture(canvas, bitmap, toTargetSize(bitmap, Math.min(longerSide, firstStep.maximumSide)));
 
         const isPng = header.type === 'image/png' || (header.type === 'image/webp' && hasTransparency(canvas));
 
-        if (isPng) {
-            return toFile(await writePicture(canvas, 'image/png', signal), file.name, header);
-        }
+        const nextSteps = isPng && !steps ? [] : smallerSteps;
+        const type = isPng ? 'image/png' : 'image/jpeg';
 
-        let blob = await writePicture(canvas, 'image/jpeg', signal, QUALITY);
+        let blob = await writePicture(canvas, type, signal, isPng ? undefined : firstStep.quality);
 
-        for (const {maximumSide, quality} of SMALLER_STEPS) {
+        for (const {maximumSide, quality} of nextSteps) {
             if (blob.size <= maxFileSizeBytes) {
                 break;
             }
 
             drawPicture(canvas, bitmap, toTargetSize(bitmap, Math.min(longerSide, maximumSide)));
 
-            blob = await writePicture(canvas, 'image/jpeg', signal, quality);
+            blob = await writePicture(canvas, type, signal, isPng ? undefined : quality);
         }
 
         return toFile(blob, file.name, header);

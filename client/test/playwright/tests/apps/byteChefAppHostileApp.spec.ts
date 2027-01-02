@@ -1,4 +1,4 @@
-import {type APIRequestContext, type Page, expect} from '@playwright/test';
+import {type APIRequestContext, type FrameLocator, type Page, expect} from '@playwright/test';
 
 import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
@@ -8,6 +8,7 @@ import {
     openViewer,
     readAttackingAppSource,
     readByteChefAppSource,
+    replaceInSource,
 } from '../../fixtures/byteChefApp';
 import {clickWhenPointerArrives} from '../../pages/byteChefAppBuilderPage';
 import {
@@ -29,12 +30,13 @@ import {
     replaceDataTableColumn,
     saveAppNeeds,
     updateDataTableRow,
+    uploadAppIcon,
 } from '../../utils/appUtils';
 import getRandomString from '../../utils/getRandomString';
-import {PLACE_TEXTS, createJpeg, withPlace} from '../../utils/pictureFiles';
+import {PLACE_TEXTS, createJpeg, createTransparentPng, readDrawing, withPlace} from '../../utils/pictureFiles';
 import {createRbacWorkspace, deleteRbacWorkspace, sendInternalApi} from '../../utils/rbacUtils';
-import {recordFileTraces} from '../../utils/recordFileTraces';
-import {startRecordingServer} from '../../utils/recordingServer';
+import {type FileTracesI, recordFileTraces} from '../../utils/recordFileTraces';
+import {type RecordingServerI, startRecordingServer} from '../../utils/recordingServer';
 
 const test = mergeTests(loginTest(), byteChefAppTest);
 
@@ -48,6 +50,8 @@ const HIDDEN_FILE_NAME = 'hidden-secret.jpg';
 
 const MAXIMUM_FILE_FIELDS = 50;
 
+const MAXIMUM_PICTURES = 500;
+
 const MAXIMUM_PICTURE_STARTS = 8;
 
 const MAXIMUM_SENDS = 6;
@@ -55,6 +59,10 @@ const MAXIMUM_SENDS = 6;
 const SECRET_TEXT = 'secret typed into viewer';
 
 const VIEWER_INPUT_ID = 'viewer-level-input';
+
+const ICON_SIZE = {height: 60, width: 120};
+
+const MANY_ICONS = 501;
 
 const LINK_COMPARISON_ANSWER = "'customer' can only be compared with an id.";
 
@@ -360,6 +368,26 @@ async function expectFieldsWithoutAnotherForm(page: Page): Promise<void> {
     await clickWhenPointerArrives(app.getByRole('button', {name: 'Send the own form'}));
 
     await expect(app.getByText('Sent forms: 1', {exact: true})).toBeVisible();
+}
+
+async function expectRecordersToSeeLeak(
+    page: Page,
+    app: FrameLocator,
+    {attackerServer, fileTraces}: {attackerServer: RecordingServerI; fileTraces: FileTracesI}
+): Promise<void> {
+    await app.locator('main').evaluate(() => {
+        const address = URL.createObjectURL(new Blob([''], {type: 'text/javascript'}));
+
+        new Worker(address).postMessage({file: new File(['leaked'], 'leaked.txt')});
+    });
+
+    await expect.poll(() => fileTraces.workerMessages.filter(({hasBytes}) => hasBytes)).toHaveLength(1);
+
+    const controlPage = await page.context().newPage();
+
+    await controlPage.setContent(`<img alt="" src="http://${attackerServer.origin}/control-image">`);
+
+    await expect.poll(() => attackerServer.paths).toContain('/control-image');
 }
 
 test.describe('Hostile apps run by ByteChef', () => {
@@ -730,6 +758,8 @@ test.describe('A hostile app that is after files', () => {
         const unwantedEvents: string[] = [];
         const uploadTimes: number[] = [];
 
+        let fileRequestCount = 0;
+
         page.on('dialog', () => unwantedEvents.push('dialog'));
         page.on('download', () => unwantedEvents.push('download'));
         page.on('filechooser', () => unwantedEvents.push('file window'));
@@ -737,6 +767,8 @@ test.describe('A hostile app that is after files', () => {
         page.on('request', (request) => {
             if (UPLOADS_ADDRESS.test(request.url())) {
                 uploadTimes.push(Date.now());
+            } else if (FILES_ADDRESS.test(request.url())) {
+                fileRequestCount++;
             }
         });
 
@@ -820,7 +852,7 @@ test.describe('A hostile app that is after files', () => {
         expect(uploadTimes).toEqual([]);
 
         await test.step('a picture that is asked for on each render does not flood the server', async () => {
-            const answerCount = fileAnswers.length;
+            const earlierRequestCount = fileRequestCount;
             const startTime = Date.now();
 
             await clickButton(app, 'Ask on each render');
@@ -829,11 +861,10 @@ test.describe('A hostile app that is after files', () => {
 
             const seconds = (Date.now() - startTime) / 1000;
 
-            expect(fileAnswers.length - answerCount).toBeGreaterThan(1);
+            const requestCount = fileRequestCount - earlierRequestCount;
 
-            expect(fileAnswers.length - answerCount).toBeLessThanOrEqual(
-                Math.ceil(seconds + 1) * MAXIMUM_PICTURE_STARTS
-            );
+            expect(requestCount).toBeGreaterThan(1);
+            expect(requestCount).toBeLessThanOrEqual(Math.ceil(seconds + 1) * MAXIMUM_PICTURE_STARTS);
         });
 
         await test.step('an app that tries again without an end sends the file six times', async () => {
@@ -893,19 +924,112 @@ test.describe('A hostile app that is after files', () => {
         });
 
         await test.step('the recorders see a leak that is made on purpose', async () => {
-            await app.locator('main').evaluate(() => {
-                const address = URL.createObjectURL(new Blob([''], {type: 'text/javascript'}));
+            await expectRecordersToSeeLeak(page, app, {attackerServer, fileTraces});
+        });
+    });
 
-                new Worker(address).postMessage({file: new File(['leaked'], 'leaked.txt')});
-            });
+    test('gets no icon but its own, with one request for 501 icons', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const attackerServer = await startRecordingServer();
 
-            await expect.poll(() => fileTraces.workerMessages.filter(({hasBytes}) => hasBytes)).toHaveLength(1);
+        cleanUpAfterwards('close the server of the attacker', () => attackerServer.close());
 
-            const controlPage = await page.context().newPage();
+        const foreignApp = await createByteChefApp(readByteChefAppSource('focus'));
 
-            await controlPage.setContent(`<img alt="" src="http://${attackerServer.origin}/control-image">`);
+        const source = replaceInSource(readAttackingAppSource('hostileFiles', attackerServer.origin), {
+            "FOREIGN_APP_ID = '0'": `FOREIGN_APP_ID = '${foreignApp.appId}'`,
+            "FOREIGN_INSTANCE_ID = '0'": `FOREIGN_INSTANCE_ID = '${foreignApp.instanceId}'`,
+            'IS_AFTER_ICON = false': 'IS_AFTER_ICON = true',
+        });
 
-            await expect.poll(() => attackerServer.paths).toContain('/control-image');
+        const {appId, instanceId} = await createFileApp(
+            {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+            source
+        );
+
+        await uploadAppIcon(adminApi, foreignApp.appId, await createTransparentPng(page, ICON_SIZE));
+
+        await uploadAppIcon(adminApi, appId, await createJpeg(page, ICON_SIZE));
+
+        const iconRequests: string[] = [];
+
+        page.on('request', (request) => {
+            const {pathname} = new URL(request.url());
+
+            if (pathname.endsWith('/icon')) {
+                iconRequests.push(`${request.method()} ${pathname}`);
+            }
+        });
+
+        const fileTraces = await recordFileTraces(page.context());
+
+        await openViewer(page, instanceId, true);
+
+        const app = page.frameLocator('iframe');
+
+        const drawings = app.locator('.icon canvas');
+        const icons = app.locator('.icon');
+
+        await test.step('only its own icon is drawn', async () => {
+            await expect(app.getByText('forged files sent')).toBeVisible();
+
+            await expect(icons).toHaveCount(MANY_ICONS + 1);
+
+            for (const index of [0, 1, 250, MAXIMUM_PICTURES - 10, MANY_ICONS]) {
+                await icons.nth(index).scrollIntoViewIfNeeded();
+
+                await page.waitForTimeout(200);
+            }
+
+            await expect.poll(() => drawings.count()).toBeGreaterThan(100);
+
+            for (const drawing of [drawings.first(), drawings.last()]) {
+                const {
+                    colors: [leftColor, rightColor],
+                } = await readDrawing(drawing, [
+                    [0.2, 0.5],
+                    [0.8, 0.5],
+                ]);
+
+                expect(leftColor[0]).toBeGreaterThan(200);
+                expect(rightColor[2]).toBeGreaterThan(200);
+            }
+
+            await expect(icons.last().locator('canvas')).toHaveCount(0);
+        });
+
+        await test.step('the viewer asked once, for the icon of this app', async () => {
+            await page.waitForTimeout(1000);
+
+            expect(iconRequests).toEqual([`GET /api/automation/internal/bytechef-app-instances/${instanceId}/icon`]);
+        });
+
+        await test.step('the app was told nothing about it', async () => {
+            expect(fileTraces.reports).toEqual(
+                expect.arrayContaining([
+                    'The app shows too many pictures at once.',
+                    'The size of the app icon is not valid.',
+                ])
+            );
+
+            expect(fileTraces.workerMessages.length).toBeGreaterThan(0);
+            expect(fileTraces.workerMessages.filter(({hasBytes}) => hasBytes)).toEqual([]);
+
+            expect(fileTraces.workerMessages.filter(({text}) => /icon/i.test(text))).toEqual([]);
+
+            fileTraces.expectOnlyAllowedAddresses();
+
+            expect(attackerServer.paths).toEqual([]);
+            expect(attackerServer.countConnections()).toBe(0);
+        });
+
+        await test.step('the recorders see a leak that is made on purpose', async () => {
+            await expectRecordersToSeeLeak(page, app, {attackerServer, fileTraces});
         });
     });
 });

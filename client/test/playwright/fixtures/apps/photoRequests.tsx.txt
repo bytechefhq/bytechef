@@ -1,0 +1,112 @@
+import {useState} from 'react';
+import {Alert, Button, Card, FileInput, Form, Input, Page, Picture, Spinner, Stack, Table, useTable} from '@bytechef/app';
+
+function formatDate(value: string): string {
+    return value ? value.slice(0, 16).replace('T', ' ') : '';
+}
+
+export default function App() {
+    const [item, setItem] = useState('');
+    const [photo, setPhoto] = useState<any>(null);
+    const [sending, setSending] = useState(false);
+    const [sent, setSent] = useState(false);
+    const [sendError, setSendError] = useState('');
+
+    const requests = useTable('requests', {sort: {column: 'createdat', direction: 'desc'}});
+
+    async function handleSubmit() {
+        setSending(true);
+        setSendError('');
+        setSent(false);
+
+        try {
+            await requests.insert({item: item.trim(), photo});
+
+            setItem('');
+            setPhoto(null);
+            setSent(true);
+        } catch (error: any) {
+            setSendError(error.message);
+        } finally {
+            setSending(false);
+        }
+    }
+
+    return (
+        <Page title="Photo requests" description="Show what you need with a photo.">
+            <Stack gap={16}>
+                <Card title="New request">
+                    <Form onSubmit={handleSubmit}>
+                        <Stack gap={12}>
+                            <Input
+                                label="Item"
+                                value={item}
+                                onChange={(event: any) => setItem(event.target.value)}
+                                required
+                            />
+
+                            <FileInput
+                                tableKey="requests"
+                                column="photo"
+                                label="Photo"
+                                pictures
+                                required
+                                value={photo}
+                                onChange={setPhoto}
+                                disabled={sending}
+                            />
+
+                            {sendError && (
+                                <Alert tone="error" title="The request was not sent">
+                                    {sendError}
+                                </Alert>
+                            )}
+
+                            {sent && <Alert tone="success">Your request was sent.</Alert>}
+
+                            <div>
+                                <Button type="submit" variant="primary" disabled={sending}>
+                                    {sending ? 'Sending...' : 'Send request'}
+                                </Button>
+                            </div>
+                        </Stack>
+                    </Form>
+                </Card>
+
+                <Card title="All requests">
+                    {requests.error ? (
+                        <Alert tone="error" title="The requests could not be loaded">
+                            {requests.error.message}
+                        </Alert>
+                    ) : requests.isLoading && requests.rows.length === 0 ? (
+                        <Spinner label="Loading the requests" />
+                    ) : (
+                        <Table
+                            columns={[
+                                {key: 'item', title: 'Item'},
+                                {
+                                    key: 'photo',
+                                    title: 'Photo',
+                                    render: (row: any) =>
+                                        row.photo?.isPicture && (
+                                            <Picture
+                                                tableKey="requests"
+                                                column="photo"
+                                                rowId={row.id}
+                                                file={row.photo}
+                                                alt={`Photo of ${row.item}`}
+                                                size="small"
+                                            />
+                                        ),
+                                },
+                                {key: 'createdat', title: 'Sent', render: (row: any) => formatDate(row.createdat)},
+                            ]}
+                            rows={requests.rows}
+                            empty="Nobody has sent a request yet."
+                        />
+                    )}
+                </Card>
+            </Stack>
+        </Page>
+    );
+}

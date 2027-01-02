@@ -440,6 +440,7 @@ type ByteChefAppPlanReview {
     problems: [String!]!
     projectName: String
     tableNames: Map!
+    fileColumnNames: Map!
     workflowNames: Map!
     triggeredWorkflowNames: Map!
     changes: [String!]!

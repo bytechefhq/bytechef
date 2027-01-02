@@ -118,12 +118,12 @@ export async function createTestRuntime(
             }
         },
         root: frame.root,
-        start: (source: string) => {
+        start: (source: string, hasIcon = false) => {
             window.location.href = WORKER_URL;
 
             (globalThis as Record<string, unknown>).__start = runtime.startApp;
 
-            vm.runInThisContext(createWorkerSource(RUNTIME_LINES, TEST_USER, compileApp(source)), {
+            vm.runInThisContext(createWorkerSource(RUNTIME_LINES, TEST_USER, compileApp(source), hasIcon), {
                 filename: WORKER_URL,
             });
         },

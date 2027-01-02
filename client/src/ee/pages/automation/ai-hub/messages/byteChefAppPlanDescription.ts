@@ -1,5 +1,10 @@
-import {APP_DATA_TABLE_OPERATION_LABELS, APP_SERVER_SET_VALUE_TYPE_LABELS} from '@/pages/automation/apps/constants';
+import {
+    APP_COLUMN_TYPE_LABELS,
+    APP_DATA_TABLE_OPERATION_LABELS,
+    APP_SERVER_SET_VALUE_TYPE_LABELS,
+} from '@/pages/automation/apps/constants';
 import {type AppLinkTextI, describeLinkTexts, isColumnWritable} from '@/pages/automation/apps/utils/appLinkTexts';
+import {getTableVisitorTexts} from '@/pages/automation/apps/utils/appTableVisitorTexts';
 import {AppDataTableOperation, AppServerSetValueType, ColumnType} from '@/shared/middleware/graphql';
 
 import {type ByteChefAppPlanType, type PlannedTableType, type PlannedWorkflowType} from './toolApprovalArguments';
@@ -46,8 +51,8 @@ export interface PlanEntryI {
     change?: PlanChangeType;
     fields: PlanFieldI[];
     key: string;
-    linkTexts?: AppLinkTextI[];
     state: PlanEntryStateType;
+    texts?: AppLinkTextI[];
 }
 
 export interface PlanDescriptionI {
@@ -69,6 +74,7 @@ export interface PlanLinkI {
 export interface PlanNamesI {
     builtWorkflowKeys?: string[];
     builtWorkflowUuids?: Record<string, string>;
+    fileColumnNames?: Record<string, string[]>;
     links?: PlanLinkI[];
     problems?: string[];
     tableNames?: Record<string, string>;
@@ -92,7 +98,7 @@ export const toContextField = (label: string, text: string): PlanFieldI => ({
     label,
 });
 
-const getName = (names: Record<string, string> | undefined, key: string) =>
+const getName = <NameType>(names: Record<string, NameType> | undefined, key: string) =>
     names && Object.hasOwn(names, key) ? names[key] : undefined;
 
 export const isPlannedWorkflow = ({projectDeploymentId, workflowUuid}: PlannedWorkflowType) =>
@@ -202,6 +208,29 @@ const describeLinkItems = (link: TableLinkI): PlanItemI[] => {
     ];
 };
 
+const getFileColumns = (table: PlannedTableType, names: PlanNamesI): string[] =>
+    [
+        ...(getName(names.fileColumnNames, table.key) ?? []),
+        ...table.newColumns.filter(({type}) => type === ColumnType.File).map(({name}) => name),
+    ].filter((column, index, columns) => columns.findIndex((other) => sameColumn(other, column)) === index);
+
+const describeFileTexts = (
+    {operations, ownerColumn, writableColumns}: PlannedTableType,
+    fileColumns: string[]
+): AppLinkTextI[] =>
+    getTableVisitorTexts({
+        isStandalone: false,
+        tableNeed: {
+            columns: fileColumns.map((name) => ({name, type: ColumnType.File})),
+            operations,
+            ownerColumn: ownerColumn ?? null,
+            serverSetValues: [],
+            writableColumns,
+        },
+    });
+
+const toTypedText = (column: string, type: ColumnType) => `${column} (${APP_COLUMN_TYPE_LABELS[type]})`;
+
 const describeTable = (table: PlannedTableType, tables: PlannedTableType[], names: PlanNamesI): PlanEntryI => {
     const triggeredWorkflowNames =
         names.triggeredWorkflowNames && Object.hasOwn(names.triggeredWorkflowNames, table.key)
@@ -210,7 +239,20 @@ const describeTable = (table: PlannedTableType, tables: PlannedTableType[], name
 
     const links = getTableLinks(table, tables, names);
 
-    const newColumns = toItems(table.newColumns.map(({name, type}) => `${name} (${type})`));
+    const fileColumns = getFileColumns(table, names);
+
+    const toColumnItems = (columns: string[]): PlanItemI[] =>
+        columns.map((column) => ({
+            id: column,
+            text: fileColumns.some((fileColumn) => sameColumn(fileColumn, column))
+                ? toTypedText(column, ColumnType.File)
+                : column,
+        }));
+
+    const newColumns: PlanItemI[] = table.newColumns.map(({name, type}) => ({
+        id: `${name} (${type})`,
+        text: toTypedText(name, type),
+    }));
 
     return {
         fields: [
@@ -224,7 +266,7 @@ const describeTable = (table: PlannedTableType, tables: PlannedTableType[], name
                 ? [toField('New columns, all readable', newColumns, 'None')]
                 : []),
             ...(table.dataTableId != null || table.columns.length > 0
-                ? [toField('Readable columns', toItems(table.columns), 'None')]
+                ? [toField('Readable columns', toColumnItems(table.columns), 'None')]
                 : []),
             ...(links.length > 0 ? [toField('Linked columns', links.flatMap(describeLinkItems), 'None')] : []),
             toField(
@@ -232,17 +274,20 @@ const describeTable = (table: PlannedTableType, tables: PlannedTableType[], name
                 toItems([table.ownerColumn]),
                 'None, so the operations reach the rows of all people'
             ),
-            toField('Writable columns', toItems(table.writableColumns), 'None'),
+            toField('Writable columns', toColumnItems(table.writableColumns), 'None'),
             toField('Set by the server', describeServerSetValues(table), 'None'),
             ...(triggeredWorkflowNames.length > 0
                 ? [{...toField('A write starts', toItems(triggeredWorkflowNames)), compared: false}]
                 : []),
         ],
         key: table.key,
-        linkTexts: links.flatMap((link) =>
-            describeLinkTexts({...link, readable: table.operations.includes(AppDataTableOperation.Read)})
-        ),
         state: table.dataTableId == null ? 'new' : 'existing',
+        texts: [
+            ...links.flatMap((link) =>
+                describeLinkTexts({...link, readable: table.operations.includes(AppDataTableOperation.Read)})
+            ),
+            ...describeFileTexts(table, fileColumns),
+        ],
     };
 };
 
@@ -346,7 +391,7 @@ const compareEntries = (before: PlanEntryI[], after: PlanEntryI[]): PlanEntryI[]
     }),
     ...before
         .filter((entry) => !after.some((currentEntry) => currentEntry.key === entry.key))
-        .map((entry) => ({...entry, change: 'removed' as const, linkTexts: []})),
+        .map((entry) => ({...entry, change: 'removed' as const, texts: []})),
 ];
 
 export const comparePlans = (before: PlanDescriptionI, after: PlanDescriptionI): PlanDescriptionI => ({

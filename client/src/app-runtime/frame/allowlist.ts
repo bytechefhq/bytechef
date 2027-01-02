@@ -12,6 +12,7 @@ export const CHOICE_TYPES = ['checkbox', 'radio'];
 export const DATE_TYPES = ['date', 'datetime-local', 'time'];
 export const FIELD_TAGS = ['input', 'select', 'textarea'];
 export const FILE_FIELD_TAG = 'filefield';
+export const ICON_TAG = 'appicon';
 export const PICTURE_TAG = 'picture';
 
 export const MAXIMUM_FIELD_LENGTH = 100_000;

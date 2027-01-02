@@ -282,19 +282,20 @@ const ADDITIONAL_TOOL_QUERIES: ToolQueriesI[] = [
     {
         mutatingToolNames: [
             'addDataTableColumn',
-            'addDataTableRow',
             'cloneDataTable',
             'createByteChefApp',
             'createDataTable',
             'createDataTableFromCsv',
             'deleteDataTableColumn',
-            'deleteDataTableRow',
             'dropDataTable',
             'renameDataTableColumn',
             'updateByteChefAppPlan',
             'updateDataTable',
-            'updateDataTableRow',
         ],
+        queryKeys: [...DATA_TABLE_QUERY_KEYS, ['byteChefAppPlanReview']],
+    },
+    {
+        mutatingToolNames: ['addDataTableRow', 'deleteDataTableRow', 'updateDataTableRow'],
         queryKeys: DATA_TABLE_QUERY_KEYS,
     },
     {

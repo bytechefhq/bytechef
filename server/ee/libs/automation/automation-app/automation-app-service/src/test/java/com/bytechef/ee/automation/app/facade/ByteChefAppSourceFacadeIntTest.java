@@ -132,6 +132,9 @@ class ByteChefAppSourceFacadeIntTest {
     private static final int DEVELOPMENT = Environment.DEVELOPMENT.ordinal();
     private static final int MAX_SOURCE_BYTES = 262144;
     private static final long OTHER_WORKSPACE_ID = 2L;
+    private static final byte[] PNG = {
+        (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A
+    };
     private static final String SOURCE = "export default function App() { return 'Zdravo, čovječe'; }\n";
     private static final AppNeeds TABLE_NEEDS = new AppNeeds(
         Map.of(),
@@ -150,6 +153,9 @@ class ByteChefAppSourceFacadeIntTest {
 
     @Autowired
     private AppDraftFacade appDraftFacade;
+
+    @Autowired
+    private AppFacade appFacade;
 
     @Autowired
     private AppInstanceService appInstanceService;
@@ -257,7 +263,7 @@ class ByteChefAppSourceFacadeIntTest {
         assertThat(runnableDraft).isEqualTo(
             new ByteChefAppSourceDTO(
                 SOURCE, sha256(SOURCE), "requests-app", Environment.DEVELOPMENT, null,
-                "https://bytechef.example.com", AppIntTestConfiguration.MAX_DATA_TABLE_FILE_SIZE_BYTES));
+                "https://bytechef.example.com", AppIntTestConfiguration.MAX_DATA_TABLE_FILE_SIZE_BYTES, false));
     }
 
     @Test
@@ -270,6 +276,24 @@ class ByteChefAppSourceFacadeIntTest {
         ByteChefAppSourceDTO byteChefAppSourceDTO = byteChefAppSourceFacade.getRunnableDraft(appInstanceId);
 
         assertThat(byteChefAppSourceDTO.maxFileSizeBytes()).isZero();
+    }
+
+    @Test
+    void testRunnableDraftTellsWhetherTheAppHasAnIcon() {
+        byteChefAppSourceFacade.setDraft(appId, createFile(SOURCE));
+        accept(sha256(SOURCE));
+
+        appFacade.updateAppIcon(appId, new ByteArrayInputStream(PNG));
+
+        ByteChefAppSourceDTO sourceWithIcon = byteChefAppSourceFacade.getRunnableDraft(appInstanceId);
+
+        assertThat(sourceWithIcon.hasIcon()).isTrue();
+
+        appFacade.deleteAppIcon(appId);
+
+        ByteChefAppSourceDTO sourceWithoutIcon = byteChefAppSourceFacade.getRunnableDraft(appInstanceId);
+
+        assertThat(sourceWithoutIcon.hasIcon()).isFalse();
     }
 
     @Test

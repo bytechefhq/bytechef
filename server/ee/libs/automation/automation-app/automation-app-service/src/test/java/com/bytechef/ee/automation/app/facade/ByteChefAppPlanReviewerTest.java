@@ -46,16 +46,20 @@ import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
@@ -71,11 +75,10 @@ import org.springframework.beans.factory.ObjectProvider;
 class ByteChefAppPlanReviewerTest {
 
     private static final long DATA_TABLE_ID = 5L;
-    private static final String FILE_COLUMN_PROBLEM =
-        "Data table 'requests': Column 'photo' holds files, which a plan cannot add. Leave it out; a person can add " +
-            "it in the app's needs";
     private static final long OTHER_DATA_TABLE_ID = 7L;
     private static final long PROJECT_ID = 6L;
+    private static final Set<AppDataTableOperation> READ_AND_CREATE = Set.of(
+        AppDataTableOperation.READ, AppDataTableOperation.CREATE);
     private static final long WORKSPACE_ID = 1L;
 
     @Mock
@@ -196,127 +199,278 @@ class ByteChefAppPlanReviewerTest {
         assertThat(review.problems()).containsExactly("Project 6 cannot have apps");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testReviewNamesTheFileColumnsOfANewTable(boolean writable) {
+        whenTablesCanBeCreated();
+
+        ByteChefAppPlanReviewDTO review = review(
+            ByteChefAppCurrentPlan.empty(),
+            newCreatedTable(
+                List.of(
+                    new PlannedColumn("scan", ColumnType.FILE), new PlannedColumn("item", ColumnType.STRING),
+                    new PlannedColumn("photo", ColumnType.FILE)),
+                writable ? List.of("item", "PHOTO") : List.of("item")));
+
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.fileColumnNames()).isEqualTo(Map.of("requests", List.of("scan", "photo")));
+    }
+
     @Test
-    void testReviewRefusesAFileColumn() {
-        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "PROJECT_CREATE")).thenReturn(true);
-        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "DATA_TABLE_CREATE")).thenReturn(true);
-        when(dataTableServiceProvider.getIfAvailable()).thenReturn(dataTableService);
+    void testReviewRefusesAColumnOfANewTableWithoutAType() {
+        whenTablesCanBeCreated();
 
-        PlannedTable table = new PlannedTable(
-            "requests", null, "requests", List.of(new PlannedColumn("photo", ColumnType.FILE)), null,
-            Set.of(AppDataTableOperation.READ), null, null, null);
+        ByteChefAppPlanReviewDTO review = review(
+            ByteChefAppCurrentPlan.empty(),
+            newCreatedTable(Collections.singletonList(new PlannedColumn("photo", null)), List.of()));
 
-        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
-            WORKSPACE_ID, null, ByteChefAppCurrentPlan.empty(),
-            new ByteChefAppPlanDTO("Requests", null, null, List.of(), List.of(table), List.of()));
+        assertThat(review.problems()).containsExactly(
+            "Data table 'requests': Column 'photo' needs a type that an app can use, one of " +
+                "[STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK, FILE]");
+        assertThat(review.fileColumnNames()).isEmpty();
+    }
 
-        assertThat(review.problems()).anySatisfy(
-            problem -> assertThat(problem).contains(
-                "Column 'photo' needs a type that an app can use, one of " +
-                    "[STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK]"));
+    @Test
+    void testReviewRefusesAFileColumnOfANewTableAsOwnerOrServerSetColumn() {
+        whenTablesCanBeCreated();
+
+        List<PlannedColumn> newColumns = List.of(
+            new PlannedColumn("item", ColumnType.STRING), new PlannedColumn("photo", ColumnType.FILE));
+        Set<AppDataTableOperation> operations = Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE);
+
+        ByteChefAppPlanReviewDTO ownerReview = review(
+            ByteChefAppCurrentPlan.empty(),
+            new PlannedTable(
+                "requests", null, "requests", newColumns, null, operations, "photo", List.of("item"), null));
+        ByteChefAppPlanReviewDTO serverSetReview = review(
+            ByteChefAppCurrentPlan.empty(),
+            new PlannedTable(
+                "requests", null, "requests", newColumns, null, operations, null, List.of("item"),
+                Map.of("photo", new AppServerSetValue(AppServerSetValueType.CONSTANT, "x"))));
+
+        assertThat(ownerReview.problems()).singleElement()
+            .asString()
+            .contains("'photo' of type FILE cannot hold a user id");
+        assertThat(serverSetReview.problems()).singleElement()
+            .asString()
+            .contains("'photo' of type FILE cannot hold the server-set value");
     }
 
     @ParameterizedTest
     @CsvSource({
-        "photo, item", "PHOTO, item", "item, photo"
+        "photo, item", "PHOTO, item", "photo, photo", "Photo, PHOTO"
     })
-    void testReviewRefusesAnExistingFileColumn(String column, String writableColumn) {
-        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "PROJECT_CREATE")).thenReturn(true);
-        when(dataTableServiceProvider.getIfAvailable()).thenReturn(dataTableService);
-        when(dataTableService.fetchDataTableInfo(DATA_TABLE_ID, Environment.DEVELOPMENT.ordinal()))
-            .thenReturn(
-                Optional.of(
-                    new DataTableInfo(
-                        DATA_TABLE_ID, "equipment", WORKSPACE_ID, null,
-                        List.of(new ColumnSpec("item", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE)),
-                        Instant.EPOCH)));
-
-        PlannedTable table = new PlannedTable(
-            "requests", DATA_TABLE_ID, null, null, List.of(column), Set.of(AppDataTableOperation.CREATE), null,
-            List.of(writableColumn), null);
-
-        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
-            WORKSPACE_ID, null, ByteChefAppCurrentPlan.empty(),
-            new ByteChefAppPlanDTO("Requests", null, null, List.of(), List.of(table), List.of()));
-
-        assertThat(review.problems()).containsExactly(FILE_COLUMN_PROBLEM);
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-        "photo, false, false", "PHOTO, false, false", "photo, true, true", "photo, true, false"
-    })
-    void testReviewKeepsAFileColumnTheAppHas(String column, boolean writableBefore, boolean writable) {
+    void testReviewNamesTheFileColumnsOfAnExistingTable(String column, String writableColumn) {
         whenDataTablesHaveFileColumns();
 
         ByteChefAppPlanReviewDTO review = review(
-            newCurrentPlan(ColumnType.FILE, writableBefore ? List.of("item", "photo") : List.of("item")),
-            newPhotoTable(
-                "requests", DATA_TABLE_ID, List.of("item", column, "note"),
-                writable ? List.of("item", column) : List.of("item")));
+            ByteChefAppCurrentPlan.empty(),
+            newPhotoTable("requests", DATA_TABLE_ID, List.of("item", column), List.of(writableColumn)));
 
         assertThat(review.problems()).isEmpty();
-        assertThat(review.changes()).anySatisfy(change -> assertThat(change).contains("'note'"));
-        assertThat(review.changes()).noneSatisfy(
-            change -> assertThat(change).contains("can now also read 'photo'"));
+        assertThat(review.fileColumnNames()).isEqualTo(Map.of("requests", List.of("photo")));
+    }
+
+    @Test
+    void testReviewNamesFileColumnsInTheOrderOfTheTable() {
+        whenDataTablesHaveFileColumns();
+
+        ByteChefAppPlanReviewDTO review = review(
+            newCurrentPlan(ColumnType.FILE, List.of("item")),
+            newPhotoTable("requests", DATA_TABLE_ID, List.of("scan", "photo", "item"), List.of("item")));
+
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.fileColumnNames()).isEqualTo(Map.of("requests", List.of("photo", "scan")));
+    }
+
+    @Test
+    void testReviewNamesNoFileColumnThatThePlanLeavesOut() {
+        whenDataTablesHaveFileColumns();
+
+        ByteChefAppPlanReviewDTO review = review(
+            ByteChefAppCurrentPlan.empty(),
+            newPhotoTable("requests", DATA_TABLE_ID, List.of("item"), List.of("item")));
+
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.fileColumnNames()).isEmpty();
+    }
+
+    @Test
+    void testReviewNamesNoFileColumnsOfAHiddenTable() {
+        whenDataTablesHaveFileColumns();
+
+        TableNeed hiddenTableNeed = new TableNeed(
+            "archive", Map.of("photo", ColumnType.FILE), Set.of(AppDataTableOperation.READ), null, List.of(),
+            Map.of());
+
+        ByteChefAppCurrentPlan currentPlan = new ByteChefAppCurrentPlan(
+            new ByteChefAppPlanDTO("Requests", null, null, List.of(), List.of(), List.of()),
+            new AppNeeds(Map.of(), Map.of("archive", hiddenTableNeed), Map.of(), Map.of()),
+            Map.of("archive", hiddenTableNeed), Map.of(), Set.of(), Set.of(), Map.of());
+
+        ByteChefAppPlanReviewDTO review = review(
+            currentPlan, newPhotoTable("requests", DATA_TABLE_ID, List.of("item"), List.of("item")));
+
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.fileColumnNames()).isEmpty();
+    }
+
+    @Test
+    void testReviewNamesNoColumnsOfATableOfAnotherWorkspace() {
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "PROJECT_CREATE")).thenReturn(true);
+        when(dataTableServiceProvider.getIfAvailable()).thenReturn(dataTableService);
+        when(dataTableService.fetchDataTableInfo(DATA_TABLE_ID, Environment.DEVELOPMENT.ordinal())).thenReturn(
+            Optional.of(
+                new DataTableInfo(
+                    DATA_TABLE_ID, "salaries", WORKSPACE_ID + 1, null,
+                    List.of(new ColumnSpec("contract", ColumnType.FILE), new ColumnSpec("wage", ColumnType.NUMBER)),
+                    Instant.EPOCH)));
+
+        for (List<String> columns : List.of(List.<String>of(), List.of("contract"), List.of("phone"))) {
+            ByteChefAppPlanReviewDTO review = review(
+                ByteChefAppCurrentPlan.empty(), newPhotoTable("requests", DATA_TABLE_ID, columns, columns));
+
+            assertThat(review.problems()).containsExactly(
+                "Data table 'requests': Data table 5 was not found in the workspace and environment of the app " +
+                    "instance");
+            assertThat(review.fileColumnNames()).isEmpty();
+            assertThat(review.tableNames()).isEmpty();
+        }
     }
 
     @ParameterizedTest
     @CsvSource({
         "photo", "PHOTO"
     })
-    void testReviewRefusesToMakeAFileColumnWritable(String writableColumn) {
+    void testChangesNameNoFileColumnTheAppHas(String column) {
         whenDataTablesHaveFileColumns();
 
         ByteChefAppPlanReviewDTO review = review(
-            newCurrentPlan(ColumnType.FILE, List.of("item")),
-            newPhotoTable("requests", DATA_TABLE_ID, List.of("item", "photo"), List.of("item", writableColumn)));
+            newCurrentPlan(ColumnType.FILE, List.of("item", "photo")),
+            newPhotoTable(
+                "requests", DATA_TABLE_ID, List.of("item", column, "note"), List.of("item", column, "note")));
 
-        assertThat(review.problems()).containsExactly(
-            "Data table 'requests': Column 'photo' holds files, and a plan cannot make it writable. Keep it in " +
-                "columns and take it out of writableColumns; a person can change it in the app's needs");
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.changes()).containsExactly(
+            "Data table 'requests': the app can now also read 'note' of all people",
+            "Data table 'requests': the app can now also write 'note'");
+        assertThat(review.fileColumnNames()).isEqualTo(Map.of("requests", List.of("photo")));
+    }
 
-        ByteChefAppPlanReviewDTO followingReview = review(
-            newCurrentPlan(ColumnType.FILE, List.of("item")),
-            newPhotoTable("requests", DATA_TABLE_ID, List.of("item", "photo"), List.of("item")));
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+        "null, ' of all people', ' in the rows of all people'",
+        "note, ', each person only in their own rows', ', each person only in their own rows'"
+    })
+    void testChangesNameAFileColumnThatIsNewToTheApp(
+        @Nullable String ownerColumn, String readRowsText, String writeRowsText) {
 
-        assertThat(followingReview.problems()).isEmpty();
+        whenDataTablesHaveFileColumns();
+
+        Set<AppDataTableOperation> operations = Set.of(AppDataTableOperation.READ, AppDataTableOperation.UPDATE);
+
+        ByteChefAppPlanReviewDTO review = review(
+            newCurrentPlan(
+                ColumnType.FILE, List.of("item"), operations, ownerColumn, List.of("item", "photo", "note")),
+            newPhotoTable(
+                List.of("item", "photo", "scan", "note"), operations, ownerColumn, List.of("item", "Scan")));
+
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.changes()).containsExactly(
+            "Data table 'requests': the app can now also open the files in 'scan'" + readRowsText,
+            "Data table 'requests': people can now also add files to 'Scan'" + writeRowsText);
+        assertThat(review.fileColumnNames()).isEqualTo(Map.of("requests", List.of("photo", "scan")));
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+        "null, CREATE, ''", "null, UPDATE, ' in the rows of all people'",
+        "note, UPDATE, ', each person only in their own rows'"
+    })
+    void testChangesNameAFileColumnThatBecomesWritable(
+        @Nullable String ownerColumn, AppDataTableOperation operation, String rowsText) {
+
+        whenDataTablesHaveFileColumns();
+
+        List<String> columns = List.of("item", "photo", "note");
+        Set<AppDataTableOperation> operations = Set.of(AppDataTableOperation.READ, operation);
+
+        ByteChefAppPlanReviewDTO review = review(
+            newCurrentPlan(ColumnType.FILE, List.of("item"), operations, ownerColumn, columns),
+            newPhotoTable(columns, operations, ownerColumn, List.of("item", "photo")));
+
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.changes()).containsExactly(
+            "Data table 'requests': people can now also add files to 'photo'" + rowsText);
     }
 
     @Test
-    void testReviewRefusesANewFileColumnNextToOneTheAppHas() {
+    void testChangesNameTheFileColumnsThatNewOperationsOpen() {
+        whenDataTablesHaveFileColumns();
+
+        List<String> columns = List.of("item", "photo");
+        List<String> writableColumns = List.of("photo");
+
+        ByteChefAppPlanReviewDTO readReview = review(
+            newCurrentPlan(
+                ColumnType.FILE, writableColumns, Set.of(AppDataTableOperation.CREATE), null, columns),
+            newPhotoTable(columns, READ_AND_CREATE, null, writableColumns));
+        ByteChefAppPlanReviewDTO createReview = review(
+            newCurrentPlan(ColumnType.FILE, writableColumns, Set.of(AppDataTableOperation.READ), null, columns),
+            newPhotoTable(columns, READ_AND_CREATE, null, writableColumns));
+
+        assertThat(readReview.changes()).containsExactly(
+            "Data table 'requests': the app can now also read the rows of all people",
+            "Data table 'requests': the app can now also open the files in 'photo' of all people");
+        assertThat(createReview.changes()).containsExactly(
+            "Data table 'requests': the app can now also add rows",
+            "Data table 'requests': people can now also add files to 'photo'");
+    }
+
+    @Test
+    void testChangesNameAColumnThatBecameAFileColumn() {
         whenDataTablesHaveFileColumns();
 
         ByteChefAppPlanReviewDTO review = review(
-            newCurrentPlan(ColumnType.FILE, List.of("item")),
-            newPhotoTable("requests", DATA_TABLE_ID, List.of("item", "photo", "scan"), List.of("item")));
+            newCurrentPlan(ColumnType.STRING, List.of("item", "photo")),
+            newPhotoTable("requests", DATA_TABLE_ID, List.of("item", "photo"), List.of("item", "photo")));
 
-        assertThat(review.problems()).containsExactly(FILE_COLUMN_PROBLEM.replace("photo", "scan"));
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.changes()).containsExactly(
+            "Data table 'requests': the column 'photo' is now of type File instead of Text",
+            "Data table 'requests': the app can now also open the files in 'photo' of all people",
+            "Data table 'requests': people can now also add files to 'photo'");
+        assertThat(review.fileColumnNames()).isEqualTo(Map.of("requests", List.of("photo")));
     }
 
     @ParameterizedTest
     @CsvSource({
         "requests, 7", "others, 5"
     })
-    void testReviewRefusesTheFileColumnOfAnotherTableOrKey(String key, long dataTableId) {
+    void testReviewNamesTheFileColumnsOfAnotherTableOrKey(String key, long dataTableId) {
         whenDataTablesHaveFileColumns();
 
         ByteChefAppPlanReviewDTO review = review(
             newCurrentPlan(ColumnType.FILE, List.of("item", "photo")),
-            newPhotoTable(key, dataTableId, List.of("item", "photo"), List.of("item")));
+            newPhotoTable(key, dataTableId, List.of("item", "photo", "scan"), List.of("item", "scan")));
 
-        assertThat(review.problems()).containsExactly(FILE_COLUMN_PROBLEM.replace("requests", key));
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.fileColumnNames()).isEqualTo(Map.of(key, List.of("photo", "scan")));
     }
 
     @Test
-    void testReviewRefusesAColumnThatBecameAFileColumn() {
+    void testReviewRefusesAWritableFileColumnThatIsNotRead() {
         whenDataTablesHaveFileColumns();
 
         ByteChefAppPlanReviewDTO review = review(
-            newCurrentPlan(ColumnType.STRING, List.of("item")),
-            newPhotoTable("requests", DATA_TABLE_ID, List.of("item", "photo"), List.of("item")));
+            ByteChefAppCurrentPlan.empty(),
+            newPhotoTable("requests", DATA_TABLE_ID, List.of("item"), List.of("photo")));
 
-        assertThat(review.problems()).containsExactly(FILE_COLUMN_PROBLEM);
+        assertThat(review.problems()).containsExactly(
+            "Data table 'requests': the column 'photo' must also be listed in columns");
+        assertThat(review.fileColumnNames()).isEmpty();
     }
 
     @Test
@@ -345,44 +499,33 @@ class ByteChefAppPlanReviewerTest {
     }
 
     @Test
-    void testReviewOffersOnlyTheFileColumnsTheAppHas() {
+    void testReviewOffersFileColumns() {
         whenDataTablesHaveFileColumns();
-
-        PlannedTable tableWithoutColumns = newPhotoTable("requests", DATA_TABLE_ID, List.of(), List.of());
-        PlannedTable tableWithAnUnknownColumn = newPhotoTable(
-            "requests", DATA_TABLE_ID, List.of("item", "phone"), List.of());
-
-        ByteChefAppCurrentPlan currentPlan = newCurrentPlan(ColumnType.FILE, List.of("item"));
-
-        String missingColumnsProblem =
-            "Data table 'requests': list in columns what the app may read of the table 'equipment'. ";
-        String unknownColumnProblem = "Data table 'requests': the table 'equipment' has no column 'phone'. ";
-
-        assertThat(review(ByteChefAppCurrentPlan.empty(), tableWithoutColumns).problems())
-            .containsExactly(missingColumnsProblem + "It has the columns item, note");
-        assertThat(review(ByteChefAppCurrentPlan.empty(), tableWithAnUnknownColumn).problems())
-            .containsExactly(unknownColumnProblem + "It has the columns item, note");
-        assertThat(review(currentPlan, tableWithoutColumns).problems())
-            .containsExactly(missingColumnsProblem + "It has the columns item, photo, note");
-        assertThat(review(currentPlan, tableWithAnUnknownColumn).problems())
-            .containsExactly(unknownColumnProblem + "It has the columns item, photo, note");
-    }
-
-    @Test
-    void testReviewSaysThatATableHasOnlyFileColumns() {
-        whenDataTablesHaveColumns(new ColumnSpec("photo", ColumnType.FILE), new ColumnSpec("scan", ColumnType.FILE));
 
         ByteChefAppPlanReviewDTO review = review(
             ByteChefAppCurrentPlan.empty(), newPhotoTable("requests", DATA_TABLE_ID, List.of(), List.of()));
         ByteChefAppPlanReviewDTO reviewOfAnUnknownColumn = review(
-            ByteChefAppCurrentPlan.empty(), newPhotoTable("requests", DATA_TABLE_ID, List.of("phone"), List.of()));
+            ByteChefAppCurrentPlan.empty(),
+            newPhotoTable("requests", DATA_TABLE_ID, List.of("item", "phone"), List.of()));
 
         assertThat(review.problems()).containsExactly(
-            "Data table 'requests': list in columns what the app may read of the table 'equipment'. It has no columns "
-                +
-                "that the app can use");
+            "Data table 'requests': list in columns what the app may read of the table 'equipment'. It has the " +
+                "columns item, photo, scan, note");
         assertThat(reviewOfAnUnknownColumn.problems()).containsExactly(
-            "Data table 'requests': the table 'equipment' has no column 'phone'. It has no columns that the app can use");
+            "Data table 'requests': the table 'equipment' has no column 'phone' in Development. It has the columns " +
+                "item, photo, scan, note");
+    }
+
+    @Test
+    void testReviewSaysThatATableHasNoColumns() {
+        whenDataTablesHaveColumns();
+
+        ByteChefAppPlanReviewDTO review = review(
+            ByteChefAppCurrentPlan.empty(), newPhotoTable("requests", DATA_TABLE_ID, List.of(), List.of()));
+
+        assertThat(review.problems()).containsExactly(
+            "Data table 'requests': list in columns what the app may read of the table 'equipment'. It has no " +
+                "columns that the app can use");
     }
 
     @Test
@@ -410,16 +553,33 @@ class ByteChefAppPlanReviewerTest {
             ByteChefAppCurrentPlan.empty(), newLoansTable(List.of("item", "phone")));
 
         assertThat(reviewOfAnUnknownColumn.problems()).containsExactly(
-            "Data table 'loans': the column 'device' links to the table 'equipment', which has no column 'phone'. It " +
-                "has the columns item, note");
+            "Data table 'loans': the column 'device' links to the table 'equipment', which has no column 'phone' in " +
+                "Development. It has the columns item, note");
+    }
+
+    private static PlannedTable newCreatedTable(List<PlannedColumn> newColumns, List<String> writableColumns) {
+        return new PlannedTable(
+            "requests", null, "requests", newColumns, null, READ_AND_CREATE, null, writableColumns, null);
     }
 
     private static ByteChefAppCurrentPlan newCurrentPlan(ColumnType photoColumnType, List<String> writableColumns) {
-        PlannedTable table = newPhotoTable("requests", DATA_TABLE_ID, List.of("item", "photo"), writableColumns);
+        return newCurrentPlan(photoColumnType, writableColumns, READ_AND_CREATE, null, List.of("item", "photo"));
+    }
+
+    private static ByteChefAppCurrentPlan newCurrentPlan(
+        ColumnType photoColumnType, List<String> writableColumns, Set<AppDataTableOperation> operations,
+        @Nullable String ownerColumn, List<String> columns) {
+
+        PlannedTable table = newPhotoTable(columns, operations, ownerColumn, writableColumns);
+
+        Map<String, ColumnType> columnTypes = new LinkedHashMap<>();
+
+        for (String column : columns) {
+            columnTypes.put(column, column.equals("photo") ? photoColumnType : ColumnType.STRING);
+        }
 
         TableNeed tableNeed = new TableNeed(
-            "equipment", Map.of("item", ColumnType.STRING, "photo", photoColumnType), table.operations(), null,
-            writableColumns, Map.of());
+            "equipment", columnTypes, operations, ownerColumn, writableColumns, Map.of());
 
         return new ByteChefAppCurrentPlan(
             new ByteChefAppPlanDTO("Requests", null, null, List.of(), List.of(table), List.of()),
@@ -437,8 +597,15 @@ class ByteChefAppPlanReviewerTest {
         String key, long dataTableId, List<String> columns, List<String> writableColumns) {
 
         return new PlannedTable(
-            key, dataTableId, null, null, columns, Set.of(AppDataTableOperation.READ, AppDataTableOperation.CREATE),
-            null, writableColumns, null);
+            key, dataTableId, null, null, columns, READ_AND_CREATE, null, writableColumns, null);
+    }
+
+    private static PlannedTable newPhotoTable(
+        List<String> columns, Set<AppDataTableOperation> operations, @Nullable String ownerColumn,
+        List<String> writableColumns) {
+
+        return new PlannedTable(
+            "requests", DATA_TABLE_ID, null, null, columns, operations, ownerColumn, writableColumns, null);
     }
 
     private static ByteChefAppPlanDTO newPlan() {
@@ -469,5 +636,12 @@ class ByteChefAppPlanReviewerTest {
                 new DataTableInfo(
                     invocation.<Long>getArgument(0), "equipment", WORKSPACE_ID, null,
                     List.of(columnSpecs), Instant.EPOCH)));
+    }
+
+    private void whenTablesCanBeCreated() {
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "PROJECT_CREATE")).thenReturn(true);
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "DATA_TABLE_CREATE")).thenReturn(true);
+        when(dataTableServiceProvider.getIfAvailable()).thenReturn(dataTableService);
+        when(dataTableService.fetchDataTable(WORKSPACE_ID, "requests")).thenReturn(Optional.empty());
     }
 }

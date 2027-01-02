@@ -54,9 +54,10 @@ class ByteChefAppToolArgumentChecksTest {
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
         "{'newColumns':[{'name':'customer','type':'LINK','linkTo':{'tableKey':'customers'}}]}|",
         "{'newColumns':[{'name':'customer','type':'LINK','linkTo':{'dataTableId':'5'}}]}|",
-        "{'newColumns':[{'name':'photo','type':'FILE'}]}|"
+        "{'newColumns':[{'name':'photo','type':'FILE'}]}|",
+        "{'newColumns':[{'name':'photo','type':'PICTURE'}]}|"
             + "The plan is not valid at tables[0].newColumns[0].type: it must be one of STRING, NUMBER, INTEGER, DATE, "
-            + "DATE_TIME, BOOLEAN, LINK",
+            + "DATE_TIME, BOOLEAN, LINK, FILE",
         "{'links':{'customer':{'columns':['name'],'labelColumn':'name'}}}|",
         "{'links':{'customer':{'columns':['name']}}}|",
         "{'links':{'customer':{'dataTableId':'5','columns':['name']}}}|",

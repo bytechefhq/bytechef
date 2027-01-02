@@ -112,7 +112,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                 app,
                 previewRun,
                 type: 'running',
-                workerCode: createWorkerSource(runtimeScript, app.user, result.code),
+                workerCode: createWorkerSource(runtimeScript, app.user, result.code, app.hasIcon),
             });
         },
         [previewReports, runtimeScript]

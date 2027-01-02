@@ -149,6 +149,9 @@ BYTECHEF_AI_PROVIDER_OLLAMA_URL=http://127.0.0.1:11939
 BYTECHEF_AI_PROVIDER_EMBEDDING_OLLAMA_OPTIONS_MODEL=scripted-embedding:latest
 ```
 
+A server with the `dev` profile stores vectors of 768 numbers, but the scripted ones have 1536. Start it with
+`--bytechef.ai.vectorstore.pgvector.dimensions=1536` too, and with an empty pgvector database, or no tool is indexed.
+
 ## Usage Pattern
 
 The key pattern is to use `mergeTests` at the top of your test file to combine independent fixtures:
@@ -414,7 +417,10 @@ build an app from a chat are:
   then checks the app, not the way the model got there. It is tagged `@live` and skips unless `PLAYWRIGHT_LIVE=1`.
   `PLAYWRIGHT_LIVE_REHEARSAL` runs the same spec without a model: `utils/recordedAssistant.ts` answers with the tool
   calls a real model once sent (`fixtures/apps/equipmentRequestsCalls.json`). `recorded` includes its wrong publish calls,
-  `corrected` leaves them out. The server needs tool search, see **AI Hub Tool Search**. Run it before a paid run.
+  `corrected` leaves them out. The server needs tool search, see **AI Hub Tool Search**, also for the `dev`
+  profile. Run it before a paid run.
+  `PLAYWRIGHT_LIVE_APP=damageReports` sends two other fixed sentences instead: a page with photos, and then a file that
+  everyone can save. There are no recorded calls for them, so a rehearsal skips that test. Any other value stops the run.
 
 `pages/byteChefAppBuilderPage.ts` scripts one tool call per message. The messages of one chat must differ. Click a button
 inside an app with `clickWhenPointerArrives`: a browser sends the mouse to the page around a new frame for a moment.
@@ -425,6 +431,7 @@ inside an app with `clickWhenPointerArrives`: a browser sends the mouse to the p
 | `PLAYWRIGHT_DB_NAME`                            | none                     | The database of the server, for that test only; the other specs default to `postgres` |
 | `PLAYWRIGHT_MAILPIT_URL`                        | `http://localhost:8025`  | Mailpit, for the specs that invite a user                                             |
 | `PLAYWRIGHT_SECOND_USER_EMAIL`, `..._PASSWORD`  | `user@localhost.com`     | The second person who uses the app                                                    |
+| `PLAYWRIGHT_LIVE_APP`                           | -                        | `damageReports`: the live spec builds an app with photos instead of the first one     |
 | `PLAYWRIGHT_LIVE_REHEARSAL`                     | -                        | `recorded` or `corrected`: runs the live spec with recorded calls, without a model    |
 | `PLAYWRIGHT_OLLAMA_MODEL`                       | -                        | Runs the live spec with this Ollama model instead of the default model of the server  |
 | `PLAYWRIGHT_OLLAMA_URL`                         | `http://127.0.0.1:11434` | The Ollama server of that model                                                       |

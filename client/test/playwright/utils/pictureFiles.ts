@@ -1,4 +1,6 @@
-import {type Page} from '@playwright/test';
+import {type Locator, type Page} from '@playwright/test';
+import {randomBytes} from 'node:crypto';
+import {crc32, deflateSync} from 'node:zlib';
 
 export interface JpegI {
     height: number;
@@ -29,11 +31,18 @@ const PREVIEW_LENGTH = 5000;
 const TURNED_RIGHT_ORIENTATION = 6;
 
 const LOSSLESS_CHUNK_START = 12;
+const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
 const WEBP_LOSSLESS = Buffer.from(
     'UklGRjQAAABXRUJQVlA4TCgAAAAvAkAAAC8gEEhxJIMtECBEiPBfI2fw5j9yIQZjQCBAGSsOOCWi/7G8',
     'base64'
 );
 const WEBP_SIZE = {height: 2, width: 3};
+
+export function createDetailedPng({height, width}: SizeI): Buffer {
+    const rows = Array.from({length: height}, () => Buffer.concat([Buffer.alloc(1), randomBytes(width * 3)]));
+
+    return createPng({height, width}, [8, 2, 0, 0, 0], Buffer.concat(rows));
+}
 
 export async function createJpeg(page: Page, {height, width}: SizeI): Promise<Buffer> {
     return drawPicture(page, 'image/jpeg', {height, width});
@@ -55,6 +64,10 @@ export function createMovingWebp(): Buffer {
     ]);
 
     return Buffer.concat([Buffer.from('RIFF'), toLittleEndian(content.length), content]);
+}
+
+export function createPlainPng({height, width}: SizeI): Buffer {
+    return createPng({height, width}, [1, 0, 0, 0, 0], Buffer.alloc((Math.ceil(width / 8) + 1) * height));
 }
 
 export async function createTransparentPng(page: Page, size: SizeI): Promise<Buffer> {
@@ -98,6 +111,23 @@ export function readJpeg(content: Buffer): JpegI {
     }
 
     return {height, segments, width};
+}
+
+export async function readDrawing(drawing: Locator, points: [x: number, y: number][]): Promise<PixelsI> {
+    return drawing.evaluate((element, places) => {
+        const canvas = element as HTMLCanvasElement;
+
+        const context = canvas.getContext('2d')!;
+
+        return {
+            colors: places.map(([x, y]) => [
+                ...context.getImageData(Math.floor(x * (canvas.width - 1)), Math.floor(y * (canvas.height - 1)), 1, 1)
+                    .data,
+            ]),
+            height: canvas.height,
+            width: canvas.width,
+        };
+    }, points);
 }
 
 export async function readPixels(page: Page, content: Buffer, points: [x: number, y: number][]): Promise<PixelsI> {
@@ -197,6 +227,21 @@ function createJpegSegment(marker: number, content: Buffer) {
     start.writeUInt16BE(content.length + 2, 2);
 
     return Buffer.concat([start, content]);
+}
+
+function createPng({height, width}: SizeI, format: number[], rows: Buffer) {
+    return Buffer.concat([
+        PNG_SIGNATURE,
+        createPngChunk('IHDR', Buffer.concat([toBigEndian(width), toBigEndian(height), Buffer.from(format)])),
+        createPngChunk('IDAT', deflateSync(rows)),
+        createPngChunk('IEND', Buffer.alloc(0)),
+    ]);
+}
+
+function createPngChunk(name: string, content: Buffer) {
+    const checkedContent = Buffer.concat([Buffer.from(name), content]);
+
+    return Buffer.concat([toBigEndian(content.length), checkedContent, toBigEndian(crc32(checkedContent))]);
 }
 
 function createWebpChunk(name: string, parts: Buffer[]) {

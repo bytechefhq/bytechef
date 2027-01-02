@@ -226,8 +226,8 @@ class ByteChefAppToolsTest {
     @Test
     void testReviewByteChefAppPlanReviewsNewPlan() {
         ByteChefAppPlanReviewDTO review = new ByteChefAppPlanReviewDTO(
-            List.of("The app needs a name"), null, Map.of(), Map.of(), Map.of(), List.of(), List.of(), false,
-            false, List.of());
+            List.of("The app needs a name"), null, Map.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of(),
+            false, false, List.of());
 
         when(byteChefAppBuilderFacade.reviewNewPlan(anyLong(), any())).thenReturn(review);
 
@@ -254,7 +254,7 @@ class ByteChefAppToolsTest {
     @Test
     void testReviewByteChefAppPlanReviewsChangedPlanInTheWorkspaceOfTheChat() {
         ByteChefAppPlanReviewDTO review = new ByteChefAppPlanReviewDTO(
-            List.of(), "Requests", Map.of(), Map.of(), Map.of(), List.of("The app loses its description"),
+            List.of(), "Requests", Map.of(), Map.of(), Map.of(), Map.of(), List.of("The app loses its description"),
             List.of(), false, false, List.of());
 
         when(
@@ -352,13 +352,16 @@ class ByteChefAppToolsTest {
         List<Object> values = new ArrayList<>(Arrays.asList(AppDataTableOperation.values()));
 
         values.addAll(Arrays.asList(AppServerSetValueType.values()));
-        values.addAll(AppColumnTypes.PLAN_TYPES);
+        values.addAll(AppColumnTypes.TYPES);
 
         for (Object value : values) {
             assertThat(inputSchema).contains(String.valueOf(value));
         }
 
-        assertThat(inputSchema).doesNotContain(String.valueOf(ColumnType.FILE));
+        assertThat(inputSchema).contains(
+            "FILE holds one file per row, such as a photo, that people add in the app. For an existing table without " +
+                "such a column, add it with addDataTableColumn first. List it in writableColumns when people should " +
+                "add files.");
 
         for (Class<?> type : List.of(
             ByteChefAppPlanDTO.class, PlannedTable.class, ByteChefAppPlanDTO.PlannedColumn.class,

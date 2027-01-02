@@ -36,7 +36,8 @@ final class ByteChefAppSources {
 
         return new ByteChefAppSourceDTO(
             content.toText(), content.getSha256(), app.getName(), appInstance.getEnvironment(),
-            fetchOwnerName(app, userService), publicUrl, getMaxFileSizeBytes(dataTableFileFacadeProvider));
+            fetchOwnerName(app, userService), publicUrl, getMaxFileSizeBytes(dataTableFileFacadeProvider),
+            app.getIcon() != null);
     }
 
     private static @Nullable String fetchOwnerName(App app, UserService userService) {

@@ -35,6 +35,7 @@ import com.bytechef.ee.automation.app.deployment.AppReleaseQueue;
 import com.bytechef.ee.automation.app.deployment.AppReleaseStarter;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.reach.AppLiveVersions;
+import com.bytechef.ee.automation.app.security.AppCallRateLimiterImpl;
 import com.bytechef.ee.automation.app.security.AppConnectionUsabilityImpl;
 import com.bytechef.ee.automation.app.security.AppInstanceClientAccessChecker;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
@@ -47,6 +48,7 @@ import com.bytechef.ee.automation.app.security.AppOwnershipResolver;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.security.AppProjectVisibilityImpl;
 import com.bytechef.ee.automation.app.security.AppVisibilityProvider;
+import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizerImpl;
 import com.bytechef.ee.automation.app.security.ByteChefAppSourceToolChangeGuard;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppBuilderPlanService;
@@ -123,7 +125,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 @EnableMethodSecurity
 @Import({
     AppApiCollectionFacadeImpl.class, AppBindableApiCollectionsImpl.class, AppConfirmedNeedsFacadeImpl.class,
-    AppConnectionUsabilityImpl.class, AppPreviewFacadeImpl.class,
+    AppCallRateLimiterImpl.class, AppConnectionUsabilityImpl.class, AppPreviewFacadeImpl.class,
     AppDataTableFacadeImpl.class, AppDeploymentFacadeImpl.class, AppDeploymentSynchronizerImpl.class,
     AppDraftFacadeImpl.class, AppLiveVersions.class, AppReleaseQueue.class, AppReleaseStarter.class,
     AppFacadeImpl.class, AppInstanceClientAccessChecker.class,
@@ -136,6 +138,7 @@ import org.springframework.transaction.PlatformTransactionManager;
     AppSharingFacadeImpl.class,
     AppVisibilityProvider.class,
     AppWorkflowFacadeImpl.class, ByteChefAppBuilderFacadeImpl.class,
+    ByteChefAppCallAuthorizerImpl.class,
     ByteChefAppPreviewReportFacadeImpl.class, ByteChefAppPublishFacadeImpl.class,
     ByteChefAppSourceFacadeImpl.class, ByteChefAppSourceToolChangeGuard.class,
     ConnectionEnvironmentResolver.class, ConnectionOwnershipResolver.class, ConnectionPermissionScopeProvider.class,

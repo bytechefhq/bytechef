@@ -74,7 +74,10 @@ final class ByteChefAppPlanChanges {
         TableNeed currentTableNeed, TableNeed tableNeed, List<String> differences) {
 
         Map<String, ColumnType> currentColumns = toColumnKeys(currentTableNeed.columns());
+        Set<AppDataTableOperation> currentOperations = currentTableNeed.operations();
+        boolean currentlyReadable = currentOperations.contains(AppDataTableOperation.READ);
         Set<AppDataTableOperation> operations = tableNeed.operations();
+        boolean readable = operations.contains(AppDataTableOperation.READ);
         Map<String, ColumnType> columns = new TreeMap<>(tableNeed.columns());
 
         for (Map.Entry<String, ColumnType> entry : columns.entrySet()) {
@@ -83,7 +86,7 @@ final class ByteChefAppPlanChanges {
             ColumnType currentColumnType = currentColumns.get(AppDataTableBindingRules.toColumnKey(column));
 
             if (currentColumnType == null) {
-                if (operations.contains(AppDataTableOperation.READ)) {
+                if (readable && columnType != ColumnType.FILE) {
                     differences.add(
                         "the app can now also read '%s'".formatted(column) +
                             toRowsText(tableNeed.ownerColumn(), " of all people"));
@@ -91,7 +94,15 @@ final class ByteChefAppPlanChanges {
             } else if (currentColumnType != columnType) {
                 differences.add(
                     "the column '%s' is now of type %s instead of %s".formatted(
-                        column, columnType, currentColumnType));
+                        column, toText(columnType), toText(currentColumnType)));
+            }
+
+            boolean currentlyOpened = currentlyReadable && currentColumnType == ColumnType.FILE;
+
+            if (readable && columnType == ColumnType.FILE && !currentlyOpened) {
+                differences.add(
+                    "the app can now also open the files in '%s'".formatted(column) +
+                        toRowsText(tableNeed.ownerColumn(), " of all people"));
             }
         }
     }
@@ -167,7 +178,7 @@ final class ByteChefAppPlanChanges {
             } else if (currentColumnType != columnType) {
                 differences.add(
                     "the column '%s' of '%s' is now of type %s instead of %s".formatted(
-                        column, link.tableName(), columnType, currentColumnType));
+                        column, link.tableName(), toText(columnType), toText(currentColumnType)));
             }
         }
 
@@ -378,8 +389,23 @@ final class ByteChefAppPlanChanges {
         String rowsText = operations.contains(AppDataTableOperation.UPDATE)
             ? toRowsText(tableNeed.ownerColumn(), " in the rows of all people") : "";
 
+        Map<String, ColumnType> currentColumns = toColumnKeys(currentTableNeed.columns());
+        Map<String, ColumnType> columns = toColumnKeys(tableNeed.columns());
+
         for (String writableColumn : tableNeed.writableColumns()) {
-            if (!currentWritableColumns.contains(AppDataTableBindingRules.toColumnKey(writableColumn))) {
+            String writableColumnKey = AppDataTableBindingRules.toColumnKey(writableColumn);
+
+            boolean takesFiles = columns.get(writableColumnKey) == ColumnType.FILE &&
+                AppDataTableBindingRules.isWritable(tableNeed, writableColumn);
+
+            if (takesFiles) {
+                boolean tookFiles = currentColumns.get(writableColumnKey) == ColumnType.FILE &&
+                    AppDataTableBindingRules.isWritable(currentTableNeed, writableColumn);
+
+                if (!tookFiles) {
+                    differences.add("people can now also add files to '%s'".formatted(writableColumn) + rowsText);
+                }
+            } else if (!currentWritableColumns.contains(writableColumnKey)) {
                 differences.add("the app can now also write '%s'".formatted(writableColumn) + rowsText);
             }
         }
@@ -507,6 +533,19 @@ final class ByteChefAppPlanChanges {
 
     private static TableNeed toTableNeed(AppServerSetValue serverSetValue) {
         return new TableNeed("table", Map.of(), Set.of(), null, List.of(), Map.of("column", serverSetValue));
+    }
+
+    private static String toText(ColumnType columnType) {
+        return switch (columnType) {
+            case BOOLEAN -> "Boolean";
+            case DATE -> "Date";
+            case DATE_TIME -> "Date and time";
+            case FILE -> "File";
+            case INTEGER -> "Integer";
+            case LINK -> "Link";
+            case NUMBER -> "Number";
+            case STRING -> "Text";
+        };
     }
 
     private static String toText(Map<String, ColumnType> columns) {
