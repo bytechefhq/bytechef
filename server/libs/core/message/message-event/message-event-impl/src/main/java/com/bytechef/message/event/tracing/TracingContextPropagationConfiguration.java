@@ -20,6 +20,7 @@ import io.micrometer.context.ContextRegistry;
 import io.micrometer.tracing.Tracer;
 import io.micrometer.tracing.contextpropagation.ObservationAwareSpanThreadLocalAccessor;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 
 /**
  * Registers {@link ObservationAwareSpanThreadLocalAccessor} in the global {@link ContextRegistry} so that
@@ -30,6 +31,7 @@ import org.springframework.context.annotation.Configuration;
  * @author Matija Petanjek
  */
 @Configuration
+@Lazy(false)
 class TracingContextPropagationConfiguration {
 
     TracingContextPropagationConfiguration(Tracer tracer) {

@@ -6,10 +6,6 @@
 # 3. Set "Active profiles" to: dev,local,intellij
 # 4. Add these VM options for memory optimization:
 #    -Xms512m -Xmx2g -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:+UseStringDeduplication -XX:TieredStopAtLevel=1
-#
-# EXPECTED IMPROVEMENT:
-# - Startup time: ~60s -> ~25-30s (50% faster)
-# - Memory usage: ~4GB -> ~1.5-2GB (50% less)
 
 # Reduce logging noise during startup
 logging:
@@ -28,7 +24,6 @@ spring:
     graphiql:
       enabled: false
 
-  # Skip Liquibase validation (it still runs but faster)
   liquibase:
     enabled: false
 

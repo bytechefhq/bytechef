@@ -22,12 +22,14 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.liquibase.autoconfigure.LiquibaseProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 
 @Configuration
 @EnableConfigurationProperties(LiquibaseProperties.class)
 public class LiquibaseConfiguration {
 
     @Bean
+    @Lazy(false)
     SpringLiquibase liquibase(DataSource dataSource, LiquibaseProperties liquibaseProperties) {
         SpringLiquibase liquibase = new SpringLiquibase();
 
