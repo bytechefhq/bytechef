@@ -13,7 +13,6 @@
                 <constraints nullable="false"/>
             </column>
             <column name="user_id" type="BIGINT"/>
-            <column name="project_id" type="BIGINT"/>
             <column name="workspace_id" type="BIGINT"/>
             <column name="text" type="VARCHAR(300)">
                 <constraints nullable="false"/>
@@ -37,19 +36,9 @@
         <createIndex tableName="building_rule" indexName="idx_building_rule_user_id">
             <column name="user_id"/>
         </createIndex>
-        <createIndex tableName="building_rule" indexName="idx_building_rule_project_id">
-            <column name="project_id"/>
-        </createIndex>
         <createIndex tableName="building_rule" indexName="idx_building_rule_workspace_id">
             <column name="workspace_id"/>
         </createIndex>
-        <addForeignKeyConstraint
-            baseTableName="building_rule"
-            baseColumnNames="project_id"
-            constraintName="fk_building_rule_project"
-            referencedTableName="project"
-            referencedColumnNames="id"
-            onDelete="CASCADE"/>
         <addForeignKeyConstraint
             baseTableName="building_rule"
             baseColumnNames="workspace_id"
