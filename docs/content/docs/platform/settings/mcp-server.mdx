@@ -359,16 +359,20 @@ A [custom component](/platform/settings/components/custom-components) is a compo
 
 ### Apps that ByteChef runs (Enterprise Edition)
 
-These tools read and change the source of an app that [runs in ByteChef](/platform/automation/deploy/apps#where-an-app-runs). They work in Development only and need `APP_MANAGE`, and `ASSET_FILE_EDIT` to save. See [Change an app from Claude Code](/platform/automation/deploy/apps#change-an-app-from-claude-code).
+These tools create apps that [run in ByteChef](/platform/automation/deploy/apps#where-an-app-runs), propose what they use, and read and change their source. They work in Development only and need `APP_MANAGE`, and `ASSET_FILE_EDIT` to save the source. See [Change an app from Claude Code](/platform/automation/deploy/apps#change-an-app-from-claude-code).
 
 | Tool | Description |
 |---|---|
 | `listApps` | List the apps that ByteChef runs in a workspace, with their ids |
+| `createApp` | Create an app in an existing project and propose the data tables, workflows and agents it uses |
 | `getApp` | Get an app with its screens, the data tables, workflows and agents it uses, what is missing, and the address of its preview |
+| `proposeAppNeeds` | Propose which data tables, workflows and agents an app uses. A new proposal replaces one that still waits |
 | `getAppSource` | Get the source of an app and its hash; pass `includeGuide` to get the guide for writing it too |
 | `saveAppSource` | Replace the source of an app. The call names the hash it started from, so a change made meanwhile is never overwritten |
 | `undoAppSource` | Take back the last accepted source |
 | `getAppPreviewErrors` | Get the errors that your open preview reported for one source |
+
+No tool accepts proposed needs: a person does it on the app page, and until then the app does not use them and its source can't be saved.
 
 No tool publishes the source for the person: `publishProject` refuses a project whose app has a source that nobody has read.
 

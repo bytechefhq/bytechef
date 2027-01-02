@@ -1215,7 +1215,7 @@ class ByteChefAppSourceFacadeIntTest {
 
         AppDraftDTO appDraft = appDraftFacade.accept(
             appId, sha256("changed line\nsecond line"), sha256("changed line\nsecond line"),
-            AppNeedRules.hash(TABLE_NEEDS));
+            AppNeedRules.hashWithSchemas(TABLE_NEEDS));
 
         assertThat(appDraft.accepted()).isTrue();
         assertThat(appDraft.sourceUnread()).isTrue();
@@ -1519,7 +1519,7 @@ class ByteChefAppSourceFacadeIntTest {
 
     private void accept(String sourceSha256, @Nullable String acceptedSourceSha256) {
         appDraftFacade.accept(
-            appId, sourceSha256, acceptedSourceSha256, AppNeedRules.hash(AppNeeds.empty()));
+            appId, sourceSha256, acceptedSourceSha256, AppNeedRules.hashWithSchemas(AppNeeds.empty()));
     }
 
     private static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {

@@ -371,6 +371,15 @@ public class AppServiceImpl implements AppService {
     }
 
     @Override
+    public App proposeNeeds(long id, AppNeeds needs) {
+        App app = getApp(id);
+
+        app.proposeNeeds(needs);
+
+        return appRepository.save(app);
+    }
+
+    @Override
     public App updateNeeds(long id, AppNeeds needs) {
         App app = getApp(id);
 

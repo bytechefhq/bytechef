@@ -912,7 +912,8 @@ class ByteChefAppUiAgentToolCallbackTest {
 
     private AppDraftDTO newDraft() {
         return new AppDraftDTO(
-            APP_ID, AppKind.BYTECHEF, needsAccepted, null, AppNeeds.empty(), "n".repeat(64), needsAccepted, null,
+            APP_ID, AppKind.BYTECHEF, needsAccepted, null, AppNeeds.empty(), "n".repeat(64), "f".repeat(64),
+            needsAccepted, null, null,
             "a".repeat(64),
             acceptedSha256, acceptedSha256 != null, acceptedSha256, false, null, null, null, null);
     }

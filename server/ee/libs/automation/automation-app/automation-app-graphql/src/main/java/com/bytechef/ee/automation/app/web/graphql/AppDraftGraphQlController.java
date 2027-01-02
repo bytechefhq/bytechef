@@ -11,6 +11,7 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppCommitDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.dto.AppNeedsProposalDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
@@ -73,6 +74,13 @@ class AppDraftGraphQlController {
     }
 
     @MutationMapping
+    public AppDraftResponse discardAppNeedsProposal(
+        @Argument long appId, @Argument String expectedNeedsSha256) {
+
+        return toResponse(appDraftFacade.discardProposal(appId, expectedNeedsSha256));
+    }
+
+    @MutationMapping
     public AppCommitDTO setAppCommit(
         @Argument long appId, @Argument @Nullable String gitRef, @Argument String gitCommitSha) {
 
@@ -80,8 +88,14 @@ class AppDraftGraphQlController {
     }
 
     @MutationMapping
-    public AppDraftResponse updateAppNeeds(@Argument long appId, @Argument AppNeedsInput needs) {
-        return toResponse(appDraftFacade.updateNeeds(appId, toNeeds(needs)));
+    public AppDraftResponse updateAppNeeds(
+        @Argument long appId, @Argument AppNeedsInput needs, @Argument @Nullable String expectedNeedsSha256) {
+
+        if (expectedNeedsSha256 == null) {
+            return toResponse(appDraftFacade.updateNeeds(appId, toNeeds(needs)));
+        }
+
+        return toResponse(appDraftFacade.updateNeeds(appId, toNeeds(needs), expectedNeedsSha256));
     }
 
     private static <E, N> Map<String, N> toMap(
@@ -155,7 +169,8 @@ class AppDraftGraphQlController {
         return new AppDraftResponse(
             appDraft.appId(), appDraft.kind(), appDraft.accepted(),
             AppGraphQlMapper.toDateString(appDraft.acceptedDate()), toNeedsResponse(appDraft.needs()),
-            appDraft.needsSha256(), appDraft.needsAccepted(),
+            appDraft.needsSha256(), appDraft.needsWithSchemasSha256(), appDraft.needsAccepted(),
+            toProposalResponse(appDraft.proposal()),
             acceptedNeeds == null ? null : toNeedsResponse(acceptedNeeds), appDraft.acceptedNeedsSha256(),
             appDraft.sourceSha256(),
             appDraft.sourceAccepted(), appDraft.acceptedSourceSha256(), appDraft.gitRef(), appDraft.gitCommitSha(),
@@ -182,6 +197,15 @@ class AppDraftGraphQlController {
                 needs.agents(),
                 (key, need) -> new AppAgentNeedResponse(
                     key, String.valueOf(need.projectUuid()), need.workflowUuid(), need.label())));
+    }
+
+    private static @Nullable AppNeedsProposalResponse toProposalResponse(@Nullable AppNeedsProposalDTO proposal) {
+        if (proposal == null) {
+            return null;
+        }
+
+        return new AppNeedsProposalResponse(
+            proposal.proposedBy(), AppGraphQlMapper.toDateString(proposal.proposedDate()));
     }
 
     private static AppDataTableNeedResponse toResponse(String key, TableNeed need) {
@@ -253,11 +277,15 @@ class AppDraftGraphQlController {
     @SuppressFBWarnings("EI")
     public record AppDraftResponse(
         long appId, AppKind kind, boolean accepted, @Nullable String acceptedDate, AppNeedsResponse needs,
-        String needsSha256, boolean needsAccepted, @Nullable AppNeedsResponse acceptedNeeds,
+        String needsSha256, String needsWithSchemasSha256, boolean needsAccepted,
+        @Nullable AppNeedsProposalResponse proposal, @Nullable AppNeedsResponse acceptedNeeds,
         String acceptedNeedsSha256,
         @Nullable String sourceSha256, boolean sourceAccepted, @Nullable String acceptedSourceSha256,
         @Nullable String gitRef, @Nullable String gitCommitSha, @Nullable String acceptedGitRef,
         @Nullable String acceptedGitCommitSha) {
+    }
+
+    public record AppNeedsProposalResponse(String proposedBy, String proposedDate) {
     }
 
     @SuppressFBWarnings("EI")

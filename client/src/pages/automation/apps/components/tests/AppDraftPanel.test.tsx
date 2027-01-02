@@ -28,7 +28,8 @@ const changedDraft = {
     kind: 'BYTECHEF',
     needs: {...emptyNeeds, tables: [{...tableNeed, operations: ['READ', 'DELETE']}]},
     needsAccepted: false,
-    needsSha256: 'n'.repeat(64),
+    needsWithSchemasSha256: 'n'.repeat(64),
+    proposal: null,
     sourceAccepted: false,
     sourceSha256: SOURCE_SHA256,
 };
@@ -210,6 +211,41 @@ describe('AppDraftPanel', () => {
         expect(screen.queryByText(/Whoever the app lets in/)).not.toBeInTheDocument();
     });
 
+    describe('with proposed needs', () => {
+        beforeEach(() => {
+            hoisted.draft = {
+                ...changedDraft,
+                proposal: {proposedBy: 'dana@localhost.com', proposedDate: '2026-12-31T03:00:00Z'},
+            };
+        });
+
+        it('links to the needs of an app without a source, which cannot be accepted here', async () => {
+            hoisted.sourceDiff = null;
+
+            const handleOpenNeeds = vi.fn();
+
+            render(<AppDraftPanel app={byteChefApp} onOpenNeeds={handleOpenNeeds} />);
+
+            expect(screen.getByRole('button', {name: 'Accept'})).toBeDisabled();
+
+            screen.getByRole('button', {name: 'Review needs'}).focus();
+
+            await userEvent.keyboard('{Enter}');
+
+            expect(handleOpenNeeds).toHaveBeenCalled();
+        });
+
+        it('says who proposed them next to the needs of an app with a source', () => {
+            render(<AppDraftPanel app={byteChefApp} onOpenNeeds={vi.fn()} />);
+
+            const notice = screen.getByRole('region', {name: 'Proposed needs'});
+
+            expect(notice).toHaveTextContent('Proposed over MCP by dana@localhost.com at');
+            expect(screen.getByRole('button', {name: 'Discard proposal'})).toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Review needs'})).not.toBeInTheDocument();
+        });
+    });
+
     it('after a refused accept shows what changed since the person reviewed the draft', async () => {
         render(<AppDraftPanel app={byteChefApp} />);
 
@@ -223,7 +259,7 @@ describe('AppDraftPanel', () => {
                     {inputSchema: null, key: 'approve', outputSchema: null, projectUuid: 'p1', workflowUuid: 'w1'},
                 ],
             },
-            needsSha256: 'm'.repeat(64),
+            needsWithSchemasSha256: 'm'.repeat(64),
         };
         hoisted.sourceDiff = {...hoisted.sourceDiff, currentSha256: 'd'.repeat(64)};
 
@@ -262,7 +298,7 @@ describe('AppDraftPanel', () => {
         hoisted.draft = {
             ...standaloneDraft,
             needs: {...emptyNeeds, tables: [{...tableNeed, operations: ['READ', 'UPDATE', 'DELETE']}]},
-            needsSha256: 'm'.repeat(64),
+            needsWithSchemasSha256: 'm'.repeat(64),
         };
 
         act(() => {
@@ -289,7 +325,7 @@ describe('AppDraftPanel', () => {
             'The draft changed while it was shown. Review it again before you accept it.'
         );
 
-        hoisted.draft = {...changedDraft, needsSha256: 'm'.repeat(64)};
+        hoisted.draft = {...changedDraft, needsWithSchemasSha256: 'm'.repeat(64)};
 
         rerender(<AppDraftPanel app={byteChefApp} />);
 
@@ -384,7 +420,7 @@ describe('AppDraftPanel', () => {
         });
 
         it.each([
-            ['the needs', {...savedDraft, needsSha256: 'm'.repeat(64)}],
+            ['the needs', {...savedDraft, needsWithSchemasSha256: 'm'.repeat(64)}],
             ['the commit', {...savedDraft, gitCommitSha: OTHER_COMMIT_SHA}],
             ['the ref', {...savedDraft, gitRef: 'other'}],
         ])('asks when somebody else changed %s before the saved draft was shown', async (_, draft) => {
@@ -419,11 +455,11 @@ describe('AppDraftPanel', () => {
         it('keeps an open confirmation of the change of somebody else, and a given one', async () => {
             const showDraft = renderDraft();
 
-            showDraft({...shownDraft, needsSha256: 'm'.repeat(64)});
+            showDraft({...shownDraft, needsWithSchemasSha256: 'm'.repeat(64)});
 
             await saveCommit();
 
-            showDraft({...savedDraft, needsSha256: 'm'.repeat(64)});
+            showDraft({...savedDraft, needsWithSchemasSha256: 'm'.repeat(64)});
 
             expect(getConfirmation()).not.toBeChecked();
 
@@ -432,7 +468,7 @@ describe('AppDraftPanel', () => {
             await userEvent.type(screen.getByRole('textbox', {name: 'Ref'}), 'release');
             await userEvent.click(screen.getByRole('button', {name: 'Save commit'}));
 
-            showDraft({...savedDraft, gitRef: 'release', needsSha256: 'm'.repeat(64)});
+            showDraft({...savedDraft, gitRef: 'release', needsWithSchemasSha256: 'm'.repeat(64)});
 
             expect(getConfirmation()).toBeChecked();
             expect(screen.getByRole('button', {name: 'Accept'})).toBeEnabled();
@@ -480,13 +516,13 @@ describe('AppDraftPanel', () => {
 
         rerender(<AppDraftPanel app={byteChefApp} />);
 
-        hoisted.draft = {...changedDraft, needsSha256: 'm'.repeat(64)};
+        hoisted.draft = {...changedDraft, needsWithSchemasSha256: 'm'.repeat(64)};
 
         rerender(<AppDraftPanel app={byteChefApp} />);
 
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 
-        hoisted.draft = {...changedDraft, appId: '6', needsSha256: 'k'.repeat(64)};
+        hoisted.draft = {...changedDraft, appId: '6', needsWithSchemasSha256: 'k'.repeat(64)};
 
         rerender(<AppDraftPanel app={{...(byteChefApp as object), id: '6'} as never} />);
 

@@ -87,6 +87,9 @@ class AppDraftFacadeTest {
     private AppFileStorage appFileStorage;
 
     @Mock
+    private AppNeedsProposals appNeedsProposals;
+
+    @Mock
     private AppPreviews appPreviews;
 
     @Mock
@@ -127,7 +130,7 @@ class AppDraftFacadeTest {
         app.setSourceAssetFileId(ASSET_FILE_ID);
         app.setWorkspaceId(WORKSPACE_ID);
 
-        needsSha256 = AppNeedRules.hash(AppNeeds.empty());
+        needsSha256 = AppNeedRules.hashWithSchemas(AppNeeds.empty());
 
         when(appFileStorage.storeSource(any())).thenReturn(SOURCE_FILE);
         when(appService.acceptNeeds(APP_ID)).thenReturn(app);
@@ -137,9 +140,9 @@ class AppDraftFacadeTest {
         stubDraftFile(6);
 
         appDraftFacade = new AppDraftFacadeImpl(
-            appAuditPublisher, appFileStorage, appPreviews, appProjectAccess, appService, assetFileFacadeProvider,
-            callableWorkflowChecker, platformTransactionManager, projectService, projectWorkflowService,
-            workflowService);
+            appAuditPublisher, appFileStorage, appNeedsProposals, appPreviews, appProjectAccess, appService,
+            assetFileFacadeProvider, callableWorkflowChecker, platformTransactionManager, projectService,
+            projectWorkflowService, workflowService);
     }
 
     @AfterEach

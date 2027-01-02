@@ -4,6 +4,7 @@ import PageLoader from '@/components/PageLoader';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Label} from '@/components/ui/label';
 import AppNeedChangeList from '@/pages/automation/apps/components/AppNeedChangeList';
+import AppNeedsProposalNotice from '@/pages/automation/apps/components/AppNeedsProposalNotice';
 import ByteChefAppSourceCard from '@/pages/automation/apps/components/ByteChefAppSourceCard';
 import useAppAgents from '@/pages/automation/apps/hooks/useAppAgents';
 import useAppWorkflowNames from '@/pages/automation/apps/hooks/useAppWorkflowNames';
@@ -169,10 +170,11 @@ const AppDraftCommit = ({
 interface AppDraftPanelProps {
     app: {id: string; kind: AppKind; projectId: string; workspaceId: string};
     canDeploy?: boolean;
+    onOpenNeeds?: () => void;
     previewAppInstanceId?: string;
 }
 
-const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftPanelProps) => {
+const AppDraftPanel = ({app, canDeploy = false, onOpenNeeds, previewAppInstanceId}: AppDraftPanelProps) => {
     const [confirmedReplacement, setConfirmedReplacement] = useState<string | undefined>();
     const [ownRevision, setOwnRevision] = useState<OwnRevisionI | undefined>();
     const [refusedDraft, setRefusedDraft] = useState<ReviewedDraftI | undefined>();
@@ -262,7 +264,7 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
 
     const toDraftRevision = (gitCommitSha?: string | null, gitRef?: string | null) =>
         JSON.stringify([
-            appDraft?.needsSha256,
+            appDraft?.needsWithSchemasSha256,
             gitCommitSha ?? null,
             gitRef ?? null,
             acceptedSourceSha256,
@@ -307,7 +309,7 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
         runByByteChef && !!refusedDraft && refusedDraft.sourceSha256 !== currentSourceSha256;
 
     const handleAccept = () => {
-        if (!appDraft?.needsSha256) {
+        if (!appDraft?.needsWithSchemasSha256) {
             return;
         }
 
@@ -323,7 +325,7 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
 
         acceptAppDraftMutation.mutate({
             appId: app.id,
-            needsSha256: appDraft.needsSha256,
+            needsSha256: appDraft.needsWithSchemasSha256,
             ...(runByByteChef
                 ? {
                       acceptedSourceSha256: draftToAccept.acceptedSourceSha256,
@@ -436,6 +438,11 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
 
                     <section aria-label="Needs" className="space-y-2">
                         <h2 className="text-sm font-semibold">Needs</h2>
+
+                        <AppNeedsProposalNotice
+                            appDraft={appDraft}
+                            onOpenNeeds={runByByteChef && !currentSourceSha256 ? onOpenNeeds : undefined}
+                        />
 
                         {needChanges.length > 0 ? (
                             <AppNeedChangeList changes={needChanges} showChange={!appDraft.accepted} />

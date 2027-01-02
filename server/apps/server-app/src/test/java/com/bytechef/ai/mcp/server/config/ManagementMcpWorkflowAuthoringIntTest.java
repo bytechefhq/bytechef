@@ -52,7 +52,9 @@ import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
+import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.configuration.facade.WorkspaceUserFacade;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.automation.configuration.service.WorkspaceService;
@@ -131,6 +133,9 @@ class ManagementMcpWorkflowAuthoringIntTest {
 
     @Autowired
     private ApplicationContext applicationContext;
+
+    @Autowired
+    private AppDraftFacade appDraftFacade;
 
     @Autowired
     private ByteChefAppBuilderFacade byteChefAppBuilderFacade;
@@ -259,6 +264,8 @@ class ManagementMcpWorkflowAuthoringIntTest {
                 Map.entry("listApiCollections", ManagementMcpToolArea.API_PLATFORM),
                 Map.entry("listApps", ManagementMcpToolArea.BYTECHEF_APPS),
                 Map.entry("saveAppSource", ManagementMcpToolArea.BYTECHEF_APPS),
+                Map.entry("createApp", ManagementMcpToolArea.BYTECHEF_APPS),
+                Map.entry("proposeAppNeeds", ManagementMcpToolArea.BYTECHEF_APPS),
                 Map.entry("listAssetFiles", ManagementMcpToolArea.ASSET_FILES),
                 Map.entry("listDataTables", ManagementMcpToolArea.DATA_TABLES),
                 Map.entry("listDataSyncs", ManagementMcpToolArea.DATA_SYNCS),
@@ -327,6 +334,48 @@ class ManagementMcpWorkflowAuthoringIntTest {
         ProjectDTO project = projectFacade.getProject(state.projectId());
 
         assertThat(project.lastProjectVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void testProposedAppAndItsProposalWaitForAPerson() {
+        ByteChefAppBuilderStateDTO state = createByteChefApp();
+
+        Map<String, ?> createdApp = JsonUtils.readMap(
+            callToolSuccessfully(
+                "createApp",
+                Map.of("name", "Proposed app", "projectId", state.projectId(), "workspaceId", workspaceId)));
+
+        long appId = Long.parseLong(String.valueOf(createdApp.get("appId")));
+
+        assertThat(createdApp.get("waitsForPerson")).isEqualTo(true);
+
+        ToolResult saveResult = callTool(
+            "saveAppSource",
+            Map.of(
+                "appId", appId, "source", "export default function App() { return null; }", "workspaceId",
+                workspaceId));
+
+        assertThat(saveResult.error()).isTrue();
+        assertThat(saveResult.text()).contains("Ask the person to decide about the proposed needs first.");
+
+        Map<String, ?> app = JsonUtils.readMap(
+            callToolSuccessfully("getApp", Map.of("appId", appId, "workspaceId", workspaceId)));
+
+        assertThat(app.get("needsAccepted")).isEqualTo(false);
+        assertThat(app.get("proposal")).isNotNull();
+
+        appDraftFacade.updateNeeds(appId, AppNeeds.empty(), String.valueOf(app.get("needsSha256")));
+
+        saveAppSource(appId, "export default function App() { return null; }", null);
+
+        Map<String, Object> proposal = Map.of(
+            "agents", List.of(), "appId", appId, "expectedNeedsSha256", app.get("needsSha256"), "expectedPlanSha256",
+            app.get("planSha256"), "tables", List.of(), "workflows", List.of(), "workspaceId", workspaceId);
+
+        ToolResult unchangedResult = callTool("proposeAppNeeds", proposal);
+
+        assertThat(unchangedResult.error()).isTrue();
+        assertThat(unchangedResult.text()).contains("has these needs already");
     }
 
     @Test

@@ -1,0 +1,7 @@
+mutation discardAppNeedsProposal($appId: ID!, $expectedNeedsSha256: String!) {
+    discardAppNeedsProposal(appId: $appId, expectedNeedsSha256: $expectedNeedsSha256) {
+        appId
+        accepted
+        needsAccepted
+    }
+}

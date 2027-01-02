@@ -20,6 +20,8 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppCommitDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.dto.AppNeedsProposalDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
@@ -45,6 +47,7 @@ import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppD
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDataTableNeedResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDraftResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppNeedsInput;
+import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppNeedsProposalResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppNeedsResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppWorkflowNeed;
 import com.bytechef.exception.ConfigurationException;
@@ -130,7 +133,9 @@ class AppDraftGraphQlControllerTest {
 
         assertThat(controller.appDraft(APP_ID)).isEqualTo(
             new AppDraftResponse(
-                APP_ID, AppKind.STANDALONE, false, "2026-01-01T00:00:00Z", needsResponse, "needs-hash", false, null,
+                APP_ID, AppKind.STANDALONE, false, "2026-01-01T00:00:00Z", needsResponse, "needs-hash",
+                "full-needs-hash", false, new AppNeedsProposalResponse("editor@localhost.com", "2026-01-02T00:00:00Z"),
+                null,
                 "accepted-needs-hash", "source-hash", false, "accepted-source-hash", "main", "commit", "release",
                 "accepted-commit"));
     }
@@ -144,6 +149,25 @@ class AppDraftGraphQlControllerTest {
             APP_ID, "source-hash", "accepted-source-hash", "needs-hash");
 
         assertThat(response.appId()).isEqualTo(APP_ID);
+    }
+
+    @Test
+    void testDiscardAppNeedsProposal() {
+        when(appDraftFacade.discardProposal(APP_ID, "full-needs-hash")).thenReturn(newAppDraft());
+
+        AppDraftResponse response = controller.discardAppNeedsProposal(APP_ID, "full-needs-hash");
+
+        assertThat(response.appId()).isEqualTo(APP_ID);
+    }
+
+    @Test
+    void testUpdateAppNeedsWithTheHashItStartedFrom() {
+        when(appDraftFacade.updateNeeds(APP_ID, AppNeeds.empty(), "full-needs-hash")).thenReturn(newAppDraft());
+
+        controller.updateAppNeeds(
+            APP_ID, new AppNeedsInput(List.of(), List.of(), List.of(), List.of(), List.of()), "full-needs-hash");
+
+        verify(appDraftFacade).updateNeeds(APP_ID, AppNeeds.empty(), "full-needs-hash");
     }
 
     @Test
@@ -169,7 +193,8 @@ class AppDraftGraphQlControllerTest {
                         null, List.of("item"),
                         List.of(new AppServerSetValueInput("status", AppServerSetValueType.CONSTANT, "Waiting")),
                         null)),
-                List.of(CONNECTION_NEED), List.of(API_COLLECTION_NEED), List.of(AGENT_NEED_INPUT)));
+                List.of(CONNECTION_NEED), List.of(API_COLLECTION_NEED), List.of(AGENT_NEED_INPUT)),
+            null);
 
         verify(appDraftFacade).updateNeeds(APP_ID, NEEDS);
     }
@@ -184,8 +209,8 @@ class AppDraftGraphQlControllerTest {
 
         when(appDraftFacade.updateNeeds(eq(APP_ID), any())).thenReturn(newAppDraft());
 
-        controller.updateAppNeeds(APP_ID, newLinkedNeedsInput(List.of(customerLink, productLink)));
-        controller.updateAppNeeds(APP_ID, newLinkedNeedsInput(List.of(productLink, customerLink)));
+        controller.updateAppNeeds(APP_ID, newLinkedNeedsInput(List.of(customerLink, productLink)), null);
+        controller.updateAppNeeds(APP_ID, newLinkedNeedsInput(List.of(productLink, customerLink)), null);
 
         verify(appDraftFacade, times(2)).updateNeeds(eq(APP_ID), needsCaptor.capture());
 
@@ -207,7 +232,7 @@ class AppDraftGraphQlControllerTest {
         AppNeedsInput needs = new AppNeedsInput(
             List.of(), List.of(), List.of(CONNECTION_NEED, CONNECTION_NEED), List.of(), List.of());
 
-        assertThatThrownBy(() -> controller.updateAppNeeds(APP_ID, needs)).isInstanceOfSatisfying(
+        assertThatThrownBy(() -> controller.updateAppNeeds(APP_ID, needs, null)).isInstanceOfSatisfying(
             ConfigurationException.class,
             configurationException -> assertThat(configurationException.getErrorKey())
                 .isEqualTo(AppErrorType.APP_BINDING_KEY_ALREADY_EXISTS.getErrorKey()));
@@ -221,7 +246,7 @@ class AppDraftGraphQlControllerTest {
             "customer", "customers", List.of(new AppDataTableNeedColumn("name", ColumnType.STRING)), "name");
         AppNeedsInput needs = newLinkedNeedsInput(List.of(customerLink, customerLink));
 
-        assertThatThrownBy(() -> controller.updateAppNeeds(APP_ID, needs)).isInstanceOfSatisfying(
+        assertThatThrownBy(() -> controller.updateAppNeeds(APP_ID, needs, null)).isInstanceOfSatisfying(
             ConfigurationException.class,
             configurationException -> assertThat(configurationException.getErrorKey())
                 .isEqualTo(AppErrorType.APP_BINDING_KEY_ALREADY_EXISTS.getErrorKey()));
@@ -244,7 +269,12 @@ class AppDraftGraphQlControllerTest {
 
     private static AppDraftDTO newAppDraft() {
         return new AppDraftDTO(
-            APP_ID, AppKind.STANDALONE, false, Instant.parse("2026-01-01T00:00:00Z"), NEEDS, "needs-hash", false, null,
+            APP_ID, AppKind.STANDALONE, false, Instant.parse("2026-01-01T00:00:00Z"), NEEDS, "needs-hash",
+            "full-needs-hash", false,
+            new AppNeedsProposalDTO(
+                "editor@localhost.com", Instant.parse("2026-01-02T00:00:00Z"),
+                new ByteChefAppPlanDTO(null, null, null, null, null, null), null),
+            null,
             "accepted-needs-hash", "source-hash", false, "accepted-source-hash", false, "main", "commit", "release",
             "accepted-commit");
     }

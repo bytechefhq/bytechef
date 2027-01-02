@@ -818,7 +818,7 @@ export type AppDraftQueryVariables = Exact<{
 }>;
 
 
-export type AppDraftQuery = { appDraft: { appId: string, kind: Types.AppKind, accepted: boolean, acceptedDate: string | null, needsSha256: string, needsAccepted: boolean, acceptedNeedsSha256: string, sourceSha256: string | null, sourceAccepted: boolean, acceptedSourceSha256: string | null, gitRef: string | null, gitCommitSha: string | null, acceptedGitRef: string | null, acceptedGitCommitSha: string | null, needs: { agents: Array<{ key: string, projectUuid: string, workflowUuid: string, label: string | null }>, workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }>, links: Array<{ column: string, tableName: string, labelColumn: string, columns: Array<{ name: string, type: Types.ColumnType }> }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> }, acceptedNeeds: { agents: Array<{ key: string, projectUuid: string, workflowUuid: string, label: string | null }>, workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }>, links: Array<{ column: string, tableName: string, labelColumn: string, columns: Array<{ name: string, type: Types.ColumnType }> }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> } | null } };
+export type AppDraftQuery = { appDraft: { appId: string, kind: Types.AppKind, accepted: boolean, acceptedDate: string | null, needsSha256: string, needsWithSchemasSha256: string, needsAccepted: boolean, acceptedNeedsSha256: string, sourceSha256: string | null, sourceAccepted: boolean, acceptedSourceSha256: string | null, gitRef: string | null, gitCommitSha: string | null, acceptedGitRef: string | null, acceptedGitCommitSha: string | null, needs: { agents: Array<{ key: string, projectUuid: string, workflowUuid: string, label: string | null }>, workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }>, links: Array<{ column: string, tableName: string, labelColumn: string, columns: Array<{ name: string, type: Types.ColumnType }> }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> }, proposal: { proposedBy: string, proposedDate: string } | null, acceptedNeeds: { agents: Array<{ key: string, projectUuid: string, workflowUuid: string, label: string | null }>, workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }>, links: Array<{ column: string, tableName: string, labelColumn: string, columns: Array<{ name: string, type: Types.ColumnType }> }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> } | null } };
 
 export type AppNeedsFieldsFragment = { agents: Array<{ key: string, projectUuid: string, workflowUuid: string, label: string | null }>, workflows: Array<{ key: string, projectUuid: string, workflowUuid: string, inputSchema: any, outputSchema: any }>, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, serverSetValues: Array<{ column: string, type: Types.AppServerSetValueType, value: any }>, links: Array<{ column: string, tableName: string, labelColumn: string, columns: Array<{ name: string, type: Types.ColumnType }> }> }>, connections: Array<{ key: string, componentName: string, connectionVersion: number, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }>, apiCollections: Array<{ key: string, name: string, endpoints: Array<string> }> };
 
@@ -1007,6 +1007,14 @@ export type DeleteDormantAppMutationVariables = Exact<{
 
 export type DeleteDormantAppMutation = { deleteDormantApp: boolean };
 
+export type DiscardAppNeedsProposalMutationVariables = Exact<{
+  appId: string | number;
+  expectedNeedsSha256: string;
+}>;
+
+
+export type DiscardAppNeedsProposalMutation = { discardAppNeedsProposal: { appId: string, accepted: boolean, needsAccepted: boolean } };
+
 export type EnableAppInstanceMutationVariables = Exact<{
   id: string | number;
   enable: boolean;
@@ -1186,6 +1194,7 @@ export type UpdateAppInstanceUserAuthMutation = { updateAppInstanceUserAuth: { i
 export type UpdateAppNeedsMutationVariables = Exact<{
   appId: string | number;
   needs: Types.AppNeedsInput;
+  expectedNeedsSha256?: string | null | undefined;
 }>;
 
 
@@ -7920,7 +7929,12 @@ export const AppDraftDocument = new TypedDocumentString(`
       ...AppNeedsFields
     }
     needsSha256
+    needsWithSchemasSha256
     needsAccepted
+    proposal {
+      proposedBy
+      proposedDate
+    }
     acceptedNeeds {
       ...AppNeedsFields
     }
@@ -8960,6 +8974,32 @@ export const useDeleteDormantAppMutation = <
   }
     )};
 
+export const DiscardAppNeedsProposalDocument = new TypedDocumentString(`
+    mutation discardAppNeedsProposal($appId: ID!, $expectedNeedsSha256: String!) {
+  discardAppNeedsProposal(
+    appId: $appId
+    expectedNeedsSha256: $expectedNeedsSha256
+  ) {
+    appId
+    accepted
+    needsAccepted
+  }
+}
+    `);
+
+export const useDiscardAppNeedsProposalMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DiscardAppNeedsProposalMutation, TError, DiscardAppNeedsProposalMutationVariables, TContext>) => {
+    
+    return useMutation<DiscardAppNeedsProposalMutation, TError, DiscardAppNeedsProposalMutationVariables, TContext>(
+      {
+    mutationKey: ['discardAppNeedsProposal'],
+    mutationFn: (variables?: DiscardAppNeedsProposalMutationVariables) => fetcher<DiscardAppNeedsProposalMutation, DiscardAppNeedsProposalMutationVariables>(DiscardAppNeedsProposalDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const EnableAppInstanceDocument = new TypedDocumentString(`
     mutation enableAppInstance($id: ID!, $enable: Boolean!) {
   enableAppInstance(id: $id, enable: $enable) {
@@ -9699,8 +9739,12 @@ export const useUpdateAppInstanceUserAuthMutation = <
     )};
 
 export const UpdateAppNeedsDocument = new TypedDocumentString(`
-    mutation updateAppNeeds($appId: ID!, $needs: AppNeedsInput!) {
-  updateAppNeeds(appId: $appId, needs: $needs) {
+    mutation updateAppNeeds($appId: ID!, $needs: AppNeedsInput!, $expectedNeedsSha256: String) {
+  updateAppNeeds(
+    appId: $appId
+    needs: $needs
+    expectedNeedsSha256: $expectedNeedsSha256
+  ) {
     appId
     accepted
     needsSha256

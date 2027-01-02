@@ -420,7 +420,8 @@ class AppAgentGraphQlControllerIntTest {
 
     private static AppDraftDTO newAppDraft(AppNeeds needs) {
         return new AppDraftDTO(
-            10L, AppKind.STANDALONE, false, null, needs, "needs-hash", false, null, "accepted-needs-hash", null, false,
+            10L, AppKind.STANDALONE, false, null, needs, "needs-hash", "full-needs-hash", false, null, null,
+            "accepted-needs-hash", null, false,
             null, false, null, null, null, null);
     }
 

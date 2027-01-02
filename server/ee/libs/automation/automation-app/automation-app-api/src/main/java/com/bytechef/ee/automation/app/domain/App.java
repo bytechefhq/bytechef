@@ -166,7 +166,8 @@ public class App {
             return false;
         }
 
-        return AppHashes.isEqual(AppNeedRules.hash(currentAcceptedNeeds), AppNeedRules.hash(getNeeds()));
+        return AppHashes.isEqual(
+            AppNeedRules.hashWithSchemas(currentAcceptedNeeds), AppNeedRules.hashWithSchemas(getNeeds()));
     }
 
     public boolean areNeedsAcceptedAfterSource() {
@@ -341,10 +342,18 @@ public class App {
         return needs == null ? AppNeeds.empty() : JsonUtils.read(needs, AppNeeds.class);
     }
 
+    public void proposeNeeds(AppNeeds needs) {
+        this.needs = JsonUtils.write(needs);
+    }
+
     public void setNeeds(AppNeeds needs) {
         this.needs = JsonUtils.write(needs);
 
-        if (areNeedsAccepted()) {
+        AppNeeds currentAcceptedNeeds = getAcceptedNeeds();
+
+        if (currentAcceptedNeeds != null &&
+            AppHashes.isEqual(AppNeedRules.hash(currentAcceptedNeeds), AppNeedRules.hash(getNeeds()))) {
+
             acceptedGitCommitSha = gitCommitSha;
             acceptedGitRef = gitRef;
             acceptedNeeds = this.needs;

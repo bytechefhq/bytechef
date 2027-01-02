@@ -1571,9 +1571,10 @@ job inputs. Workflow calls of an app put theirs inside the input of the trigger 
 
 ### In-app apps over MCP
 
-`ByteChefAppMcpTools` (`automation-app-tool`) gives an assistant outside ByteChef `listApps`, `getApp`, `getAppSource`,
-`saveAppSource`, `undoAppSource` and `getAppPreviewErrors`. `ByteChefAppMcpContributorConfiguration` registers them in the
-area `BYTECHEF_APPS` ("In-app apps") through `WorkspaceScopedFlatToolCallback`, only when the app module is present.
+`ByteChefAppMcpTools` (`automation-app-tool`) gives an assistant outside ByteChef `listApps`, `createApp`,
+`proposeAppNeeds`, `getApp`, `getAppSource`, `saveAppSource`, `undoAppSource` and `getAppPreviewErrors`.
+`ByteChefAppMcpContributorConfiguration` registers them in the area `BYTECHEF_APPS` ("In-app apps") through
+`WorkspaceScopedFlatToolCallback`, only when the app module is present.
 
 - DEVELOPMENT only; the app has to be in the workspace of the call. The facades check the rights (`APP_MANAGE`), so a tool
   adds none of its own. `saveAppSource` has the same name as the specialist's tool, which is never on the MCP server.
@@ -1583,6 +1584,20 @@ area `BYTECHEF_APPS` ("In-app apps") through `WorkspaceScopedFlatToolCallback`, 
 - Names, descriptions, schemas and source are marked as data in the answers. No tool returns table rows.
 - A save is accepted at once and stays unread. `publishProject` over MCP refuses an unread source
   (`AppErrorType.APP_SOURCE_UNREAD`), and `publishProjectWithApps`, which confirms it, is not on the server.
+- `createApp` and `proposeAppNeeds` never accept anything, not even empty needs or a plan the user confirmed in the chat with
+  the assistant. `ByteChefAppBuilderFacade.createProposedApp` and `proposeNeeds` write the needs of the draft and one row of
+  `app_needs_proposal`: who proposed them, the choices for the preview and the plan in the form the tool takes. The row
+  counts only while its `needs_hash` is the hash of the current needs and these are not accepted, so needs saved in another
+  way make it meaningless.
+- `needsWithSchemasSha256` of the draft (`needsSha256` in the tools) covers the schemas of workflows, `needsSha256` of the
+  draft does not. `proposeNeeds` needs the first one and the hash of the plan, `AppDraftFacade.accept` and
+  `discardProposal` the first one, `updateNeeds` takes it optionally; another value is `APP_NEEDS_CHANGED` or
+  `SOURCE_CHANGED`. Proposed needs that differ only in a schema wait too, while needs a person saves with only another
+  schema stay accepted.
+- Accepting fills the preview from the row after the acceptance is stored (`AppNeedsProposals.fillPreview`): all choices at
+  once and, when that fails, the deployment and each key alone. A choice that fails is logged and stays missing. It does
+  not run inside a transaction of the caller, so an acceptance never fails because of it.
+- The audit events are `APP_NEEDS_PROPOSED` and `APP_NEEDS_PROPOSAL_DISCARDED`.
 - `AppAuditPublisherImpl` adds `origin: MCP` to the audit events of these calls, and `apiKeyId` for a key. A call that
   reaches the app module from another service is not marked.
 - **The open preview** (`useSourceChanges.ts`) asks `GET /{id}/source-state` every three seconds for the hash of the
@@ -2614,7 +2629,7 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
 | Portal | `APP_PUBLISHED_TO_PORTAL`, `APP_UNPUBLISHED_FROM_PORTAL` |
 | Instance | `APP_INSTANCE_CREATED`, `APP_INSTANCE_UPDATED`, `APP_INSTANCE_ENABLED`, `APP_INSTANCE_DISABLED`, `APP_INSTANCE_DELETED`, `APP_SECRET_KEY_ROTATED`, `APP_USER_AUTH_CHANGED` |
 | Deployment | `APP_DEPLOYMENT_INITIATED`, `APP_DEPLOYMENT_COMPLETED`, `APP_DEPLOYMENT_FAILED`, `APP_DEPLOYMENT_CANCELED` |
-| Needs | `APP_NEEDS_CONFIRMED`, `APP_NEED_WITHDRAWN`, `APP_PREVIEW_CHOICES_SET` |
+| Needs | `APP_NEEDS_PROPOSED`, `APP_NEEDS_PROPOSAL_DISCARDED`, `APP_NEEDS_CONFIRMED`, `APP_NEED_WITHDRAWN`, `APP_PREVIEW_CHOICES_SET` |
 | Sharing | `APP_INSTANCE_VISIBILITY_CHANGED`, `APP_INSTANCE_ACCESS_GRANTED`, `APP_INSTANCE_ACCESS_REVOKED` |
 | Draft | `APP_PLAN_SAVED`, `APP_SOURCE_DRAFT_SET`, `APP_SOURCE_SAVED`, `APP_SOURCE_UNDONE`, `APP_SOURCE_ACKNOWLEDGED`, `APP_DRAFT_NEEDS_UPDATED`, `APP_DRAFT_COMMIT_SET`, `APP_DRAFT_ACCEPTED`, `APP_DRAFT_RESTORED` |
 | Member removal | `APP_INSTANCE_OWNER_LEFT` |

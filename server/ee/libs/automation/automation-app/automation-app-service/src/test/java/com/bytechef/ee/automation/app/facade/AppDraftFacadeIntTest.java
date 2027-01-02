@@ -255,7 +255,8 @@ class AppDraftFacadeIntTest {
 
     @Test
     void testAcceptWithoutNeeds() {
-        AppDraftDTO appDraft = appDraftFacade.accept(standaloneAppId, null, null, AppNeedRules.hash(AppNeeds.empty()));
+        AppDraftDTO appDraft =
+            appDraftFacade.accept(standaloneAppId, null, null, AppNeedRules.hashWithSchemas(AppNeeds.empty()));
 
         assertThat(appDraft.accepted()).isTrue();
         assertThat(appDraft.acceptedNeeds()).isEqualTo(AppNeeds.empty());
@@ -289,7 +290,7 @@ class AppDraftFacadeIntTest {
         assertThat(appDraft.acceptedGitCommitSha()).isEqualTo(FIRST_COMMIT);
         assertThat(appDraft.acceptedNeeds()).isEqualTo(connectionNeeds("sendMessage"));
 
-        appDraft = appDraftFacade.accept(standaloneAppId, null, null, appDraft.needsSha256());
+        appDraft = appDraftFacade.accept(standaloneAppId, null, null, appDraft.needsWithSchemasSha256());
 
         assertThat(appDraft.accepted()).isTrue();
         assertThat(appDraft.acceptedNeeds()).isEqualTo(widerNeeds);
@@ -483,7 +484,7 @@ class AppDraftFacadeIntTest {
             NeedsAcceptance.LEAVE_UNACCEPTED);
 
         assertErrorType(
-            () -> appDraftFacade.accept(appId, shownSourceSha256, null, shownAppDraft.needsSha256()),
+            () -> appDraftFacade.accept(appId, shownSourceSha256, null, shownAppDraft.needsWithSchemasSha256()),
             AppErrorType.SOURCE_CHANGED);
 
         AppDraftDTO changedAppDraft = appDraftFacade.getDraft(appId);
@@ -491,13 +492,14 @@ class AppDraftFacadeIntTest {
         updateFile(assetFileId, "changed after the review");
 
         assertErrorType(
-            () -> appDraftFacade.accept(appId, shownSourceSha256, null, changedAppDraft.needsSha256()),
+            () -> appDraftFacade.accept(appId, shownSourceSha256, null, changedAppDraft.needsWithSchemasSha256()),
             AppErrorType.SOURCE_CHANGED);
         assertErrorType(
-            () -> appDraftFacade.accept(appId, null, null, changedAppDraft.needsSha256()), AppErrorType.SOURCE_CHANGED);
+            () -> appDraftFacade.accept(appId, null, null, changedAppDraft.needsWithSchemasSha256()),
+            AppErrorType.SOURCE_CHANGED);
         assertErrorType(
             () -> appDraftFacade.accept(
-                standaloneAppId, null, null, AppNeedRules.hash(connectionNeeds("sendMessage"))),
+                standaloneAppId, null, null, AppNeedRules.hashWithSchemas(connectionNeeds("sendMessage"))),
             AppErrorType.SOURCE_CHANGED);
 
         AppDraftDTO appDraft = appDraftFacade.getDraft(appId);
@@ -519,7 +521,7 @@ class AppDraftFacadeIntTest {
 
         appDraftFacade.updateNeeds(appId, needs, NeedsAcceptance.LEAVE_UNACCEPTED);
 
-        AppDraftDTO appDraft = appDraftFacade.accept(appId, sha256(SOURCE), null, AppNeedRules.hash(needs));
+        AppDraftDTO appDraft = appDraftFacade.accept(appId, sha256(SOURCE), null, AppNeedRules.hashWithSchemas(needs));
 
         assertThat(appDraft.accepted()).isTrue();
         assertThat(appDraft.acceptedNeeds()).isEqualTo(needs);
@@ -534,11 +536,12 @@ class AppDraftFacadeIntTest {
     @Test
     void testAcceptOfAStandaloneAppRefusesASource() {
         assertErrorType(
-            () -> appDraftFacade.accept(standaloneAppId, sha256(SOURCE), null, AppNeedRules.hash(AppNeeds.empty())),
+            () -> appDraftFacade.accept(standaloneAppId, sha256(SOURCE), null,
+                AppNeedRules.hashWithSchemas(AppNeeds.empty())),
             AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
         assertErrorType(
             () -> appDraftFacade.accept(
-                standaloneAppId, null, sha256(SOURCE), AppNeedRules.hash(AppNeeds.empty())),
+                standaloneAppId, null, sha256(SOURCE), AppNeedRules.hashWithSchemas(AppNeeds.empty())),
             AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
 
         AppDraftDTO appDraft = appDraftFacade.getDraft(standaloneAppId);
@@ -549,7 +552,7 @@ class AppDraftFacadeIntTest {
     @Test
     void testAcceptWithoutASourceDraftRefused() {
         assertErrorType(
-            () -> appDraftFacade.accept(appId, sha256(SOURCE), null, AppNeedRules.hash(AppNeeds.empty())),
+            () -> appDraftFacade.accept(appId, sha256(SOURCE), null, AppNeedRules.hashWithSchemas(AppNeeds.empty())),
             AppErrorType.SOURCE_FILE_NOT_FOUND);
     }
 
@@ -578,7 +581,8 @@ class AppDraftFacadeIntTest {
         TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
 
         transactionTemplate.executeWithoutResult(transactionStatus -> {
-            appDraftFacade.accept(appId, sha256("second"), sha256(SOURCE), AppNeedRules.hash(AppNeeds.empty()));
+            appDraftFacade.accept(appId, sha256("second"), sha256(SOURCE),
+                AppNeedRules.hashWithSchemas(AppNeeds.empty()));
 
             verify(appFileStorage, never()).deleteSource(any());
         });
@@ -597,7 +601,8 @@ class AppDraftFacadeIntTest {
         TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
 
         transactionTemplate.executeWithoutResult(transactionStatus -> {
-            appDraftFacade.accept(appId, sha256("second"), sha256(SOURCE), AppNeedRules.hash(AppNeeds.empty()));
+            appDraftFacade.accept(appId, sha256("second"), sha256(SOURCE),
+                AppNeedRules.hashWithSchemas(AppNeeds.empty()));
 
             transactionStatus.setRollbackOnly();
         });
@@ -1146,7 +1151,8 @@ class AppDraftFacadeIntTest {
         long assetFileId = createFile(source);
 
         byteChefAppSourceFacade.setDraft(appId, assetFileId);
-        appDraftFacade.accept(appId, sha256(source), getAcceptedSourceHash(), AppNeedRules.hash(AppNeeds.empty()));
+        appDraftFacade.accept(appId, sha256(source), getAcceptedSourceHash(),
+            AppNeedRules.hashWithSchemas(AppNeeds.empty()));
 
         return assetFileId;
     }
