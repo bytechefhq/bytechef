@@ -22,6 +22,8 @@ import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.billing.client.StripeClient;
 import com.bytechef.platform.billing.handler.prepaid.PrepaidStripeClient;
 import com.bytechef.platform.billing.handler.prepaid.PrepaidStripeClientImpl;
+import com.bytechef.platform.workflow.execution.repository.PrincipalJobRepository;
+import com.bytechef.platform.workflow.execution.service.PrincipalJobServiceImpl;
 import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -36,18 +38,19 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
+import org.springframework.data.jdbc.repository.config.EnableJdbcRepositories;
 
 /**
  * Loads the real billing services, facades and repositories against Postgres. The job and principal_job tables the
- * usage query reads come from the atlas and platform execution changelogs; their repositories are not needed. Stripe
- * and the tenant registry are external to every tested path and stay mocked.
+ * usage query reads come from the atlas and platform execution changelogs; only the principal_job repository is needed.
+ * Stripe and the tenant registry are external to every tested path and stay mocked.
  *
  * @author Ivica Cardic
  */
 @ComponentScan(
     basePackages = {
         "com.bytechef.platform.billing.facade", "com.bytechef.platform.billing.handler",
-        "com.bytechef.platform.billing.service"
+        "com.bytechef.platform.billing.listener", "com.bytechef.platform.billing.service"
     },
     excludeFilters = {
         @Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class),
@@ -58,7 +61,12 @@ import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
     "com.bytechef.platform.workflow.execution.config.PlatformWorkflowExecutionJdbcRepositoryConfiguration"
 })
 @EnableCaching
-@Import(LiquibaseConfiguration.class)
+@EnableJdbcRepositories(
+    basePackageClasses = PrincipalJobRepository.class,
+    includeFilters = @Filter(type = FilterType.ASSIGNABLE_TYPE, classes = PrincipalJobRepository.class))
+@Import({
+    LiquibaseConfiguration.class, PrincipalJobServiceImpl.class
+})
 @Configuration
 public class BillingIntTestConfiguration {
 

@@ -19,6 +19,7 @@ package com.bytechef.platform.billing.repository;
 import com.bytechef.platform.billing.domain.BillingSubscription;
 import java.time.Instant;
 import java.util.Optional;
+import org.springframework.data.jdbc.repository.query.Modifying;
 import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.relational.core.sql.LockMode;
 import org.springframework.data.relational.repository.Lock;
@@ -37,11 +38,25 @@ public interface BillingSubscriptionRepository extends ListCrudRepository<Billin
     // status IN (2, 3, 4) is Job.Status COMPLETED, FAILED, STOPPED — every terminal outcome, not just
     // successful ones.
     @Query("""
-        SELECT COUNT(*) FROM job j
-        JOIN principal_job pj ON pj.job_id = j.id
-        WHERE j.status IN (2, 3, 4) AND j.end_date >= :from AND j.end_date < :to
+        SELECT (
+            SELECT COUNT(*) FROM job j
+            JOIN principal_job pj ON pj.job_id = j.id
+            WHERE j.status IN (2, 3, 4) AND j.end_date >= :from AND j.end_date < :to
+        ) + (
+            SELECT COUNT(*) FROM billing_deleted_job
+            WHERE end_date >= :from AND end_date < :to
+        )
         """)
     int countDeployedJobExecutions(Instant from, Instant to);
+
+    @Modifying
+    @Query("""
+        INSERT INTO billing_deleted_job (job_id, end_date)
+        SELECT id, end_date FROM job
+        WHERE id = :jobId AND status IN (2, 3, 4) AND end_date IS NOT NULL
+        ON CONFLICT (job_id) DO NOTHING
+        """)
+    void insertDeletedJob(long jobId);
 
     Optional<BillingSubscription> findFirstByOrderByCreatedDateDesc();
 

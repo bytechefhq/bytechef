@@ -19,12 +19,14 @@ package com.bytechef.platform.workflow.execution.service;
 import com.bytechef.atlas.execution.domain.Job.Status;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.domain.PrincipalJob;
+import com.bytechef.platform.workflow.execution.event.PrincipalJobDeleteEvent;
 import com.bytechef.platform.workflow.execution.repository.PrincipalJobRepository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.apache.commons.lang3.Validate;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -37,10 +39,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class PrincipalJobServiceImpl implements PrincipalJobService {
 
+    private final ApplicationEventPublisher eventPublisher;
     private final PrincipalJobRepository principalJobRepository;
 
     @SuppressFBWarnings("EI")
-    public PrincipalJobServiceImpl(PrincipalJobRepository principalJobRepository) {
+    public PrincipalJobServiceImpl(
+        ApplicationEventPublisher eventPublisher, PrincipalJobRepository principalJobRepository) {
+
+        this.eventPublisher = eventPublisher;
         this.principalJobRepository = principalJobRepository;
     }
 
@@ -52,7 +58,11 @@ public class PrincipalJobServiceImpl implements PrincipalJobService {
     @Override
     public void deletePrincipalJobs(long jobId, PlatformType type) {
         principalJobRepository.findByJobIdAndType(jobId, type.ordinal())
-            .ifPresent(instanceJob -> principalJobRepository.deleteById(Validate.notNull(instanceJob.getId(), "id")));
+            .ifPresent(principalJob -> {
+                eventPublisher.publishEvent(new PrincipalJobDeleteEvent(jobId, type));
+
+                principalJobRepository.deleteById(Validate.notNull(principalJob.getId(), "id"));
+            });
     }
 
     @Override

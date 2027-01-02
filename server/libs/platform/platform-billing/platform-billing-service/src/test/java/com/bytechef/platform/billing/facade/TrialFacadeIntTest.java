@@ -26,6 +26,8 @@ import com.bytechef.platform.billing.event.TrialExpiredEvent;
 import com.bytechef.platform.billing.repository.BillingSubscriptionRepository;
 import com.bytechef.platform.billing.service.BillingSubscriptionCache;
 import com.bytechef.platform.billing.service.BillingSubscriptionService;
+import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -68,12 +70,16 @@ class TrialFacadeIntTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
+    private PrincipalJobService principalJobService;
+
+    @Autowired
     private TrialFacade trialFacade;
 
     @BeforeEach
     void beforeEach() {
         jdbcTemplate.update("DELETE FROM principal_job");
         jdbcTemplate.update("DELETE FROM job");
+        jdbcTemplate.update("DELETE FROM billing_deleted_job");
 
         billingSubscriptionRepository.deleteAll();
 
@@ -130,6 +136,25 @@ class TrialFacadeIntTest {
         assertThat(status.daysRemaining()).isGreaterThan(0);
         assertThat(findPersisted(savedSubscription).getStatus()).isEqualTo(BillingSubscription.Status.ACTIVE);
         assertThat(applicationEvents.stream(TrialExpiredEvent.class)).isEmpty();
+    }
+
+    @Test
+    void testValidateTrialCountsDeletedRuns() {
+        billingSubscriptionRepository.save(
+            trialSubscription(Instant.now()
+                .plus(7, ChronoUnit.DAYS)));
+
+        seedDeployedJobs(100);
+
+        for (long jobId : jdbcTemplate.queryForList("SELECT job_id FROM principal_job", Long.class)) {
+            principalJobService.deletePrincipalJobs(jobId, PlatformType.AUTOMATION);
+
+            jdbcTemplate.update("DELETE FROM job WHERE id = ?", jobId);
+        }
+
+        TrialDTO status = trialFacade.validateTrial();
+
+        assertThat(status.jobsExecuted()).isEqualTo(100);
     }
 
     @Test

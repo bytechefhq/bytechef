@@ -24,4 +24,6 @@ import java.time.Instant;
 public interface BillingUsageService {
 
     int countJobExecutionsSince(Instant from, Instant to);
+
+    void recordDeletedJob(long jobId);
 }

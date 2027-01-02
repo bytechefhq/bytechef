@@ -40,4 +40,9 @@ public class BillingUsageServiceImpl implements BillingUsageService {
     public int countJobExecutionsSince(Instant from, Instant to) {
         return billingSubscriptionRepository.countDeployedJobExecutions(from, to);
     }
+
+    @Override
+    public void recordDeletedJob(long jobId) {
+        billingSubscriptionRepository.insertDeletedJob(jobId);
+    }
 }

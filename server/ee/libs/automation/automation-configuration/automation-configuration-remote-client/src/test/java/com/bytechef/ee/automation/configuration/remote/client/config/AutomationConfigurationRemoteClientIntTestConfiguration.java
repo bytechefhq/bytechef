@@ -257,8 +257,10 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
     }
 
     @Bean
-    PrincipalJobService principalJobService(PrincipalJobRepository principalJobRepository) {
-        return new PrincipalJobServiceImpl(principalJobRepository);
+    PrincipalJobService principalJobService(
+        ApplicationEventPublisher eventPublisher, PrincipalJobRepository principalJobRepository) {
+
+        return new PrincipalJobServiceImpl(eventPublisher, principalJobRepository);
     }
 
     @Bean
