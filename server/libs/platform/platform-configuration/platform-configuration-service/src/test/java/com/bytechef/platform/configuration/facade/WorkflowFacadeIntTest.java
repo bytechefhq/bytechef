@@ -219,6 +219,62 @@ class WorkflowFacadeIntTest {
     }
 
     @Test
+    void testUpdateRejectsReservedVarsInputNameAndDoesNotPersist() {
+        Workflow workflow = createWorkflow(TEST_WORKFLOW_DEFINITION);
+
+        String reservedInputNameDefinition = """
+            {
+                "label": "Reserved Input Workflow",
+                "inputs": [
+                    {
+                        "name": "vars",
+                        "type": "string"
+                    }
+                ],
+                "tasks": []
+            }
+            """;
+
+        assertThatThrownBy(
+            () -> workflowFacade.update(workflow.getId(), reservedInputNameDefinition, workflow.getVersion()))
+                .isInstanceOf(ConfigurationException.class)
+                .extracting(throwable -> ((ConfigurationException) throwable).getErrorKey())
+                .isEqualTo(WorkflowValidatorErrorType.RESERVED_INPUT_NAME.getErrorKey());
+
+        Workflow persistedWorkflow = workflowService.getWorkflow(workflow.getId());
+
+        assertThat(persistedWorkflow.getLabel()).isEqualTo("Test Workflow");
+        assertThat(persistedWorkflow.getVersion()).isEqualTo(workflow.getVersion());
+    }
+
+    @Test
+    void testUpdateRejectsReservedVarsNodeNameAndDoesNotPersist() {
+        Workflow workflow = createWorkflow(TEST_WORKFLOW_DEFINITION);
+
+        String reservedNodeNameDefinition = """
+            {
+                "label": "Reserved Node Workflow",
+                "tasks": [
+                    {
+                        "name": "vars",
+                        "type": "noop/v1/noop"
+                    }
+                ]
+            }
+            """;
+
+        assertThatThrownBy(
+            () -> workflowFacade.update(workflow.getId(), reservedNodeNameDefinition, workflow.getVersion()))
+                .isInstanceOf(ConfigurationException.class)
+                .extracting(throwable -> ((ConfigurationException) throwable).getErrorKey())
+                .isEqualTo(WorkflowValidatorErrorType.RESERVED_NODE_NAME.getErrorKey());
+
+        Workflow persistedWorkflow = workflowService.getWorkflow(workflow.getId());
+
+        assertThat(persistedWorkflow.getLabel()).isEqualTo("Test Workflow");
+    }
+
+    @Test
     void testUpdatePersistsWhenValidationPasses() {
         Workflow workflow = createWorkflow(TEST_WORKFLOW_DEFINITION);
 

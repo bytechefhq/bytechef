@@ -47,6 +47,7 @@ import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
@@ -78,6 +79,7 @@ import tools.jackson.databind.json.JsonMapper;
 class SubflowSyncExecutorIntTest {
 
     private static final long CALLED_PROJECT_DEPLOYMENT_ID = 42L;
+    private static final long ENVIRONMENT_ID = 1L;
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder()
         .build();
 
@@ -100,6 +102,7 @@ class SubflowSyncExecutorIntTest {
     private final PrincipalJobFacade principalJobFacade = mock(PrincipalJobFacade.class);
     private final SubflowResolver subflowResolver = mock(SubflowResolver.class);
     private final WorkflowService workflowService = mock(WorkflowService.class);
+    private final WorkflowVariablesResolver workflowVariablesResolver = mock(WorkflowVariablesResolver.class);
 
     private JobService jobService;
     private SubflowSyncExecutor subflowSyncExecutor;
@@ -149,6 +152,10 @@ class SubflowSyncExecutorIntTest {
 
         when(principalJobFacadeProvider.getObject()).thenReturn(principalJobFacade);
 
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverProvider = emptyObjectProvider();
+
+        when(workflowVariablesResolverProvider.getIfAvailable()).thenReturn(workflowVariablesResolver);
+
         ApplicationProperties applicationProperties = new ApplicationProperties();
 
         ApplicationProperties.Workflow workflow = applicationProperties.getWorkflow();
@@ -167,7 +174,7 @@ class SubflowSyncExecutorIntTest {
             mock(ApplicationEventPublisher.class), new ExecutionServiceFactoryImpl(), new JobFacadeFactoryImpl(),
             jobService, principalJobFacadeProvider, emptyObjectProvider(), mock(SubflowAiAgentDataSource.class),
             subflowResolver, List.of(), new TaskExecutionServiceImpl(taskExecutionRepository), taskHandlers::get,
-            workflowService, mock(WorkflowTestConfigurationService.class));
+            workflowService, mock(WorkflowTestConfigurationService.class), workflowVariablesResolverProvider);
     }
 
     @AfterEach
@@ -194,11 +201,34 @@ class SubflowSyncExecutorIntTest {
         assertThatThrownBy(this::execute).hasMessageContaining("The called step failed.");
     }
 
+    @Test
+    void testExecuteInTheEditorPassesTheVariablesToAWorkflowThatTheCalledWorkflowCalls() {
+        when(subflowResolver.resolveSubflow("tool-uuid", "newWorkflowCall", true))
+            .thenReturn(new Subflow("tool", "trigger_1"));
+        when(subflowResolver.resolveSubflow("called-uuid", "newWorkflowCall", true))
+            .thenReturn(new Subflow("called-draft", "trigger_1"));
+        when(workflowVariablesResolver.resolveForWorkflow("tool", ENVIRONMENT_ID))
+            .thenReturn(Map.of("REGION", "eu"));
+
+        addWorkflow("tool", CALL_TASK, CALLER_OUTPUT);
+        addWorkflow("called-draft", """
+            {"name": "echo_1", "type": "test/v1/echo", "parameters": {"value": "${vars.REGION}"}}
+            """, CALLED_OUTPUT);
+
+        assertThat(execute(true, ENVIRONMENT_ID)).isEqualTo(Map.of("result", "eu"));
+        assertThat(jobPrincipalIds).isEmpty();
+    }
+
     private Object execute() {
+        return execute(false, null);
+    }
+
+    private Object execute(boolean editorEnvironment, Long environmentId) {
         return assertTimeoutPreemptively(
             Duration.ofSeconds(10), () -> TenantContext.callWithTenantId(
                 "public",
-                () -> subflowSyncExecutor.execute("tool-uuid", "newWorkflowCall", Map.of(), false, null, null)));
+                () -> subflowSyncExecutor.execute("tool-uuid", "newWorkflowCall", Map.of(), editorEnvironment, null,
+                    environmentId)));
     }
 
     private void addWorkflow(String workflowId, String tasks, String outputs) {

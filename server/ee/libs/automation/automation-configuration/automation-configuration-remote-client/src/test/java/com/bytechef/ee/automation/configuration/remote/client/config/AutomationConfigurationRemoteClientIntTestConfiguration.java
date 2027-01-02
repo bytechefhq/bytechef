@@ -97,6 +97,7 @@ import com.bytechef.platform.user.repository.PersistentTokenRepository;
 import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.service.UserServiceImpl;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacadeImpl;
 import com.bytechef.platform.workflow.execution.repository.PrincipalJobRepository;
@@ -251,9 +252,11 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
     @Bean
     PrincipalJobFacade principalJobFacade(
         JobFacade jobFacade, JobService jobService, PrincipalJobService principalJobService,
-        WorkflowService workflowService) {
+        WorkflowService workflowService,
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider) {
 
-        return new PrincipalJobFacadeImpl(principalJobService, jobFacade, jobService, workflowService);
+        return new PrincipalJobFacadeImpl(
+            principalJobService, jobFacade, jobService, workflowService, workflowVariablesResolverObjectProvider);
     }
 
     @Bean

@@ -64,6 +64,7 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
     private final CodeEditorScriptInputFacade codeEditorScriptInputFacade;
     private final Evaluator evaluator;
     private final Map<String, RunningScriptTest> runningScriptTests = new ConcurrentHashMap<>();
+    private final WorkflowEvaluationInputsFacade workflowEvaluationInputsFacade;
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final WorkflowNodeTestOutputFacade workflowNodeTestOutputFacade;
     private final WorkflowService workflowService;
@@ -72,12 +73,14 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
     @SuppressFBWarnings("EI")
     public WorkflowNodeScriptFacadeImpl(
         CodeEditorScriptInputFacade codeEditorScriptInputFacade, Evaluator evaluator,
+        WorkflowEvaluationInputsFacade workflowEvaluationInputsFacade,
         WorkflowNodeOutputFacade workflowNodeOutputFacade,
         WorkflowNodeTestOutputFacade workflowNodeTestOutputFacade, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         this.codeEditorScriptInputFacade = codeEditorScriptInputFacade;
         this.evaluator = evaluator;
+        this.workflowEvaluationInputsFacade = workflowEvaluationInputsFacade;
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
         this.workflowNodeTestOutputFacade = workflowNodeTestOutputFacade;
         this.workflowService = workflowService;
@@ -85,6 +88,7 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public Map<String, Object> getClusterElementScriptInput(
         String workflowId, String workflowNodeName, String clusterElementTypeName,
         String clusterElementWorkflowNodeName, long environmentId) {
@@ -105,10 +109,14 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
 
         ClusterElement sourceClusterElement = sourceClusterElementOptional.get();
 
+        Map<String, ?> inputs = workflowEvaluationInputsFacade.getEvaluationInputs(workflowId, environmentId);
+
         Map<String, ?> outputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
             workflowId, workflowNodeName, environmentId);
 
-        Map<String, ?> sourceInputParameters = evaluator.evaluate(sourceClusterElement.getParameters(), outputs);
+        Map<String, ?> sourceInputParameters = evaluator.evaluate(
+            sourceClusterElement.getParameters(),
+            MapUtils.concat((Map<String, Object>) inputs, (Map<String, Object>) outputs));
 
         Long sourceConnectionId = getSourceConnectionId(
             workflowId, workflowNodeName, sourceClusterElement.getWorkflowNodeName(), environmentId);
@@ -152,8 +160,7 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
             return Map.of();
         }
 
-        Map<String, ?> inputs = workflowTestConfigurationService.getWorkflowTestConfigurationInputs(
-            workflowId, environmentId);
+        Map<String, ?> inputs = workflowEvaluationInputsFacade.getEvaluationInputs(workflowId, environmentId);
 
         Map<String, ?> outputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
             workflowId, workflowNodeName, environmentId);

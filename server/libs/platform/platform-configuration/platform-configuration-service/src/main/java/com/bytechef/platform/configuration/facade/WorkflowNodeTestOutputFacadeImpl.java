@@ -102,6 +102,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final WorkflowNodeTestOutputService workflowNodeTestOutputService;
     private final WebhookTriggerTestFacade webhookTriggerTestFacade;
+    private final WorkflowEvaluationInputsFacade workflowEvaluationInputsFacade;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
 
@@ -116,7 +117,8 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
         TriggerDefinitionFacade triggerDefinitionFacade, TriggerDefinitionService triggerDefinitionService,
         WorkflowNodeTestOutputService workflowNodeTestOutputService,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, WebhookTriggerTestFacade webhookTriggerTestFacade,
-        WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService) {
+        WorkflowEvaluationInputsFacade workflowEvaluationInputsFacade, WorkflowService workflowService,
+        WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         this.actionDefinitionFacade = actionDefinitionFacade;
         this.actionDefinitionService = actionDefinitionService;
@@ -138,6 +140,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
         this.workflowNodeTestOutputService = workflowNodeTestOutputService;
         this.webhookTriggerTestFacade = webhookTriggerTestFacade;
+        this.workflowEvaluationInputsFacade = workflowEvaluationInputsFacade;
         this.workflowService = workflowService;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
     }
@@ -157,14 +160,14 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
 
         Map<String, Object> scriptInputParameters = getScriptInputParametersFromSource(
             clusterElementTestContext.workflowNodeType(), clusterElementTestContext.clusterElementMap(),
-            clusterElementTestContext.connectionIds(), clusterElementTestContext.outputs());
+            clusterElementTestContext.connectionIds(), clusterElementTestContext.evaluationContext());
 
         inputParameters = MapUtils.concat(inputParameters, Map.of("input", scriptInputParameters));
 
         ClusterElement clusterElement = clusterElementTestContext.clusterElement();
 
         Map<String, ?> extensions = evaluator.evaluate(
-            clusterElement.getExtensions(), clusterElementTestContext.outputs());
+            clusterElement.getExtensions(), clusterElementTestContext.evaluationContext());
 
         Workflow workflow = clusterElementTestContext.workflow();
 
@@ -195,7 +198,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
 
         Map<String, Object> mergedParameters = MapUtils.concat(context.inputParameters(), inputParameters);
 
-        Map<String, ?> extensions = evaluator.evaluate(clusterElement.getExtensions(), context.outputs());
+        Map<String, ?> extensions = evaluator.evaluate(clusterElement.getExtensions(), context.evaluationContext());
 
         Workflow workflow = context.workflow();
 
@@ -393,18 +396,20 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
             workflowTestConfigurationConnections, WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
             WorkflowTestConfigurationConnection::getConnectionId);
 
-        Map<String, ?> inputs = workflowTestConfigurationService.getWorkflowTestConfigurationInputs(
-            workflowId, environmentId);
+        Map<String, ?> inputs = workflowEvaluationInputsFacade.getEvaluationInputs(workflowId, environmentId);
 
         Map<String, ?> outputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
             workflowId, workflowTask.getName(), environmentId);
 
+        Map<String, Object> evaluationContext = MapUtils.concat(
+            (Map<String, Object>) inputs, (Map<String, Object>) outputs);
+
         Map<String, Object> evaluatedParameters = (Map<String, Object>) workflowTask.evaluateParameters(
-            MapUtils.concat((Map<String, Object>) inputs, (Map<String, Object>) outputs), evaluator);
+            evaluationContext, evaluator);
 
         Map<String, Object> mergedParameters = MapUtils.concat(evaluatedParameters, inputParameters);
 
-        Map<String, ?> extensions = evaluator.evaluate(workflowTask.getExtensions(), outputs);
+        Map<String, ?> extensions = evaluator.evaluate(workflowTask.getExtensions(), evaluationContext);
 
         return executeAndSaveTestOutput(
             workflow.getId(), workflowNodeName, workflowNodeType, mergedParameters, connectionIds, extensions,
@@ -427,7 +432,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
         WorkflowNodeType triggerWorkflowNodeType = WorkflowNodeType.ofType(workflowTrigger.getType());
 
         Map<String, ?> triggerParameters = workflowTrigger.evaluateParameters(
-            workflowTestConfigurationService.getWorkflowTestConfigurationInputs(workflowId, environmentId),
+            workflowEvaluationInputsFacade.getEvaluationInputs(workflowId, environmentId),
             evaluator);
 
         Long connectionId = null;
@@ -554,28 +559,30 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
             workflowTestConfigurationConnections, WorkflowTestConfigurationConnection::getWorkflowConnectionKey,
             WorkflowTestConfigurationConnection::getConnectionId);
 
-        Map<String, ?> inputs = workflowTestConfigurationService.getWorkflowTestConfigurationInputs(
-            workflowId, environmentId);
+        Map<String, ?> inputs = workflowEvaluationInputsFacade.getEvaluationInputs(workflowId, environmentId);
 
         Map<String, ?> outputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
             workflowId, workflowTask.getName(), environmentId);
 
+        Map<String, Object> evaluationContext = MapUtils.concat(
+            (Map<String, Object>) inputs, (Map<String, Object>) outputs);
+
         Map<String, Object> inputParameters = (Map<String, Object>) workflowTask.evaluateParameters(
-            MapUtils.concat((Map<String, Object>) inputs, (Map<String, Object>) outputs), evaluator);
+            evaluationContext, evaluator);
 
         Map<String, Object> clusterElementInputParameters = evaluator.evaluate(
-            clusterElement.getParameters(), outputs);
+            clusterElement.getParameters(), evaluationContext);
 
         inputParameters = MapUtils.concat(inputParameters, clusterElementInputParameters);
 
         return new ClusterElementTestContext(
             workflow, workflowNodeType, clusterElementMap, clusterElement, clusterElementWorkflowNodeType,
-            inputParameters, connectionIds, outputs);
+            inputParameters, connectionIds, evaluationContext);
     }
 
     private Map<String, Object> getScriptInputParametersFromSource(
         WorkflowNodeType workflowNodeType, ClusterElementMap clusterElementMap, Map<String, Long> connectionIds,
-        Map<String, ?> outputs) {
+        Map<String, ?> evaluationContext) {
 
         Optional<ClusterElement> sourceClusterElementOptional = clusterElementMap.fetchClusterElement(SOURCE);
 
@@ -585,7 +592,8 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
 
         ClusterElement sourceClusterElement = sourceClusterElementOptional.get();
 
-        Map<String, ?> sourceInputParameters = evaluator.evaluate(sourceClusterElement.getParameters(), outputs);
+        Map<String, ?> sourceInputParameters = evaluator.evaluate(
+            sourceClusterElement.getParameters(), evaluationContext);
 
         return codeEditorScriptInputFacade.getScriptInputParameters(
             workflowNodeType.name(), workflowNodeType.version(), sourceClusterElement.getComponentName(),
@@ -609,15 +617,16 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
 
         WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTask.getType());
 
-        Map<String, ?> inputs = workflowTestConfigurationService.getWorkflowTestConfigurationInputs(
-            workflow.getId(), environmentId);
+        Map<String, ?> inputs = workflowEvaluationInputsFacade.getEvaluationInputs(workflow.getId(), environmentId);
         Map<String, ?> outputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
             workflow.getId(), workflowTask.getName(), environmentId);
 
-        Map<String, ?> inputParameters = workflowTask.evaluateParameters(
-            MapUtils.concat((Map<String, Object>) inputs, (Map<String, Object>) outputs), evaluator);
+        Map<String, Object> evaluationContext = MapUtils.concat(
+            (Map<String, Object>) inputs, (Map<String, Object>) outputs);
 
-        Map<String, ?> extensions = evaluator.evaluate(workflowTask.getExtensions(), outputs);
+        Map<String, ?> inputParameters = workflowTask.evaluateParameters(evaluationContext, evaluator);
+
+        Map<String, ?> extensions = evaluator.evaluate(workflowTask.getExtensions(), evaluationContext);
 
         return executeAndSaveTestOutput(
             workflow.getId(), workflowNodeName, workflowNodeType, inputParameters, connectionIds, extensions,
@@ -630,8 +639,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
 
         WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTrigger.getType());
 
-        Map<String, ?> inputs = workflowTestConfigurationService.getWorkflowTestConfigurationInputs(
-            workflowId, environmentId);
+        Map<String, ?> inputs = workflowEvaluationInputsFacade.getEvaluationInputs(workflowId, environmentId);
 
         TriggerOutput triggerOutput = triggerDefinitionFacade.executeTrigger(
             workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(), null, null, null,
@@ -779,6 +787,6 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
     private record ClusterElementTestContext(
         Workflow workflow, WorkflowNodeType workflowNodeType, ClusterElementMap clusterElementMap,
         ClusterElement clusterElement, WorkflowNodeType clusterElementWorkflowNodeType,
-        Map<String, Object> inputParameters, Map<String, Long> connectionIds, Map<String, ?> outputs) {
+        Map<String, Object> inputParameters, Map<String, Long> connectionIds, Map<String, ?> evaluationContext) {
     }
 }

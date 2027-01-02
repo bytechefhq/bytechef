@@ -56,6 +56,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
@@ -99,6 +100,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
     private final PrincipalJobFacade principalJobFacade = mock(PrincipalJobFacade.class);
     private final SubflowResolver subflowResolver = mock(SubflowResolver.class);
     private final WorkflowService workflowService = mock(WorkflowService.class);
+    private final WorkflowVariablesResolver workflowVariablesResolver = mock(WorkflowVariablesResolver.class);
     private final WorkflowSubflowSyncExecutorConfiguration workflowSubflowSyncExecutorConfiguration =
         new WorkflowSubflowSyncExecutorConfiguration();
 
@@ -261,6 +263,43 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
     }
 
     @Test
+    void testExecuteInTheEditorPassesTheVariablesOfTheCalledWorkflow() {
+        when(workflowVariablesResolver.resolveForWorkflow("latest-workflow-id", 2L))
+            .thenReturn(Map.of("REGION", "eu-west-1"));
+
+        JobParametersDTO jobParametersDTO = executeInTheEditor(workflowVariablesResolver);
+
+        assertThat(jobParametersDTO.getInputs()).isEqualTo(
+            Map.of(
+                "newWorkflowCall", Map.of("amount", 5), JobInputConstants.TRIGGER_NAME_INPUT, "newWorkflowCall",
+                JobInputConstants.VARIABLES_INPUT, Map.of("REGION", "eu-west-1")));
+    }
+
+    @Test
+    void testExecuteInTheEditorWithoutAResolverPassesNoVariables() {
+        JobParametersDTO jobParametersDTO = executeInTheEditor(null);
+
+        assertThat(jobParametersDTO.getInputs()).isEqualTo(
+            Map.of(
+                "newWorkflowCall", Map.of("amount", 5), JobInputConstants.TRIGGER_NAME_INPUT, "newWorkflowCall"));
+    }
+
+    @Test
+    void testExecuteInTheEditorFailsWhenTheVariablesCannotBeResolved() {
+        when(subflowResolver.resolveSubflow("uuid-1", "newWorkflowCall", true))
+            .thenReturn(new Subflow("latest-workflow-id", "newWorkflowCall"));
+        when(workflowVariablesResolver.resolveForWorkflow("latest-workflow-id", 2L))
+            .thenThrow(new IllegalStateException("unreadable"));
+
+        SubflowSyncExecutor subflowSyncExecutor = createSubflowSyncExecutor();
+
+        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), true, 1L, 2L))
+            .hasMessage("unreadable");
+
+        verify(jobService, never()).create(any(), any());
+    }
+
+    @Test
     void testExecuteInTheEditorDoesNotLinkTheChildJobToAPrincipal() {
         when(subflowResolver.resolveSubflow("uuid-1", "newWorkflowCall", true))
             .thenReturn(new Subflow("latest-workflow-id", "newWorkflowCall"));
@@ -346,7 +385,34 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
         assertThat(taskTenantId.get(5, TimeUnit.SECONDS)).isEqualTo("000001");
     }
 
+    private JobParametersDTO executeInTheEditor(WorkflowVariablesResolver availableWorkflowVariablesResolver) {
+        when(subflowResolver.resolveSubflow("uuid-1", "newWorkflowCall", true))
+            .thenReturn(new Subflow("latest-workflow-id", "newWorkflowCall"));
+        when(workflowService.getWorkflow("latest-workflow-id"))
+            .thenReturn(new Workflow("latest-workflow-id", "{\"tasks\":[]}", Workflow.Format.JSON));
+        when(jobService.create(any(), any())).thenThrow(new IllegalStateException("captured"));
+
+        SubflowSyncExecutor subflowSyncExecutor = createSubflowSyncExecutor(availableWorkflowVariablesResolver);
+
+        assertThatThrownBy(
+            () -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of("amount", 5), true, 1L, 2L))
+                .hasMessage("captured");
+
+        ArgumentCaptor<JobParametersDTO> jobParametersDTOArgumentCaptor =
+            ArgumentCaptor.forClass(JobParametersDTO.class);
+
+        verify(jobService).create(jobParametersDTOArgumentCaptor.capture(), any());
+
+        return jobParametersDTOArgumentCaptor.getValue();
+    }
+
     private SubflowSyncExecutor createSubflowSyncExecutor() {
+        return createSubflowSyncExecutor(workflowVariablesResolver);
+    }
+
+    private SubflowSyncExecutor createSubflowSyncExecutor(
+        WorkflowVariablesResolver availableWorkflowVariablesResolver) {
+
         ApplicationProperties applicationProperties = new ApplicationProperties();
 
         ApplicationProperties.Workflow workflow = applicationProperties.getWorkflow();
@@ -366,6 +432,11 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
 
         when(principalJobFacadeProvider.getObject()).thenReturn(principalJobFacade);
 
+        @SuppressWarnings("unchecked")
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverProvider = mock(ObjectProvider.class);
+
+        when(workflowVariablesResolverProvider.getIfAvailable()).thenReturn(availableWorkflowVariablesResolver);
+
         return workflowSubflowSyncExecutorConfiguration.subflowSyncExecutor(
             applicationProperties, childJobPrincipalFactory, mock(ContextService.class), mock(CounterService.class),
             mock(TaskFileStorage.class), new MockEnvironment(), mock(Evaluator.class),
@@ -373,7 +444,8 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
             jobService, principalJobFacadeProvider,
             sharedApplicationEventListenerProvider, mock(SubflowAiAgentDataSource.class), subflowResolver, List.of(),
             mock(TaskExecutionService.class),
-            mock(TaskHandlerRegistry.class), workflowService, mock(WorkflowTestConfigurationService.class));
+            mock(TaskHandlerRegistry.class), workflowService, mock(WorkflowTestConfigurationService.class),
+            workflowVariablesResolverProvider);
     }
 
     private static Job job(Map<String, ?> metadata) {

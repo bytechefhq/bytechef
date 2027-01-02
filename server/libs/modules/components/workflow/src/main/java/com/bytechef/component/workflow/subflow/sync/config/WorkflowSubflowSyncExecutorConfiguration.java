@@ -57,6 +57,7 @@ import com.bytechef.platform.job.sync.executor.SyncChildJobPrincipalFactory;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskDispatcher;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
@@ -128,7 +129,8 @@ public class WorkflowSubflowSyncExecutorConfiguration {
         SubflowAiAgentDataSource subflowAiAgentDataSource, SubflowResolver subflowResolver,
         List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors,
         TaskExecutionService taskExecutionService, TaskHandlerRegistry taskHandlerRegistry,
-        WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService) {
+        WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService,
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverProvider) {
 
         int maxSubflowDepth = getMaxSubflowDepth(applicationProperties);
         int maxParallelAgentSubflows = getMaxParallelAgentSubflows(applicationProperties);
@@ -194,10 +196,12 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                             jobParametersDTO, childJobTarget.jobPrincipalId(), PlatformType.AUTOMATION),
                         true, taskExecutionCompleteEvent -> {});
                 } else {
+                    JobParametersDTO jobParametersDTO = createJobParameters(
+                        subflow.workflowId(), subflow.inputsName(), inputs, depth, editorEnvironment, environmentId);
+
                     job = jobSyncExecutor.execute(
-                        createJobParameters(
-                            subflow.workflowId(), subflow.inputsName(), inputs, depth, editorEnvironment,
-                            environmentId),
+                        withVariables(
+                            jobParametersDTO, environmentId, workflowVariablesResolverProvider.getIfAvailable()),
                         true);
                 }
 
@@ -245,6 +249,23 @@ public class WorkflowSubflowSyncExecutorConfiguration {
         jobInputs.put(JobInputConstants.TRIGGER_NAME_INPUT, inputsName);
 
         return new JobParametersDTO(workflowId, jobInputs, metadata);
+    }
+
+    static JobParametersDTO withVariables(
+        JobParametersDTO jobParametersDTO, @Nullable Long environmentId,
+        @Nullable WorkflowVariablesResolver workflowVariablesResolver) {
+
+        if (environmentId == null || workflowVariablesResolver == null) {
+            return jobParametersDTO;
+        }
+
+        Map<String, Object> jobInputs = new HashMap<>(jobParametersDTO.getInputs());
+
+        jobInputs.put(
+            JobInputConstants.VARIABLES_INPUT,
+            workflowVariablesResolver.resolveForWorkflow(jobParametersDTO.getWorkflowId(), environmentId));
+
+        return new JobParametersDTO(jobParametersDTO.getWorkflowId(), jobInputs, jobParametersDTO.getMetadata());
     }
 
     static SimpleAsyncTaskExecutor createTaskExecutor() {

@@ -12,6 +12,7 @@ export type WorkspaceScopeType =
     | 'ASSET_FILE_CREATE'
     | 'MCP_VIEW'
     | 'PROJECT_CREATE'
+    | 'VARIABLE_MANAGE'
     | 'WORKFLOW_VIEW';
 
 export const useHasWorkspaceScope = (

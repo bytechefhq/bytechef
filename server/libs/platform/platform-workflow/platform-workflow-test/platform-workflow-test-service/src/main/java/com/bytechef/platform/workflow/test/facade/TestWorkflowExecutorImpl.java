@@ -70,6 +70,7 @@ import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.AwaitedJob;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.SuspendingTasks;
@@ -122,6 +123,7 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import tools.jackson.core.type.TypeReference;
 
 /**
@@ -160,6 +162,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
+    private final ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider;
 
     @SuppressFBWarnings("EI")
     public TestWorkflowExecutorImpl(
@@ -170,7 +173,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage, WorkflowService workflowService,
         WorkflowNodeOutputFacade workflowNodeOutputFacade,
         WorkflowTestConfigurationService workflowTestConfigurationService, TaskStateFacade taskStateFacade,
-        Executor testRunExecutor, TransientTestWorkflows transientTestWorkflows) {
+        Executor testRunExecutor, TransientTestWorkflows transientTestWorkflows,
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider) {
 
         this.componentDefinitionService = componentDefinitionService;
         this.contextService = contextService;
@@ -192,6 +196,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         this.workflowService = workflowService;
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
+        this.workflowVariablesResolverObjectProvider = workflowVariablesResolverObjectProvider;
     }
 
     @Override
@@ -1382,6 +1387,16 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 inputs = MapUtils.concat(
                     inputs, Map.of(JobInputConstants.TRIGGER_NAME_INPUT, matchedTriggerName));
             }
+        }
+
+        WorkflowVariablesResolver workflowVariablesResolver = workflowVariablesResolverObjectProvider.getIfAvailable();
+
+        if (workflowVariablesResolver != null) {
+            inputs = MapUtils.concat(
+                inputs,
+                Map.<String, Object>of(
+                    JobInputConstants.VARIABLES_INPUT,
+                    workflowVariablesResolver.resolveForWorkflow(savedWorkflowId, environmentId)));
         }
 
         return new WorkflowTestParameters(
