@@ -10,7 +10,7 @@ export default function useActivateUser(): UseActivateUserI {
     const queryClient = useQueryClient();
 
     const activateUserMutation = useActivateUserMutation({
-        onSuccess: () => {
+        onSettled: () => {
             void queryClient.invalidateQueries({queryKey: ['users']});
         },
     });

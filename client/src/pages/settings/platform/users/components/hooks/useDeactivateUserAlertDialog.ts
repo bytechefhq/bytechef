@@ -17,8 +17,10 @@ export default function useDeactivateUserAlertDialog(): UseDeactivateUserAlertDi
     const queryClient = useQueryClient();
 
     const deactivateUserMutation = useDeactivateUserMutation({
-        onSuccess: () => {
+        onSettled: () => {
             void queryClient.invalidateQueries({queryKey: ['users']});
+        },
+        onSuccess: () => {
             clearLoginToDeactivate();
         },
     });

@@ -6,6 +6,8 @@ import useDeactivateUserAlertDialog from '../useDeactivateUserAlertDialog';
 const hoisted = vi.hoisted(() => {
     return {
         deactivateUserMutate: vi.fn(),
+        invalidateQueries: vi.fn(),
+        refused: false,
         storeState: {
             clearLoginToDeactivate: vi.fn(),
             loginToDeactivate: null as string | null,
@@ -31,23 +33,29 @@ vi.mock('@/pages/settings/platform/users/stores/useDeactivateUserDialogStore', (
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useDeactivateUserMutation: vi.fn((options: {onSuccess: () => void}) => ({
+    useDeactivateUserMutation: vi.fn((options: {onSettled?: () => void; onSuccess?: () => void}) => ({
         mutate: (vars: unknown) => {
             hoisted.deactivateUserMutate(vars);
-            options.onSuccess();
+
+            if (!hoisted.refused) {
+                options.onSuccess?.();
+            }
+
+            options.onSettled?.();
         },
     })),
 }));
 
 vi.mock('@tanstack/react-query', () => ({
     useQueryClient: vi.fn(() => ({
-        invalidateQueries: vi.fn(),
+        invalidateQueries: hoisted.invalidateQueries,
     })),
 }));
 
 describe('useDeactivateUserAlertDialog', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        hoisted.refused = false;
         hoisted.storeState.loginToDeactivate = null;
     });
 
@@ -133,6 +141,22 @@ describe('useDeactivateUserAlertDialog', () => {
             rerender();
 
             expect(result.current.open).toBe(false);
+            expect(hoisted.invalidateQueries).toHaveBeenCalledWith({queryKey: ['users']});
+        });
+
+        it('stays open and reloads the users when the server refuses', () => {
+            hoisted.refused = true;
+            hoisted.storeState.loginToDeactivate = 'admin';
+            const {rerender, result} = renderHook(() => useDeactivateUserAlertDialog());
+
+            act(() => {
+                result.current.handleDeactivate();
+            });
+
+            rerender();
+
+            expect(result.current.open).toBe(true);
+            expect(hoisted.invalidateQueries).toHaveBeenCalledWith({queryKey: ['users']});
         });
     });
 });
