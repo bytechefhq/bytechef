@@ -1049,7 +1049,7 @@ duplicate, export, import, Git push and pull, and restore.
   server-side `ownerName`.
 - **Client pages** (`client/src/pages/automation/apps`). `ProjectApps` lists the apps of a project and creates them. The
   app page (`App.tsx`) has the tabs Draft (`AppDraftPanel`), Needs (`AppNeedsEditor`), Preview (`AppPreviewTab`),
-  Versions (`AppVersionsTab`) and Activity (`AppActivityTab`). They need `APP_MANAGE` in Development; everybody else
+  Versions (`AppVersionsTab`, standalone apps only) and Activity (`AppActivityTab`). They need `APP_MANAGE` in Development; everybody else
   sees the published versions only. The header has the Active switch (`AppStatusSwitch`, `APP_MANAGE` in every
   environment) and an actions menu with Edit and Delete. The Apps tab of a project deployment (`ProjectDeploymentApps`)
   has a row per instance with its switch, its state and Set up (`AppNeedsConfirmDialog`), Retry or Open. The app's name

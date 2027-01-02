@@ -142,7 +142,8 @@ click **Accept** before you ask for more.
 
 ## The app page
 
-Open the app from its project. The page has the **Draft**, **Needs**, **Preview**, **Versions** and **Activity** tabs.
+Open the app from its project. The page has the **Draft**, **Needs**, **Preview** and **Activity** tabs, and
+**Versions** for an app on its own host.
 
 ### New App and Edit
 
@@ -215,12 +216,17 @@ The preview has no address and no deployment settings: users sign in to it throu
 
 ### Versions and Activity
 
-**Versions** lists the versions publishing the project wrote, with their commits. **Activity** lists the calls the
+**Project History** at the top of the page lists the versions that publishing the project wrote. To go back to one of
+them, select it and click **Apply selected version**. That replaces the whole draft of the project, its workflows and all
+its apps. For an app on its own host, **Versions** also lists the commit of each version. **Activity** lists the calls the
 preview made through ByteChef, with the user each call was made for. For the calls of a deployed app, open **External
 Invocations** in that environment and filter by **App**. The agent checks what the app may call with
 `npm run bytechef:status` and `bytechef automation app status`.
 
 ## Publishing with the project
+
+On the app's page, click **Publish** in the header. It publishes the whole project, with all its workflows, agents, data
+syncs and accepted apps. **Deploy** next to it deploys a published version.
 
 Publishing the project reviews its apps first:
 
