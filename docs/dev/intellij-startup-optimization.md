@@ -39,7 +39,6 @@ profiles. Times are from the `Started ServerApplication` log line; Gradle adds a
 | `bootRun -Pfast` | 33-39 s | 0.8 GB |
 | `bootRun -Pfast` with five components | 26 s | 0.8 GB |
 | IntelliJ classpath of class folders | not started after 250 s | |
-| IntelliJ classpath with component jars, devtools restart off | 237 s | 1.1 GB |
 
 ## Why a plain IntelliJ run is slow
 
@@ -49,14 +48,8 @@ Gradle's `bootRun` uses the jar of each module, and Java reads the index of a ja
 
 The debugger itself adds only about 2 seconds.
 
-The `ServerApplication (Fast Dev)` and `ServerApplication (Pre-built JARs)` configurations are plain IntelliJ runs, so
-they are affected. The `intellij` profile they use reduces logging and turns Liquibase off. With that profile, new
-database migrations do not run.
-
-`useComponentJars=true` in `gradle.properties` puts the jars of the components on the IntelliJ classpath, after
-`./gradlew buildComponentJars`. The other modules stay folders, so the start is still slow.
-
-`ServerApplication (Gradle Delegated)` is the same as `bootRun` without `-Pfast`.
+The `intellij` profile does not change this. It reduces logging and turns Liquibase off, so new database migrations do
+not run with it.
 
 ## Load fewer components
 
