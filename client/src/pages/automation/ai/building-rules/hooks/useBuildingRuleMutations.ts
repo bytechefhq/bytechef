@@ -1,3 +1,4 @@
+import invalidateBuildingRules from '@/pages/automation/ai/building-rules/utils/invalidateBuildingRules';
 import {
     useCreateBuildingRuleMutation,
     useDeleteBuildingRuleMutation,
@@ -9,7 +10,7 @@ const useBuildingRuleMutations = () => {
     const queryClient = useQueryClient();
 
     const options = {
-        onSuccess: () => queryClient.invalidateQueries({queryKey: ['buildingRuleGroups']}),
+        onSuccess: () => invalidateBuildingRules(queryClient),
     };
 
     return {

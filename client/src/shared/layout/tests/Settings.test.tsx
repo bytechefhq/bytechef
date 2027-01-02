@@ -270,6 +270,24 @@ describe('Settings', () => {
     it.each([
         ['EE' as const, true, true],
         ['EE' as const, false, false],
+        ['CE' as const, true, true],
+        ['CE' as const, false, false],
+    ])('on edition %s with an administrator %s shows the organization Agents: %s', (edition, tenantAdmin, visible) => {
+        hoisted.edition = edition;
+        hoisted.tenantAdmin = tenantAdmin;
+
+        renderSettings([
+            {href: '/automation/settings/ai/agents', title: 'Workspace Agents'},
+            {href: '/settings/ai/agents', title: 'Organization Agents'},
+        ]);
+
+        expect(screen.getByRole('link', {name: 'Workspace Agents'})).toBeInTheDocument();
+        expect(screen.queryAllByRole('link', {name: 'Organization Agents'})).toHaveLength(visible ? 1 : 0);
+    });
+
+    it.each([
+        ['EE' as const, true, true],
+        ['EE' as const, false, false],
         ['CE' as const, true, false],
     ])('on edition %s with an administrator %s shows the Embedded pages: %s', (edition, tenantAdmin, visible) => {
         hoisted.edition = edition;

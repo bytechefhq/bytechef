@@ -3,7 +3,7 @@ import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {LeftSidebarNav, LeftSidebarNavItem} from '@/shared/layout/LeftSidebarNav';
 import SettingsNavGroup, {SettingsNavGroupItemI} from '@/shared/layout/SettingsNavGroup';
-import {toOriginalSettingsPath} from '@/shared/navigation/settingsPaths';
+import {ORGANIZATION_AGENTS_SETTINGS_PATH, toOriginalSettingsPath} from '@/shared/navigation/settingsPaths';
 import {EditionType, useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useEffect, useMemo} from 'react';
@@ -64,6 +64,10 @@ const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
 
         if (pageKey === 'ai/hub') {
             return edition === EditionType.EE && aiHubEnabled;
+        }
+
+        if (navItem.href === ORGANIZATION_AGENTS_SETTINGS_PATH) {
+            return tenantAdmin;
         }
 
         if (pageKey === 'ai/rules' || navItem.href?.startsWith(EMBEDDED_SETTINGS_PATH_PREFIX)) {

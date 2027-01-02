@@ -15,6 +15,8 @@ describe('LegacyAgentsRedirect', () => {
         ['/automation/settings/ai/memories2?search=tone', '/automation/settings/ai/agents/memories?search=tone'],
         ['/automation/settings/ai/rules?status=enabled', '/automation/settings/ai/agents/rules?status=enabled'],
         ['/automation/settings/ai/rules/new', '/automation/settings/ai/agents/rules/new'],
+        ['/settings/ai/rules?status=enabled', '/settings/ai/agents/rules?status=enabled'],
+        ['/settings/ai/rules/new', '/settings/ai/agents/rules/new'],
     ])('sends %s to %s', (from, to) => {
         render(
             <MemoryRouter initialEntries={[from]}>
@@ -25,7 +27,11 @@ describe('LegacyAgentsRedirect', () => {
 
                     <Route element={<LegacyAgentsRedirect />} path="/automation/settings/ai/rules/*" />
 
+                    <Route element={<LegacyAgentsRedirect />} path="/settings/ai/rules/*" />
+
                     <Route element={<Location />} path="/automation/settings/ai/agents/*" />
+
+                    <Route element={<Location />} path="/settings/ai/agents/*" />
                 </Routes>
             </MemoryRouter>
         );

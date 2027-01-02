@@ -174,6 +174,18 @@ describe('BuildingRuleSuggestionMessage', () => {
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
 
+    it.each([
+        [BuildingRuleScope.User, '/automation/account/building-rules'],
+        [BuildingRuleScope.Workspace, '/automation/settings/ai/agents/building-rules'],
+        [BuildingRuleScope.Organization, '/settings/ai/agents/building-rules'],
+    ])('links a saved rule of %s to the page that holds it', (scope, path) => {
+        hoisted.groups = [getGroup(scope, true, ['Post errors to #alerts'])];
+
+        renderSuggestion({...DATA, scope});
+
+        expect(screen.getByRole('link', {name: 'Building rules'})).toHaveAttribute('href', path);
+    });
+
     it('still offers the rule when only another owner has it', () => {
         hoisted.groups = [
             getGroup(BuildingRuleScope.User, true, ['Post errors to #alerts']),
@@ -247,7 +259,7 @@ describe('BuildingRuleSuggestionMessage', () => {
         expect(screen.getByRole('button', {name: 'Save rule'})).toBeDisabled();
         expect(screen.getByRole('link', {name: 'Building rules'})).toHaveAttribute(
             'href',
-            '/automation/settings/ai/agents/building-rules'
+            '/automation/account/building-rules'
         );
     });
 

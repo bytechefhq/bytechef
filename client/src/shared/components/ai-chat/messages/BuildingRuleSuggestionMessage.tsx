@@ -6,6 +6,7 @@ import {
     MAX_BUILDING_RULES,
     MAX_BUILDING_RULE_LENGTH,
 } from '@/pages/automation/ai/building-rules/utils/buildingRuleLimits';
+import invalidateBuildingRules from '@/pages/automation/ai/building-rules/utils/invalidateBuildingRules';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useBuildingRuleSuggestionStore} from '@/shared/components/ai-chat/stores/useBuildingRuleSuggestionStore';
 import {
@@ -13,7 +14,11 @@ import {
     useBuildingRuleGroupsQuery,
     useCreateBuildingRuleMutation,
 } from '@/shared/middleware/graphql';
-import {BUILDING_RULES_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
+import {
+    BUILDING_RULES_SETTINGS_PATH,
+    ORGANIZATION_BUILDING_RULES_SETTINGS_PATH,
+    PERSONAL_BUILDING_RULES_SETTINGS_PATH,
+} from '@/shared/navigation/settingsPaths';
 import {DataMessagePartProps} from '@assistant-ui/react';
 import {useQueryClient} from '@tanstack/react-query';
 import {CheckIcon} from 'lucide-react';
@@ -33,6 +38,13 @@ const SCOPE_LABELS: Record<BuildingRuleScope, string> = {
     [BuildingRuleScope.Project]: 'Everybody in this project',
     [BuildingRuleScope.User]: 'Only me',
     [BuildingRuleScope.Workspace]: 'Everybody in this workspace',
+};
+
+const SCOPE_SETTINGS_PATHS: Record<BuildingRuleScope, string> = {
+    [BuildingRuleScope.Organization]: ORGANIZATION_BUILDING_RULES_SETTINGS_PATH,
+    [BuildingRuleScope.Project]: BUILDING_RULES_SETTINGS_PATH,
+    [BuildingRuleScope.User]: PERSONAL_BUILDING_RULES_SETTINGS_PATH,
+    [BuildingRuleScope.Workspace]: BUILDING_RULES_SETTINGS_PATH,
 };
 
 const SCOPES = [
@@ -80,7 +92,7 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
         onSuccess: () => {
             setOutcome(data.suggestionId, 'saved');
 
-            return queryClient.invalidateQueries({queryKey: ['buildingRuleGroups']});
+            return invalidateBuildingRules(queryClient);
         },
     });
 
@@ -116,7 +128,7 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
 
                 <span>Rule saved.</span>
 
-                <Link className="underline" to={BUILDING_RULES_SETTINGS_PATH}>
+                <Link className="underline" to={SCOPE_SETTINGS_PATHS[scope]}>
                     Building rules
                 </Link>
             </div>
@@ -185,7 +197,7 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
                 <div className="flex flex-wrap gap-1 text-xs text-destructive">
                     <span>{`There are already ${MAX_BUILDING_RULES} rules here. Delete or combine some first:`}</span>
 
-                    <Link className="underline" to={BUILDING_RULES_SETTINGS_PATH}>
+                    <Link className="underline" to={SCOPE_SETTINGS_PATHS[scope]}>
                         Building rules
                     </Link>
                 </div>
@@ -201,7 +213,7 @@ const BuildingRuleSuggestionMessage = ({data}: DataMessagePartProps<BuildingRule
                 <div className="flex flex-wrap gap-1 text-xs text-destructive">
                     <span>The rules could not be loaded. Add this one here:</span>
 
-                    <Link className="underline" to={BUILDING_RULES_SETTINGS_PATH}>
+                    <Link className="underline" to={SCOPE_SETTINGS_PATHS[scope]}>
                         Building rules
                     </Link>
                 </div>
