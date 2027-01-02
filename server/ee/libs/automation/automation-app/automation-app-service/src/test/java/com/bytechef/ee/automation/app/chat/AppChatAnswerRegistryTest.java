@@ -16,24 +16,35 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.bytechef.ee.automation.app.domain.AppConversationRequest;
+import com.bytechef.ee.automation.app.domain.AppConversationRequestContent;
+import com.bytechef.ee.automation.app.domain.AppConversationRequestDecider;
+import com.bytechef.ee.automation.app.domain.AppConversationRequestKind;
 import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
+import com.bytechef.ee.automation.app.service.AppConversationRequestService;
+import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -41,6 +52,7 @@ import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * @version ee
@@ -53,6 +65,8 @@ class AppChatAnswerRegistryTest {
     private static final long USER_ID = 5L;
 
     private final AppChatJobStopper appChatJobStopper = mock(AppChatJobStopper.class);
+    private final AppConversationRequestService appConversationRequestService =
+        mock(AppConversationRequestService.class);
     private final AppChatAnswerTable appChatAnswerTable = new AppChatAnswerTable(NOW);
     private final ApplicationProperties applicationProperties = new ApplicationProperties();
     private final Clock clock = mock(Clock.class);
@@ -232,7 +246,7 @@ class AppChatAnswerRegistryTest {
 
         try (ExecutorService executorService = Executors.newVirtualThreadPerTaskExecutor()) {
             AppChatAnswerRegistry threadedRegistry = new AppChatAnswerRegistry(
-                executorService, appChatJobStopper, appChatAnswerTable.getAppConversationService(),
+                executorService, appChatJobStopper, newMessageReader(), appChatAnswerTable.getAppConversationService(),
                 applicationProperties, clock);
 
             SseStreamBridge sseStreamBridge = threadedRegistry.open(ANSWER_ID);
@@ -566,7 +580,7 @@ class AppChatAnswerRegistryTest {
         assertThat(textStored).isNotDone();
 
         sseStreamBridge.onEvent("Hello");
-        sseStreamBridge.onSuspend();
+        sseStreamBridge.onComplete();
         runTasks();
 
         assertThat(appChatAnswerRegistry.isTextPending(answer)).isFalse();
@@ -598,6 +612,132 @@ class AppChatAnswerRegistryTest {
     }
 
     @Test
+    void testPausedTextIsStoredAndTheStreamStaysOpen() {
+        SseStreamBridge sseStreamBridge = appChatAnswerRegistry.open(ANSWER_ID);
+
+        listen(appChatAnswerRegistry, listener);
+
+        sseStreamBridge.onEvent("May I?");
+        sseStreamBridge.onSuspend();
+
+        runTasks();
+
+        AppConversationService appConversationService = appChatAnswerTable.getAppConversationService();
+
+        verify(appConversationService).updatePausedText(eq(ANSWER_ID), startsWith("May I?"), any());
+        assertThat(listener.getEvents()).noneMatch(event -> event.startsWith("end") || event.equals("close"));
+    }
+
+    @Test
+    void testPausedTextIsStoredAgainAfterAFailure() {
+        AppConversationService appConversationService = appChatAnswerTable.getAppConversationService();
+
+        doAnswer(invocation -> {
+            throw new IllegalStateException("no database");
+        }).doAnswer(invocation -> appChatAnswerTable.updateText(invocation.getArgument(1), invocation.getArgument(2)))
+            .when(appConversationService)
+            .updatePausedText(anyLong(), anyString(), any());
+
+        SseStreamBridge sseStreamBridge = appChatAnswerRegistry.open(ANSWER_ID);
+
+        sseStreamBridge.onEvent("May I?");
+        sseStreamBridge.onSuspend();
+
+        runTasks();
+
+        assertThat(appChatAnswerTable.getSavedTexts()).isEmpty();
+
+        tick(appChatAnswerRegistry);
+
+        assertThat(appChatAnswerTable.getSavedTexts()).hasSize(1);
+        assertThat(appChatAnswerRegistry.fetchText(ANSWER_ID)).isEmpty();
+    }
+
+    @Test
+    void testStoredRequestIsShownToAListener() {
+        SseStreamBridge sseStreamBridge = appChatAnswerRegistry.open(ANSWER_ID);
+
+        listen(appChatAnswerRegistry, listener);
+
+        sseStreamBridge.onEvent("May I?");
+        sseStreamBridge.onSuspend();
+
+        runTasks();
+
+        when(appConversationRequestService.getRequests(any())).thenReturn(List.of(newRequest()));
+
+        int eventCount = listener.getEvents()
+            .size();
+
+        appChatAnswerRegistry.showRequests(ANSWER_ID);
+
+        runTasks();
+
+        assertThat(listener.getEvents()).hasSize(eventCount + 1)
+            .last()
+            .asString()
+            .startsWith("snapshot RUNNING");
+    }
+
+    @Test
+    void testStoredRequestIsShownWhileTheAnswerIsHeld() {
+        appChatAnswerRegistry.open(ANSWER_ID);
+
+        listen(appChatAnswerRegistry, listener);
+        runTasks();
+
+        when(appConversationRequestService.getRequests(any())).thenReturn(List.of(newRequest()));
+
+        int eventCount = listener.getEvents()
+            .size();
+
+        appChatAnswerRegistry.showRequests(ANSWER_ID);
+
+        runTasks();
+
+        assertThat(listener.getEvents()).hasSize(eventCount + 1)
+            .last()
+            .asString()
+            .startsWith("snapshot RUNNING");
+    }
+
+    @Test
+    void testResumedAnswerGoesOnAfterThePause() {
+        appChatAnswerTable.updateText("May I?\n\n", NOW);
+
+        SseStreamBridge sseStreamBridge = appChatAnswerRegistry.resume(ANSWER_ID);
+
+        listen(appChatAnswerRegistry, listener);
+
+        sseStreamBridge.onEvent("Done.");
+
+        runTasks();
+
+        assertThat(appChatAnswerRegistry.fetchText(ANSWER_ID)).contains("May I?\n\nDone.");
+        assertThat(String.join("", listener.getEvents())).contains("Done.");
+    }
+
+    @Test
+    void testAnswerThatWasLetGoIsReadFromTheTable() {
+        appChatAnswerRegistry.resume(ANSWER_ID);
+
+        listen(appChatAnswerRegistry, listener);
+        runTasks();
+
+        appChatAnswerRegistry.letGo(ANSWER_ID);
+
+        runTasks();
+
+        appChatAnswerTable.updateText("Written by another server", NOW);
+
+        passSeconds(3);
+        tick(appChatAnswerRegistry);
+
+        assertThat(listener.getEvents()).anyMatch(event -> event.contains("Written by another server"));
+        assertThat(listener.getEvents()).doesNotContain("close");
+    }
+
+    @Test
     void testTooLongAnswerIsStopped() {
         chat.setMaxAnswerLength(5);
 
@@ -625,8 +765,23 @@ class AppChatAnswerRegistryTest {
 
     private AppChatAnswerRegistry newRegistry() {
         return new AppChatAnswerRegistry(
-            tasks::add, appChatJobStopper, appChatAnswerTable.getAppConversationService(), applicationProperties,
-            clock);
+            tasks::add, appChatJobStopper, newMessageReader(), appChatAnswerTable.getAppConversationService(),
+            applicationProperties, clock);
+    }
+
+    private AppConversationMessageReader newMessageReader() {
+        return new AppConversationMessageReader(
+            appConversationRequestService, applicationProperties, mock(ApprovalTokens.class), mock(JobService.class));
+    }
+
+    private static AppConversationRequest newRequest() {
+        AppConversationRequest appConversationRequest = new AppConversationRequest(
+            ANSWER_ID, AppConversationRequestKind.APPROVAL, AppConversationRequestDecider.PERSON,
+            new AppConversationRequestContent("Send it?", null, false, List.of(), null), "f1", null);
+
+        ReflectionTestUtils.setField(appConversationRequest, "id", 81L);
+
+        return appConversationRequest;
     }
 
     private void passSeconds(long seconds) {

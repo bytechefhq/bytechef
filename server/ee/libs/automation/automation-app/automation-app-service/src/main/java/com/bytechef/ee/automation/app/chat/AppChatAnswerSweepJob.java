@@ -14,6 +14,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppConversation;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
+import com.bytechef.ee.automation.app.service.AppConversationRequestService;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.tenant.TenantContext;
@@ -56,6 +57,7 @@ public class AppChatAnswerSweepJob {
     private final AppChatJobStopper appChatJobStopper;
     private final AppChatPauseHandler appChatPauseHandler;
     private final AppConversationRemover appConversationRemover;
+    private final AppConversationRequestService appConversationRequestService;
     private final AppConversationService appConversationService;
     private final ApplicationProperties applicationProperties;
     private final Clock clock;
@@ -68,13 +70,14 @@ public class AppChatAnswerSweepJob {
         AppChatAnswerFinisher appChatAnswerFinisher, AppChatAnswerRegistry appChatAnswerRegistry,
         AppChatFileStore appChatFileStore, AppChatJobStopper appChatJobStopper,
         AppChatPauseHandler appChatPauseHandler, AppConversationRemover appConversationRemover,
-        AppConversationService appConversationService, ApplicationProperties applicationProperties,
-        JobService jobService, ObjectProvider<TenantService> tenantServiceObjectProvider) {
+        AppConversationRequestService appConversationRequestService, AppConversationService appConversationService,
+        ApplicationProperties applicationProperties, JobService jobService,
+        ObjectProvider<TenantService> tenantServiceObjectProvider) {
 
         this(
             appChatAnswerFinisher, appChatAnswerRegistry, appChatFileStore, appChatJobStopper, appChatPauseHandler,
-            appConversationRemover, appConversationService, applicationProperties, Clock.systemUTC(), jobService,
-            tenantServiceObjectProvider);
+            appConversationRemover, appConversationRequestService, appConversationService, applicationProperties,
+            Clock.systemUTC(), jobService, tenantServiceObjectProvider);
     }
 
     @SuppressFBWarnings("EI")
@@ -82,8 +85,9 @@ public class AppChatAnswerSweepJob {
         AppChatAnswerFinisher appChatAnswerFinisher, AppChatAnswerRegistry appChatAnswerRegistry,
         AppChatFileStore appChatFileStore, AppChatJobStopper appChatJobStopper,
         AppChatPauseHandler appChatPauseHandler, AppConversationRemover appConversationRemover,
-        AppConversationService appConversationService, ApplicationProperties applicationProperties, Clock clock,
-        JobService jobService, ObjectProvider<TenantService> tenantServiceObjectProvider) {
+        AppConversationRequestService appConversationRequestService, AppConversationService appConversationService,
+        ApplicationProperties applicationProperties, Clock clock, JobService jobService,
+        ObjectProvider<TenantService> tenantServiceObjectProvider) {
 
         this.appChatAnswerFinisher = appChatAnswerFinisher;
         this.appChatAnswerRegistry = appChatAnswerRegistry;
@@ -91,6 +95,7 @@ public class AppChatAnswerSweepJob {
         this.appChatJobStopper = appChatJobStopper;
         this.appChatPauseHandler = appChatPauseHandler;
         this.appConversationRemover = appConversationRemover;
+        this.appConversationRequestService = appConversationRequestService;
         this.appConversationService = appConversationService;
         this.applicationProperties = applicationProperties;
         this.clock = clock;
@@ -144,9 +149,11 @@ public class AppChatAnswerSweepJob {
 
         ApplicationProperties.App.Chat chat = app.getChat();
 
-        Instant createdDate = answer.getCreatedDate();
+        Instant lastWaitedDate = answer.getLastWaitedDate();
 
-        return createdDate.isBefore(now.minus(chat.getAnswerTimeLimit()));
+        Instant startDate = lastWaitedDate == null ? answer.getCreatedDate() : lastWaitedDate;
+
+        return startDate.isBefore(now.minus(chat.getAnswerTimeLimit()));
     }
 
     private void removeOwnerless(AppConversation appConversation) {
@@ -202,11 +209,21 @@ public class AppChatAnswerSweepJob {
             return;
         }
 
-        if (appChatPauseHandler.stopAnswerThatWaits(answer, job)) {
+        if (answer.getEndReason() != null) {
+            stop(answer, AppConversationEndReason.TIME_LIMIT);
+
             return;
         }
 
-        if (answer.getEndReason() != null || isOverTimeLimit(answer, now)) {
+        if (appChatPauseHandler.handleWaitOfAnswer(answer, job)) {
+            return;
+        }
+
+        if (appConversationRequestService.closeOpenRequests(answer.getId(), now) > 0) {
+            appChatAnswerRegistry.showRequests(answer.getId());
+        }
+
+        if (isOverTimeLimit(answer, now)) {
             stop(answer, AppConversationEndReason.TIME_LIMIT);
         }
     }

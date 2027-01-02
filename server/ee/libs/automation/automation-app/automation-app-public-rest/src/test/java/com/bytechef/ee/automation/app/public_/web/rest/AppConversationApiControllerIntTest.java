@@ -31,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.chat.AppChatListener;
+import com.bytechef.ee.automation.app.chat.AppChatRequestDecision;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationFileType;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
@@ -127,6 +128,7 @@ class AppConversationApiControllerIntTest {
     private static final String MESSAGE_BODY =
         "{\"clientMessageId\":\"" + CLIENT_MESSAGE_ID + "\",\"text\":\"Hello\"}";
     private static final String MESSAGES_PATH = CONVERSATION_PATH + "/messages";
+    private static final String ANSWER_PATH = CONVERSATION_PATH + "/requests/r1/answer";
     private static final String STOP_PATH = CONVERSATION_PATH + "/stop";
     private static final String USER_TOKEN = "user-token";
 
@@ -415,6 +417,48 @@ class AppConversationApiControllerIntTest {
     }
 
     @Test
+    void testRequestIsAnsweredWithoutCounting() throws Exception {
+        AppChatRequestDecision appChatRequestDecision = new AppChatRequestDecision(true, null);
+
+        when(appConversationFacade.answerRequest(CONVERSATION_ID, "r1", appChatRequestDecision)).thenReturn(
+            newAnswer(AppConversationMessageState.RUNNING, "May I?"));
+
+        mockMvc.perform(answerRequest("{\"approved\":true}"))
+            .andExpect(status().isAccepted())
+            .andExpect(jsonPath("$.text").value("May I?"))
+            .andExpect(jsonPath("$.requests").doesNotExist());
+
+        verify(appConversationFacade).requireConversation("support", CONVERSATION_ID);
+        verifyNoInteractions(appCallRateLimiter);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "", "[]", "{", "{\"approved\":\"yes\"}",
+            "{\"answers\":{}}", "{\"answers\":[7]}", "{\"answers\":[{\"optionIndexes\":[\"0\"]}]}",
+            "{\"answers\":[{\"other\":7}]}", "{\"approved\":true,\"login\":\"bob\"}"
+        })
+    void testWrongDecisionIsRefused(String body) throws Exception {
+        mockMvc.perform(answerRequest(body))
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(appConversationFacade);
+    }
+
+    @Test
+    void testRequestOfAnotherAgentIsNotFound() throws Exception {
+        doThrow(new ConfigurationException("Conversation not found", AppErrorType.APP_CONVERSATION_NOT_FOUND))
+            .when(appConversationFacade)
+            .requireConversation("support", CONVERSATION_ID);
+
+        mockMvc.perform(answerRequest("{\"approved\":true}"))
+            .andExpect(status().isNotFound());
+
+        verify(appConversationFacade, never()).answerRequest(anyString(), anyString(), any());
+    }
+
+    @Test
     void testAnswerIsStoppedWithoutCounting() throws Exception {
         mockMvc.perform(post(STOP_PATH))
             .andExpect(status().isNoContent());
@@ -485,7 +529,8 @@ class AppConversationApiControllerIntTest {
         value = {
             "POST|/chat|GET", "PUT|/conversations|GET", "POST|/conversations/c|DELETE,GET",
             "POST|/conversations/c/events|GET", "GET|/conversations/c/messages|POST",
-            "DELETE|/conversations/c/stop|POST", "GET|/files|POST", "PUT|/files/f|DELETE,GET"
+            "GET|/conversations/c/requests/r/answer|POST", "DELETE|/conversations/c/stop|POST", "GET|/files|POST",
+            "PUT|/files/f|DELETE,GET"
         })
     void testOtherMethodsAreNotAllowed(String method, String path, String allowedMethods) throws Exception {
         mockMvc.perform(request(HttpMethod.valueOf(method), AGENT_PATH + path))
@@ -600,7 +645,7 @@ class AppConversationApiControllerIntTest {
             }
         }
 
-        assertThat(getRegisteredRoutes()).hasSize(10)
+        assertThat(getRegisteredRoutes()).hasSize(11)
             .isEqualTo(describedRoutes);
 
         Map<String, Object> components = (Map<String, Object>) description.get("components");
@@ -669,7 +714,12 @@ class AppConversationApiControllerIntTest {
 
     private static AppConversationMessageDTO newAnswer(AppConversationMessageState state, String text) {
         return new AppConversationMessageDTO(
-            "answer-1", AppConversationMessageRole.ASSISTANT, state, null, text, List.of());
+            "answer-1", AppConversationMessageRole.ASSISTANT, state, null, text, List.of(), List.of());
+    }
+
+    private static MockHttpServletRequestBuilder answerRequest(String body) {
+        return post(ANSWER_PATH).contentType(MediaType.APPLICATION_JSON)
+            .content(body);
     }
 
     private MvcResult openEvents(String accept) throws Exception {

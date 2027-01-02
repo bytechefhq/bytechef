@@ -24,6 +24,7 @@ class AppConversationEndReasonTest {
         assertThat(Arrays.stream(AppConversationEndReason.values())
             .map(Enum::name)
             .toList())
-                .containsExactly("PERSON", "TIME_LIMIT", "APPROVAL", "QUESTION", "TOO_LONG", "PAYMENT_REQUIRED");
+                .containsExactly("PERSON", "TIME_LIMIT", "APPROVAL", "QUESTION", "TOO_LONG", "PAYMENT_REQUIRED",
+                    "EXPIRED");
     }
 }

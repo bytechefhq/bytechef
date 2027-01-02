@@ -1,6 +1,6 @@
 import {CallError, SessionEndedError} from './callErrors';
 
-import type {AnswerListenerI, ChatMessageI} from './chatTypes';
+import type {AnswerListenerI, ChatMessageI, ChatRequestI} from './chatTypes';
 
 const FAILED_TRIES_BEFORE_READING = 2;
 const FINAL_CODES = ['ACCESS_DENIED', 'APP_CONVERSATION_NOT_FOUND', 'APP_DISABLED'];
@@ -56,9 +56,15 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
         listener.onMessage(message);
     };
 
-    const isOlder = ({state, text}: ChatMessageI) => state === 'RUNNING' && text.length < currentAnswer.text.length;
+    const hasOlderText = ({state, text}: ChatMessageI) =>
+        state === 'RUNNING' && text.length < currentAnswer.text.length;
+
+    const hasOlderState = ({requests = [], state}: ChatMessageI) =>
+        state === 'RUNNING' && hasOlderRequests(requests, currentAnswer.requests ?? []);
 
     const read = async () => {
+        const {requests: requestsBefore} = currentAnswer;
+
         try {
             const message = await readAnswer();
 
@@ -66,7 +72,9 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
                 return false;
             }
 
-            if (message && !isOlder(message)) {
+            const hasSameRequests = currentAnswer.requests === requestsBefore;
+
+            if (message && !hasOlderText(message) && (hasSameRequests || !hasOlderState(message))) {
                 show(message);
             }
 
@@ -145,7 +153,11 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
 
             listener.onConnection(true);
 
-            show(message);
+            if (hasOlderState(message)) {
+                void read();
+            } else if (!hasOlderText(message)) {
+                show(message);
+            }
         };
 
         listen('done', receiveMessage);
@@ -198,6 +210,14 @@ export function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOp
     open();
 
     return stop;
+}
+
+function hasOlderRequests(requests: ChatRequestI[], shownRequests: ChatRequestI[]) {
+    return shownRequests.some(({id, state}) => {
+        const request = requests.find((newRequest) => newRequest.id === id);
+
+        return !request || (state !== 'OPEN' && request.state === 'OPEN');
+    });
 }
 
 function isFinal(error: unknown) {

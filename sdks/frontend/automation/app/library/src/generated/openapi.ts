@@ -128,6 +128,26 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/agents/{agentKey}/conversations/{conversationId}/requests/{requestId}/answer": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Answers a request
+         * @description Answers a request the running answer waits for, and the answer goes on. An approval takes approved, a question takes answers. Only an open request with the decider PERSON that needs no form can be answered here.
+         */
+        readonly post: operations["answerRequest"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/agents/{agentKey}/conversations/{conversationId}/stop": {
         readonly parameters: {
             readonly query?: never;
@@ -739,7 +759,7 @@ export type components = {
             readonly messages: readonly components["schemas"]["AppConversationMessage"][];
         };
         /** @enum {string} */
-        readonly AppConversationEndReason: "PERSON" | "TIME_LIMIT" | "APPROVAL" | "QUESTION" | "TOO_LONG" | "PAYMENT_REQUIRED";
+        readonly AppConversationEndReason: "PERSON" | "TIME_LIMIT" | "APPROVAL" | "QUESTION" | "TOO_LONG" | "PAYMENT_REQUIRED" | "EXPIRED";
         /** @description A message of the person or an answer of the agent. */
         readonly AppConversationMessage: {
             /** @description Why an answer ended early, or null. */
@@ -747,6 +767,8 @@ export type components = {
             /** @description The files the person sent; absent without files. */
             readonly files?: readonly components["schemas"]["AppChatFile"][];
             readonly id: string;
+            /** @description The approvals and questions of an answer, the oldest first; absent without requests. The answer waits while the last one is open. */
+            readonly requests?: readonly components["schemas"]["AppConversationRequest"][];
             readonly role: components["schemas"]["AppConversationMessageRole"];
             readonly state: components["schemas"]["AppConversationMessageState"];
             /** @description Markdown in an answer. The text comes from an AI model, so show it as text and never as HTML. */
@@ -756,6 +778,43 @@ export type components = {
         readonly AppConversationMessageRole: "USER" | "ASSISTANT";
         /** @enum {string} */
         readonly AppConversationMessageState: "RUNNING" | "COMPLETED" | "STOPPED" | "FAILED";
+        /** @description An approval or a question the answer waits for. Its texts are plain text. */
+        readonly AppConversationRequest: {
+            readonly decider: components["schemas"]["AppConversationRequestDecider"];
+            readonly description: string | null;
+            /** Format: date-time */
+            readonly expiresDate: string | null;
+            /** @description The address of the form; absent when there is none to open. */
+            readonly formUrl?: string;
+            readonly id: string;
+            readonly kind: components["schemas"]["AppConversationRequestKind"];
+            /** @description Whether the request is answered in the form behind formUrl. */
+            readonly needsForm: boolean;
+            /** @description The questions; absent without questions. */
+            readonly questions?: readonly components["schemas"]["AppConversationRequestQuestion"][];
+            readonly state: components["schemas"]["AppConversationRequestState"];
+            readonly title: string | null;
+        };
+        /**
+         * @description Who decides. PERSON is the signed-in person.
+         * @enum {string}
+         */
+        readonly AppConversationRequestDecider: "PERSON" | "SOMEONE_ELSE" | "SOMEONE_ELSE_ASKED" | "ADMINISTRATOR";
+        /** @enum {string} */
+        readonly AppConversationRequestKind: "APPROVAL" | "QUESTION";
+        readonly AppConversationRequestOption: {
+            readonly description: string | null;
+            readonly label: string;
+        };
+        readonly AppConversationRequestQuestion: {
+            readonly header: string | null;
+            /** @description Whether more than one option can be chosen. */
+            readonly multiple: boolean;
+            readonly options: readonly components["schemas"]["AppConversationRequestOption"][];
+            readonly text: string;
+        };
+        /** @enum {string} */
+        readonly AppConversationRequestState: "OPEN" | "APPROVED" | "REJECTED" | "ANSWERED" | "EXPIRED" | "CLOSED";
         readonly AppConversationSummary: {
             readonly id: string;
             /** @description Whether an answer is running. */
@@ -814,6 +873,19 @@ export type components = {
             readonly fileIds?: readonly string[];
             /** @description The message of the person. */
             readonly text: string;
+        };
+        readonly AppRequestAnswerInput: {
+            /** @description The positions of the chosen options, starting at 0; empty without a choice. */
+            readonly optionIndexes: readonly number[];
+            /** @description An own answer, at most 4000 characters. */
+            readonly other?: string | null;
+        };
+        /** @description Either approved or answers, never both. */
+        readonly AppRequestDecisionInput: {
+            /** @description One answer for each question, in the order of the questions. */
+            readonly answers?: readonly components["schemas"]["AppRequestAnswerInput"][];
+            /** @description Whether an approval is given. */
+            readonly approved?: boolean;
         };
         /** @description A data table the calling app may reach, for one kind of rows. */
         readonly AppTable: {
@@ -1390,6 +1462,46 @@ export interface operations {
         };
         readonly responses: {
             /** @description The answer that has started. */
+            readonly 202: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AppConversationMessage"];
+                };
+            };
+            readonly 400: components["responses"]["badRequest"];
+            readonly 401: components["responses"]["unauthorized"];
+            readonly 403: components["responses"]["forbidden"];
+            readonly 404: components["responses"]["notFound"];
+            readonly 409: components["responses"]["conflict"];
+            readonly 413: components["responses"]["contentTooLarge"];
+            readonly 415: components["responses"]["unsupportedMediaType"];
+            readonly 429: components["responses"]["tooManyRequests"];
+            readonly 500: components["responses"]["internalServerError"];
+        };
+    };
+    readonly answerRequest: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description The key under which an agent is bound to the app. */
+                readonly agentKey: components["parameters"]["agentKey"];
+                /** @description The id of a conversation, a UUID. */
+                readonly conversationId: components["parameters"]["conversationId"];
+                /** @description The id of a request. */
+                readonly requestId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["AppRequestDecisionInput"];
+            };
+        };
+        readonly responses: {
+            /** @description The answer that goes on. */
             readonly 202: {
                 headers: {
                     readonly [name: string]: unknown;

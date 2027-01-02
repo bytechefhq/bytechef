@@ -4,14 +4,14 @@
 #
 # Usage: sdks/publish-npm.sh [--dry-run] [--any-commit] [package...]
 #
-# Packages: embedded, chat, embedded-api, workflow-api. Without any, all four are handled.
+# Packages: embedded, chat, embedded-api, workflow-api, app, create-app. Without any, all six are handled.
 #
 # A package whose version is already on npm is skipped, so set the new version in its package.json (merged to master)
 # and run the script for all packages: only the bumped ones are published.
 
 set -euo pipefail
 
-ALL_PACKAGES="embedded chat embedded-api workflow-api"
+ALL_PACKAGES="embedded chat embedded-api workflow-api app create-app"
 UPSTREAM_REPOSITORY="bytechefhq/bytechef"
 
 SDKS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -47,6 +47,8 @@ package_directories() {
         chat) echo "frontend/automation/chat/library frontend/automation/chat" ;;
         embedded-api) echo "api/typescript api/typescript" ;;
         workflow-api) echo "backend/typescript/workflow-api backend/typescript/workflow-api" ;;
+        app) echo "frontend/automation/app/library frontend/automation/app" ;;
+        create-app) echo "frontend/automation/app/create frontend/automation/app" ;;
         *) return 1 ;;
     esac
 }
@@ -70,6 +72,12 @@ run_checks() {
             ;;
         workflow-api)
             npm run check:examples
+            ;;
+        app)
+            npm run check
+            ;;
+        create-app)
+            npm run test
             ;;
     esac
 }
@@ -176,7 +184,7 @@ for package in $packages; do
 
     echo "Building"
     rm -rf "$package_path/dist"
-    (cd "$package_path" && npm run build)
+    (cd "$package_path" && npm run build --if-present)
 
     if [ "$dry_run" = true ]; then
         (cd "$package_path" && npm publish --dry-run)

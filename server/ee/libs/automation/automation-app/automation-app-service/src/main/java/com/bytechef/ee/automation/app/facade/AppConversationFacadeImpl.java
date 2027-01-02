@@ -18,7 +18,10 @@ import com.bytechef.ee.automation.app.chat.AppChatAnswerRegistry;
 import com.bytechef.ee.automation.app.chat.AppChatFileStore;
 import com.bytechef.ee.automation.app.chat.AppChatJobStopper;
 import com.bytechef.ee.automation.app.chat.AppChatListener;
+import com.bytechef.ee.automation.app.chat.AppChatRequestAnswerer;
+import com.bytechef.ee.automation.app.chat.AppChatRequestDecision;
 import com.bytechef.ee.automation.app.chat.AppChatTexts;
+import com.bytechef.ee.automation.app.chat.AppConversationMessageReader;
 import com.bytechef.ee.automation.app.domain.AppConversation;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationFileInfo;
@@ -97,6 +100,7 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
 
     private static final Logger log = LoggerFactory.getLogger(AppConversationFacadeImpl.class);
 
+    private static final String ANSWER_REQUEST = "answer request";
     private static final String DELETE_CONVERSATION = "delete conversation";
     private static final int MAX_CONVERSATIONS = 50;
     private static final int MAX_MESSAGES = 200;
@@ -109,8 +113,10 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     private final AppChatFileStore appChatFileStore;
     private final AppChatJobStopper appChatJobStopper;
     private final AppChatRateLimiter appChatRateLimiter;
+    private final AppChatRequestAnswerer appChatRequestAnswerer;
     private final AppChatUsageService appChatUsageService;
     private final AppConversationFileService appConversationFileService;
+    private final AppConversationMessageReader appConversationMessageReader;
     private final AppConversationService appConversationService;
     private final AppInstanceService appInstanceService;
     private final ApplicationProperties applicationProperties;
@@ -127,20 +133,20 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         AppAgentResolver appAgentResolver, AppChatAgentReader appChatAgentReader,
         AppChatAnswerFinisher appChatAnswerFinisher, AppChatAnswerRegistry appChatAnswerRegistry,
         AppChatFileStore appChatFileStore, AppChatJobStopper appChatJobStopper,
-        AppChatRateLimiter appChatRateLimiter, AppChatUsageService appChatUsageService,
-        AppConversationFileService appConversationFileService, AppConversationService appConversationService,
-        AppInstanceService appInstanceService,
-        ApplicationProperties applicationProperties, AppReachResolver appReachResolver, AppService appService,
-        ExternalInvocationRecorder externalInvocationRecorder, PlatformTransactionManager platformTransactionManager,
+        AppChatRateLimiter appChatRateLimiter, AppChatRequestAnswerer appChatRequestAnswerer,
+        AppChatUsageService appChatUsageService, AppConversationFileService appConversationFileService,
+        AppConversationMessageReader appConversationMessageReader, AppConversationService appConversationService,
+        AppInstanceService appInstanceService, ApplicationProperties applicationProperties,
+        AppReachResolver appReachResolver, AppService appService, ExternalInvocationRecorder externalInvocationRecorder,
+        PlatformTransactionManager platformTransactionManager,
         WebhookWorkflowExecutor webhookWorkflowExecutor) {
 
         this(
             appAgentResolver, appChatAgentReader, appChatAnswerFinisher, appChatAnswerRegistry, appChatFileStore,
-            appChatJobStopper, appChatRateLimiter, appChatUsageService, appConversationFileService,
-            appConversationService, appInstanceService, applicationProperties,
-            appReachResolver,
-            appService,
-            Clock.systemUTC(), externalInvocationRecorder, platformTransactionManager, webhookWorkflowExecutor);
+            appChatJobStopper, appChatRateLimiter, appChatRequestAnswerer, appChatUsageService,
+            appConversationFileService, appConversationMessageReader, appConversationService, appInstanceService,
+            applicationProperties, appReachResolver, appService, Clock.systemUTC(), externalInvocationRecorder,
+            platformTransactionManager, webhookWorkflowExecutor);
     }
 
     @SuppressFBWarnings("EI")
@@ -148,11 +154,12 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         AppAgentResolver appAgentResolver, AppChatAgentReader appChatAgentReader,
         AppChatAnswerFinisher appChatAnswerFinisher, AppChatAnswerRegistry appChatAnswerRegistry,
         AppChatFileStore appChatFileStore, AppChatJobStopper appChatJobStopper,
-        AppChatRateLimiter appChatRateLimiter, AppChatUsageService appChatUsageService,
-        AppConversationFileService appConversationFileService, AppConversationService appConversationService,
-        AppInstanceService appInstanceService,
-        ApplicationProperties applicationProperties, AppReachResolver appReachResolver, AppService appService,
-        Clock clock, ExternalInvocationRecorder externalInvocationRecorder,
+        AppChatRateLimiter appChatRateLimiter, AppChatRequestAnswerer appChatRequestAnswerer,
+        AppChatUsageService appChatUsageService, AppConversationFileService appConversationFileService,
+        AppConversationMessageReader appConversationMessageReader, AppConversationService appConversationService,
+        AppInstanceService appInstanceService, ApplicationProperties applicationProperties,
+        AppReachResolver appReachResolver, AppService appService, Clock clock,
+        ExternalInvocationRecorder externalInvocationRecorder,
         PlatformTransactionManager platformTransactionManager, WebhookWorkflowExecutor webhookWorkflowExecutor) {
 
         this.appAgentResolver = appAgentResolver;
@@ -162,8 +169,10 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         this.appChatFileStore = appChatFileStore;
         this.appChatJobStopper = appChatJobStopper;
         this.appChatRateLimiter = appChatRateLimiter;
+        this.appChatRequestAnswerer = appChatRequestAnswerer;
         this.appChatUsageService = appChatUsageService;
         this.appConversationFileService = appConversationFileService;
+        this.appConversationMessageReader = appConversationMessageReader;
         this.appConversationService = appConversationService;
         this.appInstanceService = appInstanceService;
         this.applicationProperties = applicationProperties;
@@ -173,6 +182,30 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         this.externalInvocationRecorder = externalInvocationRecorder;
         this.transactionTemplate = new TransactionTemplate(platformTransactionManager);
         this.webhookWorkflowExecutor = webhookWorkflowExecutor;
+    }
+
+    @Override
+    public AppConversationMessageDTO answerRequest(
+        String conversationId, String requestId, AppChatRequestDecision appChatRequestDecision) {
+
+        Caller caller = getCaller();
+
+        AppConversation appConversation = getConversation(caller, conversationId);
+
+        AppConversationMessage answer = Optional.ofNullable(appConversation.getRunningMessageId())
+            .flatMap(appConversationService::fetchAnswer)
+            .orElseThrow(() -> new ConfigurationException(
+                "This request is no longer open", AppErrorType.APP_CHAT_REQUEST_CLOSED));
+
+        appChatRateLimiter.countMessage(caller.tenantId(), caller.userId(), caller.appInstanceId());
+
+        appChatRequestAnswerer.answer(answer, requestId, appChatRequestDecision, caller.login());
+
+        record(newEventBuilder(caller, appConversation.getAgentKey(), ANSWER_REQUEST));
+
+        return appConversationMessageReader.getMessage(
+            appConversationService.fetchAnswer(answer.getId())
+                .orElse(answer));
     }
 
     @Override
@@ -269,7 +302,7 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
             caller, agentKey, conversationId, clientMessageId);
 
         if (storedAnswerOptional.isPresent()) {
-            return new AppConversationMessageDTO(storedAnswerOptional.get());
+            return appConversationMessageReader.getMessage(storedAnswerOptional.get());
         }
 
         ReachedAgent reachedAgent = getReachedAgent(caller.appInstance(), agentKey);
@@ -299,14 +332,14 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         AppConversationMessage answer = storedMessage.answer();
 
         if (!storedMessage.isNew()) {
-            return new AppConversationMessageDTO(answer);
+            return appConversationMessageReader.getMessage(answer);
         }
 
         startRun(caller, agentKey, resolvedAgent, storedMessage.memoryId(), answer, text, !fileIds.isEmpty());
 
-        return appConversationService.fetchAnswer(answer.getId())
-            .map(AppConversationMessageDTO::new)
-            .orElseGet(() -> new AppConversationMessageDTO(answer));
+        return appConversationMessageReader.getMessage(
+            appConversationService.fetchAnswer(answer.getId())
+                .orElse(answer));
     }
 
     @Override
@@ -739,10 +772,7 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         }
 
         return new AppConversationDTO(
-            appConversation.getPublicId(), messages.stream()
-                .map(message -> new AppConversationMessageDTO(
-                    message, files.getOrDefault(message.getId(), List.of())))
-                .toList());
+            appConversation.getPublicId(), appConversationMessageReader.getMessages(messages, files));
     }
 
     private static AppConversationSummaryDTO toSummaryDTO(AppConversationSummary appConversationSummary) {
@@ -760,6 +790,12 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
 
         long appInstanceId() {
             return appInstance.getId();
+        }
+
+        String login() {
+            AppUser appUser = Objects.requireNonNull(appPrincipal.user());
+
+            return appUser.login();
         }
 
         String tenantId() {

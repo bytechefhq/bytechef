@@ -288,7 +288,7 @@ class AppConversationFacadeIntTest {
         sseStreamBridge.onSuspend();
 
         await().pollInSameThread()
-            .untilAsserted(() -> assertThat(getStoredText(conversationId)).isEqualTo("Hello"));
+            .untilAsserted(() -> assertThat(getStoredText(conversationId)).isEqualTo("Hello\n\n"));
 
         jdbcTemplate.update("UPDATE app_conversation_message SET state = 2 WHERE state = 0");
 
@@ -297,7 +297,7 @@ class AppConversationFacadeIntTest {
         verify(appChatListener, timeout(10_000)).onEnd(
             new AppConversationMessageDTO(
                 answer.id(), AppConversationMessageRole.ASSISTANT, AppConversationMessageState.STOPPED, null,
-                "Hello", List.of()));
+                "Hello\n\n", List.of(), List.of()));
     }
 
     @Test
@@ -318,7 +318,7 @@ class AppConversationFacadeIntTest {
             .onSnapshot(
                 new AppConversationMessageDTO(
                     answer.id(), AppConversationMessageRole.ASSISTANT, AppConversationMessageState.COMPLETED, null,
-                    "Hi", List.of()));
+                    "Hi", List.of(), List.of()));
         inOrder.verify(appChatListener)
             .onClose();
         inOrder.verifyNoMoreInteractions();

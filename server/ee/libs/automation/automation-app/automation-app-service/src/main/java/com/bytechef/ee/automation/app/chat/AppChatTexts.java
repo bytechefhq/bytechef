@@ -57,6 +57,24 @@ public final class AppChatTexts {
         return replyText;
     }
 
+    static String join(String liveText, int pausedTextLength, Reply reply) {
+        if (reply.replacesText() || pausedTextLength <= 0) {
+            return join(liveText, reply);
+        }
+
+        int prefixLength = Math.min(pausedTextLength, liveText.length());
+
+        String prefix = liveText.substring(0, prefixLength);
+        String strippedPrefix = prefix.strip();
+        String replyText = reply.text();
+
+        if (!strippedPrefix.isEmpty() && replyText.startsWith(strippedPrefix)) {
+            return join(liveText, reply);
+        }
+
+        return prefix + join(liveText.substring(prefixLength), reply);
+    }
+
     static Reply toReply(@Nullable Object message) {
         if (message == null) {
             return new Reply("", false);

@@ -1015,6 +1015,58 @@ paths:
           $ref: "#/components/responses/tooManyRequests"
         "500":
           $ref: "#/components/responses/internalServerError"
+  /agents/{agentKey}/conversations/{conversationId}/requests/{requestId}/answer:
+    post:
+      description: "Answers a request the running answer waits for, and the answer goes on. An approval takes approved,\
+        \ a question takes answers. Only an open request with the decider PERSON that needs no form can be answered\
+        \ here."
+      summary: "Answers a request"
+      tags:
+        - "app-chat"
+      operationId: "answerRequest"
+      security:
+        - bearerAuth: []
+          userToken: []
+      parameters:
+        - $ref: "#/components/parameters/agentKey"
+        - $ref: "#/components/parameters/conversationId"
+        - name: "requestId"
+          description: "The id of a request."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppRequestDecisionInput"
+      responses:
+        "202":
+          description: "The answer that goes on."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConversationMessage"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "413":
+          $ref: "#/components/responses/contentTooLarge"
+        "415":
+          $ref: "#/components/responses/unsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
   /agents/{agentKey}/conversations/{conversationId}/stop:
     post:
       description: "Stops the running answer. The text so far stays. Without a running answer nothing happens."
@@ -2484,6 +2536,107 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/AppChatFile"
+        requests:
+          description: "The approvals and questions of an answer, the oldest first; absent without requests. The answer\
+            \ waits while the last one is open."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AppConversationRequest"
+    AppConversationRequest:
+      description: "An approval or a question the answer waits for. Its texts are plain text."
+      type: "object"
+      required:
+        - "id"
+        - "kind"
+        - "state"
+        - "decider"
+        - "title"
+        - "description"
+        - "expiresDate"
+        - "needsForm"
+      properties:
+        id:
+          type: "string"
+        kind:
+          $ref: "#/components/schemas/AppConversationRequestKind"
+        state:
+          $ref: "#/components/schemas/AppConversationRequestState"
+        decider:
+          $ref: "#/components/schemas/AppConversationRequestDecider"
+        title:
+          type: "string"
+          nullable: true
+        description:
+          type: "string"
+          nullable: true
+        expiresDate:
+          type: "string"
+          format: "date-time"
+          nullable: true
+        needsForm:
+          description: "Whether the request is answered in the form behind formUrl."
+          type: "boolean"
+        questions:
+          description: "The questions; absent without questions."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AppConversationRequestQuestion"
+        formUrl:
+          description: "The address of the form; absent when there is none to open."
+          type: "string"
+    AppConversationRequestDecider:
+      description: "Who decides. PERSON is the signed-in person."
+      type: "string"
+      enum:
+        - "PERSON"
+        - "SOMEONE_ELSE"
+        - "SOMEONE_ELSE_ASKED"
+        - "ADMINISTRATOR"
+    AppConversationRequestKind:
+      type: "string"
+      enum:
+        - "APPROVAL"
+        - "QUESTION"
+    AppConversationRequestState:
+      type: "string"
+      enum:
+        - "OPEN"
+        - "APPROVED"
+        - "REJECTED"
+        - "ANSWERED"
+        - "EXPIRED"
+        - "CLOSED"
+    AppConversationRequestQuestion:
+      type: "object"
+      required:
+        - "header"
+        - "text"
+        - "options"
+        - "multiple"
+      properties:
+        header:
+          type: "string"
+          nullable: true
+        text:
+          type: "string"
+        options:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AppConversationRequestOption"
+        multiple:
+          description: "Whether more than one option can be chosen."
+          type: "boolean"
+    AppConversationRequestOption:
+      type: "object"
+      required:
+        - "label"
+        - "description"
+      properties:
+        label:
+          type: "string"
+        description:
+          type: "string"
+          nullable: true
     AppChatFile:
       type: "object"
       required:
@@ -2530,6 +2683,37 @@ components:
         - "QUESTION"
         - "TOO_LONG"
         - "PAYMENT_REQUIRED"
+        - "EXPIRED"
+    AppRequestDecisionInput:
+      additionalProperties: false
+      description: "Either approved or answers, never both."
+      type: "object"
+      properties:
+        approved:
+          description: "Whether an approval is given."
+          type: "boolean"
+        answers:
+          description: "One answer for each question, in the order of the questions."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AppRequestAnswerInput"
+    AppRequestAnswerInput:
+      additionalProperties: false
+      type: "object"
+      required:
+        - "optionIndexes"
+      properties:
+        optionIndexes:
+          description: "The positions of the chosen options, starting at 0; empty without a choice."
+          type: "array"
+          items:
+            type: "integer"
+            format: "int32"
+        other:
+          description: "An own answer, at most 4000 characters."
+          type: "string"
+          maxLength: 4000
+          nullable: true
     AppMessageInput:
       additionalProperties: false
       type: "object"

@@ -48,6 +48,7 @@ interface MessageI {
     endReason: string | null;
     files?: FileI[];
     id: string;
+    requests?: {[key: string]: unknown; id: string; state: string}[];
     role: string;
     state: string;
     text: string;
@@ -146,6 +147,13 @@ class FakeAgent {
 
         if (messages === undefined) {
             return errorResponse(404, 'APP_CONVERSATION_NOT_FOUND');
+        }
+
+        if (action === 'requests') {
+            const {approved} = JSON.parse(body) as {approved: boolean};
+            const request = {...messages.at(-1)!.requests![0]!, state: approved ? 'APPROVED' : 'REJECTED'};
+
+            return jsonResponse({body: this.change({requests: [request]}), status: 202});
         }
 
         if (action === 'events') {
@@ -422,6 +430,35 @@ describe('useAgentChat with the handler of the app', () => {
         expect(chat.conversations).toEqual([]);
         expect(chat.messages).toEqual([]);
         expect(agent.conversations.size).toBe(0);
+    });
+
+    it('answers a request of the agent, and the answer goes on', async () => {
+        const id = '00000000-0000-4000-8000-000000000009';
+
+        await startApp();
+        await show();
+        await sendText();
+        await waitFor(() => expect(app.agentCalls.at(-1)!.url).toContain('/events'));
+
+        const request = {decider: 'PERSON', id, kind: 'APPROVAL', needsForm: false, state: 'OPEN'};
+
+        agent.sendEvent('snapshot', {message: agent.change({requests: [request]})});
+
+        await waitFor(() => expect(chat.isWaiting).toBe(true));
+
+        expect(chat.isWorking).toBe(true);
+
+        await act(async () => {
+            expect(await chat.answerRequest('other', {approved: true})).toBe(false);
+            expect(await chat.answerRequest(id, {approved: true})).toBe(true);
+        });
+
+        expect(chat.isAnswering).toBe(false);
+        expect(chat.isWaiting).toBe(false);
+        expect(chat.isWorking).toBe(true);
+        expect(chat.messages.at(-1)!.requests![0]!.state).toBe('APPROVED');
+        expect(app.agentCalls.filter(({url}) => url.endsWith(`/requests/${id}/answer`))).toHaveLength(1);
+        expect(onAnswered).not.toHaveBeenCalled();
     });
 
     it('connects again after a break and goes on with the text', async () => {

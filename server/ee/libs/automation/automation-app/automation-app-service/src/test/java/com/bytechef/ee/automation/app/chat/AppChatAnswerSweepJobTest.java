@@ -27,6 +27,7 @@ import com.bytechef.ee.automation.app.domain.AppConversation;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.bytechef.ee.automation.app.service.AppConversationRequestService;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
@@ -67,6 +68,8 @@ class AppChatAnswerSweepJobTest {
     private final AppChatPauseHandler appChatPauseHandler = mock(AppChatPauseHandler.class);
     private final AppConversationRemover appConversationRemover = mock(AppConversationRemover.class);
     private final AppChatFileStore appChatFileStore = mock(AppChatFileStore.class);
+    private final AppConversationRequestService appConversationRequestService =
+        mock(AppConversationRequestService.class);
     private final AppConversationService appConversationService = mock(AppConversationService.class);
     private final JobService jobService = mock(JobService.class);
 
@@ -87,9 +90,8 @@ class AppChatAnswerSweepJobTest {
 
         appChatAnswerSweepJob = new AppChatAnswerSweepJob(
             appChatAnswerFinisher, appChatAnswerRegistry, appChatFileStore, appChatJobStopper, appChatPauseHandler,
-            appConversationRemover,
-            appConversationService, applicationProperties, Clock.fixed(NOW, ZoneOffset.UTC), jobService,
-            tenantServiceObjectProvider);
+            appConversationRemover, appConversationRequestService, appConversationService, applicationProperties,
+            Clock.fixed(NOW, ZoneOffset.UTC), jobService, tenantServiceObjectProvider);
     }
 
     @AfterEach
@@ -223,16 +225,50 @@ class AppChatAnswerSweepJobTest {
     }
 
     @Test
-    void testAnswerThatWaitsForAPersonIsStoppedByThePauseHandler() {
+    void testAnswerThatWaitsForAPersonIsNotStopped() {
         AppConversationMessage answer = stubAnswer(JOB_ID, Duration.ofSeconds(601));
         Job job = stubJob(Job.Status.WAITING);
 
-        when(appChatPauseHandler.stopAnswerThatWaits(answer, job)).thenReturn(true);
+        when(appChatPauseHandler.handleWaitOfAnswer(answer, job)).thenReturn(true);
 
         appChatAnswerSweepJob.sweepAnswers();
 
         verify(appConversationService, never()).updateEndReason(anyLong(), any());
         verifyNoInteractions(appChatJobStopper);
+    }
+
+    @Test
+    void testTimeLimitStartsAgainAfterAWait() {
+        AppConversationMessage answer = stubAnswer(JOB_ID, Duration.ofSeconds(5000));
+
+        answer.setLastWaitedDate(NOW.minusSeconds(599));
+
+        stubJob(Job.Status.STARTED);
+
+        appChatAnswerSweepJob.sweepAnswers();
+
+        verifyNoInteractions(appChatJobStopper);
+
+        answer.setLastWaitedDate(NOW.minusSeconds(601));
+
+        appChatAnswerSweepJob.sweepAnswers();
+
+        verify(appChatJobStopper).stop(JOB_ID);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "0, 0", "1, 1"
+    })
+    void testOldRequestOfAnAnswerThatWorksIsClosed(int closedRequestCount, int shownCount) {
+        stubAnswer(JOB_ID, Duration.ofSeconds(30));
+        stubJob(Job.Status.STARTED);
+
+        when(appConversationRequestService.closeOpenRequests(ANSWER_ID, NOW)).thenReturn(closedRequestCount);
+
+        appChatAnswerSweepJob.sweepAnswers();
+
+        verify(appChatAnswerRegistry, times(shownCount)).showRequests(ANSWER_ID);
     }
 
     @Test

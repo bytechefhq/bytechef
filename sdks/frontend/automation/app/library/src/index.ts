@@ -33,6 +33,7 @@ export type {
     AgentFile,
     AgentMessage,
     AgentMessageInput,
+    AgentRequestDecision,
     AppAction,
     AppApiCollection,
     AppApiEndpoint,

@@ -2,8 +2,14 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import {type AppChatType, createAppChat, INITIAL_CHAT_STATE} from '../generated/chat/appChat';
 import {SessionEndedError} from '../generated/chat/callErrors';
-import {getErrorText} from '../generated/chat/chatTexts';
-import type {ChatFileI, ChatFileLimitsI, ChatMessageI, ChatSummaryI} from '../generated/chat/chatTypes';
+import {findOpenRequest, getErrorText} from '../generated/chat/chatTexts';
+import type {
+    ChatDecisionType,
+    ChatFileI,
+    ChatFileLimitsI,
+    ChatMessageI,
+    ChatSummaryI,
+} from '../generated/chat/chatTypes';
 import {createTurns} from '../files/turns';
 import {
     type AddedFileI,
@@ -38,6 +44,11 @@ export interface AgentChatI {
      * `.md` and `.csv` files. They are sent to ByteChef at once, one after the other.
      */
     addFiles: (files: File[]) => void;
+    /**
+     * Answers an open request of the last message: `{approved}` for an approval, `{answers}` for questions, one for each. Only a
+     * request with the decider `PERSON` that needs no form can be answered here. Resolves with whether the answer was sent.
+     */
+    answerRequest: (requestId: string, decision: ChatDecisionType) => Promise<boolean>;
     /** Undefined until the chat is loaded. */
     agent?: ChatAgentInfoI;
     conversationId?: string;
@@ -53,12 +64,19 @@ export interface AgentChatI {
     fileError?: string;
     /** The files of the next message. One is ready once it has a `storedFile`. */
     files: AddedFileI[];
+    /** Whether the answer to a request is on its way. */
+    isAnswering: boolean;
     /** Whether the connection to a running answer is lost and is being made again. */
     isConnecting: boolean;
     isLoading: boolean;
     isLoadingConversations: boolean;
     /** Whether a message is on its way and has no answer yet. */
     isSending: boolean;
+    /**
+     * Whether the running answer waits for an approval or for answers, which may take days. Show the requests of the last message
+     * then. `isWorking` is true too, but `newChat` and `openConversation` work.
+     */
+    isWaiting: boolean;
     /** Whether an answer is running. Offer `stop` then; `send` does nothing. */
     isWorking: boolean;
     /** A text for the person about the list of conversations. */
@@ -105,6 +123,11 @@ export function useAgentChat(
     const sendingFilesRef = useRef<AddedFilesType | undefined>(undefined);
     const downloadRef = useRef<((file: ChatFileI) => Promise<void>) | undefined>(undefined);
 
+    const answerRequest = useCallback(
+        async (requestId: string, decision: ChatDecisionType) =>
+            (await chatRef.current?.answerRequest(requestId, decision)) ?? false,
+        []
+    );
     const deleteConversation = useCallback(
         async (conversationId: string) => (await chatRef.current?.deleteConversation(conversationId)) ?? false,
         []
@@ -254,6 +277,7 @@ export function useAgentChat(
     return {
         addFiles,
         agent,
+        answerRequest,
         conversationId: state.conversationId,
         conversations: state.conversations,
         deleteConversation,
@@ -261,10 +285,12 @@ export function useAgentChat(
         error: needsSignIn ? CHAT_SIGN_IN_MESSAGE : state.error,
         fileError: downloadError ?? addedFiles.error,
         files: addedFiles.files,
+        isAnswering: state.isAnswering,
         isConnecting: state.isConnecting,
         isLoading: state.isLoading,
         isLoadingConversations: state.isLoadingConversations,
         isSending: state.isSending,
+        isWaiting: findOpenRequest(state.messages.at(-1)) !== undefined,
         isWorking: state.messages.at(-1)?.state === 'RUNNING',
         listError: state.listError,
         loadConversations,

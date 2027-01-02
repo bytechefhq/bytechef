@@ -11,6 +11,7 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.chat.AppChatEmitterListener;
 import com.bytechef.ee.automation.app.chat.AppChatListener;
+import com.bytechef.ee.automation.app.chat.AppChatRequestDecision;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
@@ -69,6 +70,24 @@ public class ByteChefAppConversationApiController extends AbstractByteChefAppApi
         this.applicationProperties = applicationProperties;
         this.byteChefAppCallAuthorizer = byteChefAppCallAuthorizer;
         this.byteChefAppCallRequestReader = new ByteChefAppCallRequestReader(applicationProperties, objectMapper);
+    }
+
+    @PostMapping(
+        path = "/{id}/conversations/{conversationId}/requests/{requestId}/answer",
+        consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<AppConversationMessageDTO> answerRequest(
+        @PathVariable long id, @PathVariable String conversationId, @PathVariable String requestId,
+        InputStream inputStream) {
+
+        AppPrincipal appPrincipal = byteChefAppCallAuthorizer.authorizeWithoutCounting(id);
+
+        AppChatRequestDecision appChatRequestDecision = byteChefAppCallRequestReader.readDecision(inputStream);
+
+        return toJsonResponse(
+            HttpStatus.ACCEPTED,
+            runAs(
+                appPrincipal,
+                () -> appConversationFacade.answerRequest(conversationId, requestId, appChatRequestDecision)));
     }
 
     @DeleteMapping("/{id}/conversations/{conversationId}")

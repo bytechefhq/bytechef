@@ -107,6 +107,13 @@ public class AppConversationServiceImpl implements AppConversationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<Long> fetchUserId(long conversationId) {
+        return appConversationRepository.findById(conversationId)
+            .map(AppConversation::getUserId);
+    }
+
+    @Override
     public boolean finishAnswer(long answerId, AppConversationMessageState state) {
         int updatedRows = appConversationMessageRepository.updateState(answerId, state.ordinal(), Instant.now());
 
@@ -242,6 +249,17 @@ public class AppConversationServiceImpl implements AppConversationService {
     @Override
     public boolean updateEndReason(long answerId, AppConversationEndReason endReason) {
         return appConversationMessageRepository.updateEndReason(answerId, endReason.ordinal()) == 1;
+    }
+
+    @Override
+    public void updateLastWaitedDate(long answerId, Instant lastWaitedDate) {
+        appConversationMessageRepository.updateLastWaitedDate(answerId, lastWaitedDate);
+    }
+
+    @Override
+    public boolean updatePausedText(long answerId, String text, Instant heartbeatDate) {
+        return appConversationMessageRepository.updatePausedText(
+            answerId, withoutNul(text), text.length(), heartbeatDate) == 1;
     }
 
     @Override

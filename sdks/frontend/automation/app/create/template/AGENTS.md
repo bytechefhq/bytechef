@@ -1175,7 +1175,8 @@ export function Orders() {
 - `onAnswered` runs when an answer ended: load the data again that the agent may have changed. The page gets no text of the chat.
 - One `Chat` per page, with nothing below it: on a wide screen it fills the rest of the window, and the page scrolls inside it.
 - People can add pictures (JPEG, PNG, WebP) and `.txt`, `.md` and `.csv` files. On Vercel a file has at most 4 MB.
-- When the agent needs an approval or asks a question, the answer stops and says so. Tell the human when the agent has such tools.
+- When the agent needs an approval or asks a question, the chat shows it with buttons or a form, and the answer goes on after the
+  person decided. When somebody else has to decide, the chat says so and the answer waits, for days if needed.
 
 ### An AI chat with ByteChef tools
 

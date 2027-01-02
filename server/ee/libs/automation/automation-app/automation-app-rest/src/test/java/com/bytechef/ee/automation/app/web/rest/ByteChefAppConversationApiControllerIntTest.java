@@ -33,6 +33,7 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.chat.AppChatListener;
+import com.bytechef.ee.automation.app.chat.AppChatRequestDecision;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationFileType;
@@ -147,6 +148,7 @@ class ByteChefAppConversationApiControllerIntTest {
     private static final String LIST_PATH = ROOT_PATH + "/agents/support/conversations";
     private static final String MESSAGES_PATH =
         ROOT_PATH + "/agents/support/conversations/" + CONVERSATION_ID + "/messages";
+    private static final String ANSWER_PATH = CONVERSATION_PATH + "/requests/r1/answer";
     private static final String STOP_PATH = CONVERSATION_PATH + "/stop";
 
     private final Runnable closeListener = mock(Runnable.class);
@@ -252,10 +254,11 @@ class ByteChefAppConversationApiControllerIntTest {
                         new AppConversationMessageDTO(
                             "m1", AppConversationMessageRole.USER, AppConversationMessageState.COMPLETED, null,
                             "Hello", List.of(
-                                new AppChatFileDTO("f1", "notes.txt", 5, AppConversationFileType.TEXT))),
+                                new AppChatFileDTO("f1", "notes.txt", 5, AppConversationFileType.TEXT)),
+                            List.of()),
                         new AppConversationMessageDTO(
                             "m2", AppConversationMessageRole.ASSISTANT, AppConversationMessageState.STOPPED,
-                            AppConversationEndReason.APPROVAL, "", List.of()))),
+                            AppConversationEndReason.APPROVAL, "", List.of(), List.of()))),
                 8000, FILE_LIMITS);
         });
 
@@ -385,6 +388,71 @@ class ByteChefAppConversationApiControllerIntTest {
         assertThat(appPrincipalReference.get()).isNotNull();
     }
 
+    static Stream<Arguments> decisions() {
+        return Stream.of(
+            Arguments.of("{\"approved\":false}", new AppChatRequestDecision(false, null)),
+            Arguments.of(
+                "{\"answers\":[{\"optionIndexes\":[1]},{\"optionIndexes\":[],\"other\":\"Green\"}]}",
+                new AppChatRequestDecision(
+                    null,
+                    List.of(
+                        new AppChatRequestDecision.Answer(List.of(1), null),
+                        new AppChatRequestDecision.Answer(List.of(), "Green")))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("decisions")
+    void testRequestIsAnswered(String body, AppChatRequestDecision appChatRequestDecision) throws Exception {
+        AtomicReference<AppPrincipal> appPrincipalReference = new AtomicReference<>();
+
+        when(appConversationFacade.answerRequest(CONVERSATION_ID, "r1", appChatRequestDecision)).thenAnswer(
+            invocation -> {
+                appPrincipalReference.set(AppPrincipal.getCurrent());
+
+                return runningAnswer();
+            });
+
+        mockMvc.perform(answerRequest(body).session(session()))
+            .andExpect(status().isAccepted())
+            .andExpect(jsonPath("$.id").value("m2"))
+            .andExpect(jsonPath("$.requests").doesNotExist());
+
+        assertThat(appPrincipalReference.get()).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "", "[]", "{", "{\"approved\":\"yes\"}",
+            "{\"answers\":{}}", "{\"answers\":[7]}", "{\"answers\":[{\"optionIndexes\":[\"0\"]}]}",
+            "{\"answers\":[{\"other\":7}]}", "{\"approved\":true,\"login\":\"bob\"}"
+        })
+    void testWrongDecisionIs400(String body) throws Exception {
+        mockMvc.perform(answerRequest(body).session(session()))
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(appConversationFacade);
+    }
+
+    static Stream<Arguments> requestErrors() {
+        return Stream.of(
+            Arguments.of(AppErrorType.APP_CHAT_REQUEST_CLOSED, 409, "APP_CHAT_REQUEST_CLOSED"),
+            Arguments.of(AppErrorType.APP_CHAT_REQUEST_FAILED, 409, "APP_CHAT_REQUEST_FAILED"),
+            Arguments.of(AppErrorType.APP_CHAT_REQUEST_INVALID, 400, "APP_CHAT_REQUEST_INVALID"),
+            Arguments.of(AppErrorType.APP_CHAT_REQUEST_NOT_ALLOWED, 403, "APP_CHAT_REQUEST_NOT_ALLOWED"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("requestErrors")
+    void testRefusedDecisionAnswersItsStatus(
+        AppErrorType appErrorType, int expectedStatus, String errorCode) throws Exception {
+
+        when(appConversationFacade.answerRequest(anyString(), anyString(), any())).thenThrow(
+            new ConfigurationException("Told to the viewer", appErrorType));
+
+        assertProblem(answerRequest("{\"approved\":true}"), expectedStatus, errorCode);
+    }
+
     @Test
     void testList() throws Exception {
         when(appConversationFacade.getConversations("support")).thenReturn(
@@ -427,6 +495,12 @@ class ByteChefAppConversationApiControllerIntTest {
                 .content(MESSAGE_BODY))
             .andExpect(status().isForbidden());
         mockMvc.perform(post(STOP_PATH, APP_INSTANCE_ID).session(session()))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(
+            post(ANSWER_PATH, APP_INSTANCE_ID)
+                .session(session())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"approved\":true}"))
             .andExpect(status().isForbidden());
 
         verifyNoInteractions(permissionService, appConversationFacade);
@@ -793,7 +867,13 @@ class ByteChefAppConversationApiControllerIntTest {
 
     private static AppConversationMessageDTO runningAnswer() {
         return new AppConversationMessageDTO(
-            "m2", AppConversationMessageRole.ASSISTANT, AppConversationMessageState.RUNNING, null, "", List.of());
+            "m2", AppConversationMessageRole.ASSISTANT, AppConversationMessageState.RUNNING, null, "", List.of(),
+            List.of());
+    }
+
+    private static MockHttpServletRequestBuilder answerRequest(String body) {
+        return withCsrf(post(ANSWER_PATH, APP_INSTANCE_ID)).contentType(MediaType.APPLICATION_JSON)
+            .content(body);
     }
 
     private static MockHttpSession session() {

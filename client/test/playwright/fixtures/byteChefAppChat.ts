@@ -27,10 +27,14 @@ export interface ByteChefAppChatI {
 
 export type ByteChefAppChatFixturesType = {
     chatApp: ByteChefAppChatI;
+    chatRequiresApproval: boolean;
 };
 
 export const byteChefAppChatTest = mergeTests(scriptedAgentsTest, byteChefAppTest).extend<ByteChefAppChatFixturesType>({
-    chatApp: async ({adminApi, cleanUpAfterwards, createByteChefApp, page, scriptedAgents, workspaceId}, use) => {
+    chatApp: async (
+        {adminApi, chatRequiresApproval, cleanUpAfterwards, createByteChefApp, page, scriptedAgents, workspaceId},
+        use
+    ) => {
         const tableName = `chat_${getRandomString().slice(0, 8)}`;
 
         cleanUpAfterwards(`drop the data tables ${tableName}`, () => dropDataTables(adminApi, workspaceId, tableName));
@@ -39,7 +43,11 @@ export const byteChefAppChatTest = mergeTests(scriptedAgentsTest, byteChefAppTes
 
         const agentTitle = `Request helper ${scriptedAgents.project.name}`;
 
-        await scriptedAgents.createListener(agentTitle);
+        if (chatRequiresApproval) {
+            await scriptedAgents.createAdder({requiresApproval: true, title: agentTitle});
+        } else {
+            await scriptedAgents.createListener(agentTitle);
+        }
 
         const {deploymentId, workflows} = await scriptedAgents.deploy();
 
@@ -94,4 +102,5 @@ export const byteChefAppChatTest = mergeTests(scriptedAgentsTest, byteChefAppTes
             open,
         });
     },
+    chatRequiresApproval: [false, {option: true}],
 });

@@ -29,6 +29,10 @@ public interface AppConversationMessageRepository extends ListCrudRepository<App
         SELECT COUNT(*) FROM app_conversation_message
           JOIN app_conversation ON app_conversation.id = app_conversation_message.conversation_id
          WHERE app_conversation_message.state = 0 AND app_conversation.user_id = :userId
+           AND NOT EXISTS (
+               SELECT 1 FROM app_conversation_request
+                WHERE app_conversation_request.message_id = app_conversation_message.id
+                  AND app_conversation_request.state = 0)
         """)
     int countRunningByUserId(@Param("userId") long userId);
 
@@ -72,6 +76,20 @@ public interface AppConversationMessageRepository extends ListCrudRepository<App
          WHERE id = :id AND state = 0 AND end_reason IS NULL AND job_id IS NULL
         """)
     int updateJobId(@Param("id") long id, @Param("jobId") long jobId);
+
+    @Modifying
+    @Query("UPDATE app_conversation_message SET last_waited_date = :lastWaitedDate WHERE id = :id AND state = 0")
+    int updateLastWaitedDate(@Param("id") long id, @Param("lastWaitedDate") Instant lastWaitedDate);
+
+    @Modifying
+    @Query("""
+        UPDATE app_conversation_message
+           SET text = :text, paused_text_length = :pausedTextLength, heartbeat_date = :heartbeatDate
+         WHERE id = :id AND state = 0
+        """)
+    int updatePausedText(
+        @Param("id") long id, @Param("text") String text, @Param("pausedTextLength") int pausedTextLength,
+        @Param("heartbeatDate") Instant heartbeatDate);
 
     @Modifying
     @Query("""

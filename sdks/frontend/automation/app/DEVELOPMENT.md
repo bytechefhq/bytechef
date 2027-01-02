@@ -234,8 +234,19 @@ The local registry is for trying the published package shape end to end:
 2. `npm run publish:library` (Terminal 2) builds the library and publishes it to that registry.
 3. In a consuming app, `npm install @bytechef/app@latest --registry http://localhost:4873`.
 
-**Publishing to npmjs is a manual step that you trigger yourself.** No script in this workspace publishes to npmjs;
-`publish:local` and `publish:library` only ever target the local registry.
+### Publishing to npm
+
+`@bytechef/app` and `create-bytechef-app` are published by someone with publish rights on npm, with
+[`sdks/publish-npm.sh`](https://github.com/bytechefhq/bytechef/blob/master/sdks/publish-npm.sh). Set the new version in
+`package.json` and merge it to master. Then, from the root of a clean checkout at the tip of master:
+
+```bash
+sdks/publish-npm.sh --dry-run app create-app
+sdks/publish-npm.sh app create-app
+```
+
+The order matters: a new app made by `create-bytechef-app` installs `@bytechef/app` from npm. The scripts of this
+workspace, `publish:local` and `publish:library`, only target the local registry.
 
 ## Server functions from a package: spike result (2026-10-07)
 

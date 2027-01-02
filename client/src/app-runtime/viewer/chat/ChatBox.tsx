@@ -20,6 +20,7 @@ interface ChatBoxProps {
     files: AddedFileI[];
     isDisabled: boolean;
     isSending: boolean;
+    isWaiting: boolean;
     isWorking: boolean;
     onAddFiles: (files: File[]) => void;
     onChange: (draft: ChatDraftI) => void;
@@ -29,6 +30,7 @@ interface ChatBoxProps {
 }
 
 const INPUT_METHOD_KEY_CODE = 229;
+const WAITING_BOX_TEXT = 'The agent waits for the answer above';
 const READERS_TEXT = "People who can see this project's executions can read these messages and files.";
 
 export const ChatBox = ({
@@ -37,6 +39,7 @@ export const ChatBox = ({
     files,
     isDisabled,
     isSending,
+    isWaiting,
     isWorking,
     onAddFiles,
     onChange,
@@ -92,7 +95,7 @@ export const ChatBox = ({
                 <textarea
                     aria-describedby={draft.isSuggestion ? 'chat-suggestion' : undefined}
                     aria-label="Message"
-                    className="field-sizing-content max-h-40 min-h-10 w-full resize-none border-0 bg-transparent px-1 text-sm outline-none focus:ring-0"
+                    className="field-sizing-content max-h-40 min-h-10 w-full resize-none border-0 bg-transparent px-1 text-sm outline-none read-only:cursor-default focus:ring-0"
                     onChange={({target}) =>
                         onChange({
                             isEdited: true,
@@ -101,7 +104,8 @@ export const ChatBox = ({
                         })
                     }
                     onKeyDown={sendWithEnter}
-                    placeholder="Write a message"
+                    placeholder={isWaiting ? WAITING_BOX_TEXT : 'Write a message'}
+                    readOnly={isWaiting}
                     rows={draft.isSuggestion ? 6 : 2}
                     value={draft.text}
                 />
@@ -132,7 +136,7 @@ export const ChatBox = ({
                 <div className="flex justify-between">
                     <ChatButton
                         aria-label="Attach files"
-                        disabled={isDisabled}
+                        disabled={isDisabled || isWaiting}
                         icon={<PaperclipIcon />}
                         onClick={() => fileInputRef.current?.click()}
                         ref={attachButtonRef}

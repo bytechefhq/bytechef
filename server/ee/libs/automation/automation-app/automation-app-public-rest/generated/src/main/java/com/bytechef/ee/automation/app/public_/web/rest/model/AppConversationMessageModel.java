@@ -6,6 +6,7 @@ import com.bytechef.ee.automation.app.public_.web.rest.model.AppChatFileModel;
 import com.bytechef.ee.automation.app.public_.web.rest.model.AppConversationEndReasonModel;
 import com.bytechef.ee.automation.app.public_.web.rest.model.AppConversationMessageRoleModel;
 import com.bytechef.ee.automation.app.public_.web.rest.model.AppConversationMessageStateModel;
+import com.bytechef.ee.automation.app.public_.web.rest.model.AppConversationRequestModel;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonTypeName;
@@ -44,6 +45,8 @@ public class AppConversationMessageModel {
   private String text;
 
   private List<@Valid AppChatFileModel> files = new ArrayList<>();
+
+  private List<@Valid AppConversationRequestModel> requests = new ArrayList<>();
 
   public AppConversationMessageModel() {
     super();
@@ -194,6 +197,35 @@ public class AppConversationMessageModel {
     this.files = files;
   }
 
+  public AppConversationMessageModel requests(List<@Valid AppConversationRequestModel> requests) {
+    this.requests = requests;
+    return this;
+  }
+
+  public AppConversationMessageModel addRequestsItem(AppConversationRequestModel requestsItem) {
+    if (this.requests == null) {
+      this.requests = new ArrayList<>();
+    }
+    this.requests.add(requestsItem);
+    return this;
+  }
+
+  /**
+   * The approvals and questions of an answer, the oldest first; absent without requests. The answer waits while the last one is open.
+   * @return requests
+   */
+  
+  @Schema(name = "requests", description = "The approvals and questions of an answer, the oldest first; absent without requests. The answer waits while the last one is open.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("requests")
+  public List<@Valid AppConversationRequestModel> getRequests() {
+    return requests;
+  }
+
+  @JsonProperty("requests")
+  public void setRequests(List<@Valid AppConversationRequestModel> requests) {
+    this.requests = requests;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -208,12 +240,13 @@ public class AppConversationMessageModel {
         Objects.equals(this.state, appConversationMessage.state) &&
         Objects.equals(this.endReason, appConversationMessage.endReason) &&
         Objects.equals(this.text, appConversationMessage.text) &&
-        Objects.equals(this.files, appConversationMessage.files);
+        Objects.equals(this.files, appConversationMessage.files) &&
+        Objects.equals(this.requests, appConversationMessage.requests);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, role, state, endReason, text, files);
+    return Objects.hash(id, role, state, endReason, text, files, requests);
   }
 
   @Override
@@ -226,6 +259,7 @@ public class AppConversationMessageModel {
     sb.append("    endReason: ").append(toIndentedString(endReason)).append("\n");
     sb.append("    text: ").append(toIndentedString(text)).append("\n");
     sb.append("    files: ").append(toIndentedString(files)).append("\n");
+    sb.append("    requests: ").append(toIndentedString(requests)).append("\n");
     sb.append("}");
     return sb.toString();
   }

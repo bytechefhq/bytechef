@@ -4,7 +4,15 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {Chat, type ChatProps} from '../template/src/components/chat/chat';
 import {openChat} from '../template/src/components/chat/open-chat';
-import {type ChatMessageI, endAnswer, openedAgents, resetChat, showChat, shownChat} from './fake-chat';
+import {
+    type ChatMessageI,
+    type ChatRequestI,
+    endAnswer,
+    openedAgents,
+    resetChat,
+    showChat,
+    shownChat,
+} from './fake-chat';
 import {chooseFile, click, getButton, removeAll, render, renderOnServer} from './render';
 
 const ANSWER: ChatMessageI = {
@@ -23,7 +31,35 @@ const QUESTION: ChatMessageI = {
     state: 'COMPLETED',
     text: 'Where is it?',
 };
+const APPROVAL: ChatRequestI = {
+    decider: 'PERSON',
+    description: null,
+    expiresDate: null,
+    id: 'r1',
+    kind: 'APPROVAL',
+    needsForm: false,
+    state: 'OPEN',
+    title: 'Refund <b>20 EUR</b>?',
+};
+const CHOICE: ChatRequestI = {
+    ...APPROVAL,
+    kind: 'QUESTION',
+    questions: [
+        {
+            header: null,
+            multiple: false,
+            options: [
+                {description: null, label: 'EU'},
+                {description: null, label: 'US'},
+            ],
+            text: 'Which region?',
+        },
+    ],
+    title: null,
+};
 const SUMMARY = {id: 'c1', isRunning: false, lastMessageDate: '2026-12-31T08:00:00Z', title: 'Where is it?'};
+
+const waitingFor = (request: ChatRequestI): ChatMessageI => ({...ANSWER, requests: [request], state: 'RUNNING'});
 
 const storedValues = new Map<string, string>();
 
@@ -227,6 +263,59 @@ describe('the message box', () => {
         await press(getBox(), 'Enter', init);
 
         expect(shownChat.send).not.toHaveBeenCalled();
+    });
+
+    it('asks for an approval, sends the decision once it is pressed and shows it in one line', async () => {
+        await show();
+        await change({isWaiting: true, isWorking: true, messages: [QUESTION, waitingFor(APPROVAL)]});
+
+        const card = getNamed('Approval');
+
+        expect(card.textContent).toContain('Refund <b>20 EUR</b>?');
+        expect(card.querySelector('b')).toBeNull();
+        expect(getBox().readOnly).toBe(true);
+        expect(getPane()!.textContent).toContain('The agent needs your answer.');
+        expect(getPane()!.textContent).not.toContain('Working');
+        expect(getButton('New chat')!.disabled).toBe(false);
+
+        await click(getButton('Reject')!);
+
+        expect(shownChat.answerRequest).toHaveBeenCalledExactlyOnceWith('r1', {approved: false});
+
+        await change({isWaiting: false, messages: [QUESTION, waitingFor({...APPROVAL, state: 'REJECTED'})]});
+
+        expect(getPane()!.textContent).toContain('Rejected: Refund <b>20 EUR</b>?');
+        expect(document.activeElement?.textContent).toBe('Rejected: Refund <b>20 EUR</b>?');
+        expect(getBox().readOnly).toBe(false);
+    });
+
+    it('sends the answers of a question', async () => {
+        await show();
+        await change({isWaiting: true, isWorking: true, messages: [QUESTION, waitingFor(CHOICE)]});
+
+        expect(getButton('Send answer')!.disabled).toBe(true);
+
+        await act(async () => document.querySelectorAll<HTMLElement>('input[type="radio"]')[1]!.click());
+        await click(getButton('Send answer')!);
+
+        expect(shownChat.answerRequest).toHaveBeenCalledExactlyOnceWith('r1', {answers: [{optionIndexes: [1]}]});
+    });
+
+    it('leads to the form when the request needs one, and shows no buttons', async () => {
+        const formUrl = 'https://bytechef.test/form';
+
+        await show();
+        await change({
+            isWaiting: true,
+            isWorking: true,
+            messages: [QUESTION, waitingFor({...APPROVAL, formUrl, needsForm: true})],
+        });
+
+        const link = getNamed('Approval').querySelector('a')!;
+
+        expect(link.href).toBe(formUrl);
+        expect(link.rel).toBe('noopener noreferrer');
+        expect(getNamed('Approval').querySelector('button')).toBeNull();
     });
 
     it('offers to stop while an answer runs', async () => {

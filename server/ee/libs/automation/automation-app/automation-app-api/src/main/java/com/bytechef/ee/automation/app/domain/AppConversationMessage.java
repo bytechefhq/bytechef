@@ -49,6 +49,12 @@ public class AppConversationMessage {
     @Column("job_id")
     private @Nullable Long jobId;
 
+    @Column("last_waited_date")
+    private @Nullable Instant lastWaitedDate;
+
+    @Column("paused_text_length")
+    private @Nullable Integer pausedTextLength;
+
     @Column("public_id")
     private String publicId;
 
@@ -119,6 +125,22 @@ public class AppConversationMessage {
 
     public void setJobId(@Nullable Long jobId) {
         this.jobId = jobId;
+    }
+
+    public @Nullable Instant getLastWaitedDate() {
+        return lastWaitedDate;
+    }
+
+    public void setLastWaitedDate(@Nullable Instant lastWaitedDate) {
+        this.lastWaitedDate = lastWaitedDate;
+    }
+
+    public @Nullable Integer getPausedTextLength() {
+        return pausedTextLength;
+    }
+
+    public void setPausedTextLength(@Nullable Integer pausedTextLength) {
+        this.pausedTextLength = pausedTextLength;
     }
 
     public String getPublicId() {

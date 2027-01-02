@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.chat;
 
 import com.bytechef.platform.job.sync.SseStreamBridge;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,6 +23,7 @@ final class AppChatStreamBridge implements SseStreamBridge {
 
     private final AppChatAnswerRegistry appChatAnswerRegistry;
     private final AppChatLiveAnswer appChatLiveAnswer;
+    private final AtomicBoolean ended = new AtomicBoolean();
 
     AppChatStreamBridge(AppChatAnswerRegistry appChatAnswerRegistry, AppChatLiveAnswer appChatLiveAnswer) {
         this.appChatAnswerRegistry = appChatAnswerRegistry;
@@ -39,24 +41,30 @@ final class AppChatStreamBridge implements SseStreamBridge {
 
     @Override
     public void onComplete() {
-        handle(() -> appChatAnswerRegistry.completeText(appChatLiveAnswer));
+        end(() -> appChatAnswerRegistry.completeText(appChatLiveAnswer));
     }
 
     @Override
     public void onSuspend() {
-        handle(() -> appChatAnswerRegistry.completeText(appChatLiveAnswer));
+        end(() -> appChatAnswerRegistry.pauseText(appChatLiveAnswer));
     }
 
     @Override
     public void onError(Throwable throwable) {
         log.debug("The stream of answer {} failed", appChatLiveAnswer.getAnswerId(), throwable);
 
-        handle(() -> appChatAnswerRegistry.completeText(appChatLiveAnswer));
+        end(() -> appChatAnswerRegistry.completeText(appChatLiveAnswer));
     }
 
     @Override
     public boolean receivesProgress() {
         return false;
+    }
+
+    private void end(Runnable runnable) {
+        if (ended.compareAndSet(false, true)) {
+            handle(runnable);
+        }
     }
 
     private void handle(Runnable runnable) {

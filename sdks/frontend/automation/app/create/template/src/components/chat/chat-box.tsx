@@ -11,6 +11,7 @@ interface ChatBoxProps {
     files: AddedFileI[];
     isDisabled: boolean;
     isSending: boolean;
+    isWaiting: boolean;
     isWorking: boolean;
     onAddFiles: (files: File[]) => void;
     onChange: (text: string) => void;
@@ -29,6 +30,7 @@ export function ChatBox({
     files,
     isDisabled,
     isSending,
+    isWaiting,
     isWorking,
     onAddFiles,
     onChange,
@@ -80,7 +82,8 @@ export function ChatBox({
                     className="field-sizing-content max-h-40 min-h-10 w-full resize-none bg-transparent px-1 text-base outline-none md:text-sm"
                     onChange={({target}) => onChange(target.value)}
                     onKeyDown={sendWithEnter}
-                    placeholder="Write a message"
+                    placeholder={isWaiting ? 'The agent waits for the answer above' : 'Write a message'}
+                    readOnly={isWaiting}
                     rows={2}
                     value={text}
                 />
@@ -113,7 +116,7 @@ export function ChatBox({
 
                             <Button
                                 aria-label="Attach files"
-                                disabled={isDisabled}
+                                disabled={isDisabled || isWaiting}
                                 onClick={() => fileInputRef.current?.click()}
                                 ref={attachButtonRef}
                                 size="icon-sm"

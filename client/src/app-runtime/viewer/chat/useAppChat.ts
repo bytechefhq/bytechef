@@ -2,10 +2,11 @@ import {generateUuid} from '@/shared/util/random-utils';
 import {useCallback, useEffect, useInsertionEffect, useRef, useState} from 'react';
 
 import {type AppChatOptionsI, type AppChatType, INITIAL_CHAT_STATE, createAppChat} from '../../shared/chat/appChat';
+import {findOpenRequest} from '../../shared/chat/chatTexts';
 import {createChatClient} from './chatClient';
 import {getErrorText} from './chatMessages';
 
-import type {ChatFileI} from '../../shared/chat/chatTypes';
+import type {ChatDecisionType, ChatFileI} from '../../shared/chat/chatTypes';
 
 interface UseAppChatOptionsI extends Pick<
     AppChatOptionsI,
@@ -28,6 +29,10 @@ export function useAppChat({
     const callbacksRef = useRef({onAnswered, onFilesMissing, onSessionEnded});
     const chatRef = useRef<AppChatType>(undefined);
 
+    const answerRequest = useCallback(
+        (requestId: string, decision: ChatDecisionType) => void chatRef.current?.answerRequest(requestId, decision),
+        []
+    );
     const deleteConversation = useCallback(
         async (id: string) => (await chatRef.current?.deleteConversation(id)) ?? false,
         []
@@ -80,11 +85,13 @@ export function useAppChat({
 
     return {
         ...state,
+        answerRequest,
         deleteConversation,
         isWorking: state.messages.at(-1)?.state === 'RUNNING',
         loadConversations,
         newChat,
         openConversation,
+        openRequest: findOpenRequest(state.messages.at(-1)),
         reload,
         send,
         stop,

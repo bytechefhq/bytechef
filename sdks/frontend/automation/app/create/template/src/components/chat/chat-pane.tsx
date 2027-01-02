@@ -1,4 +1,4 @@
-import {getEndText, useAgentChat} from '@bytechef/app/chat';
+import {type ChatRequestI, findOpenRequest, getEndText, getRequestNote, useAgentChat} from '@bytechef/app/chat';
 import {HistoryIcon, XIcon} from 'lucide-react';
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 
@@ -36,10 +36,13 @@ export default function ChatPane({agent: agentKey, isShown, onAnswered, onClose,
     const listButtonRef = useRef<HTMLButtonElement>(null);
     const paneRef = useRef<HTMLElement>(null);
 
-    const {agent, error, isSending, isWorking, messages, needsSignIn} = chat;
+    const {agent, error, isSending, isWaiting, isWorking, messages, needsSignIn} = chat;
 
     const lastMessage = messages.at(-1);
 
+    const openRequest = findOpenRequest(lastMessage);
+
+    const isBusy = isWorking && !isWaiting;
     const isEmpty = agent !== undefined && messages.length === 0;
 
     if (opening && opening.count !== openingCount) {
@@ -127,7 +130,7 @@ export default function ChatPane({agent: agentKey, isShown, onAnswered, onClose,
                 )}
 
                 <Button
-                    disabled={isListShown || isSending || isWorking || messages.length === 0}
+                    disabled={isListShown || isSending || isBusy || messages.length === 0}
                     onClick={startNewChat}
                     size="sm"
                     type="button"
@@ -155,7 +158,7 @@ export default function ChatPane({agent: agentKey, isShown, onAnswered, onClose,
                     error={chat.listError}
                     isLoading={chat.isLoadingConversations}
                     isSending={isSending}
-                    isWorking={isWorking}
+                    isWorking={isBusy}
                     onBack={() => showChat('list')}
                     onDelete={chat.deleteConversation}
                     onOpen={(id) => void openEarlierChat(id)}
@@ -164,9 +167,11 @@ export default function ChatPane({agent: agentKey, isShown, onAnswered, onClose,
             ) : (
                 <>
                     <ChatThread
+                        isAnswering={chat.isAnswering}
                         isConnecting={chat.isConnecting}
                         isWorking={isWorking}
                         messages={messages}
+                        onAnswer={(requestId, decision) => void chat.answerRequest(requestId, decision)}
                         onDownload={chat.downloadFile}
                     >
                         {chat.isLoading && !agent && (
@@ -228,6 +233,7 @@ export default function ChatPane({agent: agentKey, isShown, onAnswered, onClose,
                         files={chat.files}
                         isDisabled={!agent || isSending || needsSignIn}
                         isSending={isSending}
+                        isWaiting={isWaiting}
                         isWorking={isWorking}
                         onAddFiles={chat.addFiles}
                         onChange={setText}
@@ -241,10 +247,16 @@ export default function ChatPane({agent: agentKey, isShown, onAnswered, onClose,
             )}
 
             <p className="sr-only" role="status">
+                {openRequest && getOpenRequestText(openRequest)}
+
                 {isAnswered && !isWorking && lastMessage && (getEndText(lastMessage) ?? 'The answer is finished.')}
             </p>
         </section>
     );
+}
+
+function getOpenRequestText(request: ChatRequestI) {
+    return request.decider === 'PERSON' ? 'The agent needs your answer.' : getRequestNote(request);
 }
 
 function getSignInAddress() {

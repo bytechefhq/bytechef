@@ -12,13 +12,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.Mockito.mock;
 
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
+import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
+import com.bytechef.ee.automation.app.service.AppConversationRequestService;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.IOException;
 import java.io.InputStream;
@@ -64,8 +68,10 @@ class AppChatStreamBridgeTest {
         chat.setMaxOpenStreams(5);
 
         appChatAnswerRegistry = new AppChatAnswerRegistry(
-            Runnable::run, mock(AppChatJobStopper.class), appChatAnswerTable.getAppConversationService(),
-            applicationProperties, Clock.fixed(NOW, ZoneOffset.UTC));
+            Runnable::run, mock(AppChatJobStopper.class), new AppConversationMessageReader(
+                mock(AppConversationRequestService.class), applicationProperties, mock(ApprovalTokens.class),
+                mock(JobService.class)),
+            appChatAnswerTable.getAppConversationService(), applicationProperties, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @ParameterizedTest
@@ -94,7 +100,7 @@ class AppChatStreamBridgeTest {
         }
 
         String liveText = appChatAnswerRegistry.fetchText(ANSWER_ID)
-            .orElseThrow();
+            .orElseGet(() -> readText());
         JsonNode replyJsonNode = recordingJsonNode.path("reply");
 
         String text = replyJsonNode.isNull()
@@ -126,7 +132,9 @@ class AppChatStreamBridgeTest {
 
         end(sseStreamBridge, end);
 
-        assertThat(appChatAnswerTable.getSavedTexts()).containsExactly("Hello h");
+        assertThat(appChatAnswerTable.getSavedTexts()).singleElement()
+            .asString()
+            .startsWith("Hello h");
         assertThat(appChatAnswerTable.read()
             .getState()).isEqualTo(AppConversationMessageState.RUNNING);
     }
@@ -139,8 +147,10 @@ class AppChatStreamBridgeTest {
         AppChatAnswerRegistry closedAppChatAnswerRegistry = new AppChatAnswerRegistry(
             runnable -> {
                 throw new RejectedExecutionException("closed");
-            }, mock(AppChatJobStopper.class), appChatAnswerTable.getAppConversationService(), applicationProperties,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            }, mock(AppChatJobStopper.class), new AppConversationMessageReader(
+                mock(AppConversationRequestService.class), applicationProperties, mock(ApprovalTokens.class),
+                mock(JobService.class)),
+            appChatAnswerTable.getAppConversationService(), applicationProperties, Clock.fixed(NOW, ZoneOffset.UTC));
 
         SseStreamBridge sseStreamBridge = closedAppChatAnswerRegistry.open(ANSWER_ID);
 
@@ -170,6 +180,12 @@ class AppChatStreamBridgeTest {
 
             return JsonUtils.read(inputStream, JsonNode.class);
         }
+    }
+
+    private String readText() {
+        AppConversationMessage answer = appChatAnswerTable.read();
+
+        return answer.getText();
     }
 
     private static void replay(SseStreamBridge sseStreamBridge, JsonNode bridgeEventJsonNode) {

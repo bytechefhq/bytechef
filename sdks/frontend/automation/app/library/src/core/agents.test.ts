@@ -46,6 +46,13 @@ const ANSWERED_CALLS: AgentCallType[] = [
         {id: CONVERSATION_ID, messages: []},
     ],
     [
+        'answerRequest',
+        (agents) => agents.answerRequest('support', CONVERSATION_ID, 'r 1', {approved: true}),
+        'POST',
+        `/conversations/${CONVERSATION_ID}/requests/r%201/answer`,
+        ANSWER,
+    ],
+    [
         'sendMessage',
         (agents) => agents.sendMessage('support', CONVERSATION_ID, {clientMessageId: MESSAGE_ID, text: 'Hi'}),
         'POST',
@@ -127,6 +134,9 @@ describe('agents', () => {
 
         for (const segment of ['', '.', '..', undefined as unknown as string]) {
             await expect(agents.getChat(segment)).rejects.toMatchObject({code: 'INVALID_PATH'});
+            await expect(
+                agents.answerRequest('support', CONVERSATION_ID, segment, {approved: true})
+            ).rejects.toMatchObject({code: 'INVALID_PATH'});
             await expect(agents.stopAnswer('support', segment)).rejects.toMatchObject({code: 'INVALID_PATH'});
             await expect(agents.getFile('support', segment)).rejects.toMatchObject({code: 'INVALID_PATH'});
         }

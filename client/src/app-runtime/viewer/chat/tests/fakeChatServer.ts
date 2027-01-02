@@ -1,6 +1,6 @@
 import {vi} from 'vitest';
 
-import type {ChatMessageI} from '../../../shared/chat/chatTypes';
+import type {ChatMessageI, ChatRequestI} from '../../../shared/chat/chatTypes';
 
 export const CONVERSATION_ID = '11111111-2222-4333-8444-555555555555';
 
@@ -14,6 +14,17 @@ export const RUNNING_ANSWER: ChatMessageI = {
     text: '',
 };
 
+export const APPROVAL: ChatRequestI = {
+    decider: 'PERSON',
+    description: 'Order 7 for <b>20 EUR</b>',
+    expiresDate: null,
+    id: 'r1',
+    kind: 'APPROVAL',
+    needsForm: false,
+    state: 'OPEN',
+    title: 'Refund the order?',
+};
+
 export const QUESTION: ChatMessageI = {endReason: null, id: 'm1', role: 'USER', state: 'COMPLETED', text: 'Add'};
 
 export function toProblem(status: number, errorCode: string, detail = 'No') {
@@ -22,6 +33,7 @@ export function toProblem(status: number, errorCode: string, detail = 'No') {
 
 export function createFakeChatServer() {
     const answers = {
+        answer: () => Response.json(RUNNING_ANSWER, {status: 202}),
         chat: () =>
             Response.json({
                 agentLabel: 'Order helper',
@@ -36,7 +48,7 @@ export function createFakeChatServer() {
         message: () => Response.json(RUNNING_ANSWER, {status: 202}),
         stop: () => new Response(null, {status: 204}),
     } as Record<
-        'chat' | 'conversation' | 'conversations' | 'delete' | 'message' | 'stop',
+        'answer' | 'chat' | 'conversation' | 'conversations' | 'delete' | 'message' | 'stop',
         () => Promise<Response> | Response
     >;
 
@@ -55,6 +67,10 @@ export function createFakeChatServer() {
             return await answers.chat();
         }
 
+        if (url.endsWith('/answer')) {
+            return await answers.answer();
+        }
+
         if (url.endsWith('/messages')) {
             return await answers.message();
         }
@@ -70,6 +86,7 @@ export function createFakeChatServer() {
     return {
         answers,
         fetchMock,
+        getAnswers: () => getRequests(/\/answer$/),
         getDeletes: () =>
             fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => String(url)),
         getMessages: () => getRequests(/\/messages$/),

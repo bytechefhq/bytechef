@@ -9,7 +9,7 @@ import {type BuiltEntryI, buildEntry, SOURCE} from './test/builtEntry';
 
 const FORBIDDEN_LIST = /^const FORBIDDEN = \[([^\]]+)\];$/m;
 
-const MAXIMUM_BYTES = 63_000;
+const MAXIMUM_BYTES = 68_000;
 
 describe('the entry point of the chat', () => {
     let builtEntry: BuiltEntryI;

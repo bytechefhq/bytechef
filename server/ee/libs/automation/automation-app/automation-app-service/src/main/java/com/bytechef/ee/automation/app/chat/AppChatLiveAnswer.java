@@ -8,15 +8,22 @@
 package com.bytechef.ee.automation.app.chat;
 
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
+import com.bytechef.ee.automation.app.domain.AppConversationRequest;
+import com.bytechef.ee.automation.app.domain.AppConversationRequestDecider;
+import com.bytechef.ee.automation.app.domain.AppConversationRequestState;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
+import com.bytechef.ee.automation.app.dto.AppConversationRequestDTO;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -26,6 +33,7 @@ import org.jspecify.annotations.Nullable;
  */
 final class AppChatLiveAnswer {
 
+    private static final String PAUSE = "\n\n";
     private static final Duration WORKING_INTERVAL = Duration.ofSeconds(15);
 
     private final long answerId;
@@ -44,6 +52,9 @@ final class AppChatLiveAnswer {
     private @Nullable AppConversationMessageDTO end;
     private boolean held;
     private Instant lastSaveDate;
+    private boolean paused;
+    private Set<RequestKey> requestKeys = Set.of();
+    private List<AppConversationRequestDTO> requests = List.of();
     private boolean tooLong;
 
     AppChatLiveAnswer(
@@ -75,6 +86,21 @@ final class AppChatLiveAnswer {
             }
 
             return appendFiltered(appChatFileAddressFilter.finish());
+        }
+    }
+
+    void appendPause() {
+        synchronized (lock) {
+            if (closed || tooLong || StringUtils.isBlank(text) || text.length() + PAUSE.length() > maxLength ||
+                text.toString()
+                    .endsWith(PAUSE)) {
+
+                return;
+            }
+
+            text.append(PAUSE);
+
+            changed = true;
         }
     }
 
@@ -127,6 +153,14 @@ final class AppChatLiveAnswer {
         return textStored;
     }
 
+    boolean hasRequests(List<AppConversationRequest> appConversationRequests) {
+        Set<RequestKey> newRequestKeys = getRequestKeys(appConversationRequests);
+
+        synchronized (lock) {
+            return newRequestKeys.equals(requestKeys);
+        }
+    }
+
     boolean hold() {
         synchronized (lock) {
             if (closed) {
@@ -151,9 +185,27 @@ final class AppChatLiveAnswer {
         }
     }
 
+    boolean isPaused() {
+        synchronized (lock) {
+            return paused;
+        }
+    }
+
     boolean isSaveDue(Instant now, Duration heartbeatInterval) {
         synchronized (lock) {
             return changed || !now.isBefore(lastSaveDate.plus(heartbeatInterval));
+        }
+    }
+
+    void letGo() {
+        synchronized (lock) {
+            held = false;
+        }
+    }
+
+    void markPaused() {
+        synchronized (lock) {
+            paused = true;
         }
     }
 
@@ -184,7 +236,7 @@ final class AppChatLiveAnswer {
             int length = text.length();
 
             if (subscription.position < 0) {
-                AppConversationMessageDTO snapshot = subscription.toMessage(text.toString());
+                AppConversationMessageDTO snapshot = subscription.toMessage(text.toString(), requests);
 
                 subscription.position = length;
 
@@ -244,6 +296,25 @@ final class AppChatLiveAnswer {
                 for (Subscription subscription : subscriptions) {
                     subscription.position = -1;
                 }
+            }
+        }
+    }
+
+    void setRequests(
+        List<AppConversationRequest> appConversationRequests, List<AppConversationRequestDTO> newRequests) {
+
+        Set<RequestKey> newRequestKeys = getRequestKeys(appConversationRequests);
+
+        synchronized (lock) {
+            if (newRequestKeys.equals(requestKeys)) {
+                return;
+            }
+
+            requestKeys = newRequestKeys;
+            requests = List.copyOf(newRequests);
+
+            for (Subscription subscription : subscriptions) {
+                subscription.position = -1;
             }
         }
     }
@@ -311,6 +382,18 @@ final class AppChatLiveAnswer {
         return true;
     }
 
+    private static Set<RequestKey> getRequestKeys(List<AppConversationRequest> appConversationRequests) {
+        return appConversationRequests.stream()
+            .map(appConversationRequest -> new RequestKey(
+                appConversationRequest.getId(), appConversationRequest.getState(),
+                appConversationRequest.getDecider()))
+            .collect(Collectors.toSet());
+    }
+
+    private record RequestKey(
+        long id, AppConversationRequestState state, AppConversationRequestDecider decider) {
+    }
+
     static final class Subscription {
 
         private final AppChatListener appChatListener;
@@ -339,9 +422,10 @@ final class AppChatLiveAnswer {
             return userId;
         }
 
-        private AppConversationMessageDTO toMessage(String text) {
+        private AppConversationMessageDTO toMessage(String text, List<AppConversationRequestDTO> requests) {
             return new AppConversationMessageDTO(
-                message.id(), message.role(), message.state(), message.endReason(), text, message.files());
+                message.id(), message.role(), message.state(), message.endReason(), text, message.files(),
+                requests);
         }
     }
 }

@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {SessionEndedError} from '../../callSender';
 import {createChatClient} from '../chatClient';
-import {CONVERSATION_ID, RUNNING_ANSWER, createFakeChatServer, toProblem} from './fakeChatServer';
+import {APPROVAL, CONVERSATION_ID, RUNNING_ANSWER, createFakeChatServer, toProblem} from './fakeChatServer';
 import {FakeEventSource} from './fakeEventSource';
 
 import type {ChatMessageI} from '../../../shared/chat/chatTypes';
@@ -68,6 +68,51 @@ describe('followAnswer', () => {
 
         vi.unstubAllGlobals();
         vi.useRealTimers();
+    });
+
+    it('takes a new request of a snapshot and never opens a closed one again', async () => {
+        follow();
+
+        const emitRequests = (state: 'ANSWERED' | 'APPROVED' | 'OPEN') =>
+            FakeEventSource.last.emit('snapshot', {
+                message: {...RUNNING_ANSWER, requests: [{...APPROVAL, state}], text: 'It is'},
+            });
+
+        emitRequests('OPEN');
+        emitRequests('APPROVED');
+        emitRequests('OPEN');
+        snapshot('It is');
+
+        expect(messages.map(({requests}) => requests?.[0].state)).toEqual(['OPEN', 'APPROVED']);
+    });
+
+    it('takes a request that was opened again from the conversation', async () => {
+        follow();
+
+        const emitRequests = (state: 'APPROVED' | 'OPEN') =>
+            FakeEventSource.last.emit('snapshot', {
+                message: {...RUNNING_ANSWER, requests: [{...APPROVAL, state}], text: 'It is'},
+            });
+
+        store({requests: [{...APPROVAL, state: 'OPEN'}], text: 'It is'});
+
+        emitRequests('APPROVED');
+        emitRequests('OPEN');
+
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(messages.map(({requests}) => requests?.[0].state)).toEqual(['APPROVED', 'OPEN']);
+    });
+
+    it('goes on with the text after a snapshot it did not take', async () => {
+        follow();
+
+        snapshot('It is');
+        snapshot('It');
+
+        FakeEventSource.last.emit('text', {offset: 2, text: ' is 42'});
+
+        expect(messages.at(-1)?.text).toBe('It is 42');
     });
 
     it('knows all recorded chats', () => {

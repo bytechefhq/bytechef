@@ -10,6 +10,7 @@ import type {
     AgentFile,
     AgentMessage,
     AgentMessageInput,
+    AgentRequestDecision,
 } from './types';
 
 /**
@@ -17,6 +18,17 @@ import type {
  * `userToken`; without one a call throws `APP_USER_REQUIRED`.
  */
 export interface AgentsApi {
+    /**
+     * Answers an open request of the running answer, which goes on then. Only a request with the decider `PERSON` that needs no
+     * form can be answered here.
+     */
+    answerRequest(
+        agentKey: string,
+        conversationId: string,
+        requestId: string,
+        decision: AgentRequestDecision,
+        options?: CallOptions
+    ): Promise<AgentMessage>;
     deleteConversation(agentKey: string, conversationId: string, options?: CallOptions): Promise<void>;
     /** Deletes a file that no message has taken yet. */
     deleteFile(agentKey: string, fileId: string, options?: CallOptions): Promise<void>;
@@ -51,7 +63,7 @@ export interface AgentsApi {
 const EVENT_STREAM_TYPE = 'text/event-stream';
 
 const PATH_HELP =
-    "The key of an agent and the id of a conversation or a file must be a text, and neither may be empty, '.' or '..'";
+    "The key of an agent and the id of a conversation, a request or a file must be a text, and none may be empty, '.' or '..'";
 
 function agentPath(agentKey: string): string {
     return `/agents/${encodePathSegment(agentKey, PATH_HELP)}`;
@@ -73,6 +85,12 @@ function isEventStream(headers: Record<string, string> | undefined): boolean {
 
 export function createAgentsApi(request: Requester): AgentsApi {
     return {
+        async answerRequest(agentKey, conversationId, requestId, decision, {signal} = {}) {
+            const path = `${conversationPath(agentKey, conversationId)}/requests/${encodePathSegment(requestId, PATH_HELP)}/answer`;
+
+            return expectObject<AgentMessage>(await request({body: decision, method: 'POST', path, signal}), path);
+        },
+
         async deleteConversation(agentKey, conversationId, {signal} = {}) {
             await request({method: 'DELETE', path: conversationPath(agentKey, conversationId), signal});
         },

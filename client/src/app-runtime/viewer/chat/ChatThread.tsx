@@ -8,8 +8,9 @@ import {
 } from '@assistant-ui/react';
 import {type ReactNode, createContext, useContext, useMemo} from 'react';
 
-import {CONNECTING_TEXT, WORKING_TEXT, getEndText} from '../../shared/chat/chatTexts';
+import {CONNECTING_TEXT, WORKING_TEXT, findOpenRequest, getEndText, isContinuing} from '../../shared/chat/chatTexts';
 import {SentFiles} from './ChatFileList';
+import {ChatRequestCard} from './ChatRequestCard';
 import {ChatText} from './ChatText';
 
 import type {ChatMessageI} from '../../shared/chat/chatTypes';
@@ -37,7 +38,7 @@ const ChatMessage = () => {
         return null;
     }
 
-    const {files, role, state, text} = chatMessage;
+    const {files, requests = [], role, state, text} = chatMessage;
 
     if (role === 'USER') {
         return (
@@ -52,6 +53,7 @@ const ChatMessage = () => {
     }
 
     const endText = getEndText(chatMessage);
+    const isWaiting = findOpenRequest(chatMessage) !== undefined;
 
     return (
         <MessagePrimitive.Root className="flex flex-col gap-2">
@@ -59,7 +61,11 @@ const ChatMessage = () => {
 
             {text && <MessagePrimitive.Parts components={MESSAGE_PARTS} />}
 
-            {state === 'RUNNING' && (isConnecting || !text) && (
+            {requests.map((request) => (
+                <ChatRequestCard key={request.id} request={request} />
+            ))}
+
+            {state === 'RUNNING' && (isConnecting || (!isWaiting && isContinuing(chatMessage))) && (
                 <p className="animate-pulse text-sm text-content-neutral-secondary">
                     {isConnecting ? CONNECTING_TEXT : WORKING_TEXT}
                 </p>

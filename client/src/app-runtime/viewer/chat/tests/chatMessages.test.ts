@@ -17,8 +17,8 @@ describe('getEndText', () => {
         ['STOPPED', null, 'Stopped'],
         ['STOPPED', 'TIME_LIMIT', 'Stopped: the answer took too long.'],
         ['STOPPED', 'TOO_LONG', 'Stopped: the answer became too long.'],
-        ['STOPPED', 'APPROVAL', 'Stopped: the agent needed an approval, which this chat cannot ask for yet.'],
-        ['STOPPED', 'QUESTION', 'Stopped: the agent asked a question, which this chat cannot show yet.'],
+        ['STOPPED', 'APPROVAL', 'Stopped: the agent needed an approval, which this chat cannot ask for.'],
+        ['STOPPED', 'QUESTION', 'Stopped: the agent asked a question, which this chat cannot show.'],
     ])('names the end %s %s', (state, endReason, text) => {
         expect(getEndText({endReason, id: 'm2', role: 'ASSISTANT', state, text: ''})).toBe(text);
     });

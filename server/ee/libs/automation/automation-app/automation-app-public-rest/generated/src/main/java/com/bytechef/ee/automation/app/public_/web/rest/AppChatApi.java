@@ -11,6 +11,7 @@ import com.bytechef.ee.automation.app.public_.web.rest.model.AppConversationMess
 import com.bytechef.ee.automation.app.public_.web.rest.model.AppConversationModel;
 import com.bytechef.ee.automation.app.public_.web.rest.model.AppConversationSummaryModel;
 import com.bytechef.ee.automation.app.public_.web.rest.model.AppMessageInputModel;
+import com.bytechef.ee.automation.app.public_.web.rest.model.AppRequestDecisionInputModel;
 import com.bytechef.ee.automation.app.public_.web.rest.model.ErrorModel;
 import java.util.UUID;
 import io.swagger.v3.oas.annotations.ExternalDocumentation;
@@ -48,6 +49,139 @@ public interface AppChatApi {
     default Optional<NativeWebRequest> getRequest() {
         return Optional.empty();
     }
+
+    String PATH_ANSWER_REQUEST = "/agents/{agentKey}/conversations/{conversationId}/requests/{requestId}/answer";
+    /**
+     * POST /agents/{agentKey}/conversations/{conversationId}/requests/{requestId}/answer : Answers a request
+     * Answers a request the running answer waits for, and the answer goes on. An approval takes approved, a question takes answers. Only an open request with the decider PERSON that needs no form can be answered here.
+     *
+     * @param agentKey The key under which an agent is bound to the app. (required)
+     * @param conversationId The id of a conversation, a UUID. (required)
+     * @param requestId The id of a request. (required)
+     * @param appRequestDecisionInputModel  (required)
+     * @return The answer that goes on. (status code 202)
+     *         or Bad request (status code 400)
+     *         or Unauthorized (status code 401)
+     *         or Forbidden (status code 403)
+     *         or Not found (status code 404)
+     *         or Conflict (status code 409)
+     *         or Content too large (status code 413)
+     *         or Unsupported media type (status code 415)
+     *         or Too many requests (status code 429)
+     *         or Internal server error (status code 500)
+     */
+    @Operation(
+        operationId = "answerRequest",
+        summary = "Answers a request",
+        description = "Answers a request the running answer waits for, and the answer goes on. An approval takes approved, a question takes answers. Only an open request with the decider PERSON that needs no form can be answered here.",
+        tags = { "app-chat" },
+        responses = {
+            @ApiResponse(responseCode = "202", description = "The answer that goes on.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = AppConversationMessageModel.class))
+            }),
+            @ApiResponse(responseCode = "400", description = "Bad request", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "404", description = "Not found", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "409", description = "Conflict", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "413", description = "Content too large", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "415", description = "Unsupported media type", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "429", description = "Too many requests", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            })
+        },
+        security = {
+            @SecurityRequirement(name = "userToken"),
+            @SecurityRequirement(name = "bearerAuth")
+        }
+    )
+    @RequestMapping(
+        method = RequestMethod.POST,
+        value = AppChatApi.PATH_ANSWER_REQUEST,
+        produces = { "application/json" },
+        consumes = { "application/json" }
+    )
+    default ResponseEntity<AppConversationMessageModel> answerRequest(
+        @Parameter(name = "agentKey", description = "The key under which an agent is bound to the app.", required = true, in = ParameterIn.PATH) @PathVariable("agentKey") String agentKey,
+        @Parameter(name = "conversationId", description = "The id of a conversation, a UUID.", required = true, in = ParameterIn.PATH) @PathVariable("conversationId") UUID conversationId,
+        @Parameter(name = "requestId", description = "The id of a request.", required = true, in = ParameterIn.PATH) @PathVariable("requestId") String requestId,
+        @Parameter(name = "AppRequestDecisionInputModel", description = "", required = true) @Valid @RequestBody AppRequestDecisionInputModel appRequestDecisionInputModel
+    ) {
+        getRequest().ifPresent(request -> {
+            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"id\" : \"id\", \"role\" : \"USER\", \"state\" : \"RUNNING\", \"endReason\" : \"\", \"text\" : \"text\", \"files\" : [ { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" }, { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" } ], \"requests\" : [ { \"id\" : \"id\", \"kind\" : \"APPROVAL\", \"state\" : \"OPEN\", \"decider\" : \"PERSON\", \"title\" : \"title\", \"description\" : \"description\", \"expiresDate\" : \"2000-01-23T04:56:07.000+00:00\", \"needsForm\" : true, \"questions\" : [ { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true }, { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true } ], \"formUrl\" : \"formUrl\" }, { \"id\" : \"id\", \"kind\" : \"APPROVAL\", \"state\" : \"OPEN\", \"decider\" : \"PERSON\", \"title\" : \"title\", \"description\" : \"description\", \"expiresDate\" : \"2000-01-23T04:56:07.000+00:00\", \"needsForm\" : true, \"questions\" : [ { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true }, { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true } ], \"formUrl\" : \"formUrl\" } ] }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+            }
+        });
+        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
+
+    }
+
 
     String PATH_DELETE_CHAT_FILE = "/agents/{agentKey}/files/{fileId}";
     /**
@@ -472,7 +606,7 @@ public interface AppChatApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : \"id\", \"messages\" : [ { \"id\" : \"id\", \"role\" : \"USER\", \"state\" : \"RUNNING\", \"endReason\" : \"\", \"text\" : \"text\", \"files\" : [ { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" }, { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" } ] }, { \"id\" : \"id\", \"role\" : \"USER\", \"state\" : \"RUNNING\", \"endReason\" : \"\", \"text\" : \"text\", \"files\" : [ { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" }, { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" } ] } ] }";
+                    String exampleString = "{ \"id\" : \"id\", \"messages\" : [ { \"id\" : \"id\", \"role\" : \"USER\", \"state\" : \"RUNNING\", \"endReason\" : \"\", \"text\" : \"text\", \"files\" : [ { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" }, { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" } ], \"requests\" : [ { \"id\" : \"id\", \"kind\" : \"APPROVAL\", \"state\" : \"OPEN\", \"decider\" : \"PERSON\", \"title\" : \"title\", \"description\" : \"description\", \"expiresDate\" : \"2000-01-23T04:56:07.000+00:00\", \"needsForm\" : true, \"questions\" : [ { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true }, { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true } ], \"formUrl\" : \"formUrl\" }, { \"id\" : \"id\", \"kind\" : \"APPROVAL\", \"state\" : \"OPEN\", \"decider\" : \"PERSON\", \"title\" : \"title\", \"description\" : \"description\", \"expiresDate\" : \"2000-01-23T04:56:07.000+00:00\", \"needsForm\" : true, \"questions\" : [ { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true }, { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true } ], \"formUrl\" : \"formUrl\" } ] }, { \"id\" : \"id\", \"role\" : \"USER\", \"state\" : \"RUNNING\", \"endReason\" : \"\", \"text\" : \"text\", \"files\" : [ { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" }, { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" } ], \"requests\" : [ { \"id\" : \"id\", \"kind\" : \"APPROVAL\", \"state\" : \"OPEN\", \"decider\" : \"PERSON\", \"title\" : \"title\", \"description\" : \"description\", \"expiresDate\" : \"2000-01-23T04:56:07.000+00:00\", \"needsForm\" : true, \"questions\" : [ { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true }, { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true } ], \"formUrl\" : \"formUrl\" }, { \"id\" : \"id\", \"kind\" : \"APPROVAL\", \"state\" : \"OPEN\", \"decider\" : \"PERSON\", \"title\" : \"title\", \"description\" : \"description\", \"expiresDate\" : \"2000-01-23T04:56:07.000+00:00\", \"needsForm\" : true, \"questions\" : [ { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true }, { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true } ], \"formUrl\" : \"formUrl\" } ] } ] }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
@@ -780,7 +914,7 @@ public interface AppChatApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"id\" : \"id\", \"role\" : \"USER\", \"state\" : \"RUNNING\", \"endReason\" : \"\", \"text\" : \"text\", \"files\" : [ { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" }, { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" } ] }";
+                    String exampleString = "{ \"id\" : \"id\", \"role\" : \"USER\", \"state\" : \"RUNNING\", \"endReason\" : \"\", \"text\" : \"text\", \"files\" : [ { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" }, { \"id\" : \"id\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"JPEG\" } ], \"requests\" : [ { \"id\" : \"id\", \"kind\" : \"APPROVAL\", \"state\" : \"OPEN\", \"decider\" : \"PERSON\", \"title\" : \"title\", \"description\" : \"description\", \"expiresDate\" : \"2000-01-23T04:56:07.000+00:00\", \"needsForm\" : true, \"questions\" : [ { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true }, { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true } ], \"formUrl\" : \"formUrl\" }, { \"id\" : \"id\", \"kind\" : \"APPROVAL\", \"state\" : \"OPEN\", \"decider\" : \"PERSON\", \"title\" : \"title\", \"description\" : \"description\", \"expiresDate\" : \"2000-01-23T04:56:07.000+00:00\", \"needsForm\" : true, \"questions\" : [ { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true }, { \"header\" : \"header\", \"text\" : \"text\", \"options\" : [ { \"label\" : \"label\", \"description\" : \"description\" }, { \"label\" : \"label\", \"description\" : \"description\" } ], \"multiple\" : true } ], \"formUrl\" : \"formUrl\" } ] }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }

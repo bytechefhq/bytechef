@@ -11,6 +11,7 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.chat.AppChatEmitterListener;
 import com.bytechef.ee.automation.app.chat.AppChatListener;
+import com.bytechef.ee.automation.app.chat.AppChatRequestDecision;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConversationFileType;
 import com.bytechef.ee.automation.app.dto.AppChatFileContentDTO;
@@ -21,6 +22,7 @@ import com.bytechef.ee.automation.app.facade.AppConversationFacade;
 import com.bytechef.ee.automation.app.security.AppCallRateLimiter;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppStreamAccess;
+import com.bytechef.ee.automation.app.table.AppChatRequestDecisionReader;
 import com.bytechef.ee.automation.app.table.AppFileNameHeader;
 import com.bytechef.ee.automation.app.table.AppFileUploadRequests;
 import com.bytechef.ee.automation.app.table.AppTableCallReader;
@@ -70,6 +72,8 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnEEVersion
 public class AppConversationApiController extends AbstractAppApiController {
 
+    private static final String ANSWER_PATH =
+        "/agents/{agentKey}/conversations/{conversationId}/requests/{requestId}/answer";
     private static final String CHAT_PATH = "/agents/{agentKey}/chat";
     private static final String CONVERSATIONS_PATH = "/agents/{agentKey}/conversations";
     private static final String CONVERSATION_PATH = CONVERSATIONS_PATH + "/{conversationId}";
@@ -104,6 +108,25 @@ public class AppConversationApiController extends AbstractAppApiController {
         this.applicationProperties = applicationProperties;
         this.appStreamAccess = appStreamAccess;
         this.appTableCallReader = new AppTableCallReader(objectMapper);
+    }
+
+    @PostMapping(ANSWER_PATH)
+    public ResponseEntity<Object> answerRequest(
+        @PathVariable String agentKey, @PathVariable String conversationId, @PathVariable String requestId,
+        HttpServletRequest httpServletRequest) throws HttpMediaTypeNotSupportedException, IOException {
+
+        checkContentType(httpServletRequest);
+
+        JsonNode bodyJsonNode = appTableCallReader.readBody(
+            httpServletRequest.getInputStream(), MAX_MESSAGE_BODY_BYTES);
+
+        AppChatRequestDecision appChatRequestDecision = AppChatRequestDecisionReader.read(bodyJsonNode);
+
+        appConversationFacade.requireConversation(agentKey, conversationId);
+
+        return toDataResponse(
+            HttpStatus.ACCEPTED,
+            appConversationFacade.answerRequest(conversationId, requestId, appChatRequestDecision));
     }
 
     @DeleteMapping(CONVERSATION_PATH)
@@ -265,7 +288,7 @@ public class AppConversationApiController extends AbstractAppApiController {
     }
 
     @RequestMapping({
-        FILES_PATH, MESSAGES_PATH, STOP_PATH
+        ANSWER_PATH, FILES_PATH, MESSAGES_PATH, STOP_PATH
     })
     @SuppressFBWarnings("SPRING_CSRF_UNRESTRICTED_REQUEST_MAPPING")
     public ResponseEntity<ErrorBody> handleOtherMethodOfPostPaths() {
