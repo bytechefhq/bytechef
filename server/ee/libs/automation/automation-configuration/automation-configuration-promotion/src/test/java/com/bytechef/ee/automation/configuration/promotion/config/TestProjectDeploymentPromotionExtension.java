@@ -23,8 +23,16 @@ public class TestProjectDeploymentPromotionExtension implements ProjectDeploymen
 
     private final List<Call> calls = new CopyOnWriteArrayList<>();
 
+    private volatile List<String> dataTableNames = List.of();
     private volatile Preview preview = Preview.empty();
     private volatile @Nullable String validateRefusal;
+
+    @Override
+    public List<String> getDataTableNames(
+        long projectId, int projectVersion, @Nullable Long sourceProjectDeploymentId) {
+
+        return dataTableNames;
+    }
 
     @Override
     public Preview preview(
@@ -61,8 +69,13 @@ public class TestProjectDeploymentPromotionExtension implements ProjectDeploymen
     public void reset() {
         calls.clear();
 
+        dataTableNames = List.of();
         preview = Preview.empty();
         validateRefusal = null;
+    }
+
+    public void setDataTableNames(List<String> dataTableNames) {
+        this.dataTableNames = List.copyOf(dataTableNames);
     }
 
     public void setPreview(Preview preview) {

@@ -55,6 +55,7 @@ import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionCont
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
+import com.bytechef.ee.automation.promotion.dto.PromotionDependencies;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
@@ -635,6 +636,44 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
     }
 
     @Test
+    void testTheTablesThatOnlyAnAppUsesArePromotedWithItsProject() {
+        long sourceDataTableId = 7001L;
+
+        stubDataTable(sourceDataTableId, workspaceId, ColumnType.STRING);
+
+        when(dataTableService.listTables(workspaceId, Environment.STAGING.ordinal()))
+            .thenReturn(List.of());
+        when(workspaceDataTableFacade.listTables(workspaceId, Environment.DEVELOPMENT.ordinal()))
+            .thenReturn(List.of(itemsDataTableInfo(sourceDataTableId)));
+        when(workspaceDataTableFacade.listTables(workspaceId, Environment.STAGING.ordinal()))
+            .thenReturn(List.of());
+
+        long appId = createByteChefAppNeedingItems();
+        int projectVersion = publishProject();
+        long sourceProjectDeploymentId = deploy(projectVersion, Environment.DEVELOPMENT);
+
+        assertItemsDependency(sourceProjectDeploymentId, sourceDataTableId, true);
+
+        appConfirmedNeedsFacade.confirm(
+            getAppInstance(appId, sourceProjectDeploymentId).getId(), projectVersion, itemsChoice(sourceDataTableId));
+
+        assertItemsDependency(sourceProjectDeploymentId, sourceDataTableId, true);
+
+        assertThat(preview(sourceProjectDeploymentId).warnings())
+            .anySatisfy(warning -> assertThat(warning).contains(
+                "table items (table \"Items\" will be created in Staging by this promotion)"));
+
+        when(workspaceDataTableFacade.listTables(workspaceId, Environment.STAGING.ordinal()))
+            .thenReturn(List.of(itemsDataTableInfo(7002L)));
+
+        assertItemsDependency(sourceProjectDeploymentId, sourceDataTableId, false);
+
+        assertThat(preview(sourceProjectDeploymentId).warnings())
+            .anySatisfy(warning -> assertThat(warning).contains(
+                "table items (table \"Items\" will be updated in Staging by this promotion)"));
+    }
+
+    @Test
     void testATableThatTheSamePromotionCreatesIsNamedAsCreated() {
         long sourceDataTableId = 7001L;
 
@@ -1155,6 +1194,22 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
         appConfirmedNeedsFacade.confirm(
             appInstanceId, projectVersion,
             new AppNeedChoices(Map.of("requests", dataTableId), Map.of(), Map.of(), Map.of()));
+    }
+
+    private void assertItemsDependency(
+        long sourceProjectDeploymentId, long sourceDataTableId, boolean missingInTarget) {
+
+        PromotionDependencies dependencies = projectDeploymentPromotionContributor.dependencies(
+            sourceProjectDeploymentId, Environment.DEVELOPMENT, Environment.STAGING);
+
+        assertThat(dependencies.dependencies())
+            .singleElement()
+            .satisfies(dependency -> {
+                assertThat(dependency.resourceType()).isEqualTo("DATA_TABLE");
+                assertThat(dependency.sourceId()).isEqualTo(sourceDataTableId);
+                assertThat(dependency.missingInTargetWarning() != null).isEqualTo(missingInTarget);
+            });
+        assertThat(dependencies.unresolvedWarnings()).isEmpty();
     }
 
     private void assertAppWarning(long sourceProjectDeploymentId, String warningPart) {

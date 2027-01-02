@@ -20,6 +20,12 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ProjectDeploymentPromotionExtension {
 
+    default List<String> getDataTableNames(
+        long projectId, int projectVersion, @Nullable Long sourceProjectDeploymentId) {
+
+        return List.of();
+    }
+
     Preview preview(
         long sourceProjectDeploymentId, Environment targetEnvironment, @Nullable Long targetProjectDeploymentId,
         int projectVersion, List<PromotionDependency> dependencies);

@@ -116,6 +116,31 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
     }
 
     @Override
+    public List<String> getDataTableNames(
+        long projectId, int projectVersion, @Nullable Long sourceProjectDeploymentId) {
+
+        Set<String> dataTableNames = new LinkedHashSet<>();
+
+        for (AppVersion appVersion : appVersionService.getProjectAppVersions(projectId, projectVersion)) {
+            AppNeeds needs = appVersion.getNeeds();
+            ConfirmedNeeds confirmedNeeds = sourceProjectDeploymentId == null
+                ? emptyConfirmedNeeds() : getConfirmedNeeds(appVersion.getAppId(), sourceProjectDeploymentId);
+
+            for (Map.Entry<String, TableNeed> entry : new TreeMap<>(needs.tables()).entrySet()) {
+                TableNeed need = entry.getValue();
+                Map<String, List<Confirmed<TableNeed>>> confirmedTables = confirmedNeeds.tables();
+
+                dataTableNames.add(
+                    AppNeedRules.match(need, confirmedTables.getOrDefault(entry.getKey(), List.of()))
+                        .flatMap(confirmed -> fetchDataTableName(confirmed.fillingId(), sourceProjectDeploymentId))
+                        .orElse(need.tableName()));
+            }
+        }
+
+        return List.copyOf(dataTableNames);
+    }
+
+    @Override
     public Preview preview(
         long sourceProjectDeploymentId, Environment targetEnvironment, @Nullable Long targetProjectDeploymentId,
         int projectVersion, List<PromotionDependency> dependencies) {
@@ -153,7 +178,8 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
         Map<Long, AppNeeds> targetNeedsByAppId = getNeedsByAppId(projectId, targetProjectVersion);
         NeedContext needContext = new NeedContext(
             source, targetEnvironment, UUID.fromString(Objects.requireNonNull(project.getUuid(), "uuid")),
-            project.getWorkspaceId(), getCreatedDataTableIds(dependencies));
+            project.getWorkspaceId(), getDataTableIds(dependencies, true),
+            getDataTableIds(dependencies, false));
 
         for (AppVersion appVersion : appVersions) {
             App app = appService.getApp(appVersion.getAppId());
@@ -231,6 +257,23 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
                 new PromotionChange(
                     Kind.UPDATE, APP, app.getUuid(), projectName, app.getName(), "No longer in this version", false));
         }
+    }
+
+    private Optional<String> fetchDataTableName(
+        @Nullable Long dataTableId, @Nullable Long sourceProjectDeploymentId) {
+
+        DataTableService dataTableService = dataTableServiceProvider.getIfAvailable();
+
+        if (dataTableService == null || dataTableId == null || sourceProjectDeploymentId == null) {
+            return Optional.empty();
+        }
+
+        ProjectDeployment source = projectDeploymentService.getProjectDeployment(sourceProjectDeploymentId);
+
+        Environment sourceEnvironment = source.getEnvironment();
+
+        return dataTableService.fetchDataTableInfo(dataTableId, sourceEnvironment.ordinal())
+            .map(DataTableInfo::name);
     }
 
     private List<AppInstance> getAppInstances(@Nullable Long projectDeploymentId) {
@@ -406,6 +449,13 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
             .filter(dataTableInfo -> hasLinkedTables(dataTableInfo, need, needContext))
             .findFirst();
 
+        Set<Long> updatedDataTableIds = needContext.updatedDataTableIds();
+
+        if (targetDataTableInfo.isEmpty() && updatedDataTableIds.contains(sourceDataTableId)) {
+            return "table \"%s\" will be updated in %s by this promotion".formatted(
+                tableName, PromotionEnvironmentUtils.displayName(targetEnvironment));
+        }
+
         return targetDataTableInfo
             .map(dataTableInfo -> "suggested table \"%s\"".formatted(dataTableInfo.name()))
             .orElseGet(() -> "no table \"%s\" with its columns in %s".formatted(
@@ -447,10 +497,10 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
         }
     }
 
-    private static Set<Long> getCreatedDataTableIds(List<PromotionDependency> dependencies) {
+    private static Set<Long> getDataTableIds(List<PromotionDependency> dependencies, boolean missingInTarget) {
         return dependencies.stream()
             .filter(dependency -> DATA_TABLE_RESOURCE_TYPE.equals(dependency.resourceType()))
-            .filter(dependency -> dependency.missingInTargetWarning() != null)
+            .filter(dependency -> Objects.nonNull(dependency.missingInTargetWarning()) == missingInTarget)
             .map(PromotionDependency::sourceId)
             .collect(Collectors.toSet());
     }
@@ -591,7 +641,7 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
 
     private record NeedContext(
         ProjectDeployment source, Environment targetEnvironment, UUID appProjectUuid, long workspaceId,
-        Set<Long> createdDataTableIds) {
+        Set<Long> createdDataTableIds, Set<Long> updatedDataTableIds) {
     }
 
     private record NeedStates(
