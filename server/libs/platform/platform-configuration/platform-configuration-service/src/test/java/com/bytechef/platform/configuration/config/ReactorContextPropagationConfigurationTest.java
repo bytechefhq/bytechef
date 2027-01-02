@@ -28,6 +28,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
@@ -75,6 +78,20 @@ class ReactorContextPropagationConfigurationTest {
             .block();
 
         assertThat(onScheduler.get()).isEqualTo(aiUsageContext);
+    }
+
+    @Test
+    void testConfigurationIsCreatedWithLazyInitialization() {
+        try (AnnotationConfigApplicationContext applicationContext = new AnnotationConfigApplicationContext()) {
+            applicationContext.addBeanFactoryPostProcessor(new LazyInitializationBeanFactoryPostProcessor());
+            applicationContext.registerBean("configuration", ReactorContextPropagationConfiguration.class);
+
+            applicationContext.refresh();
+
+            ConfigurableListableBeanFactory beanFactory = applicationContext.getBeanFactory();
+
+            assertThat(beanFactory.containsSingleton("configuration")).isTrue();
+        }
     }
 
     @Test

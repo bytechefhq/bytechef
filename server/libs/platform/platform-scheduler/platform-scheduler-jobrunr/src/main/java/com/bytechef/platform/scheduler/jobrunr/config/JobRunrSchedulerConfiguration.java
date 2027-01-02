@@ -59,6 +59,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
 
@@ -197,6 +198,7 @@ public class JobRunrSchedulerConfiguration {
     @Bean(destroyMethod = "stop")
     @ConditionalOnCoordinator
     @ConditionalOnProperty(prefix = "bytechef", name = "scheduler.jobrunr.dashboard.enabled", havingValue = "true")
+    @Lazy(false)
     JobRunrDashboardWebServer jobRunrDashboardWebServer(
         ApplicationProperties applicationProperties, JsonMapper jobRunrJsonMapper,
         StorageProvider jobRunrStorageProvider) {

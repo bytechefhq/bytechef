@@ -46,6 +46,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.event.EventListener;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.regions.providers.AwsRegionProvider;
@@ -112,6 +113,7 @@ public class AwsSchedulerConfiguration {
     }
 
     @Bean
+    @Lazy(false)
     ConnectionRefreshListener connectionRefreshListener(ConnectionFacade connectionFacade) {
         return new ConnectionRefreshListener(connectionFacade);
     }
@@ -127,6 +129,7 @@ public class AwsSchedulerConfiguration {
     }
 
     @Bean
+    @Lazy(false)
     DynamicWebhookTriggerRefreshListener dynamicWebhookListener(
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry, SchedulerClient schedulerClient,
         TriggerDefinitionFacade triggerDefinitionFacade,
@@ -138,6 +141,7 @@ public class AwsSchedulerConfiguration {
     }
 
     @Bean
+    @Lazy(false)
     OneTimeTaskListener oneTimeTaskListener(
         ApplicationEventPublisher eventPublisher, ObjectProvider<JobResumeFacade> jobResumeFacadeProvider) {
 
@@ -145,17 +149,20 @@ public class AwsSchedulerConfiguration {
     }
 
     @Bean
+    @Lazy(false)
     PollingTriggerListener pollingListener(ApplicationEventPublisher eventPublisher) {
         return new PollingTriggerListener(eventPublisher);
     }
 
     @Bean
+    @Lazy(false)
     ScheduleTriggerListener scheduleListener(ApplicationEventPublisher eventPublisher) {
         return new ScheduleTriggerListener(eventPublisher);
     }
 
     @Bean
     @ConditionalOnProperty(prefix = "billing", name = "enabled", havingValue = "true")
+    @Lazy(false)
     StripeUsageReportListener stripeUsageReportListener(BillingUsageFacade billingUsageFacade) {
         return new StripeUsageReportListener(billingUsageFacade);
     }

@@ -61,8 +61,8 @@ tasks.withType(org.springframework.boot.gradle.tasks.run.BootRun::class) {
     )
 
     if (project.hasProperty("fast")) {
-        args("--spring.main.lazy-initialization=true")
         jvmArgs("-Xmx1g")
+        systemProperty("spring.main.lazy-initialization", "true")
     }
 }
 

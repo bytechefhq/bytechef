@@ -21,6 +21,7 @@ import com.bytechef.platform.configuration.context.EnvironmentContextThreadLocal
 import com.bytechef.tenant.TenantContextThreadLocalAccessor;
 import io.micrometer.context.ContextRegistry;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 import reactor.core.publisher.Hooks;
 
 /**
@@ -34,6 +35,7 @@ import reactor.core.publisher.Hooks;
  * @author Ivica Cardic
  */
 @Configuration
+@Lazy(false)
 class ReactorContextPropagationConfiguration {
 
     ReactorContextPropagationConfiguration() {

@@ -24,9 +24,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.filter.CharacterEncodingFilter;
 
 /**
  * @author Ivica Cardic
@@ -39,8 +42,8 @@ class LazyInitializationConfigurationTest {
         .withInitializer(applicationContext -> applicationContext.addBeanFactoryPostProcessor(
             new LazyInitializationBeanFactoryPostProcessor()))
         .withUserConfiguration(
-            LazyInitializationConfiguration.class, InitializingConfiguration.class, PlainConfiguration.class,
-            PostConstructConfiguration.class);
+            BeanMethodConfiguration.class, LazyInitializationConfiguration.class, InitializingConfiguration.class,
+            PlainConfiguration.class, PostConstructConfiguration.class);
 
     @BeforeEach
     void beforeEach() {
@@ -48,9 +51,36 @@ class LazyInitializationConfigurationTest {
     }
 
     @Test
-    void testStartupWorkBeansAreCreatedWithLazyInitialization() {
-        applicationContextRunner.run(applicationContext -> assertThat(CREATED_BEANS)
-            .containsExactlyInAnyOrder("initializingBean", "postConstruct"));
+    void testOnlyStartupWorkBeansAreCreatedWithLazyInitialization() {
+        applicationContextRunner.run(applicationContext -> {
+            assertThat(CREATED_BEANS).containsExactlyInAnyOrder("beanMethod", "initializingBean", "postConstruct");
+
+            ConfigurableListableBeanFactory beanFactory = applicationContext.getBeanFactory();
+
+            assertThat(beanFactory.containsSingleton("libraryInitializingBean")).isFalse();
+        });
+    }
+
+    @Configuration
+    static class BeanMethodConfiguration {
+
+        @Bean
+        static BeanMethodInitializingBean beanMethodInitializingBean() {
+            return new BeanMethodInitializingBean();
+        }
+
+        @Bean
+        static CharacterEncodingFilter libraryInitializingBean() {
+            return new CharacterEncodingFilter();
+        }
+    }
+
+    static class BeanMethodInitializingBean implements InitializingBean {
+
+        @Override
+        public void afterPropertiesSet() {
+            CREATED_BEANS.add("beanMethod");
+        }
     }
 
     @Configuration
