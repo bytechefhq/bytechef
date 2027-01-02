@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.promotion;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
@@ -22,6 +23,7 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -51,6 +53,38 @@ class AppProjectDeploymentPromotionExtensionTest {
 
         assertThat(AppProjectDeploymentPromotionExtension.hashConfirmedNeeds(confirmedNeeds))
             .isEqualTo("1a2bcdbe2edf20bef481eae2cc7d0030bad0876ff6c5f863ca2d77bdf11dddc5");
+    }
+
+    @Test
+    void testFingerprintWithoutAgentsIsUnchanged() {
+        assertThat(AppProjectDeploymentPromotionExtension.hashConfirmedNeeds(newConfirmedNeeds(Map.of())))
+            .isEqualTo("1a2bcdbe2edf20bef481eae2cc7d0030bad0876ff6c5f863ca2d77bdf11dddc5");
+    }
+
+    @Test
+    void testFingerprintChangesWhenAnAgentIsConfirmed() {
+        AgentNeed agentNeed = new AgentNeed(
+            UUID.fromString("5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0001"), "5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0004", null);
+
+        String hashWithoutAgents = AppProjectDeploymentPromotionExtension.hashConfirmedNeeds(
+            newConfirmedNeeds(Map.of()));
+        String hash = AppProjectDeploymentPromotionExtension.hashConfirmedNeeds(
+            newConfirmedNeeds(Map.of("helper", List.of(new Confirmed<>(agentNeed, 1L)))));
+
+        assertThat(hash)
+            .isNotEqualTo(hashWithoutAgents)
+            .isNotEqualTo(
+                AppProjectDeploymentPromotionExtension.hashConfirmedNeeds(
+                    newConfirmedNeeds(Map.of("helper", List.of(new Confirmed<>(agentNeed, 2L))))));
+    }
+
+    private static ConfirmedNeeds newConfirmedNeeds(Map<String, List<Confirmed<AgentNeed>>> agents) {
+        ConnectionNeed connectionNeed = new ConnectionNeed(
+            "slack", 1, List.of("sendMessage"), List.of(), false, List.of());
+
+        return new ConfirmedNeeds(
+            Map.of(), Map.of("items", List.of(new Confirmed<>(ITEMS_NEED, 1051L))),
+            Map.of("chat", List.of(new Confirmed<>(connectionNeed, 7L))), Map.of(), agents);
     }
 
     @Test

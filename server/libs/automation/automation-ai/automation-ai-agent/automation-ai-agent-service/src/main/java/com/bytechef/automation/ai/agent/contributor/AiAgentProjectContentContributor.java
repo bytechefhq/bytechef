@@ -37,12 +37,14 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
  * @author Ivica Cardic
  */
 @Component
+@Order(0)
 public class AiAgentProjectContentContributor implements ProjectContentContributor {
 
     static final String CONTENT_DIRECTORY = "agents/";

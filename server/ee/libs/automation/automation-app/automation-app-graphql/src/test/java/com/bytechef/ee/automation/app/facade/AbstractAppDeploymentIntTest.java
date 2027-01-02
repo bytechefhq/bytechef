@@ -26,6 +26,7 @@ import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -50,6 +51,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,6 +66,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 abstract class AbstractAppDeploymentIntTest extends AbstractAppProjectIntTest {
 
     static final String CHAT = "chat";
+    static final String HELPER = "helper";
     static final String ITEMS = "items";
     static final String ORDERS = "orders";
 
@@ -118,6 +121,17 @@ abstract class AbstractAppDeploymentIntTest extends AbstractAppProjectIntTest {
                 + "workspace and environment of the app");
     }
 
+    static AppNeeds agentNeeds(UUID projectUuid, String workflowUuid) {
+        return new AppNeeds(
+            Map.of(), Map.of(), Map.of(), Map.of(),
+            Map.of(HELPER, new AgentNeed(projectUuid, workflowUuid, "Order helper")));
+    }
+
+    static AppNeedChoices agentChoice(long projectDeploymentId) {
+        return new AppNeedChoices(
+            Map.of(), Map.of(), Map.of(), Map.of(), Map.of(HELPER, projectDeploymentId));
+    }
+
     static AppNeeds chatNeeds(String... actionNames) {
         return new AppNeeds(
             Map.of(), Map.of(),
@@ -165,6 +179,23 @@ abstract class AbstractAppDeploymentIntTest extends AbstractAppProjectIntTest {
             projectId, projectVersion, environment, "Deployment " + COUNTER.incrementAndGet(), null);
 
         return deployedProject.projectDeploymentId();
+    }
+
+    long deployOtherProject(long otherProjectId, Environment environment, boolean enabled) {
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            otherProjectId, 1, environment, "Other " + COUNTER.incrementAndGet(), null);
+
+        long projectDeploymentId = deployedProject.projectDeploymentId();
+
+        if (enabled) {
+            projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
+
+            for (String workflowId : projectWorkflowService.getProjectWorkflowIds(otherProjectId, 1)) {
+                projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, true);
+            }
+        }
+
+        return projectDeploymentId;
     }
 
     AppInstance getAppInstance(long appId, long projectDeploymentId) {

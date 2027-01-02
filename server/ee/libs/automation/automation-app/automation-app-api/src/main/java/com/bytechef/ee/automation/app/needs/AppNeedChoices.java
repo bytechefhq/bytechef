@@ -18,13 +18,22 @@ import java.util.Map;
 @SuppressFBWarnings("EI")
 public record AppNeedChoices(
     Map<String, Long> tableIds, Map<String, Long> connectionIds, Map<String, Long> projectDeploymentIds,
-    Map<String, Long> apiCollectionIds) {
+    Map<String, Long> apiCollectionIds, Map<String, Long> agentProjectDeploymentIds) {
 
     public AppNeedChoices {
         tableIds = tableIds == null ? Map.of() : Map.copyOf(tableIds);
         connectionIds = connectionIds == null ? Map.of() : Map.copyOf(connectionIds);
         projectDeploymentIds = projectDeploymentIds == null ? Map.of() : Map.copyOf(projectDeploymentIds);
         apiCollectionIds = apiCollectionIds == null ? Map.of() : Map.copyOf(apiCollectionIds);
+        agentProjectDeploymentIds = agentProjectDeploymentIds == null
+            ? Map.of() : Map.copyOf(agentProjectDeploymentIds);
+    }
+
+    public AppNeedChoices(
+        Map<String, Long> tableIds, Map<String, Long> connectionIds, Map<String, Long> projectDeploymentIds,
+        Map<String, Long> apiCollectionIds) {
+
+        this(tableIds, connectionIds, projectDeploymentIds, apiCollectionIds, Map.of());
     }
 
     public static AppNeedChoices empty() {

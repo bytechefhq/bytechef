@@ -13,6 +13,7 @@ import com.bytechef.automation.configuration.listener.ProjectDeleteEventListener
 import com.bytechef.automation.configuration.service.DefaultResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
+import com.bytechef.ee.automation.app.agent.AppAgentResolverImpl;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.listener.AppProjectDeleteEventListener;
@@ -58,7 +59,8 @@ import org.springframework.context.annotation.Import;
 @Configuration
 @EnableAutoConfiguration
 @Import({
-    AppApiCollectionResolver.class, AppBindableApiCollectionsImpl.class, AppLinkedTables.class,
+    AppAgentResolverImpl.class, AppApiCollectionResolver.class, AppBindableApiCollectionsImpl.class,
+    AppLinkedTables.class,
     AppLiveVersions.class, AppNeedFillings.class,
     AppPreviews.class,
     AppCallRateLimiterImpl.class, AppCallableWorkflowResolverImpl.class, AppConnectionUsabilityImpl.class,

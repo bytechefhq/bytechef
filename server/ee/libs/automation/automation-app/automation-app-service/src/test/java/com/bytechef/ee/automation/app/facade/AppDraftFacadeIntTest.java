@@ -26,6 +26,7 @@ import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.assetfile.file.storage.AssetFileFileStorage;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -47,6 +48,7 @@ import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -73,6 +75,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -112,6 +115,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import(PostgreSQLContainerConfiguration.class)
 class AppDraftFacadeIntTest {
 
+    private static final String AGENT_UUID = "5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0004";
     private static final String CLOSED_SCHEMA = """
         {"type": "object", "properties": {"item": {"type": "string"}}, "additionalProperties": false}""";
     private static final Map<String, ColumnType> COLUMNS = Map.of(
@@ -218,6 +222,8 @@ class AppDraftFacadeIntTest {
 
         stubVisibleProjectIds(Set.of(PROJECT_ID, OTHER_PROJECT_ID));
         stubWorkflow("newWorkflowCall", CLOSED_SCHEMA);
+        stubAgent("Order helper");
+        stubAgentView(true);
 
         appId = createApp("requests-app", AppKind.BYTECHEF);
         standaloneAppId = createApp("customer-portal", AppKind.STANDALONE);
@@ -836,6 +842,164 @@ class AppDraftFacadeIntTest {
             () -> appDraftFacade.updateNeeds(standaloneAppId, extendedNeeds), AppErrorType.APP_PROJECT_NOT_FOUND);
     }
 
+    @ParameterizedTest
+    @EnumSource
+    void testUpdateNeedsWithAnAgentOfTheProject(AppKind appKind) {
+        long agentAppId = appKind == AppKind.BYTECHEF ? appId : standaloneAppId;
+
+        AppDraftDTO appDraft = appDraftFacade.updateNeeds(
+            agentAppId, agentNeeds(new AgentNeed(PROJECT_UUID, AGENT_UUID.toUpperCase(Locale.ROOT), "x")));
+
+        assertThat(appDraft.needs()).isEqualTo(agentNeeds(PROJECT_UUID));
+        assertThat(appDraft.needsAccepted()).isTrue();
+    }
+
+    @Test
+    void testUpdateNeedsWithAnAgentOfAnotherProject() {
+        AppDraftDTO appDraft = appDraftFacade.updateNeeds(appId, agentNeeds(OTHER_PROJECT_UUID));
+
+        assertThat(appDraft.needs()).isEqualTo(agentNeeds(OTHER_PROJECT_UUID));
+    }
+
+    @Test
+    void testInputSchemaOfAnAgentDoesNotMatter() {
+        WorkflowNeed workflowNeed = new WorkflowNeed(PROJECT_UUID, AGENT_UUID, null, null);
+
+        assertErrorType(
+            () -> appDraftFacade.updateNeeds(appId, workflowNeeds(workflowNeed)),
+            AppErrorType.WORKFLOW_SCHEMA_NOT_CLOSED);
+
+        AppDraftDTO appDraft = appDraftFacade.updateNeeds(appId, agentNeeds(PROJECT_UUID));
+
+        assertThat(appDraft.needs()).isEqualTo(agentNeeds(PROJECT_UUID));
+    }
+
+    @Test
+    void testNewAgentNeedsAgentView() {
+        stubAgentView(false);
+
+        for (UUID projectUuid : List.of(PROJECT_UUID, OTHER_PROJECT_UUID)) {
+            assertThatThrownBy(() -> appDraftFacade.updateNeeds(appId, agentNeeds(projectUuid)))
+                .hasMessage("Project %s not found".formatted(projectUuid));
+            assertErrorType(
+                () -> appDraftFacade.updateNeeds(appId, agentNeeds(projectUuid)), AppErrorType.APP_PROJECT_NOT_FOUND);
+        }
+
+        AppDraftDTO appDraft = appDraftFacade.getDraft(appId);
+
+        assertThat(appDraft.needs()).isEqualTo(AppNeeds.empty());
+    }
+
+    @Test
+    void testStoredAgentIsKeptWithoutAgentView() {
+        AgentNeed otherAgentNeed = new AgentNeed(OTHER_PROJECT_UUID, AGENT_UUID, "Order helper");
+        AgentNeed ownAgentNeed = new AgentNeed(PROJECT_UUID, AGENT_UUID, "Order helper");
+        Map<String, AgentNeed> agentNeeds = Map.of("helper", ownAgentNeed, "other", otherAgentNeed);
+
+        appDraftFacade.updateNeeds(appId, new AppNeeds(Map.of(), Map.of(), Map.of(), Map.of(), agentNeeds));
+
+        stubAgentView(false);
+        stubAgent("New title");
+        stubVisibleProjectIds(Set.of(PROJECT_ID));
+
+        TableNeed tableNeed = newTableNeed(COLUMNS, null, List.of("item"), Map.of());
+
+        AppDraftDTO appDraft = appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                Map.of(), Map.of("stock", tableNeed), Map.of(), Map.of(),
+                Map.of("helper", new AgentNeed(PROJECT_UUID, AGENT_UUID, null), "other", otherAgentNeed)));
+
+        AppNeeds needs = appDraft.needs();
+
+        assertThat(needs.agents()).isEqualTo(agentNeeds);
+        assertThat(needs.tables()).containsOnlyKeys("stock");
+    }
+
+    @Test
+    void testStoredAgentUnderAnotherKeyNeedsAgentView() {
+        appDraftFacade.updateNeeds(appId, agentNeeds(PROJECT_UUID));
+
+        stubAgentView(false);
+
+        AgentNeed agentNeed = new AgentNeed(PROJECT_UUID, AGENT_UUID, "Order helper");
+
+        assertErrorType(
+            () -> appDraftFacade.updateNeeds(appId, agentNeeds("assistant", agentNeed)),
+            AppErrorType.APP_PROJECT_NOT_FOUND);
+    }
+
+    @Test
+    void testNormalWorkflowUnderAgentsIsRefused() {
+        assertAgentRefused(PROJECT_UUID, WORKFLOW_UUID);
+
+        when(projectWorkflowService.getProjectWorkflows(Long.valueOf(OTHER_PROJECT_ID), WORKFLOW_UUID))
+            .thenReturn(List.of(new ProjectWorkflow(OTHER_PROJECT_ID, 1, "workflow-1")));
+
+        assertAgentRefused(OTHER_PROJECT_UUID, WORKFLOW_UUID);
+    }
+
+    @Test
+    void testAgentOfAnotherWorkspaceIsRefused() {
+        stubProject(OTHER_PROJECT_ID, OTHER_PROJECT_UUID, 2L);
+
+        assertErrorType(
+            () -> appDraftFacade.updateNeeds(appId, agentNeeds(OTHER_PROJECT_UUID)),
+            AppErrorType.APP_PROJECT_NOT_FOUND);
+    }
+
+    @Test
+    void testUnknownAgentIsRefused() {
+        String unknownWorkflowUuid = "5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0009";
+
+        assertAgentRefused(PROJECT_UUID, unknownWorkflowUuid);
+        assertAgentRefused(OTHER_PROJECT_UUID, unknownWorkflowUuid);
+        assertAgentRefused(PROJECT_UUID, "helper");
+    }
+
+    @Test
+    void testAgentKeysThatCollideAreRefused() {
+        AgentNeed agentNeed = new AgentNeed(PROJECT_UUID, AGENT_UUID, null);
+
+        assertThatThrownBy(
+            () -> appDraftFacade.updateNeeds(
+                appId,
+                new AppNeeds(
+                    Map.of(), Map.of(), Map.of(), Map.of(),
+                    Map.of("order-helper", agentNeed, "order_helper", agentNeed))))
+                        .hasMessageStartingWith("Agent keys 'order")
+                        .hasMessageContaining("collide");
+        assertThatThrownBy(() -> appDraftFacade.updateNeeds(appId, agentNeeds("Order Helper", agentNeed)))
+            .hasMessageStartingWith("Agent key must match");
+    }
+
+    @Test
+    void testDeletedAgentIsRefusedWhenSavedByHand() {
+        appDraftFacade.updateNeeds(appId, agentNeeds(PROJECT_UUID));
+
+        removeAgent();
+
+        assertErrorType(
+            () -> appDraftFacade.updateNeeds(appId, agentNeeds(PROJECT_UUID)), AppErrorType.APP_AGENT_NOT_BINDABLE);
+
+        AppDraftDTO appDraft = appDraftFacade.updateNeeds(appId, AppNeeds.empty());
+
+        assertThat(appDraft.needs()).isEqualTo(AppNeeds.empty());
+    }
+
+    @Test
+    void testDeletedAgentStaysOnAPlanChange() {
+        appDraftFacade.updateNeeds(appId, agentNeeds(PROJECT_UUID));
+
+        removeAgent();
+
+        AppDraftDTO appDraft = appDraftFacade.updateNeeds(
+            appId, agentNeeds(PROJECT_UUID), NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS);
+
+        assertThat(appDraft.needs()).isEqualTo(agentNeeds(PROJECT_UUID));
+        assertThat(appDraft.needsAccepted()).isTrue();
+    }
+
     @Test
     void testUnsupportedProxyMethodRefused() {
         assertErrorType(
@@ -936,6 +1100,26 @@ class AppDraftFacadeIntTest {
         return assetFileId;
     }
 
+    private static AppNeeds agentNeeds(UUID projectUuid) {
+        return agentNeeds(new AgentNeed(projectUuid, AGENT_UUID, "Order helper"));
+    }
+
+    private static AppNeeds agentNeeds(AgentNeed agentNeed) {
+        return agentNeeds("helper", agentNeed);
+    }
+
+    private static AppNeeds agentNeeds(String key, AgentNeed agentNeed) {
+        return new AppNeeds(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(key, agentNeed));
+    }
+
+    private void assertAgentRefused(UUID projectUuid, String workflowUuid) {
+        AppNeeds needs = agentNeeds(new AgentNeed(projectUuid, workflowUuid, null));
+
+        assertThatThrownBy(() -> appDraftFacade.updateNeeds(appId, needs)).hasMessage(
+            "Agent %s cannot be used by an app: there is no such agent in the project".formatted(workflowUuid));
+        assertErrorType(() -> appDraftFacade.updateNeeds(appId, needs), AppErrorType.APP_AGENT_NOT_BINDABLE);
+    }
+
     private static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {
         assertThatThrownBy(throwingCallable).isInstanceOfSatisfying(
             ConfigurationException.class,
@@ -1017,6 +1201,11 @@ class AppDraftFacadeIntTest {
         return new String(appFileStorage.readSource(getAcceptedSourceFile()), StandardCharsets.UTF_8);
     }
 
+    private void removeAgent() {
+        when(projectWorkflowService.fetchProjectWorkflow(eq(PROJECT_ID), anyInt(), eq(AGENT_UUID)))
+            .thenReturn(Optional.empty());
+    }
+
     private static String sha256(String source) {
         try {
             MessageDigest messageDigest = MessageDigest.getInstance("SHA-256");
@@ -1026,6 +1215,29 @@ class AppDraftFacadeIntTest {
         } catch (NoSuchAlgorithmException noSuchAlgorithmException) {
             throw new IllegalStateException(noSuchAlgorithmException);
         }
+    }
+
+    private void stubAgent(String title) {
+        when(projectWorkflowService.fetchProjectWorkflow(eq(PROJECT_ID), anyInt(), eq(AGENT_UUID)))
+            .thenReturn(Optional.of(new ProjectWorkflow(PROJECT_ID, 1, "agent-1", ProjectWorkflowType.AI_AGENT)));
+        when(projectWorkflowService.getProjectWorkflows(Long.valueOf(OTHER_PROJECT_ID), AGENT_UUID))
+            .thenReturn(List.of(new ProjectWorkflow(OTHER_PROJECT_ID, 1, "agent-1", ProjectWorkflowType.AI_AGENT)));
+        when(workflowService.fetchWorkflow("agent-1")).thenReturn(
+            Optional.of(
+                new Workflow(
+                    "agent-1",
+                    JsonUtils.write(
+                        Map.of(
+                            "label", title, "tasks", List.of(), "triggers",
+                            List.of(
+                                Map.of(
+                                    "name", "trigger_1", "type", "workflow/v1/newWorkflowCall", "parameters",
+                                    Map.of("inputSchema", OPEN_SCHEMA))))),
+                    Workflow.Format.JSON)));
+    }
+
+    private void stubAgentView(boolean allowed) {
+        when(permissionService.hasWorkspaceScopeForProject(anyLong(), eq("AGENT_VIEW"))).thenReturn(allowed);
     }
 
     private void stubProject(long projectId, UUID projectUuid, long workspaceId) {

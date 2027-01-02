@@ -13,7 +13,9 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.agent.AppAgentResolver;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppAgent;
 import com.bytechef.ee.automation.app.domain.AppApiCollection;
 import com.bytechef.ee.automation.app.domain.AppConnection;
 import com.bytechef.ee.automation.app.domain.AppDataTable;
@@ -30,6 +32,7 @@ import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeedRules.MissingNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
@@ -37,6 +40,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
+import com.bytechef.ee.automation.app.service.AppAgentService;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
@@ -81,11 +85,14 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class AppNeedFillings {
 
+    static final String AGENT = AppNeedRules.AGENT;
     static final String API_COLLECTION = AppNeedRules.API_COLLECTION;
     static final String CONNECTION = AppNeedRules.CONNECTION;
     static final String TABLE = AppNeedRules.TABLE;
     static final String WORKFLOW = AppNeedRules.WORKFLOW;
 
+    private final AppAgentResolver appAgentResolver;
+    private final AppAgentService appAgentService;
     private final AppApiCollectionResolver appApiCollectionResolver;
     private final AppApiCollectionService appApiCollectionService;
     private final AppBindableApiCollections appBindableApiCollections;
@@ -103,6 +110,7 @@ public class AppNeedFillings {
 
     @SuppressFBWarnings("EI")
     AppNeedFillings(
+        AppAgentResolver appAgentResolver, AppAgentService appAgentService,
         AppApiCollectionResolver appApiCollectionResolver, AppApiCollectionService appApiCollectionService,
         AppBindableApiCollections appBindableApiCollections,
         AppCallableWorkflowResolver appCallableWorkflowResolver, AppConnectionService appConnectionService,
@@ -111,6 +119,8 @@ public class AppNeedFillings {
         ObjectProvider<DataTableService> dataTableServiceProvider, PermissionService permissionService,
         ProjectDeploymentService projectDeploymentService, ProjectService projectService) {
 
+        this.appAgentResolver = appAgentResolver;
+        this.appAgentService = appAgentService;
         this.appApiCollectionResolver = appApiCollectionResolver;
         this.appApiCollectionService = appApiCollectionService;
         this.appBindableApiCollections = appBindableApiCollections;
@@ -163,6 +173,10 @@ public class AppNeedFillings {
             needs.workflows(), confirmedNeeds.workflows(),
             (need, rows) -> AppNeedRules.match(need, rows, appProjectUuid), AppNeedRules::hash,
             (key, need, confirmed) -> appWorkflowService.confirm(appInstanceId, key, need, confirmed.fillingId()));
+        confirmFitting(
+            needs.agents(), confirmedNeeds.agents(),
+            (need, rows) -> AppNeedRules.match(need, rows, appProjectUuid), AppNeedRules::hash,
+            (key, need, confirmed) -> appAgentService.confirm(appInstanceId, key, need, confirmed.fillingId()));
     }
 
     void copy(long sourceAppInstanceId, long targetAppInstanceId) {
@@ -187,6 +201,12 @@ public class AppNeedFillings {
         for (AppWorkflow row : appWorkflowService.getConfirmedRows(sourceAppInstanceId)) {
             appWorkflowService.confirm(
                 targetAppInstanceId, row.getWorkflowKey(), readNeed(row.getNeed(), WorkflowNeed.class),
+                row.getProjectDeploymentId());
+        }
+
+        for (AppAgent row : appAgentService.getConfirmedRows(sourceAppInstanceId)) {
+            appAgentService.confirm(
+                targetAppInstanceId, row.getAgentKey(), readNeed(row.getNeed(), AgentNeed.class),
                 row.getProjectDeploymentId());
         }
     }
@@ -291,6 +311,36 @@ public class AppNeedFillings {
             }
         }
 
+        for (Map.Entry<String, AgentNeed> entry : needs.agents()
+            .entrySet()) {
+
+            String key = entry.getKey();
+            AgentNeed need = entry.getValue();
+            Long projectDeploymentId = choices.agentProjectDeploymentIds()
+                .get(key);
+            boolean sameProject = Objects.equals(need.projectUuid(), appProjectUuid);
+
+            if (sameProject && projectDeploymentId != null) {
+                throw new ConfigurationException(
+                    "Agent '%s' belongs to the app's own project and takes no deployment".formatted(key),
+                    AppErrorType.APP_NEEDS_INVALID);
+            }
+
+            if (projectDeploymentId != null) {
+                checkAgent(app, appInstance, need, projectDeploymentId);
+
+                appAgentService.confirm(appInstanceId, key, need, projectDeploymentId);
+            } else if (AppNeedRules.match(need, getRows(confirmedNeeds.agents(), key), appProjectUuid)
+                .isEmpty()) {
+
+                if (sameProject) {
+                    appAgentService.confirm(appInstanceId, key, need, null);
+                } else {
+                    missingNeeds.add(AGENT + " " + key);
+                }
+            }
+        }
+
         if (complete && !missingNeeds.isEmpty()) {
             throw newNotConfirmedException(app, missingNeeds);
         }
@@ -299,6 +349,12 @@ public class AppNeedFillings {
     }
 
     public ConfirmedNeeds getConfirmedNeeds(long appInstanceId) {
+        Map<String, List<Confirmed<AgentNeed>>> agents = new LinkedHashMap<>();
+
+        for (AppAgent row : appAgentService.getConfirmedRows(appInstanceId)) {
+            addRow(agents, row.getAgentKey(), toConfirmed(row));
+        }
+
         Map<String, List<Confirmed<ApiCollectionNeed>>> apiCollections = new LinkedHashMap<>();
 
         for (AppApiCollection row : appApiCollectionService.getConfirmedRows(appInstanceId)) {
@@ -323,7 +379,7 @@ public class AppNeedFillings {
             addRow(workflows, row.getWorkflowKey(), toConfirmed(row));
         }
 
-        return new ConfirmedNeeds(workflows, tables, connections, apiCollections);
+        return new ConfirmedNeeds(workflows, tables, connections, apiCollections, agents);
     }
 
     ConfirmedNeedsDTO getConfirmedNeedsDTO(AppInstance appInstance, List<AppNeeds> liveNeeds) {
@@ -376,6 +432,16 @@ public class AppNeedFillings {
                     List.of()));
         }
 
+        for (AppAgent row : appAgentService.getConfirmedRows(appInstanceId)) {
+            confirmedNeedDTOs.add(
+                toConfirmedNeedDTO(
+                    AGENT, row.getAgentKey(), row.getNeedHash(), row.getNeed(), row.getProjectDeploymentId(),
+                    getLiveUse(
+                        liveNeeds, AppNeeds::agents, confirmedNeeds.agents(), row.getAgentKey(), toConfirmed(row),
+                        (need, rows) -> AppNeedRules.match(need, rows, appProjectUuid)),
+                    List.of()));
+        }
+
         return new ConfirmedNeedsDTO(appInstanceId, confirmedNeedDTOs);
     }
 
@@ -421,6 +487,7 @@ public class AppNeedFillings {
     boolean fitsShape(AppInstance appInstance, String kind, Object need, @Nullable Long fillingId) {
         try {
             switch (kind) {
+                case AGENT -> checkAgentShape(appInstance, (AgentNeed) need, fillingId);
                 case CONNECTION ->
                     checkConnectionShape(appInstance, (ConnectionNeed) need, Objects.requireNonNull(fillingId));
                 case API_COLLECTION -> checkApiCollectionShape(appInstance, Objects.requireNonNull(fillingId));
@@ -454,6 +521,43 @@ public class AppNeedFillings {
             .add(confirmed);
     }
 
+    void checkAgent(App app, AppInstance appInstance, AgentNeed need, long projectDeploymentId) {
+        boolean agentVisible = projectDeploymentService.fetchProjectDeployment(projectDeploymentId)
+            .flatMap(projectDeployment -> projectService.fetchProject(projectDeployment.getProjectId()))
+            .filter(project -> Objects.equals(project.getUuid(), String.valueOf(need.projectUuid())))
+            .filter(project -> Objects.equals(project.getWorkspaceId(), app.getWorkspaceId()))
+            .filter(appProjectAccess::isAgentVisible)
+            .isPresent();
+
+        if (!agentVisible || appAgentResolver
+            .resolve(appInstance.getWorkspaceId(), appInstance.getEnvironment(), projectDeploymentId, need)
+            .isEmpty()) {
+
+            throw new ConfigurationException(
+                ("Deployment %s cannot run the agent %s for the app: it must be a switched-on %s deployment that runs "
+                    + "this agent, of a project whose agents you can see").formatted(
+                        projectDeploymentId, need.workflowUuid(), appInstance.getEnvironment()),
+                AppErrorType.APP_AGENT_NOT_BINDABLE);
+        }
+    }
+
+    private void checkAgentShape(AppInstance appInstance, AgentNeed need, @Nullable Long projectDeploymentId) {
+        boolean fitting;
+
+        if (projectDeploymentId == null) {
+            fitting = Objects.equals(String.valueOf(need.projectUuid()), appInstance.getProjectUuid());
+        } else {
+            fitting = isDeploymentOfProject(appInstance, need.projectUuid(), projectDeploymentId);
+        }
+
+        if (!fitting) {
+            throw new ConfigurationException(
+                "Deployment %s does not run the project of the agent %s in the workspace and environment of app instance %s"
+                    .formatted(projectDeploymentId, need.workflowUuid(), appInstance.getId()),
+                AppErrorType.APP_AGENT_NOT_BINDABLE);
+        }
+    }
+
     private void checkApiCollection(AppInstance appInstance, long apiCollectionId) {
         boolean bindable = appBindableApiCollections
             .getVisibleBindableApiCollections(appInstance.getWorkspaceId(), appInstance.getEnvironment())
@@ -472,17 +576,18 @@ public class AppNeedFillings {
     }
 
     private static void checkChoiceKeys(AppNeeds needs, AppNeedChoices choices) {
-        checkChoiceKeys(TABLE, needs.tables(), choices.tableIds());
-        checkChoiceKeys(CONNECTION, needs.connections(), choices.connectionIds());
-        checkChoiceKeys(WORKFLOW, needs.workflows(), choices.projectDeploymentIds());
-        checkChoiceKeys("API collection", needs.apiCollections(), choices.apiCollectionIds());
+        checkChoiceKeys("a table", needs.tables(), choices.tableIds());
+        checkChoiceKeys("a connection", needs.connections(), choices.connectionIds());
+        checkChoiceKeys("a workflow", needs.workflows(), choices.projectDeploymentIds());
+        checkChoiceKeys("an API collection", needs.apiCollections(), choices.apiCollectionIds());
+        checkChoiceKeys("an agent", needs.agents(), choices.agentProjectDeploymentIds());
     }
 
-    private static void checkChoiceKeys(String kind, Map<String, ?> needs, Map<String, Long> choices) {
+    private static void checkChoiceKeys(String kindWithArticle, Map<String, ?> needs, Map<String, Long> choices) {
         for (String key : choices.keySet()) {
             if (!needs.containsKey(key)) {
                 throw new ConfigurationException(
-                    "The app does not need a %s '%s'".formatted(kind, key), AppErrorType.APP_NEEDS_INVALID);
+                    "The app does not need %s '%s'".formatted(kindWithArticle, key), AppErrorType.APP_NEEDS_INVALID);
             }
         }
     }
@@ -710,21 +815,21 @@ public class AppNeedFillings {
     }
 
     private void checkWorkflowShape(AppInstance appInstance, WorkflowNeed need, long projectDeploymentId) {
-        Optional<ProjectDeployment> projectDeployment = projectDeploymentService.fetchProjectDeployment(
-            projectDeploymentId)
-            .filter(curProjectDeployment -> curProjectDeployment.getEnvironment() == appInstance.getEnvironment());
-
-        Optional<Project> project = projectDeployment
-            .flatMap(curProjectDeployment -> projectService.fetchProject(curProjectDeployment.getProjectId()))
-            .filter(curProject -> Objects.equals(curProject.getUuid(), String.valueOf(need.projectUuid())))
-            .filter(curProject -> Objects.equals(curProject.getWorkspaceId(), appInstance.getWorkspaceId()));
-
-        if (project.isEmpty()) {
+        if (!isDeploymentOfProject(appInstance, need.projectUuid(), projectDeploymentId)) {
             throw new ConfigurationException(
                 "Deployment %s does not run the project of the workflow %s in the workspace and environment of app instance %s"
                     .formatted(projectDeploymentId, need.workflowUuid(), appInstance.getId()),
                 AppErrorType.APP_WORKFLOW_NOT_BINDABLE);
         }
+    }
+
+    private boolean isDeploymentOfProject(AppInstance appInstance, UUID projectUuid, long projectDeploymentId) {
+        return projectDeploymentService.fetchProjectDeployment(projectDeploymentId)
+            .filter(projectDeployment -> projectDeployment.getEnvironment() == appInstance.getEnvironment())
+            .flatMap(projectDeployment -> projectService.fetchProject(projectDeployment.getProjectId()))
+            .filter(project -> Objects.equals(project.getUuid(), String.valueOf(projectUuid)))
+            .filter(project -> Objects.equals(project.getWorkspaceId(), appInstance.getWorkspaceId()))
+            .isPresent();
     }
 
     private static <T> void confirmFitting(
@@ -771,6 +876,10 @@ public class AppNeedFillings {
             appInstance.getWorkspaceId(), appInstance.getEnvironmentId(), need, confirmed);
 
         return movedLinkColumn != null;
+    }
+
+    private static Confirmed<AgentNeed> toConfirmed(AppAgent row) {
+        return new Confirmed<>(readNeed(row.getNeed(), AgentNeed.class), row.getProjectDeploymentId());
     }
 
     private static Confirmed<ApiCollectionNeed> toConfirmed(AppApiCollection row) {

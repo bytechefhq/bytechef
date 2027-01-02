@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowCheck;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
@@ -18,6 +19,7 @@ import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO.State;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.ee.automation.app.workflow.AppWorkflowSchemas;
@@ -141,11 +143,39 @@ final class AppPublishReviews {
             }
         }
 
+        Set<String> checkedAgentUuids = new HashSet<>();
+        Map<String, AgentNeed> agentNeeds = new TreeMap<>(acceptedNeeds.agents());
+
+        for (Map.Entry<String, AgentNeed> entry : agentNeeds.entrySet()) {
+            AgentNeed agentNeed = entry.getValue();
+
+            String workflowUuid = agentNeed.workflowUuid();
+
+            if (!Objects.equals(String.valueOf(agentNeed.projectUuid()), project.getUuid()) ||
+                !checkedAgentUuids.add(workflowUuid) || isAgentInDraft(project, workflowUuid)) {
+
+                continue;
+            }
+
+            appPublishReviews.add(
+                newReview(
+                    app, State.AGENT_MISSING,
+                    "Agent '%s' (%s) is not in the draft of the project".formatted(entry.getKey(), workflowUuid),
+                    needsSha256, "app:%s:agent:%s:%s".formatted(app.getUuid(), workflowUuid, acceptedContentHash)));
+        }
+
         if (appPublishReviews.isEmpty()) {
             appPublishReviews.add(newReview(app, State.PUBLISHED, null, needsSha256, null));
         }
 
         return appPublishReviews;
+    }
+
+    private boolean isAgentInDraft(Project project, String workflowUuid) {
+        return projectWorkflowService
+            .fetchProjectWorkflow(project.getId(), project.getLastProjectVersion(), workflowUuid)
+            .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.AI_AGENT)
+            .isPresent();
     }
 
     private @Nullable String fetchWorkflowProblem(Project project, App app, String workflowUuid) {

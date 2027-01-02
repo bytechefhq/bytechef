@@ -121,6 +121,8 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_FILE_NOT_STORED = new AppErrorType(204);
     public static final AppErrorType APP_FILE_NOT_READ = new AppErrorType(205);
     public static final AppErrorType APP_FILE_NOT_RECEIVED = new AppErrorType(206);
+    public static final AppErrorType APP_AGENT_UNAVAILABLE = new AppErrorType(207);
+    public static final AppErrorType APP_AGENT_NOT_BINDABLE = new AppErrorType(208);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -218,7 +220,9 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_FILE_SPACE_EXCEEDED.getErrorKey(), "APP_FILE_SPACE_EXCEEDED"),
         Map.entry(APP_FILE_NOT_STORED.getErrorKey(), "APP_FILE_NOT_STORED"),
         Map.entry(APP_FILE_NOT_READ.getErrorKey(), "APP_FILE_NOT_READ"),
-        Map.entry(APP_FILE_NOT_RECEIVED.getErrorKey(), "APP_FILE_NOT_RECEIVED"));
+        Map.entry(APP_FILE_NOT_RECEIVED.getErrorKey(), "APP_FILE_NOT_RECEIVED"),
+        Map.entry(APP_AGENT_UNAVAILABLE.getErrorKey(), "APP_AGENT_UNAVAILABLE"),
+        Map.entry(APP_AGENT_NOT_BINDABLE.getErrorKey(), "APP_AGENT_NOT_BINDABLE"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);

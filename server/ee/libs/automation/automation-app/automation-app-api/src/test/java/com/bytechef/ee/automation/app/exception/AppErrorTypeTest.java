@@ -33,7 +33,7 @@ class AppErrorTypeTest {
             }
         }
 
-        assertThat(constantCount).isEqualTo(96);
+        assertThat(constantCount).isEqualTo(98);
     }
 
     @Test
@@ -279,6 +279,16 @@ class AppErrorTypeTest {
         assertThat(AppErrorStatuses.toHttpStatus(173)).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
         assertThat(AppErrorStatuses.toHttpStatus(174)).isEqualTo(HttpStatus.CONFLICT);
         assertThat(AppErrorStatuses.toHttpStatus(175)).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void testAgentErrorsContinueTheNumbering() {
+        assertThat(AppErrorType.APP_AGENT_UNAVAILABLE.getErrorKey()).isEqualTo(207);
+        assertThat(AppErrorType.nameOf(207)).isEqualTo("APP_AGENT_UNAVAILABLE");
+        assertThat(AppErrorType.APP_AGENT_NOT_BINDABLE.getErrorKey()).isEqualTo(208);
+        assertThat(AppErrorType.nameOf(208)).isEqualTo("APP_AGENT_NOT_BINDABLE");
+        assertThat(AppErrorStatuses.toHttpStatus(207)).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(AppErrorStatuses.toHttpStatus(208)).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test

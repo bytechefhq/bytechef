@@ -146,7 +146,12 @@ public class AppProjectPublisher {
                     appPublishReview.name(), appPublishReview.details()))
                 .collect(Collectors.joining("; "));
 
-            throw new ConflictException(problems, AppErrorType.APP_WORKFLOW_UNAVAILABLE);
+            boolean onlyAgentsMissing = refusedReviews.stream()
+                .allMatch(appPublishReview -> appPublishReview.state() == State.AGENT_MISSING);
+
+            throw new ConflictException(
+                problems,
+                onlyAgentsMissing ? AppErrorType.APP_AGENT_UNAVAILABLE : AppErrorType.APP_WORKFLOW_UNAVAILABLE);
         }
     }
 

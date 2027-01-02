@@ -41,10 +41,13 @@ import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppCategoryDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
+import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
@@ -1172,6 +1175,136 @@ class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
         assertThat(projectService.fetchProject("Imported", workspaceId)).isEmpty();
 
         verify(assetFileFileStorage, never()).storeFile(anyString(), any(ByteArrayInputStream.class));
+    }
+
+    @Test
+    void testDuplicateMapsTheAgent() {
+        ProjectWorkflow agentWorkflow = addAgent(projectId, "Order helper");
+        long duplicateProjectId = createProject("Copy");
+        ProjectWorkflow duplicateAgentWorkflow = addAgent(duplicateProjectId, "Order helper");
+
+        createStandaloneAppWithAgent(projectId, agentWorkflow);
+
+        appProjectContentContributor.onProjectDuplicated(projectId, duplicateProjectId);
+
+        assertThat(getDraftAgentNeed(duplicateProjectId)).isEqualTo(
+            new AgentNeed(
+                getProjectUuid(duplicateProjectId), duplicateAgentWorkflow.getUuidAsString(), "Order helper"));
+        assertThat(duplicateAgentWorkflow.getUuidAsString()).isNotEqualTo(agentWorkflow.getUuidAsString());
+    }
+
+    @Test
+    void testDuplicateKeepsTheOldAgentWhenTwoHaveItsTitle() {
+        ProjectWorkflow agentWorkflow = addAgent(projectId, "Order helper");
+        long duplicateProjectId = createProject("Copy");
+
+        addAgent(duplicateProjectId, "Order helper");
+        addAgent(duplicateProjectId, "Order helper");
+        createStandaloneAppWithAgent(projectId, agentWorkflow);
+
+        appProjectContentContributor.onProjectDuplicated(projectId, duplicateProjectId);
+
+        AgentNeed agentNeed = getDraftAgentNeed(duplicateProjectId);
+
+        assertThat(agentNeed.projectUuid()).isEqualTo(getProjectUuid(duplicateProjectId));
+        assertThat(agentNeed.workflowUuid()).isEqualTo(agentWorkflow.getUuidAsString());
+
+        App duplicatedApp = getDraftApp(duplicateProjectId);
+
+        appService.acceptNeeds(duplicatedApp.getId());
+
+        assertThat(appPublishReviewFacade.review(duplicateProjectId)).extracting(AppPublishReviewDTO::state)
+            .containsExactly(AppPublishReviewDTO.State.AGENT_MISSING);
+    }
+
+    @Test
+    void testDuplicateKeepsTheAgentOfAnotherProject() {
+        long otherProjectId = createProject("Support");
+        ProjectWorkflow agentWorkflow = addAgent(otherProjectId, "Order helper");
+        long duplicateProjectId = createProject("Copy");
+
+        addAgent(duplicateProjectId, "Order helper");
+        createStandaloneAppWithAgent(otherProjectId, agentWorkflow);
+
+        appProjectContentContributor.onProjectDuplicated(projectId, duplicateProjectId);
+
+        assertThat(getDraftAgentNeed(duplicateProjectId)).isEqualTo(
+            new AgentNeed(getProjectUuid(otherProjectId), agentWorkflow.getUuidAsString(), "Order helper"));
+    }
+
+    @Test
+    void testDuplicateKeepsEveryKindOfNeed() {
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
+        ProjectWorkflow agentWorkflow = addAgent(projectId, "Order helper");
+        long duplicateProjectId = createProject("Copy");
+
+        addCallableWorkflow(duplicateProjectId, "Approve", CLOSED_SCHEMA);
+        addAgent(duplicateProjectId, "Order helper");
+
+        TableNeed tableNeed = new TableNeed(
+            "items", Map.of("name", ColumnType.STRING), Set.of(AppDataTableOperation.READ), null, List.of(),
+            Map.of());
+        Map<String, ApiCollectionNeed> apiCollections = Map.of(
+            "orders", new ApiCollectionNeed("orders", List.of("GET /orders")));
+        AppNeeds connectionNeeds = connectionNeeds("sendMessage");
+        AppNeeds workflowNeeds = workflowNeeds(projectWorkflow);
+        long appId = createStandaloneApp("Portal");
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                workflowNeeds.workflows(), Map.of("items", tableNeed), connectionNeeds.connections(), apiCollections,
+                Map.of(
+                    "helper",
+                    new AgentNeed(getProjectUuid(projectId), agentWorkflow.getUuidAsString(), null))));
+
+        appProjectContentContributor.onProjectDuplicated(projectId, duplicateProjectId);
+
+        App duplicatedApp = getDraftApp(duplicateProjectId);
+
+        AppNeeds duplicatedNeeds = duplicatedApp.getNeeds();
+
+        assertThat(duplicatedNeeds.workflows()).containsOnlyKeys("approve");
+        assertThat(duplicatedNeeds.tables()).isEqualTo(Map.of("items", tableNeed));
+        assertThat(duplicatedNeeds.connections()).isEqualTo(connectionNeeds.connections());
+        assertThat(duplicatedNeeds.apiCollections()).isEqualTo(apiCollections);
+        assertThat(duplicatedNeeds.agents()).containsOnlyKeys("helper");
+    }
+
+    @Test
+    void testRestoreKeepsTheAgent() {
+        ProjectWorkflow agentWorkflow = addAgent(projectId, "Order helper");
+        long appId = createStandaloneAppWithAgent(projectId, agentWorkflow);
+
+        publishProject();
+
+        appDraftFacade.updateNeeds(appId, AppNeeds.empty());
+
+        restoreProject(1);
+
+        assertThat(getDraftAgentNeed(projectId)).isEqualTo(
+            new AgentNeed(getProjectUuid(projectId), agentWorkflow.getUuidAsString(), "Order helper"));
+    }
+
+    private long createStandaloneAppWithAgent(long agentProjectId, ProjectWorkflow agentWorkflow) {
+        long appId = createStandaloneApp("Portal");
+
+        AgentNeed agentNeed = new AgentNeed(
+            getProjectUuid(agentProjectId), agentWorkflow.getUuidAsString(), null);
+
+        appDraftFacade.updateNeeds(
+            appId, new AppNeeds(Map.of(), Map.of(), Map.of(), Map.of(), Map.of("helper", agentNeed)));
+
+        return appId;
+    }
+
+    private AgentNeed getDraftAgentNeed(long appProjectId) {
+        App app = getDraftApp(appProjectId);
+
+        AppNeeds needs = app.getNeeds();
+
+        return Objects.requireNonNull(needs.agents()
+            .get("helper"));
     }
 
     private static Map<String, byte[]> appFiles(String directory, String json, @Nullable String source) {

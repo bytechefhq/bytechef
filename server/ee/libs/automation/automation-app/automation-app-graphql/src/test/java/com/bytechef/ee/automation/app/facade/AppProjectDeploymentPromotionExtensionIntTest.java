@@ -43,6 +43,9 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
+import com.bytechef.ee.automation.app.reach.AppReach;
+import com.bytechef.ee.automation.app.reach.AppReach.AgentReach;
+import com.bytechef.ee.automation.app.reach.AppReachResolver;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
@@ -100,6 +103,9 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
 
     @Autowired
     private AppDataTableService appDataTableService;
+
+    @Autowired
+    private AppReachResolver appReachResolver;
 
     @Autowired
     private EnvironmentPromotionContributor projectDeploymentPromotionContributor;
@@ -1041,6 +1047,108 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
 
         assertThat(getAppChange(preview(sourceProjectDeploymentId)).detail()).isEqualTo(
             "Filled in Staging: table requests (whoever the app lets in can see and add these rows)");
+    }
+
+    @Test
+    void testOwnAgentNeedsNoDeploymentInTheTarget() {
+        ProjectWorkflow agentWorkflow = addAgent(projectId, "Order helper");
+        long appId = createStandaloneApp("Portal");
+
+        appDraftFacade.updateNeeds(
+            appId, agentNeeds(getProjectUuid(projectId), agentWorkflow.getUuidAsString()));
+
+        int projectVersion = publishProject();
+
+        long sourceProjectDeploymentId = deploy(projectVersion, Environment.DEVELOPMENT);
+
+        assertThat(getReachedAgents(appId, sourceProjectDeploymentId)).extracting(AgentReach::projectDeploymentId)
+            .containsExactly(sourceProjectDeploymentId);
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        assertThat(preview.warnings()).anySatisfy(
+            warning -> assertThat(warning).contains("Portal", "agent helper.")
+                .doesNotContain("suggested", "counterpart"));
+
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, preview.destructiveChangesHash());
+
+        AppInstance targetAppInstance = getAppInstance(appId, targetProjectDeploymentId);
+
+        assertErrorType(
+            () -> getReachedAgents(appId, targetProjectDeploymentId), AppErrorType.APP_NEEDS_NOT_CONFIRMED);
+
+        appConfirmedNeedsFacade.confirm(targetAppInstance.getId(), projectVersion, AppNeedChoices.empty());
+
+        assertThat(getReachedAgents(appId, targetProjectDeploymentId)).extracting(AgentReach::projectDeploymentId)
+            .containsExactly(targetProjectDeploymentId);
+    }
+
+    @Test
+    void testAgentOfAnotherProjectWithACounterpart() {
+        long otherProjectId = createProject("Support");
+        AppNeeds needs = publishAgentNeeds(otherProjectId);
+        long otherSourceProjectDeploymentId = deployOtherProject(otherProjectId, Environment.DEVELOPMENT, true);
+        long appId = createStandaloneApp("Portal");
+
+        appDraftFacade.updateNeeds(appId, needs);
+
+        int projectVersion = publishProject();
+
+        long sourceProjectDeploymentId = deploy(projectVersion, Environment.DEVELOPMENT);
+
+        appConfirmedNeedsFacade.confirm(
+            getAppInstance(appId, sourceProjectDeploymentId).getId(), projectVersion,
+            agentChoice(otherSourceProjectDeploymentId));
+
+        ProjectDeployment otherSourceProjectDeployment = projectDeploymentService.getProjectDeployment(
+            otherSourceProjectDeploymentId);
+
+        String deploymentName = otherSourceProjectDeployment.getName();
+
+        assertAppWarning(
+            sourceProjectDeploymentId,
+            "agent helper (deployment \"%s\" has no counterpart in Staging)".formatted(deploymentName));
+
+        long otherTargetProjectDeploymentId = promote(otherSourceProjectDeploymentId, null);
+
+        assertAppWarning(
+            sourceProjectDeploymentId, "agent helper (suggested deployment \"%s\")".formatted(deploymentName));
+
+        EnvironmentPromotionPreview preview = preview(sourceProjectDeploymentId);
+
+        long targetProjectDeploymentId = promote(sourceProjectDeploymentId, preview.destructiveChangesHash());
+
+        assertErrorType(
+            () -> getReachedAgents(appId, targetProjectDeploymentId), AppErrorType.APP_NEEDS_NOT_CONFIRMED);
+
+        projectDeploymentFacade.enableProjectDeployment(otherTargetProjectDeploymentId, true);
+        appConfirmedNeedsFacade.confirm(
+            getAppInstance(appId, targetProjectDeploymentId).getId(), projectVersion,
+            agentChoice(otherTargetProjectDeploymentId));
+
+        assertThat(getReachedAgents(appId, targetProjectDeploymentId)).extracting(AgentReach::projectDeploymentId)
+            .containsExactly(otherTargetProjectDeploymentId);
+        assertThat(preview(sourceProjectDeploymentId).warnings())
+            .noneSatisfy(warning -> assertThat(warning).contains("agent helper"));
+    }
+
+    private List<AgentReach> getReachedAgents(long appId, long projectDeploymentId) {
+        AppInstance appInstance = getAppInstance(appId, projectDeploymentId);
+
+        projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
+        appInstanceFacade.enableAppInstance(appInstance.getId(), true);
+
+        AppReach appReach = appReachResolver.getReach(getAppInstance(appId, projectDeploymentId));
+
+        return appReach.getAgents(HELPER);
+    }
+
+    private AppNeeds publishAgentNeeds(long agentProjectId) {
+        ProjectWorkflow agentWorkflow = addAgent(agentProjectId, "Order helper");
+
+        projectFacade.publishProject(agentProjectId, null, false);
+
+        return agentNeeds(getProjectUuid(agentProjectId), agentWorkflow.getUuidAsString());
     }
 
     private void confirmRequests(long appInstanceId, int projectVersion, long dataTableId) {

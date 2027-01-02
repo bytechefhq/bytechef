@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.facade;
 
 import static org.mockito.Mockito.mock;
 
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
@@ -50,6 +51,7 @@ import com.bytechef.ee.automation.app.security.AppProjectVisibilityImpl;
 import com.bytechef.ee.automation.app.security.AppVisibilityProvider;
 import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizerImpl;
 import com.bytechef.ee.automation.app.security.ByteChefAppSourceToolChangeGuard;
+import com.bytechef.ee.automation.app.service.AppAgentService;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppBuilderPlanService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
@@ -158,6 +160,11 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     ApiCollectionService apiCollectionService() {
         return resettingMock(ApiCollectionService.class);
+    }
+
+    @Bean
+    AppAgentService appAgentService() {
+        return resettingMock(AppAgentService.class);
     }
 
     @Bean
@@ -370,6 +377,11 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     UserService userService() {
         return resettingMock(UserService.class);
+    }
+
+    @Bean
+    WorkflowService workflowService() {
+        return resettingMock(WorkflowService.class);
     }
 
     @Bean

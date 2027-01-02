@@ -57,6 +57,7 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.APP_PROXY_UNSUPPORTED.getErrorKey() ||
             errorKey == AppErrorType.APP_BINDING_KEY_ALREADY_EXISTS.getErrorKey() ||
             errorKey == AppErrorType.APP_WORKFLOW_UNAVAILABLE.getErrorKey() ||
+            errorKey == AppErrorType.APP_AGENT_UNAVAILABLE.getErrorKey() ||
             errorKey == AppErrorType.WORKFLOW_SCHEMA_NOT_CLOSED.getErrorKey() ||
             errorKey == AppErrorType.WORKFLOW_SCHEMA_DECLARES_CALLER.getErrorKey() ||
             errorKey == AppErrorType.APP_API_COLLECTION_UNAVAILABLE.getErrorKey() ||

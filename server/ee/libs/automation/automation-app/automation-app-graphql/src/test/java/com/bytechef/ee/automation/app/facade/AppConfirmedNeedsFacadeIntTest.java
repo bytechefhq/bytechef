@@ -37,6 +37,7 @@ import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
@@ -63,6 +64,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -1231,6 +1233,258 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
         assertThat(getLinkedDataTableIds(appInstanceId)).containsExactly(Map.of("customer", CUSTOMERS_ID));
     }
 
+    @Test
+    void testAnAgentOfTheOwnProjectIsConfirmedWithoutAChoice() {
+        ProjectWorkflow projectWorkflow = addAgent(projectId, "Order helper");
+        long appId = createStandaloneApp("Chat");
+
+        appDraftFacade.updateNeeds(
+            appId, agentNeeds(getProjectUuid(projectId), projectWorkflow.getUuidAsString()));
+
+        int projectVersion = publishProject();
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+        AppNeedChoices choices = agentChoice(1L);
+
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, projectVersion))
+            .extracting(MissingNeedDTO::kind, MissingNeedDTO::key, MissingNeedDTO::label)
+            .containsExactly(tuple("agent", HELPER, "agent helper"));
+        assertThatThrownBy(() -> appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, choices))
+            .hasMessage("Agent 'helper' belongs to the app's own project and takes no deployment");
+        assertErrorType(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, choices),
+            AppErrorType.APP_NEEDS_INVALID);
+
+        ConfirmedNeedsDTO confirmedNeeds = appConfirmedNeedsFacade.confirm(
+            appInstanceId, projectVersion, AppNeedChoices.empty());
+
+        assertThat(confirmedNeeds.needs())
+            .extracting(
+                ConfirmedNeedDTO::kind, ConfirmedNeedDTO::key, ConfirmedNeedDTO::fillingId,
+                ConfirmedNeedDTO::usedByLiveVersion)
+            .containsExactly(tuple("agent", HELPER, null, true));
+    }
+
+    @Test
+    void testAnAgentOfAnotherProjectNeedsADeploymentThatRunsIt() {
+        OtherAgent otherAgent = publishOtherAgent();
+        long otherProjectId = otherAgent.projectId();
+        long appId = createStandaloneApp("Chat");
+
+        appDraftFacade.updateNeeds(appId, otherAgent.needs());
+
+        int projectVersion = publishProject();
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+
+        assertThatThrownBy(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, AppNeedChoices.empty()))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("agent helper");
+
+        List<Long> refusedProjectDeploymentIds = List.of(
+            deployOtherProject(otherProjectId, Environment.DEVELOPMENT, true),
+            deployOtherProject(otherProjectId, Environment.PRODUCTION, false),
+            deploy(projectVersion, Environment.PRODUCTION), 987654L);
+
+        for (long projectDeploymentId : refusedProjectDeploymentIds) {
+            assertAgentDeploymentRefused(appInstanceId, projectVersion, projectDeploymentId, otherAgent);
+        }
+
+        long projectDeploymentId = deployOtherProject(otherProjectId, Environment.PRODUCTION, true);
+
+        ConfirmedNeedsDTO confirmedNeeds = appConfirmedNeedsFacade.confirm(
+            appInstanceId, projectVersion, agentChoice(projectDeploymentId));
+
+        assertThat(confirmedNeeds.needs()).extracting(ConfirmedNeedDTO::fillingId)
+            .containsExactly(projectDeploymentId);
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, projectVersion)).isEmpty();
+    }
+
+    @Test
+    void testAnAgentWithoutAgentViewIsRefusedLikeAMissingDeployment() {
+        OtherAgent otherAgent = publishOtherAgent();
+        long appId = createStandaloneApp("Chat");
+
+        appDraftFacade.updateNeeds(appId, otherAgent.needs());
+
+        int projectVersion = publishProject();
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+        long projectDeploymentId = deployOtherProject(otherAgent.projectId(), Environment.PRODUCTION, true);
+
+        when(permissionService.hasWorkspaceScopeForProject(anyLong(), eq("AGENT_VIEW"))).thenReturn(false);
+
+        assertAgentDeploymentRefused(appInstanceId, projectVersion, projectDeploymentId, otherAgent);
+        assertAgentDeploymentRefused(appInstanceId, projectVersion, 987654L, otherAgent);
+    }
+
+    @Test
+    void testAChoiceForAnAgentTheAppDoesNotNeedIsRefused() {
+        long appId = publishStandaloneApp("sendMessage");
+        long appInstanceId = getAppInstance(appId, deploy(1, Environment.PRODUCTION)).getId();
+
+        assertThatThrownBy(
+            () -> appConfirmedNeedsFacade.confirm(
+                appInstanceId, 1,
+                new AppNeedChoices(Map.of(), Map.of(), Map.of(), Map.of(), Map.of("support", 1L))))
+                    .hasMessage("The app does not need an agent 'support'");
+    }
+
+    @Test
+    void testAWorkflowAndAnAgentWithTheSameKeyGetDifferentDeployments() {
+        OtherAgent otherAgent = publishOtherAgent();
+        long workflowProjectId = createProject("Workflows");
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(workflowProjectId, "Approve", CLOSED_SCHEMA);
+
+        projectFacade.publishProject(workflowProjectId, null, false);
+
+        AppNeeds otherAgentNeeds = otherAgent.needs();
+        Map<String, AgentNeed> agentNeeds = otherAgentNeeds.agents();
+        long appId = createStandaloneApp("Chat");
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                Map.of(
+                    HELPER,
+                    new WorkflowNeed(
+                        getProjectUuid(workflowProjectId), projectWorkflow.getUuidAsString(), null, null)),
+                Map.of(), Map.of(), Map.of(), agentNeeds));
+
+        int projectVersion = publishProject();
+
+        long appInstanceId = getAppInstance(appId, deploy(projectVersion, Environment.PRODUCTION)).getId();
+        long agentDeploymentId = deployOtherProject(otherAgent.projectId(), Environment.PRODUCTION, true);
+        long workflowDeploymentId = deployOtherProject(workflowProjectId, Environment.PRODUCTION, true);
+
+        ConfirmedNeedsDTO confirmedNeeds = appConfirmedNeedsFacade.confirm(
+            appInstanceId, projectVersion,
+            new AppNeedChoices(
+                Map.of(), Map.of(), Map.of(HELPER, workflowDeploymentId), Map.of(),
+                Map.of(HELPER, agentDeploymentId)));
+
+        assertThat(confirmedNeeds.needs())
+            .extracting(ConfirmedNeedDTO::kind, ConfirmedNeedDTO::key, ConfirmedNeedDTO::fillingId)
+            .containsExactlyInAnyOrder(
+                tuple("workflow", HELPER, workflowDeploymentId), tuple("agent", HELPER, agentDeploymentId));
+    }
+
+    @Test
+    void testConfirmedAgentStaysConfirmedAfterARename() {
+        OtherAgent otherAgent = publishOtherAgent();
+        long appId = createStandaloneApp("Chat");
+
+        appDraftFacade.updateNeeds(appId, otherAgent.needs());
+
+        int projectVersion = publishProject();
+
+        long projectDeploymentId = deploy(projectVersion, Environment.PRODUCTION);
+
+        long appInstanceId = getAppInstance(appId, projectDeploymentId).getId();
+        long agentDeploymentId = deployOtherProject(otherAgent.projectId(), Environment.PRODUCTION, true);
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, agentChoice(agentDeploymentId));
+        appInstanceFacade.enableAppInstance(appInstanceId, true);
+
+        renameAgent(otherAgent.projectId(), otherAgent.workflowUuid(), "Sales helper");
+
+        appDraftFacade.updateNeeds(appId, AppNeeds.empty());
+        appDraftFacade.updateNeeds(appId, otherAgent.needs());
+
+        int renamedVersion = publishProject();
+
+        AppVersion appVersion = getAppVersion(appId, renamedVersion);
+
+        AppNeeds renamedNeeds = appVersion.getNeeds();
+
+        assertThat(renamedNeeds.agents()
+            .get(HELPER)
+            .label()).isEqualTo("Sales helper");
+        assertThat(appConfirmedNeedsFacade.getMissingNeeds(appInstanceId, renamedVersion)).isEmpty();
+
+        changeVersion(projectDeploymentId, renamedVersion);
+
+        assertThat(appConfirmedNeedsFacade.getConfirmedNeeds(appInstanceId)
+            .needs()).extracting(ConfirmedNeedDTO::fillingId)
+                .containsExactly(agentDeploymentId);
+    }
+
+    @Test
+    void testWithdrawingAnAgentRemovesOnlyThatRow() {
+        OtherAgent firstAgent = publishOtherAgent();
+        OtherAgent secondAgent = publishOtherAgent();
+        long appId = createStandaloneApp("Chat");
+
+        appDraftFacade.updateNeeds(appId, firstAgent.needs());
+
+        int firstVersion = publishProject();
+
+        appDraftFacade.updateNeeds(appId, secondAgent.needs());
+
+        int secondVersion = publishProject();
+
+        long appInstanceId = getAppInstance(appId, deploy(firstVersion, Environment.PRODUCTION)).getId();
+        long firstDeploymentId = deployOtherProject(firstAgent.projectId(), Environment.PRODUCTION, true);
+        long secondDeploymentId = deployOtherProject(secondAgent.projectId(), Environment.PRODUCTION, true);
+
+        appConfirmedNeedsFacade.confirm(appInstanceId, firstVersion, agentChoice(firstDeploymentId));
+
+        ConfirmedNeedsDTO confirmedNeeds = appConfirmedNeedsFacade.confirm(
+            appInstanceId, secondVersion, agentChoice(secondDeploymentId));
+
+        assertThat(confirmedNeeds.needs())
+            .extracting(ConfirmedNeedDTO::fillingId, ConfirmedNeedDTO::usedByLiveVersion)
+            .containsExactlyInAnyOrder(tuple(firstDeploymentId, true), tuple(secondDeploymentId, false));
+
+        ConfirmedNeedDTO aheadNeed = confirmedNeeds.needs()
+            .stream()
+            .filter(confirmedNeed -> !confirmedNeed.usedByLiveVersion())
+            .findFirst()
+            .orElseThrow();
+
+        String needHash = aheadNeed.needHash();
+
+        grantAppDeployOnly();
+
+        assertThatThrownBy(
+            () -> appConfirmedNeedsFacade.withdraw(appInstanceId, AppNeedFillings.AGENT, HELPER, needHash))
+                .isInstanceOf(AccessDeniedException.class);
+
+        grantEverything();
+
+        ConfirmedNeedsDTO remainingNeeds = appConfirmedNeedsFacade.withdraw(
+            appInstanceId, AppNeedFillings.AGENT, HELPER, needHash);
+
+        assertThat(remainingNeeds.needs()).extracting(ConfirmedNeedDTO::fillingId)
+            .containsExactly(firstDeploymentId);
+    }
+
+    private void assertAgentDeploymentRefused(
+        long appInstanceId, int projectVersion, long projectDeploymentId, OtherAgent otherAgent) {
+
+        AppNeedChoices choices = agentChoice(projectDeploymentId);
+
+        assertErrorType(
+            () -> appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, choices),
+            AppErrorType.APP_AGENT_NOT_BINDABLE);
+        assertThatThrownBy(() -> appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, choices))
+            .hasMessage(
+                ("Deployment %s cannot run the agent %s for the app: it must be a switched-on PRODUCTION deployment "
+                    + "that runs this agent, of a project whose agents you can see").formatted(
+                        projectDeploymentId, otherAgent.workflowUuid()));
+    }
+
+    private OtherAgent publishOtherAgent() {
+        long otherProjectId = createProject("Agents");
+
+        ProjectWorkflow projectWorkflow = addAgent(otherProjectId, "Order helper");
+
+        projectFacade.publishProject(otherProjectId, null, false);
+
+        return new OtherAgent(otherProjectId, getProjectUuid(otherProjectId), projectWorkflow.getUuidAsString());
+    }
+
     private void assertMovedLinks(long appInstanceId, String... linkColumns) {
         ConfirmedNeedDTO usedConfirmedNeed = getUsedConfirmedNeed(appInstanceId);
 
@@ -1337,5 +1591,12 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
         return appInstanceEnvironmentResolver.fetchEnvironment(appInstanceId)
             .filter(environment -> environment == grantedEnvironment)
             .isPresent();
+    }
+
+    private record OtherAgent(long projectId, UUID projectUuid, String workflowUuid) {
+
+        AppNeeds needs() {
+            return agentNeeds(projectUuid, workflowUuid);
+        }
     }
 }

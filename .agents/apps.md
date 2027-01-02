@@ -43,7 +43,7 @@ gathered in the last section, **Known limits and open decisions**.
   authenticates only when `AppKeyAccess.isAllowed(appStatus, appInstance)`: app `DRAFT` or `ACTIVE`, and the instance in
   the version of its project deployment, switched on, with its project deployment switched on (a preview needs only to be
   in the version). Suspending an app therefore stops every instance at once; switching an instance off stops only it.
-- Confirmed needs (`app_connection`, `app_workflow`, `app_data_table`, `app_api_collection`) and the runs
+- Confirmed needs (`app_connection`, `app_workflow`, `app_data_table`, `app_api_collection`, `app_agent`) and the runs
   (`app_workflow_run`) hang off `app_instance_id`. A confirmed row is keyed by `(app_instance_id, key, need_hash)`, so
   the same code runs against a development and a production instance with different fillings behind the same keys
   (section **Confirmed needs**).
@@ -93,8 +93,8 @@ gathered in the last section, **Known limits and open decisions**.
 
 | Module | Holds |
 |--------|-------|
-| `automation-app-api` | `App`, `AppInstance`, `AppConnection` entities, enums (`AppKind`, `AppStatus`, `AppUserAuthMode`, `AppHostingTarget`, `AppOperationType`), `AppKeyAccess`, `AppErrorType`, DTOs (`AppDTO`, `AppInstanceDTO`, `AppSecretKeyDTO`), `AppFacade` (app level, including the icon), `AppInstanceFacade` (instances, key, configuration, switching on), `AppConfirmedNeedsFacade` (confirmed needs), `AppPreviewFacade` (the preview), the `AppNeeds` records, `AppNeedRules`, `AppDataTableOperation` and `AppServerSetValue(Type)` in package `...app.needs`, `AppReach` and `AppReachResolver` (what an instance may call now) in package `...app.reach`, `AppSharingFacade` (visibility and grants of instances), `AppPortalFacade` (the App Portal) and `AppExecutionFacade` (app-facing) interfaces, `AppFavorite`/`AppInstanceUsage` records, `AppFavoriteService`/`AppInstanceUsageService`, `PortalAppDTO`/`PortalAppInstanceDTO`/`AppCategoryDTO`, `AppDeploymentFacade`, the `AppVersion`/`AppDeployment` entities, `AppDeploymentStatus`, `AppDeploymentProviderType`, the provider SPI in package `...app.deployment` (`AppDeploymentProvider`, `ProviderDeploymentRequest`, `ProviderDeployment`, `ProviderDeploymentRef`, `AppDeploymentSettingsException`), `AppPublishReviewFacade`, `AppPublishReviewDTO`, `AppVersionDTO`, `AppDeploymentDTO`, `AppVersionService`/`AppDeploymentService`, `AppIconDTO`, `AppService`/`AppInstanceService`/`AppConnectionService`, `AppSecretKeys`, `AppBindingKeys`, `AppPrincipal`, `ProxyRequest`/`ProxyResponse` |
-| `automation-app-service` | the service and facade impls, repositories, the visibility/ownership/environment resolvers (`AppVisibilityProvider`, `AppOwnershipResolver` for `"App"`; `AppInstanceVisibilityProvider`, `AppInstanceOwnershipResolver`, `AppInstanceEnvironmentResolver` for `"AppInstance"`), `AppProjectAccess`, `AppReachResolverImpl` and `AppLiveVersions` in package `...app.reach`, `AppProjectDeleteEventListener`, publishing and carrying (`facade/AppProjectPublisher`, `AppPublishReviews`, `AppProjectContents`, `AppContentFiles`, `AppRemover`, `ByteChefAppDraftFiles`; `listener/AppProjectPublishPreListener`, `AppProjectVersionDeleteEventListener`; `contributor/AppProjectContentContributor`, `AppProjectContentChangeChecker`), `AppConnectionUsageChecker`, `AppSharingFacadeImpl`, `AppWorkspaceUserRemovalListener`, the audit events (`audit/AppAuditEvent`, `audit/AppAuditPublisher`), and the proxy (`AppProxyExecutor`, `ProxyPathValidator`, `ProxyHeaders`). Liquibase: `changelog/automation/app/20261006000001_automation_app_init.xml` (`app`, `app_instance`, `app_connection`), `..._automation_app_workflow.xml`, `..._automation_app_api_collection.xml`, `..._automation_app_deployment.xml` (`app_version`, `app_deployment`); `AppDeploymentFacadeImpl`; `deployment/AppDeploymentSynchronizer` and `deployment/AppDeploymentStatusJob`; `security/AppDeploymentConnectionUsageChecker`; `AppPortalFacadeImpl`; the `JdbcClient` repositories `AppFavoriteRepository` and `AppInstanceUsageRepository`; `..._automation_app_portal.xml` (`app_favorite`, `app_instance_usage`) |
+| `automation-app-api` | `App`, `AppInstance`, `AppConnection` entities, enums (`AppKind`, `AppStatus`, `AppUserAuthMode`, `AppHostingTarget`, `AppOperationType`), `AppKeyAccess`, `AppErrorType`, DTOs (`AppDTO`, `AppInstanceDTO`, `AppSecretKeyDTO`), `AppFacade` (app level, including the icon), `AppInstanceFacade` (instances, key, configuration, switching on), `AppConfirmedNeedsFacade` (confirmed needs), `AppPreviewFacade` (the preview), the `AppNeeds` records, `AppNeedRules`, `AppDataTableOperation` and `AppServerSetValue(Type)` in package `...app.needs`, `AppReach` and `AppReachResolver` (what an instance may call now) in package `...app.reach`, `AppAgentResolver` (which workflow a confirmed agent runs now) in package `...app.agent`, `AppAgent`/`AppAgentService` (confirmed agents), `AppSharingFacade` (visibility and grants of instances), `AppPortalFacade` (the App Portal) and `AppExecutionFacade` (app-facing) interfaces, `AppFavorite`/`AppInstanceUsage` records, `AppFavoriteService`/`AppInstanceUsageService`, `PortalAppDTO`/`PortalAppInstanceDTO`/`AppCategoryDTO`, `AppDeploymentFacade`, the `AppVersion`/`AppDeployment` entities, `AppDeploymentStatus`, `AppDeploymentProviderType`, the provider SPI in package `...app.deployment` (`AppDeploymentProvider`, `ProviderDeploymentRequest`, `ProviderDeployment`, `ProviderDeploymentRef`, `AppDeploymentSettingsException`), `AppPublishReviewFacade`, `AppPublishReviewDTO`, `AppVersionDTO`, `AppDeploymentDTO`, `AppVersionService`/`AppDeploymentService`, `AppIconDTO`, `AppService`/`AppInstanceService`/`AppConnectionService`, `AppSecretKeys`, `AppBindingKeys`, `AppPrincipal`, `ProxyRequest`/`ProxyResponse` |
+| `automation-app-service` | the service and facade impls, repositories, the visibility/ownership/environment resolvers (`AppVisibilityProvider`, `AppOwnershipResolver` for `"App"`; `AppInstanceVisibilityProvider`, `AppInstanceOwnershipResolver`, `AppInstanceEnvironmentResolver` for `"AppInstance"`), `AppProjectAccess`, `AppReachResolverImpl` and `AppLiveVersions` in package `...app.reach`, `AppProjectDeleteEventListener`, publishing and carrying (`facade/AppProjectPublisher`, `AppPublishReviews`, `AppProjectContents`, `AppContentFiles`, `AppRemover`, `ByteChefAppDraftFiles`; `listener/AppProjectPublishPreListener`, `AppProjectVersionDeleteEventListener`; `contributor/AppProjectContentContributor`, `AppProjectContentChangeChecker`), `AppConnectionUsageChecker`, `AppSharingFacadeImpl`, `AppWorkspaceUserRemovalListener`, the audit events (`audit/AppAuditEvent`, `audit/AppAuditPublisher`), and the proxy (`AppProxyExecutor`, `ProxyPathValidator`, `ProxyHeaders`). Liquibase: `changelog/automation/app/20261006000001_automation_app_init.xml` (`app`, `app_instance`, `app_connection`), `..._automation_app_workflow.xml`, `..._automation_app_api_collection.xml`, `..._automation_app_deployment.xml` (`app_version`, `app_deployment`); `AppDeploymentFacadeImpl`; `deployment/AppDeploymentSynchronizer` and `deployment/AppDeploymentStatusJob`; `security/AppDeploymentConnectionUsageChecker`; `AppPortalFacadeImpl`; the `JdbcClient` repositories `AppFavoriteRepository` and `AppInstanceUsageRepository`; `..._automation_app_portal.xml` (`app_favorite`, `app_instance_usage`); `20261230000001_automation_app_agent.xml` (`app_agent`) |
 | `automation-app-file-storage/automation-app-file-storage-api` | `AppFileStorage` |
 | `automation-app-file-storage/automation-app-file-storage-impl` | `AppFileStorageImpl`, wired by `AppFileStorageConfiguration` |
 | `automation-app-deployment/automation-app-deployment-vercel` | `VercelAppDeploymentProvider` (hosting target `VERCEL`); calls the `vercel` component's actions only |
@@ -1146,8 +1146,8 @@ the content type (415) and `rows` itself, without `consumes` and `@RequestParam`
 
 ## Needs and accepting a draft
 
-`AppNeeds` (package `...app.needs`) says what an app may use, by key: workflows, data tables, connections and API
-collections. `App.needs` is the draft, `App.acceptedNeeds` what somebody accepted. `AppDraftFacade` is the only way to change
+`AppNeeds` (package `...app.needs`) says what an app may use, by key: workflows, data tables, connections, API
+collections and AI agents. `App.needs` is the draft, `App.acceptedNeeds` what somebody accepted. `AppDraftFacade` is the only way to change
 or accept either.
 
 - **Hash.** `AppNeedRules.hash` is the SHA-256 of compact UTF-8 JSON with sorted object keys. Lists that are sets
@@ -1158,7 +1158,7 @@ or accept either.
   are compared with it later, so the form must not change.
 - **Within.** `isWithin` says whether a need asks for no more than a confirmed one. `match` prefers an equal need and
   finds nothing when the needs that fit have different fillings. `match` and `missing` count only rows that can serve the
-  need: with a filling, except for a workflow of the app's own project, which needs a row without one. So both take the
+  need: with a filling, except for a workflow or an agent of the app's own project, which needs a row without one. So both take the
   uuid of the app's project.
 - **Accepting** is one act. For an app run by ByteChef both hashes must match what is stored now, for a `STANDALONE` app
   the hash of the needs, and a source hash is refused. Otherwise it is `SOURCE_CHANGED`. The caller also sends
@@ -1177,12 +1177,37 @@ or accept either.
   changed, or the draft came back to them), `App.setNeeds` writes them to `acceptedNeeds` and the draft's ref and commit to the
   accepted ones, so "accepted" always means that the draft and what was accepted are equal.
 - **Checks on saving** (`AppNeedNormalizer`): keys, `AppDataTableBindingRules` for tables, closed input schemas and no
-  connections or API collections for an app run by ByteChef. A `STANDALONE` app may use all four kinds. A workflow of the app's
+  connections or API collections for an app run by ByteChef. A `STANDALONE` app may use all kinds. A workflow of the app's
   project must be in the project's draft and callable. One of another project is only recorded; a caller who adds or
   changes such a need must have access to that project, and an unknown one answers the same `APP_PROJECT_NOT_FOUND`. An
   unchanged one (same key, uuids and schemas) may stay or go without access.
 - **Answers.** `setCommit` returns the commit and whether the needs are accepted, never the needs: `APP_DEPLOY` is enough for
   it. A draft file that cannot be read gives a null source hash and does not undo the change.
+
+### Agent needs
+
+`AgentNeed(projectUuid, workflowUuid, label)`. An agent is a project workflow of type `ProjectWorkflowType.AI_AGENT`; a
+workflow that has an agent step stays a workflow. The same agent may be a workflow need and an agent need of one app.
+No screen, API, project file or assistant can add an agent yet, and nothing starts a conversation; only
+`AppDraftFacade.updateNeeds` takes one.
+
+- **Hash.** `agents` is left out of the JSON and of the hash when it is empty, so needs without agents keep the hash they
+  had. `label` is never in the hash: renaming an agent takes no confirmation back and is no change to publish. The server
+  sets the label from the agent's workflow when a need is new or changed, whatever the caller sent. Afterwards it is only
+  what to show when the agent can no longer be read, and what a duplicate finds the new agent by.
+- **Who may choose an agent.** The permission on the app, plus `AppProjectAccess.isAgentVisible`: the project is accessible
+  and the caller has `AGENT_VIEW` in it. That method is the only place that decides who may see an agent, so rules per
+  agent can be added there. It is asked when a need is new or names another agent, for the app's own project too, and when
+  somebody chooses a deployment for another project's agent. It is not asked when a stored need is saved again (same key,
+  project and workflow), when an own agent is confirmed without a choice, on publish, on deploy and on promotion.
+  Otherwise a person who manages the app but not agents could not change a table. Without the permission the answer is that
+  of a project that does not exist.
+- **Copying needs.** Code that builds an `AppNeeds`, a `ConfirmedNeeds` or an `AppNeedChoices` from another one must use the
+  constructor with all five kinds. The shorter one exists for tests and would drop the agents without a word.
+  `AppNeedsCopyTest` fails for a short call in `automation-app-service`. `AppContentFiles` is left out there until project
+  files carry agents.
+- **An agent that is gone.** The need and the confirmed row stay. Saving the needs by hand is refused until the agent is
+  taken out; a change of the plan and a duplicate keep it. Publishing shows it as `AGENT_MISSING`.
 
 ## Deploying apps with their project
 
@@ -1244,6 +1269,9 @@ the new hash and withdraws the others. A deploy to Development starts the new in
 - **A key left out of the choices keeps what fills it.** So a screen sends only what the person edited, and an old screen
   does not undo someone else's choice. Over GraphQL a workflow deployment left out is kept too; over REST its absence
   clears it.
+- **Agents.** An agent of the app's own project is confirmed in the preview as soon as the need is accepted. It runs in the
+  deployment that the preview runs the project's workflows in, and has none until there is one. An agent of another project
+  waits for a chosen deployment.
 - **The choices belong to the needs the person read.** `appDraft` carries `acceptedNeedsSha256`, and a caller that showed
   the needs sends it back with the choices. When the accepted needs have another hash by then, nothing is stored and the
   answer is `APP_NEEDS_CHANGED` (409). A need that is saved but not accepted changes nothing here. A caller that never
@@ -1252,16 +1280,16 @@ the new hash and withdraws the others. A deploy to Development starts the new in
 ## Confirmed needs
 
 What an instance may use is what somebody with `APP_MANAGE` confirmed and filled for it, need by need. There is no other
-way to give an instance a connection, a workflow, a data table or an API collection. Direct binding is gone from
+way to give an instance a connection, a workflow, a data table, an API collection or an agent. Direct binding is gone from
 GraphQL, the management REST API, the CLI and the agent loop tools.
 
 - **Rows.** One row per `(app_instance_id, key, need_hash)` in the table of the need's kind, holding the need as JSON
-  and the filling (connection, project deployment, data table or API collection id). A workflow of the app's own
-  project has a row without a filling. A new version whose need still fits keeps the row (the deploy and the preview move
+  and the filling (connection, project deployment, data table or API collection id). A workflow or an agent of the app's
+  own project has a row without a filling. A new version whose need still fits keeps the row (the deploy and the preview move
   its hash); an older version can keep using its own row.
 - **Who writes them.** Only `AppConfirmedNeedsFacadeImpl` (confirm and withdraw), `AppNeedFillings` (fill,
   `confirmFittingNeeds` at deploy, `copy` from the preview) and `AppPreviews`. `AppConfirmedRowWritersTest` fails for any
-  other main source that calls `bind`, `confirm`, `unbind` or `withdraw` of the four row services, and checks that the
+  other main source that calls `bind`, `confirm`, `unbind` or `withdraw` of the five row services, and checks that the
   services have no `bind` or `unbind` and that `withdraw` always names the row's hash.
 - **`AppConfirmedNeedsFacade`** (`APP_VIEW` to read, `APP_MANAGE` to change, on the instance). `getConfirmedNeeds`,
   `getMissingNeeds(appInstanceId, projectVersion)`, `confirm(appInstanceId, projectVersion, AppNeedChoices)` and
@@ -1275,7 +1303,9 @@ GraphQL, the management REST API, the CLI and the agent loop tools.
   callable by an app in the chosen deployment of the needed project, in the instance's workspace and visible to the
   caller, with a closed input schema for an app run by ByteChef (`APP_WORKFLOW_NOT_BINDABLE`); a data table must pass
   `AppDataTableBindingRules` (owner column, writable columns, no conflicting owner columns between needs), an API
-  collection must be bindable (`APP_API_COLLECTION_NOT_BINDABLE`). For a standalone app the caller also needs rights on the
+  collection must be bindable (`APP_API_COLLECTION_NOT_BINDABLE`). An agent of another project must run in the chosen
+  deployment, in the instance's workspace and environment, both switched on, and `isAgentVisible` must allow it
+  (`APP_AGENT_NOT_BINDABLE`); the input schema of an agent is not checked. For a standalone app the caller also needs rights on the
   table (**Data tables of standalone apps**). Keys and schemas were already checked when the needs
   were saved (**Needs and accepting a draft**).
 - **At call time** (`AppReachResolver`) the instance may use what its live versions need. `AppLiveVersions` says which
@@ -1293,6 +1323,13 @@ GraphQL, the management REST API, the CLI and the agent loop tools.
   tables to see whether a connected one still exists. When that answers 403, the table is `not checked`, in JSON
   `"checked": false`, and `filled` only says that a table is connected. A filling
   that no longer fits (a deleted connection, an undeployed workflow, a changed table) answers the kind's `*_UNAVAILABLE`.
+- **Agents at call time.** `AppReach.getAgents(key)` has the confirmed agents of the live versions; a need that nobody
+  confirmed is not in it, and callers answer that like a key that was never declared (404). `AppAgentResolver.getAgent` then
+  finds what runs now: it asks `AppCallableWorkflowResolver.resolve`, and also checks the type and the project, which that
+  method does not. It throws 409 `APP_AGENT_UNAVAILABLE` when the instance has no deployment for the agent or the
+  deployment cannot run it. A new version of the agent runs as soon as its deployment is updated, without a confirmation.
+- **A new instance outside Development** has no confirmed rows, not even for an agent or a workflow of its own project.
+  Somebody confirms them once, without choosing anything.
 
 ## Source of apps run by ByteChef
 
@@ -1659,13 +1696,16 @@ project unpublished. `PROJECT_PUBLISH` is enough, except for source nobody has r
   again. `AppDraftDTO.sourceAccepted` and the `accepted` flag of the diff use the same rule.
 - **Review.** `AppPublishReviews` gives one row per app, or more when an app has several problems: `PUBLISHED`,
   `LEFT_OUT` (never accepted; published without it, never an error), `CHANGED` (key `app:<uuid>:outdated:<sha256>`),
-  `SOURCE_UNREAD` (key `app:<uuid>:unread:<sha256>`, see **Unread source**) and `WORKFLOW_MISSING` (key
-  `app:<uuid>:workflow:<workflow uuid>:<sha256>`, a needed workflow of the project that is gone or cannot be called).
+  `SOURCE_UNREAD` (key `app:<uuid>:unread:<sha256>`, see **Unread source**), `WORKFLOW_MISSING` (key
+  `app:<uuid>:workflow:<workflow uuid>:<sha256>`, a needed workflow of the project that is gone or cannot be called) and
+  `AGENT_MISSING` (key `app:<uuid>:agent:<workflow uuid>:<sha256>`, a needed agent of the project that is gone or is no
+  agent). Needs on another project are not checked.
   `AppPublishReviewFacade` needs access to the project and `PROJECT_PUBLISH` and returns neither source nor needs. It is
   served by `GET /projects/{id}/app-publish-review` (management REST, DEVELOPMENT only) and over GraphQL. The hash in a
   key is that of the accepted content, so an acknowledgement does not cover content accepted later.
   `needsAcceptedAfterSource` warns that the needs were accepted after the source, so the two may not fit together.
-- **Acknowledging.** A publish with a problem is refused, 409 `APP_DRAFT_NOT_ACCEPTED` or `APP_WORKFLOW_UNAVAILABLE`,
+- **Acknowledging.** A publish with a problem is refused, 409 `APP_DRAFT_NOT_ACCEPTED`, `APP_WORKFLOW_UNAVAILABLE` or,
+  when only agents are missing, `APP_AGENT_UNAVAILABLE`,
   unless `ProjectPublishOptions.acknowledgedContentKeys` names the key of every problem. The keys travel through
   `ProjectFacade.publishProject`, `publishProjectWithDraftWorkflows`, `ProjectCodeWorkflowFacade.save` and the REST
   inputs `acknowledgedContentKeys`. An acknowledged `CHANGED` app is published with its last accepted copy.
@@ -1711,6 +1751,8 @@ duplicate, export, import, Git push and pull, and restore.
 - **Code projects.** `ProjectContentContributor.isCodeProjectSupported()` is false by default, and `ProjectFacadeImpl`
   skips such a contributor for a code project. Only the apps contributor answers true; agents and data syncs do not travel
   with a code project.
+- **Order.** The contributor of the agents has `@Order(0)`, the one of the apps has none and so comes later: the agents of a
+  copied or imported project must exist before the apps look for them (`ProjectContentContributorOrderIntTest`).
 - **Files.** `apps/<name>/app.json` (`exportVersion` 1, uuid, name, description, kind, needs and the labels of the needed
   workflows) and, for an app run by ByteChef, `apps/<name>/App.tsx`. The commit, the icon, the category, the tags, the
   instances and the acceptance are not in the files. `AppContentFiles` reads them as untrusted input: at most 500
@@ -1720,14 +1762,14 @@ duplicate, export, import, Git push and pull, and restore.
   equal the accepted ones keeps its acceptance. A removed app comes back without one (`APP_RETURNED`). The kind cannot
   change. A name in use gets ` (2)`. An app that is not in the files stays.
 - **Needs.** A need on a workflow of the project is moved to the new project's uuid and, when the workflow uuid is not
-  there, to the workflow with the same label if exactly one has it. A need on another project is recorded as it is, without
+  there, to the workflow with the same label if exactly one has it. An agent follows the same rule. A need on another project is recorded as it is, without
   an access check; filling it checks access.
 - **Duplicate** copies the draft with a new uuid, category and tags, never accepted, not in the portal.
 - **Restore** (`WORKFLOW_EDIT`) brings back what the published version holds, accepted, because it was accepted when it was
   published (`APP_DRAFT_RESTORED`). An app the version does not have leaves the draft; without a version and an instance it
   is deleted.
-- **Publishable.** `isProjectContentPublishable` is false while the review has a `CHANGED`, `SOURCE_UNREAD` or
-  `WORKFLOW_MISSING` row and true for an app nobody ever accepted. `AppProjectContentChangeChecker` says whether the
+- **Publishable.** `isProjectContentPublishable` is false while the review has a `CHANGED`, `SOURCE_UNREAD`,
+  `WORKFLOW_MISSING` or `AGENT_MISSING` row and true for an app nobody ever accepted. `AppProjectContentChangeChecker` says whether the
   next publish would differ; it also compares the schemas of workflow needs, which the hash leaves out. A project
   without workflows can be published and deployed when a content contributor has something to publish, such as an
   accepted app.
@@ -3178,6 +3220,10 @@ Everything below is still true. Add a limit here, not in the section it came fro
 
 - Nothing was run against a real Vercel account; the deploy hook provider is tested with mocks and the reference agent
   on its own.
+- Nothing outside the server knows the agents of an app yet, and saving through such a way **removes** them: saving the
+  needs through GraphQL, REST or the CLI writes the needs without agents, and a Git pull or an import over an existing
+  app does the same, because the project files do not carry them. The app then counts as changed.
+- Deleting an agent does not warn that an app uses it, as deleting a workflow does not.
 - GraphQL `appVersions(appId)` lists the versions of an app; no REST route and no CLI command does. `release record`
   takes the commit, and the version is the one of the instance's project version.
 - A draft edited back to its accepted text can count as changed (`accepted_source_revision`).

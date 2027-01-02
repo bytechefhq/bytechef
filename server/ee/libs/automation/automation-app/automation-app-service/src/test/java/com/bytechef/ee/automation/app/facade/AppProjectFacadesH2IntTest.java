@@ -14,13 +14,18 @@ import static com.bytechef.ee.automation.app.facade.AppTableTestHelper.newStanda
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.automation.app.AppTestFixture;
 import com.bytechef.ee.automation.app.config.AppIntTestConfiguration;
 import com.bytechef.ee.automation.app.domain.App;
@@ -36,9 +41,13 @@ import com.bytechef.ee.automation.app.dto.AppDraftDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
 import com.bytechef.ee.automation.app.dto.AppTableRows;
+import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO;
+import com.bytechef.ee.automation.app.dto.ConfirmedNeedsDTO.ConfirmedNeedDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.repository.AppDeploymentRepository;
@@ -118,6 +127,9 @@ class AppProjectFacadesH2IntTest {
     private static final long WORKSPACE_ID = 1L;
 
     @Autowired
+    private AppConfirmedNeedsFacade appConfirmedNeedsFacade;
+
+    @Autowired
     private AppDataTableService appDataTableService;
 
     @Autowired
@@ -188,6 +200,9 @@ class AppProjectFacadesH2IntTest {
 
     @Autowired
     private ProjectService projectService;
+
+    @Autowired
+    private ProjectWorkflowService projectWorkflowService;
 
     @Autowired
     private UserService userService;
@@ -454,6 +469,49 @@ class AppProjectFacadesH2IntTest {
         assertThat(appInstanceRepository.touchSecretKeyLastUsedDate(appInstanceId, now, now.minusSeconds(60))).isZero();
 
         assertThat(appWorkflowRunRepository.deleteByCreatedDateBefore(now)).isZero();
+    }
+
+    @Test
+    void testConfirmAndWithdrawAnAgent() {
+        String workflowUuid = "5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0004";
+        UUID projectUuid = Objects.requireNonNull(
+            jdbcTemplate.queryForObject("SELECT uuid FROM project WHERE id = ?", UUID.class, PROJECT_ID));
+
+        project.setUuid(projectUuid);
+
+        when(projectService.getProject(projectUuid)).thenReturn(project);
+        when(projectWorkflowService.fetchProjectWorkflow(eq(PROJECT_ID), anyInt(), eq(workflowUuid)))
+            .thenReturn(Optional.of(new ProjectWorkflow(PROJECT_ID, 1, "agent-1", ProjectWorkflowType.AI_AGENT)));
+        when(permissionService.hasWorkspaceScopeForProject(anyLong(), any())).thenReturn(true);
+        when(permissionService.isAuthorizationSkipped()).thenReturn(true);
+
+        long appId = createApp();
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                Map.of(), Map.of(), Map.of(), Map.of(),
+                Map.of("helper", new AgentNeed(projectUuid, workflowUuid, null))));
+
+        publish();
+
+        long appInstanceId = insertAppInstance(appId);
+
+        ConfirmedNeedsDTO confirmedNeeds = appConfirmedNeedsFacade.confirm(
+            appInstanceId, 1, AppNeedChoices.empty());
+
+        assertThat(confirmedNeeds.needs()).hasSize(1);
+
+        ConfirmedNeedDTO confirmedNeed = confirmedNeeds.needs()
+            .getFirst();
+
+        assertThat(confirmedNeed.kind()).isEqualTo("agent");
+        assertThat(confirmedNeed.fillingId()).isNull();
+
+        ConfirmedNeedsDTO remainingNeeds = appConfirmedNeedsFacade.withdraw(
+            appInstanceId, "agent", "helper", confirmedNeed.needHash());
+
+        assertThat(remainingNeeds.needs()).isEmpty();
     }
 
     @Test

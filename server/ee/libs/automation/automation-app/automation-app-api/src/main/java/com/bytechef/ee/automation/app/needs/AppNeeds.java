@@ -24,7 +24,19 @@ import org.jspecify.annotations.Nullable;
 @SuppressFBWarnings("EI")
 public record AppNeeds(
     Map<String, WorkflowNeed> workflows, Map<String, TableNeed> tables, Map<String, ConnectionNeed> connections,
-    Map<String, ApiCollectionNeed> apiCollections) {
+    Map<String, ApiCollectionNeed> apiCollections,
+    @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, AgentNeed> agents) {
+
+    public AppNeeds {
+        agents = agents == null ? Map.of() : agents;
+    }
+
+    public AppNeeds(
+        Map<String, WorkflowNeed> workflows, Map<String, TableNeed> tables, Map<String, ConnectionNeed> connections,
+        Map<String, ApiCollectionNeed> apiCollections) {
+
+        this(workflows, tables, connections, apiCollections, Map.of());
+    }
 
     public static AppNeeds empty() {
         return new AppNeeds(Map.of(), Map.of(), Map.of(), Map.of());
@@ -92,5 +104,8 @@ public record AppNeeds(
 
     @SuppressFBWarnings("EI")
     public record ApiCollectionNeed(String name, List<String> endpoints) {
+    }
+
+    public record AgentNeed(UUID projectUuid, String workflowUuid, @Nullable String label) {
     }
 }

@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.needs.AppNeedRules.MissingNeed;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -29,6 +30,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * @version ee
@@ -38,6 +41,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class AppNeedRulesTest {
 
+    private static final String AGENT_UUID = "5c1d2f60-9a53-4c5e-8a41-3f7b8e2d0004";
     private static final Map<String, ColumnType> COLUMNS = Map.of(
         "item", ColumnType.STRING, "quantity", ColumnType.INTEGER, "requester", ColumnType.STRING, "status",
         ColumnType.STRING);
@@ -451,6 +455,98 @@ class AppNeedRulesTest {
     }
 
     @Test
+    void testHashOfNeedsWithoutAgentsIsUnchanged() {
+        TableNeed need = new TableNeed(
+            "stock", COLUMNS, TABLE_NEED.operations(), "requester", List.of("item"),
+            Map.of(
+                "quantity", new AppServerSetValue(AppServerSetValueType.CONSTANT, new BigDecimal("1.2E+3")), "status",
+                new AppServerSetValue(AppServerSetValueType.CONSTANT, "Waiting")));
+        Map<String, TableNeed> tables = Map.of("stock", need);
+
+        AppNeeds needsWithEmptyAgents = new AppNeeds(Map.of(), tables, Map.of(), Map.of(), Map.of());
+        AppNeeds needsWithNullAgents = new AppNeeds(Map.of(), tables, Map.of(), Map.of(), null);
+
+        for (AppNeeds needs : List.of(newTableNeeds(need), needsWithEmptyAgents, needsWithNullAgents)) {
+            assertThat(AppNeedRules.hash(needs))
+                .isEqualTo("3464c6c16b627a41cb10f8d8ad9a90d111d9180501b9d6e75e4fb5117887b249");
+        }
+
+        assertThat(AppNeedRules.hashWithSchemas(needsWithEmptyAgents))
+            .isEqualTo(AppNeedRules.hashWithSchemas(newTableNeeds(need)));
+    }
+
+    @Test
+    void testLabelOfAnAgentIsNotInTheHash() {
+        AgentNeed need = new AgentNeed(PROJECT_UUID, AGENT_UUID, "A");
+        AgentNeed renamedNeed = new AgentNeed(PROJECT_UUID, AGENT_UUID, "B");
+        AgentNeed needWithoutLabel = new AgentNeed(PROJECT_UUID, AGENT_UUID, null);
+
+        for (AgentNeed otherNeed : List.of(renamedNeed, needWithoutLabel)) {
+            assertThat(AppNeedRules.hash(otherNeed)).isEqualTo(AppNeedRules.hash(need));
+            assertThat(AppNeedRules.hash(newAgentNeeds("helper", otherNeed)))
+                .isEqualTo(AppNeedRules.hash(newAgentNeeds("helper", need)));
+            assertThat(AppNeedRules.hashWithSchemas(newAgentNeeds("helper", otherNeed)))
+                .isEqualTo(AppNeedRules.hashWithSchemas(newAgentNeeds("helper", need)));
+        }
+    }
+
+    @Test
+    void testHashChangesWithTheAgent() {
+        AgentNeed need = new AgentNeed(PROJECT_UUID, AGENT_UUID, "Order helper");
+        AppNeeds needsWithTheAgentAsWorkflow = new AppNeeds(
+            Map.of("helper", new WorkflowNeed(PROJECT_UUID, AGENT_UUID, null, null)), Map.of(), Map.of(), Map.of());
+
+        assertThat(
+            List.of(
+                AppNeedRules.hash(AppNeeds.empty()), AppNeedRules.hash(newAgentNeeds("helper", need)),
+                AppNeedRules.hash(newAgentNeeds("support", need)),
+                AppNeedRules.hash(newAgentNeeds("helper", new AgentNeed(OTHER_PROJECT_UUID, AGENT_UUID, null))),
+                AppNeedRules.hash(newAgentNeeds("helper", new AgentNeed(PROJECT_UUID, WORKFLOW_UUID, null))),
+                AppNeedRules.hash(needsWithTheAgentAsWorkflow))).doesNotHaveDuplicates();
+        assertThat(AppNeedRules.hashWithSchemas(newAgentNeeds("helper", need)))
+            .isNotEqualTo(AppNeedRules.hashWithSchemas(AppNeeds.empty()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "true,,true", "true,12,false", "false,12,true", "false,,false"
+    })
+    void testMatchAgent(boolean sameProject, @Nullable Long fillingId, boolean confirmed) {
+        AgentNeed need = new AgentNeed(sameProject ? PROJECT_UUID : OTHER_PROJECT_UUID, AGENT_UUID, "Order helper");
+        AgentNeed otherAgentNeed = new AgentNeed(need.projectUuid(), WORKFLOW_UUID, "Order helper");
+        AgentNeed otherProjectNeed = new AgentNeed(UUID.randomUUID(), AGENT_UUID, "Order helper");
+
+        List<Confirmed<AgentNeed>> confirmedNeeds = List.of(
+            new Confirmed<>(new AgentNeed(need.projectUuid(), AGENT_UUID, "Helper"), fillingId));
+
+        assertThat(AppNeedRules.match(need, confirmedNeeds, PROJECT_UUID)
+            .isPresent()).isEqualTo(confirmed);
+        assertThat(AppNeedRules.match(otherAgentNeed, confirmedNeeds, PROJECT_UUID)).isEmpty();
+        assertThat(AppNeedRules.match(otherProjectNeed, confirmedNeeds, PROJECT_UUID)).isEmpty();
+        assertThat(AppNeedRules.isWithin(need, otherAgentNeed)).isFalse();
+        assertThat(AppNeedRules.isWithin(need, otherProjectNeed)).isFalse();
+    }
+
+    @Test
+    void testMissingAgents() {
+        AppNeeds needs = new AppNeeds(
+            Map.of("orders", new WorkflowNeed(PROJECT_UUID, WORKFLOW_UUID, null, null)), Map.of("stock", TABLE_NEED),
+            Map.of(), Map.of(), Map.of("helper", new AgentNeed(PROJECT_UUID, AGENT_UUID, "Order helper")));
+
+        ConfirmedNeeds noConfirmedNeeds = new ConfirmedNeeds(Map.of(), Map.of(), Map.of(), Map.of());
+        ConfirmedNeeds confirmedNeeds = new ConfirmedNeeds(
+            Map.of(), Map.of("stock", List.of(new Confirmed<>(TABLE_NEED, 1L))), Map.of(), Map.of(), Map.of());
+
+        assertThat(getMissingLabels(needs, noConfirmedNeeds, PROJECT_UUID))
+            .containsExactly("workflow orders", "agent helper", "table stock");
+        assertThat(getMissingLabels(needs, confirmedNeeds, PROJECT_UUID))
+            .containsExactly("workflow orders", "agent helper");
+        assertThat(AppNeedRules.missingNeeds(needs, confirmedNeeds, PROJECT_UUID, (need, confirmed) -> null))
+            .extracting(MissingNeed::kind)
+            .containsExactly(AppNeedRules.WORKFLOW, AppNeedRules.AGENT);
+    }
+
+    @Test
     void testHashOfANeedWithoutLinksIsTheSameInEveryRelease() {
         assertThat(AppNeedRules.hash(TABLE_NEED))
             .isEqualTo("28034e346e366eb0cd7839860f2cc844677130178cce41d0546e71c7bb80244a");
@@ -757,6 +853,10 @@ class AppNeedRulesTest {
             .stream()
             .map(MissingNeed::label)
             .toList();
+    }
+
+    private static AppNeeds newAgentNeeds(String key, AgentNeed agentNeed) {
+        return new AppNeeds(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(key, agentNeed));
     }
 
     private static ConnectionNeed newConnectionNeed(

@@ -28,6 +28,7 @@ import com.bytechef.ee.automation.app.facade.ByteChefAppDraftFiles.StoredDraft;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -108,7 +109,7 @@ public class AppProjectContents {
         this.appAuditPublisher = appAuditPublisher;
         this.appPreviews = appPreviews;
         this.appNeedNormalizer = new AppNeedNormalizer(
-            appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService);
+            appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService, workflowService);
         this.appProjectAccess = appProjectAccess;
         this.appRemover = appRemover;
         this.appService = appService;
@@ -506,7 +507,20 @@ public class AppProjectContents {
                     : need);
         }
 
-        return new AppNeeds(workflowNeeds, needs.tables(), needs.connections(), needs.apiCollections());
+        Map<String, AgentNeed> agentNeeds = new TreeMap<>();
+
+        for (Map.Entry<String, AgentNeed> entry : needs.agents()
+            .entrySet()) {
+
+            AgentNeed need = entry.getValue();
+
+            agentNeeds.put(
+                entry.getKey(),
+                projectUuid.equals(need.projectUuid())
+                    ? new AgentNeed(newProjectUuid, need.workflowUuid(), need.label()) : need);
+        }
+
+        return new AppNeeds(workflowNeeds, needs.tables(), needs.connections(), needs.apiCollections(), agentNeeds);
     }
 
     private void restore(App app, AppVersion appVersion, @Nullable StoredDraft storedDraft) {
@@ -674,22 +688,42 @@ public class AppProjectContents {
                 workflowNeeds.put(entry.getKey(), replaceWorkflow(entry.getValue(), workflowLabels));
             }
 
-            return new AppNeeds(workflowNeeds, needs.tables(), needs.connections(), needs.apiCollections());
+            Map<String, AgentNeed> agentNeeds = new TreeMap<>();
+
+            for (Map.Entry<String, AgentNeed> entry : needs.agents()
+                .entrySet()) {
+
+                agentNeeds.put(entry.getKey(), replaceAgent(entry.getValue(), workflowLabels));
+            }
+
+            return new AppNeeds(
+                workflowNeeds, needs.tables(), needs.connections(), needs.apiCollections(), agentNeeds);
+        }
+
+        private AgentNeed replaceAgent(AgentNeed need, Map<String, String> workflowLabels) {
+            return new AgentNeed(
+                need.projectUuid(), replaceWorkflowUuid(need.projectUuid(), need.workflowUuid(), workflowLabels),
+                need.label());
         }
 
         private WorkflowNeed replaceWorkflow(WorkflowNeed need, Map<String, String> workflowLabels) {
-            String workflowUuid = need.workflowUuid();
+            String workflowUuid = replaceWorkflowUuid(need.projectUuid(), need.workflowUuid(), workflowLabels);
+
+            return new WorkflowNeed(need.projectUuid(), workflowUuid, need.inputSchema(), need.outputSchema());
+        }
+
+        private String replaceWorkflowUuid(
+            UUID needProjectUuid, String workflowUuid, Map<String, String> workflowLabels) {
+
             String workflowLabel = workflowLabels.get(workflowUuid);
 
-            if (!projectUuid.equals(need.projectUuid()) || workflowUuids.contains(workflowUuid) ||
+            if (!projectUuid.equals(needProjectUuid) || workflowUuids.contains(workflowUuid) ||
                 workflowLabel == null) {
 
-                return need;
+                return workflowUuid;
             }
 
-            return new WorkflowNeed(
-                projectUuid, uuidsByLabel.getOrDefault(workflowLabel, workflowUuid), need.inputSchema(),
-                need.outputSchema());
+            return uuidsByLabel.getOrDefault(workflowLabel, workflowUuid);
         }
     }
 }

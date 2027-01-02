@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.configuration.service.ProjectService;
@@ -75,11 +76,12 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
         AppProjectAccess appProjectAccess, AppService appService,
         ObjectProvider<AssetFileFacade> assetFileFacadeProvider,
         CallableWorkflowChecker callableWorkflowChecker, PlatformTransactionManager platformTransactionManager,
-        ProjectService projectService, ProjectWorkflowService projectWorkflowService) {
+        ProjectService projectService, ProjectWorkflowService projectWorkflowService,
+        WorkflowService workflowService) {
 
         this.appAuditPublisher = appAuditPublisher;
         this.appNeedNormalizer = new AppNeedNormalizer(
-            appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService);
+            appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService, workflowService);
         this.appPreviews = appPreviews;
         this.appService = appService;
         this.byteChefAppSourceAcceptor = new ByteChefAppSourceAcceptor(
@@ -280,7 +282,7 @@ public class AppDraftFacadeImpl implements AppDraftFacade {
         App app = lockAppInDraft(appId);
 
         AppNeeds normalizedNeeds = needsAcceptance == NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS
-            ? appNeedNormalizer.normalizeKeepingRemovedWorkflows(app, needs) : appNeedNormalizer.normalize(app, needs);
+            ? appNeedNormalizer.normalizeKeepingRemoved(app, needs) : appNeedNormalizer.normalize(app, needs);
 
         App updatedApp = appService.updateNeeds(appId, normalizedNeeds);
 

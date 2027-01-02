@@ -38,16 +38,19 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
+import com.bytechef.ee.automation.app.reach.AppReach.AgentReach;
 import com.bytechef.ee.automation.app.reach.AppReach.ApiCollectionReach;
 import com.bytechef.ee.automation.app.reach.AppReach.ConnectionReach;
 import com.bytechef.ee.automation.app.reach.AppReach.TableReach;
 import com.bytechef.ee.automation.app.reach.AppReach.WorkflowReach;
 import com.bytechef.ee.automation.app.repository.AppRepository;
+import com.bytechef.ee.automation.app.service.AppAgentService;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDataTableService;
@@ -95,12 +98,17 @@ class AppReachResolverIntTest {
     private static final AppDataTableOperation CREATE = AppDataTableOperation.CREATE;
     private static final AppDataTableOperation DELETE = AppDataTableOperation.DELETE;
     private static final String CRM = "crm";
+    private static final String HELPER = "helper";
     private static final String ORDERS = "orders";
+    private static final String OTHER_WORKFLOW_UUID = "0b9f0b0e-5f1e-4d0a-8c52-2c3a0a8d8b12";
     private static final AppDataTableOperation READ = AppDataTableOperation.READ;
     private static final String TENANT_ID = "public";
     private static final AppDataTableOperation UPDATE = AppDataTableOperation.UPDATE;
     private static final long WORKSPACE_ID = 1L;
     private static final String WORKFLOW_UUID = "0b9f0b0e-5f1e-4d0a-8c52-2c3a0a8d8b11";
+
+    @Autowired
+    private AppAgentService appAgentService;
 
     @Autowired
     private AppApiCollectionService appApiCollectionService;
@@ -586,6 +594,117 @@ class AppReachResolverIntTest {
     }
 
     @Test
+    void testAgentOfTheProjectRunsInTheDeploymentOfTheApp() {
+        AgentNeed agentNeed = newAgentNeed(getProjectUuid(), WORKFLOW_UUID);
+
+        long appId = appTestFixture.createApp(projectId, AppKind.BYTECHEF, agentNeeds(agentNeed));
+
+        AppInstance appInstance = insertAppInstance(appId, 1, Environment.PRODUCTION, AppHostingTarget.BYTECHEF);
+
+        long appAgentId = appAgentService.confirm(appInstance.getId(), HELPER, agentNeed, null)
+            .getId();
+
+        assertThat(getAgents(appInstance)).containsExactly(
+            new AgentReach(appAgentId, HELPER, agentNeed, appInstance.getProjectDeploymentId()));
+    }
+
+    @Test
+    void testAgentOfTheProjectRunsInTheRememberedDeploymentOfThePreview() {
+        AgentNeed agentNeed = newAgentNeed(getProjectUuid(), WORKFLOW_UUID);
+
+        long appId = createUnpublishedApp(AppKind.STANDALONE, agentNeeds(agentNeed));
+
+        AppInstance preview = createPreview(appId);
+
+        appAgentService.confirm(preview.getId(), HELPER, agentNeed, null);
+
+        assertThat(getAgents(preview)).extracting(AgentReach::projectDeploymentId)
+            .containsExactly((Long) null);
+
+        long projectDeploymentId = AppTestFixture.insertProjectDeployment(
+            jdbcTemplate, projectId, Environment.DEVELOPMENT, "Development", 1);
+
+        appInstanceService.updateWorkflowProjectDeploymentId(preview.getId(), projectDeploymentId);
+
+        assertThat(getAgents(preview)).extracting(AgentReach::projectDeploymentId)
+            .containsExactly(projectDeploymentId);
+    }
+
+    @Test
+    void testAgentOfAnotherProjectRunsInTheConfirmedDeployment() {
+        AgentNeed agentNeed = newAgentNeed(UUID.randomUUID(), WORKFLOW_UUID);
+
+        long appId = appTestFixture.createApp(projectId, AppKind.BYTECHEF, agentNeeds(agentNeed));
+
+        AppInstance appInstance = insertAppInstance(appId, 1, Environment.PRODUCTION, AppHostingTarget.BYTECHEF);
+
+        appAgentService.confirm(appInstance.getId(), HELPER, agentNeed, 44L);
+
+        assertThat(getAgents(appInstance)).extracting(AgentReach::projectDeploymentId)
+            .containsExactly(44L);
+    }
+
+    @Test
+    void testUnconfirmedAgentIsNotInTheReach() {
+        AgentNeed agentNeed = newAgentNeed(getProjectUuid(), WORKFLOW_UUID);
+
+        long appId = appTestFixture.createApp(projectId, AppKind.BYTECHEF, agentNeeds(agentNeed));
+
+        AppInstance appInstance = insertAppInstance(appId, 1, Environment.PRODUCTION, AppHostingTarget.BYTECHEF);
+
+        appAgentService.confirm(
+            appInstance.getId(), HELPER, newAgentNeed(getProjectUuid(), OTHER_WORKFLOW_UUID), null);
+        appAgentService.confirm(appInstance.getId(), "other", agentNeed, null);
+
+        AppReach appReach = appReachResolver.getReach(getAppInstance(appInstance));
+
+        assertThat(appReach.getAgents()).isEmpty();
+        assertThat(appReach.getAgents(HELPER)).isEmpty();
+        assertThat(appReach.findAgent(HELPER)).isEmpty();
+    }
+
+    @Test
+    void testAgentIsNotInTheWorkflowsOfTheReach() {
+        AgentNeed agentNeed = newAgentNeed(getProjectUuid(), WORKFLOW_UUID);
+
+        long appId = appTestFixture.createApp(projectId, AppKind.BYTECHEF, agentNeeds(agentNeed));
+
+        AppInstance appInstance = insertAppInstance(appId, 1, Environment.PRODUCTION, AppHostingTarget.BYTECHEF);
+
+        appAgentService.confirm(appInstance.getId(), HELPER, agentNeed, null);
+
+        AppReach appReach = appReachResolver.getReach(getAppInstance(appInstance));
+
+        assertThat(appReach.findAgent(HELPER)).isPresent();
+        assertThat(appReach.getWorkflows()).isEmpty();
+    }
+
+    @Test
+    void testRunningReleaseReachesTheAgentsOfBothVersions() {
+        AgentNeed agentNeed = newAgentNeed(getProjectUuid(), WORKFLOW_UUID);
+        AgentNeed otherAgentNeed = newAgentNeed(getProjectUuid(), OTHER_WORKFLOW_UUID);
+
+        long appId = appTestFixture.createApp(projectId, AppKind.STANDALONE, agentNeeds(agentNeed));
+
+        AppVersion releasedAppVersion = publish(appId, 2, agentNeeds(otherAgentNeed));
+
+        AppInstance appInstance = createHostedAppInstance(appId, 2);
+
+        appAgentService.confirm(appInstance.getId(), HELPER, agentNeed, null);
+        appAgentService.confirm(appInstance.getId(), HELPER, otherAgentNeed, null);
+
+        putOnline(appInstance, getAppVersion(appId, 1));
+
+        assertThat(getAgents(appInstance)).extracting(AgentReach::need)
+            .containsExactly(agentNeed);
+
+        createRelease(appInstance, releasedAppVersion, AppDeploymentStatus.BUILDING);
+
+        assertThat(getAgents(appInstance)).extracting(AgentReach::need)
+            .containsExactly(agentNeed, otherAgentNeed);
+    }
+
+    @Test
     void testSameKeyInTwoDeploymentsReachesTwoTables() {
         long appId = appTestFixture.createApp(projectId, AppKind.BYTECHEF, needs(ordersNeed(READ)));
 
@@ -861,6 +980,20 @@ class AppReachResolverIntTest {
             .thenReturn(Optional.of(projectDeploymentWorkflow));
 
         return new WorkflowReach(1L, "refund", new WorkflowNeed(projectUuid, WORKFLOW_UUID, null, null), 5L);
+    }
+
+    private static AppNeeds agentNeeds(AgentNeed agentNeed) {
+        return new AppNeeds(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(HELPER, agentNeed));
+    }
+
+    private List<AgentReach> getAgents(AppInstance appInstance) {
+        AppReach appReach = appReachResolver.getReach(getAppInstance(appInstance));
+
+        return appReach.getAgents(HELPER);
+    }
+
+    private static AgentNeed newAgentNeed(UUID projectUuid, String workflowUuid) {
+        return new AgentNeed(projectUuid, workflowUuid, "Order helper");
     }
 
     private static ApiCollectionNeed contactsNeed(String... endpointNames) {

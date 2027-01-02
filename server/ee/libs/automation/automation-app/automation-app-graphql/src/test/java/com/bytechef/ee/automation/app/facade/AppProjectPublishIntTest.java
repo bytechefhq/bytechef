@@ -57,6 +57,7 @@ import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPublishSourceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.configuration.domain.ProjectCodeWorkflow;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowDraftFacade;
@@ -78,6 +79,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -798,6 +800,127 @@ class AppProjectPublishIntTest extends AbstractAppProjectIntTest {
         publishProject();
 
         assertThat(appVersionService.hasAppVersions(appId)).isTrue();
+    }
+
+    @Test
+    void testPublishReviewNamesAMissingAgent() {
+        ProjectWorkflow agentWorkflow = addAgent(projectId, "Order helper");
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
+        String agentUuid = agentWorkflow.getUuidAsString();
+        long appId = createStandaloneApp("Portal");
+
+        AgentNeed agentNeed = new AgentNeed(getProjectUuid(projectId), agentUuid, "Order helper");
+        AppNeeds workflowNeeds = workflowNeeds(projectWorkflow);
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(workflowNeeds.workflows(), Map.of(), Map.of(), Map.of(), Map.of("helper", agentNeed)));
+
+        projectWorkflowService.delete(
+            projectId, getLastProjectVersion(projectId), agentWorkflow.getWorkflowId());
+
+        String contentKey = getContentKey(appId, State.AGENT_MISSING);
+
+        assertThat(contentKey).startsWith("app:%s:agent:%s:".formatted(getUuid(appId), agentUuid));
+        assertThat(appPublishReviewFacade.review(projectId)).singleElement()
+            .satisfies(appPublishReview -> {
+                assertThat(appPublishReview.state()).isEqualTo(State.AGENT_MISSING);
+                assertThat(appPublishReview.details()).isEqualTo(
+                    "Agent 'helper' (%s) is not in the draft of the project".formatted(agentUuid));
+            });
+        assertThatPublishIsRefused(this::publishProject, AppErrorType.APP_AGENT_UNAVAILABLE, agentUuid);
+
+        projectWorkflowFacade.deleteWorkflow(projectWorkflow.getWorkflowId());
+
+        assertThat(appPublishReviewFacade.review(projectId)).extracting(AppPublishReviewDTO::state)
+            .containsExactly(State.WORKFLOW_MISSING, State.AGENT_MISSING);
+        assertThatPublishIsRefused(this::publishProject, AppErrorType.APP_WORKFLOW_UNAVAILABLE, agentUuid);
+        assertThatPublishIsRefused(
+            this::publishProject, AppErrorType.APP_WORKFLOW_UNAVAILABLE, projectWorkflow.getUuidAsString());
+
+        publishProject(Set.of(contentKey, getContentKey(appId, State.WORKFLOW_MISSING)));
+
+        AppVersion appVersion = getAppVersion(appId, 1);
+
+        AppNeeds needs = appVersion.getNeeds();
+
+        assertThat(needs.agents()).isEqualTo(Map.of("helper", agentNeed));
+    }
+
+    @Test
+    void testAWorkflowThatIsNoAgentCountsAsAMissingAgent() {
+        ProjectWorkflow projectWorkflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
+        long appId = createStandaloneApp("Portal");
+        AgentNeed agentNeed = new AgentNeed(
+            getProjectUuid(projectId), projectWorkflow.getUuidAsString(), "Approve");
+        AppNeeds needs = new AppNeeds(Map.of(), Map.of(), Map.of(), Map.of(), Map.of("helper", agentNeed));
+
+        appService.updateNeeds(appId, needs);
+        appService.acceptNeeds(appId);
+
+        assertThat(appPublishReviewFacade.review(projectId)).extracting(AppPublishReviewDTO::state)
+            .containsExactly(State.AGENT_MISSING);
+    }
+
+    @Test
+    void testPublishReviewOfAnAgentOfAnotherProject() {
+        long otherProjectId = createProject("Support");
+        ProjectWorkflow agentWorkflow = addAgent(otherProjectId, "Order helper");
+        long appId = createStandaloneApp("Portal");
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                Map.of(), Map.of(), Map.of(), Map.of(),
+                Map.of(
+                    "helper",
+                    new AgentNeed(getProjectUuid(otherProjectId), agentWorkflow.getUuidAsString(), null))));
+
+        projectWorkflowService.delete(
+            otherProjectId, getLastProjectVersion(otherProjectId), agentWorkflow.getWorkflowId());
+
+        assertThat(appPublishReviewFacade.review(projectId)).extracting(AppPublishReviewDTO::state)
+            .containsExactly(State.PUBLISHED);
+    }
+
+    @Test
+    void testAnAddedAgentIsAnUnpublishedChangeAndANewLabelAloneIsNot() {
+        long otherProjectId = createProject("Support");
+        ProjectWorkflow agentWorkflow = addAgent(otherProjectId, "Order helper");
+        long appId = createStandaloneApp("Portal");
+
+        appDraftFacade.updateNeeds(appId, AppNeeds.empty());
+
+        publishProject();
+
+        assertThat(hasUnpublishedChanges()).isFalse();
+
+        AppNeeds needs = new AppNeeds(
+            Map.of(), Map.of(), Map.of(), Map.of(),
+            Map.of(
+                "helper", new AgentNeed(getProjectUuid(otherProjectId), agentWorkflow.getUuidAsString(), null)));
+
+        appDraftFacade.updateNeeds(appId, needs);
+
+        assertThat(hasUnpublishedChanges()).isTrue();
+
+        publishProject();
+
+        assertThat(hasUnpublishedChanges()).isFalse();
+
+        renameAgent(otherProjectId, agentWorkflow.getUuidAsString(), "Sales helper");
+
+        appDraftFacade.updateNeeds(appId, AppNeeds.empty());
+        appDraftFacade.updateNeeds(appId, needs);
+
+        AppDraftDTO appDraft = appDraftFacade.getDraft(appId);
+
+        AppNeeds acceptedNeeds = Objects.requireNonNull(appDraft.acceptedNeeds());
+
+        assertThat(acceptedNeeds.agents()
+            .get("helper")
+            .label()).isEqualTo("Sales helper");
+        assertThat(hasUnpublishedChanges()).isFalse();
     }
 
     @Test

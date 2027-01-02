@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.reach;
 
 import com.bytechef.ee.automation.app.domain.AppOperationType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
@@ -31,6 +32,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class AppReach {
 
+    private final Map<String, List<AgentReach>> agents;
     private final Map<String, List<ApiCollectionReach>> apiCollections;
     private final Map<String, List<ConnectionReach>> connections;
     private final Map<String, List<TableReach>> tables;
@@ -40,6 +42,14 @@ public final class AppReach {
         List<ApiCollectionReach> apiCollections, List<ConnectionReach> connections, List<TableReach> tables,
         List<WorkflowReach> workflows) {
 
+        this(apiCollections, connections, tables, workflows, List.of());
+    }
+
+    public AppReach(
+        List<ApiCollectionReach> apiCollections, List<ConnectionReach> connections, List<TableReach> tables,
+        List<WorkflowReach> workflows, List<AgentReach> agents) {
+
+        this.agents = groupByKey(agents, AgentReach::key);
         this.apiCollections = groupByKey(apiCollections, ApiCollectionReach::key);
         this.connections = groupByKey(connections, ConnectionReach::key);
         this.tables = groupByKey(tables, TableReach::key);
@@ -48,6 +58,10 @@ public final class AppReach {
 
     public static AppReach empty() {
         return new AppReach(List.of(), List.of(), List.of(), List.of());
+    }
+
+    public Optional<AgentReach> findAgent(String key) {
+        return findFirst(agents, key);
     }
 
     public Optional<ApiCollectionReach> findApiCollection(String key) {
@@ -64,6 +78,14 @@ public final class AppReach {
 
     public Optional<WorkflowReach> findWorkflow(String key) {
         return findFirst(workflows, key);
+    }
+
+    public List<AgentReach> getAgents() {
+        return flatten(agents);
+    }
+
+    public List<AgentReach> getAgents(String key) {
+        return agents.getOrDefault(key, List.of());
     }
 
     public List<ApiCollectionReach> getApiCollections() {
@@ -124,6 +146,9 @@ public final class AppReach {
         reachesByKey.replaceAll((key, reachesOfKey) -> List.copyOf(reachesOfKey));
 
         return reachesByKey;
+    }
+
+    public record AgentReach(long id, String key, AgentNeed need, @Nullable Long projectDeploymentId) {
     }
 
     public record ApiCollectionReach(long id, String key, ApiCollectionNeed need, long apiCollectionId) {
