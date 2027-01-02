@@ -1,7 +1,26 @@
-val appViewerFile = rootProject.layout.projectDirectory.file("client/dist-mcp-apps/app-viewer/mcp-app-viewer.html")
+val clientDirectory = rootProject.layout.projectDirectory.dir("client")
+
+val buildMcpApps = providers.gradleProperty("buildMcpApps")
+    .map { it.isEmpty() || it.toBoolean() }
+    .getOrElse(false)
+
+val buildAppViewer = tasks.register<Exec>("buildAppViewer") {
+    description = "Builds the MCP App app-viewer widget from the client (npm run build:mcp-app-viewer; requires Node.js)."
+    group = "build"
+
+    dependsOn(":server:libs:platform:platform-mcp:platform-mcp-server-support:npmCiClient")
+
+    workingDir = clientDirectory.asFile
+
+    commandLine("npm", "run", "build:mcp-app-viewer")
+}
 
 tasks.processResources {
-    from(appViewerFile) {
+    if (buildMcpApps) {
+        dependsOn(buildAppViewer)
+    }
+
+    from(clientDirectory.file("dist-mcp-apps/app-viewer/mcp-app-viewer.html")) {
         into("mcp-apps")
         rename { "app-viewer.html" }
     }
