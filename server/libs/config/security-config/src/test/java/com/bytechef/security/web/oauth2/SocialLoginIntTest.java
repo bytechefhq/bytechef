@@ -31,11 +31,13 @@ import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.repository.UserRepository;
+import com.bytechef.security.web.authentication.TwoFactorAuthentication;
 import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.nimbusds.jose.JOSEException;
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -60,11 +62,17 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.AbstractJdbcConfiguration;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.RememberMeServices;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -322,10 +330,284 @@ class SocialLoginIntTest {
             .andExpect(redirectedUrl("/login?error=oauth2"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "github", "google"
+    })
+    void testSignedInPersonLinksAnIdentityWithAnotherEmail(String registrationId) throws Exception {
+        long userId = saveUser(true, null, false, null);
+
+        jdbcTemplate.update("UPDATE \"user\" SET email = 'work@example.com' WHERE id = ?", userId);
+
+        User storedUser = getUser(userId);
+        MockHttpSession session = createSignedInSession(LOGIN);
+
+        finishSignIn(session, registrationId, startLink(session, registrationId, true))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=linked"));
+
+        assertSignedIn(session);
+
+        assertThat(getSessionAuthentication(session)).isInstanceOf(UsernamePasswordAuthenticationToken.class);
+
+        User user = getUser(userId);
+
+        assertThat(user.getAuthProvider()).isEqualToIgnoringCase(registrationId);
+        assertThat(user.getProviderId()).isEqualTo(TestSocialProviderServer.PROVIDER_ID);
+        assertThat(user.getEmail()).isEqualTo("work@example.com");
+        assertThat(user.getFirstName()).isEqualTo("Stored");
+        assertThat(user.getPassword()).isEqualTo(storedUser.getPassword());
+
+        MockHttpSession secondSession = new MockHttpSession();
+
+        signIn(secondSession, registrationId).andExpect(redirectedUrl("/oauth2/redirect"));
+
+        assertSignedIn(secondSession);
+    }
+
+    @Test
+    void testLinkWithoutPermissionIsRefused() throws Exception {
+        long userId = saveUser(true, null, false, null);
+
+        MockHttpSession session = createSignedInSession(LOGIN);
+
+        finishSignIn(session, "google", startLink(session, "google", false))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=link_expired"));
+
+        assertSignedIn(session);
+        assertNotLinked(userId);
+    }
+
+    @Test
+    void testPermissionIsForOneProviderAndOneUse() throws Exception {
+        long userId = saveUser(true, null, false, null);
+
+        MockHttpSession session = createSignedInSession(LOGIN);
+
+        permitLink(session, "GITHUB");
+
+        finishSignIn(session, "google", startLink(session, "google", false))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=link_expired"));
+        finishSignIn(session, "github", startLink(session, "github", false))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=link_expired"));
+
+        assertNotLinked(userId);
+    }
+
+    @Test
+    void testLinkWithAProviderThatIsNotConfiguredReturnsToTheProfile() throws Exception {
+        saveUser(true, null, false, null);
+
+        MockHttpSession session = createSignedInSession(LOGIN);
+
+        mockMvc.perform(get("/oauth2/authorization/unknown?link=true").session(session))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=failed"));
+
+        assertSignedIn(session);
+    }
+
+    @Test
+    void testExpiredPermissionIsRefused() throws Exception {
+        long userId = saveUser(true, null, false, null);
+
+        MockHttpSession session = createSignedInSession(LOGIN);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+
+        request.setSession(session);
+
+        SocialAccountLink.permit(request, "GOOGLE", Duration.ofSeconds(-1));
+
+        finishSignIn(session, "google", startLink(session, "google", false))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=link_expired"));
+
+        assertNotLinked(userId);
+    }
+
+    @Test
+    void testUnknownCallbackKeepsTheSessionOfASignedInPerson() throws Exception {
+        long userId = saveUser(true, null, false, null);
+
+        MockHttpSession session = createSignedInSession(LOGIN);
+
+        finishSignIn(session, "google", "unknown").andExpect(redirectedUrl("/login?error=oauth2"));
+
+        assertSignedIn(session);
+        assertNotLinked(userId);
+    }
+
+    @Test
+    void testPersonOfACompanyIdentityProviderCannotLink() throws Exception {
+        long userId = saveUser(true, null, false, "SSO-1");
+
+        MockHttpSession session = createSignedInSession(LOGIN);
+
+        finishSignIn(session, "google", startLink(session, "google", true))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=link_not_allowed"));
+
+        assertThat(getUser(userId).getAuthProvider()).isEqualTo("SSO-1");
+    }
+
+    @Test
+    void testLinkWithoutASignedInPersonIsRefused() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+
+        finishSignIn(session, "google", startLink(session, "google", true))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=link_expired"));
+
+        assertThat(userRepository.count()).isZero();
+    }
+
+    @Test
+    void testLinkBeforeTheTwoFactorCodeIsRefused() throws Exception {
+        long userId = saveUser(true, null, false, null);
+
+        MockHttpSession session = createSession(new TwoFactorAuthentication(createAuthentication(LOGIN)));
+
+        finishSignIn(session, "google", startLink(session, "google", true))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=link_expired"));
+
+        assertNotLinked(userId);
+    }
+
+    @Test
+    void testLinkFinishedByAnotherPersonIsRefused() throws Exception {
+        long userId = saveUser(true, null, false, null);
+
+        MockHttpSession session = createSignedInSession("somebody-else");
+
+        String state = startLink(session, "google", true);
+
+        setAuthentication(session, createAuthentication(LOGIN));
+
+        finishSignIn(session, "google", state).andExpect(redirectedUrl("/oauth2/redirect?link=link_expired"));
+
+        assertNotLinked(userId);
+    }
+
+    @Test
+    void testDeactivatedPersonCannotLink() throws Exception {
+        long userId = saveUser(false, null, true, null);
+
+        MockHttpSession session = createSignedInSession(LOGIN);
+
+        finishSignIn(session, "google", startLink(session, "google", true))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=failed"));
+
+        assertNotLinked(userId);
+    }
+
+    @Test
+    void testCancellingAtTheProviderKeepsTheSession() throws Exception {
+        long userId = saveUser(true, null, false, null);
+
+        MockHttpSession session = createSignedInSession(LOGIN);
+
+        mockMvc.perform(
+            get("/login/oauth2/code/google").session(session)
+                .param("error", "access_denied")
+                .param("state", startLink(session, "google", true)))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=cancelled"));
+
+        assertSignedIn(session);
+        assertNotLinked(userId);
+    }
+
+    @Test
+    void testIdentityOfAnotherPersonIsRefused() throws Exception {
+        saveUser(true, null, false, "GOOGLE");
+
+        User user = new User();
+
+        user.setActivated(true);
+        user.setEmail("other@example.com");
+        user.setLogin("other");
+        user.setPassword("x".repeat(60));
+
+        long userId = Objects.requireNonNull(
+            userRepository.save(user)
+                .getId());
+
+        MockHttpSession session = createSignedInSession("other");
+
+        finishSignIn(session, "google", startLink(session, "google", true))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=identity_already_linked"));
+
+        assertNotLinked(userId);
+
+        finishSignIn(session, "github", startLink(session, "github", true))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=linked"));
+        finishSignIn(session, "google", startLink(session, "google", true))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=identity_already_linked"));
+    }
+
+    @Test
+    void testLinkedPersonCannotLinkASecondProvider() throws Exception {
+        long userId = saveUser(true, null, false, "GITHUB");
+
+        MockHttpSession session = createSignedInSession(LOGIN);
+
+        finishSignIn(session, "google", startLink(session, "google", true))
+            .andExpect(redirectedUrl("/oauth2/redirect?link=account_already_linked"));
+
+        assertThat(getUser(userId).getAuthProvider()).isEqualTo("GITHUB");
+    }
+
+    private void assertNotLinked(long userId) {
+        User user = getUser(userId);
+
+        assertThat(user.getAuthProvider()).isEqualTo("LOCAL");
+        assertThat(user.getProviderId()).isNull();
+    }
+
     private void assertSignedIn(MockHttpSession session) throws Exception {
         mockMvc.perform(get(WHO_AM_I_PATH).session(session))
             .andExpect(status().isOk())
             .andExpect(content().string(LOGIN));
+    }
+
+    private static Authentication createAuthentication(String login) {
+        return UsernamePasswordAuthenticationToken.authenticated(
+            new org.springframework.security.core.userdetails.User(login, "", List.of()), null, List.of());
+    }
+
+    private static MockHttpSession createSession(Authentication authentication) {
+        MockHttpSession session = new MockHttpSession();
+
+        setAuthentication(session, authentication);
+
+        return session;
+    }
+
+    private static MockHttpSession createSignedInSession(String login) {
+        return createSession(createAuthentication(login));
+    }
+
+    private static Authentication getSessionAuthentication(MockHttpSession session) {
+        SecurityContext securityContext = (SecurityContext) Objects.requireNonNull(
+            session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY));
+
+        return securityContext.getAuthentication();
+    }
+
+    private static void permitLink(MockHttpSession session, String authProvider) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+
+        request.setSession(session);
+
+        SocialAccountLink.permit(request, authProvider);
+    }
+
+    private static void setAuthentication(MockHttpSession session, Authentication authentication) {
+        session.setAttribute(
+            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, new SecurityContextImpl(authentication));
+    }
+
+    private String startLink(MockHttpSession session, String registrationId, boolean permitted) throws Exception {
+        if (permitted) {
+            permitLink(session, registrationId.toUpperCase());
+        }
+
+        return startSignIn(session, registrationId, "link");
     }
 
     private static String getQueryParam(MultiValueMap<String, String> queryParams, String name) {
@@ -377,10 +659,14 @@ class SocialLoginIntTest {
     private String startSignIn(MockHttpSession session, String registrationId, boolean registration)
         throws Exception {
 
+        return startSignIn(session, registrationId, registration ? "registration" : null);
+    }
+
+    private String startSignIn(MockHttpSession session, String registrationId, String purpose) throws Exception {
         MockHttpServletRequestBuilder requestBuilder = get("/oauth2/authorization/" + registrationId).session(session);
 
-        if (registration) {
-            requestBuilder.param("registration", "true");
+        if (purpose != null) {
+            requestBuilder.param(purpose, "true");
         }
 
         MvcResult mvcResult = mockMvc.perform(requestBuilder)
@@ -391,7 +677,7 @@ class SocialLoginIntTest {
             mvcResult.getResponse()
                 .getRedirectedUrl());
 
-        assertThat(redirectedUrl).doesNotContain("registration");
+        assertThat(redirectedUrl).doesNotContain("registration", "link");
 
         UriComponents uriComponents = UriComponentsBuilder.fromUri(URI.create(redirectedUrl))
             .build();

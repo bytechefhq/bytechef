@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 
 /**
@@ -35,7 +36,22 @@ class OAuth2AuthenticationFailureHandlerTest {
     void testOnlyKnownReasonsReachTheLoginPage(String errorCode, boolean known) {
         OAuth2AuthenticationException exception = new OAuth2AuthenticationException(errorCode);
 
-        assertThat(OAuth2AuthenticationFailureHandler.getRedirectUrl(exception))
+        assertThat(OAuth2AuthenticationFailureHandler.getRedirectUrl(new MockHttpServletRequest(), exception))
             .isEqualTo("/login?error=oauth2" + (known ? "&reason=" + errorCode : ""));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "account_already_linked,account_already_linked", "identity_already_linked,identity_already_linked",
+        "link_expired,link_expired", "link_not_allowed,link_not_allowed", "access_denied,cancelled"
+    })
+    void testRefusedLinkReturnsToTheProfile(String errorCode, String reason) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+
+        request.setAttribute(SocialAccountLink.LINK_ATTRIBUTE, new SocialAccountLink.LinkRequest(null));
+
+        assertThat(
+            OAuth2AuthenticationFailureHandler.getRedirectUrl(request, new OAuth2AuthenticationException(errorCode)))
+                .isEqualTo("/oauth2/redirect?link=" + reason);
     }
 }

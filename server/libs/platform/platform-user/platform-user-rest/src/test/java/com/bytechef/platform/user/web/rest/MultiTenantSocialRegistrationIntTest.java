@@ -326,6 +326,53 @@ class MultiTenantSocialRegistrationIntTest {
             .containsExactly(refusalCount.get() == 0 ? "GOOGLE" : "LOCAL");
     }
 
+    @Test
+    void testSignedInPersonLinksUnlinksAndLinksAgain() {
+        userRegistrationFacade.activateRegistration(registerWithEmail());
+
+        String tenantId = tenantService.getTenantIds()
+            .getFirst();
+
+        for (int i = 0; i < 2; i++) {
+            link("GOOGLE", tenantId, EMAIL);
+
+            assertThat(signIn("GOOGLE", OTHER_EMAIL).tenantId()).isEqualTo(tenantId);
+
+            TenantContext.runWithTenantId(tenantId, () -> userService.unlinkProvider(EMAIL));
+        }
+
+        assertAccountError(() -> signIn("GOOGLE", EMAIL), AccountErrorType.ACCOUNT_NOT_LINKED);
+
+        assertThat(tenantService.getTenantIds()).containsExactly(tenantId);
+    }
+
+    @Test
+    void testIdentityLinkedInAnotherTenantIsRefused() {
+        register("GOOGLE", EMAIL);
+
+        String tenantId = createTenantWithActiveUser(OTHER_EMAIL);
+
+        assertAccountError(
+            () -> link("GOOGLE", tenantId, OTHER_EMAIL), AccountErrorType.IDENTITY_ALREADY_LINKED);
+
+        assertThat(getUsers(tenantId)).extracting(User::getAuthProvider)
+            .containsExactly("LOCAL");
+    }
+
+    @Test
+    void testPeopleOfTwoTenantsLinkingOneIdentityAtOnce() throws Exception {
+        String firstTenantId = createTenantWithActiveUser(EMAIL);
+        String secondTenantId = createTenantWithActiveUser(OTHER_EMAIL);
+        AtomicInteger refusalCount = new AtomicInteger();
+
+        runAtOnce(
+            () -> linkUnlessLinked(firstTenantId, EMAIL, refusalCount),
+            () -> linkUnlessLinked(secondTenantId, OTHER_EMAIL, refusalCount));
+
+        assertThat(refusalCount).hasValue(1);
+        assertThat(tenantService.getTenantIdsByUserProvider("GOOGLE", "GOOGLE-1")).hasSize(1);
+    }
+
     private static void assertAccountError(ThrowingCallable throwingCallable, AccountErrorType accountErrorType) {
         assertThatThrownBy(throwingCallable)
             .isInstanceOfSatisfying(
@@ -351,6 +398,23 @@ class MultiTenantSocialRegistrationIntTest {
         return new SocialUserDTO(authProvider, authProvider + "-1", email, null, null, null);
     }
 
+    private String createTenantWithActiveUser(String email) {
+        String tenantId = tenantService.createTenant();
+
+        saveUser(tenantId, email, null, false);
+
+        TenantContext.runWithTenantId(tenantId, () -> {
+            User user = userRepository.findAll()
+                .getFirst();
+
+            user.setActivated(true);
+
+            userRepository.save(user);
+        });
+
+        return tenantId;
+    }
+
     private void deleteAll() {
         for (String tenantId : tenantService.getTenantIds()) {
             tenantService.deleteTenant(tenantId);
@@ -363,6 +427,23 @@ class MultiTenantSocialRegistrationIntTest {
 
     private List<User> getUsers(String tenantId) {
         return TenantContext.callWithTenantId(tenantId, () -> List.copyOf(userRepository.findAll()));
+    }
+
+    private TenantUserDTO link(String authProvider, String tenantId, String login) {
+        return userRegistrationFacade.linkSocialUser(createSocialUserDTO(authProvider, EMAIL), tenantId, login);
+    }
+
+    private @Nullable TenantUserDTO linkUnlessLinked(String tenantId, String login, AtomicInteger refusalCount) {
+        try {
+            return link("GOOGLE", tenantId, login);
+        } catch (AccountResourceException accountResourceException) {
+            assertThat(accountResourceException.getErrorKey())
+                .isEqualTo(AccountErrorType.IDENTITY_ALREADY_LINKED.getErrorKey());
+
+            refusalCount.incrementAndGet();
+
+            return null;
+        }
     }
 
     private TenantUserDTO register(String authProvider, @Nullable String email) {

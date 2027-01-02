@@ -43,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -106,6 +107,40 @@ class UserAccountFacadeTest {
         userAccountFacade.invalidateSession(SERIES);
 
         verify(persistentTokenService).delete(SERIES);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "SSO-1", "SAML", "LOCAL"
+    })
+    void testUnlinkProviderRefusesAnAccountWithoutASocialProvider(String authProvider) {
+        user.setAuthProvider(authProvider);
+        user.setPassword("x".repeat(60));
+
+        assertThatThrownBy(() -> userAccountFacade.unlinkProvider(authProvider))
+            .isInstanceOfSatisfying(
+                AccountResourceException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AccountErrorType.PROVIDER_UNLINK_NOT_ALLOWED.getErrorKey()));
+
+        verify(userService, never()).unlinkProvider(any());
+    }
+
+    @Test
+    void testUnlinkProviderRefusesAManagedAccount() {
+        user.setAuthProvider("GOOGLE");
+        user.setIdentityProviderId(1L);
+        user.setPassword("x".repeat(60));
+
+        assertThat(userAccountFacade.getLinkedAccount()
+            .managed()).isTrue();
+        assertThatThrownBy(() -> userAccountFacade.unlinkProvider("GOOGLE"))
+            .isInstanceOfSatisfying(
+                AccountResourceException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AccountErrorType.PROVIDER_UNLINK_NOT_ALLOWED.getErrorKey()));
+
+        verify(userService, never()).unlinkProvider(any());
     }
 
     @Test

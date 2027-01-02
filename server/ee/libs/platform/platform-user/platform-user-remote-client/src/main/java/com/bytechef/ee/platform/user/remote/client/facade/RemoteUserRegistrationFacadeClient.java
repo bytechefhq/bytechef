@@ -32,6 +32,11 @@ public class RemoteUserRegistrationFacadeClient implements UserRegistrationFacad
     }
 
     @Override
+    public TenantUserDTO linkSocialUser(SocialUserDTO socialUserDTO, String tenantId, String login) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void registerUser(AdminUserDTO userDTO, String password) {
         throw new UnsupportedOperationException();
     }

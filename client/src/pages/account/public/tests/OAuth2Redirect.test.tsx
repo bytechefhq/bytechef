@@ -1,6 +1,6 @@
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {render, resetAll, screen, waitFor, windowResizeObserver} from '@/shared/util/test-utils';
-import {MemoryRouter, Route, Routes} from 'react-router-dom';
+import {MemoryRouter, Route, Routes, useLocation} from 'react-router-dom';
 import {Mock, afterEach, beforeEach, expect, it, vi} from 'vitest';
 
 import OAuth2Redirect from '../OAuth2Redirect';
@@ -18,13 +18,21 @@ vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
 const LoginPage = () => <div>Login Page</div>;
 const HomePage = () => <div>Home Page</div>;
 
-const renderOAuth2Redirect = () => {
+const LoginSearch = () => <div>Login Search {useLocation().search || 'empty'}</div>;
+
+const ProfilePage = () => <div>Profile Page {useLocation().search}</div>;
+
+const renderOAuth2Redirect = (entry = '/oauth2/redirect') => {
     render(
-        <MemoryRouter initialEntries={['/oauth2/redirect']}>
+        <MemoryRouter initialEntries={[entry]}>
             <Routes>
                 <Route element={<OAuth2Redirect />} path="/oauth2/redirect" />
 
                 <Route element={<HomePage />} path="/" />
+
+                <Route element={<ProfilePage />} path="/automation/account" />
+
+                <Route element={<ProfilePage />} path="/embedded/account" />
 
                 <Route element={<LoginPage />} path="/login" />
             </Routes>
@@ -113,4 +121,37 @@ it('should load the authorization endpoint from the server when it was the remem
     expect(screen.queryByText('Home Page')).not.toBeInTheDocument();
 
     vi.unstubAllGlobals();
+});
+
+it.each([null, '/embedded/account'])(
+    'should return to the profile with the link result, coming from %s',
+    async (path) => {
+        if (path) {
+            window.sessionStorage.setItem('bytechef.loginRedirect', path);
+        }
+
+        mockAuthenticationStore({
+            getAccount: vi.fn().mockResolvedValue({email: 'test@example.com'}),
+        });
+
+        renderOAuth2Redirect('/oauth2/redirect?link=linked');
+
+        expect(await screen.findByText('Profile Page ?link=linked')).toBeInTheDocument();
+    }
+);
+
+it('should not report a failed sign-in when the session ended while linking', async () => {
+    mockAuthenticationStore({getAccount: vi.fn().mockResolvedValue(undefined)});
+
+    render(
+        <MemoryRouter initialEntries={['/oauth2/redirect?link=link_expired']}>
+            <Routes>
+                <Route element={<OAuth2Redirect />} path="/oauth2/redirect" />
+
+                <Route element={<LoginSearch />} path="/login" />
+            </Routes>
+        </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Login Search empty')).toBeInTheDocument();
 });

@@ -20,11 +20,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 
 /**
@@ -44,22 +46,39 @@ public class OAuth2AuthenticationFailureHandler implements AuthenticationFailure
 
         log.debug("Social sign-in failed", exception);
 
-        response.sendRedirect(getRedirectUrl(exception));
+        response.sendRedirect(getRedirectUrl(request, exception));
     }
 
-    public static String getRedirectUrl(AuthenticationException exception) {
-        return "/login?error=oauth2" + getReasonParameter(exception);
+    public static String getRedirectUrl(HttpServletRequest request, AuthenticationException exception) {
+        Optional<String> reasonOptional = fetchReason(exception);
+
+        if (SocialAccountLink.isRequested(request)) {
+            return SocialAccountLink
+                .getFailureRedirectUrl(isCancelled(exception) ? "cancelled" : reasonOptional.orElse(null));
+        }
+
+        return "/login?error=oauth2" + reasonOptional.map(reason -> "&reason=" + reason)
+            .orElse("");
     }
 
-    private static String getReasonParameter(AuthenticationException exception) {
+    private static boolean isCancelled(AuthenticationException exception) {
         if (!(exception instanceof OAuth2AuthenticationException oAuth2AuthenticationException)) {
-            return "";
+            return false;
+        }
+
+        OAuth2Error oAuth2Error = oAuth2AuthenticationException.getError();
+
+        return OAuth2ErrorCodes.ACCESS_DENIED.equals(oAuth2Error.getErrorCode());
+    }
+
+    private static Optional<String> fetchReason(AuthenticationException exception) {
+        if (!(exception instanceof OAuth2AuthenticationException oAuth2AuthenticationException)) {
+            return Optional.empty();
         }
 
         OAuth2Error oAuth2Error = oAuth2AuthenticationException.getError();
 
         return SocialLoginErrorCode.fetchByCode(oAuth2Error.getErrorCode())
-            .map(socialLoginErrorCode -> "&reason=" + socialLoginErrorCode.getCode())
-            .orElse("");
+            .map(SocialLoginErrorCode::getCode);
     }
 }

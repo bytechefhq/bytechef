@@ -32,6 +32,7 @@ import com.bytechef.platform.user.config.UserIntTestConfiguration;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.ProviderLinkStatus;
 import com.bytechef.platform.user.dto.SocialUserStatus;
 import com.bytechef.platform.user.event.UserDeletingEvent;
 import com.bytechef.platform.user.exception.AccountResourceException;
@@ -1204,6 +1205,47 @@ class UserServiceIntTest {
 
         assertThat(userService.update(adminUserDTO)).map(User::getFirstName)
             .contains("changed");
+    }
+
+    @Test
+    void testLinkProviderSaysWhyItLinksNothing() {
+        User managedUser = saveUser("managed", "managed@example.com");
+
+        managedUser.setIdentityProviderId(1L);
+
+        userRepository.save(managedUser);
+
+        User ssoUser = saveUser("sso", "sso@example.com");
+
+        ssoUser.setAuthProvider("SSO-1");
+        ssoUser.setProviderId("sso-subject");
+
+        userRepository.save(ssoUser);
+
+        User deactivatedUser = saveUser("deactivated", "deactivated@example.com");
+
+        deactivatedUser.setActivated(false);
+
+        userRepository.save(deactivatedUser);
+
+        saveUser("linked", "linked@example.com");
+
+        assertThat(userService.linkProvider("managed", "GOOGLE", PROVIDER_ID))
+            .isEqualTo(ProviderLinkStatus.MANAGED_BY_IDENTITY_PROVIDER);
+        assertThat(userService.linkProvider("sso", "GOOGLE", PROVIDER_ID))
+            .isEqualTo(ProviderLinkStatus.MANAGED_BY_IDENTITY_PROVIDER);
+        assertThat(userService.linkProvider("deactivated", "GOOGLE", PROVIDER_ID))
+            .isEqualTo(ProviderLinkStatus.USER_NOT_FOUND);
+        assertThat(userService.linkProvider("unknown", "GOOGLE", PROVIDER_ID))
+            .isEqualTo(ProviderLinkStatus.USER_NOT_FOUND);
+        assertThat(userRepository.findByAuthProviderAndProviderId("GOOGLE", PROVIDER_ID)).isEmpty();
+
+        assertThat(userService.linkProvider("linked", "GOOGLE", PROVIDER_ID)).isEqualTo(ProviderLinkStatus.LINKED);
+        assertThat(userService.linkProvider("linked", "GOOGLE", PROVIDER_ID)).isEqualTo(ProviderLinkStatus.LINKED);
+        assertThat(userService.linkProvider("linked", "GITHUB", PROVIDER_ID))
+            .isEqualTo(ProviderLinkStatus.ACCOUNT_ALREADY_LINKED);
+        assertThatThrownBy(() -> userService.linkProvider("linked", "GITHUB", null))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 
     private User saveUser(String login, String email) {

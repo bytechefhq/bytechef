@@ -18,6 +18,7 @@ package com.bytechef.platform.user.facade;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
@@ -71,7 +72,9 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
     public LinkedAccountDTO getLinkedAccount() {
         User user = getCurrentUser();
 
-        return new LinkedAccountDTO(user.getAuthProvider(), user.getProviderId(), user.getPassword() != null);
+        return new LinkedAccountDTO(
+            user.getAuthProvider(), user.getProviderId(), user.getPassword() != null,
+            user.getIdentityProviderId() != null);
     }
 
     @Override
@@ -106,6 +109,16 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
             throw new AccountResourceException(
                 "Provider does not match the user's current auth provider",
                 AccountErrorType.PROVIDER_UNLINK_NOT_ALLOWED);
+        }
+
+        if (!UserConstants.SOCIAL_AUTH_PROVIDERS.contains(provider)) {
+            throw new AccountResourceException(
+                "Only Google and GitHub can be unlinked", AccountErrorType.PROVIDER_UNLINK_NOT_ALLOWED);
+        }
+
+        if (user.getIdentityProviderId() != null) {
+            throw new AccountResourceException(
+                "The account is managed by the identity provider", AccountErrorType.PROVIDER_UNLINK_NOT_ALLOWED);
         }
 
         if (user.getPassword() == null) {

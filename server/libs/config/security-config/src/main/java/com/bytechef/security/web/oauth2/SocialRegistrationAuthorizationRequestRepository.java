@@ -51,6 +51,13 @@ public class SocialRegistrationAuthorizationRequestRepository
                 SocialRegistrationAuthorizationRequestResolver.REGISTRATION_ATTRIBUTE,
                 authorizationRequest.getAttribute(
                     SocialRegistrationAuthorizationRequestResolver.REGISTRATION_ATTRIBUTE));
+
+            SocialAccountLink.LinkRequest linkRequest = authorizationRequest.getAttribute(
+                SocialAccountLink.LINK_ATTRIBUTE);
+
+            if (linkRequest != null) {
+                SocialAccountLink.start(request, linkRequest);
+            }
         }
 
         return authorizationRequest;

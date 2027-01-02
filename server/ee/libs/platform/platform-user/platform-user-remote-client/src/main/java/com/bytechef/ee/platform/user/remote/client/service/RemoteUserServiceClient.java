@@ -19,6 +19,7 @@ import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.ProviderLinkStatus;
 import com.bytechef.platform.user.dto.SocialUserStatus;
 import com.bytechef.platform.user.exception.UserNotFoundException;
 import com.bytechef.platform.user.service.UserService;
@@ -237,6 +238,11 @@ public class RemoteUserServiceClient implements UserService {
                 .map(User::isActivated)
                 .orElse(false);
         }
+    }
+
+    @Override
+    public ProviderLinkStatus linkProvider(String login, String authProvider, String providerId) {
+        throw new UnsupportedOperationException();
     }
 
     @Override

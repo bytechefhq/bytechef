@@ -22,6 +22,7 @@ import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.ProviderLinkStatus;
 import com.bytechef.platform.user.dto.SocialUserDTO;
 import com.bytechef.platform.user.dto.SocialUserStatus;
 import com.bytechef.platform.user.dto.TenantUserDTO;
@@ -107,6 +108,23 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
     }
 
     @Override
+    public TenantUserDTO linkSocialUser(SocialUserDTO socialUserDTO, String tenantId, String login) {
+        return userRegistrationLock.callLocked(() -> {
+            if (isLinkedInAnotherTenant(socialUserDTO, tenantId)) {
+                throw createIdentityAlreadyLinkedException();
+            }
+
+            checkLinked(
+                TenantContext.callWithTenantId(
+                    tenantId,
+                    () -> userService.linkProvider(login, socialUserDTO.authProvider(), socialUserDTO.providerId())));
+
+            return TenantContext.callWithTenantId(
+                tenantId, () -> new TenantUserDTO(userService.getUser(login), tenantId));
+        });
+    }
+
+    @Override
     public void registerUser(AdminUserDTO userDTO, String password) {
         validateEmailDomain(userDTO.getEmail());
         validateSignUp(userDTO);
@@ -185,6 +203,20 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
         }
     }
 
+    private static void checkLinked(ProviderLinkStatus providerLinkStatus) {
+        switch (providerLinkStatus) {
+            case ACCOUNT_ALREADY_LINKED -> throw new AccountResourceException(
+                "The account is already linked to a provider", AccountErrorType.ACCOUNT_ALREADY_LINKED);
+            case IDENTITY_ALREADY_LINKED -> throw createIdentityAlreadyLinkedException();
+            case MANAGED_BY_IDENTITY_PROVIDER -> throw new AccountResourceException(
+                "The account is managed by an identity provider", AccountErrorType.PROVIDER_LINK_NOT_ALLOWED);
+            case USER_NOT_FOUND -> throw new AccountResourceException(
+                "No active user was found", AccountErrorType.USER_NOT_FOUND);
+            default -> {
+            }
+        }
+    }
+
     private void checkOrganizationAbsent() {
         if (userService.countActiveUsers() > 0) {
             throw new AccountResourceException(
@@ -202,6 +234,11 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
         if (!signUp.isEnabled() && (multiTenantEnabled || userService.countActiveUsers() > 0)) {
             throw new AccountResourceException("Sign-up is disabled", AccountErrorType.SIGN_UP_DISABLED);
         }
+    }
+
+    private static AccountResourceException createIdentityAlreadyLinkedException() {
+        return new AccountResourceException(
+            "The identity is already linked to another account", AccountErrorType.IDENTITY_ALREADY_LINKED);
     }
 
     private static AccountResourceException createInvitationNotFoundException() {
@@ -279,6 +316,13 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
     private SocialUserStatus getSocialUserStatus(SocialUserDTO socialUserDTO) {
         return userService.getSocialUserStatus(
             socialUserDTO.authProvider(), socialUserDTO.providerId(), socialUserDTO.verifiedEmail());
+    }
+
+    private boolean isLinkedInAnotherTenant(SocialUserDTO socialUserDTO, String tenantId) {
+        return tenantService.isMultiTenantEnabled() &&
+            tenantService.getTenantIdsByUserProvider(socialUserDTO.authProvider(), socialUserDTO.providerId())
+                .stream()
+                .anyMatch(linkedTenantId -> !linkedTenantId.equals(tenantId));
     }
 
     private TenantUserDTO registerSocialUser(SocialUserDTO socialUserDTO, boolean registration) {

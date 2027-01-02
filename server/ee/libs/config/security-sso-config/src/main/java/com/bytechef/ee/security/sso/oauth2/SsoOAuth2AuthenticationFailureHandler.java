@@ -37,6 +37,6 @@ public class SsoOAuth2AuthenticationFailureHandler implements AuthenticationFail
             session.removeAttribute(TenantConstants.CURRENT_TENANT_ID);
         }
 
-        response.sendRedirect(OAuth2AuthenticationFailureHandler.getRedirectUrl(exception));
+        response.sendRedirect(OAuth2AuthenticationFailureHandler.getRedirectUrl(request, exception));
     }
 }

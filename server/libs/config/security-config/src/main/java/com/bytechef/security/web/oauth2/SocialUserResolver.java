@@ -138,12 +138,13 @@ public final class SocialUserResolver {
         SocialUserDTO socialUserDTO) {
 
         try {
-            TenantUserDTO tenantUserDTO = userRegistrationFacade.signInSocialUser(
-                socialUserDTO, SocialRegistrationAuthorizationRequestRepository.isRegistration());
+            TenantUserDTO tenantUserDTO = signInOrLinkSocialUser(userRegistrationFacade, socialUserDTO);
 
             return TenantContext.callWithTenantId(
                 tenantUserDTO.tenantId(),
                 () -> createTenantUser(authorityService, tenantUserDTO.user(), tenantUserDTO.tenantId()));
+        } catch (OAuth2AuthenticationException oAuth2AuthenticationException) {
+            throw oAuth2AuthenticationException;
         } catch (AccountResourceException accountResourceException) {
             String errorCode = SocialLoginErrorCode.fetchByErrorKey(accountResourceException.getErrorKey())
                 .map(SocialLoginErrorCode::getCode)
@@ -185,6 +186,20 @@ public final class SocialUserResolver {
         } else {
             log.error("A {} sign-in failed", authProvider, runtimeException);
         }
+    }
+
+    private static TenantUserDTO signInOrLinkSocialUser(
+        UserRegistrationFacade userRegistrationFacade, SocialUserDTO socialUserDTO) {
+
+        if (SocialAccountLink.isRequested()) {
+            SocialAccountLink.SignedInUser signedInUser = SocialAccountLink.getSignedInUser();
+
+            return userRegistrationFacade.linkSocialUser(
+                socialUserDTO, signedInUser.tenantId(), signedInUser.login());
+        }
+
+        return userRegistrationFacade.signInSocialUser(
+            socialUserDTO, SocialRegistrationAuthorizationRequestRepository.isRegistration());
     }
 
     private static @Nullable String getEmail(Map<String, Object> claims) {
