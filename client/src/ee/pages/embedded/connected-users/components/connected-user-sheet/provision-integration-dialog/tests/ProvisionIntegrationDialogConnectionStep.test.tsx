@@ -29,12 +29,31 @@ const connectionDefinitionResult = {
     },
 };
 
+const oAuth2ConnectionDefinitionResult = {
+    data: {
+        authorizations: [
+            {
+                name: 'oauth2_authorization_code',
+                properties: [
+                    {controlType: 'TEXT', label: 'Client Id', name: 'clientId', type: 'STRING'},
+                    {controlType: 'TEXT', label: 'Client Secret', name: 'clientSecret', type: 'STRING'},
+                    {controlType: 'TEXT', label: 'Signing Secret', name: 'signingSecret', type: 'STRING'},
+                    {controlType: 'TEXT', label: 'Shop Name', name: 'shopName', type: 'STRING'},
+                ],
+                type: 'OAUTH2_AUTHORIZATION_CODE',
+            },
+        ],
+    },
+};
+
 const ConnectionStepHarness = ({
     authorizationType = AuthorizationType.ApiKey,
     oAuth2AuthorizationParameters,
+    sharedConnectionParameterNames = ['key'],
 }: {
     authorizationType?: AuthorizationType;
     oAuth2AuthorizationParameters?: {authorizationUrl?: string; clientId?: string};
+    sharedConnectionParameterNames?: string[];
 }) => {
     const {control, formState} = useForm<FieldValues>({defaultValues: {connectionParameters: {}}});
 
@@ -46,7 +65,7 @@ const ConnectionStepHarness = ({
                 integrationInstanceConfiguration: {authorizationType, name: 'Brevo Legacy'},
                 oAuth2AuthorizationParameters,
                 selfServe: false,
-                sharedConnectionParameterNames: ['key'],
+                sharedConnectionParameterNames,
             }}
             control={control}
             formState={formState}
@@ -109,6 +128,102 @@ describe('ProvisionIntegrationDialogConnectionStep', () => {
 
         expect(screen.getAllByText('API key')).toHaveLength(1);
         expect(screen.queryByText('Connection value')).not.toBeInTheDocument();
+    });
+
+    it('does not ask the connected user for any OAuth2 authorization field the configuration left empty', () => {
+        hoisted.useGetConnectionDefinitionQuery.mockReturnValue(oAuth2ConnectionDefinitionResult);
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ConnectionStepHarness
+                    authorizationType={AuthorizationType.Oauth2AuthorizationCode}
+                    oAuth2AuthorizationParameters={{authorizationUrl: 'https://auth.example.com', clientId: 'cid'}}
+                    sharedConnectionParameterNames={['clientId', 'clientSecret']}
+                />
+            </QueryClientProvider>
+        );
+
+        expect(screen.queryByText('Signing Secret')).not.toBeInTheDocument();
+        expect(screen.queryByText('Shop Name')).not.toBeInTheDocument();
+        expect(screen.queryByText('Connection')).not.toBeInTheDocument();
+    });
+
+    it('does not ask the connected user for OAuth2 app credentials when the configuration uses a predefined app', () => {
+        hoisted.useGetConnectionDefinitionQuery.mockReturnValue({
+            data: {
+                authorizations: [
+                    {
+                        ...oAuth2ConnectionDefinitionResult.data.authorizations[0],
+                        type: 'OAUTH2_AUTHORIZATION_CODE_PKCE',
+                    },
+                ],
+            },
+        });
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ConnectionStepHarness
+                    authorizationType={AuthorizationType.Oauth2AuthorizationCodePkce}
+                    oAuth2AuthorizationParameters={{authorizationUrl: 'https://auth.example.com', clientId: 'cid'}}
+                    sharedConnectionParameterNames={[]}
+                />
+            </QueryClientProvider>
+        );
+
+        expect(screen.queryByText('Client Id')).not.toBeInTheDocument();
+        expect(screen.queryByText('Client Secret')).not.toBeInTheDocument();
+        expect(screen.queryByText('Shop Name')).not.toBeInTheDocument();
+    });
+
+    it('does not ask the connected user for the fields of an OAuth2 client credentials authorization', () => {
+        hoisted.useGetConnectionDefinitionQuery.mockReturnValue({
+            data: {
+                authorizations: [
+                    {
+                        ...oAuth2ConnectionDefinitionResult.data.authorizations[0],
+                        type: 'OAUTH2_CLIENT_CREDENTIALS',
+                    },
+                ],
+            },
+        });
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ConnectionStepHarness
+                    authorizationType={AuthorizationType.Oauth2ClientCredentials}
+                    sharedConnectionParameterNames={[]}
+                />
+            </QueryClientProvider>
+        );
+
+        expect(screen.queryByText('Client Id')).not.toBeInTheDocument();
+        expect(screen.queryByText('Shop Name')).not.toBeInTheDocument();
+    });
+
+    it('still asks the connected user for connection-level fields of an OAuth2 configuration', () => {
+        hoisted.useGetConnectionDefinitionQuery.mockReturnValue({
+            data: {
+                ...oAuth2ConnectionDefinitionResult.data,
+                properties: [
+                    {controlType: 'TEXT', label: 'Subdomain', name: 'subdomain', type: 'STRING'},
+                    {controlType: 'TEXT', label: 'Connection client ID', name: 'clientId', type: 'STRING'},
+                ],
+            },
+        });
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ConnectionStepHarness
+                    authorizationType={AuthorizationType.Oauth2AuthorizationCode}
+                    oAuth2AuthorizationParameters={{authorizationUrl: 'https://auth.example.com', clientId: 'cid'}}
+                    sharedConnectionParameterNames={[]}
+                />
+            </QueryClientProvider>
+        );
+
+        expect(screen.getByText('Subdomain')).toBeInTheDocument();
+        expect(screen.queryByText('Connection client ID')).not.toBeInTheDocument();
+        expect(screen.queryByText('Client Id')).not.toBeInTheDocument();
     });
 
     it('requests the connection definition for the integration component version', () => {
