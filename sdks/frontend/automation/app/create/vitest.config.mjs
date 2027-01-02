@@ -7,9 +7,10 @@ export default {
     resolve: {
         alias: [
             {find: /^@\/components\/ui\//, replacement: `${testFolder}/ui/`},
+            {find: /^@bytechef\/app\/chat$/, replacement: `${testFolder}/fake-chat.ts`},
             {find: /^@bytechef\/app\/files$/, replacement: `${testFolder}/fake-files.ts`},
         ],
         dedupe: ['react', 'react-dom'],
     },
-    test: {include: ['test/**/*.test.{mjs,ts,tsx}']},
+    test: {include: ['test/**/*.test.{mjs,ts,tsx}'], server: {deps: {inline: true}}},
 };

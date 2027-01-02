@@ -216,6 +216,8 @@ class FakeAgent {
 }
 
 describe('useAgentChat with the handler of the app', () => {
+    const onAnswered = vi.fn();
+
     let agent: FakeAgent;
     let app: ChatAppI;
     let chat: AgentChatI;
@@ -224,7 +226,7 @@ describe('useAgentChat with the handler of the app', () => {
     let root: Root;
 
     const Chat = () => {
-        chat = useAgentChat('support');
+        chat = useAgentChat('support', {onAnswered: () => onAnswered()});
 
         return null;
     };
@@ -290,6 +292,8 @@ describe('useAgentChat with the handler of the app', () => {
 
         FakeEventSource.instances = [];
 
+        onAnswered.mockClear();
+
         vi.stubGlobal('EventSource', FakeEventSource);
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -349,12 +353,14 @@ describe('useAgentChat with the handler of the app', () => {
         await waitFor(() => expect(chat.messages.at(-1)!.text).toBe('Fine'));
 
         expect(chat.isWorking).toBe(true);
+        expect(onAnswered).not.toHaveBeenCalled();
 
         agent.sendEvent('done', {message: agent.change({state: 'COMPLETED', text: 'Fine, thanks.'})});
 
         await waitFor(() => expect(chat.isWorking).toBe(false));
 
         expect(chat.messages.at(-1)!.text).toBe('Fine, thanks.');
+        expect(onAnswered).toHaveBeenCalledTimes(1);
     });
 
     it('opens the last conversation again and follows the answer that still runs', async () => {
@@ -390,6 +396,8 @@ describe('useAgentChat with the handler of the app', () => {
         agent.sendEvent('done', {message: agent.change({endReason: 'PERSON', state: 'STOPPED'})});
 
         await waitFor(() => expect(chat.isWorking).toBe(false));
+
+        expect(onAnswered).toHaveBeenCalledTimes(1);
 
         const firstConversationId = chat.conversationId!;
 

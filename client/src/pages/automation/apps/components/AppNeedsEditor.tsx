@@ -1131,7 +1131,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
 
                         {group === 'agents' && isStandalone && needs.agents.length > 0 && (
                             <p className="text-sm text-content-neutral-secondary">
-                                A standalone app cannot show a chat yet.
+                                The app shows the chat with its own code. The README of @bytechef/app explains how.
                             </p>
                         )}
 

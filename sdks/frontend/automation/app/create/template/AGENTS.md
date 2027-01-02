@@ -27,16 +27,17 @@ ByteChef which API collections, connections, actions, tools, proxy methods, work
 2. **Every third-party system goes through `@bytechef/app`.** Never add an API key, OAuth client or vendor SDK for a
    system this app reaches through ByteChef, and never call such a system's API directly.
 3. **Discover before building.** Run `npm run -s bytechef:status` and use only the operations it lists. It does not list
-   data tables: `bytechef automation app status` does. Its
+   data tables and agents: `bytechef automation app status` lists the tables, `bytechef automation app needs list` the agents. Its
    `apiCollections` give the `v{n}/{contextPath}` path of each collection the app may call, `available` and endpoints (`METHOD path`);
    `api.list()` adds each endpoint's request and response schemas. Action input schemas come from the component's full
    property definition; a field shown as an open object depends on the connection — ask the human what to send.
    `"inputSchema": null` means the schema is unavailable, not that the operation is forbidden.
 4. **Only `src/server/` imports the ByteChef client** (`createBytechefClient`, `bytechefRequestMiddleware`), apart
-   from `src/start.ts`, the sign-in routes in `src/routes/auth/` and the file routes in `src/routes/api/files/`; types and
-   pure helpers such as `isFinished` may be imported anywhere, and `@bytechef/app/files` is made for the browser.
+   from `src/start.ts`, the sign-in routes in `src/routes/auth/` and the routes in `src/routes/api/`; types and
+   pure helpers such as `isFinished` may be imported anywhere, and `@bytechef/app/files` and `@bytechef/app/chat` are made for
+   the browser.
    Components call the server functions declared in `src/server/`, never the client. For files they use the parts in
-   `src/components/files/` (see "Files of a row"). Nothing from ByteChef goes under a `VITE_` variable.
+   `src/components/files/` (see "Files of a row"), and for a chat `<Chat>` (see "A chat with an agent"). Nothing from ByteChef goes under a `VITE_` variable.
 5. **Write purpose-built server functions** on `bytechef` from `src/server/bytechef.ts`, with `.validator(...)` and a
    concrete return type, exposing exactly what the page needs. The overview and "Try it" in `src/server/dev.ts` exist
    only in development builds; replace the placeholder page with real features, but keep `src/server/dev.ts`:
@@ -282,6 +283,8 @@ looking up components, deploying, test connections, and API collections and endp
    tables" in the README of `@bytechef/app`: a second key for the same table avoids a gap. A column that holds files has
    the type `FILE`; who may open them is one more question for the human, see "Files of a row".
 
+   An agent that people chat with is a need of its own, see "A chat with an agent".
+
    `listAppCallableWorkflows` gives a workflow's `projectUuid` and `workflowUuid`. Set the file on the app's draft with
    `bytechef automation app needs set --file needs.json`. `--connection crm=hubspot:1` declares a connection need without
    actions and tools, which allows no call yet. `bytechef automation app needs list` shows the draft. The needs stay
@@ -290,7 +293,7 @@ looking up components, deploying, test connections, and API collections and endp
    accepted: an app that was never accepted is left out of the version, and one that changed since stops the publish.
    Then fill each need for the preview, by key, with
    `bytechef automation app preview set --connection crm=<connection id>` and its options `--deployment`
-   (a workflow of another project), `--api-collection` and `--table` (`bytechef automation data-table list` shows the
+   (a workflow of another project), `--agent-deployment` (an agent of another project), `--api-collection` and `--table` (`bytechef automation data-table list` shows the
    ids); what you do not pass stays as it is. Once the needs are
    accepted, set the commit the next version ships with
    `bytechef automation app commit set --sha <full sha> --ref main`; a commit set before that waits in the draft.
@@ -298,11 +301,12 @@ looking up components, deploying, test connections, and API collections and endp
    `bytechef automation app confirm --app-id <id> --project-deployment <id> --version <project version>`, and then
    switches the app on, on the **Apps** tab of the deployment. No command switches an app on. Outside DEVELOPMENT both
    stay their decision.
-9. **Check.** `npm run -s bytechef:status` shows what the app may now call, except data tables; `bytechef automation app
+9. **Check.** `npm run -s bytechef:status` shows what the app may now call, except data tables and agents; `bytechef automation app
    status` shows the app and its instances as ByteChef sees them, with its data tables and a warning for each one that
    visitors can reach. Pass these warnings on to the human.
 10. **Use it from the app** with the recipes below: API endpoints, data tables and workflows from server functions; actions only
-   for a single operation; tools, and optionally workflows, for an in-app agent through `toAiSdkTools`.
+   for a single operation; `<Chat>` for a chat with a ByteChef agent; tools, and optionally workflows, for a model that the app
+   calls itself, through `toAiSdkTools`.
 11. **Loop rules.** Never print or echo `BYTECHEF_APP_KEY`: pass `--env-file .env.local` so the CLI writes the key
     there and never prints it; `bytechef automation app key rotate --preview --env-file .env.local` replaces it the
     same way. Stay in DEVELOPMENT: the app's draft, needs, commit and preview (create, link, `needs set`,
@@ -1107,9 +1111,76 @@ export const getContactRaw = createServerFn({method: 'GET'})
     });
 ```
 
+### A chat with an agent
+
+People chat with an agent that was built in ByteChef. Its model, tools and instructions stay there, so the app needs no model
+key. This app has every part, so never write a chat, a chat route or an upload for it yourself:
+
+- `src/routes/api/chat/$.ts`: the route that passes the chat on. The app key stays on the server.
+- `src/server/chat.ts`: the list of the agents this route opens. It is empty in a new app, and every agent that is not in it
+  answers 404.
+- `src/components/chat/`: `Chat` beside a page, and `openChat`. Its look comes from the colors in `src/styles.css`.
+
+**1. The need.** Add the agent under `agents`. The tool `listAppAgents` of the ByteChef MCP server lists the agents with
+their `projectUuid` and `workflowUuid`; without it, ask the human for them:
+
+```json
+{
+  "agents": {
+    "support": {"projectUuid": "...", "workflowUuid": "...", "label": "Support"}
+  }
+}
+```
+
+**2. Tell the human who can use it,** and wait for the answer: everybody who can sign in to the app can talk to the agent, and
+through it use all its tools, also those added later. A chat needs a signed-in person. With the sign-in mode `NONE` there is no
+chat, and with `OPTIONAL` a visitor is asked to sign in.
+
+**3. Open the route** for the key of the need, in `src/server/chat.ts`:
+
+```ts
+import type {ChatRouteOptionsI} from '@bytechef/app/tanstack-start';
+
+import {authOptions} from './bytechef';
+
+export const chatOptions: ChatRouteOptionsI = {agents: ['support'], appUrl: authOptions.appUrl};
+```
+
+**4. Put `Chat` around the page:**
+
+```tsx
+import {useRouter} from '@tanstack/react-router';
+
+import {Chat} from '@/components/chat/chat';
+import {openChat} from '@/components/chat/open-chat';
+import {Button} from '@/components/ui/button';
+
+export function Orders() {
+    const router = useRouter();
+
+    return (
+        <Chat agent="support" onAnswered={() => router.invalidate()} side="right" suggestions={['Which orders are late?']}>
+            <main className="p-8">
+                <Button onClick={() => openChat({draft: 'What happened to order 1042?'})}>Ask about this order</Button>
+            </main>
+        </Chat>
+    );
+}
+```
+
+- `side` is `left` (default), `right` or `full`; `full` covers the page while the chat is open. `width` is the first width in
+  percent, from 25 to 75. People can change it, close the chat and open it again. On a phone the chat starts closed.
+- `suggestions` (at most 4, up to 200 characters each) and the `draft` of `openChat` only fill the message box. The person
+  presses Send. Never send a message for them.
+- `onAnswered` runs when an answer ended: load the data again that the agent may have changed. The page gets no text of the chat.
+- One `Chat` per page, with nothing below it: on a wide screen it fills the rest of the window, and the page scrolls inside it.
+- People can add pictures (JPEG, PNG, WebP) and `.txt`, `.md` and `.csv` files. On Vercel a file has at most 4 MB.
+- When the agent needs an approval or asks a question, the answer stops and says so. Tell the human when the agent has such tools.
+
 ### An AI chat with ByteChef tools
 
-Needs `ai`, `zod`, a provider package (for example `@ai-sdk/anthropic`) and a model API key. That key is the app's
+Use this only for something that `Chat` can't do, for example a text that the app writes in one step. For a chat with people take
+"A chat with an agent". This one needs `ai`, `zod`, a provider package (for example `@ai-sdk/anthropic`) and a model API key. That key is the app's
 own secret, not governed by ByteChef — ask the human before adding it. A prompt endpoint in an app whose sign-in mode
 is not `REQUIRED` is a public executor of every tool it is given, so `include` only read-only tools unless the human
 decides otherwise. Workflows given to the model put their approval link into the model's reply, so leave them out.

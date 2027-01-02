@@ -233,13 +233,13 @@ describe('AppNeedsEditor', () => {
     });
 
     describe('with agents', () => {
-        const chatText = 'A standalone app cannot show a chat yet.';
+        const chatText = 'The app shows the chat with its own code. The README of @bytechef/app explains how.';
 
         const savedAgent = {key: 'support', label: 'Support agent', projectUuid: 'project-4', workflowUuid: 'agent-41'};
 
         it.each([
             ['an app that ByteChef runs, without a word about chats', byteChefApp, 0],
-            ['a standalone app, which cannot show a chat yet', standaloneApp, 1],
+            ['a standalone app, with a word about its chat', standaloneApp, 1],
         ])('adds an agent to %s, and saves it', async (_label, app, chatTextCount) => {
             render(<AppNeedsEditor app={app} />);
 

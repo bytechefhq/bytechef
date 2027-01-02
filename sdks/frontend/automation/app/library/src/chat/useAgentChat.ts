@@ -19,6 +19,8 @@ import {generateUuid} from './uuid';
 export interface UseAgentChatOptionsI {
     /** The path of the route with `chatHandler`. Defaults to `/api/chat`. */
     basePath?: string;
+    /** Called when an answer ended, also when it failed or was stopped. Load the data again here that the agent may have changed. */
+    onAnswered?: () => void;
 }
 
 export interface ChatAgentInfoI {
@@ -87,7 +89,10 @@ const DEFAULT_BASE_PATH = '/api/chat';
  * The chat with one agent of the app, without any look. It opens the last conversation of the signed-in person, shows the answer
  * while it is written, and connects again when the connection breaks off. The route with `chatHandler` answers it.
  */
-export function useAgentChat(agentKey: string, {basePath = DEFAULT_BASE_PATH}: UseAgentChatOptionsI = {}): AgentChatI {
+export function useAgentChat(
+    agentKey: string,
+    {basePath = DEFAULT_BASE_PATH, onAnswered}: UseAgentChatOptionsI = {}
+): AgentChatI {
     const [needsSignIn, setNeedsSignIn] = useState(false);
     const [state, setState] = useState(INITIAL_CHAT_STATE);
 
@@ -96,6 +101,7 @@ export function useAgentChat(agentKey: string, {basePath = DEFAULT_BASE_PATH}: U
 
     const addedFilesRef = useRef<AddedFilesType | undefined>(undefined);
     const chatRef = useRef<AppChatType | undefined>(undefined);
+    const onAnsweredRef = useRef(onAnswered);
     const sendingFilesRef = useRef<AddedFilesType | undefined>(undefined);
     const downloadRef = useRef<((file: ChatFileI) => Promise<void>) | undefined>(undefined);
 
@@ -171,6 +177,10 @@ export function useAgentChat(agentKey: string, {basePath = DEFAULT_BASE_PATH}: U
     }, []);
 
     useEffect(() => {
+        onAnsweredRef.current = onAnswered;
+    }, [onAnswered]);
+
+    useEffect(() => {
         const fileClient = createChatFileClient(agentKey, basePath);
         const downloads = new AbortController();
         const uploadTurns = createTurns();
@@ -188,7 +198,7 @@ export function useAgentChat(agentKey: string, {basePath = DEFAULT_BASE_PATH}: U
             client: createChatClient(agentKey, basePath),
             generateId: generateUuid,
             getErrorText,
-            onAnswered: () => undefined,
+            onAnswered: () => onAnsweredRef.current?.(),
             onChange: setState,
             onFilesMissing: () => files.markFilesMissing(),
             onSessionEnded: () => setNeedsSignIn(true),
