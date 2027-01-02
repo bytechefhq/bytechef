@@ -40,6 +40,8 @@ export interface FakeBytechefI {
 }
 
 export interface FakeBytechefOptionsI {
+    answer?: (request: RecordedCallI, init?: RequestInit) => Promise<Response | undefined> | Response | undefined;
+    maxFileSizeBytes?: number;
     mode?: AppUserAuthMode;
     noClient?: boolean;
     token?: (form: URLSearchParams) => Response | Promise<Response>;
@@ -48,6 +50,26 @@ export interface FakeBytechefOptionsI {
 
 export function fakeBytechef(options: FakeBytechefOptionsI = {}): FakeBytechefI {
     const calls: RecordedCallI[] = [];
+    const endedTokens = new Set<string>();
+
+    const endOtherTokens = async (response: Response) => {
+        const {access_token: accessToken} = (await response.json()) as {access_token: string};
+        const owner = options.users?.[accessToken];
+
+        endedTokens.delete(accessToken);
+
+        for (const [otherToken, otherOwner] of Object.entries(options.users ?? {})) {
+            if (
+                otherToken !== accessToken &&
+                owner !== undefined &&
+                !(owner instanceof Response) &&
+                !(otherOwner instanceof Response) &&
+                otherOwner.id === owner.id
+            ) {
+                endedTokens.add(otherToken);
+            }
+        }
+    };
 
     const fetchFake = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
         const url = String(input);
@@ -55,10 +77,22 @@ export function fakeBytechef(options: FakeBytechefOptionsI = {}): FakeBytechefI 
         const body = typeof init?.body === 'string' ? init.body : '';
         const userToken = headers.get('x-bytechef-user-token');
 
-        calls.push({body, method: init?.method ?? 'GET', url, userToken});
+        const call = {body, method: init?.method ?? 'GET', url, userToken};
+
+        calls.push(call);
+
+        if (userToken !== null && endedTokens.has(userToken)) {
+            return jsonResponse({body: {code: 'APP_USER_TOKEN_INVALID', message: 'invalid'}, status: 401});
+        }
+
+        const answered = await options.answer?.(call, init);
+
+        if (answered !== undefined) {
+            return answered;
+        }
 
         if (url.endsWith('/api/app/v1/context')) {
-            const context = appContext(options.mode);
+            const context = {...appContext(options.mode), maxFileSizeBytes: options.maxFileSizeBytes};
 
             return jsonResponse({body: options.noClient ? {...context, clientId: null} : context});
         }
@@ -76,9 +110,15 @@ export function fakeBytechef(options: FakeBytechefOptionsI = {}): FakeBytechefI 
         }
 
         if (url === TOKEN_ENDPOINT) {
-            return options.token
-                ? options.token(new URLSearchParams(body))
+            const response = options.token
+                ? await options.token(new URLSearchParams(body))
                 : jsonResponse({body: {error: 'invalid_grant'}, status: 400});
+
+            if (response.ok) {
+                await endOtherTokens(response.clone());
+            }
+
+            return response;
         }
 
         return jsonResponse({body: []});
@@ -95,6 +135,26 @@ export function tokenResponse(accessToken: string, refreshToken: string, expires
     return jsonResponse({
         body: {access_token: accessToken, expires_in: expiresIn, refresh_token: refreshToken, token_type: 'Bearer'},
     });
+}
+
+const REUSE_GRACE_MS = 10_000;
+
+export function rotatingTokens(): (form: URLSearchParams) => Response {
+    let current = 1;
+    let rotatedAt = 0;
+
+    return (form) => {
+        const refreshToken = form.get('refresh_token');
+
+        if (refreshToken === `refresh-${current}`) {
+            current += 1;
+            rotatedAt = Date.now();
+        } else if (refreshToken !== `refresh-${current - 1}` || Date.now() - rotatedAt > REUSE_GRACE_MS) {
+            return jsonResponse({body: {error: 'invalid_grant'}, status: 400});
+        }
+
+        return tokenResponse(`access-${current}`, `refresh-${current}`);
+    };
 }
 
 export function testSessionStore(): SessionStoreI {

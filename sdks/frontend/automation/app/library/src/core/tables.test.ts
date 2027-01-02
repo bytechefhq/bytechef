@@ -1,6 +1,7 @@
-import {describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {jsonResponse, lastRequest, mockFetch} from '../test/mockFetch';
+import {DEFAULT_TIMEOUT_MS} from './config';
 import {BytechefAppError, isSignInRequired} from './errors';
 import {createRequester} from './request';
 import {createTablesApi, type TableCalls, type TablesApi} from './tables';
@@ -13,6 +14,15 @@ const summary = {
     timeZone: 'UTC',
 };
 const options = {isTruncated: false, options: [{id: LARGE_ID, label: 'Ana', values: {}}]};
+const upload = {isPicture: true, name: 'cat.png', size: 3, type: 'image/png', uploadId: 'upload-1'};
+const FILE_HEADERS = {
+    'cache-control': 'no-store',
+    'content-disposition': `attachment; filename="cat.png"; filename*=UTF-8''cat.png`,
+    'content-security-policy': "default-src 'none'; sandbox",
+    'content-type': 'image/png',
+    'cross-origin-resource-policy': 'same-origin',
+    'x-content-type-options': 'nosniff',
+};
 
 type TableCall = [name: string, call: (tables: TableCalls) => Promise<unknown>, answer: unknown];
 
@@ -22,9 +32,14 @@ const ANSWERED_CALLS: TableCall[] = [
     ['update', (tables) => tables.update('orders', 12, {title: 'Desk'}), {id: 12}],
     ['summarize', (tables) => tables.summarize('orders', {measures: [{function: 'COUNT', name: 'rows'}]}), summary],
     ['options', (tables) => tables.options('orders', {column: 'customer'}), options],
+    ['uploadFile', (tables) => tables.uploadFile('orders', 'photo', new File(['a'], 'a.txt')), upload],
 ];
 
-const ALL_CALLS: TableCall[] = [...ANSWERED_CALLS, ['delete', (tables) => tables.delete('orders', 12), undefined]];
+const ALL_CALLS: TableCall[] = [
+    ...ANSWERED_CALLS,
+    ['delete', (tables) => tables.delete('orders', 12), undefined],
+    ['getFile', (tables) => tables.getFile('orders', 12, 'photo'), undefined],
+];
 
 function tablesWith(...responses: Parameters<typeof mockFetch>) {
     const {calls, fetch} = mockFetch(...responses);
@@ -161,6 +176,40 @@ describe.each([
         expect(sent.method).toBe('POST');
         expect(sent.url).toBe(`${address}/orders/options?rows=${rows}`);
         expect(JSON.parse(sent.body as string)).toEqual({column: 'customer', search: 'an'});
+    });
+
+    it('uploads the bytes of a file unchanged and never as their own type', async () => {
+        const {calls, tableCalls} = callsWith(jsonResponse({body: upload, status: 201}));
+        const file = new File([Uint8Array.of(0, 255, 10)], 'cat.png', {type: 'image/png'});
+
+        await expect(tableCalls.uploadFile('a/b', 'photo & more', file)).resolves.toEqual(upload);
+
+        const sent = lastRequest(calls);
+
+        expect(sent.method).toBe('POST');
+        expect(sent.url).toBe(`${address}/a%2Fb/uploads?column=photo+%26+more&rows=${rows}`);
+        expect(sent.headers.get('content-type')).toBe('application/octet-stream');
+        expect(sent.headers.get('x-bytechef-file-name')).toBe('cat.png');
+        expect([...new Uint8Array(await new Response(sent.body).arrayBuffer())]).toEqual([0, 255, 10]);
+    });
+
+    it('reads a file with its bytes and only the headers a browser needs', async () => {
+        const {calls, tableCalls} = callsWith(
+            new Response(Uint8Array.of(0, 255, 10), {
+                headers: {...FILE_HEADERS, 'content-length': '3', 'set-cookie': 'a=b', 'x-other': '1'},
+            })
+        );
+        const response = await tableCalls.getFile('orders', 12, 'photo');
+        const sent = lastRequest(calls);
+
+        expect(sent.method).toBe('POST');
+        expect(sent.url).toBe(`${address}/orders/files?rows=${rows}`);
+        expect(sent.headers.get('content-type')).toBe('application/json');
+        expect(JSON.parse(sent.body as string)).toEqual({column: 'photo', rowId: 12});
+        expect(response).toBeInstanceOf(Response);
+        expect(response.status).toBe(200);
+        expect(Object.fromEntries(response.headers)).toEqual(FILE_HEADERS);
+        expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([0, 255, 10]);
     });
 });
 
@@ -322,6 +371,9 @@ describe('an answer that is not the one of the call', () => {
         ['options without options', {isTruncated: false}, ANSWERED_CALLS[4]![1]],
         ['options without an id', {isTruncated: false, options: [{label: 'a'}]}, ANSWERED_CALLS[4]![1]],
         ['options that do not say if they are cut', {options: []}, ANSWERED_CALLS[4]![1]],
+        ['an upload without an uploadId', {...upload, uploadId: undefined}, ANSWERED_CALLS[5]![1]],
+        ['an upload with an empty uploadId', {...upload, uploadId: ''}, ANSWERED_CALLS[5]![1]],
+        ['an upload that does not say if it is a picture', {...upload, isPicture: 'yes'}, ANSWERED_CALLS[5]![1]],
     ];
 
     it.each(wrongAnswers)('rejects %s with INVALID_RESPONSE', async (_name, answer, call) => {
@@ -412,11 +464,16 @@ describe('errors of table calls', () => {
 
     it.each<[string, (tables: TableCalls, signal: AbortSignal) => Promise<unknown>]>([
         ['delete', (tables, signal) => tables.delete('orders', 12, {signal})],
+        ['getFile', (tables, signal) => tables.getFile('orders', 12, 'photo', {signal})],
         ['insert', (tables, signal) => tables.insert('orders', {}, {signal})],
         ['list', (tables, signal) => tables.list('orders', {}, {signal})],
         ['options', (tables, signal) => tables.options('orders', {column: 'customer'}, {signal})],
         ['summarize', (tables, signal) => tables.summarize('orders', {measures: []}, {signal})],
         ['update', (tables, signal) => tables.update('orders', 12, {}, {signal})],
+        [
+            'uploadFile',
+            (tables, signal) => tables.uploadFile('orders', 'photo', new Blob(['a']), {name: 'a.txt', signal}),
+        ],
     ])('%s is ABORTED by the signal', async (_name, call) => {
         const controller = new AbortController();
         const {tables} = tablesWith(
@@ -449,5 +506,181 @@ describe('errors of table calls', () => {
 
         expect(text).not.toContain('key-secret');
         expect(text).not.toContain('token-secret');
+    });
+});
+
+describe('files', () => {
+    const fileCalls: Array<[string, (tables: TableCalls, signal?: AbortSignal) => Promise<unknown>]> = [
+        ['getFile', (tables, signal) => tables.getFile('orders', 12, 'photo', {signal})],
+        ['uploadFile', (tables, signal) => tables.uploadFile('orders', 'photo', new File(['a'], 'a.txt'), {signal})],
+    ];
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it.each([
+        ['letters and signs outside of ASCII', 'Grün 🐱.png', 'Gr%C3%BCn%20%F0%9F%90%B1.png'],
+        ['a line break', 'a\r\nX-Evil: 1.png', 'a%0D%0AX-Evil%3A%201.png'],
+        ['half of a character', 'a\ud83d.png', 'a%EF%BF%BD.png'],
+    ])('sends a name with %s in the header', async (_name, name, expected) => {
+        const {calls, tables} = tablesWith(jsonResponse({body: upload, status: 201}));
+
+        await tables.own.uploadFile('orders', 'photo', new File(['a'], 'other.png'), {name});
+
+        expect(lastRequest(calls).headers.get('x-bytechef-file-name')).toBe(expected);
+
+        await tables.own.uploadFile('orders', 'photo', new Blob(['a']), {name});
+
+        expect(lastRequest(calls).headers.get('x-bytechef-file-name')).toBe(expected);
+    });
+
+    it.each([
+        ['a Blob without a name', new Blob(['a']), {}],
+        ['bytes that are not a Blob', Uint8Array.of(1) as unknown as Blob, {name: 'a.txt'}],
+    ])('refuses %s and sends nothing', async (_name, file, uploadOptions) => {
+        const {calls, tables} = tablesWith(jsonResponse({body: upload, status: 201}));
+
+        await expect(tables.own.uploadFile('orders', 'photo', file, uploadOptions)).rejects.toThrow(
+            new TypeError('Pass a File, or a Blob together with the name option')
+        );
+        expect(calls).toHaveLength(0);
+    });
+
+    it('sends a row id as it came, and a purpose only when there is one', async () => {
+        const {calls, tables} = tablesWith(new Response('a', {headers: FILE_HEADERS}));
+
+        await tables.all.getFile('orders', LARGE_ID, 'photo', {purpose: 'SHOW'});
+
+        expect(lastRequest(calls).body).toBe(`{"column":"photo","purpose":"SHOW","rowId":"${LARGE_ID}"}`);
+
+        await tables.all.getFile('orders', 12, 'photo');
+
+        expect(lastRequest(calls).body).toBe('{"column":"photo","rowId":12}');
+    });
+
+    it.each([Number(LARGE_ID), 1.5, NaN])('refuses the number %d as the row of a file', async (rowId) => {
+        const {calls, tables} = tablesWith(new Response('a', {headers: FILE_HEADERS}));
+
+        await expect(tables.all.getFile('orders', rowId, 'photo')).rejects.toBeInstanceOf(RangeError);
+        expect(calls).toHaveLength(0);
+    });
+
+    it.each([
+        ['content-disposition', undefined],
+        ['content-disposition', 'inline; filename="attachment"'],
+        ['content-disposition', 'attachments'],
+        ['content-security-policy', undefined],
+        ['content-security-policy', ' '],
+        ['x-content-type-options', undefined],
+        ['x-content-type-options', 'none'],
+    ])('rejects a file whose %s is %s without telling what it holds', async (name, value) => {
+        const headers = new Headers(FILE_HEADERS);
+
+        if (value === undefined) {
+            headers.delete(name);
+        } else {
+            headers.set(name, value);
+        }
+
+        const {tables} = tablesWith(new Response('content-secret', {headers}));
+        const error = (await tables.own.getFile('orders', 12, 'photo').catch((caught: unknown) => caught)) as Error;
+
+        expect(error).toMatchObject({code: 'INVALID_RESPONSE', status: 200});
+        expect([error.message, JSON.stringify(error), String(error.cause)].join('\n')).not.toContain('content-secret');
+    });
+
+    it('accepts protective headers that a proxy sent a second time', async () => {
+        const headers = {...FILE_HEADERS, 'x-content-type-options': 'nosniff, nosniff'};
+        const {tables} = tablesWith(new Response('a', {headers}));
+
+        await expect(tables.own.getFile('orders', 12, 'photo')).resolves.toBeInstanceOf(Response);
+    });
+
+    it.each(fileCalls)('%s says how long to wait and sends nothing a second time', async (_name, call) => {
+        const {calls, tables} = tablesWith(
+            jsonResponse({
+                body: {code: 'APP_CALL_LIMIT_EXCEEDED', message: 'Too many files'},
+                headers: {'retry-after': '17'},
+                status: 429,
+            })
+        );
+
+        await expect(call(tables.own)).rejects.toMatchObject({
+            code: 'APP_CALL_LIMIT_EXCEEDED',
+            message: 'Too many files',
+            retryAfterSeconds: 17,
+            status: 429,
+        });
+        expect(calls).toHaveLength(1);
+    });
+
+    it.each(fileCalls)('%s gives HTTP_ERROR for a 408 of the server itself', async (_name, call) => {
+        const {tables} = tablesWith(new Response('<html>', {status: 408}));
+
+        await expect(call(tables.own)).rejects.toMatchObject({code: 'HTTP_ERROR', status: 408});
+    });
+
+    it.each(fileCalls)('%s is ABORTED by the signal while the answer arrives', async (_name, call) => {
+        const controller = new AbortController();
+        const signals: Array<AbortSignal | null | undefined> = [];
+        const {tables} = tablesWith((_input, init) => {
+            signals.push(init?.signal);
+
+            setTimeout(() => controller.abort(), 5);
+
+            return new Response(new ReadableStream({start() {}}), {headers: FILE_HEADERS});
+        });
+
+        await expect(call(tables.own, controller.signal)).rejects.toMatchObject({code: 'ABORTED'});
+        expect(signals).toHaveLength(1);
+        expect(signals[0]!.aborted).toBe(true);
+    });
+
+    it.each<[string, (tables: TableCalls) => Promise<unknown>, number]>([
+        ...fileCalls.map(([name, call]) => [name, call, 130_000] as [string, typeof call, number]),
+        ['list', (tables) => tables.list('orders'), 70_000],
+    ])('%s gives up while the answer arrives, after its own time', async (_name, call, expected) => {
+        vi.useFakeTimers();
+
+        const {fetch} = mockFetch(() => new Response(new ReadableStream({start() {}}), {headers: FILE_HEADERS}));
+        const config = {appKey: 'key-1', baseUrl: 'https://bc.example', fetch, timeoutMs: DEFAULT_TIMEOUT_MS};
+        const settled = vi.fn();
+        const pending = call(createTablesApi(createRequester(() => config)).own).catch(settled);
+
+        await vi.advanceTimersByTimeAsync(expected - 1);
+
+        expect(settled).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(1);
+        await pending;
+
+        expect(settled).toHaveBeenCalledWith(expect.objectContaining({code: 'TIMEOUT'}));
+    });
+});
+
+describe('files in values', () => {
+    const values = {
+        cleared: null,
+        customer: 5,
+        location: {name: 'a', url: 'https://x.example'},
+        photo: upload,
+        scan: {id: 7, isPicture: false, name: 'a.pdf', size: 1, type: 'application/pdf'},
+        strange: {id: 7, uploadId: 'upload-2'},
+    };
+
+    it.each<[string, (tables: TableCalls) => Promise<unknown>]>([
+        ['insert', (tables) => tables.insert('orders', values)],
+        ['update', (tables) => tables.update('orders', 12, values)],
+    ])('%s sends only the uploadId of an upload and leaves everything else', async (_name, call) => {
+        const {calls, tables} = tablesWith(jsonResponse({body: {id: 12}}));
+        const before = structuredClone(values);
+
+        await call(tables.own);
+
+        expect(JSON.parse(lastRequest(calls).body as string)).toEqual({
+            values: {...before, photo: {uploadId: 'upload-1'}},
+        });
+        expect(values).toEqual(before);
     });
 });

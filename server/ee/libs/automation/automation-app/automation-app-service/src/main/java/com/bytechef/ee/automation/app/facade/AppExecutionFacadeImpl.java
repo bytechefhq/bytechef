@@ -57,6 +57,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
 import com.bytechef.platform.external.invocation.ExternalInvocationKind;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
@@ -131,6 +132,7 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectionService connectionService;
+    private final ObjectProvider<DataTableFileFacade> dataTableFileFacadeProvider;
     private final AsyncTaskExecutor appExecutor;
     private final Semaphore appLanePermits;
     private final PermissionService permissionService;
@@ -152,7 +154,7 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
         ClusterElementDefinitionFacade clusterElementDefinitionFacade,
         ClusterElementDefinitionService clusterElementDefinitionService,
         ComponentDefinitionService componentDefinitionService,
-        ConnectionService connectionService,
+        ConnectionService connectionService, ObjectProvider<DataTableFileFacade> dataTableFileFacadeProvider,
         @Qualifier(AsyncConfiguration.APP_EXECUTOR) AsyncTaskExecutor appExecutor,
         PermissionService permissionService, ExternalInvocationRecorder toolExecutionRecorder, UserService userService,
         WorkspaceConnectionService workspaceConnectionService, WorkspaceUserService workspaceUserService) {
@@ -170,6 +172,7 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.componentDefinitionService = componentDefinitionService;
         this.connectionService = connectionService;
+        this.dataTableFileFacadeProvider = dataTableFileFacadeProvider;
         this.appExecutor = appExecutor;
         this.appLanePermits = new Semaphore(getConcurrencyLimit(applicationProperties), true);
         this.permissionService = permissionService;
@@ -307,7 +310,8 @@ public class AppExecutionFacadeImpl implements AppExecutionFacade {
         return new AppContextDTO(
             Objects.requireNonNull(app.getId()), app.getName(), Objects.requireNonNull(appInstance.getId()),
             appInstance.getName(), appInstance.getEnvironment(), configuration == null ? Map.of() : configuration,
-            appInstance.getUserAuthMode(), issuer, clientId, authorizationEndpoint, tokenEndpoint);
+            appInstance.getUserAuthMode(), issuer, clientId, authorizationEndpoint, tokenEndpoint,
+            ByteChefAppSources.getMaxFileSizeBytes(dataTableFileFacadeProvider));
     }
 
     @Override

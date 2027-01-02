@@ -1286,6 +1286,11 @@ components:
             \ no OAuth2 client."
           type: "string"
           nullable: true
+        maxFileSizeBytes:
+          description: "The size in bytes of the largest file the app may upload to a File column. Zero while uploads\
+            \ are off. A server that is older than this field leaves it out."
+          type: "integer"
+          format: "int64"
     AppCurrentUser:
       description: "The signed-in user of the request."
       type: "object"

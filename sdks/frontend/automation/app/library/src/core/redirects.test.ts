@@ -55,8 +55,10 @@ const CALLS: Array<[string, (client: BytechefClient) => Promise<unknown>]> = [
     ['context.get', (client) => client.context.get()],
     ['proxy', (client) => client.proxy('crm', {method: 'GET', path: '/x'})],
     ['tables.own.delete', (client) => client.tables.own.delete('orders', 1)],
+    ['tables.own.getFile', (client) => client.tables.own.getFile('orders', 1, 'photo')],
     ['tables.own.list', (client) => client.tables.own.list('orders')],
     ['tables.own.update', (client) => client.tables.own.update('orders', 1, {})],
+    ['tables.own.uploadFile', (client) => client.tables.own.uploadFile('orders', 'photo', new File(['a'], 'a.txt'))],
     ['tools.list', (client) => client.tools.list()],
     ['workflows.execute', (client) => client.workflows.execute('approve', {})],
 ];

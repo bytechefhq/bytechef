@@ -232,8 +232,9 @@ live on the app's draft and ship with the project's next version.
   }
   ```
 
-  The SDK has no methods for files yet. Call the two routes from the app's server code, with `Authorization: Bearer <app
-  key>` and the person's token in `X-ByteChef-User-Token`. `rows` is `OWN` for a need with an `ownerColumn`, else `ALL`:
+  With the SDK, call `uploadFile` and `getFile` of `tables.own` or `tables.all`. Without it, call the two routes from the
+  app's server code, with `Authorization: Bearer <app key>` and the person's token in `X-ByteChef-User-Token`.
+  `rows` is `OWN` for a need with an `ownerColumn`, else `ALL`:
 
   - `POST /api/app/v1/tables/{key}/uploads?rows=OWN&column=photo` stores a file. The body is the file, as
     `application/octet-stream`, and the header `X-ByteChef-File-Name` holds its name, percent-encoded as UTF-8. The answer

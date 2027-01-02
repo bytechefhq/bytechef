@@ -14,6 +14,7 @@ const CONTEXT: AppContext = {
     configuration: {region: 'eu'},
     environment: 'PRODUCTION',
     issuer: 'https://bc.example',
+    maxFileSizeBytes: 10_485_760,
     tokenEndpoint: 'https://bc.example/oauth2/token',
     userAuthMode: 'REQUIRED',
 };
@@ -60,6 +61,21 @@ describe('context', () => {
         await expect(client.context.get()).resolves.toEqual(CONTEXT);
 
         expect(calls).toHaveLength(2);
+    });
+
+    it('accepts the context of a server that names no file limit', async () => {
+        const {maxFileSizeBytes, ...olderContext} = CONTEXT;
+        const {fetch} = mockFetch(jsonResponse({body: CONTEXT}), jsonResponse({body: olderContext}));
+        const client = createBytechefClient({appKey: 'key-1', fetch, url: 'https://bc.example'});
+
+        await expect(client.context.get()).resolves.toMatchObject({maxFileSizeBytes});
+
+        client.context.invalidate();
+
+        const context: AppContext = await client.context.get();
+
+        expect(context).toEqual(olderContext);
+        expect(context.maxFileSizeBytes).toBeUndefined();
     });
 
     it('rejects an answer that is not an object', async () => {

@@ -69,3 +69,15 @@ export type TableSummary = components['schemas']['AppTableSummary'];
 export type TableOption = Omit<components['schemas']['AppTableOption'], 'id'> & {id: RowId};
 
 export type TableOptions = Omit<components['schemas']['AppTableOptions'], 'options'> & {options: TableOption[]};
+
+/** What a File column of a row holds. Show a file in a page only when `isPicture` is true, never by its `type`. */
+export interface TableFile {
+    id: RowId;
+    isPicture: boolean;
+    name: string;
+    size: number;
+    type: string;
+}
+
+/** A file that no row has yet. As the value of a File column it goes into the row of an insert or an update. */
+export type TableFileUpload = components['schemas']['AppFileUpload'];

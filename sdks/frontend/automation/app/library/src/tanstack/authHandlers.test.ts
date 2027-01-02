@@ -293,6 +293,19 @@ describe('logoutHandler', () => {
         expect(fake.calls).toHaveLength(0);
     });
 
+    it('signs out without a session secret too', async () => {
+        vi.stubEnv('BYTECHEF_SESSION_SECRET', '');
+
+        const response = await logoutHandler({appKey: 'key-1', url: 'https://bc.example'})({
+            request: new Request(`${APP}/auth/logout`, {headers: {cookie: sessionCookie, origin: APP}, method: 'POST'}),
+        });
+
+        vi.unstubAllEnvs();
+
+        expect(response.status).toBe(303);
+        expect(findSetCookie(response, SESSION_COOKIE)).toMatch(/Max-Age=0/);
+    });
+
     it('refuses a GET', async () => {
         const response = await logoutHandler(options(fakeBytechef()))({
             request: new Request(`${APP}/auth/logout`, {headers: {cookie: sessionCookie}}),
