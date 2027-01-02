@@ -11,7 +11,15 @@ The rules guide building only. A running workflow or a deployed AI agent never s
 
 ## Where the rules are
 
-All rules are in one list: **Settings → Organization → AI → Agents → Building Rules** (`/settings/ai/agents/building-rules`). Everybody can open it, in both editions. Each rule shows its scope:
+Each rule has a scope. Three pages show the rules, so you find them next to the other settings of a level:
+
+| Page | Shows |
+|---|---|
+| **Settings → Organization → AI → Agents → Building Rules** (`/settings/ai/agents/building-rules`) | All rules you can see, with filters by scope and by workspace |
+| **Settings → Current Workspace → AI → Agents → Building Rules** (`/automation/settings/ai/agents/building-rules`) | The rules of the current workspace and its projects |
+| **Your Account → Building Rules** (`/automation/account/building-rules`) | Your personal rules |
+
+Everybody can open these pages, in both editions.
 
 | Scope | Applies to | Who can change the rules |
 |---|---|---|
@@ -20,9 +28,9 @@ All rules are in one list: **Settings → Organization → AI → Agents → Bui
 | **Workspace** | Everybody who builds in the workspace | Workspace admins |
 | **Organization** | Everybody, in every workspace | Organization admins |
 
-You see the rules of the organization, your own rules, and the rules of the workspaces you can open and their projects. Organization admins see the rules of every workspace. A rule you cannot change is marked **Read only**.
+The organization page shows the rules of the organization, your own rules, and the rules of the workspaces you can open and their projects. Organization admins see the rules of every workspace. A rule you cannot change is marked **Read only**.
 
-Filter the list by scope or by workspace. With a workspace selected, the list also shows the rules that apply everywhere. The workspace filter appears when there is more than one workspace.
+On the organization page, you can filter the list by scope or by workspace. With a workspace selected, the list also shows the rules that apply everywhere. The workspace filter appears when there is more than one workspace.
 
 A scope holds up to 20 rules, for example 20 for each project, and a rule has up to 300 characters.
 
@@ -31,10 +39,10 @@ A scope holds up to 20 rules, for example 20 for each project, and a rule has up
 ## Adding, editing and deleting a rule
 
 1. Type the rule.
-2. Choose its scope. The list offers only the scopes you have rights to.
+2. Choose its scope. The list offers only the scopes that belong to the page and that you have rights to.
 3. Click **Add rule**.
 
-Use the pencil button to change the text or the scope of a rule, or the bin button to delete it. ByteChef asks before it deletes a rule.
+Use the pencil button to change the text or the scope of a rule, or the bin button to delete it. To move a rule to any other scope, use the organization page. ByteChef asks before it deletes a rule.
 
 A change applies from the next message in a chat.
 
@@ -52,7 +60,7 @@ A change applies from the next message in a chat.
 
 When you state a lasting preference in a chat, for example "always post errors to #alerts", the assistant can offer to save it. A card shows the rule. You can change its text, choose who it applies to, and click **Save rule**, or click **Dismiss**. Nothing is saved until you click **Save rule**, and the list offers only the scopes you can change.
 
-Organization admins can turn these offers off for the whole organization with **Suggest rules in chats** at the top of the page.
+Organization admins can turn these offers off for the whole organization with **Suggest rules in chats** at the top of the organization page.
 
 ---
 
