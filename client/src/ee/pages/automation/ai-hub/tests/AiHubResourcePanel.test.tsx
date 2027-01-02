@@ -3,6 +3,7 @@ import AiHubResourcePanel from '@/ee/pages/automation/ai-hub/AiHubResourcePanel'
 import {type ResourcePickerSelectionType} from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
 import {AI_HUB_RESOURCE_KINDS} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useSourceDraftStore} from '@/shared/stores/useSourceDraftStore';
 import {act, fireEvent, render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
@@ -94,6 +95,7 @@ const renderPanel = () =>
 
 describe('AiHubResourcePanel', () => {
     beforeEach(() => {
+        environmentStore.setState({currentEnvironmentId: 0});
         useSourceDraftStore.getState().reset();
 
         aiHubTabsStore.setState({
@@ -139,6 +141,118 @@ describe('AiHubResourcePanel', () => {
 
         expect(screen.getByTestId('resource-viewer')).toHaveTextContent('file:3');
         expect(screen.getByTestId('workflow-viewer')).toBeInTheDocument();
+    });
+
+    describe('app tab', () => {
+        const appTab = (id: string, resourceId: string) => ({
+            id,
+            kind: 'byteChefApp' as const,
+            name: `App ${resourceId}`,
+            resourceId,
+        });
+
+        const getViewer = (resourceId: string) => screen.queryByText(`byteChefApp:${resourceId}`);
+
+        it('starts when it is first shown and keeps running hidden until it is closed', () => {
+            aiHubTabsStore.setState({
+                activeTabId: 'tab-2',
+                openTabs: [appTab('tab-app', '5'), workflowTab('2', 'Leads', 22)],
+            });
+
+            renderPanel();
+
+            expect(getViewer('5')).toBeNull();
+
+            fireEvent.click(screen.getByRole('button', {name: 'App 5'}));
+
+            const viewer = getViewer('5');
+
+            expect(viewer?.parentElement).not.toHaveClass('hidden');
+
+            fireEvent.click(screen.getByRole('button', {name: 'Leads'}));
+
+            expect(getViewer('5')).toBe(viewer);
+            expect(viewer?.parentElement).toHaveClass('hidden');
+            expect(screen.getByTestId('workflow-viewer')).toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole('button', {name: 'App 5'}));
+
+            expect(getViewer('5')).toBe(viewer);
+
+            fireEvent.click(screen.getByRole('button', {name: 'Leads'}));
+            fireEvent.click(screen.getByRole('button', {name: 'Close App 5'}));
+
+            expect(getViewer('5')).toBeNull();
+        });
+
+        it('stops with its chat and waits to be shown again', () => {
+            aiHubTabsStore.setState({
+                activeChatId: 1,
+                activeTabId: 'tab-app',
+                openTabs: [appTab('tab-app', '5'), workflowTab('2', 'Leads', 22)],
+            });
+
+            renderPanel();
+
+            fireEvent.click(screen.getByRole('button', {name: 'Leads'}));
+
+            expect(getViewer('5')).not.toBeNull();
+
+            act(() => aiHubTabsStore.getState().setActiveChatId(2));
+
+            expect(getViewer('5')).toBeNull();
+
+            act(() => aiHubTabsStore.getState().setActiveChatId(1));
+
+            expect(getViewer('5')).toBeNull();
+        });
+
+        it('keeps running when the first message gives its chat an id', () => {
+            aiHubTabsStore.setState({activeTabId: 'tab-app', openTabs: [appTab('tab-app', '5')]});
+
+            renderPanel();
+
+            const viewer = getViewer('5');
+
+            act(() => aiHubTabsStore.getState().setActiveChatId(1));
+
+            expect(getViewer('5')).toBe(viewer);
+        });
+
+        it('stops when the environment changes', () => {
+            aiHubTabsStore.setState({
+                activeTabId: 'tab-app',
+                openTabs: [appTab('tab-app', '5'), workflowTab('2', 'Leads', 22)],
+            });
+
+            renderPanel();
+
+            fireEvent.click(screen.getByRole('button', {name: 'Leads'}));
+
+            expect(getViewer('5')).not.toBeNull();
+
+            act(() => environmentStore.setState({currentEnvironmentId: 2}));
+
+            expect(getViewer('5')).toBeNull();
+        });
+
+        it('does not keep a tab of another kind mounted', () => {
+            aiHubTabsStore.setState({
+                activeTabId: 'tab-project',
+                openTabs: [
+                    {id: 'tab-project', kind: 'project', name: 'Shop', resourceId: '3'},
+                    workflowTab('2', 'Leads', 22),
+                ],
+            });
+
+            renderPanel();
+
+            expect(screen.getByText('project:3')).toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole('button', {name: 'Leads'}));
+
+            expect(screen.queryByText('project:3')).toBeNull();
+        });
     });
 
     it('renders the code workflow editor with its own header so its Save button shows', () => {

@@ -287,7 +287,7 @@ const AiHub = () => {
                         minSize="30%"
                         panelRef={resourcePanelHandleRef}
                     >
-                        <div className="size-full overflow-hidden">
+                        <div className="size-full overflow-hidden" inert={!showResourcePanel}>
                             {resourcePanelMounted && <AiHubResourcePanel />}
                         </div>
                     </ResizablePanel>

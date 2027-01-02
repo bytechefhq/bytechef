@@ -518,6 +518,38 @@ describe('buildAiHubSubscriber', () => {
 
             expect(onResourceMutated.mock.calls).toEqual([['createAssetFile']]);
         });
+
+        it('reports a failed app build, because it may have saved before it failed', () => {
+            const onResourceMutated = vi.fn();
+
+            deliverToolResult(
+                createSubscriber({onResourceMutated}),
+                'call-build',
+                'buildByteChefAppUi',
+                '{"error":"No answer"}'
+            );
+
+            expect(onResourceMutated.mock.calls).toEqual([['buildByteChefAppUi']]);
+        });
+
+        it.each([
+            ['finishes', (subscriber: AgentSubscriber) => subscriber.onRunFinishedEvent!(makeRunFinishedParams())],
+            ['fails', (subscriber: AgentSubscriber) => subscriber.onRunErrorEvent!(makeRunErrorParams('Lost'))],
+        ])('reports an app build without a result when the run %s, and no other tool', (_, endRun) => {
+            const onResourceMutated = vi.fn();
+            const subscriber = createSubscriber({onResourceMutated});
+
+            subscriber.onToolCallStartEvent!(
+                makeToolCallStartParams({toolCallId: 'call-1', toolCallName: 'buildByteChefAppUi'})
+            );
+            subscriber.onToolCallStartEvent!(
+                makeToolCallStartParams({toolCallId: 'call-2', toolCallName: 'createAssetFile'})
+            );
+
+            endRun(subscriber);
+
+            expect(onResourceMutated.mock.calls).toEqual([['buildByteChefAppUi']]);
+        });
     });
 
     describe('code resource open-tab tools', () => {

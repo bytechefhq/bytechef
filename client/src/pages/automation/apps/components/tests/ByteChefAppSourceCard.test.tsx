@@ -7,21 +7,31 @@ import {
     windowResizeObserver,
     within,
 } from '@/shared/util/test-utils';
+import {useEffect} from 'react';
 import {beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
 
+import {toSourceDifferenceRevision} from '../../utils/sourceDifferenceRevision';
 import ByteChefAppSourceCard from '../ByteChefAppSourceCard';
 
 const CURRENT_SHA256 = 'c'.repeat(64);
 
 const hoisted = vi.hoisted(() => ({
+    diffEditorFails: false,
     diffEditorProps: [] as Array<Record<string, unknown>>,
     needsSha256: 'e'.repeat(64),
     sourceDiff: undefined as Record<string, unknown> | null | undefined,
 }));
 
 vi.mock('@/shared/components/MonacoDiffEditorWrapper', () => ({
-    default: (props: {modified: string; original: string}) => {
+    default: function DiffEditor(props: {modified: string; onMount?: () => void; original: string}) {
         hoisted.diffEditorProps.push(props);
+
+        if (hoisted.diffEditorFails) {
+            throw new Error('No chunk');
+        }
+
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        useEffect(() => props.onMount?.(), []);
 
         return (
             <div>
@@ -75,6 +85,7 @@ describe('ByteChefAppSourceCard', () => {
         vi.clearAllMocks();
         windowResizeObserver();
 
+        hoisted.diffEditorFails = false;
         hoisted.diffEditorProps.length = 0;
         mockScrollIntoView();
 
@@ -86,6 +97,48 @@ describe('ByteChefAppSourceCard', () => {
 
         expect(screen.queryByRole('button', {name: 'Accept'})).not.toBeInTheDocument();
         expect(screen.getByText(/Changed since it was accepted/)).toBeInTheDocument();
+    });
+
+    it('reports every difference that is on the screen by its revision', async () => {
+        const onSourceShown = vi.fn();
+        const props = {appId: '5', canManage: true, onSourceShown, workspaceId: '7'};
+
+        const {rerender} = render(<ByteChefAppSourceCard {...props} />);
+
+        await screen.findByTestId('current-source');
+
+        expect(onSourceShown).toHaveBeenLastCalledWith(toSourceDifferenceRevision(changedSourceDiff));
+
+        const replacedSourceDiff = {...changedSourceDiff, currentSha256: 'd'.repeat(64), currentSource: 'other'};
+
+        hoisted.sourceDiff = replacedSourceDiff;
+
+        rerender(<ByteChefAppSourceCard {...props} />);
+
+        expect(onSourceShown).toHaveBeenLastCalledWith(toSourceDifferenceRevision(replacedSourceDiff));
+    });
+
+    it('reports a difference that cannot be shown', async () => {
+        hoisted.diffEditorFails = true;
+
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const onSourceShowFailed = vi.fn();
+        const onSourceShown = vi.fn();
+
+        render(
+            <ByteChefAppSourceCard
+                appId="5"
+                canManage
+                onSourceShowFailed={onSourceShowFailed}
+                onSourceShown={onSourceShown}
+                workspaceId="7"
+            />
+        );
+
+        expect(await screen.findByText('The source could not be shown. Reload the page.')).toBeInTheDocument();
+        expect(onSourceShowFailed).toHaveBeenCalledWith(toSourceDifferenceRevision(changedSourceDiff));
+        expect(onSourceShown).not.toHaveBeenCalled();
     });
 
     it('says when the source is accepted', () => {

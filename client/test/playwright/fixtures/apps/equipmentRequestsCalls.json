@@ -1,0 +1,267 @@
+[
+    [
+        {
+            "arguments": {
+                "path": "MEMORY.md"
+            },
+            "name": "MemoryView"
+        },
+        {
+            "arguments": {},
+            "name": "listByteChefApps"
+        },
+        {
+            "arguments": {},
+            "name": "listDataTables"
+        },
+        {
+            "arguments": {
+                "workspaceId": 1049
+            },
+            "name": "listProjects"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "plan": {
+                    "name": "Equipment Requests",
+                    "description": "Team members request equipment and track the status of their own requests.",
+                    "screens": [
+                        "A single page with a form (Item, Reason, Submit request button) and below it the signed-in user's own requests, newest first, with their status and a filter by status."
+                    ],
+                    "tables": [
+                        {
+                            "key": "equipment_requests",
+                            "newTableName": "equipment_requests",
+                            "newColumns": [
+                                {
+                                    "name": "item",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "reason",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "status",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "requester_id",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "created_at",
+                                    "type": "DATE_TIME"
+                                }
+                            ],
+                            "operations": ["READ", "CREATE"],
+                            "ownerColumn": "requester_id",
+                            "writableColumns": ["item", "reason"],
+                            "serverSetValues": {
+                                "status": {
+                                    "type": "CONSTANT",
+                                    "value": "Pending"
+                                },
+                                "requester_id": {
+                                    "type": "CALLER_ID"
+                                },
+                                "created_at": {
+                                    "type": "NOW"
+                                }
+                            }
+                        }
+                    ],
+                    "workflows": []
+                }
+            },
+            "name": "reviewByteChefAppPlan"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "plan": {
+                    "name": "Equipment Requests",
+                    "description": "Team members request equipment and track the status of their own requests.",
+                    "screens": [
+                        "A single page with a form (Item, Reason, Submit request button) and below it the signed-in user's own requests, newest first, with their status and a filter by status."
+                    ],
+                    "tables": [
+                        {
+                            "key": "equipment_requests",
+                            "newTableName": "equipment_requests",
+                            "newColumns": [
+                                {
+                                    "name": "item",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "reason",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "status",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "requester_id",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "created_at",
+                                    "type": "DATE_TIME"
+                                }
+                            ],
+                            "operations": ["READ", "CREATE"],
+                            "ownerColumn": "requester_id",
+                            "writableColumns": ["item", "reason"],
+                            "serverSetValues": {
+                                "status": {
+                                    "type": "CONSTANT",
+                                    "value": "Pending"
+                                },
+                                "created_at": {
+                                    "type": "NOW"
+                                }
+                            }
+                        }
+                    ],
+                    "workflows": []
+                }
+            },
+            "name": "reviewByteChefAppPlan"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "plan": {
+                    "name": "Equipment Requests",
+                    "description": "Team members request equipment and track the status of their own requests.",
+                    "screens": [
+                        "A single page with a form (Item, Reason, Submit request button) and below it the signed-in user's own requests, newest first, with their status and a filter by status."
+                    ],
+                    "tables": [
+                        {
+                            "key": "equipment_requests",
+                            "newTableName": "equipment_requests",
+                            "newColumns": [
+                                {
+                                    "name": "item",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "reason",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "status",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "requester_id",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "created_at",
+                                    "type": "DATE_TIME"
+                                }
+                            ],
+                            "operations": ["READ", "CREATE"],
+                            "ownerColumn": "requester_id",
+                            "writableColumns": ["item", "reason"],
+                            "serverSetValues": {
+                                "status": {
+                                    "type": "CONSTANT",
+                                    "value": "Pending"
+                                },
+                                "created_at": {
+                                    "type": "NOW"
+                                }
+                            }
+                        }
+                    ],
+                    "workflows": []
+                }
+            },
+            "name": "createByteChefApp"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "appId": 1052,
+                "request": "Build a single page for the equipment_requests table. At the top, a form with two fields, Item and Reason, and a \"Submit request\" button; both fields required, clear the form after a successful submit and show the new request in the list. Below it, a list of the signed-in user's own requests, newest first (by created_at), each showing item, reason, status and date. Add a status filter (All plus the statuses present, e.g. Pending, Approved, Rejected, Fulfilled) that narrows the list. Show an empty state when there are no requests and handle loading and error states."
+            },
+            "name": "buildByteChefAppUi"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "appId": "1052",
+                "name": "Equipment Requests"
+            },
+            "name": "openByteChefAppTab"
+        },
+        {
+            "arguments": {
+                "query": "get app preview errors"
+            },
+            "name": "toolSearchTool"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "appId": 1052,
+                "sourceSha256": "ff37a4fed05d91da7464cfdfacf37e677cab07dd952e5fe2b9088a3b4a401557"
+            },
+            "name": "getByteChefAppPreviewErrors"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "appId": 1052,
+                "request": "Change the page heading to \"Equipment desk\". Change nothing else."
+            },
+            "name": "buildByteChefAppUi"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "appId": "1052",
+                "sourceSha256": "048dc1390602dcf4b663e3445dc7dff709ac766d0d3e0a43f8a8dfb202de1787"
+            },
+            "name": "getByteChefAppPreviewErrors"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "projectId": "1052"
+            },
+            "name": "getProjectPublishReview"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "projectId": "1052"
+            },
+            "name": "publishProjectWithApps"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "projectId": "1052"
+            },
+            "name": "publishProjectWithApps"
+        }
+    ]
+]

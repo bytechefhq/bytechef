@@ -49,6 +49,10 @@ final class ByteChefAppSourceContent {
         return sizeBytes > MAX_SOURCE_BYTES;
     }
 
+    static ByteChefAppSourceContent of(String source) {
+        return new ByteChefAppSourceContent(source.getBytes(StandardCharsets.UTF_8));
+    }
+
     static ByteChefAppSourceContent read(InputStream inputStream) {
         try (InputStream closeableInputStream = inputStream) {
             return new ByteChefAppSourceContent(closeableInputStream.readNBytes(MAX_SOURCE_BYTES + 1));

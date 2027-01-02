@@ -18,6 +18,7 @@ const formSchema = z.object({
 
 interface PublishPopoverProps {
     children?: ReactNode;
+    contentClassName?: string;
     disabled?: boolean;
     disabledTooltip?: string;
     isPending: boolean;
@@ -33,6 +34,7 @@ interface PublishPopoverProps {
 
 const PublishPopover = ({
     children,
+    contentClassName,
     disabled,
     disabledTooltip,
     isPending,
@@ -121,7 +123,10 @@ const PublishPopover = ({
 
             <PopoverContent
                 align="end"
-                className="flex h-full w-96 flex-col justify-between space-y-4"
+                className={twMerge(
+                    'flex h-full max-h-[var(--radix-popover-content-available-height)] w-96 flex-col justify-between space-y-4 overflow-y-auto',
+                    contentClassName
+                )}
                 id="publish-popover"
             >
                 <Form {...form}>

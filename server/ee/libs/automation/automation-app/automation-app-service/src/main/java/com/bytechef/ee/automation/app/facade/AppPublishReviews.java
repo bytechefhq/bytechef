@@ -53,6 +53,28 @@ final class AppPublishReviews {
         this.projectWorkflowService = projectWorkflowService;
     }
 
+    static String getUnreadHint(List<String> unmanagedAppNames) {
+        if (unmanagedAppNames.isEmpty()) {
+            return "Publish the project from Studio or the chat, where a person reads the source and confirms it";
+        }
+
+        String message = "Confirming it needs the permission to manage the app in the Development environment, " +
+            "which you do not have for: %s. Somebody who has it and may publish the project can do it from Studio " +
+            "or the chat";
+
+        return message.formatted(String.join(", ", unmanagedAppNames));
+    }
+
+    static @Nullable String getUnreadKey(App app, AppNeeds acceptedNeeds) {
+        if (!app.isSourceUnread()) {
+            return null;
+        }
+
+        String acceptedContentHash = getAcceptedContentHash(app, AppNeedRules.hashWithSchemas(acceptedNeeds));
+
+        return "app:%s:unread:%s".formatted(app.getUuid(), acceptedContentHash);
+    }
+
     List<AppPublishReviewDTO> review(Project project, List<App> apps) {
         List<AppPublishReviewDTO> appPublishReviews = new ArrayList<>();
 
@@ -84,6 +106,14 @@ final class AppPublishReviews {
                 newReview(
                     app, State.CHANGED, String.join(" and ", changedParts) + " changed since the app was accepted",
                     needsSha256, "app:%s:outdated:%s".formatted(app.getUuid(), acceptedContentHash)));
+        }
+
+        String unreadKey = getUnreadKey(app, acceptedNeeds);
+
+        if (unreadKey != null) {
+            appPublishReviews.add(
+                newReview(
+                    app, State.SOURCE_UNREAD, "Nobody has read the accepted source yet", needsSha256, unreadKey));
         }
 
         Set<String> checkedWorkflowUuids = new HashSet<>();

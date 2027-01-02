@@ -1,6 +1,7 @@
 import Badge from '@/components/Badge/Badge';
 import LoadingIcon from '@/components/LoadingIcon';
 import {VersionWorkflowChanges, WorkflowChangeType} from '@/shared/middleware/graphql';
+import {toVisibleName} from '@/shared/util/visible-text-utils';
 
 import {
     formatVersionWorkflowChangesSummary,
@@ -13,6 +14,7 @@ interface VersionWorkflowChangesListProps {
     isError?: boolean;
     isLoading: boolean;
     onWorkflowClick: (workflowUuid: string) => void;
+    showHiddenCharacters?: boolean;
 }
 
 const VersionWorkflowChangesList = ({
@@ -20,6 +22,7 @@ const VersionWorkflowChangesList = ({
     isError,
     isLoading,
     onWorkflowClick,
+    showHiddenCharacters,
 }: VersionWorkflowChangesListProps) => {
     if (isError) {
         return <p className="text-sm text-content-destructive">Couldn&apos;t load workflow changes.</p>;
@@ -44,7 +47,8 @@ const VersionWorkflowChangesList = ({
             </p>
 
             {changes.workflows.map((workflow) => {
-                const workflowName = workflow.label || workflow.workflowUuid;
+                const name = workflow.label || workflow.workflowUuid;
+                const workflowName = showHiddenCharacters ? toVisibleName(name) : name;
 
                 return (
                     <button
@@ -54,7 +58,9 @@ const VersionWorkflowChangesList = ({
                         onClick={() => onWorkflowClick(workflow.workflowUuid)}
                         type="button"
                     >
-                        <span className="truncate">{workflowName}</span>
+                        <span className={showHiddenCharacters ? 'min-w-0 break-words' : 'truncate'}>
+                            {workflowName}
+                        </span>
 
                         <span className="flex shrink-0 items-center gap-2">
                             {workflow.changeType === WorkflowChangeType.Modified && (

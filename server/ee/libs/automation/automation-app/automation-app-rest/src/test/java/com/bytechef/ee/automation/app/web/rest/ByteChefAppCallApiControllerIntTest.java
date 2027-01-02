@@ -35,11 +35,16 @@ import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunStatus;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppTableQueryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppTableExecutionFacade;
@@ -143,8 +148,13 @@ class ByteChefAppCallApiControllerIntTest {
     private static final String LIST_BODY = "{\"method\":\"list\",\"key\":\"requests\"}";
     private static final String MARKER = "leakedMarker";
     private static final int MAX_REQUEST_BYTES = 1048576;
+    private static final int MAX_REPORT_BYTES = 65536;
+    private static final String PREVIEW_REPORTS_PATH =
+        "/api/automation/internal/bytechef-app-instances/{id}/preview-reports";
     private static final String PUBLISHED_SOURCE_PATH =
         "/api/automation/internal/bytechef-app-instances/{id}/published-source";
+    private static final String REPORT_BODY =
+        "{\"sha256\":\"%s\",\"state\":\"RUNNING\",\"errors\":[]}".formatted("a".repeat(64));
     private static final String RUN_WORKFLOW_BODY = "{\"method\":\"runWorkflow\",\"key\":\"approve\"}";
     private static final String SOURCE_PATH = "/api/automation/internal/bytechef-app-instances/{id}/source";
     private static final String SESSION_PRINCIPAL_PATH = "/api/automation/internal/principal";
@@ -180,6 +190,9 @@ class ByteChefAppCallApiControllerIntTest {
 
     @MockitoBean
     private AuthorityService authorityService;
+
+    @MockitoBean
+    private ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade;
 
     @MockitoBean
     private ByteChefAppPublishFacade byteChefAppPublishFacade;
@@ -1018,6 +1031,128 @@ class ByteChefAppCallApiControllerIntTest {
         verifyNoInteractions(byteChefAppSourceFacade);
     }
 
+    @Test
+    void testReportIsPassedOnWithoutCountingAsACall() throws Exception {
+        AtomicReference<String> loginReference = new AtomicReference<>();
+
+        doAnswer(invocation -> {
+            loginReference.set(SecurityUtils.getCurrentUserLogin());
+
+            return null;
+        }).when(byteChefAppPreviewReportFacade)
+            .report(anyLong(), any());
+
+        report(
+            APP_INSTANCE_ID,
+            "{\"sha256\":\"abc\",\"state\":\"FAILED\",\"errors\":[" +
+                "{\"place\":\"COMPILE\",\"line\":4,\"column\":23,\"detail\":\"Expected <b>\\n\"}," +
+                "{\"place\":\"CALL\",\"code\":\"ACCESS_DENIED\",\"line\":9007199254740991,\"column\":null}]}")
+                    .andExpect(status().isNoContent())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(content().string(""));
+
+        verify(byteChefAppPreviewReportFacade).report(
+            APP_INSTANCE_ID,
+            new ByteChefAppPreviewReportDTO(
+                "abc", State.FAILED,
+                List.of(
+                    new PreviewError(Place.COMPILE, null, 4, 23, "Expected <b>\n"),
+                    new PreviewError(Place.CALL, "ACCESS_DENIED", null, null, null))));
+
+        verifyNoInteractions(appInstanceService, permissionService);
+
+        assertThat(loginReference).hasValue("viewer");
+    }
+
+    @Test
+    void testReportNeedsCsrf() throws Exception {
+        MockHttpServletRequestBuilder requestBuilder = post(PREVIEW_REPORTS_PATH, APP_INSTANCE_ID)
+            .session(session("viewer"))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(REPORT_BODY);
+
+        mockMvc.perform(requestBuilder)
+            .andExpect(status().isForbidden());
+
+        verifyNoInteractions(byteChefAppPreviewReportFacade);
+    }
+
+    @Test
+    void testReportWithoutASessionIsRefused() throws Exception {
+        mockMvc.perform(reportRequest(APP_INSTANCE_ID, REPORT_BODY))
+            .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(byteChefAppPreviewReportFacade);
+    }
+
+    @Test
+    void testReportBodyLimit() throws Exception {
+        String largestBody = REPORT_BODY + " ".repeat(MAX_REPORT_BYTES - REPORT_BODY.length());
+
+        report(APP_INSTANCE_ID, largestBody + " ")
+            .andExpect(status().isContentTooLarge())
+            .andExpect(jsonPath("$.errorCode").value("APP_CALL_TOO_LARGE"));
+
+        verifyNoInteractions(byteChefAppPreviewReportFacade);
+
+        report(APP_INSTANCE_ID, largestBody).andExpect(status().isNoContent());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", "[]", "{", "{}", "{\"sha256\":\"a\",\"state\":\"RUNNING\"}",
+        "{\"sha256\":\"a\",\"state\":\"leakedMarker\",\"errors\":[]}",
+        "{\"sha256\":\"a\",\"state\":\"RUNNING\",\"errors\":[],\"leakedMarker\":1}",
+        "{\"sha256\":7,\"state\":\"RUNNING\",\"errors\":[]}",
+        "{\"sha256\":\"a\",\"state\":\"FAILED\",\"errors\":{}}",
+        "{\"sha256\":\"a\",\"state\":\"FAILED\",\"errors\":[\"leakedMarker\"]}",
+        "{\"sha256\":\"a\",\"state\":\"FAILED\",\"errors\":[{}]}",
+        "{\"sha256\":\"a\",\"state\":\"FAILED\",\"errors\":[{\"place\":\"leakedMarker\"}]}",
+        "{\"sha256\":\"a\",\"state\":\"FAILED\",\"errors\":[{\"place\":\"CALL\",\"line\":\"4\"}]}",
+        "{\"sha256\":\"a\",\"state\":\"FAILED\",\"errors\":[{\"place\":\"CALL\",\"detail\":{\"a\":1}}]}",
+        "{\"sha256\":\"a\",\"state\":\"FAILED\",\"errors\":[{\"place\":\"CALL\",\"leakedMarker\":1}]}"
+    })
+    void testMalformedReportIs400(String body) throws Exception {
+        MvcResult mvcResult = report(APP_INSTANCE_ID, body)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errorCode").value("APP_CALL_INVALID"))
+            .andReturn();
+
+        MockHttpServletResponse response = mvcResult.getResponse();
+
+        assertThat(response.getContentAsString()).doesNotContain(MARKER);
+
+        verifyNoInteractions(byteChefAppPreviewReportFacade);
+    }
+
+    @Test
+    void testReportRefusalsAnswerTheSameBodyAsTheCallEndpoint() throws Exception {
+        doThrow(new AccessDeniedException("Access Denied")).when(byteChefAppPreviewReportFacade)
+            .report(anyLong(), any());
+
+        for (Object appInstanceId : List.of(APP_INSTANCE_ID, "abc")) {
+            report(appInstanceId, REPORT_BODY)
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("ACCESS_DENIED"))
+                .andExpect(jsonPath("$.detail").value("Access denied"));
+        }
+    }
+
+    @Test
+    void testReportForAnUnknownInstanceIs404() throws Exception {
+        doThrow(new ConfigurationException("App instance 99 not found", AppErrorType.APP_INSTANCE_NOT_FOUND))
+            .when(byteChefAppPreviewReportFacade)
+            .report(eq(99L), any());
+
+        report(99L, REPORT_BODY)
+            .andExpect(status().isNotFound())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.errorCode").value("APP_INSTANCE_NOT_FOUND"));
+    }
+
     static Stream<Arguments> appErrors() {
         return Stream.of(
             Arguments.of(AppErrorType.APP_DISABLED, 409),
@@ -1183,6 +1318,17 @@ class ByteChefAppCallApiControllerIntTest {
         MockHttpServletResponse response = mvcResult.getResponse();
 
         return response.getContentAsString();
+    }
+
+    private ResultActions report(Object appInstanceId, String body) throws Exception {
+        return mockMvc.perform(reportRequest(appInstanceId, body).session(session("viewer")));
+    }
+
+    private static MockHttpServletRequestBuilder reportRequest(Object appInstanceId, String body) {
+        return withCsrf(
+            post(PREVIEW_REPORTS_PATH, appInstanceId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 
     private static MockHttpSession session(String login) {

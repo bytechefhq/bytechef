@@ -119,6 +119,11 @@ public class AppCallableWorkflowResolverImpl
     }
 
     @Override
+    public Optional<CallableWorkflow> fetchCallableWorkflow(String workflowId) {
+        return toCallableWorkflow(workflowId, Map.of());
+    }
+
+    @Override
     public List<BindableWorkflow> getBindableWorkflows(long workspaceId, Environment environment) {
         List<BindableWorkflow> bindableWorkflows = new ArrayList<>();
 
@@ -267,8 +272,10 @@ public class AppCallableWorkflowResolverImpl
     }
 
     private Optional<CallableWorkflow> toCallableWorkflow(ProjectDeploymentWorkflow projectDeploymentWorkflow) {
-        String workflowId = projectDeploymentWorkflow.getWorkflowId();
+        return toCallableWorkflow(projectDeploymentWorkflow.getWorkflowId(), projectDeploymentWorkflow.getInputs());
+    }
 
+    private Optional<CallableWorkflow> toCallableWorkflow(String workflowId, Map<String, ?> deploymentInputs) {
         return workflowService.fetchWorkflow(workflowId)
             .flatMap(workflow -> fetchCallableTrigger(workflow).flatMap(trigger -> {
                 WorkflowSchemas workflowSchemas = readSchemas(workflow, trigger);
@@ -282,7 +289,7 @@ public class AppCallableWorkflowResolverImpl
                 return Optional.of(
                     new CallableWorkflow(
                         workflowId, trigger.getName(), label, workflow.getDescription(), workflowSchemas.inputSchema(),
-                        workflowSchemas.outputSchema(), projectDeploymentWorkflow.getInputs()));
+                        workflowSchemas.outputSchema(), deploymentInputs));
             }));
     }
 

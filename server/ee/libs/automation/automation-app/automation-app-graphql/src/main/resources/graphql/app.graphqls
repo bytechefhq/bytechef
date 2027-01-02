@@ -21,7 +21,13 @@ extend type Query {
     appWorkflows(appInstanceId: ID!): [AppWorkflowBinding!]!
     apps(workspaceId: ID!): [App!]!
     appsLeavingDraftCount(projectId: ID!, projectVersion: Int!): Int!
+    byteChefAppBuilderState(appId: ID!): ByteChefAppBuilderState!
+    byteChefAppPlanReview(
+        workspaceId: ID!, appId: ID, plan: Map!, expectedPlanSha256: String
+    ): ByteChefAppPlanReview!
+    byteChefAppPublishSource(appId: ID!): ByteChefAppPublishSource!
     byteChefAppSourceDiff(appId: ID!): ByteChefAppSourceDiff
+    byteChefApps(workspaceId: ID!): [ByteChefAppSummary!]!
     portalApps(environmentId: ID!): [PortalApp!]!
     projectAppPublishReview(projectId: ID!): [AppPublishReview!]!
     projectApps(projectId: ID!): [App!]!
@@ -29,7 +35,7 @@ extend type Query {
 }
 
 extend type Mutation {
-    acceptAppDraft(appId: ID!, sourceSha256: String, needsSha256: String!): AppDraft!
+    acceptAppDraft(appId: ID!, sourceSha256: String, acceptedSourceSha256: String, needsSha256: String!): AppDraft!
     cancelAppRelease(appInstanceId: ID!, appReleaseId: ID!): AppDeployment!
     confirmAppNeeds(appInstanceId: ID!, projectVersion: Int!, choices: AppNeedChoicesInput!): AppConfirmedNeeds!
     createApp(projectId: ID!, input: AppInput!): App!
@@ -48,6 +54,7 @@ extend type Mutation {
     setAppPreviewChoices(appId: ID!, choices: AppNeedChoicesInput!, workflowProjectDeploymentId: ID): AppPreview!
     setByteChefAppSourceDraft(appId: ID!, assetFileId: ID!): Boolean!
     updateApp(id: ID!, input: AppUpdateInput!): App!
+    undoByteChefAppSource(appId: ID!, expectedSha256: String!): String!
     updateAppNeeds(appId: ID!, needs: AppNeedsInput!): AppDraft!
     updateAppInstance(id: ID!, input: AppInstanceUpdateInput!): AppInstance!
     updateAppInstanceConfiguration(id: ID!, configuration: Map!): AppInstance!
@@ -366,6 +373,76 @@ type AppApiCollectionNeed {
     endpoints: [String!]!
 }
 
+type ByteChefAppBuilderState {
+    appId: ID!
+    previewInstanceId: ID!
+    projectId: ID!
+    name: String!
+    plan: Map!
+    planSha256: String!
+    pendingWorkflowKeys: [String!]!
+    tables: [ByteChefAppNeededTable!]!
+    workflows: [ByteChefAppNeededWorkflow!]!
+    missingNeeds: [String!]!
+    draftAccepted: Boolean!
+    needsAccepted: Boolean!
+    acceptedSourceSha256: String
+    sourceUnread: Boolean!
+    sourceUndoable: Boolean!
+    workflowsDeployed: Boolean
+    planPublishOpen: Boolean!
+    planDeploymentOpen: Boolean!
+}
+
+type ByteChefAppNeededTable {
+    key: String!
+    tableName: String!
+    columns: [AppDataTableNeedColumn!]!
+    operations: [AppDataTableOperation!]!
+    ownerColumn: String
+    writableColumns: [String!]!
+    serverSetColumns: [String!]!
+}
+
+type ByteChefAppNeededWorkflow {
+    key: String!
+    name: String
+    inputSchema: String
+    outputSchema: String
+}
+
+type ByteChefAppPlanReview {
+    problems: [String!]!
+    projectName: String
+    tableNames: Map!
+    workflowNames: Map!
+    triggeredWorkflowNames: Map!
+    changes: [String!]!
+    builtWorkflowKeys: [String!]!
+    planPublishOpen: Boolean!
+    planDeploymentOpen: Boolean!
+}
+
+type ByteChefAppPublishSource {
+    appId: ID!
+    appName: String!
+    publishedProjectVersion: Int
+    publishedSource: String
+    publishedSourceMissing: Boolean!
+    acceptedSource: String!
+    acceptedSha256: String!
+    publishedNeeds: AppNeeds
+    acceptedNeeds: AppNeeds!
+    contentKey: String
+}
+
+type ByteChefAppSummary {
+    appId: ID!
+    projectId: ID!
+    name: String!
+    pendingWorkflowKeys: [String!]!
+}
+
 type ByteChefAppSourceDiff {
     assetFileId: ID!
     currentSource: String!
@@ -523,6 +600,7 @@ enum AppPublishReviewState {
     PUBLISHED
     LEFT_OUT
     CHANGED
+    SOURCE_UNREAD
     WORKFLOW_MISSING
 }
 

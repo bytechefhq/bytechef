@@ -18,7 +18,9 @@ package com.bytechef.automation.assetfile.tool.config;
 
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.automation.assetfile.facade.AssetFileToolChangeGuard;
 import com.bytechef.automation.assetfile.tool.AssetFileToolCallbacksFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -34,8 +36,10 @@ public class AssetFileToolCallbacksFactoryConfiguration {
     @Bean
     @ConditionalOnBean(AssetFileFacade.class)
     AssetFileToolCallbacksFactory assetFileToolCallbacksFactory(
-        AssetFileFacade assetFileFacade, ToolArtifactRecorder toolArtifactRecorder) {
+        AssetFileFacade assetFileFacade, ToolArtifactRecorder toolArtifactRecorder,
+        ObjectProvider<AssetFileToolChangeGuard> assetFileToolChangeGuardProvider) {
 
-        return new AssetFileToolCallbacksFactory(assetFileFacade, toolArtifactRecorder);
+        return new AssetFileToolCallbacksFactory(
+            assetFileFacade, toolArtifactRecorder, assetFileToolChangeGuardProvider);
     }
 }

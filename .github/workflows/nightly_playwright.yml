@@ -139,7 +139,7 @@ jobs:
         working-directory: client
         env:
           NODE_OPTIONS: '--max_old_space_size=4096'
-        run: npx playwright test --shard=${{ matrix.shard }}/4 --reporter=list,github,blob
+        run: npx playwright test --project=chromium --shard=${{ matrix.shard }}/4 --reporter=list,github,blob
 
       - name: Upload the shard report
         if: ${{ !cancelled() }}

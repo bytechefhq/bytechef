@@ -22,6 +22,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.facade.ProjectCategoryFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
@@ -34,9 +35,11 @@ import com.bytechef.automation.configuration.web.rest.config.AutomationConfigura
 import com.bytechef.automation.configuration.web.rest.config.AutomationConfigurationRestTestConfiguration;
 import com.bytechef.automation.configuration.web.rest.mapper.ProjectMapper;
 import com.bytechef.automation.configuration.web.rest.model.ProjectModel;
+import com.bytechef.exception.ConflictException;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.service.CategoryService;
 import com.bytechef.platform.tag.domain.Tag;
+import com.bytechef.web.rest.error.GlobalResponseEntityExceptionHandler;
 import jakarta.servlet.ServletException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -48,6 +51,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ContextConfiguration;
@@ -55,6 +59,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.client.MockMvcWebTestClient;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 
@@ -71,6 +76,9 @@ public class ProjectApiControllerIntTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private ProjectApiController projectApiController;
 
     @MockitoBean
     private ProjectCategoryFacade projectCategoryFacade;
@@ -426,6 +434,40 @@ public class ProjectApiControllerIntTest {
 
         Assertions.assertEquals(0, dataArgumentCaptor.getValue().length);
         Assertions.assertEquals(1L, workspaceIdArgumentCaptor.getValue());
+    }
+
+    @Test
+    public void testPublishProjectPassesTheAcknowledgedUnreadKeysApart() {
+        publishProject(
+            "{\"acknowledgedContentKeys\": [\"content key\"], \"acknowledgedUnreadKeys\": [\"unread key\"]}");
+
+        verify(projectFacade).publishProject(
+            1L, null, true, new ProjectPublishOptions(Set.of("content key"), Set.of("unread key")));
+    }
+
+    @Test
+    public void testRefusedPublishShowsItsMessage() {
+        MockMvc errorHandlingMockMvc = MockMvcBuilders.standaloneSetup(projectApiController)
+            .addPlaceholderValue("openapi.openAPIDefinition.base-path.automation", "")
+            .setControllerAdvice(new GlobalResponseEntityExceptionHandler())
+            .build();
+
+        when(projectFacade.publishProject(1L, null, true, ProjectPublishOptions.DEFAULT))
+            .thenThrow(
+                new ConflictException("Nobody has read 'Requests'", ProjectErrorType.PROJECT_VERSION_DEPLOYED));
+
+        MockMvcWebTestClient.bindTo(errorHandlingMockMvc)
+            .build()
+            .post()
+            .uri("/internal/projects/1/publish")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("{}")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(HttpStatus.CONFLICT)
+            .expectBody()
+            .jsonPath("$.detail")
+            .isEqualTo("Nobody has read 'Requests'");
     }
 
     @Test

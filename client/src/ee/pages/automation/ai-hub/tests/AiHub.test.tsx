@@ -138,6 +138,20 @@ describe('AiHub', () => {
             expect(screen.getByTestId('resource-panel')).toBeInTheDocument();
         });
 
+        it('takes a collapsed resource panel out of the tab order and out of the reach of screen readers', () => {
+            aiHubTabsStore.setState({activeTabId: 'tab-1', openTabs: [WORKFLOW_TAB], rightPanelOpen: true});
+
+            renderAt('/automation/ai-hub');
+
+            expect(screen.getByTestId('resource-panel').closest('[inert]')).toBeNull();
+
+            act(() => {
+                aiHubTabsStore.setState({rightPanelOpen: false});
+            });
+
+            expect(screen.getByTestId('resource-panel').closest('[inert]')).not.toBeNull();
+        });
+
         it('keeps the plain home view when no tabs are open', () => {
             renderAt('/automation/ai-hub');
 

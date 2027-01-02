@@ -2,9 +2,14 @@ import {ToolFallbackApproval} from '@/components/assistant-ui/tool-fallback';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import {type ToolApprovalArtifactI} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
+import ErrorBoundary from '@/shared/error/ErrorBoundary';
 import {type ToolApprovalResponse, type ToolCallMessagePartProps} from '@assistant-ui/react';
 import {WrenchIcon} from 'lucide-react';
-import {useState} from 'react';
+import {useId, useLayoutEffect, useState} from 'react';
+
+import ToolApprovalBlockedReason, {BODY_NOT_SHOWN} from './ToolApprovalBlockedReason';
+import ToolApprovalDecision from './ToolApprovalDecision';
+import {TOOL_APPROVAL_BODIES, type ToolApprovalBodyProps} from './toolApprovalBodies';
 
 const ARGUMENT_COLLAPSE_LENGTH = 200;
 
@@ -57,6 +62,16 @@ const ToolApprovalArgumentRow = ({label, value}: {label: string; value: string})
     );
 };
 
+const FailedApprovalBody = ({blockedReasonId, onBlockedChange, resolved}: Omit<ToolApprovalBodyProps, 'args'>) => {
+    useLayoutEffect(() => onBlockedChange(true), [onBlockedChange]);
+
+    return resolved ? (
+        <p className="text-sm text-muted-foreground">This request could not be shown.</p>
+    ) : (
+        <ToolApprovalBlockedReason block={BODY_NOT_SHOWN} id={blockedReasonId} />
+    );
+};
+
 interface AiHubToolApprovalCardProps {
     approval: NonNullable<ToolCallMessagePartProps['approval']>;
     args: Record<string, unknown> | undefined;
@@ -66,11 +81,18 @@ interface AiHubToolApprovalCardProps {
 }
 
 const AiHubToolApprovalCard = ({approval, args, artifact, respondToApproval, toolName}: AiHubToolApprovalCardProps) => {
+    const [blocked, setBlocked] = useState(true);
     const [comment, setComment] = useState('');
     const [submitAttempt, setSubmitAttempt] = useState(0);
     const [submitError, setSubmitError] = useState<string | null>(null);
 
+    const blockedReasonId = useId();
+
     const toolArguments = args ?? {};
+    const ApprovalBody =
+        !artifact.componentName && Object.hasOwn(TOOL_APPROVAL_BODIES, toolName)
+            ? TOOL_APPROVAL_BODIES[toolName]
+            : undefined;
     const statusMessage =
         artifact.resolutionNote ?? resolvedStatusMessage(artifact.resolvedStatus, artifact.executionError);
 
@@ -100,7 +122,26 @@ const AiHubToolApprovalCard = ({approval, args, artifact, respondToApproval, too
                 {artifact.componentName ? `${artifact.componentName}/${toolName}` : toolName}
             </div>
 
-            {Object.keys(toolArguments).length > 0 && (
+            {ApprovalBody && (
+                <ErrorBoundary
+                    fallback={
+                        <FailedApprovalBody
+                            blockedReasonId={blockedReasonId}
+                            onBlockedChange={setBlocked}
+                            resolved={statusMessage !== null}
+                        />
+                    }
+                >
+                    <ApprovalBody
+                        args={toolArguments}
+                        blockedReasonId={blockedReasonId}
+                        onBlockedChange={setBlocked}
+                        resolved={statusMessage !== null}
+                    />
+                </ErrorBoundary>
+            )}
+
+            {!ApprovalBody && Object.keys(toolArguments).length > 0 && (
                 <dl className="flex flex-col gap-1">
                     {Object.entries(toolArguments).map(([key, value]) => (
                         <ToolApprovalArgumentRow key={key} label={key} value={formatArgumentValue(value)} />
@@ -133,11 +174,20 @@ const AiHubToolApprovalCard = ({approval, args, artifact, respondToApproval, too
                         </div>
                     )}
 
-                    <ToolFallbackApproval
-                        approval={approval}
-                        key={submitAttempt}
-                        respondToApproval={respondWithComment}
-                    />
+                    {ApprovalBody ? (
+                        <ToolApprovalDecision
+                            allowBlocked={blocked}
+                            blockedReasonId={blockedReasonId}
+                            key={submitAttempt}
+                            onDecide={(approved) => void respondWithComment({approved})}
+                        />
+                    ) : (
+                        <ToolFallbackApproval
+                            approval={approval}
+                            key={submitAttempt}
+                            respondToApproval={respondWithComment}
+                        />
+                    )}
                 </>
             )}
         </div>

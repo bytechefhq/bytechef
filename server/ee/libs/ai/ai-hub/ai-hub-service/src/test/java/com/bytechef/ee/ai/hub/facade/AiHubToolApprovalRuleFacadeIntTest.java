@@ -120,6 +120,34 @@ public class AiHubToolApprovalRuleFacadeIntTest {
     }
 
     @Test
+    public void testCreateRuleRefusesToExemptAToolThatAlwaysNeedsApproval() {
+        for (String toolName : List.of(
+            "createByteChefApp", "publishProjectWithApps", "requestByteChefAppChange", "updateByteChefAppPlan",
+            " createByteChefApp ")) {
+
+            assertThatThrownBy(
+                () -> aiHubToolApprovalRuleFacade.createRule(
+                    WORKSPACE_ID, toolName, AiHubToolApprovalRule.Mode.EXEMPT))
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessage(
+                            "The tool %s always needs the approval of a person and cannot be exempted",
+                            toolName.trim());
+        }
+
+        assertThat(aiHubToolApprovalRuleRepository.count()).isZero();
+    }
+
+    @Test
+    public void testCreateRuleStillExemptsOtherToolsAndRequiresTheAppTools() {
+        aiHubToolApprovalRuleFacade.createRule(WORKSPACE_ID, "publishProject", AiHubToolApprovalRule.Mode.EXEMPT);
+        aiHubToolApprovalRuleFacade.createRule(WORKSPACE_ID, "createByteChefApp", AiHubToolApprovalRule.Mode.REQUIRE);
+
+        assertThat(aiHubToolApprovalRuleRepository.findAllByWorkspaceId(WORKSPACE_ID))
+            .extracting(AiHubToolApprovalRule::getToolName)
+            .containsExactlyInAnyOrder("createByteChefApp", "publishProject");
+    }
+
+    @Test
     public void testDeleteRuleDeletesTheWorkspaceRule() {
         AiHubToolApprovalRule aiHubToolApprovalRule = saveRule(WORKSPACE_ID, "deleteProject");
 
@@ -141,14 +169,16 @@ public class AiHubToolApprovalRuleFacadeIntTest {
     @Test
     public void testGetDefaultToolNamesListsOnlyTheRegisteredGatedTools() {
         assertThat(aiHubToolApprovalRuleFacade.getDefaultToolNames()).containsExactly(
-            "createComponentRule", "createProjectDeployment", "deleteAiAgentChannel", "deleteAiAgentElement",
+            "createByteChefApp", "createComponentRule", "createProjectDeployment", "deleteAiAgentChannel",
+            "deleteAiAgentElement",
             "deleteAiAgentEvalItem",
             "deleteDataSync", "deleteDataTableColumn", "deleteDataTableRow", "deleteKnowledgeBase",
             "deleteKnowledgeBaseDocument", "deleteProject",
             "deleteProjectDeployment",
-            "deleteWorkflow", "dropDataTable", "promoteWorkflow", "publishProject", "rollbackProjectDeployment",
-            "runDataSyncDeployment", "startAiAgentEvalRun", "toggleProjectDeployment", "updateApiConnector",
-            "updateApiConnectorEndpoints", "updateComponentRule",
+            "deleteWorkflow", "dropDataTable", "promoteWorkflow", "publishProject", "publishProjectWithApps",
+            "requestByteChefAppChange", "rollbackProjectDeployment", "runDataSyncDeployment", "startAiAgentEvalRun",
+            "toggleProjectDeployment", "updateApiConnector",
+            "updateApiConnectorEndpoints", "updateByteChefAppPlan", "updateComponentRule",
             "updateProjectDeployment", "updateProjectDeploymentWorkflow");
     }
 
@@ -160,7 +190,8 @@ public class AiHubToolApprovalRuleFacadeIntTest {
             .doesNotContainAnyElementsOf(defaultToolNames);
         assertThat(toolNames(buildAgent.getUnwrappedToolCallbacks()))
             .filteredOn(defaultToolNames::contains)
-            .containsExactlyInAnyOrder("createComponentRule", "updateComponentRule");
+            .containsExactlyInAnyOrder(
+                "createByteChefApp", "createComponentRule", "requestByteChefAppChange", "updateComponentRule");
         assertThat(defaultToolNames).contains("deleteProject", "promoteWorkflow");
     }
 

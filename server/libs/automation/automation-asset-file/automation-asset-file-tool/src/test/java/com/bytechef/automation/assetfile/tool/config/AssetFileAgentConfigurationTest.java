@@ -25,6 +25,7 @@ import com.bytechef.ai.copilot.agent.SliceSpringAIAgent;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorderAutoConfiguration;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.automation.assetfile.facade.AssetFileToolChangeGuard;
 import com.bytechef.automation.assetfile.tool.AssetFileAgentType;
 import com.bytechef.automation.assetfile.tool.AssetFileCopilotSource;
 import com.bytechef.automation.assetfile.tool.AssetFileToolCallbacksFactory;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.io.ClassPathResource;
@@ -59,7 +61,9 @@ final class AssetFileAgentConfigurationTest {
     private final SecurityContextRehydrator securityContextRehydrator = mock(SecurityContextRehydrator.class);
 
     private final AssetFileToolCallbacksFactory assetFileToolCallbacksFactory =
-        new AssetFileToolCallbacksFactory(mock(AssetFileFacade.class), null);
+        new AssetFileToolCallbacksFactory(
+            mock(AssetFileFacade.class), null,
+            new StaticListableBeanFactory().getBeanProvider(AssetFileToolChangeGuard.class));
 
     @Test
     void testAskAgentIdAndToolList() throws AGUIException {

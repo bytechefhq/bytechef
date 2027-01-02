@@ -192,7 +192,7 @@ public class AppPublishReviewModel {
   }
 
   /**
-   * The key to acknowledge on the publish, for CHANGED and WORKFLOW_MISSING. It is valid for the accepted content of this review only.
+   * The key to acknowledge on the publish, for CHANGED and WORKFLOW_MISSING. It is valid for the accepted content of this review only. SOURCE_UNREAD has none, because only a person in Studio or the chat can confirm that the source was read.
    * @return contentKey
    */
   @jakarta.annotation.Nullable

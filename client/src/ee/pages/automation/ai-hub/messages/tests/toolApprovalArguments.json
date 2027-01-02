@@ -1,0 +1,386 @@
+[
+    {
+        "arguments": "{\"plan\": {\"name\": \"Requests\", \"description\": \"Asks for equipment\", \"projectId\": \"7\", \"screens\": [\"My requests\"], \"tables\": [{\"key\": \"requests\", \"newTableName\": \"requests\", \"newColumns\": [{\"name\": \"item\", \"type\": \"STRING\"}, {\"name\": \"due\", \"type\": \"DATE_TIME\"}], \"columns\": [\"item\"], \"operations\": [\"READ\", \"CREATE\"], \"ownerColumn\": \"requester\", \"writableColumns\": [\"item\"], \"serverSetValues\": {\"status\": {\"type\": \"CONSTANT\", \"value\": \"Waiting\"}, \"count\": {\"type\": \"CONSTANT\", \"value\": 1.5}, \"open\": {\"type\": \"CONSTANT\", \"value\": true}, \"at\": {\"type\": \"NOW\"}, \"by\": {\"type\": \"CALLER_ID\", \"value\": null}}}, {\"key\": \"items\", \"dataTableId\": 12}], \"workflows\": [{\"key\": \"approve\", \"purpose\": \"Approves\", \"workflowUuid\": \"uuid\", \"projectDeploymentId\": 9}, {\"key\": \"plain\"}]}}",
+        "name": "a full plan",
+        "problem": null,
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"\"}}",
+        "name": "a plan with only a name",
+        "problem": null,
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"description\": null, \"projectId\": null, \"screens\": null, \"tables\": null, \"workflows\": null}}",
+        "name": "a plan whose optional fields are null",
+        "problem": null,
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"dataTableId\": null, \"newTableName\": null, \"newColumns\": null, \"columns\": null, \"operations\": null, \"ownerColumn\": null, \"writableColumns\": null, \"serverSetValues\": null}]}}",
+        "name": "a table whose optional fields are null",
+        "problem": null,
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"projectId\": 9007199254740991}}",
+        "name": "the largest safe id",
+        "problem": null,
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"projectId\": \"007\"}}",
+        "name": "an id with leading zeros",
+        "problem": null,
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{}",
+        "name": "no plan",
+        "problem": "plan must be a JSON object. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": \"{name}\"}",
+        "name": "a plan that is text",
+        "problem": "plan must be a JSON object, not text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\"}, \"force\": true}",
+        "name": "an unknown argument of the creation",
+        "problem": "The tool has no argument force. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"screens\": []}}",
+        "name": "a plan without a name",
+        "problem": "The plan is not valid at name: it must be text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": 7}}",
+        "name": "a name that is a number",
+        "problem": "The plan is not valid at name: it must be text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"publicLink\": true}}",
+        "name": "an unknown field of the plan",
+        "problem": "The plan has an unknown field at publicLink. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\":{\"name\":\"A\",\"__proto__\":{\"force\":true}}}",
+        "name": "a hidden field of the plan",
+        "problem": "The plan has an unknown field at __proto__. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"screens\": \"[\\\"One\\\"]\"}}",
+        "name": "screens that are text",
+        "problem": "The plan is not valid at screens: it must be a JSON array such as [\"My requests\"], not text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"screens\": [\"One\", null]}}",
+        "name": "screens with an empty entry",
+        "problem": "The plan is not valid at screens[1]: it must be text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"projectId\": 40.7}}",
+        "name": "a project id with a fraction",
+        "problem": "The plan is not valid at projectId: it must be an id. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"projectId\": 1152921504606846976}}",
+        "name": "a project id that lost digits",
+        "problem": "The plan is not valid at projectId: it must be an id. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"projectId\": -1}}",
+        "name": "a negative project id",
+        "problem": "The plan is not valid at projectId: it must be an id. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"projectId\": \"\"}}",
+        "name": "a project id that is empty text",
+        "problem": "The plan is not valid at projectId: it must be an id. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"projectId\": \"7\\n\"}}",
+        "name": "a project id with a line break",
+        "problem": "The plan is not valid at projectId: it must be an id. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"projectId\": \"\u0667\"}}",
+        "name": "a project id in other digits",
+        "problem": "The plan is not valid at projectId: it must be an id. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": \"[]\"}}",
+        "name": "tables that are text",
+        "problem": "The plan is not valid at tables: it must be a JSON array of objects, not text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": {}}}",
+        "name": "tables that are an object",
+        "problem": "The plan is not valid at tables: it must be a JSON array of objects. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [null]}}",
+        "name": "an empty table",
+        "problem": "The plan is not valid at tables[0]: it must be a JSON object. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{}]}}",
+        "name": "a table without a key",
+        "problem": "The plan is not valid at tables[0].key: it must be text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"ownerColum\": \"requester\"}]}}",
+        "name": "an unknown field of a table",
+        "problem": "The plan has an unknown field at tables[0].ownerColum. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"columns\": \"[\\\"title\\\"]\"}]}}",
+        "name": "columns that are text",
+        "problem": "The plan is not valid at tables[0].columns: it must be a JSON array such as [\"title\"], not text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"writableColumns\": \"title\"}]}}",
+        "name": "writable columns that are text",
+        "problem": "The plan is not valid at tables[0].writableColumns: it must be a JSON array such as [\"title\"], not text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"operations\": \"READ\"}]}}",
+        "name": "operations that are text",
+        "problem": "The plan is not valid at tables[0].operations: it must be a JSON array such as [\"READ\"], not text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"operations\": [\"DROP\"]}]}}",
+        "name": "an unknown operation",
+        "problem": "The plan is not valid at tables[0].operations[0]: it must be one of READ, CREATE, UPDATE, DELETE. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"operations\": [\"read\"]}]}}",
+        "name": "an operation in small letters",
+        "problem": "The plan is not valid at tables[0].operations[0]: it must be one of READ, CREATE, UPDATE, DELETE. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"newColumns\": [{\"name\": \"item\"}]}]}}",
+        "name": "a new column without a type",
+        "problem": "The plan is not valid at tables[0].newColumns[0].type: it must be one of STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"newColumns\": [{\"name\": \"item\", \"title\": \"Item\", \"type\": \"STRING\"}]}]}}",
+        "name": "an unknown field of a new column",
+        "problem": "The plan has an unknown field at tables[0].newColumns[0].title. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"serverSetValues\": []}]}}",
+        "name": "server-set values that are a list",
+        "problem": "The plan is not valid at tables[0].serverSetValues: it must be a JSON object. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"serverSetValues\": {\"status\": {\"type\": \"CONSTANT\", \"value\": []}}}]}}",
+        "name": "a server-set value that is a list",
+        "problem": "The plan is not valid at tables[0].serverSetValues.status.value: it must be text, a number or true or false. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"serverSetValues\": {\"status\": {\"type\": \"CONSTANT\", \"value\": 1152921504606846976}}}]}}",
+        "name": "a server-set number that lost digits",
+        "problem": "The plan is not valid at tables[0].serverSetValues.status.value: it must be text, a number or true or false. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"serverSetValues\": {\"status\": {\"type\": \"CONSTANT\", \"value\": 1e400}}}]}}",
+        "name": "a server-set number that is too large",
+        "problem": "The plan is not valid at tables[0].serverSetValues.status.value: it must be text, a number or true or false. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\":{\"name\":\"A\",\"tables\":[{\"key\":\"one\",\"serverSetValues\":{\"__proto__\":{\"type\":\"NOW\"}}}]}}",
+        "name": "a hidden server-set column",
+        "problem": "The plan has an unknown field at tables[0].serverSetValues.__proto__. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"workflows\": [{\"key\": \"one\", \"uuid\": \"x\"}]}}",
+        "name": "an unknown field of a workflow",
+        "problem": "The plan has an unknown field at workflows[0].uuid. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"workflows\": [{\"purpose\": \"x\"}]}}",
+        "name": "a workflow without a key",
+        "problem": "The plan is not valid at workflows[0].key: it must be text. Call the tool again.",
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"appId\": 5, \"expectedPlanSha256\": \"f\", \"plan\": {\"name\": \"Requests\", \"description\": \"Asks for equipment\", \"projectId\": \"7\", \"screens\": [\"My requests\"], \"tables\": [{\"key\": \"requests\", \"newTableName\": \"requests\", \"newColumns\": [{\"name\": \"item\", \"type\": \"STRING\"}, {\"name\": \"due\", \"type\": \"DATE_TIME\"}], \"columns\": [\"item\"], \"operations\": [\"READ\", \"CREATE\"], \"ownerColumn\": \"requester\", \"writableColumns\": [\"item\"], \"serverSetValues\": {\"status\": {\"type\": \"CONSTANT\", \"value\": \"Waiting\"}, \"count\": {\"type\": \"CONSTANT\", \"value\": 1.5}, \"open\": {\"type\": \"CONSTANT\", \"value\": true}, \"at\": {\"type\": \"NOW\"}, \"by\": {\"type\": \"CALLER_ID\", \"value\": null}}}, {\"key\": \"items\", \"dataTableId\": 12}], \"workflows\": [{\"key\": \"approve\", \"purpose\": \"Approves\", \"workflowUuid\": \"uuid\", \"projectDeploymentId\": 9}, {\"key\": \"plain\"}]}}",
+        "name": "a changed plan",
+        "problem": null,
+        "tool": "updateByteChefAppPlan"
+    },
+    {
+        "arguments": "{\"expectedPlanSha256\": \"f\", \"plan\": {\"name\": \"A\"}}",
+        "name": "a changed plan without an app",
+        "problem": "appId must be an id. Call the tool again.",
+        "tool": "updateByteChefAppPlan"
+    },
+    {
+        "arguments": "{\"appId\": 5, \"plan\": {\"name\": \"A\"}}",
+        "name": "a changed plan without a hash",
+        "problem": "expectedPlanSha256 must be text. Call the tool again.",
+        "tool": "updateByteChefAppPlan"
+    },
+    {
+        "arguments": "{\"appId\": 5, \"expectedPlanSha256\": \"f\", \"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"columns\": \"title\"}]}}",
+        "name": "a changed plan with columns that are text",
+        "problem": "The plan is not valid at tables[0].columns: it must be a JSON array such as [\"title\"], not text. Call the tool again.",
+        "tool": "updateByteChefAppPlan"
+    },
+    {
+        "arguments": "{\"contentKeys\": [\"c\"], \"description\": \"Second version\", \"projectId\": \"1051\", \"unreadKeys\": [\"u\"]}",
+        "name": "a publish with both lists",
+        "problem": null,
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"projectId\": 1051}",
+        "name": "a publish without lists",
+        "problem": "publishProjectWithApps needs contentKeys and unreadKeys. getProjectPublishReview answers both, and either may be []. Call the tool again in this form: {\"projectId\": 1, \"contentKeys\": [], \"unreadKeys\": [\"key\"]}",
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"contentKeys\": null, \"description\": null, \"projectId\": 1051, \"unreadKeys\": null}",
+        "name": "a publish whose lists are null",
+        "problem": "publishProjectWithApps needs contentKeys and unreadKeys. getProjectPublishReview answers both, and either may be []. Call the tool again in this form: {\"projectId\": 1, \"contentKeys\": [], \"unreadKeys\": [\"key\"]}",
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"contentKeys\": [], \"description\": null, \"projectId\": 1051, \"unreadKeys\": []}",
+        "name": "a publish with empty lists and no description",
+        "problem": null,
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"projectId\": 1051, \"unreadKeys\": [\"u\"]}",
+        "name": "a publish without content keys",
+        "problem": "publishProjectWithApps needs contentKeys and unreadKeys. getProjectPublishReview answers both, and either may be []. Call the tool again in this form: {\"projectId\": 1, \"contentKeys\": [], \"unreadKeys\": [\"key\"]}",
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"contentKeys\": [\"c\"], \"projectId\": 1051}",
+        "name": "a publish without unread keys",
+        "problem": "publishProjectWithApps needs contentKeys and unreadKeys. getProjectPublishReview answers both, and either may be []. Call the tool again in this form: {\"projectId\": 1, \"contentKeys\": [], \"unreadKeys\": [\"key\"]}",
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"contentKeys\":[],\"projectId\":1051.0,\"unreadKeys\":[]}",
+        "name": "an id that is written with a fraction of zero",
+        "problem": null,
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"contentKeys\": [], \"projectId\": 1051, \"unreadKeys\": \"app:1:unread:2\"}",
+        "name": "unread keys that are text",
+        "problem": "unreadKeys must be a JSON array such as [\"key\"], not text. Call the tool again.",
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"contentKeys\": \"\", \"projectId\": 1051, \"unreadKeys\": []}",
+        "name": "content keys that are text",
+        "problem": "contentKeys must be a JSON array such as [\"key\"], not text. Call the tool again.",
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"contentKeys\": [], \"projectId\": 1051, \"unreadKeys\": {}}",
+        "name": "unread keys that are an object",
+        "problem": "unreadKeys must be a JSON array such as [\"key\"]. Call the tool again.",
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"contentKeys\": [], \"projectId\": 1051, \"unreadKeys\": [\"u\", 1]}",
+        "name": "unread keys with a number",
+        "problem": "unreadKeys[1] must be text. Call the tool again.",
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"contentKeys\": [], \"unreadKeys\": []}",
+        "name": "a publish without a project",
+        "problem": "projectId must be an id. Call the tool again.",
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"contentKeys\": [], \"projectId\": 1051, \"syncWithGit\": true, \"unreadKeys\": []}",
+        "name": "an unknown argument of the publish",
+        "problem": "The tool has no argument syncWithGit. Call the tool again.",
+        "tool": "publishProjectWithApps"
+    },
+    {
+        "arguments": "{\"appId\": \"5\", \"request\": \"Add a form\"}",
+        "name": "a change request",
+        "problem": null,
+        "tool": "requestByteChefAppChange"
+    },
+    {
+        "arguments": "{\"appId\": 5, \"request\": \" a\u00a0\"}",
+        "name": "a change request of one letter between spaces",
+        "problem": null,
+        "tool": "requestByteChefAppChange"
+    },
+    {
+        "arguments": "{\"request\": \"Add a form\"}",
+        "name": "a change request without an app",
+        "problem": "appId must be an id. Call the tool again.",
+        "tool": "requestByteChefAppChange"
+    },
+    {
+        "arguments": "{\"appId\": \"five\", \"request\": \"Add a form\"}",
+        "name": "a change request for an id that is a name",
+        "problem": "appId must be an id. Call the tool again.",
+        "tool": "requestByteChefAppChange"
+    },
+    {
+        "arguments": "{\"appId\": 5}",
+        "name": "a change request without a text",
+        "problem": "request must be text that is not empty. Call the tool again.",
+        "tool": "requestByteChefAppChange"
+    },
+    {
+        "arguments": "{\"appId\": 5, \"request\": \" \u00a0\ufeff\\n\"}",
+        "name": "a change request of blank characters",
+        "problem": "request must be text that is not empty. Call the tool again.",
+        "tool": "requestByteChefAppChange"
+    },
+    {
+        "arguments": "{\"appId\": 5, \"name\": \"My app\", \"request\": \"Add a form\"}",
+        "name": "a change request with a name",
+        "problem": "The tool has no argument name. Call the tool again.",
+        "tool": "requestByteChefAppChange"
+    }
+]

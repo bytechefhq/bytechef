@@ -11,6 +11,8 @@ interface MonacoDiffEditorProps {
     className?: string;
     language: string;
     modified: string;
+    onLoadError?: () => void;
+    onMount?: () => void;
     options?: editor.IDiffEditorConstructionOptions;
     original: string;
 }
@@ -22,7 +24,15 @@ const DIFF_EDITOR_OPTIONS: editor.IDiffEditorConstructionOptions = {
     renderSideBySide: true,
 };
 
-const MonacoDiffEditorWrapper = ({className, language, modified, options, original}: MonacoDiffEditorProps) => {
+const MonacoDiffEditorWrapper = ({
+    className,
+    language,
+    modified,
+    onLoadError,
+    onMount,
+    options,
+    original,
+}: MonacoDiffEditorProps) => {
     const [isReady, setIsReady] = useState(isMonacoConfigured());
 
     const diffEditorRef = useRef<MonacoDiffEditor | null>(null);
@@ -36,15 +46,21 @@ const MonacoDiffEditorWrapper = ({className, language, modified, options, origin
 
     const handleMount = (diffEditor: MonacoDiffEditor) => {
         diffEditorRef.current = diffEditor;
+
+        onMount?.();
     };
 
     useEffect(() => {
         if (!isReady) {
             ensureMonacoConfigured()
                 .then(() => setIsReady(true))
-                .catch((error) => console.error('Failed to load the Monaco editor.', error));
+                .catch((error) => {
+                    console.error('Failed to load the Monaco editor.', error);
+
+                    onLoadError?.();
+                });
         }
-    }, [isReady]);
+    }, [isReady, onLoadError]);
 
     useEffect(() => {
         const monacoInstance = getMonacoInstance();

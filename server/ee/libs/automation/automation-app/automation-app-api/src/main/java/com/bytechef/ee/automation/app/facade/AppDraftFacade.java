@@ -19,7 +19,8 @@ import org.jspecify.annotations.Nullable;
  */
 public interface AppDraftFacade {
 
-    AppDraftDTO accept(long appId, @Nullable String sourceSha256, String needsSha256);
+    AppDraftDTO accept(
+        long appId, @Nullable String sourceSha256, @Nullable String acceptedSourceSha256, String needsSha256);
 
     AppDraftDTO getDraft(long appId);
 
@@ -30,6 +31,6 @@ public interface AppDraftFacade {
     AppDraftDTO updateNeeds(long appId, AppNeeds needs, NeedsAcceptance needsAcceptance);
 
     enum NeedsAcceptance {
-        ACCEPT, LEAVE_UNACCEPTED
+        ACCEPT, ACCEPT_KEEPING_REMOVED_WORKFLOWS, LEAVE_UNACCEPTED
     }
 }

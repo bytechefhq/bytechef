@@ -25,6 +25,13 @@ class TestWorker {
     }
 }
 
+const REFUSED_CALL = {
+    kind: 'error',
+    message: expect.stringMatching(/^A call may hold only plain data/),
+    version: 1,
+    where: 'call',
+};
+
 const workers: TestWorker[] = [];
 
 describe('main', () => {
@@ -123,6 +130,49 @@ describe('main', () => {
         expect(workers[0].received).toEqual([]);
     });
 
+    const drawText = [
+        ['createText', 1, 'Requests'],
+        ['append', 0, 1],
+    ];
+
+    const getRenderedCount = () => messages.filter(({kind}) => kind === 'rendered').length;
+
+    it('says once that the app has drawn something', () => {
+        const worker = startApp();
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: drawText, version: 1});
+
+        expect(messages.slice(1)).toEqual([{kind: 'rendered', version: 1}]);
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: [['setText', 1, 'Tasks']], version: 1});
+
+        expect(getRenderedCount()).toBe(1);
+    });
+
+    it.each([
+        ['no operations', []],
+        ['a node that is not placed', [['createText', 1, 'Requests']]],
+        ['an element that is refused', [['create', 1, 'script']]],
+        ['a part that is refused', [...drawText, ['create', 2, 'script']]],
+        ['too many operations', Array(5001).fill(['createText', 1, 'x'])],
+    ])('does not say that an app has drawn something after %s', (name, operations) => {
+        startApp().send({acknowledgedSequence: 0, kind: 'ui', operations, version: 1});
+
+        expect(getRenderedCount()).toBe(0);
+    });
+
+    it('says that a first screen in several messages is drawn once it is placed', () => {
+        const worker = startApp();
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: [drawText[0]], version: 1});
+
+        expect(getRenderedCount()).toBe(0);
+
+        worker.send({acknowledgedSequence: 0, kind: 'ui', operations: [drawText[1]], version: 1});
+
+        expect(getRenderedCount()).toBe(1);
+    });
+
     it('passes calls up and results down without changing them', () => {
         const worker = startApp();
 
@@ -172,6 +222,7 @@ describe('main', () => {
         {kind: 'ready', version: 1},
         {budget: 'work', kind: 'budgetExceeded', version: 1},
         {kind: 'renderError', message: 'x', op: 'x', version: 1},
+        {kind: 'rendered', version: 1},
         {code: 'x', kind: 'start', version: 1},
         {id: 1, kind: 'result', version: 1},
         {id: 1, kind: 'call', version: 2},
@@ -196,7 +247,7 @@ describe('main', () => {
 
         worker.send({id: 4, key: 'requests', kind: 'call', method: 'insert', values: {item}, version: 1});
 
-        expect(messages).toHaveLength(1);
+        expect(messages.slice(1)).toEqual([REFUSED_CALL]);
         expect(worker.received).toEqual([{error: expect.any(String), id: 4, kind: 'result', version: 1}]);
     });
 
@@ -211,7 +262,7 @@ describe('main', () => {
 
         worker.send({id: 4, kind: 'call', method: 'insert', values, version: 1});
 
-        expect(messages).toHaveLength(1);
+        expect(messages.slice(1)).toEqual([REFUSED_CALL]);
         expect(worker.received).toHaveLength(1);
     });
 
@@ -227,8 +278,32 @@ describe('main', () => {
 
         worker.send({id: 2, kind: 'call', method: 'insert', values: {first: item, second: [item]}, version: 1});
 
-        expect(messages).toHaveLength(2);
+        expect(messages.slice(2)).toEqual([REFUSED_CALL]);
         expect(worker.received).toEqual([{error: expect.any(String), id: 2, kind: 'result', version: 1}]);
+    });
+
+    it('tells the viewer once that it refuses calls, also after many errors of the app', () => {
+        const worker = startApp();
+
+        for (let index = 0; index < 30; index++) {
+            worker.send({kind: 'error', message: `Broken ${index}`, version: 1, where: 'event'});
+        }
+
+        const errorCount = messages.length;
+        const item = {name: 'x'};
+
+        for (let id = 1; id <= 3; id++) {
+            worker.send({id, kind: 'call', method: 'insert', values: {first: item, second: item}, version: 1});
+        }
+
+        expect(messages.slice(errorCount)).toEqual([REFUSED_CALL]);
+        expect(worker.received).toHaveLength(3);
+    });
+
+    it('does not let the app say that a call was refused', () => {
+        startApp().send({kind: 'error', message: 'Refused', version: 1, where: 'call'});
+
+        expect(messages.slice(1)).toEqual([{kind: 'error', message: 'Refused', version: 1, where: 'script'}]);
     });
 
     it('stops reading a call whose lists are shared', () => {
@@ -249,7 +324,7 @@ describe('main', () => {
 
         worker.send({id: 1, kind: 'call', method: 'list', query: Array(990).fill(row), version: 1});
 
-        expect(messages).toHaveLength(1);
+        expect(messages.slice(1)).toEqual([REFUSED_CALL]);
         expect(worker.received).toHaveLength(1);
         expect(readCount).toBeLessThan(10_000);
     });

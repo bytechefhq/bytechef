@@ -1,6 +1,7 @@
 import AiHubA2aServerViewer from '@/ee/pages/automation/ai-hub/resources/AiHubA2aServerViewer';
 import AiHubApiCollectionViewer from '@/ee/pages/automation/ai-hub/resources/AiHubApiCollectionViewer';
 import AiHubApiConnectorViewer from '@/ee/pages/automation/ai-hub/resources/AiHubApiConnectorViewer';
+import AiHubByteChefAppViewer from '@/ee/pages/automation/ai-hub/resources/AiHubByteChefAppViewer';
 import AiHubComponentRuleViewer from '@/ee/pages/automation/ai-hub/resources/AiHubComponentRuleViewer';
 import AiHubDataSyncViewer from '@/ee/pages/automation/ai-hub/resources/AiHubDataSyncViewer';
 import AiHubFileViewer from '@/ee/pages/automation/ai-hub/resources/AiHubFileViewer';
@@ -21,6 +22,7 @@ const RESOURCE_VIEWERS: Record<AiHubResourceTabKindType, ComponentType<AiHubReso
     a2aServer: AiHubA2aServerViewer,
     apiCollection: AiHubApiCollectionViewer,
     apiConnector: AiHubApiConnectorViewer,
+    byteChefApp: AiHubByteChefAppViewer,
     componentRule: AiHubComponentRuleViewer,
     dataSync: AiHubDataSyncViewer,
     file: AiHubFileViewer,

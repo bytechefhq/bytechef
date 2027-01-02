@@ -11,12 +11,14 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppTablePageDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorStatuses;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.exception.ByteChefAppCallLimitExceededException;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppTableExecutionFacade;
@@ -71,6 +73,7 @@ public class ByteChefAppCallApiController {
     private final AppWorkflowExecutionFacade appWorkflowExecutionFacade;
     private final ByteChefAppCallAuthorizer byteChefAppCallAuthorizer;
     private final ByteChefAppCallRequestReader byteChefAppCallRequestReader;
+    private final ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade;
     private final ByteChefAppPublishFacade byteChefAppPublishFacade;
     private final ByteChefAppSourceFacade byteChefAppSourceFacade;
     private final ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade;
@@ -78,13 +81,15 @@ public class ByteChefAppCallApiController {
     @SuppressFBWarnings("EI")
     public ByteChefAppCallApiController(
         ApplicationProperties applicationProperties, AppWorkflowExecutionFacade appWorkflowExecutionFacade,
-        ByteChefAppCallAuthorizer byteChefAppCallAuthorizer, ByteChefAppPublishFacade byteChefAppPublishFacade,
-        ByteChefAppSourceFacade byteChefAppSourceFacade,
+        ByteChefAppCallAuthorizer byteChefAppCallAuthorizer,
+        ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade,
+        ByteChefAppPublishFacade byteChefAppPublishFacade, ByteChefAppSourceFacade byteChefAppSourceFacade,
         ByteChefAppTableExecutionFacade byteChefAppTableExecutionFacade, ObjectMapper objectMapper) {
 
         this.appWorkflowExecutionFacade = appWorkflowExecutionFacade;
         this.byteChefAppCallAuthorizer = byteChefAppCallAuthorizer;
         this.byteChefAppCallRequestReader = new ByteChefAppCallRequestReader(applicationProperties, objectMapper);
+        this.byteChefAppPreviewReportFacade = byteChefAppPreviewReportFacade;
         this.byteChefAppPublishFacade = byteChefAppPublishFacade;
         this.byteChefAppSourceFacade = byteChefAppSourceFacade;
         this.byteChefAppTableExecutionFacade = byteChefAppTableExecutionFacade;
@@ -114,6 +119,18 @@ public class ByteChefAppCallApiController {
     @GetMapping("/{id}/source")
     public ResponseEntity<ByteChefAppSourceDTO> getSource(@PathVariable long id) {
         return toSourceResponse(byteChefAppSourceFacade.getRunnableDraft(id));
+    }
+
+    @PostMapping(path = "/{id}/preview-reports", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> report(@PathVariable long id, InputStream inputStream) {
+        ByteChefAppPreviewReportDTO byteChefAppPreviewReportDTO = byteChefAppCallRequestReader.readPreviewReport(
+            inputStream);
+
+        byteChefAppPreviewReportFacade.report(id, byteChefAppPreviewReportDTO);
+
+        return ResponseEntity.noContent()
+            .cacheControl(CacheControl.noStore())
+            .build();
     }
 
     @ExceptionHandler

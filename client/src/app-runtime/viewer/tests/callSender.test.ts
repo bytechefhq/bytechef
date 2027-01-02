@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {createCallSender} from '../callSender';
+import {CallError, UnreachableError, createCallSender} from '../callSender';
 
 const toProblem = (status: number, detail?: unknown, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(detail === undefined ? {status} : {detail, status}), {
@@ -95,6 +95,20 @@ describe('createCallSender', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps the error code of the server when it is text', async () => {
+        const getError = async (errorCode: unknown) => {
+            fetchMock.mockResolvedValue(new Response(JSON.stringify({detail: 'Refused', errorCode}), {status: 409}));
+
+            return await createCallSender(
+                '7',
+                wait
+            )({method: 'getRun', runId: 'run-1'}).catch((error: unknown) => error);
+        };
+
+        expect(await getError('APP_DISABLED')).toMatchObject({code: 'APP_DISABLED', message: 'Refused'});
+        expect(await getError({a: 1})).toEqual(new CallError('Refused'));
+    });
+
     it.each([
         ['an ended session', new Response('', {status: 401}), 'Your session has ended. Sign in again.'],
         ['a refusal without detail', toProblem(403), 'You are not allowed to use this app or this function.'],
@@ -110,9 +124,10 @@ describe('createCallSender', () => {
     it('says that the server could not be reached', async () => {
         fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
 
-        await expect(createCallSender('7', wait)({method: 'getRun', runId: 'run-1'})).rejects.toThrow(
-            'The server could not be reached.'
-        );
+        const sentCall = createCallSender('7', wait)({method: 'getRun', runId: 'run-1'});
+
+        await expect(sentCall).rejects.toThrow('The server could not be reached.');
+        await expect(sentCall).rejects.toBeInstanceOf(UnreachableError);
     });
 
     it('refuses a call larger than the server takes before sending it', async () => {

@@ -388,6 +388,34 @@ class AppNeedRulesTest {
     }
 
     @Test
+    void testHashWithSchemasCoversTheSchemas() {
+        Map<String, Object> schema = new LinkedHashMap<>();
+
+        schema.put("type", "object");
+        schema.put("properties", Map.of("title", Map.of("type", "string")));
+
+        Map<String, Object> reorderedSchema = new LinkedHashMap<>();
+
+        reorderedSchema.put("properties", Map.of("title", Map.of("type", "string")));
+        reorderedSchema.put("type", "object");
+
+        Map<String, Object> changedSchema = Map.of(
+            "type", "object", "properties", Map.of("title", Map.of("type", "number")));
+
+        String hash = AppNeedRules.hashWithSchemas(newWorkflowNeeds(schema, schema));
+
+        assertThat(AppNeedRules.hashWithSchemas(newWorkflowNeeds(reorderedSchema, reorderedSchema))).isEqualTo(hash);
+        assertThat(
+            List.of(
+                hash, AppNeedRules.hashWithSchemas(newWorkflowNeeds(changedSchema, schema)),
+                AppNeedRules.hashWithSchemas(newWorkflowNeeds(schema, changedSchema)),
+                AppNeedRules.hashWithSchemas(newWorkflowNeeds(schema, null)),
+                AppNeedRules.hashWithSchemas(newWorkflowNeeds(null, schema)),
+                AppNeedRules.hashWithSchemas(newWorkflowNeeds(null, null)),
+                AppNeedRules.hashWithSchemas(AppNeeds.empty()))).doesNotHaveDuplicates();
+    }
+
+    @Test
     void testHashSurvivesStoring() {
         AppNeeds needs = new AppNeeds(
             Map.of("approve", new WorkflowNeed(PROJECT_UUID, WORKFLOW_UUID, Map.of("type", "object"), null)),
@@ -444,6 +472,14 @@ class AppNeedRulesTest {
 
     private static AppNeeds newTableNeeds(TableNeed tableNeed) {
         return new AppNeeds(Map.of(), Map.of("stock", tableNeed), Map.of(), Map.of());
+    }
+
+    private static AppNeeds newWorkflowNeeds(
+        @Nullable Map<String, Object> inputSchema, @Nullable Map<String, Object> outputSchema) {
+
+        return new AppNeeds(
+            Map.of("approve", new WorkflowNeed(PROJECT_UUID, WORKFLOW_UUID, inputSchema, outputSchema)), Map.of(),
+            Map.of(), Map.of());
     }
 
     private static TableNeed withColumns(Map<String, ColumnType> columns) {

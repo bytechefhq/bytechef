@@ -5,13 +5,15 @@ import {
 } from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {ApiCollectionKeys} from '@/ee/shared/mutations/automation/apiCollections.queries';
 import {APP_DEPLOYMENT_QUERY_KEYS} from '@/pages/automation/apps/utils/invalidateAppDeploymentQueries';
+import {APP_DRAFT_QUERY_KEYS} from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
 import {AI_AGENT_EVALS_QUERY_KEYS} from '@/pages/platform/cluster-element-editor/ai-agent-evals/aiAgentEvalsQueryKeys';
 import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployments.queries';
 import {ProjectVersionKeys} from '@/shared/queries/automation/projectVersions.queries';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {WorkflowExecutionKeys} from '@/shared/queries/automation/workflowExecutions.queries';
-import {type QueryClient, type QueryKey} from '@tanstack/react-query';
+import {type QueryClient, type QueryKey, hashKey} from '@tanstack/react-query';
 import {
+    AppWindowIcon,
     ArrowLeftRightIcon,
     DatabaseIcon,
     FileTextIcon,
@@ -36,6 +38,7 @@ export interface AiHubResourceI extends ToolQueriesI {
     badgeClassName: string;
     icon: LucideIcon;
     idArgument: string;
+    keepMounted?: boolean;
     label: string;
     openToolName: string;
     pluralLabel: string;
@@ -81,6 +84,33 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
         pluralLabel: 'API Connectors',
         queryKeys: [['apiConnectors']],
     },
+    byteChefApp: {
+        artifactTypes: ['APP'],
+        badgeClassName: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-950 dark:text-fuchsia-300',
+        icon: AppWindowIcon,
+        idArgument: 'appId',
+        keepMounted: true,
+        label: 'App',
+        mutatingToolNames: [
+            'buildByteChefAppUi',
+            'createByteChefApp',
+            'deleteProject',
+            'deployByteChefAppWorkflows',
+            'publishProjectWithApps',
+            'updateByteChefAppPlan',
+        ],
+        openToolName: 'openByteChefAppTab',
+        pluralLabel: 'Apps',
+        queryKeys: [
+            ...APP_DRAFT_QUERY_KEYS,
+            ['app'],
+            ['apps'],
+            ['byteChefAppPlanReview'],
+            ['byteChefApps'],
+            ['projectApps'],
+            ['workspaceApps'],
+        ],
+    },
     componentRule: {
         artifactTypes: ['COMPONENT_RULE'],
         badgeClassName: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
@@ -103,6 +133,7 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
             'deleteDataSync',
             'deleteProject',
             'publishProject',
+            'publishProjectWithApps',
             'runDataSyncDeployment',
             'setDataSyncElement',
             'setDataSyncMapping',
@@ -169,17 +200,21 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
         mutatingToolNames: [
             'buildCodeWorkflow',
             'buildWorkflow',
+            'createByteChefApp',
             'createProject',
             'createProjectDeployment',
             'createProjectWorkflow',
             'deleteProject',
             'deleteProjectDeployment',
             'deleteWorkflow',
+            'deployByteChefAppWorkflows',
             'importWorkflow',
             'promoteWorkflow',
             'publishProject',
+            'publishProjectWithApps',
             'saveWorkflowNodeSampleOutput',
             'saveWorkflowTestConnection',
+            'updateByteChefAppPlan',
             'updateProject',
             'updateScriptComponentCode',
             'updateWorkflow',
@@ -198,6 +233,7 @@ export const AI_HUB_RESOURCES: Record<AiHubResourceTabKindType, AiHubResourceI> 
             'createProjectDeployment',
             'deleteProject',
             'deleteProjectDeployment',
+            'deployByteChefAppWorkflows',
             'promoteWorkflow',
             'rollbackProjectDeployment',
             'toggleProjectDeployment',
@@ -248,19 +284,21 @@ const ADDITIONAL_TOOL_QUERIES: ToolQueriesI[] = [
             'addDataTableColumn',
             'addDataTableRow',
             'cloneDataTable',
+            'createByteChefApp',
             'createDataTable',
             'createDataTableFromCsv',
             'deleteDataTableColumn',
             'deleteDataTableRow',
             'dropDataTable',
             'renameDataTableColumn',
+            'updateByteChefAppPlan',
             'updateDataTable',
             'updateDataTableRow',
         ],
         queryKeys: DATA_TABLE_QUERY_KEYS,
     },
     {
-        mutatingToolNames: ['publishProject'],
+        mutatingToolNames: ['deployByteChefAppWorkflows', 'publishProject', 'publishProjectWithApps'],
         queryKeys: [ProjectVersionKeys.projectVersions],
     },
 ];
@@ -280,13 +318,14 @@ export const findResourceKindByOpenToolName = (toolName: string): AiHubResourceT
     AI_HUB_RESOURCE_KINDS.find((kind) => AI_HUB_RESOURCES[kind].openToolName === toolName);
 
 export function invalidateAiHubResourceQueries(queryClient: QueryClient, toolName: string): void {
-    for (const {mutatingToolNames, queryKeys} of [...Object.values(AI_HUB_RESOURCES), ...ADDITIONAL_TOOL_QUERIES]) {
-        if (!mutatingToolNames.includes(toolName)) {
-            continue;
-        }
+    const queryKeysByHash = new Map(
+        [...Object.values(AI_HUB_RESOURCES), ...ADDITIONAL_TOOL_QUERIES]
+            .filter(({mutatingToolNames}) => mutatingToolNames.includes(toolName))
+            .flatMap(({queryKeys}) => queryKeys)
+            .map((queryKey) => [hashKey(queryKey), queryKey])
+    );
 
-        for (const queryKey of queryKeys) {
-            void queryClient.invalidateQueries({queryKey});
-        }
+    for (const queryKey of queryKeysByHash.values()) {
+        void queryClient.invalidateQueries({queryKey});
     }
 }

@@ -6,6 +6,7 @@ dependencies {
     implementation("org.springframework:spring-web")
     implementation("org.springframework.data:spring-data-jdbc")
     implementation("org.springframework.security:spring-security-core")
+    implementation("tools.jackson.core:jackson-databind")
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     implementation(project(":server:libs:core:commons:commons-data"))
     implementation(project(":server:libs:core:commons:commons-util"))

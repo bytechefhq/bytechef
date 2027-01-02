@@ -14,6 +14,8 @@ import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
+import com.bytechef.ee.automation.app.audit.AppAuditEvent;
+import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppVersion;
@@ -21,12 +23,15 @@ import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO.State;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
+import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -46,6 +51,8 @@ public class AppProjectPublisher {
 
     private static final int RUNTIME_MAJOR_VERSION = 1;
 
+    private final AppAuditPublisher appAuditPublisher;
+    private final AppProjectAccess appProjectAccess;
     private final AppPublishReviews appPublishReviews;
     private final AppService appService;
     private final AppVersionService appVersionService;
@@ -54,7 +61,8 @@ public class AppProjectPublisher {
 
     @SuppressFBWarnings("EI")
     public AppProjectPublisher(
-        AppFileStorage appFileStorage, AppService appService, AppVersionService appVersionService,
+        AppAuditPublisher appAuditPublisher, AppFileStorage appFileStorage, AppProjectAccess appProjectAccess,
+        AppService appService, AppVersionService appVersionService,
         ObjectProvider<AssetFileService> assetFileServiceProvider,
         ObjectProvider<AssetFileSystemFacade> assetFileSystemFacadeProvider,
         CallableWorkflowChecker callableWorkflowChecker, ProjectService projectService,
@@ -63,6 +71,8 @@ public class AppProjectPublisher {
         this.appPublishReviews = new AppPublishReviews(
             new ByteChefAppDraftFiles(assetFileServiceProvider, assetFileSystemFacadeProvider), callableWorkflowChecker,
             projectWorkflowService);
+        this.appAuditPublisher = appAuditPublisher;
+        this.appProjectAccess = appProjectAccess;
         this.appService = appService;
         this.appVersionService = appVersionService;
         this.byteChefAppSourceFiles = new ByteChefAppSourceFiles(appFileStorage);
@@ -78,7 +88,11 @@ public class AppProjectPublisher {
 
         Project project = projectService.getProject(projectId);
 
-        checkPublishable(appPublishReviews.review(project, apps), options.acknowledgedContentKeys());
+        List<AppPublishReviewDTO> projectAppPublishReviews = appPublishReviews.review(project, apps);
+
+        checkUnreadSources(project, projectAppPublishReviews, options);
+        checkPublishable(projectAppPublishReviews, options);
+        acknowledgeSources(projectId, projectAppPublishReviews);
 
         for (App app : apps) {
             if (app.hasAcceptedContent()) {
@@ -87,17 +101,36 @@ public class AppProjectPublisher {
         }
     }
 
+    private void acknowledgeSources(long projectId, List<AppPublishReviewDTO> appPublishReviews) {
+        for (AppPublishReviewDTO appPublishReview : appPublishReviews) {
+            if (appPublishReview.state() != State.SOURCE_UNREAD) {
+                continue;
+            }
+
+            long appId = appPublishReview.appId();
+            String sourceSha256 = Objects.requireNonNull(appPublishReview.sourceSha256());
+
+            appService.acknowledgeSource(appId, sourceSha256);
+
+            appAuditPublisher.publishAfterCommit(
+                AppAuditEvent.APP_SOURCE_ACKNOWLEDGED, appId, Map.of("projectId", projectId, "sha256", sourceSha256));
+        }
+    }
+
     private static void checkPublishable(
-        List<AppPublishReviewDTO> appPublishReviews, Set<String> acknowledgedContentKeys) {
+        List<AppPublishReviewDTO> appPublishReviews, ProjectPublishOptions options) {
+
+        Set<String> acknowledgedContentKeys = options.acknowledgedContentKeys();
 
         List<AppPublishReviewDTO> refusedReviews = appPublishReviews.stream()
+            .filter(appPublishReview -> appPublishReview.state() != State.SOURCE_UNREAD)
             .filter(appPublishReview -> appPublishReview.contentKey() != null)
             .filter(appPublishReview -> !acknowledgedContentKeys.contains(appPublishReview.contentKey()))
             .toList();
 
         String changedAppNames = refusedReviews.stream()
             .filter(appPublishReview -> appPublishReview.state() == State.CHANGED)
-            .map(appPublishReview -> "'" + appPublishReview.name() + "'")
+            .map(AppProjectPublisher::toQuotedName)
             .collect(Collectors.joining(", "));
 
         if (!changedAppNames.isEmpty()) {
@@ -115,6 +148,46 @@ public class AppProjectPublisher {
 
             throw new ConflictException(problems, AppErrorType.APP_WORKFLOW_UNAVAILABLE);
         }
+    }
+
+    private void checkUnreadSources(
+        Project project, List<AppPublishReviewDTO> appPublishReviews, ProjectPublishOptions options) {
+
+        Set<String> acknowledgedUnreadKeys = options.acknowledgedUnreadKeys();
+        List<String> refusedAppNames = new ArrayList<>();
+        List<String> unmanagedAppNames = new ArrayList<>();
+
+        for (AppPublishReviewDTO appPublishReview : appPublishReviews) {
+            if (appPublishReview.state() != State.SOURCE_UNREAD) {
+                continue;
+            }
+
+            boolean manageable = appProjectAccess.isAppManageableInDevelopment(appPublishReview.appId());
+
+            if (manageable && acknowledgedUnreadKeys.contains(appPublishReview.contentKey())) {
+                continue;
+            }
+
+            refusedAppNames.add(toQuotedName(appPublishReview));
+
+            if (!manageable) {
+                unmanagedAppNames.add(toQuotedName(appPublishReview));
+            }
+        }
+
+        if (refusedAppNames.isEmpty()) {
+            return;
+        }
+
+        if (!appProjectAccess.isProjectAccessible(project)) {
+            refusedAppNames = List.of(AppProjectAccess.INACCESSIBLE_APP);
+            unmanagedAppNames = List.of(AppProjectAccess.INACCESSIBLE_APP);
+        }
+
+        throw new ConflictException(
+            "Nobody has read the accepted source of these apps yet: %s. %s".formatted(
+                String.join(", ", refusedAppNames), AppPublishReviews.getUnreadHint(unmanagedAppNames)),
+            AppErrorType.APP_SOURCE_UNREAD);
     }
 
     private void createVersion(App app, int projectVersion) {
@@ -137,6 +210,10 @@ public class AppProjectPublisher {
         }
 
         appVersionService.create(appVersion);
+    }
+
+    private static String toQuotedName(AppPublishReviewDTO appPublishReview) {
+        return "'" + appPublishReview.name() + "'";
     }
 
     private List<App> lockProjectApps(long projectId) {

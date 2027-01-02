@@ -1,12 +1,19 @@
 import Button from '@/components/Button/Button';
 import {Input} from '@/components/Input/Input';
 import PageLoader from '@/components/PageLoader';
+import {Checkbox} from '@/components/ui/checkbox';
 import {Label} from '@/components/ui/label';
 import AppNeedChangeList from '@/pages/automation/apps/components/AppNeedChangeList';
 import ByteChefAppSourceCard from '@/pages/automation/apps/components/ByteChefAppSourceCard';
 import useAppWorkflowNames from '@/pages/automation/apps/hooks/useAppWorkflowNames';
+import useShownRevisionChanges, {
+    OwnRevisionI,
+    formatChangeCount,
+} from '@/pages/automation/apps/hooks/useShownRevisionChanges';
 import {isAppDraftChangedError} from '@/pages/automation/apps/utils/appErrors';
 import {AppNeedsType, diffAppNeeds} from '@/pages/automation/apps/utils/appNeeds';
+import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
+import {toSourceDifferenceRevision} from '@/pages/automation/apps/utils/sourceDifferenceRevision';
 import {
     AppKind,
     useAcceptAppDraftMutation,
@@ -15,16 +22,29 @@ import {
     useSetAppCommitMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {useMemo, useRef, useState} from 'react';
+import {useId, useMemo, useRef, useState} from 'react';
 
 const GIT_COMMIT_SHA_PATTERN = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
 
 const formatCommit = (gitRef?: string | null, gitCommitSha?: string | null) =>
     gitCommitSha ? `${gitRef ? `${gitRef} @ ` : ''}${gitCommitSha}` : 'none';
 
+const SOURCE_NOT_SHOWN_REASON = 'The source could not be shown, so the draft cannot be accepted. Reload the page.';
+
+interface SourceDifferenceStateI {
+    failed: boolean;
+    revision: string;
+}
+
 interface ReviewedDraftI {
+    acceptedSourceSha256?: string | null;
     needs: AppNeedsType;
     sourceSha256?: string;
+}
+
+interface AppCommitI {
+    gitCommitSha: string;
+    gitRef: string | null;
 }
 
 interface AppDraftCommitProps {
@@ -34,6 +54,8 @@ interface AppDraftCommitProps {
     canDeploy: boolean;
     gitCommitSha?: string | null;
     gitRef?: string | null;
+    onSave: (commit: AppCommitI) => void;
+    onSaveFailed: () => void;
 }
 
 const AppDraftCommit = ({
@@ -43,6 +65,8 @@ const AppDraftCommit = ({
     canDeploy,
     gitCommitSha,
     gitRef,
+    onSave,
+    onSaveFailed,
 }: AppDraftCommitProps) => {
     const [commitError, setCommitError] = useState<string | undefined>();
     const [editedGitCommitSha, setEditedGitCommitSha] = useState<string | undefined>();
@@ -51,6 +75,7 @@ const AppDraftCommit = ({
     const queryClient = useQueryClient();
 
     const setAppCommitMutation = useSetAppCommitMutation({
+        onError: onSaveFailed,
         onSuccess: () => {
             setEditedGitCommitSha(undefined);
             setEditedGitRef(undefined);
@@ -72,12 +97,16 @@ const AppDraftCommit = ({
             return;
         }
 
+        const normalizedGitRef = refValue.trim();
+
         setCommitError(undefined);
+
+        onSave({gitCommitSha: normalizedGitCommitSha, gitRef: normalizedGitRef || null});
 
         setAppCommitMutation.mutate({
             appId,
             gitCommitSha: normalizedGitCommitSha,
-            gitRef: refValue.trim(),
+            gitRef: normalizedGitRef,
         });
     };
 
@@ -143,45 +172,111 @@ interface AppDraftPanelProps {
 }
 
 const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftPanelProps) => {
+    const [confirmedReplacement, setConfirmedReplacement] = useState<string | undefined>();
+    const [ownRevision, setOwnRevision] = useState<OwnRevisionI | undefined>();
     const [refusedDraft, setRefusedDraft] = useState<ReviewedDraftI | undefined>();
+    const [settledSubject, setSettledSubject] = useState<string | undefined>();
+    const [sourceDifferenceState, setSourceDifferenceState] = useState<SourceDifferenceStateI | undefined>();
 
     const reviewedDraftRef = useRef<ReviewedDraftI | undefined>(undefined);
 
     const queryClient = useQueryClient();
 
-    const {data, error, isLoading} = useAppDraftQuery({appId: app.id});
+    const acceptReasonId = useId();
+    const confirmationId = useId();
 
-    const {data: sourceDiffData} = useByteChefAppSourceDiffQuery(
+    const {data, error, isFetching: draftFetching, isLoading} = useAppDraftQuery({appId: app.id});
+
+    const {data: sourceDiffData, isFetching: sourceDiffFetching} = useByteChefAppSourceDiffQuery(
         {appId: app.id},
         {enabled: app.kind === AppKind.Bytechef}
     );
 
     const {workflowLabel} = useAppWorkflowNames(app.workspaceId);
 
-    const invalidateDraft = () => {
-        void queryClient.invalidateQueries({queryKey: ['appDraft']});
-        void queryClient.invalidateQueries({queryKey: ['byteChefAppSourceDiff']});
-        void queryClient.invalidateQueries({queryKey: ['projectAppPublishReview']});
-        void queryClient.invalidateQueries({queryKey: ['appPreview']});
-        void queryClient.invalidateQueries({queryKey: ['appVersions']});
-    };
+    const invalidateDraft = () => void invalidateAppDraftQueries(queryClient);
 
     const acceptAppDraftMutation = useAcceptAppDraftMutation({
         onError: (acceptError) => {
             if (isAppDraftChangedError(acceptError)) {
+                setConfirmedReplacement(undefined);
                 setRefusedDraft(reviewedDraftRef.current);
             }
 
             invalidateDraft();
         },
-        onSuccess: invalidateDraft,
+        onSuccess: () => {
+            setConfirmedReplacement(undefined);
+
+            invalidateDraft();
+        },
     });
 
     const runByByteChef = app.kind === AppKind.Bytechef;
 
     const appDraft = data?.appDraft;
 
-    const currentSourceSha256 = sourceDiffData?.byteChefAppSourceDiff?.currentSha256;
+    const sourceDiff = runByByteChef ? sourceDiffData?.byteChefAppSourceDiff : undefined;
+
+    const acceptedSourceSha256 = sourceDiff?.acceptedSha256;
+    const currentSourceSha256 = sourceDiff?.currentSha256;
+
+    const draftShown = !!appDraft && !appDraft.accepted && (!runByByteChef || sourceDiff !== undefined);
+
+    const draftSubject = `${app.id}:${appDraft?.accepted ? 'accepted' : 'draft'}`;
+
+    const draftSettled =
+        draftShown &&
+        (settledSubject === draftSubject ||
+            !runByByteChef ||
+            (appDraft.sourceSha256 ?? undefined) === currentSourceSha256 ||
+            (!draftFetching && !sourceDiffFetching));
+
+    if (draftSettled && settledSubject !== draftSubject) {
+        setSettledSubject(draftSubject);
+    }
+
+    if (appDraft?.accepted && settledSubject !== undefined) {
+        setSettledSubject(undefined);
+    }
+
+    const currentDifferenceState =
+        sourceDiff && sourceDifferenceState?.revision === toSourceDifferenceRevision(sourceDiff)
+            ? sourceDifferenceState
+            : undefined;
+
+    const getUnshownReason = () => {
+        if (sourceDiff && !sourceDiff.accepted && currentDifferenceState?.failed) {
+            return SOURCE_NOT_SHOWN_REASON;
+        }
+
+        return draftShown && (!draftSettled || (sourceDiff && !sourceDiff.accepted && !currentDifferenceState))
+            ? 'Loading the source.'
+            : undefined;
+    };
+
+    const unshownReason = getUnshownReason();
+
+    const toDraftRevision = (gitCommitSha?: string | null, gitRef?: string | null) =>
+        JSON.stringify([
+            appDraft?.needsSha256,
+            gitCommitSha ?? null,
+            gitRef ?? null,
+            acceptedSourceSha256,
+            currentSourceSha256,
+        ]);
+
+    const draftRevision = draftShown ? toDraftRevision(appDraft.gitCommitSha, appDraft.gitRef) : undefined;
+
+    const {changeCount: draftChangeCount, replacedBy} = useShownRevisionChanges(
+        draftSettled ? draftRevision : undefined,
+        draftSubject,
+        ownRevision
+    );
+
+    const replacement = draftChangeCount > 0 ? `${app.id}:${draftChangeCount}:${replacedBy}` : undefined;
+
+    const replacementConfirmed = draftRevision !== undefined && confirmedReplacement === replacement;
 
     const needChanges = useMemo(
         () =>
@@ -196,6 +291,9 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
         [appDraft, refusedDraft, workflowLabel]
     );
 
+    const acceptedSourceChangedSinceReview =
+        runByByteChef && !!refusedDraft && refusedDraft.acceptedSourceSha256 !== acceptedSourceSha256;
+
     const sourceChangedSinceReview =
         runByByteChef && !!refusedDraft && refusedDraft.sourceSha256 !== currentSourceSha256;
 
@@ -205,6 +303,7 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
         }
 
         const draftToAccept: ReviewedDraftI = {
+            acceptedSourceSha256: runByByteChef ? acceptedSourceSha256 : undefined,
             needs: appDraft.needs,
             sourceSha256: runByByteChef ? currentSourceSha256 : undefined,
         };
@@ -216,7 +315,12 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
         acceptAppDraftMutation.mutate({
             appId: app.id,
             needsSha256: appDraft.needsSha256,
-            ...(draftToAccept.sourceSha256 ? {sourceSha256: draftToAccept.sourceSha256} : {}),
+            ...(runByByteChef
+                ? {
+                      acceptedSourceSha256: draftToAccept.acceptedSourceSha256,
+                      sourceSha256: draftToAccept.sourceSha256,
+                  }
+                : {}),
         });
     };
 
@@ -224,19 +328,57 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
         <PageLoader errors={[error as Error | null]} loading={isLoading}>
             {appDraft && (
                 <div className="flex flex-col gap-6">
-                    <div className="flex flex-wrap items-center justify-between gap-4">
-                        <p className="text-sm text-content-neutral-secondary">
-                            {appDraft.accepted
-                                ? 'Accepted. The preview uses the accepted draft, and publishing the project publishes it.'
-                                : 'Not accepted. Review the source and the needs below, then accept them together.'}
+                    <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                            <p className="text-sm text-content-neutral-secondary">
+                                {appDraft.accepted
+                                    ? 'Accepted. The preview uses the accepted draft, and publishing the project publishes it.'
+                                    : 'Not accepted. Review the source and the needs below, then accept them together.'}
+                            </p>
+
+                            {!appDraft.accepted && (
+                                <Button
+                                    aria-describedby={unshownReason && acceptReasonId}
+                                    disabled={
+                                        acceptAppDraftMutation.isPending ||
+                                        unshownReason !== undefined ||
+                                        (runByByteChef && !currentSourceSha256) ||
+                                        (replacement !== undefined && !replacementConfirmed)
+                                    }
+                                    label="Accept"
+                                    onClick={handleAccept}
+                                />
+                            )}
+                        </div>
+
+                        {unshownReason && (
+                            <p className="text-sm text-content-warning-primary" id={acceptReasonId}>
+                                {unshownReason}
+                            </p>
+                        )}
+
+                        <p className="text-sm text-content-warning-primary" role="status">
+                            {draftChangeCount > 0 &&
+                                !refusedDraft &&
+                                `The draft changed while it was shown${formatChangeCount(draftChangeCount)}. Review it again before you accept it.`}
                         </p>
 
-                        {!appDraft.accepted && (
-                            <Button
-                                disabled={acceptAppDraftMutation.isPending || (runByByteChef && !currentSourceSha256)}
-                                label="Accept"
-                                onClick={handleAccept}
-                            />
+                        {!appDraft.accepted && replacement !== undefined && (
+                            <div className="flex items-center gap-2">
+                                <Checkbox
+                                    aria-describedby={unshownReason && acceptReasonId}
+                                    checked={replacementConfirmed}
+                                    disabled={unshownReason !== undefined}
+                                    id={confirmationId}
+                                    onCheckedChange={(checked) =>
+                                        setConfirmedReplacement(checked === true ? replacement : undefined)
+                                    }
+                                />
+
+                                <Label className="font-normal" htmlFor={confirmationId}>
+                                    I have reviewed the changed draft
+                                </Label>
+                            </div>
                         )}
                     </div>
 
@@ -249,6 +391,10 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
 
                             {sourceChangedSinceReview && <p>The source changed.</p>}
 
+                            {acceptedSourceChangedSinceReview && (
+                                <p>The accepted source that the draft is compared with changed.</p>
+                            )}
+
                             {changesSinceReview.length > 0 && <AppNeedChangeList changes={changesSinceReview} />}
 
                             <p>Review the draft again before you accept it.</p>
@@ -259,6 +405,8 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
                         <ByteChefAppSourceCard
                             appId={app.id}
                             canManage
+                            onSourceShowFailed={(revision) => setSourceDifferenceState({failed: true, revision})}
+                            onSourceShown={(revision) => setSourceDifferenceState({failed: false, revision})}
                             previewAppInstanceId={previewAppInstanceId}
                             workspaceId={app.workspaceId}
                         />
@@ -270,6 +418,10 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
                             canDeploy={canDeploy}
                             gitCommitSha={appDraft.gitCommitSha}
                             gitRef={appDraft.gitRef}
+                            onSave={({gitCommitSha, gitRef}) =>
+                                setOwnRevision({revision: toDraftRevision(gitCommitSha, gitRef)})
+                            }
+                            onSaveFailed={() => setOwnRevision(undefined)}
                         />
                     )}
 

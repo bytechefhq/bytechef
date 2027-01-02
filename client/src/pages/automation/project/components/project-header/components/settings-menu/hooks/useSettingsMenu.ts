@@ -28,7 +28,13 @@ import {useQueryClient} from '@tanstack/react-query';
 import {useNavigate, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
 
-export const useSettingsMenu = ({project, workflow}: {project: Project; workflow?: Workflow}) => {
+interface UseSettingsMenuProps {
+    onProjectRestored?: (restoredProject: Project, projectVersion: number) => Promise<void> | void;
+    project: Project;
+    workflow?: Workflow;
+}
+
+export const useSettingsMenu = ({onProjectRestored, project, workflow}: UseSettingsMenuProps) => {
     const {data: projectGitConfiguration} = getProjectGitApi().useProjectGitConfigurationQuery(project.id!);
 
     const projectId = project.id;
@@ -126,6 +132,8 @@ export const useSettingsMenu = ({project, workflow}: {project: Project; workflow
                 queryKey: ProjectKeys.project(id),
                 staleTime: 0,
             });
+
+            await onProjectRestored?.(restoredProject, projectVersion);
 
             const currentProjectWorkflowId = workflow?.projectWorkflowId;
             const restoredProjectWorkflowIds = restoredProject.projectWorkflowIds ?? [];

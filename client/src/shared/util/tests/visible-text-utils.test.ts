@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {describeHiddenCharacters, toVisibleSource} from '../byteChefAppSourceText';
+import {describeHiddenCharacters, toVisibleName, toVisibleSource} from '../visible-text-utils';
 
 describe('toVisibleSource', () => {
     it('leaves ordinary source alone', () => {
@@ -57,5 +57,15 @@ describe('describeHiddenCharacters', () => {
         [3, 'The file has 3 characters shown as <U+code point>'],
     ])('counts %i marked characters', (count, start) => {
         expect(describeHiddenCharacters(count)).toContain(start);
+    });
+});
+
+describe('toVisibleName', () => {
+    it('marks line breaks and tabs too, because a name has one line', () => {
+        expect(toVisibleName('Pay\u202Eroll\r\nApproved\t')).toBe('Pay<U+202E>roll<U+000D><U+000A>Approved<U+0009>');
+    });
+
+    it('leaves an ordinary name alone', () => {
+        expect(toVisibleName('Grüße <b>an</b> 日本')).toBe('Grüße <b>an</b> 日本');
     });
 });

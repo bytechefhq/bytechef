@@ -1,5 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {mockScrollIntoView, render, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {ReactNode, useState} from 'react';
 import {Link, MemoryRouter, Route, Routes} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -70,6 +71,33 @@ vi.mock('@/pages/automation/project/components/project-header/components/Project
     ),
 }));
 
+vi.mock('@/pages/automation/project/components/project-header/components/ProjectHistoryButton', () => ({
+    default: ({
+        onProjectRestored,
+        project,
+    }: {
+        onProjectRestored: (restoredProject: {projectWorkflowIds: number[]}, projectVersion: number) => void;
+        project: {name: string};
+    }) => (
+        <>
+            <div>{`History of ${project.name}`}</div>
+
+            {[1, 2].map((projectVersion) => (
+                <button
+                    key={projectVersion}
+                    onClick={() => onProjectRestored({projectWorkflowIds: [32]}, projectVersion)}
+                >
+                    {`Apply V${projectVersion}`}
+                </button>
+            ))}
+        </>
+    ),
+}));
+
+vi.mock('@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons', () => ({
+    default: ({project}: {project: {name: string}}) => <div>{`Publish and deploy ${project.name}`}</div>,
+}));
+
 vi.mock('@/pages/automation/apps/components/AppStatusSwitch', () => ({
     default: () => <div>Status switch</div>,
 }));
@@ -110,8 +138,8 @@ vi.mock('@/pages/automation/apps/components/AppActivityTab', () => ({
     default: ({appInstance}: {appInstance: {id: string}}) => <div>{`Activity of ${appInstance.id}`}</div>,
 }));
 
-const renderPage = () =>
-    render(
+const createPage = (queryClient = new QueryClient()) => (
+    <QueryClientProvider client={queryClient}>
         <TooltipProvider>
             <MemoryRouter initialEntries={['/automation/projects/3/apps/5']}>
                 <Link to="/automation/projects/3/apps/6">Other app</Link>
@@ -121,7 +149,10 @@ const renderPage = () =>
                 </Routes>
             </MemoryRouter>
         </TooltipProvider>
-    );
+    </QueryClientProvider>
+);
+
+const renderPage = () => render(createPage());
 
 describe('AppDetail', () => {
     beforeEach(() => {
@@ -140,7 +171,32 @@ describe('AppDetail', () => {
         expect(screen.getByText('Switcher at app 5: Invoice approvals')).toBeInTheDocument();
     });
 
-    it('shows the draft first, and the needs, preview, versions and activity on their tabs', async () => {
+    it('publishes, deploys and shows the history of the project of the app from the header', () => {
+        renderPage();
+
+        expect(screen.getByText('Publish and deploy Billing')).toBeInTheDocument();
+        expect(screen.getByText('History of Billing')).toBeInTheDocument();
+    });
+
+    it('leaves the page only after applying a version that the app is not in', async () => {
+        const queryClient = new QueryClient();
+
+        queryClient.setQueryData(['appVersions', {appId: '5'}], {appVersions: [{projectVersion: 2}]});
+
+        render(createPage(queryClient));
+
+        await userEvent.click(screen.getByRole('button', {name: 'Apply V2'}));
+
+        expect(hoisted.navigate).not.toHaveBeenCalled();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Apply V1'}));
+
+        expect(hoisted.navigate).toHaveBeenCalledWith('/automation/projects/3/project-workflows/32');
+    });
+
+    it('shows the draft first, and the needs, preview, versions and activity of a standalone app on their tabs', async () => {
+        hoisted.kind = 'STANDALONE';
+
         renderPage();
 
         expect(screen.getByText('Draft panel, can deploy: false')).toBeInTheDocument();
@@ -160,6 +216,14 @@ describe('AppDetail', () => {
         await userEvent.click(screen.getByRole('tab', {name: 'Activity'}));
 
         expect(screen.getByText('Activity of 77')).toBeInTheDocument();
+    });
+
+    it('leaves the versions of an app that runs in ByteChef to the project history', () => {
+        renderPage();
+
+        expect(screen.getByRole('tab', {name: 'Activity'})).toBeInTheDocument();
+        expect(screen.queryByRole('tab', {name: 'Versions'})).not.toBeInTheDocument();
+        expect(screen.getByText('History of Billing')).toBeInTheDocument();
     });
 
     it('reads the scopes of the Development environment, where the draft and the preview live', () => {
@@ -186,6 +250,7 @@ describe('AppDetail', () => {
         expect(screen.queryByRole('tab', {name: 'Needs'})).not.toBeInTheDocument();
         expect(screen.queryByRole('tab', {name: 'Preview'})).not.toBeInTheDocument();
         expect(screen.queryByText(/Draft panel/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Publish and deploy/)).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'App actions'})).not.toBeInTheDocument();
         expect(vi.mocked(useAppPreviewQuery)).not.toHaveBeenCalledWith({appId: '5'}, {enabled: true});
     });

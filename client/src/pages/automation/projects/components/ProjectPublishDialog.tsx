@@ -28,8 +28,16 @@ const ProjectPublishDialog = ({onClose, project}: {onClose: () => void; project:
 
     const {captureProjectPublished} = useAnalytics();
 
-    const {acknowledgedContentKeys, blocked, handlePublishError, reviewFailed, reviews, toggleContentKey} =
-        useProjectAppPublishReview(project.id);
+    const {
+        acknowledgedContentKeys,
+        acknowledgedUnreadKeys,
+        blocked,
+        handlePublishError,
+        reviewFailed,
+        reviews,
+        toggleContentKey,
+        unreadSources,
+    } = useProjectAppPublishReview(project.id);
 
     const queryClient = useQueryClient();
 
@@ -55,7 +63,7 @@ const ProjectPublishDialog = ({onClose, project}: {onClose: () => void; project:
 
     return (
         <Dialog onOpenChange={() => onClose()} open={true}>
-            <DialogContent>
+            <DialogContent size={unreadSources ? 'xl' : 'sm'}>
                 <DialogMain>
                     <DialogHeader
                         description="Publish project to activate its workflows."
@@ -78,6 +86,7 @@ const ProjectPublishDialog = ({onClose, project}: {onClose: () => void; project:
                             onContentKeyChange={toggleContentKey}
                             reviewFailed={reviewFailed}
                             reviews={reviews}
+                            unreadSources={unreadSources}
                         />
                     </DialogBody>
 
@@ -92,6 +101,7 @@ const ProjectPublishDialog = ({onClose, project}: {onClose: () => void; project:
                                     id: project.id!,
                                     publishProjectRequest: {
                                         ...(acknowledgedContentKeys.length > 0 ? {acknowledgedContentKeys} : {}),
+                                        ...(acknowledgedUnreadKeys.length > 0 ? {acknowledgedUnreadKeys} : {}),
                                         description,
                                     },
                                 })

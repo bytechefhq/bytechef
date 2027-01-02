@@ -26,11 +26,13 @@ import com.bytechef.ee.automation.app.util.AppBindingKeys;
 import com.bytechef.ee.automation.app.util.AppProxyMethods;
 import com.bytechef.ee.automation.app.workflow.AppWorkflowSchemas;
 import com.bytechef.exception.ConfigurationException;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -57,15 +59,30 @@ final class AppNeedNormalizer {
         this.projectWorkflowService = projectWorkflowService;
     }
 
+    private static void checkKeys(String kind, Map<String, ?> needs) {
+        checkKeys(kind, needs.keySet());
+    }
+
+    void checkWorkflow(App app, WorkflowNeed need) {
+        String workflowUuid = normalizeWorkflowUuid(need.workflowUuid());
+        Project appProject = projectService.getProject(app.getProjectId());
+
+        checkWorkflow(app, appProject, need.projectUuid(), workflowUuid);
+    }
+
     AppNeeds normalize(App app, AppNeeds needs) {
-        return normalize(app, needs, true);
+        return normalize(app, needs, WorkflowCheck.ALL);
     }
 
     AppNeeds normalizeImported(App app, AppNeeds needs) {
-        return normalize(app, needs, false);
+        return normalize(app, needs, WorkflowCheck.NONE);
     }
 
-    private AppNeeds normalize(App app, AppNeeds needs, boolean checkWorkflows) {
+    AppNeeds normalizeKeepingRemovedWorkflows(App app, AppNeeds needs) {
+        return normalize(app, needs, WorkflowCheck.KEEP_REMOVED);
+    }
+
+    private AppNeeds normalize(App app, AppNeeds needs, WorkflowCheck workflowCheck) {
         AppInstanceByteChefRules.checkNeeds(app, needs);
 
         checkKeys("Workflow", needs.workflows());
@@ -74,7 +91,7 @@ final class AppNeedNormalizer {
         checkKeys("API collection", needs.apiCollections());
 
         return new AppNeeds(
-            normalizeWorkflows(app, needs.workflows(), checkWorkflows),
+            normalizeWorkflows(app, needs.workflows(), workflowCheck),
             AppDataTableBindingRules.normalizeNeeds(needs.tables()),
             normalizeConnections(needs.connections()), normalizeApiCollections(needs.apiCollections()));
     }
@@ -83,10 +100,10 @@ final class AppNeedNormalizer {
         AppWorkflowSchemas.checkClosedObjectSchema(new HashMap<>(inputSchema));
     }
 
-    private static void checkKeys(String kind, Map<String, ?> needs) {
+    static void checkKeys(String kind, Collection<String> needKeys) {
         Map<String, String> keys = new HashMap<>();
 
-        for (String key : needs.keySet()) {
+        for (String key : needKeys) {
             if (!AppBindingKeys.isValidKey(key)) {
                 throw new ConfigurationException(
                     "%s key must match %s".formatted(kind, AppBindingKeys.keyPattern()),
@@ -123,6 +140,14 @@ final class AppNeedNormalizer {
         }
     }
 
+    private void checkWorkflow(App app, Project appProject, UUID projectUuid, String workflowUuid) {
+        if (Objects.equals(String.valueOf(projectUuid), appProject.getUuid())) {
+            checkProjectWorkflow(app, appProject, workflowUuid);
+        } else {
+            checkProjectAccessible(app, projectUuid);
+        }
+    }
+
     private void checkProjectAccessible(App app, UUID projectUuid) {
         Project project;
 
@@ -137,6 +162,21 @@ final class AppNeedNormalizer {
 
             throw newProjectNotFoundException(projectUuid);
         }
+    }
+
+    private boolean isKeptUnchecked(Project appProject, WorkflowNeed storedNeed, WorkflowCheck workflowCheck) {
+        if (!Objects.equals(String.valueOf(storedNeed.projectUuid()), appProject.getUuid())) {
+            return true;
+        }
+
+        if (workflowCheck != WorkflowCheck.KEEP_REMOVED) {
+            return false;
+        }
+
+        Optional<ProjectWorkflow> projectWorkflow = projectWorkflowService.fetchProjectWorkflow(
+            appProject.getId(), appProject.getLastProjectVersion(), storedNeed.workflowUuid());
+
+        return projectWorkflow.isEmpty();
     }
 
     private static boolean isStored(WorkflowNeed need, @Nullable WorkflowNeed storedNeed) {
@@ -223,7 +263,7 @@ final class AppNeedNormalizer {
     }
 
     private Map<String, WorkflowNeed> normalizeWorkflows(
-        App app, Map<String, WorkflowNeed> workflowNeeds, boolean checkWorkflows) {
+        App app, Map<String, WorkflowNeed> workflowNeeds, WorkflowCheck workflowCheck) {
 
         if (workflowNeeds.isEmpty()) {
             return Map.of();
@@ -245,12 +285,12 @@ final class AppNeedNormalizer {
             WorkflowNeed normalizedNeed = new WorkflowNeed(
                 need.projectUuid(), workflowUuid, inputSchema, need.outputSchema());
 
-            if (checkWorkflows) {
-                if (Objects.equals(String.valueOf(need.projectUuid()), appProject.getUuid())) {
-                    checkProjectWorkflow(app, appProject, workflowUuid);
-                } else if (!isStored(normalizedNeed, storedWorkflowNeeds.get(entry.getKey()))) {
-                    checkProjectAccessible(app, need.projectUuid());
-                }
+            boolean stored = isStored(normalizedNeed, storedWorkflowNeeds.get(entry.getKey()));
+
+            if (workflowCheck != WorkflowCheck.NONE &&
+                !(stored && isKeptUnchecked(appProject, normalizedNeed, workflowCheck))) {
+
+                checkWorkflow(app, appProject, need.projectUuid(), workflowUuid);
             }
 
             if (inputSchema != null && app.getKind() == AppKind.BYTECHEF) {
@@ -277,5 +317,9 @@ final class AppNeedNormalizer {
         }
 
         throw newNotCallableException(workflowUuid, "it is not a uuid");
+    }
+
+    private enum WorkflowCheck {
+        ALL, KEEP_REMOVED, NONE
     }
 }

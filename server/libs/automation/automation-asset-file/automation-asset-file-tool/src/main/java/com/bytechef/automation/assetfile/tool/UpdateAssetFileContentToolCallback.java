@@ -22,11 +22,13 @@ import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.exception.AssetFileNotFoundException;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.automation.assetfile.facade.AssetFileToolChangeGuard;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -34,6 +36,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.beans.factory.ObjectProvider;
 import tools.jackson.core.JacksonException;
 
 /**
@@ -69,21 +72,25 @@ public class UpdateAssetFileContentToolCallback implements ToolCallback {
 
     private final AssetFileFacade facade;
     private final @Nullable ToolArtifactRecorder artifactRecorder;
+    private final ObjectProvider<AssetFileToolChangeGuard> assetFileToolChangeGuardProvider;
     private final long maxContentBytes;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public UpdateAssetFileContentToolCallback(
-        AssetFileFacade facade, @Nullable ToolArtifactRecorder artifactRecorder) {
+        AssetFileFacade facade, @Nullable ToolArtifactRecorder artifactRecorder,
+        ObjectProvider<AssetFileToolChangeGuard> assetFileToolChangeGuardProvider) {
 
-        this(facade, artifactRecorder, MAX_CONTENT_BYTES);
+        this(facade, artifactRecorder, assetFileToolChangeGuardProvider, MAX_CONTENT_BYTES);
     }
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     UpdateAssetFileContentToolCallback(
-        AssetFileFacade facade, @Nullable ToolArtifactRecorder artifactRecorder, long maxContentBytes) {
+        AssetFileFacade facade, @Nullable ToolArtifactRecorder artifactRecorder,
+        ObjectProvider<AssetFileToolChangeGuard> assetFileToolChangeGuardProvider, long maxContentBytes) {
 
         this.facade = facade;
         this.artifactRecorder = artifactRecorder;
+        this.assetFileToolChangeGuardProvider = assetFileToolChangeGuardProvider;
         this.maxContentBytes = maxContentBytes;
     }
 
@@ -145,6 +152,12 @@ public class UpdateAssetFileContentToolCallback implements ToolCallback {
                 return toolError("File %d not found in the current workspace.".formatted(assetFileId));
             }
 
+            Optional<String> refusal = fetchRefusal(assetFileId);
+
+            if (refusal.isPresent()) {
+                return toolError(refusal.get());
+            }
+
             String mimeType = input.mimeType();
             String contentType = StringUtils.isNotBlank(mimeType) ? mimeType : existingAssetFile.getMimeType();
 
@@ -167,6 +180,13 @@ public class UpdateAssetFileContentToolCallback implements ToolCallback {
             return toolError("updateAssetFileContent failed (" + exception.getClass()
                 .getSimpleName() + ")");
         }
+    }
+
+    private Optional<String> fetchRefusal(long assetFileId) {
+        return assetFileToolChangeGuardProvider.orderedStream()
+            .map(assetFileToolChangeGuard -> assetFileToolChangeGuard.fetchRefusal(assetFileId))
+            .flatMap(Optional::stream)
+            .findFirst();
     }
 
     private String toolError(String message) {
