@@ -17,6 +17,17 @@ tasks.named<Test>("test") {
     ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
+val tableCallCasesFile = rootProject.layout.projectDirectory.file(
+    "client/src/app-runtime/sample/tests/tableCallCases.json")
+
+tasks.processTestResources {
+    inputs.file(tableCallCasesFile)
+        .withPropertyName("tableCallCases")
+        .withPathSensitivity(PathSensitivity.NONE)
+
+    from(tableCallCasesFile)
+}
+
 dependencies {
     api(project(":server:ee:libs:automation:automation-app:automation-app-api"))
 
