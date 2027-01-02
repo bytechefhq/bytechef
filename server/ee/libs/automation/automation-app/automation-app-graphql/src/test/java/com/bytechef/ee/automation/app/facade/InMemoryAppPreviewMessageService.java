@@ -11,8 +11,11 @@ import com.bytechef.ee.automation.app.domain.AppPreviewMessageType;
 import com.bytechef.ee.automation.app.service.AppPreviewMessageService;
 import com.bytechef.ee.automation.app.util.AppHashes;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -44,11 +47,23 @@ class InMemoryAppPreviewMessageService implements AppPreviewMessageService {
     }
 
     @Override
+    public Optional<String> fetchLatestContent(
+        long appId, long userId, Set<AppPreviewMessageType> types, String sourceHash, Instant createdAfter) {
+
+        return types.stream()
+            .map(type -> messages.get(new MessageKey(appId, userId, type)))
+            .filter(Objects::nonNull)
+            .filter(message -> AppHashes.isEqual(sourceHash, message.sourceHash()))
+            .max(Comparator.comparing(Message::createdDate))
+            .map(Message::content);
+    }
+
+    @Override
     public void saveMessage(
         long appId, long userId, AppPreviewMessageType type, String sourceHash, String content, boolean withErrors,
         Instant createdDate) {
 
-        messages.put(new MessageKey(appId, userId, type), new Message(sourceHash, content));
+        messages.put(new MessageKey(appId, userId, type), new Message(sourceHash, content, createdDate));
     }
 
     @Override
@@ -56,10 +71,10 @@ class InMemoryAppPreviewMessageService implements AppPreviewMessageService {
         long appId, long userId, AppPreviewMessageType type, String sourceHash, String content, Instant createdDate,
         Instant errorsCreatedAfter) {
 
-        messages.put(new MessageKey(appId, userId, type), new Message(sourceHash, content));
+        messages.put(new MessageKey(appId, userId, type), new Message(sourceHash, content, createdDate));
     }
 
-    private record Message(String sourceHash, String content) {
+    private record Message(String sourceHash, String content, Instant createdDate) {
     }
 
     private record MessageKey(long appId, long userId, AppPreviewMessageType type) {

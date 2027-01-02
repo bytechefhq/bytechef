@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.service;
 import com.bytechef.ee.automation.app.domain.AppPreviewMessageType;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * @version ee
@@ -24,6 +25,9 @@ public interface AppPreviewMessageService {
 
     Optional<String> fetchContent(
         long appId, long userId, AppPreviewMessageType type, String sourceHash, Instant createdAfter);
+
+    Optional<String> fetchLatestContent(
+        long appId, long userId, Set<AppPreviewMessageType> types, String sourceHash, Instant createdAfter);
 
     void saveMessage(
         long appId, long userId, AppPreviewMessageType type, String sourceHash, String content, boolean withErrors,

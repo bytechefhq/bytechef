@@ -27,6 +27,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
@@ -50,6 +51,8 @@ public class ByteChefAppPreviewReportFacadeImpl implements ByteChefAppPreviewRep
     private static final int MAX_ERRORS = 10;
     private static final int MAX_POSITION = 1_000_000;
     private static final Duration REPORT_LIFETIME = Duration.ofHours(1);
+    private static final Set<AppPreviewMessageType> REPORT_TYPES = Set.of(
+        AppPreviewMessageType.REPORT, AppPreviewMessageType.VIEW_REPORT);
     private static final Pattern SHA_256_PATTERN = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern UNSAFE_CHARACTERS_PATTERN = Pattern.compile(
         "[\\s\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zs}\\p{Zl}\\p{Zp}]+");
@@ -82,10 +85,19 @@ public class ByteChefAppPreviewReportFacadeImpl implements ByteChefAppPreviewRep
     @Override
     @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
         "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
-    public Optional<ByteChefAppPreviewReportDTO> getReport(long appId, String sha256) {
+    public Optional<ByteChefAppPreviewReportDTO> getLatestReport(long appId, String sha256) {
         return appPreviewMessageService
-            .fetchContent(appId, getCurrentUserId(), AppPreviewMessageType.REPORT, sha256, getOldestDate())
-            .map(content -> JsonUtils.read(content, ByteChefAppPreviewReportDTO.class));
+            .fetchLatestContent(appId, getCurrentUserId(), REPORT_TYPES, sha256, getOldestDate())
+            .map(ByteChefAppPreviewReportFacadeImpl::toReport);
+    }
+
+    @Override
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    public Optional<ByteChefAppPreviewReportDTO> getReport(long appId, String sha256) {
+        return fetchContent(appId, AppPreviewMessageType.REPORT, sha256)
+            .or(() -> fetchContent(appId, AppPreviewMessageType.VIEW_REPORT, sha256))
+            .map(ByteChefAppPreviewReportFacadeImpl::toReport);
     }
 
     @Override
@@ -98,6 +110,10 @@ public class ByteChefAppPreviewReportFacadeImpl implements ByteChefAppPreviewRep
             .orElseThrow(() -> new AccessDeniedException("Access denied"));
 
         saveReport(appInstance.getAppId(), toCleanReport(report));
+    }
+
+    private Optional<String> fetchContent(long appId, AppPreviewMessageType type, String sha256) {
+        return appPreviewMessageService.fetchContent(appId, getCurrentUserId(), type, sha256, getOldestDate());
     }
 
     private long getCurrentUserId() {
@@ -116,16 +132,16 @@ public class ByteChefAppPreviewReportFacadeImpl implements ByteChefAppPreviewRep
     private void saveReport(long appId, ByteChefAppPreviewReportDTO report) {
         String content = JsonUtils.write(report);
         List<PreviewError> errors = report.errors();
+        AppPreviewMessageType type = report.sampleData()
+            ? AppPreviewMessageType.VIEW_REPORT : AppPreviewMessageType.REPORT;
         long userId = getCurrentUserId();
 
         if (report.state() == State.ASKING) {
             appPreviewMessageService.saveMessageUnlessErrors(
-                appId, userId, AppPreviewMessageType.REPORT, report.sha256(), content, clock.instant(),
-                getOldestDate());
+                appId, userId, type, report.sha256(), content, clock.instant(), getOldestDate());
         } else {
             appPreviewMessageService.saveMessage(
-                appId, userId, AppPreviewMessageType.REPORT, report.sha256(), content, !errors.isEmpty(),
-                clock.instant());
+                appId, userId, type, report.sha256(), content, !errors.isEmpty(), clock.instant());
         }
     }
 
@@ -194,6 +210,10 @@ public class ByteChefAppPreviewReportFacadeImpl implements ByteChefAppPreviewRep
             .map(ByteChefAppPreviewReportFacadeImpl::toCleanError)
             .toList();
 
-        return new ByteChefAppPreviewReportDTO(sha256, report.state(), cleanErrors);
+        return new ByteChefAppPreviewReportDTO(sha256, report.state(), cleanErrors, report.sampleData());
+    }
+
+    private static ByteChefAppPreviewReportDTO toReport(String content) {
+        return JsonUtils.read(content, ByteChefAppPreviewReportDTO.class);
     }
 }

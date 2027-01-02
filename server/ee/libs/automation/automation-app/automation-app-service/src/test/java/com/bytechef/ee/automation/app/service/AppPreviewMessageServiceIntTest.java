@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -180,6 +181,28 @@ class AppPreviewMessageServiceIntTest {
                     .contains("selection");
     }
 
+    @Test
+    void testTheLatestMessageOfSeveralTypesIsReturned() {
+        Set<AppPreviewMessageType> types = Set.of(AppPreviewMessageType.REPORT, AppPreviewMessageType.VIEW_REPORT);
+
+        assertThat(fetchLatest(types, SOURCE_HASH)).isEmpty();
+
+        save(SOURCE_HASH, "report", false, NOW);
+
+        appPreviewMessageService.saveMessage(
+            appId, userId, AppPreviewMessageType.VIEW_REPORT, SOURCE_HASH, "view", true, NOW.plusSeconds(1));
+        appPreviewMessageService.saveMessage(
+            appId, userId, AppPreviewMessageType.SELECTION, SOURCE_HASH, "selection", false, NOW.plusSeconds(2));
+
+        assertThat(fetch(userId, SOURCE_HASH, NOW)).contains("report");
+        assertThat(fetchLatest(types, SOURCE_HASH)).contains("view");
+
+        save(SOURCE_HASH, "newer report", false, NOW.plusSeconds(3));
+
+        assertThat(fetchLatest(types, SOURCE_HASH)).contains("newer report");
+        assertThat(fetchLatest(types, OTHER_SOURCE_HASH)).isEmpty();
+    }
+
     private int count() {
         Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM app_preview_message", Integer.class);
 
@@ -189,6 +212,10 @@ class AppPreviewMessageServiceIntTest {
     private Optional<String> fetch(long personId, String sourceHash, Instant now) {
         return appPreviewMessageService.fetchContent(
             appId, personId, AppPreviewMessageType.REPORT, sourceHash, now.minus(LIFETIME));
+    }
+
+    private Optional<String> fetchLatest(Set<AppPreviewMessageType> types, String sourceHash) {
+        return appPreviewMessageService.fetchLatestContent(appId, userId, types, sourceHash, NOW.minus(LIFETIME));
     }
 
     private void save(String sourceHash, String content, boolean withErrors, Instant createdDate) {

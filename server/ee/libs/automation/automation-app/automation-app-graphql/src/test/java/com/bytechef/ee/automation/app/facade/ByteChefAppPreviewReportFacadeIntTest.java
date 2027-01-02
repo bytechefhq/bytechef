@@ -224,6 +224,8 @@ class ByteChefAppPreviewReportFacadeIntTest {
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> byteChefAppPreviewReportFacade.getReport(APP, SHA_256))
             .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> byteChefAppPreviewReportFacade.getLatestReport(APP, SHA_256))
+            .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
@@ -235,6 +237,24 @@ class ByteChefAppPreviewReportFacadeIntTest {
             AppErrorType.APP_INSTANCE_NOT_FOUND);
         assertErrorType(
             () -> byteChefAppPreviewReportFacade.getReport(APP, SHA_256), AppErrorType.APP_NOT_FOUND);
+        assertErrorType(
+            () -> byteChefAppPreviewReportFacade.getLatestReport(APP, SHA_256), AppErrorType.APP_NOT_FOUND);
+    }
+
+    @Test
+    void testAReportOfTheViewNeverReplacesAReportOfThePreview() {
+        ByteChefAppPreviewReportDTO previewReport = newReport(SHA_256, State.FAILED, ERROR);
+        ByteChefAppPreviewReportDTO viewReport = new ByteChefAppPreviewReportDTO(
+            SHA_256, State.RUNNING, List.of(), true);
+
+        byteChefAppPreviewReportFacade.report(APP_INSTANCE, viewReport);
+
+        assertThat(byteChefAppPreviewReportFacade.getReport(APP, SHA_256)).contains(viewReport);
+
+        byteChefAppPreviewReportFacade.report(APP_INSTANCE, previewReport);
+        byteChefAppPreviewReportFacade.report(APP_INSTANCE, viewReport);
+
+        assertThat(byteChefAppPreviewReportFacade.getReport(APP, SHA_256)).contains(previewReport);
     }
 
     @Test
