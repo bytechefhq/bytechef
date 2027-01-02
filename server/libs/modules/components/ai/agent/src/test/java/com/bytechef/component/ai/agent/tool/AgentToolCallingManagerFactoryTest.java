@@ -27,6 +27,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.definition.ActionContext;
@@ -145,7 +146,8 @@ class AgentToolCallingManagerFactoryTest {
         }
 
         ClusterElementToolCallbacks clusterElementToolCallbacks = new ClusterElementToolCallbacks(
-            new AiAgentToolFacade(clusterElementDefinitionService, mock(Evaluator.class)),
+            new AiAgentToolFacade(
+                clusterElementDefinitionService, mock(Evaluator.class), mock(JobService.class)),
             clusterElementDefinitionService, List.of(mock(ComponentRuleEnforcer.class)));
 
         List<ToolCallback> toolCallbacks = new ArrayList<>();

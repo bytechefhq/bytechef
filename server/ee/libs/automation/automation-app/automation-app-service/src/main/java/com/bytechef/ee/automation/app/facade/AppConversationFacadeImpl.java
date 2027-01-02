@@ -601,6 +601,8 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
                 resolvedAgent.triggerName(),
                 Map.of("attachments", attachments, "conversationId", memoryId, "message", text));
 
+            putCaller(inputs, caller);
+
             jobId = webhookWorkflowExecutor.executeStreamed(
                 resolvedAgent.workflowId(), resolvedAgent.projectDeploymentId(), PlatformType.AUTOMATION, inputs,
                 AppRunMetadata.of(caller.appPrincipal()), appChatAnswerRegistry.open(answerId),
@@ -614,6 +616,28 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         }
 
         recordRun(caller, agentKey, jobId, failure, startNanoTime);
+    }
+
+    private static void putCaller(Map<String, Object> inputs, Caller caller) {
+        inputs.remove(JobInputConstants.CALLER_INPUT);
+
+        AppPrincipal appPrincipal = caller.appPrincipal();
+
+        AppUser appUser = appPrincipal.user();
+
+        if (appUser == null) {
+            return;
+        }
+
+        String login = appUser.login();
+
+        if (login.contains("fromAi(") || login.contains("${") || login.startsWith("=")) {
+            log.warn("The login of user {} is not given to the tools of an agent", appUser.id());
+
+            return;
+        }
+
+        inputs.put(JobInputConstants.CALLER_INPUT, Map.of("id", appUser.id(), "login", login));
     }
 
     private void stop(long answerId) {

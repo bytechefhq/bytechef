@@ -664,6 +664,34 @@ class AiAgentWorkflowUtilsTest {
     }
 
     @Test
+    void testOnlyAToolWithTheCallerNeedsOne() {
+        AiAgentElement callerTool = new AiAgentElement(1L, AiAgentElement.KIND_TOOL);
+
+        callerTool.setId(1L);
+        callerTool.setNodeName("slack_1");
+        callerTool.setPosition(0);
+        callerTool.setParameters(
+            Map.of(
+                "componentName", "slack", "componentVersion", 1, "actionName", "sendMessage", "parameters",
+                Map.of("to", List.of("${__caller.login}"))));
+
+        AiAgentElement tool = new AiAgentElement(1L, AiAgentElement.KIND_TOOL);
+
+        tool.setId(2L);
+        tool.setNodeName("brave_1");
+        tool.setPosition(1);
+        tool.setParameters(
+            Map.of(
+                "componentName", "brave", "componentVersion", 1, "actionName", "webSearch", "parameters",
+                Map.of("q", "news")));
+
+        Map<String, Object> clusterElements = generateClusterElements(List.of(callerTool, tool));
+
+        assertThat(toolByType(clusterElements, "slack/v1/sendMessage")).containsEntry("callerRequired", true);
+        assertThat(toolByType(clusterElements, "brave/v1/webSearch")).doesNotContainKey("callerRequired");
+    }
+
+    @Test
     void testModelElementNestedParametersCannotShadowTheModelKey() {
         AiAgentElement model = new AiAgentElement(1L, AiAgentElement.KIND_MODEL);
 

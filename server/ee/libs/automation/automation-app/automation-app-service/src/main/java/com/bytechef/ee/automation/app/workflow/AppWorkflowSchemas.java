@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.workflow;
 
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.constant.JobInputConstants;
 import com.networknt.schema.Error;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;
@@ -32,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class AppWorkflowSchemas {
 
-    public static final String CALLER_PROPERTY = "__caller";
+    public static final String CALLER_PROPERTY = JobInputConstants.CALLER_INPUT;
 
     private static final String SUPPORTED_DIALECT = "https://json-schema.org/draft/2020-12/schema";
     private static final Set<String> PRIMITIVE_TYPES = Set.of("boolean", "integer", "null", "number", "string");

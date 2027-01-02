@@ -25,6 +25,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.atlas.worker.task.handler.TaskHandler;
 import com.bytechef.commons.util.JsonUtils;
@@ -1027,6 +1028,11 @@ public class ScriptComponentHandlerIntTest {
                         .perform(ScriptComponentHandlerIntTest::pause));
 
             return () -> componentDefinition;
+        }
+
+        @Bean
+        JobService jobService() {
+            return mock(JobService.class);
         }
 
         @Bean

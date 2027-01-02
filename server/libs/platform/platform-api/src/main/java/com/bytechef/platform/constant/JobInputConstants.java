@@ -21,6 +21,8 @@ package com.bytechef.platform.constant;
  */
 public final class JobInputConstants {
 
+    public static final String CALLER_INPUT = "__caller";
+
     public static final String TRIGGER_NAME_INPUT = "__triggerName";
 
     public static final String VARIABLES_INPUT = "vars";

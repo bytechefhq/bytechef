@@ -1551,6 +1551,24 @@ accepting a draft**).
 - `ByteChefAppAssetFileDeletedListener` clears the draft when the file is deleted. The accepted source stays.
   A workspace cannot be deleted while it has projects, so it never has apps then.
 
+### The person in the chat as an input of a tool
+
+`AppConversationFacadeImpl.startRun` puts `__caller` (`JobInputConstants.CALLER_INPUT`, `{id, login}`) at the top level of the
+job inputs. Workflow calls of an app put theirs inside the input of the trigger instead, with a `name`.
+
+- An author sets an input of an agent's tool to exactly `${__caller.id}` or `${__caller.login}`.
+  `AiAgentFacadeImpl.validateCaller` refuses `__caller` everywhere else in an agent (`CALLER_NOT_ALLOWED`), because a missing
+  name stays in the text as it is and would be used as a value.
+- `AiAgentWorkflowUtils.buildToolElement` marks such a tool with `callerRequired`. `ClusterElementToolCallbacks` then wraps it in a
+  `CallerRequiredToolCallback`, which asks `CallerUtils.isCallerKnown` before each call: the job must have been started from an app
+  and have a `__caller` map. It never looks at the evaluated value. Everything else is refused: the editor, evals, the
+  test chat, channels, MCP, A2A and called agents, whose job has no caller.
+- A login that holds `fromAi(` or `${`, or starts with `=`, is not passed on, because the tool facade would read it as an
+  expression. The tools are then refused for this person.
+- `${__caller.login}` typed into a tool in the workflow editor has no mark. The wrapper is then added when the evaluated
+  parameters still hold `__caller` (`JobInputUtils.containsCaller`), and the test of a single tool in the editor refuses it.
+- A run whose trigger is named `__caller` has no caller, because the input of the trigger would take its place.
+
 ### Reports of the preview
 
 `POST /api/automation/internal/bytechef-app-instances/{id}/preview-reports` takes `{sha256, state, errors}` from the viewer

@@ -57,6 +57,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.domain.OutputResponse;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
+import com.bytechef.platform.util.JobInputUtils;
 import com.bytechef.platform.util.SchemaUtils;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
@@ -485,6 +486,11 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
     private Object executeClusterElement(
         WorkflowNodeType workflowNodeType, String clusterElementWorkflowNodeName, Map<String, ?> inputParameters,
         Map<String, Long> connectionIds, Map<String, ?> extensions, long environmentId) {
+
+        if (JobInputUtils.containsCaller(inputParameters)) {
+            throw new IllegalArgumentException(
+                "This tool uses the person in the chat of an app. It can be tried only in the app.");
+        }
 
         if (Objects.equals(workflowNodeType.name(), ScriptComponentDefinition.SCRIPT)) {
             return actionDefinitionFacade.executePerform(

@@ -696,6 +696,32 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testCallerIsRefusedOutsideTheInputsOfATool() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgent agent = agentDTO.agent();
+
+        agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_TOOL, null,
+            Map.of(
+                "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication", "parameters",
+                Map.of("firstNumber", "${__caller.id}", "secondNumber", 2)),
+            null);
+
+        assertThat(draftDefinition(agent)).contains("${__caller.id}", "callerRequired");
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_TOOL, null,
+                Map.of(
+                    "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication", "parameters",
+                    Map.of("firstNumber", "1${__caller.id}", "secondNumber", 2)),
+                null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.CALLER_NOT_ALLOWED.getErrorKey()));
+    }
+
+    @Test
     void testAddToolWithInputsNextToTheComponentNameNamesThem() {
         AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
         AiAgent agent = agentDTO.agent();

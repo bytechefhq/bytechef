@@ -16,6 +16,7 @@
 
 package com.bytechef.component.ai.llm.tool;
 
+import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.util.ToolEnabledUtils;
 import com.bytechef.component.definition.ActionContext;
@@ -33,8 +34,10 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.util.ComponentRuleEnforcerUtils;
+import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
+import com.bytechef.platform.util.JobInputUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -112,6 +115,13 @@ public class ClusterElementToolCallbacks {
             toolCallbacks = toolCallbacks.stream()
                 .filter(toolCallback -> McpToolMetadata.getPermission(
                     toolCallback.getToolMetadata()) != McpToolPermission.ASK)
+                .toList();
+        }
+
+        if (isCallerRequired(clusterElement)) {
+            toolCallbacks = toolCallbacks.stream()
+                .map(toolCallback -> (ToolCallback) new CallerRequiredToolCallback(
+                    toolCallback, () -> aiAgentToolFacade.isCallerKnown(clusterElement, context)))
                 .toList();
         }
 
@@ -301,6 +311,11 @@ public class ClusterElementToolCallbacks {
         } finally {
             closeQuietly(autoCloseable, context);
         }
+    }
+
+    private static boolean isCallerRequired(ClusterElement clusterElement) {
+        return MapUtils.getBoolean(clusterElement.getExtensions(), WorkflowExtConstants.CALLER_REQUIRED, false) ||
+            JobInputUtils.containsCaller(clusterElement.getParameters());
     }
 
     private static ToolCallback toStopAwareToolCallback(ToolCallback toolCallback) {

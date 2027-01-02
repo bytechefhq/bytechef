@@ -290,6 +290,7 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
 
             {open && currentWorkspaceId != null && (
                 <ComponentConfigDialog
+                    callerOffered
                     connectionFilter={connectionFilter}
                     connectionPrefillValue={selectedMcpServer?.slug ?? undefined}
                     connectionRequired={!!selectedMcpServer}
@@ -344,6 +345,7 @@ const AgentToolsCard = ({agentId, elements}: AgentToolsCardProps) => {
 
             {configuredElement && currentWorkspaceId != null && (
                 <ComponentConfigDialog
+                    callerOffered
                     initialValues={{
                         connectionId: configuredElement.connectionId ?? null,
                         parameters: fillEmptyToolInputs(

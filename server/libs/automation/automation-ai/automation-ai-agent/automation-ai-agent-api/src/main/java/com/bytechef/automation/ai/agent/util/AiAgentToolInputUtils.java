@@ -24,7 +24,10 @@ import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.StringProperty;
 import com.bytechef.platform.component.domain.ValueProperty;
+import com.bytechef.platform.constant.JobInputConstants;
+import com.bytechef.platform.util.JobInputUtils;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,6 +43,9 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public final class AiAgentToolInputUtils {
+
+    private static final Set<String> CALLER_VALUES = Set.of(
+        "${" + JobInputConstants.CALLER_INPUT + ".id}", "${" + JobInputConstants.CALLER_INPUT + ".login}");
 
     private static final Set<String> CONFIGURATION_INPUT_NAMES = Set.of(
         "agentUuid", "toolDescription", "toolName", "workflowUuid");
@@ -148,6 +154,19 @@ public final class AiAgentToolInputUtils {
         };
 
         return options == null ? List.of() : options;
+    }
+
+    public static boolean hasInvalidCallerValue(@Nullable Object value) {
+        return switch (value) {
+            case Map<?, ?> map -> JobInputUtils.containsCaller(map.keySet()) || hasInvalidCallerValue(map.values()) ||
+                CONFIGURATION_INPUT_NAMES.stream()
+                    .map(map::get)
+                    .anyMatch(JobInputUtils::containsCaller);
+            case Collection<?> items -> items.stream()
+                .anyMatch(AiAgentToolInputUtils::hasInvalidCallerValue);
+            case String text -> JobInputUtils.containsCaller(text) && !CALLER_VALUES.contains(text);
+            case null, default -> false;
+        };
     }
 
     public static boolean isModelFillable(Property property) {

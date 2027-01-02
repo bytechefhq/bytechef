@@ -1117,6 +1117,11 @@ class AiAgentChatActionIntTest {
         }
 
         @Bean
+        JobService jobService() {
+            return mock(JobService.class);
+        }
+
+        @Bean
         ScriptedChatModel scriptedChatModel() {
             return new ScriptedChatModel();
         }

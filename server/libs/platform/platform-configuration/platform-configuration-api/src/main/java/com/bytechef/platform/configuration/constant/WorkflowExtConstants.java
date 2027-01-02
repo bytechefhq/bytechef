@@ -24,6 +24,7 @@ import java.util.List;
 public class WorkflowExtConstants {
 
     public static final String AUTHORIZATION_REQUIRED = "authorizationRequired";
+    public static final String CALLER_REQUIRED = "callerRequired";
     public static final String CLUSTER_ELEMENTS = "clusterElements";
     public static final String COMPONENT_NAME = "componentName";
     public static final String COMPONENT_VERSION = "componentVersion";

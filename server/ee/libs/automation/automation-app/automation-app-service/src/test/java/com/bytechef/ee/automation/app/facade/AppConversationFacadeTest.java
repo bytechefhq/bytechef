@@ -93,6 +93,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.dao.DuplicateKeyException;
@@ -278,11 +280,32 @@ class AppConversationFacadeTest {
         verify(webhookWorkflowExecutor).executeStreamed(
             eq(WORKFLOW_ID), eq(5L), eq(PlatformType.AUTOMATION),
             eq(Map.of(
-                "region", "eu", "chat_1",
+                JobInputConstants.CALLER_INPUT, Map.of("id", USER_ID, "login", "ada"), "region", "eu", "chat_1",
                 Map.of("attachments", List.of(), "conversationId", MEMORY_ID, "message", "Hello"),
                 JobInputConstants.TRIGGER_NAME_INPUT, "chat_1")),
             eq(AppRunMetadata.of(appPrincipal)), eq(sseStreamBridge), any(LongConsumer.class));
         verify(appConversationService).linkJob(ANSWER_ID, JOB_ID);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "fromAi('owner')", "${owner}", "=owner"
+    })
+    @SuppressWarnings("unchecked")
+    void testLoginThatLooksLikeAnExpressionIsNotGivenToTheRun(String login) {
+        authenticate(
+            new AppPrincipal(
+                "public", APP_ID, APP_INSTANCE_ID, WORKSPACE_ID, Environment.PRODUCTION, new AppUser(USER_ID, login)));
+
+        sendMessage("Hello");
+
+        ArgumentCaptor<Map<String, Object>> inputsArgumentCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(webhookWorkflowExecutor).executeStreamed(
+            eq(WORKFLOW_ID), eq(5L), eq(PlatformType.AUTOMATION), inputsArgumentCaptor.capture(), any(),
+            eq(sseStreamBridge), any(LongConsumer.class));
+
+        assertThat(inputsArgumentCaptor.getValue()).doesNotContainKey(JobInputConstants.CALLER_INPUT);
     }
 
     @Test
@@ -304,7 +327,7 @@ class AppConversationFacadeTest {
         verify(webhookWorkflowExecutor).executeStreamed(
             eq(WORKFLOW_ID), eq(5L), eq(PlatformType.AUTOMATION),
             eq(Map.of(
-                "region", "eu", "chat_1",
+                JobInputConstants.CALLER_INPUT, Map.of("id", USER_ID, "login", "ada"), "region", "eu", "chat_1",
                 Map.of("attachments", List.of(runFile), "conversationId", MEMORY_ID, "message", "Hello"),
                 JobInputConstants.TRIGGER_NAME_INPUT, "chat_1")),
             eq(AppRunMetadata.of(appPrincipal)), eq(sseStreamBridge), any(LongConsumer.class));

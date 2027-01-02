@@ -28,12 +28,14 @@ import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.evaluator.Evaluator;
@@ -53,6 +55,7 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
+import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.IOException;
@@ -125,6 +128,59 @@ class ClusterElementToolCallbacksTest {
         assertDelegatesTo(toolCallbacks, providerToolCallback);
 
         verifyNoInteractions(aiAgentToolFacade);
+    }
+
+    @Test
+    void testToolThatNeedsTheCallerIsRefusedWithoutOne() {
+        ToolCallback providerToolCallback = mock(ToolCallback.class);
+
+        ToolCallbackProviderFunction toolCallbackProviderFunction =
+            (inputParameters, connectionParameters, context) -> ToolCallbackProvider.from(providerToolCallback);
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(toolCallbackProviderFunction);
+        when(providerToolCallback.call("{}", null)).thenReturn("rows");
+        when(aiAgentToolFacade.isCallerKnown(any(ClusterElement.class), any(ActionContext.class)))
+            .thenReturn(false, true);
+
+        ClusterElement clusterElement = new ClusterElement(
+            null, null, Map.of(WorkflowExtConstants.CALLER_REQUIRED, true), null, "aiAgentUtils/v1/grepTool",
+            Map.of(), "grepTool_1");
+
+        List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
+            clusterElement, Map.of(), mock(ActionContext.class));
+
+        ToolCallback toolCallback = toolCallbacks.getFirst();
+
+        assertThat(toolCallback.call("{}", null)).isEqualTo(CallerRequiredToolCallback.CALLER_REQUIRED_MESSAGE);
+
+        verify(providerToolCallback, never()).call("{}", null);
+
+        assertThat(toolCallback.call("{}", null)).isEqualTo("rows");
+    }
+
+    @Test
+    void testToolWithTheUnresolvedCallerIsRefusedWithoutTheMark() {
+        ToolCallback providerToolCallback = mock(ToolCallback.class);
+
+        ToolCallbackProviderFunction toolCallbackProviderFunction =
+            (inputParameters, connectionParameters, context) -> ToolCallbackProvider.from(providerToolCallback);
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(toolCallbackProviderFunction);
+
+        ClusterElement clusterElement = new ClusterElement(
+            null, null, Map.of(), null, "aiAgentUtils/v1/grepTool", Map.of("owner", "${__caller.login}"),
+            "grepTool_1");
+
+        List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
+            clusterElement, Map.of(), mock(ActionContext.class));
+
+        ToolCallback toolCallback = toolCallbacks.getFirst();
+
+        assertThat(toolCallback.call("{}", null)).isEqualTo(CallerRequiredToolCallback.CALLER_REQUIRED_MESSAGE);
+
+        verify(providerToolCallback, never()).call("{}", null);
     }
 
     @Test
@@ -749,7 +805,7 @@ class ClusterElementToolCallbacksTest {
     void testRulesSeeTheConfiguredAndRenamedParametersTheToolExecutesWith() {
         ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
         AiAgentToolFacade realAiAgentToolFacade = new AiAgentToolFacade(
-            clusterElementDefinitionService, mock(Evaluator.class));
+            clusterElementDefinitionService, mock(Evaluator.class), mock(JobService.class));
         ClusterElementToolCallbacks enforcedClusterElementToolCallbacks = new ClusterElementToolCallbacks(
             realAiAgentToolFacade, clusterElementDefinitionService, List.of(componentRuleEnforcer));
 
@@ -805,7 +861,7 @@ class ClusterElementToolCallbacksTest {
     void testRulesDoNotSeeAScriptThatTheModelSendsToAScriptTool() {
         ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
         AiAgentToolFacade realAiAgentToolFacade = new AiAgentToolFacade(
-            clusterElementDefinitionService, mock(Evaluator.class));
+            clusterElementDefinitionService, mock(Evaluator.class), mock(JobService.class));
         ClusterElementToolCallbacks enforcedClusterElementToolCallbacks = new ClusterElementToolCallbacks(
             realAiAgentToolFacade, clusterElementDefinitionService, List.of(componentRuleEnforcer));
 

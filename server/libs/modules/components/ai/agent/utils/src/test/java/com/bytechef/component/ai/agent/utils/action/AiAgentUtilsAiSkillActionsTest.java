@@ -210,7 +210,7 @@ class AiAgentUtilsAiSkillActionsTest {
             "JavaScript", "script/v1/javaScript", Map.of("script", CREATE_SKILL_SCRIPT), "javaScript_1");
 
         AiAgentToolFacade aiAgentToolFacade = new AiAgentToolFacade(
-            clusterElementDefinitionService, mock(Evaluator.class));
+            clusterElementDefinitionService, mock(Evaluator.class), mock(JobService.class));
 
         ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
             clusterElement, Map.of(), null, nestedAgentContext);
@@ -250,14 +250,19 @@ class AiAgentUtilsAiSkillActionsTest {
         Parameters emptyParameters = ParametersFactory.create(Map.of());
 
         return scriptToolDefinition.apply(
-            ParametersFactory.create(inputParameters), emptyParameters, emptyParameters,
+            ParametersFactory.create(inputParameters), emptyParameters,
+            ParametersFactory.create(
+                Map.of("connections",
+                    Map.of("skills", Map.of("componentName", "aiAgentUtils", "componentVersion", 1)))),
             Map.of("skills", new ComponentConnection("aiAgentUtils", 1, 1L, Map.of(), null)), context);
     }
 
     private static ClusterElementContextAware createScriptContext(ActionContext skillActionContext) {
         ClusterElementContextAware scriptContext = mock(ClusterElementContextAware.class);
 
-        when(scriptContext.toActionContext(eq("aiAgentUtils"), eq(1), eq("createAiSkill"), any())).thenReturn(skillActionContext);
+        when(scriptContext.toActionContext(eq("aiAgentUtils"), eq(1), eq("createAiSkill"), any()))
+            .thenReturn(skillActionContext);
+        when(scriptContext.withoutRunControl()).thenReturn(scriptContext);
 
         return scriptContext;
     }

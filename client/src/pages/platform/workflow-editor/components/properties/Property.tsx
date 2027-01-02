@@ -8,7 +8,10 @@ import ArrayProperty from '@/pages/platform/workflow-editor/components/propertie
 import {useClusterElementContext} from '@/pages/platform/workflow-editor/components/properties/ClusterElementContext';
 import {useFormDisplayConditionsContext} from '@/pages/platform/workflow-editor/components/properties/FormDisplayConditionsContext';
 import ObjectProperty from '@/pages/platform/workflow-editor/components/properties/ObjectProperty';
+import {getCallerOption, getCallerOptions} from '@/pages/platform/workflow-editor/components/properties/callerValue';
 import CallAiAgentDetailLink from '@/pages/platform/workflow-editor/components/properties/components/CallAiAgentDetailLink';
+import CallerField from '@/pages/platform/workflow-editor/components/properties/components/CallerField';
+import CallerMenu from '@/pages/platform/workflow-editor/components/properties/components/CallerMenu';
 import FormControlledArrayItems from '@/pages/platform/workflow-editor/components/properties/components/FormControlledArrayItems';
 import FormControlledObjectEntries from '@/pages/platform/workflow-editor/components/properties/components/FormControlledObjectEntries';
 import FormLookupValuesWatcher from '@/pages/platform/workflow-editor/components/properties/components/FormLookupValuesWatcher';
@@ -50,7 +53,12 @@ import {
 import {isRespondentsProperty} from '@/pages/platform/workflow-editor/components/properties/respondentsProperty';
 import useOpenDataPillPanel from '@/pages/platform/workflow-editor/hooks/useOpenDataPillPanel';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
-import {encodeParameters, encodePath, safeResolvePath} from '@/pages/platform/workflow-editor/utils/encodingUtils';
+import {
+    decodePath,
+    encodeParameters,
+    encodePath,
+    safeResolvePath,
+} from '@/pages/platform/workflow-editor/utils/encodingUtils';
 import getInputHTMLType from '@/pages/platform/workflow-editor/utils/getInputHTMLType';
 import resolveExpressionValue from '@/pages/platform/workflow-editor/utils/resolveExpressionValue';
 import {CLUSTER_ELEMENT_TYPE_TOOLS} from '@/shared/constants';
@@ -65,12 +73,13 @@ import {ArrayPropertyType, PropertyAllType, SelectOptionType} from '@/shared/typ
 import {UseQueryResult} from '@tanstack/react-query';
 import {CircleQuestionMarkIcon, SquareFunctionIcon, XIcon} from 'lucide-react';
 import {ChangeEvent, KeyboardEvent, MouseEvent, ReactNode, useCallback, useRef, useState} from 'react';
-import {Control, Controller, FieldValues, FormState} from 'react-hook-form';
+import {Control, Controller, FieldValues, FormState, useFormContext, useWatch} from 'react-hook-form';
 import {twMerge} from 'tailwind-merge';
 
 interface PropertyProps {
     arrayIndex?: number;
     arrayName?: string;
+    callerField?: ReactNode;
     /* eslint-disable @typescript-eslint/no-explicit-any */
     control?: Control<any, any>;
     controlPath?: string;
@@ -90,9 +99,10 @@ interface PropertyProps {
     toolsMode?: boolean;
 }
 
-const Property = ({
+const PlainProperty = ({
     arrayIndex,
     arrayName,
+    callerField,
     control,
     controlPath = 'parameters',
     customClassName,
@@ -479,6 +489,17 @@ const Property = ({
 
     if (control && displayCondition && formDisplayConditions && !formDisplayConditions[displayCondition]) {
         return <></>;
+    }
+
+    if (callerField) {
+        return (
+            <li
+                aria-label={`${name} property`}
+                className={twMerge('w-full list-none', hidden && 'hidden', customClassName)}
+            >
+                {callerField}
+            </li>
+        );
     }
 
     return (
@@ -1521,6 +1542,61 @@ const Property = ({
             )}
         </li>
     );
+};
+
+const CallerProperty = (props: PropertyProps) => {
+    const {control, controlPath = 'parameters', deletePropertyButton, property} = props;
+
+    const name = property.name ?? '';
+    const path = decodePath(controlPath ? `${controlPath}.${name}` : name);
+
+    const {setValue} = useFormContext();
+    const value = useWatch({control, name: path});
+
+    const label = property.label || name;
+    const option = getCallerOption(value);
+
+    const changeValue = (newValue: string) => setValue(path, newValue, {shouldDirty: true, shouldValidate: true});
+
+    if (option) {
+        return (
+            <PlainProperty
+                {...props}
+                callerField={
+                    <CallerField
+                        deletePropertyButton={deletePropertyButton}
+                        label={label}
+                        onClear={() => changeValue('')}
+                        option={option}
+                    />
+                }
+                key="caller"
+            />
+        );
+    }
+
+    return (
+        <PlainProperty
+            {...props}
+            deletePropertyButton={
+                <>
+                    <CallerMenu label={label} onSelect={changeValue} options={getCallerOptions(property)} />
+
+                    {deletePropertyButton}
+                </>
+            }
+            key="value"
+        />
+    );
+};
+
+const Property = (props: PropertyProps) => {
+    const clusterElementContext = useClusterElementContext();
+
+    const callerOffered =
+        !!clusterElementContext?.callerOffered && !!props.control && getCallerOptions(props.property).length > 0;
+
+    return callerOffered ? <CallerProperty {...props} /> : <PlainProperty {...props} />;
 };
 
 export default Property;
