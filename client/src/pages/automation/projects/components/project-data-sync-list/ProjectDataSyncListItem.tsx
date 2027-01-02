@@ -7,7 +7,7 @@ import getDataSyncPath from '@/pages/automation/data-syncs/utils/getDataSyncPath
 import {DataSyncElementKind, DataSyncTriggerType} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import openInPlace from '@/shared/util/openInPlace';
-import {ArrowLeftRightIcon, ArrowRightIcon, CalendarClockIcon, ComponentIcon, HandIcon} from 'lucide-react';
+import {ArrowRightIcon, CalendarClockIcon, ComponentIcon, HandIcon} from 'lucide-react';
 import {useMemo} from 'react';
 import InlineSVG from 'react-inlinesvg';
 import {Link} from 'react-router-dom';
@@ -54,7 +54,7 @@ const ProjectDataSyncListItem = ({dataSync, onDataSyncOpen}: ProjectDataSyncList
     const displayVersion = isDraft ? 1 : dataSync.lastPublishedVersion;
 
     return (
-        <li className="group flex items-center justify-between rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
+        <li className="group flex items-center justify-between rounded-md py-1 pl-3 hover:bg-surface-neutral-primary-hover">
             <Link
                 aria-label={`Link to data sync ${dataSync.title}`}
                 className="flex min-w-0 flex-1 items-center gap-2"
@@ -63,8 +63,6 @@ const ProjectDataSyncListItem = ({dataSync, onDataSyncOpen}: ProjectDataSyncList
                 to={getDataSyncPath(dataSync)}
             >
                 <div className="flex w-80 min-w-0 shrink-0 items-center gap-2 pr-1 text-sm font-semibold">
-                    <ArrowLeftRightIcon className="size-4 shrink-0 text-content-neutral-secondary" />
-
                     <Tooltip>
                         <TooltipTrigger className="line-clamp-1 min-w-0 flex-1 truncate text-start">
                             {dataSync.title}
@@ -76,7 +74,7 @@ const ProjectDataSyncListItem = ({dataSync, onDataSyncOpen}: ProjectDataSyncList
                     </Tooltip>
                 </div>
 
-                <span className="hidden min-w-0 items-center gap-2 truncate text-sm font-normal text-content-neutral-secondary sm:flex">
+                <span className="ml-6 hidden min-w-0 items-center gap-2 truncate text-sm font-normal text-content-neutral-secondary sm:flex">
                     <span className="flex min-w-0 items-center gap-1.5">
                         {sourceDefinition?.icon && (
                             <InlineSVG
@@ -111,7 +109,7 @@ const ProjectDataSyncListItem = ({dataSync, onDataSyncOpen}: ProjectDataSyncList
                 </span>
             </Link>
 
-            <div className="flex items-center justify-end gap-x-6">
+            <div className="flex min-h-9 items-center justify-end gap-x-6">
                 <span className="flex items-center gap-1 text-sm text-content-neutral-secondary">
                     {dataSync.triggerType === DataSyncTriggerType.Schedule ? (
                         <CalendarClockIcon className="size-4 shrink-0" />
