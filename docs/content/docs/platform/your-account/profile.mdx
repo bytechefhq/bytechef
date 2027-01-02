@@ -23,6 +23,18 @@ Three fields, all editable:
 
 Click **Save**. An "Account has been updated." toast confirms the change. An email address that another account already uses is rejected. Your login name is not shown here: it always follows your email, so sign in with the new address from then on. The browser you make the change in stays signed in; your other browsers have to sign in again. If your account was changed somewhere else at the same moment, the save is refused; reload the page and try again.
 
+### Confirm a new email
+
+When your deployment requires email activation (`BYTECHEF_SIGN_UP_ACTIVATION_REQUIRED`), a new email has to be confirmed before it is used:
+
+1. Change the **Email** and click **Save**. Changes to your name apply at once. Your current email stays in use, also for signing in, and receives a notice about the change.
+2. Open the link that ByteChef sends to the new address. It is valid for 24 hours and works only while you are signed in to the same account; when you are signed out, ByteChef asks you to sign in first.
+3. From then on, sign in with the new address.
+
+Until you confirm, the page shows which address is waiting, with **Send again** and **Cancel change** buttons. **Send again** replaces the earlier link. Saving another new email does the same, and resetting a forgotten password cancels the waiting change. The address is checked again when you open the link, so the link is refused when another account took the address in the meantime. When ByteChef cannot send the confirmation email, it reports an error and keeps your current email.
+
+Without that setting, a new email applies as soon as you save it.
+
 ## Change password
 
 Enter your **Current Password** and a **New Password**, then click **Change password**. A "Password has been changed." toast confirms the change.
