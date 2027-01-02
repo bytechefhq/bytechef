@@ -960,9 +960,7 @@ export const getRouter = (queryClient: QueryClient) =>
         {
             element: (
                 <AccessControl requiresKey>
-                    <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                        <ConfirmEmail />
-                    </PrivateRoute>
+                    <ConfirmEmail />
                 </AccessControl>
             ),
             path: '/confirm-email',

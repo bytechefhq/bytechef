@@ -1,7 +1,7 @@
 import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {render, resetAll, screen, waitFor, windowResizeObserver} from '@/shared/util/test-utils';
 import {StrictMode} from 'react';
-import {MemoryRouter} from 'react-router-dom';
+import {MemoryRouter, Route, Routes, useLocation} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ConfirmEmail from '../ConfirmEmail';
@@ -10,11 +10,17 @@ const fetchMock = vi.fn();
 const getAccountMock = vi.fn().mockResolvedValue(undefined);
 const initialState = authenticationStore.getState();
 
+const LoginSearch = () => <div data-testid="login">{useLocation().search}</div>;
+
 const renderConfirmEmail = () =>
     render(
         <StrictMode>
             <MemoryRouter initialEntries={['/confirm-email?key=email-key']}>
-                <ConfirmEmail />
+                <Routes>
+                    <Route element={<ConfirmEmail />} path="/confirm-email" />
+
+                    <Route element={<LoginSearch />} path="/login" />
+                </Routes>
             </MemoryRouter>
         </StrictMode>
     );
@@ -26,7 +32,7 @@ beforeEach(() => {
 
     vi.stubGlobal('fetch', fetchMock);
 
-    authenticationStore.setState({getAccount: getAccountMock});
+    authenticationStore.setState({authenticated: true, getAccount: getAccountMock});
 });
 
 afterEach(() => {
@@ -65,6 +71,15 @@ describe('ConfirmEmail', () => {
 
         expect(await screen.findByText(message)).toBeInTheDocument();
         expect(getAccountMock).not.toHaveBeenCalled();
+    });
+
+    it('should ask a signed out person to sign in and keep the link for afterwards', async () => {
+        authenticationStore.setState({authenticated: false});
+
+        renderConfirmEmail();
+
+        expect(await screen.findByTestId('login')).toHaveTextContent('?redirect=%2Fconfirm-email%3Fkey%3Demail-key');
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('should report a failed request', async () => {

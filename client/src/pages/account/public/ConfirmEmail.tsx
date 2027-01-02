@@ -1,12 +1,14 @@
 import Button from '@/components/Button/Button';
 import LoadingIcon from '@/components/LoadingIcon';
 import {Card, CardDescription, CardHeader, CardTitle} from '@/components/ui/card';
+import {buildLoginPath} from '@/shared/auth/login-redirect-utils';
 import PublicLayoutContainer from '@/shared/layout/PublicLayoutContainer';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {getCookie} from '@/shared/util/cookie-utils';
 import {CircleCheckBigIcon, XCircleIcon} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
-import {Link, useSearchParams} from 'react-router-dom';
+import {Link, Navigate, useLocation, useSearchParams} from 'react-router-dom';
+import {useShallow} from 'zustand/react/shallow';
 
 type ConfirmationStatusType = 'confirmed' | 'emailUsed' | 'failed' | 'invalidLink' | 'pending';
 
@@ -56,14 +58,21 @@ const ConfirmEmail = () => {
 
     const requestedKeyRef = useRef<string | null>(null);
 
-    const getAccount = useAuthenticationStore((state) => state.getAccount);
+    const {authenticated, getAccount} = useAuthenticationStore(
+        useShallow((state) => ({
+            authenticated: state.authenticated,
+            getAccount: state.getAccount,
+        }))
+    );
+
+    const location = useLocation();
 
     const [searchParams] = useSearchParams();
 
     const key = searchParams.get('key');
 
     useEffect(() => {
-        if (!key || requestedKeyRef.current === key) {
+        if (!authenticated || !key || requestedKeyRef.current === key) {
             return;
         }
 
@@ -97,7 +106,11 @@ const ConfirmEmail = () => {
         };
 
         void confirmEmail();
-    }, [getAccount, key]);
+    }, [authenticated, getAccount, key]);
+
+    if (!authenticated && status === 'pending') {
+        return <Navigate replace to={buildLoginPath(location)} />;
+    }
 
     const {description, title} = CONFIRMATION_MESSAGES[status];
 
