@@ -333,6 +333,35 @@ class RemoteTaskRunnerTest {
     }
 
     @Test
+    void testTheStdoutFileFromTheOutputArchiveFeedsTheStdoutTail() {
+        FakeBackend backend = new FakeBackend();
+
+        backend.stdoutFile = "from-the-file";
+
+        TaskRunnerResult result = runner(backend).run(request(Map.of(), 7L));
+
+        assertThat(result.stdout()).contains("from-the-file");
+    }
+
+    @Test
+    void testAnInputFileNamedLikeAStreamIsNotReadBackAsOutput() {
+        FakeBackend backend = new FakeBackend();
+
+        TaskRunnerRequest request = request(Map.of(), 7L);
+
+        TaskRunnerResult result = runner(backend).run(
+            new TaskRunnerRequest(
+                request.languageId(), request.script(), request.commands(), request.input(), request.env(),
+                Map.of(".stdout", "an input", ".stderr", "an input"), request.outputFilePatterns(),
+                request.inputParameters(), request.runnerParameters(), request.timeout(),
+                request.componentConnections(), request.actionContext()));
+
+        assertThat(backend.submittedEntries).contains(".stdout", ".stderr");
+        assertThat(result.stdout()).isEmpty();
+        assertThat(result.stderr()).isEmpty();
+    }
+
+    @Test
     void testAMissingOutputArchiveIsNotAFailure() {
         FakeBackend backend = new FakeBackend();
 
@@ -618,6 +647,7 @@ class RemoteTaskRunnerTest {
         private String stdout = "";
         private String stderr = "";
         private @Nullable String stderrFile;
+        private @Nullable String stdoutFile;
         private boolean outputPresent = true;
         private boolean collectFails;
         private boolean cleanupFails;
@@ -735,6 +765,10 @@ class RemoteTaskRunnerTest {
 
                 if (stderrFile != null) {
                     Files.writeString(path.resolve(".stderr"), stderrFile, StandardCharsets.UTF_8);
+                }
+
+                if (stdoutFile != null) {
+                    Files.writeString(path.resolve(".stdout"), stdoutFile, StandardCharsets.UTF_8);
                 }
 
                 try (InputStream inputStream = ContainerArchive.toTar(path)) {

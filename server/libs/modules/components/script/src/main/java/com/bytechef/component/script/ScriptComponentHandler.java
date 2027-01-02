@@ -24,7 +24,9 @@ import com.bytechef.component.definition.ComponentCategory;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.script.action.ScriptBashAction;
 import com.bytechef.component.script.action.ScriptJavaScriptAction;
+import com.bytechef.component.script.action.ScriptLanguageAction;
 import com.bytechef.component.script.action.ScriptPythonAction;
+import com.bytechef.component.script.action.definition.ScriptActionDefinition;
 import com.bytechef.component.script.cluster.datastream.ScriptJavaScriptItemProcessor;
 import com.bytechef.component.script.cluster.datastream.ScriptPythonItemProcessor;
 import com.bytechef.component.script.cluster.tool.ScriptJavaScriptTool;
@@ -33,6 +35,8 @@ import com.bytechef.platform.component.definition.AbstractComponentDefinitionWra
 import com.bytechef.platform.component.definition.ScriptComponentDefinition;
 import com.bytechef.platform.component.runner.PolyglotEngine;
 import com.bytechef.platform.component.runner.TaskRunnerRegistry;
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
@@ -61,19 +65,29 @@ public class ScriptComponentHandler implements ComponentHandler {
                 component(SCRIPT)
                     .title("Script")
                     .description(
-                        "Executes user-defined code. User can write custom workflow logic in Bash, JavaScript or Python programming languages.")
+                        "Executes user-defined code. User can write custom workflow logic in JavaScript, Python, Bash and 17 "
+                            +
+                            "other languages, such as Go, Java, PHP, PowerShell, R and Ruby.")
                     .icon("path:assets/script.svg")
                     .categories(ComponentCategory.HELPERS, ComponentCategory.DEVELOPER_TOOLS)
-                    .actions(
-                        ScriptJavaScriptAction.of(taskRunnerRegistry),
-                        ScriptPythonAction.of(taskRunnerRegistry),
-                        ScriptBashAction.of(taskRunnerRegistry))
+                    .actions(getActions(taskRunnerRegistry))
                     .clusterElements(
                         ScriptJavaScriptTool.of(polyglotEngine),
                         ScriptPythonTool.of(polyglotEngine),
 //                        ScriptJavaItemProcessor.of(polyglotEngine),
                         ScriptJavaScriptItemProcessor.of(polyglotEngine),
                         ScriptPythonItemProcessor.of(polyglotEngine)));
+        }
+
+        private static List<ScriptActionDefinition> getActions(TaskRunnerRegistry taskRunnerRegistry) {
+            List<ScriptActionDefinition> actionDefinitions = new ArrayList<>();
+
+            actionDefinitions.add(ScriptJavaScriptAction.of(taskRunnerRegistry));
+            actionDefinitions.add(ScriptPythonAction.of(taskRunnerRegistry));
+            actionDefinitions.add(ScriptBashAction.of(taskRunnerRegistry));
+            actionDefinitions.addAll(ScriptLanguageAction.of(taskRunnerRegistry));
+
+            return actionDefinitions;
         }
     }
 }
