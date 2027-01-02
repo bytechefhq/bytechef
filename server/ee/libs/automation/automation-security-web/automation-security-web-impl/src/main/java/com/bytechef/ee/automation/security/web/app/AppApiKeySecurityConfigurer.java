@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.security.web.app;
 
 import static org.springframework.security.web.util.matcher.RegexRequestMatcher.regexMatcher;
 
+import com.bytechef.ee.automation.app.security.AppStreamAccess;
 import com.bytechef.ee.automation.app.security.AppUserAuthenticator;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -37,7 +38,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 public class AppApiKeySecurityConfigurer extends AbstractApiKeyHttpConfigurer {
 
     public static final String PATH_PATTERN = "^/api/app/v[0-9]+/.+";
-    public static final String USER_TOKEN_HEADER = "X-ByteChef-User-Token";
+    public static final String USER_TOKEN_HEADER = AppStreamAccess.USER_TOKEN_HEADER;
 
     private static final String USER_OPTIONAL_PATH_PATTERN =
         "^/api/app/v[0-9]+/(context|connections|actions|tools|workflows|api-collections|tables)(\\?.*)?$";

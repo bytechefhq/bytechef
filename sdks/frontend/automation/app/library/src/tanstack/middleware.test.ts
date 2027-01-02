@@ -30,6 +30,7 @@ describe('bytechefMiddleware', () => {
 
         expect(Object.keys(context.bytechef).sort()).toEqual([
             'actions',
+            'agents',
             'api',
             'auth',
             'connections',

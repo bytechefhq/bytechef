@@ -4,7 +4,7 @@ import {FileError} from '../fileErrors';
 import {isRecord} from '../frameCalls';
 import {sendFile} from '../uploadSender';
 
-import type {ChatFileI, ChatFileLimitsI} from './chatClient';
+import type {ChatFileI, ChatFileLimitsI} from '../../shared/chat/chatTypes';
 
 export interface ChatFileUploadI {
     agentKey: string;

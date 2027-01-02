@@ -6,6 +6,7 @@ dependencies {
 
     implementation("org.apache.commons:commons-lang3")
     implementation("org.springframework:spring-web")
+    implementation("org.springframework:spring-webmvc")
     implementation("org.springframework.data:spring-data-jdbc")
     implementation("org.springframework.security:spring-security-core")
     implementation("tools.jackson.core:jackson-databind")
@@ -23,6 +24,7 @@ dependencies {
     testImplementation("jakarta.servlet:jakarta.servlet-api")
     testImplementation("org.assertj:assertj-core")
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.mockito:mockito-core")
     testImplementation("org.springframework:spring-test")
     testImplementation(project(":server:libs:test:test-support"))
 }

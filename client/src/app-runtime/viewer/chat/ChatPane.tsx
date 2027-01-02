@@ -1,18 +1,18 @@
 import {HistoryIcon, XIcon} from 'lucide-react';
 import {useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 
+import {LOADING_CHAT_TEXT, NO_MEMORY_TEXT, getEndText} from '../../shared/chat/chatTexts';
 import {ChatBox, type ChatDraftI} from './ChatBox';
 import {ChatButton} from './ChatButton';
 import {ChatList} from './ChatList';
 import {ChatThread} from './ChatThread';
 import {ChatLinkContext} from './chatLinkContext';
-import {LOADING_CHAT_TEXT, NO_MEMORY_TEXT, getEndText} from './chatMessages';
 import {EarlyInputGuardContext} from './earlyInputGuardContext';
 import {useAppChat} from './useAppChat';
 import {useChatFiles} from './useChatFiles';
 
+import type {ChatFileI} from '../../shared/chat/chatTypes';
 import type {ChatOpeningI} from '../../shared/chatRequest';
-import type {ChatFileI} from './chatClient';
 
 export interface ChatPaneProps {
     agentKey: string;

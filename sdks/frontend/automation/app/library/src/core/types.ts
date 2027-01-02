@@ -81,3 +81,15 @@ export interface TableFile {
 
 /** A file that no row has yet. As the value of a File column it goes into the row of an insert or an update. */
 export type TableFileUpload = components['schemas']['AppFileUpload'];
+
+/** An agent of the app and the last conversation the signed-in person had with it. */
+export type AgentChat = components['schemas']['AppChat'];
+
+export type AgentConversation = components['schemas']['AppConversation'];
+
+export type AgentConversationSummary = components['schemas']['AppConversationSummary'];
+
+/** A message of the person or an answer of the agent. The `text` of an answer comes from an AI model, so never show it as HTML. */
+export type AgentMessage = components['schemas']['AppConversationMessage'];
+
+export type AgentMessageInput = components['schemas']['AppMessageInput'];

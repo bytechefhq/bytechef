@@ -3,9 +3,11 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {SessionEndedError} from '../../callSender';
-import {type ChatMessageI, createChatClient} from '../chatClient';
+import {createChatClient} from '../chatClient';
 import {CONVERSATION_ID, RUNNING_ANSWER, createFakeChatServer, toProblem} from './fakeChatServer';
 import {FakeEventSource} from './fakeEventSource';
+
+import type {ChatMessageI} from '../../../shared/chat/chatTypes';
 
 interface RecordedChatI {
     endReason: string | null;
@@ -332,9 +334,28 @@ describe('followAnswer', () => {
         expect(FakeEventSource.instances).toHaveLength(2);
     });
 
+    it('reads the conversation soon when a host holds the stream back', async () => {
+        follow();
+        store({text: 'One'});
+
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(messages.at(-1)?.text).toBe('One');
+
+        await vi.advanceTimersByTimeAsync(11_000);
+
+        store({text: 'One two'});
+
+        await vi.advanceTimersByTimeAsync(5000);
+
+        expect(messages.at(-1)?.text).toBe('One two');
+        expect(FakeEventSource.instances).toHaveLength(2);
+    });
+
     it.each([
         ['an ended session', () => new Response(null, {status: 401})],
         ['lost access', () => toProblem(403, 'ACCESS_DENIED')],
+        ['an app that was switched off', () => toProblem(403, 'APP_DISABLED')],
         ['a deleted conversation', () => toProblem(404, 'APP_CONVERSATION_NOT_FOUND')],
     ])('ends with %s', async (_, answer) => {
         follow();

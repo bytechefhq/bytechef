@@ -14,6 +14,13 @@ export {
     type BytechefAuthMiddlewareOptionsI,
 } from './tanstack/authMiddleware';
 export {
+    chatHandler,
+    DEFAULT_CHAT_BASE_PATH,
+    type ChatRouteContextI,
+    type ChatRouteHandler,
+    type ChatRouteOptionsI,
+} from './tanstack/chatHandler';
+export {
     everyRow,
     fileLimitHandler,
     readFileHandler,

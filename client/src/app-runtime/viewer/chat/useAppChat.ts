@@ -1,10 +1,19 @@
+import {generateUuid} from '@/shared/util/random-utils';
 import {useCallback, useEffect, useInsertionEffect, useRef, useState} from 'react';
 
-import {type AppChatOptionsI, type AppChatType, INITIAL_CHAT_STATE, createAppChat} from './appChat';
+import {type AppChatOptionsI, type AppChatType, INITIAL_CHAT_STATE, createAppChat} from '../../shared/chat/appChat';
+import {createChatClient} from './chatClient';
+import {getErrorText} from './chatMessages';
 
-import type {ChatFileI} from './chatClient';
+import type {ChatFileI} from '../../shared/chat/chatTypes';
 
-type UseAppChatOptionsType = Omit<AppChatOptionsI, 'onChange'>;
+interface UseAppChatOptionsI extends Pick<
+    AppChatOptionsI,
+    'agentKey' | 'onAnswered' | 'onFilesMissing' | 'onSessionEnded'
+> {
+    instanceId: string;
+    isPreview: boolean;
+}
 
 export function useAppChat({
     agentKey,
@@ -13,7 +22,7 @@ export function useAppChat({
     onAnswered,
     onFilesMissing,
     onSessionEnded,
-}: UseAppChatOptionsType) {
+}: UseAppChatOptionsI) {
     const [state, setState] = useState(INITIAL_CHAT_STATE);
 
     const callbacksRef = useRef({onAnswered, onFilesMissing, onSessionEnded});
@@ -43,8 +52,9 @@ export function useAppChat({
     useEffect(() => {
         const chat = createAppChat({
             agentKey,
-            instanceId,
-            isPreview,
+            client: createChatClient(instanceId),
+            generateId: generateUuid,
+            getErrorText: (error, maxMessageLength) => getErrorText(error, {agentKey, isPreview, maxMessageLength}),
             onAnswered: () => callbacksRef.current.onAnswered(),
             onChange: setState,
             onFilesMissing: () => callbacksRef.current.onFilesMissing(),

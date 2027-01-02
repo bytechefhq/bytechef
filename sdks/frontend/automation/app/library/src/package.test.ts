@@ -59,10 +59,16 @@ describe('package.json', () => {
         expect(packageJson.peerDependenciesMeta['ai']?.optional).toBe(true);
     });
 
-    it('exports exactly the five entry points and package.json', () => {
+    it('keeps react as an optional peer, because only the chat entry needs it', () => {
+        expect(packageJson.peerDependencies['react']).toBeDefined();
+        expect(packageJson.peerDependenciesMeta['react']?.optional).toBe(true);
+    });
+
+    it('exports exactly the six entry points and package.json', () => {
         expect(Object.keys(packageJson.exports).sort()).toEqual([
             '.',
             './ai-sdk',
+            './chat',
             './files',
             './package.json',
             './tanstack-start',

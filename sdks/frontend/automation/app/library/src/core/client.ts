@@ -5,6 +5,7 @@ import {
     resolveConfig,
     type ResolvedConfig,
 } from './config';
+import {type AgentsApi, createAgentsApi} from './agents';
 import {type ApiApi, createApiApi} from './api';
 import {type AuthApiI, createAuthApi} from './auth';
 import {createActionsApi, createConnectionsApi} from './connections';
@@ -16,6 +17,7 @@ import {createToolsApi} from './tools';
 import {createWorkflowsApi, type WorkflowsApi} from './workflows';
 
 export interface BytechefClient {
+    agents: AgentsApi;
     api: ApiApi;
     actions: ReturnType<typeof createActionsApi>;
     auth: AuthApiI;
@@ -42,6 +44,7 @@ export function createBytechefClient(options: BytechefClientOptions = {}): Bytec
 
     return {
         actions: createActionsApi(request),
+        agents: createAgentsApi(request),
         api: createApiApi(request),
         auth: createAuthApi(request, getConfig, context),
         connections: createConnectionsApi(request),

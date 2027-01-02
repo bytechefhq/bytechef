@@ -5,7 +5,7 @@ import {useAppChat} from '../useAppChat';
 import {CONVERSATION_ID, QUESTION, RUNNING_ANSWER, createFakeChatServer, toProblem} from './fakeChatServer';
 import {FakeEventSource} from './fakeEventSource';
 
-import type {ChatFileI} from '../chatClient';
+import type {ChatFileI} from '../../../shared/chat/chatTypes';
 
 const COMPLETED_ANSWER = {...RUNNING_ANSWER, state: 'COMPLETED' as const, text: '42'};
 

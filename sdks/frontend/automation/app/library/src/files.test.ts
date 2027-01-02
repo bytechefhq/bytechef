@@ -1,12 +1,11 @@
 import {readFileSync} from 'node:fs';
-import {relative, resolve} from 'node:path';
+import {resolve} from 'node:path';
 
-import {build, loadConfigFromFile, type Rolldown} from 'vite';
 import {beforeAll, describe, expect, it} from 'vitest';
 
-const MAXIMUM_BYTES = 43_000;
+import {buildEntry, SOURCE} from './test/builtEntry';
 
-const SOURCE = import.meta.dirname;
+const MAXIMUM_BYTES = 43_000;
 
 const FORBIDDEN_LIST = /^const FORBIDDEN = \[([^\]]+)\];$/m;
 
@@ -16,30 +15,7 @@ describe('the entry point for the browser', () => {
     let modules: string[];
 
     beforeAll(async () => {
-        const configFile = resolve(SOURCE, '../vite.config.ts');
-        const loadedConfig = await loadConfigFromFile({command: 'build', mode: 'production'}, configFile);
-
-        const result = await build({
-            build: {...loadedConfig!.config.build, write: false},
-            configFile: false,
-            logLevel: 'silent',
-        });
-
-        const [{output}] = result as [Rolldown.RolldownOutput];
-        const builtChunks = output.filter((file) => file.type === 'chunk');
-        const fileNames = new Set(['files.js']);
-
-        for (const fileName of fileNames) {
-            const chunk = builtChunks.find((builtChunk) => builtChunk.fileName === fileName);
-
-            [...(chunk?.imports ?? []), ...(chunk?.dynamicImports ?? [])].forEach((name) => fileNames.add(name));
-        }
-
-        const chunks = builtChunks.filter(({fileName}) => fileNames.has(fileName));
-
-        code = chunks.map((chunk) => chunk.code).join('\n');
-        imports = [...fileNames].filter((fileName) => !chunks.some((chunk) => chunk.fileName === fileName));
-        modules = chunks.flatMap((chunk) => chunk.moduleIds.map((moduleId) => relative(SOURCE, moduleId)));
+        ({code, imports, modules} = await buildEntry('files'));
     }, 60_000);
 
     it('reaches only the files for the browser and the copied ones', () => {

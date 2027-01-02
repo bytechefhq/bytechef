@@ -7,19 +7,28 @@ import ts from 'typescript';
 
 const REPAIR = 'run "npm run generate:pictures" in sdks/frontend/automation/app/library';
 
-const FILES = [
-    'fileChecks',
-    'fileMessages',
-    'fileNames',
-    'pictureHeader',
-    'pictureSize',
-    'prepareFile',
-    'preparePicture',
-    'readPictureFile',
-    'timeLimit',
+const SETS = [
+    {
+        files: [
+            'fileChecks',
+            'fileMessages',
+            'fileNames',
+            'pictureHeader',
+            'pictureSize',
+            'prepareFile',
+            'preparePicture',
+            'readPictureFile',
+            'timeLimit',
+        ],
+        sourceFolder: '.',
+        targetFolder: 'pictures',
+    },
+    {
+        files: ['appChat', 'callErrors', 'chatTexts', 'chatTypes', 'followAnswer'],
+        sourceFolder: 'chat',
+        targetFolder: 'chat',
+    },
 ];
-
-const FILE_NAMES = FILES.map((file) => `${file}.ts`);
 
 const {values: options} = parseArgs({
     options: {
@@ -28,7 +37,7 @@ const {values: options} = parseArgs({
             default: fileURLToPath(new URL('../../../../../../client/src/app-runtime/shared', import.meta.url)),
             type: 'string',
         },
-        target: {default: fileURLToPath(new URL('../src/generated/pictures', import.meta.url)), type: 'string'},
+        target: {default: fileURLToPath(new URL('../src/generated', import.meta.url)), type: 'string'},
     },
 });
 
@@ -38,63 +47,80 @@ function readFile(folder, fileName) {
     return existsSync(path) ? readFileSync(path) : undefined;
 }
 
-function findSourceProblems(fileName) {
-    const content = readFile(options.source, fileName);
+function toCopiedSet({files, sourceFolder, targetFolder}) {
+    const fileNames = files.map((file) => `${file}.ts`);
+    const source = join(options.source, sourceFolder);
+    const target = join(options.target, targetFolder);
 
-    if (content === undefined) {
-        return [`${fileName} is missing in ${options.source}. Correct FILES in generate-pictures.mjs, then ${REPAIR}.`];
-    }
+    const findFileProblems = (fileName) => {
+        const content = readFile(source, fileName);
 
-    const {importedFiles} = ts.preProcessFile(content.toString('utf8'), true, true);
+        if (content === undefined) {
+            return [`${fileName} is missing in ${source}. Correct SETS in generate-pictures.mjs, then ${REPAIR}.`];
+        }
 
-    return importedFiles
-        .filter((importedFile) => !FILES.some((file) => importedFile.fileName === `./${file}`))
-        .map(
-            (importedFile) =>
-                `${fileName} imports ${importedFile.fileName}, which is not copied. ` +
-                `Remove the import or add the file to FILES in generate-pictures.mjs, then ${REPAIR}.`
-        );
+        const {importedFiles} = ts.preProcessFile(content.toString('utf8'), true, true);
+
+        return importedFiles
+            .filter((importedFile) => !files.some((file) => importedFile.fileName === `./${file}`))
+            .map(
+                (importedFile) =>
+                    `${fileName} imports ${importedFile.fileName}, which is not copied. ` +
+                    `Remove the import or add the file to SETS in generate-pictures.mjs, then ${REPAIR}.`
+            );
+    };
+
+    const findOtherNames = () => {
+        const copiedNames = existsSync(target) ? readdirSync(target) : [];
+
+        return copiedNames.filter((copiedName) => !fileNames.includes(copiedName));
+    };
+
+    const findCopyProblems = () => {
+        const changedNames = fileNames.filter((fileName) => {
+            const copy = readFile(target, fileName);
+
+            return copy === undefined || !copy.equals(readFileSync(join(source, fileName)));
+        });
+
+        return [
+            ...changedNames.map(
+                (fileName) => `${fileName} is missing or differs from the file of the client: ${REPAIR}.`
+            ),
+            ...findOtherNames().map((fileName) => `${fileName} is not a file of the client: ${REPAIR}.`),
+        ];
+    };
+
+    const writeCopies = () => {
+        mkdirSync(target, {recursive: true});
+
+        for (const fileName of fileNames) {
+            writeFileSync(join(target, fileName), readFileSync(join(source, fileName)));
+        }
+
+        for (const fileName of findOtherNames()) {
+            rmSync(join(target, fileName), {recursive: true});
+        }
+    };
+
+    return {findCopyProblems, findSourceProblems: () => fileNames.flatMap(findFileProblems), writeCopies};
 }
 
-function findOtherNames() {
-    const copiedNames = existsSync(options.target) ? readdirSync(options.target) : [];
+const copiedSets = SETS.map(toCopiedSet);
 
-    return copiedNames.filter((copiedName) => !FILE_NAMES.includes(copiedName));
-}
+const sourceProblems = copiedSets.flatMap(({findSourceProblems}) => findSourceProblems());
 
-function findCopyProblems() {
-    const changedNames = FILE_NAMES.filter((fileName) => {
-        const copy = readFile(options.target, fileName);
-
-        return copy === undefined || !copy.equals(readFileSync(join(options.source, fileName)));
-    });
-
-    return [
-        ...changedNames.map((fileName) => `${fileName} is missing or differs from the file of the client: ${REPAIR}.`),
-        ...findOtherNames().map((fileName) => `${fileName} is not a file of the client: ${REPAIR}.`),
-    ];
-}
-
-function writeCopies() {
-    mkdirSync(options.target, {recursive: true});
-
-    for (const fileName of FILE_NAMES) {
-        writeFileSync(join(options.target, fileName), readFileSync(join(options.source, fileName)));
-    }
-
-    for (const fileName of findOtherNames()) {
-        rmSync(join(options.target, fileName), {recursive: true});
-    }
-}
-
-const sourceProblems = FILE_NAMES.flatMap(findSourceProblems);
-
-const problems = sourceProblems.length === 0 && options.check ? findCopyProblems() : sourceProblems;
+const problems =
+    sourceProblems.length === 0 && options.check
+        ? copiedSets.flatMap(({findCopyProblems}) => findCopyProblems())
+        : sourceProblems;
 
 if (problems.length > 0) {
     console.error(problems.join('\n'));
 
     process.exitCode = 1;
 } else if (!options.check) {
-    writeCopies();
+    for (const {writeCopies} of copiedSets) {
+        writeCopies();
+    }
 }

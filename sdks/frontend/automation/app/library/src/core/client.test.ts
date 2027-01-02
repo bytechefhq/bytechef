@@ -53,11 +53,12 @@ describe('createBytechefClient', () => {
         expect(sent.headers.get('x-bytechef-user-token')).toBe('t');
     });
 
-    it('exposes the nine namespaces', () => {
+    it('exposes the ten namespaces', () => {
         const client = createBytechefClient({appKey: 'k', url: 'https://x'});
 
         expect(Object.keys(client).sort()).toEqual([
             'actions',
+            'agents',
             'api',
             'auth',
             'connections',

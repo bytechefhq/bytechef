@@ -47,9 +47,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -310,32 +308,8 @@ public class AppTableApiController extends AbstractAppApiController {
         throw exception;
     }
 
-    private static void checkContentType(HttpServletRequest httpServletRequest)
-        throws HttpMediaTypeNotSupportedException {
-
-        MediaType contentType = fetchContentType(httpServletRequest);
-
-        if (contentType == null || !contentType.equalsTypeAndSubtype(MediaType.APPLICATION_JSON)) {
-            throw new HttpMediaTypeNotSupportedException(contentType, List.of(MediaType.APPLICATION_JSON));
-        }
-    }
-
     private void countCall() {
         appCallRateLimiter.countCall(AppPrincipal.getCurrent());
-    }
-
-    private static @Nullable MediaType fetchContentType(HttpServletRequest httpServletRequest) {
-        String contentType = httpServletRequest.getContentType();
-
-        if (contentType == null || contentType.isBlank()) {
-            return null;
-        }
-
-        try {
-            return MediaType.parseMediaType(contentType);
-        } catch (InvalidMediaTypeException invalidMediaTypeException) {
-            return null;
-        }
     }
 
     private JsonNode readBody(HttpServletRequest httpServletRequest) {
@@ -403,16 +377,6 @@ public class AppTableApiController extends AbstractAppApiController {
         }
 
         return translate(abstractException);
-    }
-
-    private static ResponseEntity<ErrorBody> toMethodNotAllowedResponse(String allowedMethods) {
-        ResponseEntity<ErrorBody> response = toResponse(
-            HttpStatus.METHOD_NOT_ALLOWED, INVALID_REQUEST_CODE, "The method is not supported");
-
-        return ResponseEntity.status(response.getStatusCode())
-            .headers(response.getHeaders())
-            .header(HttpHeaders.ALLOW, allowedMethods)
-            .body(response.getBody());
     }
 
     private static ResponseEntity<Object> toResultResponse(HttpStatus httpStatus, Object result) {

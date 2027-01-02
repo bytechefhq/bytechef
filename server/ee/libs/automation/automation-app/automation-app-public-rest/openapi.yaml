@@ -22,6 +22,8 @@ tags:
     description: "The App API Platform endpoint calls"
   - name: "app-table"
     description: "The App Data Table Public API"
+  - name: "app-chat"
+    description: "The App Chat Public API"
 paths:
   /context:
     get:
@@ -843,6 +845,239 @@ paths:
           $ref: "#/components/responses/tooManyRequests"
         "500":
           $ref: "#/components/responses/internalServerError"
+  /agents/{agentKey}/chat:
+    get:
+      description: "Returns the agent bound to the app under this key, and the last conversation the signed-in person\
+        \ had with it."
+      summary: "Opens the chat with an agent"
+      tags:
+        - "app-chat"
+      operationId: "getAgentChat"
+      security:
+        - bearerAuth: []
+          userToken: []
+      parameters:
+        - $ref: "#/components/parameters/agentKey"
+      responses:
+        "200":
+          description: "The agent and the last conversation."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppChat"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /agents/{agentKey}/conversations:
+    get:
+      description: "Lists the last 50 conversations the signed-in person had with the agent in this app, the newest\
+        \ first. A conversation starts with its first message."
+      summary: "Lists the conversations of the signed-in person"
+      tags:
+        - "app-chat"
+      operationId: "getConversations"
+      security:
+        - bearerAuth: []
+          userToken: []
+      parameters:
+        - $ref: "#/components/parameters/agentKey"
+      responses:
+        "200":
+          description: "The conversations."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/AppConversationSummary"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /agents/{agentKey}/conversations/{conversationId}:
+    get:
+      description: "Returns a conversation with its last 200 messages. A conversation of another person, another app\
+        \ or another agent does not exist here."
+      summary: "Returns a conversation"
+      tags:
+        - "app-chat"
+      operationId: "getConversation"
+      security:
+        - bearerAuth: []
+          userToken: []
+      parameters:
+        - $ref: "#/components/parameters/agentKey"
+        - $ref: "#/components/parameters/conversationId"
+      responses:
+        "200":
+          description: "The conversation."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConversation"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+    delete:
+      description: "Deletes a conversation for the signed-in person and stops its running answer."
+      summary: "Deletes a conversation"
+      tags:
+        - "app-chat"
+      operationId: "deleteConversation"
+      security:
+        - bearerAuth: []
+          userToken: []
+      parameters:
+        - $ref: "#/components/parameters/agentKey"
+        - $ref: "#/components/parameters/conversationId"
+      responses:
+        "204":
+          description: "The conversation is deleted."
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /agents/{agentKey}/conversations/{conversationId}/messages:
+    post:
+      description: "Saves a message and starts the answer of the agent. The answer is empty at first; its text comes\
+        \ over the events. The first message creates the conversation under the id in the path, a UUID the app makes.\
+        \ Sending the same clientMessageId again returns the answer that exists and does not run the agent again."
+      summary: "Sends a message"
+      tags:
+        - "app-chat"
+      operationId: "sendMessage"
+      security:
+        - bearerAuth: []
+          userToken: []
+      parameters:
+        - $ref: "#/components/parameters/agentKey"
+        - $ref: "#/components/parameters/conversationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppMessageInput"
+      responses:
+        "202":
+          description: "The answer that has started."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConversationMessage"
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "413":
+          $ref: "#/components/responses/contentTooLarge"
+        "415":
+          $ref: "#/components/responses/unsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /agents/{agentKey}/conversations/{conversationId}/stop:
+    post:
+      description: "Stops the running answer. The text so far stays. Without a running answer nothing happens."
+      summary: "Stops the running answer"
+      tags:
+        - "app-chat"
+      operationId: "stopAnswer"
+      security:
+        - bearerAuth: []
+          userToken: []
+      parameters:
+        - $ref: "#/components/parameters/agentKey"
+        - $ref: "#/components/parameters/conversationId"
+      responses:
+        "204":
+          description: "The answer is stopped."
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+  /agents/{agentKey}/conversations/{conversationId}/events:
+    get:
+      description: "Follows the last answer as an event stream. Every event has a name and JSON data. snapshot:\
+        \ message, the answer with all text so far. text: offset and text, where offset is the number of characters\
+        \ before this text. working: an empty object about every 15 seconds, so silence means a lost connection. done\
+        \ and failed: message, the finished answer, after which the stream ends. After a gap or a lost connection,\
+        \ open the stream again; it begins with a new snapshot. The stream also ends when the access token of the\
+        \ person expires."
+      summary: "Follows the answer in progress"
+      tags:
+        - "app-chat"
+      operationId: "getAnswerEvents"
+      security:
+        - bearerAuth: []
+          userToken: []
+      parameters:
+        - $ref: "#/components/parameters/agentKey"
+        - $ref: "#/components/parameters/conversationId"
+      responses:
+        "200":
+          description: "The events."
+          content:
+            text/event-stream:
+              schema:
+                type: "string"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "404":
+          $ref: "#/components/responses/notFound"
+        "409":
+          $ref: "#/components/responses/conflict"
+        "429":
+          $ref: "#/components/responses/tooManyRequests"
+        "500":
+          $ref: "#/components/responses/internalServerError"
   /api/{path}:
     parameters:
       - name: "path"
@@ -1064,7 +1299,7 @@ components:
       scheme: bearer
     userToken:
       description: "The signed-in user's access token from the authorization server, beside the instance key. Optional\
-        \ on every operation and required by /me. When present it is verified on every call: a token that fails\
+        \ on every operation, except that /me and the paths under /agents need it. When present it is verified on every call: a token that fails\
         \ verification answers 401 APP_USER_TOKEN_INVALID, never a request without a user, and a user who may no\
         \ longer use the instance answers 403 APP_USER_FORBIDDEN. Without it, an instance whose userAuthMode is\
         \ REQUIRED answers every operation with 401 APP_USER_REQUIRED, except GET /context and the lists GET\
@@ -1073,6 +1308,21 @@ components:
       in: header
       name: "X-ByteChef-User-Token"
   parameters:
+    agentKey:
+      name: "agentKey"
+      description: "The key under which an agent is bound to the app."
+      in: "path"
+      required: true
+      schema:
+        type: "string"
+    conversationId:
+      name: "conversationId"
+      description: "The id of a conversation, a UUID."
+      in: "path"
+      required: true
+      schema:
+        type: "string"
+        format: "uuid"
     tableKey:
       name: "tableKey"
       description: "The key of a data table, as GET /tables lists it."
@@ -2011,3 +2261,164 @@ components:
         isTruncated:
           description: "True when there are more rows to choose from."
           type: "boolean"
+    AppChat:
+      description: "An agent and the last conversation with it."
+      type: "object"
+      required:
+        - "agentLabel"
+        - "remembers"
+        - "conversation"
+        - "maxMessageLength"
+        - "files"
+      properties:
+        agentLabel:
+          description: "The name of the agent."
+          type: "string"
+        remembers:
+          description: "Whether the agent remembers earlier messages of a conversation."
+          type: "boolean"
+        conversation:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/AppConversation"
+        maxMessageLength:
+          description: "The most characters of a message."
+          type: "integer"
+        files:
+          $ref: "#/components/schemas/AppChatFileLimits"
+    AppChatFileLimits:
+      description: "The limits for the files of a message."
+      type: "object"
+      required:
+        - "maxCount"
+        - "maxPictureSizeBytes"
+        - "maxTextSizeBytes"
+      properties:
+        maxCount:
+          type: "integer"
+        maxPictureSizeBytes:
+          type: "integer"
+          format: "int64"
+        maxTextSizeBytes:
+          type: "integer"
+          format: "int64"
+    AppConversation:
+      type: "object"
+      required:
+        - "id"
+        - "messages"
+      properties:
+        id:
+          type: "string"
+        messages:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AppConversationMessage"
+    AppConversationSummary:
+      type: "object"
+      required:
+        - "id"
+        - "title"
+        - "lastMessageDate"
+        - "isRunning"
+      properties:
+        id:
+          type: "string"
+        title:
+          description: "The start of the first message."
+          type: "string"
+        lastMessageDate:
+          type: "string"
+          format: "date-time"
+        isRunning:
+          description: "Whether an answer is running."
+          type: "boolean"
+    AppConversationMessage:
+      description: "A message of the person or an answer of the agent."
+      type: "object"
+      required:
+        - "id"
+        - "role"
+        - "state"
+        - "endReason"
+        - "text"
+      properties:
+        id:
+          type: "string"
+        role:
+          $ref: "#/components/schemas/AppConversationMessageRole"
+        state:
+          $ref: "#/components/schemas/AppConversationMessageState"
+        endReason:
+          description: "Why an answer ended early, or null."
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/AppConversationEndReason"
+        text:
+          description: "Markdown in an answer. The text comes from an AI model, so show it as text and never as HTML."
+          type: "string"
+        files:
+          description: "The files the person sent; absent without files."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AppChatFile"
+    AppChatFile:
+      type: "object"
+      required:
+        - "id"
+        - "name"
+        - "size"
+        - "type"
+      properties:
+        id:
+          type: "string"
+        name:
+          type: "string"
+        size:
+          description: "The size in bytes."
+          type: "integer"
+          format: "int64"
+        type:
+          $ref: "#/components/schemas/AppChatFileType"
+    AppChatFileType:
+      type: "string"
+      enum:
+        - "JPEG"
+        - "PNG"
+        - "TEXT"
+        - "CSV"
+    AppConversationMessageRole:
+      type: "string"
+      enum:
+        - "USER"
+        - "ASSISTANT"
+    AppConversationMessageState:
+      type: "string"
+      enum:
+        - "RUNNING"
+        - "COMPLETED"
+        - "STOPPED"
+        - "FAILED"
+    AppConversationEndReason:
+      type: "string"
+      enum:
+        - "PERSON"
+        - "TIME_LIMIT"
+        - "APPROVAL"
+        - "QUESTION"
+        - "TOO_LONG"
+        - "PAYMENT_REQUIRED"
+    AppMessageInput:
+      additionalProperties: false
+      type: "object"
+      required:
+        - "clientMessageId"
+        - "text"
+      properties:
+        clientMessageId:
+          description: "A UUID the app makes for this message. Send the same one when the same message is sent again."
+          type: "string"
+          format: "uuid"
+        text:
+          description: "The message of the person."
+          type: "string"

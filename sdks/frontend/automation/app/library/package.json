@@ -45,6 +45,10 @@
             "types": "./dist/files.d.ts",
             "import": "./dist/files.js"
         },
+        "./chat": {
+            "types": "./dist/chat.d.ts",
+            "import": "./dist/chat.js"
+        },
         "./package.json": "./package.json"
     },
     "types": "./dist/index.d.ts",
@@ -59,7 +63,8 @@
     },
     "peerDependencies": {
         "@tanstack/react-start": "^1.168.10",
-        "ai": "^7.0.0"
+        "ai": "^7.0.0",
+        "react": ">=18.0.0"
     },
     "peerDependenciesMeta": {
         "@tanstack/react-start": {
@@ -67,12 +72,17 @@
         },
         "ai": {
             "optional": true
+        },
+        "react": {
+            "optional": true
         }
     },
     "devDependencies": {
         "@eslint/js": "10.0.1",
         "@tanstack/react-start": "1.168.60",
         "@types/node": "25.9.1",
+        "@types/react": "19.3.0",
+        "@types/react-dom": "19.3.0",
         "@vitest/coverage-v8": "4.1.7",
         "ai": "^7.0.128",
         "eslint": "10.4.0",
