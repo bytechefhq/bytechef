@@ -22,14 +22,11 @@ import com.bytechef.automation.ai.building.rule.domain.BuildingRule;
 import com.bytechef.automation.ai.building.rule.dto.BuildingRuleDetailsDTO;
 import com.bytechef.automation.ai.building.rule.dto.BuildingRuleGroupDTO;
 import com.bytechef.automation.ai.building.rule.dto.BuildingRuleOwnerDTO;
-import com.bytechef.automation.ai.building.rule.dto.BuildingRuleProjectDTO;
 import com.bytechef.automation.ai.building.rule.security.BuildingRuleAuthorizer;
 import com.bytechef.automation.ai.building.rule.service.BuildingRuleService;
 import com.bytechef.automation.ai.building.rule.service.BuildingRuleSettingsService;
-import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.service.PermissionService;
-import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.WorkspaceService;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
@@ -46,7 +43,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
@@ -60,7 +56,6 @@ public class BuildingRuleFacadeImpl implements BuildingRuleFacade {
     private final BuildingRuleService buildingRuleService;
     private final BuildingRuleSettingsService buildingRuleSettingsService;
     private final PermissionService permissionService;
-    private final ProjectService projectService;
     private final UserService userService;
     private final WorkspaceService workspaceService;
 
@@ -68,24 +63,21 @@ public class BuildingRuleFacadeImpl implements BuildingRuleFacade {
     public BuildingRuleFacadeImpl(
         BuildingRuleAuthorizer buildingRuleAuthorizer, BuildingRuleService buildingRuleService,
         BuildingRuleSettingsService buildingRuleSettingsService, PermissionService permissionService,
-        ProjectService projectService, UserService userService, WorkspaceService workspaceService) {
+        UserService userService, WorkspaceService workspaceService) {
 
         this.buildingRuleAuthorizer = buildingRuleAuthorizer;
         this.buildingRuleService = buildingRuleService;
         this.buildingRuleSettingsService = buildingRuleSettingsService;
         this.permissionService = permissionService;
-        this.projectService = projectService;
         this.userService = userService;
         this.workspaceService = workspaceService;
     }
 
     @Override
     @Audited(event = BuildingRuleAuditEvents.BUILDING_RULE_CHANGED, mapper = BuildingRuleAuditMapper.class)
-    @PreAuthorize("@buildingRuleAuthorizer.canCreate(#scope, #workspaceId, #projectId)")
-    public BuildingRule createBuildingRule(
-        BuildingRule.Scope scope, @Nullable Long workspaceId, @Nullable Long projectId, String text) {
-
-        return buildingRuleService.create(toBuildingRule(scope, workspaceId, projectId, text));
+    @PreAuthorize("@buildingRuleAuthorizer.canCreate(#scope, #workspaceId)")
+    public BuildingRule createBuildingRule(BuildingRule.Scope scope, @Nullable Long workspaceId, String text) {
+        return buildingRuleService.create(toBuildingRule(scope, workspaceId, text));
     }
 
     @Override
@@ -97,32 +89,13 @@ public class BuildingRuleFacadeImpl implements BuildingRuleFacade {
 
     @Override
     @PreAuthorize("@buildingRuleAuthorizer.isPlatformUser() and hasPermission(#workspaceId, 'Workspace', 'WORKFLOW_VIEW')")
-    public List<BuildingRuleGroupDTO> getBuildingRuleGroups(long workspaceId, @Nullable Long projectId) {
-        List<BuildingRuleGroupDTO> buildingRuleGroupDTOs = new ArrayList<>();
-
-        buildingRuleGroupDTOs.add(
+    public List<BuildingRuleGroupDTO> getBuildingRuleGroups(long workspaceId) {
+        return List.of(
             toBuildingRuleGroupDTO(
-                BuildingRule.Scope.ORGANIZATION, workspaceId, projectId,
-                buildingRuleService.getOrganizationBuildingRules()));
-        buildingRuleGroupDTOs.add(
+                BuildingRule.Scope.ORGANIZATION, workspaceId, buildingRuleService.getOrganizationBuildingRules()),
             toBuildingRuleGroupDTO(
-                BuildingRule.Scope.WORKSPACE, workspaceId, projectId,
-                buildingRuleService.getWorkspaceBuildingRules(workspaceId)));
-
-        if (projectId != null) {
-            verifyProjectWorkspace(projectId, workspaceId);
-
-            buildingRuleGroupDTOs.add(
-                toBuildingRuleGroupDTO(
-                    BuildingRule.Scope.PROJECT, workspaceId, projectId,
-                    buildingRuleService.getProjectBuildingRules(projectId)));
-        }
-
-        buildingRuleGroupDTOs.add(
-            toBuildingRuleGroupDTO(
-                BuildingRule.Scope.USER, workspaceId, projectId, getCurrentUserBuildingRules()));
-
-        return buildingRuleGroupDTOs;
+                BuildingRule.Scope.WORKSPACE, workspaceId, buildingRuleService.getWorkspaceBuildingRules(workspaceId)),
+            toBuildingRuleGroupDTO(BuildingRule.Scope.USER, workspaceId, getCurrentUserBuildingRules()));
     }
 
     @Override
@@ -130,36 +103,22 @@ public class BuildingRuleFacadeImpl implements BuildingRuleFacade {
     public List<BuildingRuleOwnerDTO> getBuildingRuleOwners() {
         List<BuildingRuleOwnerDTO> buildingRuleOwnerDTOs = new ArrayList<>();
 
-        if (buildingRuleAuthorizer.canCreate(BuildingRule.Scope.USER, null, null)) {
-            buildingRuleOwnerDTOs.add(new BuildingRuleOwnerDTO(BuildingRule.Scope.USER, null, null, null, null));
+        if (buildingRuleAuthorizer.canCreate(BuildingRule.Scope.USER, null)) {
+            buildingRuleOwnerDTOs.add(new BuildingRuleOwnerDTO(BuildingRule.Scope.USER, null, null));
         }
 
         for (Workspace workspace : getVisibleWorkspaces()) {
-            buildingRuleOwnerDTOs.addAll(getWorkspaceOwners(workspace));
+            if (buildingRuleAuthorizer.canCreate(BuildingRule.Scope.WORKSPACE, workspace.getId())) {
+                buildingRuleOwnerDTOs.add(
+                    new BuildingRuleOwnerDTO(BuildingRule.Scope.WORKSPACE, workspace.getId(), workspace.getName()));
+            }
         }
 
-        if (buildingRuleAuthorizer.canCreate(BuildingRule.Scope.ORGANIZATION, null, null)) {
-            buildingRuleOwnerDTOs.add(
-                new BuildingRuleOwnerDTO(BuildingRule.Scope.ORGANIZATION, null, null, null, null));
+        if (buildingRuleAuthorizer.canCreate(BuildingRule.Scope.ORGANIZATION, null)) {
+            buildingRuleOwnerDTOs.add(new BuildingRuleOwnerDTO(BuildingRule.Scope.ORGANIZATION, null, null));
         }
 
         return buildingRuleOwnerDTOs;
-    }
-
-    @Override
-    @PreAuthorize("@buildingRuleAuthorizer.isPlatformUser() and hasPermission(#workspaceId, 'Workspace', 'WORKFLOW_VIEW')")
-    public List<BuildingRuleProjectDTO> getBuildingRuleProjects(long workspaceId) {
-        List<Long> projectIds = buildingRuleService.getProjectIds();
-
-        if (projectIds.isEmpty()) {
-            return List.of();
-        }
-
-        return projectService.getProjects(projectIds)
-            .stream()
-            .filter(project -> Objects.equals(project.getWorkspaceId(), workspaceId))
-            .map(project -> new BuildingRuleProjectDTO(project.getId(), project.getName()))
-            .toList();
     }
 
     @Override
@@ -167,7 +126,6 @@ public class BuildingRuleFacadeImpl implements BuildingRuleFacade {
     public List<BuildingRuleDetailsDTO> getBuildingRules() {
         List<BuildingRule> sharedBuildingRules = buildingRuleService.getSharedBuildingRules();
 
-        Map<Long, Project> projects = getRuleProjects(sharedBuildingRules);
         Map<Long, Workspace> workspaces = getVisibleWorkspaces()
             .stream()
             .collect(Collectors.toMap(Workspace::getId, Function.identity()));
@@ -175,7 +133,7 @@ public class BuildingRuleFacadeImpl implements BuildingRuleFacade {
         Comparator<BuildingRuleDetailsDTO> scopeComparator = Comparator.comparing(BuildingRuleDetailsDTO::scope);
 
         return Stream.concat(sharedBuildingRules.stream(), getCurrentUserBuildingRules().stream())
-            .flatMap(buildingRule -> toBuildingRuleDetailsDTO(buildingRule, projects, workspaces).stream())
+            .flatMap(buildingRule -> toBuildingRuleDetailsDTO(buildingRule, workspaces).stream())
             .sorted(scopeComparator.reversed())
             .toList();
     }
@@ -188,11 +146,11 @@ public class BuildingRuleFacadeImpl implements BuildingRuleFacade {
 
     @Override
     @Audited(event = BuildingRuleAuditEvents.BUILDING_RULE_CHANGED, mapper = BuildingRuleAuditMapper.class)
-    @PreAuthorize("@buildingRuleAuthorizer.canEdit(#id) and @buildingRuleAuthorizer.canCreate(#scope, #workspaceId, #projectId)")
+    @PreAuthorize("@buildingRuleAuthorizer.canEdit(#id) and @buildingRuleAuthorizer.canCreate(#scope, #workspaceId)")
     public BuildingRule updateBuildingRule(
-        long id, BuildingRule.Scope scope, @Nullable Long workspaceId, @Nullable Long projectId, String text) {
+        long id, BuildingRule.Scope scope, @Nullable Long workspaceId, String text) {
 
-        return buildingRuleService.update(id, toBuildingRule(scope, workspaceId, projectId, text));
+        return buildingRuleService.update(id, toBuildingRule(scope, workspaceId, text));
     }
 
     @Override
@@ -219,22 +177,6 @@ public class BuildingRuleFacadeImpl implements BuildingRuleFacade {
         return user.getId();
     }
 
-    private Map<Long, Project> getRuleProjects(List<BuildingRule> buildingRules) {
-        List<Long> projectIds = buildingRules.stream()
-            .map(BuildingRule::getProjectId)
-            .filter(Objects::nonNull)
-            .distinct()
-            .toList();
-
-        if (projectIds.isEmpty()) {
-            return Map.of();
-        }
-
-        return projectService.getProjects(projectIds)
-            .stream()
-            .collect(Collectors.toMap(Project::getId, Function.identity()));
-    }
-
     private List<Workspace> getVisibleWorkspaces() {
         return workspaceService.getWorkspaces()
             .stream()
@@ -242,89 +184,35 @@ public class BuildingRuleFacadeImpl implements BuildingRuleFacade {
             .toList();
     }
 
-    private List<BuildingRuleOwnerDTO> getWorkspaceOwners(Workspace workspace) {
-        List<BuildingRuleOwnerDTO> buildingRuleOwnerDTOs = new ArrayList<>();
-
-        long workspaceId = workspace.getId();
-
-        if (buildingRuleAuthorizer.canCreate(BuildingRule.Scope.WORKSPACE, workspaceId, null)) {
-            buildingRuleOwnerDTOs.add(
-                new BuildingRuleOwnerDTO(
-                    BuildingRule.Scope.WORKSPACE, workspaceId, workspace.getName(), null, null));
-        }
-
-        List<Long> projectIds = projectService.getWorkspaceProjectIds(workspaceId)
-            .stream()
-            .filter(projectId -> buildingRuleAuthorizer.canCreate(BuildingRule.Scope.PROJECT, null, projectId))
-            .toList();
-
-        if (!projectIds.isEmpty()) {
-            for (Project project : projectService.getProjects(projectIds)) {
-                buildingRuleOwnerDTOs.add(
-                    new BuildingRuleOwnerDTO(
-                        BuildingRule.Scope.PROJECT, workspaceId, workspace.getName(), project.getId(),
-                        project.getName()));
-            }
-        }
-
-        return buildingRuleOwnerDTOs;
-    }
-
-    private BuildingRule toBuildingRule(
-        BuildingRule.Scope scope, @Nullable Long workspaceId, @Nullable Long projectId, String text) {
-
+    private BuildingRule toBuildingRule(BuildingRule.Scope scope, @Nullable Long workspaceId, String text) {
         return switch (scope) {
             case USER -> BuildingRule.ofUser(getCurrentUserId(), text);
-            case PROJECT -> BuildingRule.ofProject(Objects.requireNonNull(projectId, "projectId"), text);
             case WORKSPACE -> BuildingRule.ofWorkspace(Objects.requireNonNull(workspaceId, "workspaceId"), text);
             case ORGANIZATION -> BuildingRule.ofOrganization(text);
         };
     }
 
     private Optional<BuildingRuleDetailsDTO> toBuildingRuleDetailsDTO(
-        BuildingRule buildingRule, Map<Long, Project> projects, Map<Long, Workspace> workspaces) {
+        BuildingRule buildingRule, Map<Long, Workspace> workspaces) {
 
         BuildingRule.Scope scope = buildingRule.getScope();
-        Long projectId = buildingRule.getProjectId();
         Long workspaceId = buildingRule.getWorkspaceId();
-
-        Project project = projectId == null ? null : projects.get(projectId);
-
-        if (project != null) {
-            workspaceId = project.getWorkspaceId();
-        }
 
         Workspace workspace = workspaceId == null ? null : workspaces.get(workspaceId);
 
-        boolean workspaceRule = scope == BuildingRule.Scope.PROJECT || scope == BuildingRule.Scope.WORKSPACE;
-
-        if (workspaceRule && workspace == null) {
+        if (scope == BuildingRule.Scope.WORKSPACE && workspace == null) {
             return Optional.empty();
         }
 
         return Optional.of(
             new BuildingRuleDetailsDTO(
-                buildingRule.getId(), buildingRule.getText(),
-                buildingRuleAuthorizer.canCreate(scope, workspaceId, projectId), scope, workspaceId,
-                workspace == null ? null : workspace.getName(), projectId,
-                project == null ? null : project.getName()));
+                buildingRule.getId(), buildingRule.getText(), buildingRuleAuthorizer.canCreate(scope, workspaceId),
+                scope, workspaceId, workspace == null ? null : workspace.getName()));
     }
 
     private BuildingRuleGroupDTO toBuildingRuleGroupDTO(
-        BuildingRule.Scope scope, long workspaceId, @Nullable Long projectId, List<BuildingRule> buildingRules) {
+        BuildingRule.Scope scope, long workspaceId, List<BuildingRule> buildingRules) {
 
-        return new BuildingRuleGroupDTO(
-            scope, buildingRuleAuthorizer.canCreate(scope, workspaceId, projectId), buildingRules);
-    }
-
-    private void verifyProjectWorkspace(long projectId, long workspaceId) {
-        boolean workspaceProject = projectService.fetchProject(projectId)
-            .map(Project::getWorkspaceId)
-            .filter(projectWorkspaceId -> projectWorkspaceId == workspaceId)
-            .isPresent();
-
-        if (!workspaceProject) {
-            throw new AccessDeniedException("The project is not in workspace " + workspaceId);
-        }
+        return new BuildingRuleGroupDTO(scope, buildingRuleAuthorizer.canCreate(scope, workspaceId), buildingRules);
     }
 }

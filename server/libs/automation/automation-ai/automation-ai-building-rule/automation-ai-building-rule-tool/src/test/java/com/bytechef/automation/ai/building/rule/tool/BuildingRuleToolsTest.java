@@ -19,8 +19,6 @@ package com.bytechef.automation.ai.building.rule.tool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
@@ -29,7 +27,6 @@ import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import com.bytechef.automation.ai.building.rule.agent.BuildingRuleToolCallbacksImpl;
 import com.bytechef.automation.ai.building.rule.domain.BuildingRule;
 import com.bytechef.automation.ai.building.rule.dto.BuildingRuleGroupDTO;
-import com.bytechef.automation.ai.building.rule.dto.BuildingRuleProjectDTO;
 import com.bytechef.automation.ai.building.rule.facade.BuildingRuleFacade;
 import com.bytechef.automation.ai.building.rule.service.BuildingRuleSettingsService;
 import com.bytechef.automation.ai.building.rule.tool.config.BuildingRuleMcpContributorConfiguration;
@@ -60,34 +57,23 @@ class BuildingRuleToolsTest {
 
     @Test
     void testGetBuildingRulesReadsTheWorkspaceOfTheRun() {
-        when(buildingRuleFacade.getBuildingRuleGroups(1, null)).thenReturn(
+        when(buildingRuleFacade.getBuildingRuleGroups(1)).thenReturn(
             List.of(
                 new BuildingRuleGroupDTO(
                     BuildingRule.Scope.ORGANIZATION, false, List.of(BuildingRule.ofOrganization("rule"))),
                 new BuildingRuleGroupDTO(BuildingRule.Scope.USER, true, List.of())));
-        when(buildingRuleFacade.getBuildingRuleProjects(1))
-            .thenReturn(List.of(new BuildingRuleProjectDTO(3, "Orders")));
 
         ReadBuildingRuleTools.BuildingRules buildingRules = readBuildingRuleTools.getBuildingRules(
-            null, null, createToolContext());
+            null, createToolContext());
 
         assertThat(buildingRules.ruleGroups())
             .containsExactly(new ReadBuildingRuleTools.RuleGroup(BuildingRule.Scope.ORGANIZATION, List.of("rule")));
-        assertThat(buildingRules.projectsWithRules()).containsExactly(new BuildingRuleProjectDTO(3, "Orders"));
-    }
-
-    @Test
-    void testGetBuildingRulesOfAProjectListsNoOtherProjects() {
-        readBuildingRuleTools.getBuildingRules(null, 3L, createToolContext());
-
-        verify(buildingRuleFacade).getBuildingRuleGroups(1, 3L);
-        verify(buildingRuleFacade, never()).getBuildingRuleProjects(1);
     }
 
     @Test
     void testGetBuildingRulesNeedsAWorkspace() {
         assertThatIllegalArgumentException()
-            .isThrownBy(() -> readBuildingRuleTools.getBuildingRules(null, null, new ToolContext(Map.of())))
+            .isThrownBy(() -> readBuildingRuleTools.getBuildingRules(null, new ToolContext(Map.of())))
             .withMessageContaining("workspaceId");
     }
 
@@ -96,12 +82,12 @@ class BuildingRuleToolsTest {
         SuggestBuildingRuleTools suggestBuildingRuleTools = new SuggestBuildingRuleTools();
 
         SuggestBuildingRuleTools.BuildingRuleSuggestion buildingRuleSuggestion =
-            suggestBuildingRuleTools.suggestBuildingRule(" Always add an error handler ", BuildingRule.Scope.USER, 3L);
+            suggestBuildingRuleTools.suggestBuildingRule(" Always add an error handler ", BuildingRule.Scope.USER);
 
         assertThat(buildingRuleSuggestion.kind()).isEqualTo("building-rule-suggestion");
         assertThat(buildingRuleSuggestion.suggestionId()).isNotBlank();
         assertThat(buildingRuleSuggestion.text()).isEqualTo("Always add an error handler");
-        assertThat(buildingRuleSuggestion.projectId()).isEqualTo(3);
+        assertThat(buildingRuleSuggestion.scope()).isEqualTo(BuildingRule.Scope.USER);
         assertThat(buildingRuleSuggestion.nextStep()).contains("Nothing is saved yet");
     }
 

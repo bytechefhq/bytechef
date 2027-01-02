@@ -21,18 +21,13 @@ import com.bytechef.ai.tool.rule.BuildingRulePromptProvider;
 import com.bytechef.automation.ai.building.rule.domain.BuildingRule;
 import com.bytechef.automation.ai.building.rule.service.BuildingRuleService;
 import com.bytechef.automation.ai.building.rule.service.BuildingRuleSettingsService;
-import com.bytechef.automation.configuration.domain.Project;
-import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
-import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -81,17 +76,15 @@ public class BuildingRulePromptProviderImpl implements BuildingRulePromptProvide
 
     private final BuildingRuleService buildingRuleService;
     private final BuildingRuleSettingsService buildingRuleSettingsService;
-    private final ProjectService projectService;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public BuildingRulePromptProviderImpl(
         BuildingRuleService buildingRuleService, BuildingRuleSettingsService buildingRuleSettingsService,
-        ProjectService projectService, UserService userService) {
+        UserService userService) {
 
         this.buildingRuleService = buildingRuleService;
         this.buildingRuleSettingsService = buildingRuleSettingsService;
-        this.projectService = projectService;
         this.userService = userService;
     }
 
@@ -100,10 +93,10 @@ public class BuildingRulePromptProviderImpl implements BuildingRulePromptProvide
         return fetchPrompt(
             buildingRuleContext,
             () -> {
-                String rulesSection = getRulesSection(buildingRuleContext, CHAT_PRECEDENCE, toolsAvailable);
+                String rulesSection = getRulesSection(buildingRuleContext, CHAT_PRECEDENCE);
 
                 String suggestionSection = toolsAvailable && buildingRuleSettingsService.isSuggestionsEnabled()
-                    ? getProjectSection(buildingRuleContext) + SUGGESTION : "";
+                    ? SUGGESTION : "";
 
                 return rulesSection + suggestionSection;
             });
@@ -112,7 +105,7 @@ public class BuildingRulePromptProviderImpl implements BuildingRulePromptProvide
     @Override
     public Optional<String> fetchSubAgentPrompt(BuildingRuleContext buildingRuleContext) {
         return fetchPrompt(
-            buildingRuleContext, () -> getRulesSection(buildingRuleContext, SUB_AGENT_PRECEDENCE, true));
+            buildingRuleContext, () -> getRulesSection(buildingRuleContext, SUB_AGENT_PRECEDENCE));
     }
 
     private Optional<String> fetchPrompt(BuildingRuleContext buildingRuleContext, Supplier<String> promptSupplier) {
@@ -125,18 +118,15 @@ public class BuildingRulePromptProviderImpl implements BuildingRulePromptProvide
             return prompt.isEmpty() ? Optional.empty() : Optional.of(HEADING + prompt);
         } catch (RuntimeException exception) {
             log.error(
-                "The building rules could not be read, the agent runs without them (workspaceId={}, workflowId={})",
-                buildingRuleContext.workspaceId(), buildingRuleContext.workflowId(), exception);
+                "The building rules could not be read, the agent runs without them (workspaceId={})",
+                buildingRuleContext.workspaceId(), exception);
 
             return Optional.empty();
         }
     }
 
-    private String getRulesSection(
-        BuildingRuleContext buildingRuleContext, String precedence, boolean toolsAvailable) {
-
+    private String getRulesSection(BuildingRuleContext buildingRuleContext, String precedence) {
         Long workspaceId = buildingRuleContext.workspaceId();
-        Project project = fetchProject(buildingRuleContext);
         Long userId = getUserId(buildingRuleContext);
 
         StringBuilder rules = new StringBuilder();
@@ -147,61 +137,11 @@ public class BuildingRulePromptProviderImpl implements BuildingRulePromptProvide
             appendRules(rules, "Workspace", buildingRuleService.getWorkspaceBuildingRules(workspaceId));
         }
 
-        if (project != null) {
-            appendRules(
-                rules, "Project " + describe(project), buildingRuleService.getProjectBuildingRules(project.getId()));
-        }
-
         if (userId != null) {
             appendRules(rules, "Personal rules of the user", buildingRuleService.getUserBuildingRules(userId));
         }
 
-        if (project == null && workspaceId != null && toolsAvailable) {
-            appendOtherProjects(rules, workspaceId);
-        }
-
         return rules.isEmpty() ? "" : INTRODUCTION + precedence + LIMITS + rules;
-    }
-
-    private void appendOtherProjects(StringBuilder rules, long workspaceId) {
-        List<Long> projectIds = buildingRuleService.getProjectIds();
-
-        if (projectIds.isEmpty()) {
-            return;
-        }
-
-        String projects = projectService.getProjects(projectIds)
-            .stream()
-            .filter(project -> Objects.equals(project.getWorkspaceId(), workspaceId))
-            .map(BuildingRulePromptProviderImpl::describe)
-            .collect(Collectors.joining(", "));
-
-        if (!projects.isEmpty()) {
-            rules.append("\n### Projects with their own rules\n\n")
-                .append("Before you build or change something in one of these projects, call getBuildingRules with ")
-                .append("its projectId: ")
-                .append(projects)
-                .append(".\n");
-        }
-    }
-
-    private String getProjectSection(BuildingRuleContext buildingRuleContext) {
-        Project project = fetchProject(buildingRuleContext);
-
-        return project == null ? "" : "\nThis chat is about the project " + describe(project) + ".\n";
-    }
-
-    private @Nullable Project fetchProject(BuildingRuleContext buildingRuleContext) {
-        String workflowId = buildingRuleContext.workflowId();
-        Long workspaceId = buildingRuleContext.workspaceId();
-
-        if (StringUtils.isBlank(workflowId) || workspaceId == null) {
-            return null;
-        }
-
-        return projectService.fetchWorkflowProject(workflowId)
-            .filter(project -> Objects.equals(project.getWorkspaceId(), workspaceId))
-            .orElse(null);
     }
 
     private @Nullable Long getUserId(BuildingRuleContext buildingRuleContext) {
@@ -230,9 +170,5 @@ public class BuildingRulePromptProviderImpl implements BuildingRulePromptProvide
                 .append(buildingRule.getText())
                 .append("\n");
         }
-    }
-
-    private static String describe(Project project) {
-        return "\"%s\" (projectId %d)".formatted(StringUtils.normalizeSpace(project.getName()), project.getId());
     }
 }

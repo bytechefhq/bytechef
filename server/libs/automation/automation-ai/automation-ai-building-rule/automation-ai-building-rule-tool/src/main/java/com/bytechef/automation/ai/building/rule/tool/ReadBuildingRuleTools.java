@@ -18,7 +18,6 @@ package com.bytechef.automation.ai.building.rule.tool;
 
 import com.bytechef.automation.ai.building.rule.domain.BuildingRule;
 import com.bytechef.automation.ai.building.rule.dto.BuildingRuleGroupDTO;
-import com.bytechef.automation.ai.building.rule.dto.BuildingRuleProjectDTO;
 import com.bytechef.automation.ai.building.rule.facade.BuildingRuleFacade;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
@@ -51,18 +50,12 @@ public class ReadBuildingRuleTools {
     }
 
     @Tool(
-        description = "Read the standing rules the organization, the workspace, a project and the user set for " +
-            "building workflows and agents. Call it before you build or change a workflow or an agent, with the " +
-            "projectId when you work in a project. Without a projectId it also lists the projects that have their " +
-            "own rules.")
+        description = "Read the standing rules the organization, the workspace and the user set for building " +
+            "workflows and agents. Call it before you build or change a workflow or an agent.")
     public BuildingRules getBuildingRules(
         @ToolParam(
             required = false,
             description = AutomationToolInvocationContext.WORKSPACE_ID_DESCRIPTION) @Nullable Long workspaceId,
-        @ToolParam(
-            required = false,
-            description = "The id of the project you build in. Leave it out when there is none yet") //
-        @Nullable Long projectId,
         ToolContext toolContext) {
 
         Long resolvedWorkspaceId = AutomationToolInvocationContext.resolveWorkspaceId(
@@ -73,17 +66,14 @@ public class ReadBuildingRuleTools {
                 "workspaceId is required - call listWorkspaces to find the workspace id.");
         }
 
-        List<RuleGroup> ruleGroups = buildingRuleFacade.getBuildingRuleGroups(resolvedWorkspaceId, projectId)
+        List<RuleGroup> ruleGroups = buildingRuleFacade.getBuildingRuleGroups(resolvedWorkspaceId)
             .stream()
             .filter(buildingRuleGroupDTO -> !buildingRuleGroupDTO.buildingRules()
                 .isEmpty())
             .map(ReadBuildingRuleTools::toRuleGroup)
             .toList();
 
-        List<BuildingRuleProjectDTO> projectsWithRules = projectId == null
-            ? buildingRuleFacade.getBuildingRuleProjects(resolvedWorkspaceId) : List.of();
-
-        return new BuildingRules(NOTE, ruleGroups, projectsWithRules);
+        return new BuildingRules(NOTE, ruleGroups);
     }
 
     private static RuleGroup toRuleGroup(BuildingRuleGroupDTO buildingRuleGroupDTO) {
@@ -95,11 +85,9 @@ public class ReadBuildingRuleTools {
                 .toList());
     }
 
-    public record BuildingRules(
-        String note, List<RuleGroup> ruleGroups, List<BuildingRuleProjectDTO> projectsWithRules) {
+    public record BuildingRules(String note, List<RuleGroup> ruleGroups) {
 
         public BuildingRules {
-            projectsWithRules = List.copyOf(projectsWithRules);
             ruleGroups = List.copyOf(ruleGroups);
         }
     }

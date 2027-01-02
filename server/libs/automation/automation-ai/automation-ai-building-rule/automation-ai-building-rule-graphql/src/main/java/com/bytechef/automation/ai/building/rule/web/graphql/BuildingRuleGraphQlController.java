@@ -43,10 +43,8 @@ public class BuildingRuleGraphQlController {
     }
 
     @QueryMapping
-    public List<BuildingRuleGroupDTO> buildingRuleGroups(
-        @Argument long workspaceId, @Argument @Nullable Long projectId) {
-
-        return buildingRuleFacade.getBuildingRuleGroups(workspaceId, projectId);
+    public List<BuildingRuleGroupDTO> buildingRuleGroups(@Argument long workspaceId) {
+        return buildingRuleFacade.getBuildingRuleGroups(workspaceId);
     }
 
     @QueryMapping
@@ -66,8 +64,7 @@ public class BuildingRuleGraphQlController {
 
     @MutationMapping
     public BuildingRule createBuildingRule(@Argument BuildingRuleInput input) {
-        return buildingRuleFacade.createBuildingRule(
-            input.scope(), input.workspaceId(), input.projectId(), input.text());
+        return buildingRuleFacade.createBuildingRule(input.scope(), input.workspaceId(), input.text());
     }
 
     @MutationMapping
@@ -79,8 +76,7 @@ public class BuildingRuleGraphQlController {
 
     @MutationMapping
     public BuildingRule updateBuildingRule(@Argument long id, @Argument BuildingRuleInput input) {
-        return buildingRuleFacade.updateBuildingRule(
-            id, input.scope(), input.workspaceId(), input.projectId(), input.text());
+        return buildingRuleFacade.updateBuildingRule(id, input.scope(), input.workspaceId(), input.text());
     }
 
     @MutationMapping
@@ -88,7 +84,6 @@ public class BuildingRuleGraphQlController {
         return buildingRuleFacade.updateSuggestionsEnabled(enabled);
     }
 
-    public record BuildingRuleInput(
-        BuildingRule.Scope scope, @Nullable Long workspaceId, @Nullable Long projectId, String text) {
+    public record BuildingRuleInput(BuildingRule.Scope scope, @Nullable Long workspaceId, String text) {
     }
 }

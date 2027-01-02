@@ -744,7 +744,7 @@ class CopilotSpringAIAgentTest {
 
             when(
                 buildingRulePromptProvider.fetchChatPrompt(
-                    new BuildingRuleContext("acme", 7L, 1L, "workflow"), true))
+                    new BuildingRuleContext("acme", 7L, 1L), true))
                         .thenReturn(Optional.of("RULES 100%s"));
             when(buildingRuleToolCallbacks.getChatToolCallbacks()).thenReturn(List.of(buildingRuleToolCallback));
 
@@ -817,7 +817,6 @@ class CopilotSpringAIAgentTest {
             state.set(CopilotConstants.STATE_AUTHENTICATED_USER_ID, 7L);
             state.set(CopilotConstants.STATE_TENANT_ID, "acme");
             state.set(CopilotConstants.STATE_WORKSPACE_ID, 1L);
-            state.set("workflowId", "workflow");
 
             return state;
         }

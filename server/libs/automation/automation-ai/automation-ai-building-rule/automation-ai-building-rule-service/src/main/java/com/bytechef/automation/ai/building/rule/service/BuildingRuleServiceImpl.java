@@ -74,18 +74,6 @@ public class BuildingRuleServiceImpl implements BuildingRuleService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<BuildingRule> getProjectBuildingRules(long projectId) {
-        return buildingRuleRepository.findAllByProjectIdOrderById(projectId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Long> getProjectIds() {
-        return buildingRuleRepository.findAllProjectIds();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public List<BuildingRule> getSharedBuildingRules() {
         return buildingRuleRepository.findAllByScopeNotOrderById(BuildingRule.Scope.USER.ordinal());
     }
@@ -123,7 +111,6 @@ public class BuildingRuleServiceImpl implements BuildingRuleService {
     private List<BuildingRule> getOwnerBuildingRules(BuildingRule buildingRule) {
         return switch (buildingRule.getScope()) {
             case USER -> getUserBuildingRules(Objects.requireNonNull(buildingRule.getUserId(), "userId"));
-            case PROJECT -> getProjectBuildingRules(Objects.requireNonNull(buildingRule.getProjectId(), "projectId"));
             case WORKSPACE -> getWorkspaceBuildingRules(
                 Objects.requireNonNull(buildingRule.getWorkspaceId(), "workspaceId"));
             case ORGANIZATION -> getOrganizationBuildingRules();

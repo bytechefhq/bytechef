@@ -44,16 +44,16 @@ class BuildingRuleAuditMapperTest {
     void testCreate() {
         Map<String, @Nullable Object> arguments = new HashMap<>();
 
-        arguments.put("scope", BuildingRule.Scope.PROJECT);
-        arguments.put("projectId", 3L);
+        arguments.put("scope", BuildingRule.Scope.WORKSPACE);
+        arguments.put("workspaceId", 3L);
         arguments.put("text", SECRET_TEXT);
 
-        BuildingRule buildingRule = BuildingRule.ofProject(3, SECRET_TEXT);
+        BuildingRule buildingRule = BuildingRule.ofWorkspace(3, SECRET_TEXT);
 
         buildingRule.setId(5L);
 
         assertThat(map(arguments, buildingRule)).containsExactlyInAnyOrderEntriesOf(
-            Map.of("action", "created", "ruleId", "5", "scope", "PROJECT", "projectId", "3"));
+            Map.of("action", "created", "ruleId", "5", "scope", "WORKSPACE", "workspaceId", "3"));
     }
 
     @Test
@@ -68,7 +68,7 @@ class BuildingRuleAuditMapperTest {
 
     @Test
     void testUpdateRecordsWhereAMovedRuleWas() {
-        BuildingRule previousBuildingRule = BuildingRule.ofProject(3, SECRET_TEXT);
+        BuildingRule previousBuildingRule = BuildingRule.ofWorkspace(3, SECRET_TEXT);
 
         when(buildingRuleService.fetchBuildingRule(5)).thenReturn(Optional.of(previousBuildingRule));
 
@@ -79,7 +79,7 @@ class BuildingRuleAuditMapperTest {
         assertThat(map(Map.of("id", 5L, "text", SECRET_TEXT), buildingRule)).containsExactlyInAnyOrderEntriesOf(
             Map.of(
                 "action", "updated", "ruleId", "5", "scope", "WORKSPACE", "workspaceId", "1", "previousScope",
-                "PROJECT", "previousProjectId", "3"));
+                "WORKSPACE", "previousWorkspaceId", "3"));
     }
 
     @Test

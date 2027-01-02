@@ -16,7 +16,6 @@
 
 package com.bytechef.automation.configuration.tool.util;
 
-import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -65,10 +64,7 @@ public final class WorkflowPersistCaptureUtils {
         Matcher leadingWorkflowIdMatcher = LEADING_WORKFLOW_ID_PATTERN.matcher(request);
 
         if (workflowIds.size() == 1 && leadingWorkflowIdMatcher.find()) {
-            String workflowId = leadingWorkflowIdMatcher.group(1);
-
-            context.put(ScopedToolContextKeys.TOOL_CONTEXT_WORKFLOW_ID_KEY, workflowId);
-            context.put(TARGET_WORKFLOW_ID_KEY, workflowId);
+            context.put(TARGET_WORKFLOW_ID_KEY, leadingWorkflowIdMatcher.group(1));
         }
 
         return context;

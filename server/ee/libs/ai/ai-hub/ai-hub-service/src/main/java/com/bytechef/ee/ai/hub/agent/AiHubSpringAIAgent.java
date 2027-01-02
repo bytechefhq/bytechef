@@ -664,7 +664,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
         return new BuildingRuleContext(
             StringUtils.asString(state.get(AiHubStateKeys.VERIFIED_TENANT_ID)), userId,
-            NumberUtils.asLong(state.get(AiHubStateKeys.VERIFIED_WORKSPACE_ID)), null);
+            NumberUtils.asLong(state.get(AiHubStateKeys.VERIFIED_WORKSPACE_ID)));
     }
 
     private static String appliedSkillsSection(@Nullable State state) {

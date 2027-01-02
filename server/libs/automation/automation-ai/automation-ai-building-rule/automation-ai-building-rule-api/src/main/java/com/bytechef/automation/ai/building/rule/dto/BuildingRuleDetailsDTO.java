@@ -24,5 +24,5 @@ import org.jspecify.annotations.Nullable;
  */
 public record BuildingRuleDetailsDTO(
     long id, String text, boolean editable, BuildingRule.Scope scope, @Nullable Long workspaceId,
-    @Nullable String workspaceName, @Nullable Long projectId, @Nullable String projectName) {
+    @Nullable String workspaceName) {
 }

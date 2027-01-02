@@ -23,6 +23,5 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public record BuildingRuleOwnerDTO(
-    BuildingRule.Scope scope, @Nullable Long workspaceId, @Nullable String workspaceName, @Nullable Long projectId,
-    @Nullable String projectName) {
+    BuildingRule.Scope scope, @Nullable Long workspaceId, @Nullable String workspaceName) {
 }

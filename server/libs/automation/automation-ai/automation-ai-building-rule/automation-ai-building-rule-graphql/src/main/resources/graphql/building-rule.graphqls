@@ -1,5 +1,5 @@
 extend type Query {
-    buildingRuleGroups(workspaceId: ID!, projectId: ID): [BuildingRuleGroup!]!
+    buildingRuleGroups(workspaceId: ID!): [BuildingRuleGroup!]!
     buildingRuleOwners: [BuildingRuleOwner!]!
     buildingRules: [BuildingRuleDetails!]!
     buildingRuleSuggestionsEnabled: Boolean!
@@ -25,16 +25,12 @@ type BuildingRuleDetails {
     scope: BuildingRuleScope!
     workspaceId: ID
     workspaceName: String
-    projectId: ID
-    projectName: String
 }
 
 type BuildingRuleOwner {
     scope: BuildingRuleScope!
     workspaceId: ID
     workspaceName: String
-    projectId: ID
-    projectName: String
 }
 
 type BuildingRuleGroup {
@@ -45,7 +41,6 @@ type BuildingRuleGroup {
 
 enum BuildingRuleScope {
     USER
-    PROJECT
     WORKSPACE
     ORGANIZATION
 }
@@ -53,6 +48,5 @@ enum BuildingRuleScope {
 input BuildingRuleInput {
     scope: BuildingRuleScope!
     workspaceId: ID
-    projectId: ID
     text: String!
 }

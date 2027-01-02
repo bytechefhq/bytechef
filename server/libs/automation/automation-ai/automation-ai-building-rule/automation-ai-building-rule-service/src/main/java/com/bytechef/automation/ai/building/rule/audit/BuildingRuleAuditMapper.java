@@ -98,12 +98,6 @@ public class BuildingRuleAuditMapper implements AuditMapper {
         if (workspaceId != null) {
             data.put("workspaceId", String.valueOf(workspaceId));
         }
-
-        Long projectId = buildingRule.getProjectId();
-
-        if (projectId != null) {
-            data.put("projectId", String.valueOf(projectId));
-        }
     }
 
     private static void putPreviousOwner(Map<String, String> data, BuildingRule buildingRule) {
@@ -115,12 +109,6 @@ public class BuildingRuleAuditMapper implements AuditMapper {
 
         if (workspaceId != null) {
             data.put("previousWorkspaceId", String.valueOf(workspaceId));
-        }
-
-        Long projectId = buildingRule.getProjectId();
-
-        if (projectId != null) {
-            data.put("previousProjectId", String.valueOf(projectId));
         }
     }
 }

@@ -18,7 +18,6 @@ package com.bytechef.automation.ai.building.rule.tool;
 
 import com.bytechef.automation.ai.building.rule.domain.BuildingRule;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
@@ -45,18 +44,14 @@ public class SuggestBuildingRuleTools {
                 "without names of people, keys or passwords") String rule,
         @ToolParam(
             description = "Where it applies: USER when it is the user's own preference or you are not sure, " +
-                "PROJECT, WORKSPACE or ORGANIZATION only when the user said so") BuildingRule.Scope scope,
-        @ToolParam(
-            required = false,
-            description = "The id of the project this chat is about, when there is one") @Nullable Long projectId) {
+                "WORKSPACE or ORGANIZATION only when the user said so") BuildingRule.Scope scope) {
 
         String suggestionId = String.valueOf(UUID.randomUUID());
 
-        return new BuildingRuleSuggestion(KIND, suggestionId, rule.strip(), scope, projectId, NEXT_STEP);
+        return new BuildingRuleSuggestion(KIND, suggestionId, rule.strip(), scope, NEXT_STEP);
     }
 
     public record BuildingRuleSuggestion(
-        String kind, String suggestionId, String text, BuildingRule.Scope scope, @Nullable Long projectId,
-        String nextStep) {
+        String kind, String suggestionId, String text, BuildingRule.Scope scope, String nextStep) {
     }
 }

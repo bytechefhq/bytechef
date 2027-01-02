@@ -424,8 +424,7 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
 
         return new BuildingRuleContext(
             StringUtils.asString(state.get(CopilotConstants.STATE_TENANT_ID)), userId,
-            NumberUtils.asLong(state.get(CopilotConstants.STATE_WORKSPACE_ID)),
-            StringUtils.asString(state.get("workflowId")));
+            NumberUtils.asLong(state.get(CopilotConstants.STATE_WORKSPACE_ID)));
     }
 
     private static boolean isPlatformUserRun(RunAgentInput input) {

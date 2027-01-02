@@ -33,7 +33,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class BuildingRuleAuthorizer {
 
-    private static final String PROJECT_SCOPE = "PROJECT_SETTINGS";
     private static final String WORKSPACE_ROLE = "ADMIN";
 
     private final BuildingRuleService buildingRuleService;
@@ -49,15 +48,13 @@ public class BuildingRuleAuthorizer {
         this.userService = userService;
     }
 
-    public boolean canCreate(BuildingRule.Scope scope, @Nullable Long workspaceId, @Nullable Long projectId) {
+    public boolean canCreate(BuildingRule.Scope scope, @Nullable Long workspaceId) {
         if (!isPlatformUser()) {
             return false;
         }
 
         return switch (scope) {
             case USER -> fetchCurrentUserId() != null;
-            case PROJECT -> projectId != null
-                && permissionService.hasWorkspaceScopeForProject(projectId, PROJECT_SCOPE);
             case WORKSPACE -> workspaceId != null && permissionService.hasWorkspaceRole(workspaceId, WORKSPACE_ROLE);
             case ORGANIZATION -> permissionService.isTenantAdmin();
         };
@@ -80,7 +77,7 @@ public class BuildingRuleAuthorizer {
             return false;
         }
 
-        return canCreate(scope, buildingRule.getWorkspaceId(), buildingRule.getProjectId());
+        return canCreate(scope, buildingRule.getWorkspaceId());
     }
 
     private @Nullable Long fetchCurrentUserId() {

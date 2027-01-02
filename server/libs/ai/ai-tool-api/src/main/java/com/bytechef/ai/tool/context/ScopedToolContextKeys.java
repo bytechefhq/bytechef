@@ -27,7 +27,6 @@ public final class ScopedToolContextKeys {
     public static final String TOOL_CONTEXT_PROJECT_OWNER_KEY = "bytechef.automationTool.projectOwner";
     public static final String TOOL_CONTEXT_THREAD_ID_KEY = "bytechef.automationTool.threadId";
     public static final String TOOL_CONTEXT_USER_ID_KEY = "bytechef.automationTool.userId";
-    public static final String TOOL_CONTEXT_WORKFLOW_ID_KEY = "bytechef.automationTool.workflowId";
     public static final String TOOL_CONTEXT_WORKSPACE_ID_KEY = "bytechef.automationTool.workspaceId";
 
     private ScopedToolContextKeys() {

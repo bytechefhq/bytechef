@@ -21,6 +21,5 @@ import org.jspecify.annotations.Nullable;
 /**
  * @author Ivica Cardic
  */
-public record BuildingRuleContext(
-    @Nullable String tenantId, @Nullable Long userId, @Nullable Long workspaceId, @Nullable String workflowId) {
+public record BuildingRuleContext(@Nullable String tenantId, @Nullable Long userId, @Nullable Long workspaceId) {
 }

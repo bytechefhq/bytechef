@@ -18,7 +18,6 @@ package com.bytechef.automation.configuration.tool.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -36,7 +35,6 @@ class WorkflowPersistCaptureUtilsTest {
             new HashMap<>(), "Workflow " + WORKFLOW_ID + " in project 1160: build a chat agent.");
 
         assertThat(WorkflowPersistCaptureUtils.fetchTargetWorkflowId(context)).isEqualTo(WORKFLOW_ID);
-        assertThat(context).containsEntry(ScopedToolContextKeys.TOOL_CONTEXT_WORKFLOW_ID_KEY, WORKFLOW_ID);
     }
 
     @Test
@@ -45,7 +43,6 @@ class WorkflowPersistCaptureUtilsTest {
             new HashMap<>(), "Copy " + WORKFLOW_ID + " into 7def9ada-e86c-4a40-b690-d693cdce6560.");
 
         assertThat(WorkflowPersistCaptureUtils.fetchTargetWorkflowId(context)).isNull();
-        assertThat(context).doesNotContainKey(ScopedToolContextKeys.TOOL_CONTEXT_WORKFLOW_ID_KEY);
     }
 
     @Test

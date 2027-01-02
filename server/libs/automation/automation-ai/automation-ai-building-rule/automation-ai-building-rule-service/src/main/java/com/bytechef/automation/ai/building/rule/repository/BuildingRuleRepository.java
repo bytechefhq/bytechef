@@ -18,7 +18,6 @@ package com.bytechef.automation.ai.building.rule.repository;
 
 import com.bytechef.automation.ai.building.rule.domain.BuildingRule;
 import java.util.List;
-import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.ListCrudRepository;
 import org.springframework.stereotype.Repository;
 
@@ -28,8 +27,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface BuildingRuleRepository extends ListCrudRepository<BuildingRule, Long> {
 
-    List<BuildingRule> findAllByProjectIdOrderById(long projectId);
-
     List<BuildingRule> findAllByScopeOrderById(int scope);
 
     List<BuildingRule> findAllByScopeNotOrderById(int scope);
@@ -37,7 +34,4 @@ public interface BuildingRuleRepository extends ListCrudRepository<BuildingRule,
     List<BuildingRule> findAllByUserIdOrderById(long userId);
 
     List<BuildingRule> findAllByWorkspaceIdOrderById(long workspaceId);
-
-    @Query("SELECT DISTINCT project_id FROM building_rule WHERE project_id IS NOT NULL ORDER BY project_id")
-    List<Long> findAllProjectIds();
 }

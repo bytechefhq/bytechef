@@ -46,9 +46,6 @@ public class BuildingRule {
     @Column("user_id")
     private @Nullable Long userId;
 
-    @Column("project_id")
-    private @Nullable Long projectId;
-
     @Column("workspace_id")
     private @Nullable Long workspaceId;
 
@@ -77,30 +74,23 @@ public class BuildingRule {
     private BuildingRule() {
     }
 
-    private BuildingRule(
-        Scope scope, @Nullable Long userId, @Nullable Long projectId, @Nullable Long workspaceId, String text) {
-
+    private BuildingRule(Scope scope, @Nullable Long userId, @Nullable Long workspaceId, String text) {
         this.scope = scope.ordinal();
         this.userId = userId;
-        this.projectId = projectId;
         this.workspaceId = workspaceId;
         this.text = text;
     }
 
     public static BuildingRule ofOrganization(String text) {
-        return new BuildingRule(Scope.ORGANIZATION, null, null, null, text);
-    }
-
-    public static BuildingRule ofProject(long projectId, String text) {
-        return new BuildingRule(Scope.PROJECT, null, projectId, null, text);
+        return new BuildingRule(Scope.ORGANIZATION, null, null, text);
     }
 
     public static BuildingRule ofUser(long userId, String text) {
-        return new BuildingRule(Scope.USER, userId, null, null, text);
+        return new BuildingRule(Scope.USER, userId, null, text);
     }
 
     public static BuildingRule ofWorkspace(long workspaceId, String text) {
-        return new BuildingRule(Scope.WORKSPACE, null, null, workspaceId, text);
+        return new BuildingRule(Scope.WORKSPACE, null, workspaceId, text);
     }
 
     @Override
@@ -133,10 +123,6 @@ public class BuildingRule {
         return userId;
     }
 
-    public @Nullable Long getProjectId() {
-        return projectId;
-    }
-
     public @Nullable Long getWorkspaceId() {
         return workspaceId;
     }
@@ -167,7 +153,7 @@ public class BuildingRule {
 
     public boolean isSameOwner(BuildingRule buildingRule) {
         return scope == buildingRule.scope && Objects.equals(userId, buildingRule.userId) &&
-            Objects.equals(projectId, buildingRule.projectId) && Objects.equals(workspaceId, buildingRule.workspaceId);
+            Objects.equals(workspaceId, buildingRule.workspaceId);
     }
 
     public void setId(Long id) {
@@ -177,7 +163,6 @@ public class BuildingRule {
     public void setOwner(BuildingRule buildingRule) {
         this.scope = buildingRule.scope;
         this.userId = buildingRule.userId;
-        this.projectId = buildingRule.projectId;
         this.workspaceId = buildingRule.workspaceId;
     }
 
@@ -191,13 +176,12 @@ public class BuildingRule {
             "id=" + id +
             ", scope=" + getScope() +
             ", userId=" + userId +
-            ", projectId=" + projectId +
             ", workspaceId=" + workspaceId +
             ", version=" + version +
             '}';
     }
 
     public enum Scope {
-        USER, PROJECT, WORKSPACE, ORGANIZATION
+        USER, WORKSPACE, ORGANIZATION
     }
 }

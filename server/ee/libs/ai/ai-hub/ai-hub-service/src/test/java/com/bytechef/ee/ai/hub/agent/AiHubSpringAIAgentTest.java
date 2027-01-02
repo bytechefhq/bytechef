@@ -166,7 +166,7 @@ class AiHubSpringAIAgentTest {
                 .description("Read the rules")
                 .inputSchema("{}")
                 .build());
-        when(buildingRulePromptProvider.fetchChatPrompt(new BuildingRuleContext("acme", 10L, 7L, null), true))
+        when(buildingRulePromptProvider.fetchChatPrompt(new BuildingRuleContext("acme", 10L, 7L), true))
             .thenReturn(Optional.of("RULES 100%s"));
         when(buildingRuleToolCallbacks.getChatToolCallbacks()).thenReturn(List.of(buildingRuleToolCallback));
 

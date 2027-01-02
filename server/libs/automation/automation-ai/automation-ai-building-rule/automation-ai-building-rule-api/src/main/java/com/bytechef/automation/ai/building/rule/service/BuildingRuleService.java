@@ -33,10 +33,6 @@ public interface BuildingRuleService {
 
     List<BuildingRule> getOrganizationBuildingRules();
 
-    List<BuildingRule> getProjectBuildingRules(long projectId);
-
-    List<Long> getProjectIds();
-
     List<BuildingRule> getSharedBuildingRules();
 
     List<BuildingRule> getUserBuildingRules(long userId);

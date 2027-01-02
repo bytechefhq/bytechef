@@ -57,7 +57,6 @@ class BuildingRuleServiceIntTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    private long projectId;
     private long userId;
     private long workspaceId;
 
@@ -76,20 +75,11 @@ class BuildingRuleServiceIntTest {
                 VALUES ('building rule workspace', now(), 'system', now(), 'system', 0)
                 RETURNING id
                 """);
-        projectId = insert(
-            """
-                INSERT INTO project (name, uuid, workspace_id, created_date, created_by, last_modified_date,
-                    last_modified_by, version)
-                VALUES ('building rule project', gen_random_uuid(), ?, now(), 'system', now(), 'system', 0)
-                RETURNING id
-                """,
-            workspaceId);
     }
 
     @AfterEach
     void afterEach() {
         buildingRuleRepository.deleteAll();
-        jdbcTemplate.update("DELETE FROM project WHERE id = ?", projectId);
         jdbcTemplate.update("DELETE FROM workspace WHERE id = ?", workspaceId);
         jdbcTemplate.update("DELETE FROM \"user\" WHERE id = ?", userId);
         buildingRuleSettingsService.updateSuggestionsEnabled(true);
@@ -98,21 +88,17 @@ class BuildingRuleServiceIntTest {
     @Test
     void testCreateKeepsTheRulesOfEachOwnerApart() {
         buildingRuleService.create(BuildingRule.ofOrganization("organization rule"));
-        buildingRuleService.create(BuildingRule.ofProject(projectId, "project rule"));
         buildingRuleService.create(BuildingRule.ofUser(userId, "user rule"));
         buildingRuleService.create(BuildingRule.ofWorkspace(workspaceId, "workspace rule"));
 
         assertThat(buildingRuleService.getOrganizationBuildingRules()).extracting(BuildingRule::getText)
             .containsExactly("organization rule");
-        assertThat(buildingRuleService.getProjectBuildingRules(projectId)).extracting(BuildingRule::getText)
-            .containsExactly("project rule");
         assertThat(buildingRuleService.getUserBuildingRules(userId)).extracting(BuildingRule::getText)
             .containsExactly("user rule");
         assertThat(buildingRuleService.getWorkspaceBuildingRules(workspaceId)).extracting(BuildingRule::getText)
             .containsExactly("workspace rule");
-        assertThat(buildingRuleService.getProjectIds()).containsExactly(projectId);
         assertThat(buildingRuleService.getSharedBuildingRules()).extracting(BuildingRule::getText)
-            .containsExactly("organization rule", "project rule", "workspace rule");
+            .containsExactly("organization rule", "workspace rule");
     }
 
     @Test
@@ -170,28 +156,28 @@ class BuildingRuleServiceIntTest {
 
     @Test
     void testUpdateChangesOnlyTheText() {
-        BuildingRule buildingRule = buildingRuleService.create(BuildingRule.ofProject(projectId, "before"));
+        BuildingRule buildingRule = buildingRuleService.create(BuildingRule.ofWorkspace(workspaceId, "before"));
 
-        buildingRuleService.update(buildingRule.getId(), BuildingRule.ofProject(projectId, " after "));
+        buildingRuleService.update(buildingRule.getId(), BuildingRule.ofWorkspace(workspaceId, " after "));
 
         assertThat(buildingRuleService.fetchBuildingRule(buildingRule.getId())).hasValueSatisfying(
             updatedBuildingRule -> {
                 assertThat(updatedBuildingRule.getText()).isEqualTo("after");
-                assertThat(updatedBuildingRule.getScope()).isEqualTo(BuildingRule.Scope.PROJECT);
-                assertThat(updatedBuildingRule.getProjectId()).isEqualTo(projectId);
+                assertThat(updatedBuildingRule.getScope()).isEqualTo(BuildingRule.Scope.WORKSPACE);
+                assertThat(updatedBuildingRule.getWorkspaceId()).isEqualTo(workspaceId);
             });
         assertConfigurationException(
-            () -> buildingRuleService.update(buildingRule.getId(), BuildingRule.ofProject(projectId, "")),
+            () -> buildingRuleService.update(buildingRule.getId(), BuildingRule.ofWorkspace(workspaceId, "")),
             BuildingRuleErrorType.TEXT_REQUIRED);
     }
 
     @Test
     void testUpdateMovesTheRuleToAnotherOwner() {
-        BuildingRule buildingRule = buildingRuleService.create(BuildingRule.ofProject(projectId, "rule"));
+        BuildingRule buildingRule = buildingRuleService.create(BuildingRule.ofUser(userId, "rule"));
 
         buildingRuleService.update(buildingRule.getId(), BuildingRule.ofWorkspace(workspaceId, "rule"));
 
-        assertThat(buildingRuleService.getProjectBuildingRules(projectId)).isEmpty();
+        assertThat(buildingRuleService.getUserBuildingRules(userId)).isEmpty();
         assertThat(buildingRuleService.getWorkspaceBuildingRules(workspaceId)).extracting(BuildingRule::getId)
             .containsExactly(buildingRule.getId());
     }
@@ -228,11 +214,9 @@ class BuildingRuleServiceIntTest {
     @Test
     void testRulesGoAwayWithTheirOwner() {
         buildingRuleService.create(BuildingRule.ofOrganization("organization rule"));
-        buildingRuleService.create(BuildingRule.ofProject(projectId, "project rule"));
         buildingRuleService.create(BuildingRule.ofUser(userId, "user rule"));
         buildingRuleService.create(BuildingRule.ofWorkspace(workspaceId, "workspace rule"));
 
-        jdbcTemplate.update("DELETE FROM project WHERE id = ?", projectId);
         jdbcTemplate.update("DELETE FROM workspace WHERE id = ?", workspaceId);
         jdbcTemplate.update("DELETE FROM \"user\" WHERE id = ?", userId);
 
@@ -253,8 +237,8 @@ class BuildingRuleServiceIntTest {
         assertThat(buildingRuleSettingsService.isSuggestionsEnabled()).isTrue();
     }
 
-    private long insert(String sql, Object... arguments) {
-        return Objects.requireNonNull(jdbcTemplate.queryForObject(sql, Long.class, arguments));
+    private long insert(String sql) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(sql, Long.class));
     }
 
     private static void assertConfigurationException(

@@ -24,7 +24,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
-import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import com.bytechef.ai.tool.rule.BuildingRuleContext;
 import com.bytechef.ai.tool.rule.BuildingRulePromptProvider;
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
@@ -61,7 +60,7 @@ class BuildingRulesAdvisorTest {
 
     @Test
     void testAddsTheRulesOfTheRunToTheSystemMessage() {
-        BuildingRuleContext buildingRuleContext = new BuildingRuleContext("acme", 7L, 1L, "workflow");
+        BuildingRuleContext buildingRuleContext = new BuildingRuleContext("acme", 7L, 1L);
 
         when(buildingRulePromptProvider.fetchSubAgentPrompt(buildingRuleContext)).thenReturn(Optional.of("RULES"));
 
@@ -151,17 +150,13 @@ class BuildingRulesAdvisorTest {
     }
 
     private static Map<String, Object> createToolContext(Long userId) {
-        Map<String, Object> toolContext = new HashMap<>(
+        return new HashMap<>(
             AgentToolInvocationContext.builder()
                 .tenantId("acme")
                 .userId(userId)
                 .workspaceId(1L)
                 .build()
                 .toToolContext());
-
-        toolContext.put(ScopedToolContextKeys.TOOL_CONTEXT_WORKFLOW_ID_KEY, "workflow");
-
-        return toolContext;
     }
 
     private static String getSystemText(Prompt prompt) {

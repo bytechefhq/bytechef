@@ -49,14 +49,15 @@ class BuildingRuleGraphQlControllerIntTest {
 
     @Test
     void testBuildingRuleGroups() {
-        when(buildingRuleFacade.getBuildingRuleGroups(1, 3L)).thenReturn(
+        when(buildingRuleFacade.getBuildingRuleGroups(1)).thenReturn(
             List.of(
                 new BuildingRuleGroupDTO(
-                    BuildingRule.Scope.PROJECT, true, List.of(createBuildingRule(BuildingRule.ofProject(3, "rule"))))));
+                    BuildingRule.Scope.WORKSPACE, true,
+                    List.of(createBuildingRule(BuildingRule.ofWorkspace(1, "rule"))))));
 
         graphQlTester.document("""
             query {
-                buildingRuleGroups(workspaceId: "1", projectId: "3") {
+                buildingRuleGroups(workspaceId: "1") {
                     scope
                     editable
                     buildingRules { id scope text }
@@ -67,9 +68,9 @@ class BuildingRuleGraphQlControllerIntTest {
             .path("buildingRuleGroups")
             .matchesJson("""
                 [{
-                    "scope": "PROJECT",
+                    "scope": "WORKSPACE",
                     "editable": true,
-                    "buildingRules": [{"id": "5", "scope": "PROJECT", "text": "rule"}]
+                    "buildingRules": [{"id": "5", "scope": "WORKSPACE", "text": "rule"}]
                 }]
                 """);
     }
@@ -79,13 +80,13 @@ class BuildingRuleGraphQlControllerIntTest {
         when(buildingRuleFacade.getBuildingRules()).thenReturn(
             List.of(
                 new BuildingRuleDetailsDTO(
-                    5, "rule", true, BuildingRule.Scope.PROJECT, 1L, "Finance", 3L, "Invoices")));
+                    5, "rule", true, BuildingRule.Scope.WORKSPACE, 1L, "Finance")));
         when(buildingRuleFacade.getBuildingRuleOwners()).thenReturn(
-            List.of(new BuildingRuleOwnerDTO(BuildingRule.Scope.USER, null, null, null, null)));
+            List.of(new BuildingRuleOwnerDTO(BuildingRule.Scope.USER, null, null)));
 
         graphQlTester.document("""
             query {
-                buildingRules { id text editable scope workspaceId workspaceName projectId projectName }
+                buildingRules { id text editable scope workspaceId workspaceName }
                 buildingRuleOwners { scope workspaceId }
             }
             """)
@@ -93,8 +94,8 @@ class BuildingRuleGraphQlControllerIntTest {
             .path("buildingRules")
             .matchesJson("""
                 [{
-                    "id": "5", "text": "rule", "editable": true, "scope": "PROJECT", "workspaceId": "1",
-                    "workspaceName": "Finance", "projectId": "3", "projectName": "Invoices"
+                    "id": "5", "text": "rule", "editable": true, "scope": "WORKSPACE", "workspaceId": "1",
+                    "workspaceName": "Finance"
                 }]
                 """)
             .path("buildingRuleOwners")
@@ -105,7 +106,7 @@ class BuildingRuleGraphQlControllerIntTest {
 
     @Test
     void testCreateBuildingRule() {
-        when(buildingRuleFacade.createBuildingRule(BuildingRule.Scope.WORKSPACE, 1L, null, "rule"))
+        when(buildingRuleFacade.createBuildingRule(BuildingRule.Scope.WORKSPACE, 1L, "rule"))
             .thenReturn(createBuildingRule(BuildingRule.ofWorkspace(1, "rule")));
 
         graphQlTester.document("""
@@ -121,7 +122,7 @@ class BuildingRuleGraphQlControllerIntTest {
 
     @Test
     void testUpdateAndDeleteBuildingRule() {
-        when(buildingRuleFacade.updateBuildingRule(5, BuildingRule.Scope.WORKSPACE, 1L, null, "changed"))
+        when(buildingRuleFacade.updateBuildingRule(5, BuildingRule.Scope.WORKSPACE, 1L, "changed"))
             .thenReturn(createBuildingRule(BuildingRule.ofWorkspace(1, "changed")));
 
         graphQlTester.document("""

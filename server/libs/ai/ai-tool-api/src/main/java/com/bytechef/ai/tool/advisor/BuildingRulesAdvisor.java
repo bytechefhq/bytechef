@@ -17,7 +17,6 @@
 package com.bytechef.ai.tool.advisor;
 
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
-import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import com.bytechef.ai.tool.rule.BuildingRuleContext;
 import com.bytechef.ai.tool.rule.BuildingRulePromptProvider;
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
@@ -133,8 +132,6 @@ public class BuildingRulesAdvisor implements CallAdvisor, StreamAdvisor {
         }
 
         return new BuildingRuleContext(
-            agentToolInvocationContext.tenantId(), userId, agentToolInvocationContext.workspaceId(),
-            context.get(ScopedToolContextKeys.TOOL_CONTEXT_WORKFLOW_ID_KEY) instanceof String workflowId
-                ? workflowId : null);
+            agentToolInvocationContext.tenantId(), userId, agentToolInvocationContext.workspaceId());
     }
 }
