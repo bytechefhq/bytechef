@@ -57,6 +57,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -1006,6 +1007,39 @@ class ScimUserFacadeIntTest {
         assertThat(findAuthorityNames(account.getId())).contains(AuthorityConstants.ADMIN);
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testCreateUserOfAnotherProviderSetsTheActiveStateAndKeepsTheAuthorities(Boolean active) {
+        long deletedIdentityProviderId = createIdentityProvider("Entra", "example.org");
+
+        updateDomains(identityProviderId, Set.of("example.net"));
+        updateDomains(deletedIdentityProviderId, Set.of("example.com"));
+
+        User account = scimUserFacade.createUser(
+            deletedIdentityProviderId, createScimUser("jane@example.com", true));
+
+        scimUserFacade.deactivateUser(deletedIdentityProviderId, account.getId());
+
+        assignAuthority(account.getId(), AuthorityConstants.ADMIN);
+
+        identityProviderService.delete(deletedIdentityProviderId);
+
+        updateDomains(identityProviderId, Set.of("example.com"));
+
+        scimUserFacade.createUser(
+            identityProviderId,
+            new ScimUser(null, null, null, "jane@example.com", null, null, null, active, null, null));
+
+        User storedUser = fetchStoredUser(account.getId());
+
+        assertThat(storedUser.getIdentityProviderId()).isEqualTo(identityProviderId);
+        assertThat(storedUser.isActivated()).isEqualTo(!Boolean.FALSE.equals(active));
+        assertThat(findAuthorityNames(account.getId())).contains(AuthorityConstants.ADMIN);
+    }
+
     @Test
     void testCreateUserRefusesAnAccountThatIsAlreadyBound() {
         long otherIdentityProviderId = createIdentityProvider("Entra", "example.org");
@@ -1025,6 +1059,22 @@ class ScimUserFacadeIntTest {
 
         assertThat(storedUser.getIdentityProviderId()).isEqualTo(identityProviderId);
         assertThat(storedUser.getScimUserName()).isEqualTo("john.doe@example.com");
+    }
+
+    @Test
+    void testCreateUserRefusesADeactivatedAccountOfTheSameProvider() {
+        ScimUser scimUser = createScimUser("jane@example.com", true);
+
+        User account = scimUserFacade.createUser(identityProviderId, scimUser);
+
+        scimUserFacade.deactivateUser(identityProviderId, account.getId());
+
+        assertThatThrownBy(() -> scimUserFacade.createUser(identityProviderId, scimUser))
+            .isInstanceOf(IdentityProviderConflictException.class);
+
+        User storedUser = fetchStoredUser(account.getId());
+
+        assertThat(storedUser.isActivated()).isFalse();
     }
 
     @Test

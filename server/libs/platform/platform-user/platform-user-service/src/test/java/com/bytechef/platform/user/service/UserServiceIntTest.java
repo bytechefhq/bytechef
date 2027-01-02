@@ -1955,6 +1955,27 @@ class UserServiceIntTest {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testBindIdentityProviderSetsTheActiveStateOfADeactivatedUser(boolean active) {
+        user.setActivated(false);
+        user.setActivationKey(null);
+
+        User savedUser = userRepository.save(user);
+
+        long userId = Objects.requireNonNull(savedUser.getId());
+
+        userService.bindIdentityProvider(userId, 5L, "john", active);
+
+        assertThat(userRepository.findById(userId)).hasValueSatisfying(storedUser -> {
+            assertThat(storedUser.getAuthorityIds()).isEqualTo(savedUser.getAuthorityIds());
+            assertThat(storedUser.getIdentityProviderId()).isEqualTo(5L);
+            assertThat(storedUser.isActivated()).isEqualTo(active);
+        });
+    }
+
     @Test
     void testUnbindIdentityProviderEvictsItsCachedUsers() {
         user.setIdentityProviderId(5L);
