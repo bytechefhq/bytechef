@@ -142,8 +142,9 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
 
         checkEmailUnused(pendingEmail, user.getLogin());
 
-        sendEmailChangeConfirmationEmail(
-            userService.requestEmailChange(Objects.requireNonNull(user.getId()), pendingEmail));
+        sendEmailChangeConfirmationEmail(user);
+
+        userService.renewEmailChange(Objects.requireNonNull(user.getId()), user.getPendingEmailKey());
     }
 
     @Override
@@ -195,20 +196,21 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
         boolean confirmationRequired = signUp.isActivationRequired() && email != null &&
             !UserIdentifierUtils.isSame(email, user.getEmail());
 
-        userService.update(
-            userDTO.getFirstName(), userDTO.getLastName(), confirmationRequired ? user.getEmail() : email,
-            userDTO.getLangKey(), userDTO.getImageUrl());
-
         if (!confirmationRequired) {
+            userService.update(
+                userDTO.getFirstName(), userDTO.getLastName(), email, userDTO.getLangKey(), userDTO.getImageUrl());
+
             return userService.getUser(userId);
         }
 
-        User changedUser = userService.requestEmailChange(userId, email);
+        User changedUser = userService.requestEmailChange(
+            userId, userDTO.getFirstName(), userDTO.getLastName(), email, userDTO.getLangKey(),
+            userDTO.getImageUrl());
 
         try {
             sendEmailChangeConfirmationEmail(changedUser);
         } catch (AccountResourceException accountResourceException) {
-            userService.cancelEmailChange(userId);
+            userService.cancelEmailChange(userId, changedUser.getPendingEmailKey());
 
             throw accountResourceException;
         }

@@ -75,6 +75,11 @@ public class RemoteUserServiceClient implements UserService {
     }
 
     @Override
+    public void cancelEmailChange(long id, String key) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void changePassword(String currentClearTextPassword, String newPassword) {
         throw new UnsupportedOperationException();
     }
@@ -267,6 +272,18 @@ public class RemoteUserServiceClient implements UserService {
 
     @Override
     public void removeOldPersistentTokens() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void renewEmailChange(long id, String key) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public User requestEmailChange(
+        long id, String firstName, String lastName, String email, String langKey, String imageUrl) {
+
         throw new UnsupportedOperationException();
     }
 

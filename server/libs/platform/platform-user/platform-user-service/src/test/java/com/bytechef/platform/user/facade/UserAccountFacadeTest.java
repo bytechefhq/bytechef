@@ -245,17 +245,16 @@ class UserAccountFacadeTest {
         userDTO.setFirstName("Jane");
 
         when(userService.getUser(1L)).thenReturn(user);
-        when(userService.requestEmailChange(1L, email)).thenReturn(user);
+        when(userService.requestEmailChange(1L, "Jane", null, email, null, null)).thenReturn(user);
 
         userAccountFacade.updateAccount(userDTO);
 
         if (confirmationRequired) {
-            verify(userService).requestEmailChange(1L, email);
-            verify(userService).update("Jane", null, EMAIL, null, null);
+            verify(userService, never()).update(any(), any(), any(), any(), any());
             verify(mailService).sendEmailChangeConfirmationEmail(user);
             verify(mailService).sendEmailChangeNoticeEmail(user);
         } else {
-            verify(userService, never()).requestEmailChange(anyLong(), any());
+            verify(userService, never()).requestEmailChange(anyLong(), any(), any(), any(), any(), any());
             verify(userService).update("Jane", null, email, null, null);
             verify(mailService, never()).sendEmailChangeConfirmationEmail(any());
         }

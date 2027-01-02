@@ -247,6 +247,20 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public void cancelEmailChange(long id, String key) {
+        User user = userRepository.findLockedById(id)
+            .orElseThrow(UserNotFoundException::new);
+
+        if (!Objects.equals(user.getPendingEmailKey(), key)) {
+            return;
+        }
+
+        clearPendingEmail(user);
+
+        clearUserCaches(userRepository.save(user));
+    }
+
+    @Override
     public User confirmEmailChange(long id, String key) {
         User unlockedUser = userRepository.findById(id)
             .orElseThrow(UserNotFoundException::new);
@@ -719,6 +733,21 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public void renewEmailChange(long id, String key) {
+        User user = userRepository.findLockedById(id)
+            .orElseThrow(UserNotFoundException::new);
+
+        if (user.getPendingEmail() == null || !Objects.equals(user.getPendingEmailKey(), key)) {
+            throw new AccountResourceException(
+                "No pending email change was found for this key", AccountErrorType.EMAIL_CHANGE_NOT_FOUND);
+        }
+
+        user.setPendingEmailDate(Instant.now());
+
+        clearUserCaches(userRepository.save(user));
+    }
+
+    @Override
     public User requestEmailChange(long id, String email) {
         String pendingEmail = UserIdentifierUtils.normalize(email);
 
@@ -738,6 +767,18 @@ public class UserServiceImpl implements UserService {
         clearUserCaches(savedUser);
 
         return savedUser;
+    }
+
+    @Override
+    public User requestEmailChange(
+        long id, String firstName, String lastName, String email, String langKey, String imageUrl) {
+
+        User user = userRepository.findById(id)
+            .orElseThrow(UserNotFoundException::new);
+
+        update(firstName, lastName, user.getEmail(), langKey, imageUrl);
+
+        return requestEmailChange(id, email);
     }
 
     @Override

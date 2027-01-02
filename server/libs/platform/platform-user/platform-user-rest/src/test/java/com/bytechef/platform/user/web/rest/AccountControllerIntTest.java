@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -859,40 +860,60 @@ class AccountControllerIntTest {
 
     @Test
     @Transactional
-    void testResendReplacesTheKeyAndCancelRemovesThePendingEmail() throws Exception {
-        saveSessionUser("resend@example.com", "resend");
+    void testResendRenewsTheLinkAndCancelRemovesThePendingEmail() throws Exception {
+        long userId = saveSessionUser("resend@example.com", "resend");
 
         MockHttpSession session = createSession("resend@example.com");
 
-        restAccountMockMvc.perform(
-            post("/api/account/email-change/resend").session(session)
-                .with(csrf()))
+        performResendEmailChange(session)
             .andExpect(status().isBadRequest());
 
         String firstKey = requestEmailChange(session, "resend@example.com", "resend-new@example.com");
 
-        restAccountMockMvc.perform(
-            post("/api/account/email-change/resend").session(session)
-                .with(csrf()))
-            .andExpect(status().isNoContent());
+        expirePendingEmail(userId);
 
-        User resentUser = userRepository.findStoredByLogin("resend@example.com")
-            .orElseThrow();
+        doThrow(new MailSendException("refused")).doNothing()
+            .when(mailService)
+            .sendEmailChangeConfirmationEmail(any(User.class));
 
-        verify(mailService).sendEmailChangeConfirmationEmail(
-            argThat(
-                mailedUser -> Objects.equals(mailedUser.getPendingEmailKey(), resentUser.getPendingEmailKey())));
-
+        performResendEmailChange(session)
+            .andExpect(status().isInternalServerError());
         performConfirmEmailChange(session, firstKey)
             .andExpect(status().isBadRequest());
+        performResendEmailChange(session)
+            .andExpect(status().isNoContent());
+
+        verify(mailService, times(3)).sendEmailChangeConfirmationEmail(
+            argThat(user -> firstKey.equals(user.getPendingEmailKey())));
+
+        performConfirmEmailChange(session, firstKey)
+            .andExpect(status().isNoContent());
+
+        String secondKey = requestEmailChange(session, "resend-new@example.com", "resend-again@example.com");
 
         restAccountMockMvc.perform(
             delete("/api/account/email-change").session(session)
                 .with(csrf()))
             .andExpect(status().isNoContent());
 
-        performConfirmEmailChange(session, resentUser.getPendingEmailKey())
+        performConfirmEmailChange(session, secondKey)
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void testRefusedEmailDoesNotChangeTheName() throws Exception {
+        long userId = saveSessionUser("long-email@example.com", "long-email");
+
+        try {
+            performSaveAccount(
+                createSession("long-email@example.com"), "an-address-that-is-too-long-to-be-a-login@example.com")
+                    .andExpect(status().isBadRequest());
+
+            assertThat(userRepository.findById(userId)).hasValueSatisfying(
+                user -> assertThat(user.getFirstName()).isNull());
+        } finally {
+            userRepository.deleteById(userId);
+        }
     }
 
     @Test
@@ -1034,6 +1055,23 @@ class AccountControllerIntTest {
             post("/api/account/email-change/confirm").contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsBytes(Map.of("key", key)))
                 .session(session)
+                .with(csrf()));
+    }
+
+    private void expirePendingEmail(long userId) {
+        User user = userRepository.findById(userId)
+            .orElseThrow();
+
+        user.setPendingEmailDate(
+            Instant.now()
+                .minus(Duration.ofHours(25)));
+
+        userRepository.save(user);
+    }
+
+    private ResultActions performResendEmailChange(MockHttpSession session) throws Exception {
+        return restAccountMockMvc.perform(
+            post("/api/account/email-change/resend").session(session)
                 .with(csrf()));
     }
 

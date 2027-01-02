@@ -1927,6 +1927,21 @@ class UserServiceIntTest {
             .getPendingEmail()).isNull();
     }
 
+    @Test
+    void testCancelEmailChangeOfAReplacedKeyKeepsTheNewerOne() {
+        long userId = savePendingEmail(Duration.ZERO);
+
+        userService.cancelEmailChange(userId, "replaced-key");
+
+        assertThat(userService.getUser(userId)
+            .getPendingEmailKey()).isEqualTo("pending-key");
+
+        userService.cancelEmailChange(userId, "pending-key");
+
+        assertThat(userService.getUser(userId)
+            .getPendingEmail()).isNull();
+    }
+
     private long savePendingEmail(Duration age) {
         user.setPendingEmail("pending@example.com");
         user.setPendingEmailDate(
