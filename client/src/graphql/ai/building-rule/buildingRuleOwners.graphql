@@ -1,0 +1,9 @@
+query buildingRuleOwners {
+    buildingRuleOwners {
+        scope
+        workspaceId
+        workspaceName
+        projectId
+        projectName
+    }
+}

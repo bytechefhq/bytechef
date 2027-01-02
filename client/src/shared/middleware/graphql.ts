@@ -498,13 +498,23 @@ export type BuildingRuleGroupsQueryVariables = Exact<{
 
 export type BuildingRuleGroupsQuery = { buildingRuleGroups: Array<{ scope: Types.BuildingRuleScope, editable: boolean, buildingRules: Array<{ id: string, scope: Types.BuildingRuleScope, text: string }> }> };
 
+export type BuildingRuleOwnersQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type BuildingRuleOwnersQuery = { buildingRuleOwners: Array<{ scope: Types.BuildingRuleScope, workspaceId: string | null, workspaceName: string | null, projectId: string | null, projectName: string | null }> };
+
 export type BuildingRuleSuggestionsEnabledQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type BuildingRuleSuggestionsEnabledQuery = { buildingRuleSuggestionsEnabled: boolean };
 
+export type BuildingRulesQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type BuildingRulesQuery = { buildingRules: Array<{ id: string, text: string, editable: boolean, scope: Types.BuildingRuleScope, workspaceId: string | null, workspaceName: string | null, projectId: string | null, projectName: string | null }> };
+
 export type CreateBuildingRuleMutationVariables = Exact<{
-  input: Types.CreateBuildingRuleInput;
+  input: Types.BuildingRuleInput;
 }>;
 
 
@@ -517,14 +527,9 @@ export type DeleteBuildingRuleMutationVariables = Exact<{
 
 export type DeleteBuildingRuleMutation = { deleteBuildingRule: boolean };
 
-export type OrganizationBuildingRuleGroupQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type OrganizationBuildingRuleGroupQuery = { organizationBuildingRuleGroup: { scope: Types.BuildingRuleScope, editable: boolean, buildingRules: Array<{ id: string, scope: Types.BuildingRuleScope, text: string }> } };
-
 export type UpdateBuildingRuleMutationVariables = Exact<{
   id: string | number;
-  text: string;
+  input: Types.BuildingRuleInput;
 }>;
 
 
@@ -536,11 +541,6 @@ export type UpdateBuildingRuleSuggestionsEnabledMutationVariables = Exact<{
 
 
 export type UpdateBuildingRuleSuggestionsEnabledMutation = { updateBuildingRuleSuggestionsEnabled: boolean };
-
-export type UserBuildingRuleGroupQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type UserBuildingRuleGroupQuery = { userBuildingRuleGroup: { scope: Types.BuildingRuleScope, editable: boolean, buildingRules: Array<{ id: string, scope: Types.BuildingRuleScope, text: string }> } };
 
 export type AiSkillQueryVariables = Exact<{
   id: string | number;
@@ -5773,6 +5773,34 @@ export const useBuildingRuleGroupsQuery = <
   }
     )};
 
+export const BuildingRuleOwnersDocument = new TypedDocumentString(`
+    query buildingRuleOwners {
+  buildingRuleOwners {
+    scope
+    workspaceId
+    workspaceName
+    projectId
+    projectName
+  }
+}
+    `);
+
+export const useBuildingRuleOwnersQuery = <
+      TData = BuildingRuleOwnersQuery,
+      TError = unknown
+    >(
+      variables?: BuildingRuleOwnersQueryVariables,
+      options?: Omit<UseQueryOptions<BuildingRuleOwnersQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<BuildingRuleOwnersQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<BuildingRuleOwnersQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['buildingRuleOwners'] : ['buildingRuleOwners', variables],
+    queryFn: fetcher<BuildingRuleOwnersQuery, BuildingRuleOwnersQueryVariables>(BuildingRuleOwnersDocument, variables),
+    ...options
+  }
+    )};
+
 export const BuildingRuleSuggestionsEnabledDocument = new TypedDocumentString(`
     query buildingRuleSuggestionsEnabled {
   buildingRuleSuggestionsEnabled
@@ -5795,8 +5823,39 @@ export const useBuildingRuleSuggestionsEnabledQuery = <
   }
     )};
 
+export const BuildingRulesDocument = new TypedDocumentString(`
+    query buildingRules {
+  buildingRules {
+    id
+    text
+    editable
+    scope
+    workspaceId
+    workspaceName
+    projectId
+    projectName
+  }
+}
+    `);
+
+export const useBuildingRulesQuery = <
+      TData = BuildingRulesQuery,
+      TError = unknown
+    >(
+      variables?: BuildingRulesQueryVariables,
+      options?: Omit<UseQueryOptions<BuildingRulesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<BuildingRulesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<BuildingRulesQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['buildingRules'] : ['buildingRules', variables],
+    queryFn: fetcher<BuildingRulesQuery, BuildingRulesQueryVariables>(BuildingRulesDocument, variables),
+    ...options
+  }
+    )};
+
 export const CreateBuildingRuleDocument = new TypedDocumentString(`
-    mutation createBuildingRule($input: CreateBuildingRuleInput!) {
+    mutation createBuildingRule($input: BuildingRuleInput!) {
   createBuildingRule(input: $input) {
     id
     scope
@@ -5837,39 +5896,9 @@ export const useDeleteBuildingRuleMutation = <
   }
     )};
 
-export const OrganizationBuildingRuleGroupDocument = new TypedDocumentString(`
-    query organizationBuildingRuleGroup {
-  organizationBuildingRuleGroup {
-    scope
-    editable
-    buildingRules {
-      id
-      scope
-      text
-    }
-  }
-}
-    `);
-
-export const useOrganizationBuildingRuleGroupQuery = <
-      TData = OrganizationBuildingRuleGroupQuery,
-      TError = unknown
-    >(
-      variables?: OrganizationBuildingRuleGroupQueryVariables,
-      options?: Omit<UseQueryOptions<OrganizationBuildingRuleGroupQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<OrganizationBuildingRuleGroupQuery, TError, TData>['queryKey'] }
-    ) => {
-    
-    return useQuery<OrganizationBuildingRuleGroupQuery, TError, TData>(
-      {
-    queryKey: variables === undefined ? ['organizationBuildingRuleGroup'] : ['organizationBuildingRuleGroup', variables],
-    queryFn: fetcher<OrganizationBuildingRuleGroupQuery, OrganizationBuildingRuleGroupQueryVariables>(OrganizationBuildingRuleGroupDocument, variables),
-    ...options
-  }
-    )};
-
 export const UpdateBuildingRuleDocument = new TypedDocumentString(`
-    mutation updateBuildingRule($id: ID!, $text: String!) {
-  updateBuildingRule(id: $id, text: $text) {
+    mutation updateBuildingRule($id: ID!, $input: BuildingRuleInput!) {
+  updateBuildingRule(id: $id, input: $input) {
     id
     scope
     text
@@ -5905,36 +5934,6 @@ export const useUpdateBuildingRuleSuggestionsEnabledMutation = <
       {
     mutationKey: ['updateBuildingRuleSuggestionsEnabled'],
     mutationFn: (variables?: UpdateBuildingRuleSuggestionsEnabledMutationVariables) => fetcher<UpdateBuildingRuleSuggestionsEnabledMutation, UpdateBuildingRuleSuggestionsEnabledMutationVariables>(UpdateBuildingRuleSuggestionsEnabledDocument, variables)(),
-    ...options
-  }
-    )};
-
-export const UserBuildingRuleGroupDocument = new TypedDocumentString(`
-    query userBuildingRuleGroup {
-  userBuildingRuleGroup {
-    scope
-    editable
-    buildingRules {
-      id
-      scope
-      text
-    }
-  }
-}
-    `);
-
-export const useUserBuildingRuleGroupQuery = <
-      TData = UserBuildingRuleGroupQuery,
-      TError = unknown
-    >(
-      variables?: UserBuildingRuleGroupQueryVariables,
-      options?: Omit<UseQueryOptions<UserBuildingRuleGroupQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<UserBuildingRuleGroupQuery, TError, TData>['queryKey'] }
-    ) => {
-    
-    return useQuery<UserBuildingRuleGroupQuery, TError, TData>(
-      {
-    queryKey: variables === undefined ? ['userBuildingRuleGroup'] : ['userBuildingRuleGroup', variables],
-    queryFn: fetcher<UserBuildingRuleGroupQuery, UserBuildingRuleGroupQueryVariables>(UserBuildingRuleGroupDocument, variables),
     ...options
   }
     )};

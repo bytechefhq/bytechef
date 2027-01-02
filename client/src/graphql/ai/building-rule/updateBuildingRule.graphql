@@ -1,5 +1,5 @@
-mutation updateBuildingRule($id: ID!, $text: String!) {
-    updateBuildingRule(id: $id, text: $text) {
+mutation updateBuildingRule($id: ID!, $input: BuildingRuleInput!) {
+    updateBuildingRule(id: $id, input: $input) {
         id
         scope
         text

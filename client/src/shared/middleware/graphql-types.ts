@@ -1161,11 +1161,39 @@ export type BuildingRule = {
   text: Scalars['String']['output'];
 };
 
+export type BuildingRuleDetails = {
+  __typename?: 'BuildingRuleDetails';
+  editable: Scalars['Boolean']['output'];
+  id: Scalars['ID']['output'];
+  projectId?: Maybe<Scalars['ID']['output']>;
+  projectName?: Maybe<Scalars['String']['output']>;
+  scope: BuildingRuleScope;
+  text: Scalars['String']['output'];
+  workspaceId?: Maybe<Scalars['ID']['output']>;
+  workspaceName?: Maybe<Scalars['String']['output']>;
+};
+
 export type BuildingRuleGroup = {
   __typename?: 'BuildingRuleGroup';
   buildingRules: Array<BuildingRule>;
   editable: Scalars['Boolean']['output'];
   scope: BuildingRuleScope;
+};
+
+export type BuildingRuleInput = {
+  projectId?: InputMaybe<Scalars['ID']['input']>;
+  scope: BuildingRuleScope;
+  text: Scalars['String']['input'];
+  workspaceId?: InputMaybe<Scalars['ID']['input']>;
+};
+
+export type BuildingRuleOwner = {
+  __typename?: 'BuildingRuleOwner';
+  projectId?: Maybe<Scalars['ID']['output']>;
+  projectName?: Maybe<Scalars['String']['output']>;
+  scope: BuildingRuleScope;
+  workspaceId?: Maybe<Scalars['ID']['output']>;
+  workspaceName?: Maybe<Scalars['String']['output']>;
 };
 
 export enum BuildingRuleScope {
@@ -1680,13 +1708,6 @@ export type CreateAiAgentInput = {
   projectId?: InputMaybe<Scalars['ID']['input']>;
   title: Scalars['String']['input'];
   workspaceId: Scalars['ID']['input'];
-};
-
-export type CreateBuildingRuleInput = {
-  projectId?: InputMaybe<Scalars['ID']['input']>;
-  scope: BuildingRuleScope;
-  text: Scalars['String']['input'];
-  workspaceId?: InputMaybe<Scalars['ID']['input']>;
 };
 
 export type CreateDataSyncInput = {
@@ -3651,7 +3672,7 @@ export type MutationCreateAutomationProjectWorkflowArgs = {
 
 
 export type MutationCreateBuildingRuleArgs = {
-  input: CreateBuildingRuleInput;
+  input: BuildingRuleInput;
 };
 
 
@@ -4757,7 +4778,7 @@ export type MutationUpdateAutomationProjectWorkflowReferencesAllowedArgs = {
 
 export type MutationUpdateBuildingRuleArgs = {
   id: Scalars['ID']['input'];
-  text: Scalars['String']['input'];
+  input: BuildingRuleInput;
 };
 
 
@@ -5596,7 +5617,9 @@ export type Query = {
   automationProjects: Array<AutomationProject>;
   automationSearch: Array<SearchResult>;
   buildingRuleGroups: Array<BuildingRuleGroup>;
+  buildingRuleOwners: Array<BuildingRuleOwner>;
   buildingRuleSuggestionsEnabled: Scalars['Boolean']['output'];
+  buildingRules: Array<BuildingRuleDetails>;
   clusterElementComponentConnections: Array<ComponentConnection>;
   clusterElementDefinition: ClusterElementDefinition;
   clusterElementDefinitions: Array<ClusterElementDefinition>;
@@ -5742,7 +5765,6 @@ export type Query = {
   myWorkspaceRole?: Maybe<Scalars['String']['output']>;
   myWorkspaceScopes: Array<Scalars['String']['output']>;
   oauth2ConsentClient?: Maybe<OAuth2ConsentClient>;
-  organizationBuildingRuleGroup: BuildingRuleGroup;
   pendingApprovals?: Maybe<Array<Maybe<PendingApproval>>>;
   preBuiltProjectTemplates: Array<ProjectTemplate>;
   preBuiltWorkflowTemplates: Array<WorkflowTemplate>;
@@ -5778,7 +5800,6 @@ export type Query = {
   triggerSubscriptions: ConnectedUserTriggerSubscriptionPage;
   unifiedApiComponentDefinitions: Array<ComponentDefinition>;
   user?: Maybe<AdminUser>;
-  userBuildingRuleGroup: BuildingRuleGroup;
   users?: Maybe<AdminUserPage>;
   validateWorkflow: WorkflowValidationResult;
   validateWorkflowById: WorkflowValidationResult;

@@ -1,4 +1,4 @@
-mutation createBuildingRule($input: CreateBuildingRuleInput!) {
+mutation createBuildingRule($input: BuildingRuleInput!) {
     createBuildingRule(input: $input) {
         id
         scope
