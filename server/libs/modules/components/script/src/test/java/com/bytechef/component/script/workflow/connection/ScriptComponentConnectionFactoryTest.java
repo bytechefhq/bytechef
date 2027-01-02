@@ -88,7 +88,7 @@ class ScriptComponentConnectionFactoryTest {
             "connections", Map.of("echo", Map.of("componentName", "missingComponent", "componentVersion", 1)));
 
         List<ComponentConnection> componentConnections = scriptComponentConnectionFactory.create(
-            "script_1", Map.of(), extensions, componentDefinition("script"));
+            null, "script_1", Map.of(), extensions, componentDefinition("script"));
 
         assertThat(componentConnections).containsExactly(
             ComponentConnection.of("script_1", "echo", "missingComponent", 1, true));
