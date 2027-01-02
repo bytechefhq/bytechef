@@ -6,11 +6,15 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import OrganizationAgents from '../OrganizationAgents';
 import OrganizationAgentsIndexRedirect from '../OrganizationAgentsIndexRedirect';
 
+const hoisted = vi.hoisted(() => ({tenantAdmin: true}));
+
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({useIsTenantAdmin: () => hoisted.tenantAdmin}));
+
 vi.mock('@/ee/pages/settings/automation/ai/rules/AgentRulesPanel', () => ({
     default: ({level}: {level: string}) => <div data-testid="rules">{level}</div>,
 }));
 
-vi.mock('@/pages/automation/ai/building-rules/OrganizationBuildingRules', () => ({
+vi.mock('@/pages/automation/ai/building-rules/BuildingRules', () => ({
     default: () => <div data-testid="building-rules" />,
 }));
 
@@ -32,7 +36,11 @@ const renderPage = () =>
         </MemoryRouter>
     );
 
-beforeEach(() => setEdition(EditionType.EE));
+beforeEach(() => {
+    hoisted.tenantAdmin = true;
+
+    setEdition(EditionType.EE);
+});
 
 describe('OrganizationAgents', () => {
     it('opens on the organization rules for agents and lists Building Rules after them', async () => {
@@ -47,8 +55,13 @@ describe('OrganizationAgents', () => {
         expect(screen.getByTestId('building-rules')).toBeInTheDocument();
     });
 
-    it('opens on Building Rules, the only tab, in the Community edition', () => {
-        setEdition(EditionType.CE);
+    it.each([
+        ['the Community edition', EditionType.CE, true],
+        ['a member', EditionType.EE, false],
+    ])('opens on Building Rules, the only tab, for %s', (_, edition, tenantAdmin) => {
+        hoisted.tenantAdmin = tenantAdmin;
+
+        setEdition(edition);
 
         renderPage();
 

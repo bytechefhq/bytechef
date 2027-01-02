@@ -11,10 +11,6 @@ vi.mock('@/ee/pages/settings/automation/ai/rules/AgentRulesPanel', () => ({
     default: ({level}: {level: string}) => <div data-testid="rules">{level}</div>,
 }));
 
-vi.mock('@/pages/automation/ai/building-rules/BuildingRules', () => ({
-    default: () => <div data-testid="building-rules" />,
-}));
-
 vi.mock('@/pages/automation/ai/memories/Memories', () => ({
     default: ({tabbed}: {tabbed?: boolean}) => <div data-testid="memories">{String(!!tabbed)}</div>,
 }));
@@ -41,8 +37,6 @@ const renderPage = () =>
             <Routes>
                 <Route element={<Agents tab="memories" />} path="/automation/settings/ai/agents/memories" />
 
-                <Route element={<Agents tab="building-rules" />} path="/automation/settings/ai/agents/building-rules" />
-
                 <Route element={<Agents tab="rules" />} path="/automation/settings/ai/agents/rules" />
             </Routes>
         </MemoryRouter>
@@ -66,16 +60,6 @@ describe('Agents', () => {
 
         expect(screen.getByRole('tab', {name: /Agent Rules/})).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByTestId('rules')).toHaveTextContent('workspace');
-    });
-
-    it('lists Building Rules after Agent Rules', () => {
-        renderPage();
-
-        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-            'Memories',
-            'Agent Rules',
-            'Building Rules',
-        ]);
     });
 
     it('marks the whole page as Beta instead of the Agent Rules tab', () => {
@@ -112,17 +96,14 @@ describe('Agents', () => {
     it.each([
         ['a non-admin', EditionType.EE, false],
         ['the Community edition', EditionType.CE, true],
-    ])('shows Memories and Building Rules, but no Agent Rules, to %s', async (_, edition, tenantAdmin) => {
+    ])('shows only the Memories page to %s', (_, edition, tenantAdmin) => {
         hoisted.tenantAdmin = tenantAdmin;
 
         setEdition(edition);
 
         renderPage();
 
-        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Memories', 'Building Rules']);
-
-        await userEvent.click(screen.getByRole('tab', {name: 'Building Rules'}));
-
-        expect(screen.getByTestId('building-rules')).toBeInTheDocument();
+        expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+        expect(screen.getByTestId('memories2')).toHaveTextContent('false');
     });
 });

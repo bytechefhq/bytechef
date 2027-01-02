@@ -67,7 +67,6 @@ import {
     MEMORIES_SETTINGS_PATH,
     ORGANIZATION_SETTINGS_PAGES,
     ORGANIZATION_SETTINGS_PATH,
-    PERSONAL_BUILDING_RULES_SETTINGS_PATH,
 } from '@/shared/navigation/settingsPaths';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {EnvironmentKeys} from '@/shared/queries/platform/environments.queries';
@@ -133,7 +132,6 @@ const ProjectTemplateDetail = lazy(() => import('@/pages/automation/template/pro
 const ProjectTemplates = lazy(() => import('@/pages/automation/templates/project-templates/ProjectTemplates'));
 const Projects = lazy(() => import('@/pages/automation/projects/Projects'));
 const Projects2 = lazy(() => import('@/pages/automation/projects2/Projects2'));
-const PersonalBuildingRules = lazy(() => import('@/pages/account/settings/PersonalBuildingRules'));
 const Sessions = lazy(() => import('@/pages/account/settings/Sessions'));
 const ApprovalTasks = lazy(() => import('@/pages/automation/approval-tasks/ApprovalTasks'));
 const Chat = lazy(() => import('@/pages/automation/chats/Chat'));
@@ -251,7 +249,7 @@ const Workspaces2 = lazy(() => import('@/ee/pages/settings/automation/workspaces
 const UsersPage = lazy(() => import('@/pages/settings/platform/users/UsersPage'));
 const UsersPage2 = lazy(() => import('@/pages/settings/platform/users2/UsersPage2'));
 
-const getAccountRoutes = (path: string, buildingRules = false) => ({
+const getAccountRoutes = (path: string) => ({
     children: [
         {
             element: (
@@ -283,20 +281,6 @@ const getAccountRoutes = (path: string, buildingRules = false) => ({
             ),
             path: 'sessions',
         },
-        ...(buildingRules
-            ? [
-                  {
-                      element: (
-                          <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                              <LazyLoadWrapper>
-                                  <PersonalBuildingRules />
-                              </LazyLoadWrapper>
-                          </PrivateRoute>
-                      ),
-                      path: 'building-rules',
-                  },
-              ]
-            : []),
     ],
     element: (
         <Settings
@@ -313,9 +297,6 @@ const getAccountRoutes = (path: string, buildingRules = false) => ({
                     href: `${path}/account/sessions`,
                     title: 'Active sessions',
                 },
-                ...(buildingRules
-                    ? [{badge: 'Beta', href: PERSONAL_BUILDING_RULES_SETTINGS_PATH, title: 'Building Rules'}]
-                    : []),
             ]}
             title="Your Account"
         />
@@ -424,16 +405,6 @@ const currentWorkspaceSettingsRoutes = {
                         </PrivateRoute>
                     ),
                     path: 'memories',
-                },
-                {
-                    element: (
-                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                            <LazyLoadWrapper>
-                                <Agents tab="building-rules" />
-                            </LazyLoadWrapper>
-                        </PrivateRoute>
-                    ),
-                    path: 'building-rules',
                 },
                 {
                     element: (
@@ -548,7 +519,7 @@ const platformSettingsRoutes = {
             children: [
                 {
                     element: (
-                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                             <LazyLoadWrapper>
                                 <OrganizationAgentsIndexRedirect />
                             </LazyLoadWrapper>
@@ -558,7 +529,7 @@ const platformSettingsRoutes = {
                 },
                 {
                     element: (
-                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                             <LazyLoadWrapper>
                                 <OrganizationAgents tab="building-rules" />
                             </LazyLoadWrapper>
@@ -1129,7 +1100,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                     index: true,
                                     loader: () => redirectAutomationIndex(queryClient),
                                 },
-                                getAccountRoutes('/automation', true),
+                                getAccountRoutes('/automation'),
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>

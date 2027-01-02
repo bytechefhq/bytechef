@@ -268,11 +268,11 @@ describe('Settings', () => {
     });
 
     it.each([
-        ['EE' as const, true, true],
-        ['EE' as const, false, false],
-        ['CE' as const, true, true],
-        ['CE' as const, false, false],
-    ])('on edition %s with an administrator %s shows the organization Agents: %s', (edition, tenantAdmin, visible) => {
+        ['EE' as const, true],
+        ['EE' as const, false],
+        ['CE' as const, true],
+        ['CE' as const, false],
+    ])('on edition %s with an administrator %s shows both Agents entries', (edition, tenantAdmin) => {
         hoisted.edition = edition;
         hoisted.tenantAdmin = tenantAdmin;
 
@@ -282,7 +282,7 @@ describe('Settings', () => {
         ]);
 
         expect(screen.getByRole('link', {name: 'Workspace Agents'})).toBeInTheDocument();
-        expect(screen.queryAllByRole('link', {name: 'Organization Agents'})).toHaveLength(visible ? 1 : 0);
+        expect(screen.getByRole('link', {name: 'Organization Agents'})).toBeInTheDocument();
     });
 
     it.each([

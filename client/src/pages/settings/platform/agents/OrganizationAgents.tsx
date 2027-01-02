@@ -5,23 +5,24 @@ import {
     ComponentsTabToolbarProvider,
     ComponentsTabToolbarSlot,
 } from '@/ee/pages/settings/platform/components/components/ComponentsTabToolbar';
-import OrganizationBuildingRules from '@/pages/automation/ai/building-rules/OrganizationBuildingRules';
+import BuildingRules from '@/pages/automation/ai/building-rules/BuildingRules';
 import BetaBadge from '@/shared/components/BetaBadge';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
-import {AGENT_RULES_SETTINGS_PATH, ORGANIZATION_BUILDING_RULES_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
+import {AGENT_RULES_SETTINGS_PATH, BUILDING_RULES_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {EditionType, useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useNavigate} from 'react-router-dom';
 
 export type OrganizationAgentsTabType = 'building-rules' | 'rules';
 
 const DESCRIPTIONS: Record<OrganizationAgentsTabType, string> = {
-    'building-rules': 'Standing rules the assistants follow when they build workflows and agents in every workspace.',
+    'building-rules': 'Standing rules the assistants follow when they build workflows and agents.',
     rules: 'Choose which tool calls AI agents may make in every workspace.',
 };
 
 const TAB_PATHS: Record<OrganizationAgentsTabType, string> = {
-    'building-rules': ORGANIZATION_BUILDING_RULES_SETTINGS_PATH,
+    'building-rules': BUILDING_RULES_SETTINGS_PATH,
     rules: AGENT_RULES_SETTINGS_PATH,
 };
 
@@ -39,7 +40,9 @@ const OrganizationAgents = ({tab}: OrganizationAgentsProps) => {
 
     const navigate = useNavigate();
 
-    const rulesVisible = edition === EditionType.EE;
+    const tenantAdmin = useIsTenantAdmin();
+
+    const rulesVisible = edition === EditionType.EE && tenantAdmin;
 
     const visibleTabs = TABS.filter(({value}) => value !== 'rules' || rulesVisible);
 
@@ -87,7 +90,7 @@ const OrganizationAgents = ({tab}: OrganizationAgentsProps) => {
                     )}
 
                     <TabsContent className="flex flex-col" value="building-rules">
-                        <OrganizationBuildingRules />
+                        <BuildingRules />
                     </TabsContent>
                 </ComponentsTabToolbarProvider>
             </Tabs>
