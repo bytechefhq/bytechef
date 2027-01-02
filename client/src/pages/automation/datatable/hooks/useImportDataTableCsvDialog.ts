@@ -6,6 +6,7 @@ import {useCurrentDataTableStore} from '../stores/useCurrentDataTableStore';
 import {useImportDataTableCsvDialogStore} from '../stores/useImportDataTableCsvDialogStore';
 
 interface UseImportDataTableCsvDialogI {
+    fileColumnNames: string[];
     handleClose: () => void;
     handleImport: (csvContent: string) => void;
     handleOpen: () => void;
@@ -21,6 +22,10 @@ export default function useImportDataTableCsvDialog(): UseImportDataTableCsvDial
     const environmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
     const queryClient = useQueryClient();
+
+    const fileColumnNames = (dataTable?.columns ?? [])
+        .filter((column) => column.type === 'FILE')
+        .map((column) => column.name);
 
     const linkColumnNames = (dataTable?.columns ?? [])
         .filter((column) => column.type === 'LINK')
@@ -59,6 +64,7 @@ export default function useImportDataTableCsvDialog(): UseImportDataTableCsvDial
     };
 
     return {
+        fileColumnNames,
         handleClose,
         handleImport,
         handleOpen,

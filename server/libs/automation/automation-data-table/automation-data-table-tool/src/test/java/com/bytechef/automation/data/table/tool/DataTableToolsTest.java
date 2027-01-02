@@ -33,11 +33,15 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import java.lang.reflect.Method;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.beans.factory.ObjectProvider;
 
 /**
@@ -77,12 +81,15 @@ class DataTableToolsTest {
             " Invoices ",
             List.of(
                 new DataTableTools.DataTableColumn("subject", null),
-                new DataTableTools.DataTableColumn("amount", "number")),
+                new DataTableTools.DataTableColumn("amount", "number"),
+                new DataTableTools.DataTableColumn("scan", "file")),
             "Invoice attachments", null, toolContext);
 
         verify(workspaceDataTableFacade).createTable(
             "Invoices", "Invoice attachments",
-            List.of(new ColumnSpec("subject", ColumnType.STRING), new ColumnSpec("amount", ColumnType.NUMBER)),
+            List.of(
+                new ColumnSpec("subject", ColumnType.STRING), new ColumnSpec("amount", ColumnType.NUMBER),
+                new ColumnSpec("scan", ColumnType.FILE)),
             WORKSPACE_ID, ENVIRONMENT_ID);
 
         assertThat(dataTableSummary.name()).isEqualTo("Invoices");
@@ -104,16 +111,36 @@ class DataTableToolsTest {
 
         assertThatThrownBy(() -> dataTableTools.createDataTable("Receipts", badColumns, null, null, toolContext))
             .isInstanceOf(ExecutionException.class)
-            .hasMessageContaining("Unknown column type 'MONEY'");
-
-        List<DataTableTools.DataTableColumn> fileColumns = List.of(new DataTableTools.DataTableColumn("a", "FILE"));
-
-        assertThatThrownBy(() -> dataTableTools.createDataTable("Receipts", fileColumns, null, null, toolContext))
-            .isInstanceOf(ExecutionException.class)
-            .hasMessageContaining("Unknown column type 'FILE'");
+            .hasMessageContaining("Unknown column type 'MONEY'")
+            .hasMessageContaining("Use STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, FILE");
 
         verify(workspaceDataTableFacade, never()).createTable(anyString(), anyString(), anyList(), anyLong(),
             anyLong());
+    }
+
+    @Test
+    void testColumnTypeDescriptionNamesEveryTypeOfANewTable() throws Exception {
+        Method accessor = DataTableTools.DataTableColumn.class.getMethod("type");
+
+        JsonPropertyDescription jsonPropertyDescription = accessor.getAnnotation(JsonPropertyDescription.class);
+
+        String[] columnTypes = Arrays.stream(ColumnType.values())
+            .filter(columnType -> columnType != ColumnType.LINK)
+            .map(ColumnType::name)
+            .toArray(String[]::new);
+
+        assertThat(jsonPropertyDescription.value()).contains(columnTypes)
+            .contains("A FILE column holds one uploaded file per row");
+    }
+
+    @Test
+    void testListDataTablesDescribesTheValueOfAFileColumn() throws Exception {
+        Method method = DataTableTools.class.getMethod("listDataTables", Long.class, ToolContext.class);
+
+        Tool tool = method.getAnnotation(Tool.class);
+
+        assertThat(tool.description())
+            .contains("The value of a FILE column is {id, name, size, type, isPicture} or null.");
     }
 
     @Test

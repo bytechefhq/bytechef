@@ -1,0 +1,38 @@
+---
+label: "Remove or keep the file of a record"
+inputs:
+- name: "removePhoto"
+  type: "string"
+tasks:
+- name: "removeFile"
+  type: "dataTable/v1/updateRecord"
+  parameters:
+    table: "conversations"
+    id: 1
+    values:
+      title: "Plum"
+      photo: true
+- name: "keepFileByNull"
+  type: "dataTable/v1/updateRecord"
+  parameters:
+    table: "conversations"
+    id: 2
+    values:
+      title: "Plum"
+      photo: null
+- name: "removeFileByInput"
+  type: "dataTable/v1/updateRecord"
+  parameters:
+    table: "conversations"
+    id: 3
+    values:
+      title: "Plum"
+      photo: "${removePhoto}"
+- name: "keepFile"
+  type: "dataTable/v1/updateRecord"
+  parameters:
+    table: "conversations"
+    id: 4
+    values:
+      title: "Plum"
+      photo: false

@@ -574,7 +574,8 @@ paths:
   /workspaces/{workspaceId}/data-tables/{name}/rows/import:
     post:
       description: "Insert rows from CSV. The header names existing columns; an optional `external_id`\
-        \ column sets each row's external id. Empty fields are null."
+        \ column sets each row's external id. Empty fields are null. A File column is refused, also when its\
+        \ cells are empty: remove it from the CSV first."
       summary: "Import rows from CSV"
       tags:
         - "data-table-row"
@@ -606,7 +607,8 @@ paths:
           $ref: "#/components/responses/Error"
   /workspaces/{workspaceId}/data-tables/{name}/rows/export:
     get:
-      description: "Export every row as CSV. `external_id` is the first column; `id` is not included."
+      description: "Export every row as CSV. `external_id` is the first column; `id` is not included. A File column is\
+        \ exported as the file name, and an import refuses it."
       summary: "Export rows as CSV"
       tags:
         - "data-table-row"
@@ -697,6 +699,7 @@ components:
         - "DATE_TIME"
         - "BOOLEAN"
         - "LINK"
+        - "FILE"
     CreateStrategy:
       description: "How a batch treats each row."
       type: "string"
@@ -723,7 +726,8 @@ components:
             \ 108 ROW_NOT_FOUND, 109 ROW_VALUE_INVALID, 110 ROW_EXTERNAL_ID_CONFLICT, 111 ROW_EXTERNAL_ID_REQUIRED,\
             \ 112 FILTER_INVALID, 113 SORT_INVALID, 114 BATCH_TOO_LARGE, 115 CSV_INVALID, 116 STORAGE_LIMIT_EXCEEDED,\
             \ 117 LINK_TARGET_INVALID, 118 LINK_DISPLAY_COLUMN_INVALID, 119 LINKED_ROW_NOT_FOUND (400), 120 ROW_STILL_LINKED\
-            \ (409). Absent on schema-validation failures."
+            \ (409), 121 FILE_UPLOAD_NOT_FOUND, 122 FILE_TOO_LARGE, 123 FILE_SPACE_EXCEEDED, 124 FILE_EMPTY, 125 FILE_NOT_STORED.\
+            \ Absent on schema-validation failures."
           type: "integer"
         entityClass:
           type: "string"
@@ -852,7 +856,8 @@ components:
           type: "string"
         values:
           description: "Column name to value. STRING→string, NUMBER→number, INTEGER→integer, BOOLEAN→boolean,\
-            \ DATE→YYYY-MM-DD, DATE_TIME→ISO-8601 UTC, LINK→the linked row id (or the linked row object when expanded)."
+            \ DATE→YYYY-MM-DD, DATE_TIME→ISO-8601 UTC, LINK→the linked row id (or the linked row object when expanded),\
+            \ FILE→an object with id, name, size, type and isPicture, or null."
           type: "object"
           additionalProperties: true
     CreateRowRequest:

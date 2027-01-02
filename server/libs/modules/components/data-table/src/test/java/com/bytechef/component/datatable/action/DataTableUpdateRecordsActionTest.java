@@ -16,12 +16,16 @@
 
 package com.bytechef.component.datatable.action;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
+import com.bytechef.component.definition.Property;
+import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter;
@@ -92,6 +96,14 @@ class DataTableUpdateRecordsActionTest extends AbstractDataTableActionTest {
         assertEquals("Update Records requires a value for at least one column", illegalArgumentException.getMessage());
 
         verifyNoInteractions(dataTableRowFacade);
+    }
+
+    @Test
+    void testFieldsLeaveOutFileColumns() throws Exception {
+        stubColumns(new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE));
+
+        assertThat(getDynamicProperties(actionDefinition, "values")).extracting(Property::getName)
+            .containsExactly("title");
     }
 
     @Override

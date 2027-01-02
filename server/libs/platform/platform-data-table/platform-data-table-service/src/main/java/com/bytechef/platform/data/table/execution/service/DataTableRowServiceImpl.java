@@ -89,6 +89,7 @@ import java.util.Set;
 import java.util.TimeZone;
 import java.util.TreeSet;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -101,6 +102,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCallback;
@@ -410,10 +412,6 @@ public class DataTableRowServiceImpl implements DataTableRowService {
 
         List<ColumnSpec> columnSpecs = listColumns(dataTableId, physicalName, environmentId);
 
-        List<String> columnNames = columnSpecs.stream()
-            .map(ColumnSpec::name)
-            .toList();
-
         CsvReader.CsvReaderBuilder csvReaderBuilder = CsvReader.builder();
 
         List<DataTableRow> insertedDataTableRows = new ArrayList<>();
@@ -448,11 +446,7 @@ public class DataTableRowServiceImpl implements DataTableRowService {
                             continue;
                         }
 
-                        String columnName = columnNames.stream()
-                            .filter(curColumnName -> curColumnName.equalsIgnoreCase(header))
-                            .findFirst()
-                            .orElse(null);
-
+                        String columnName = getCsvColumnName(columnSpecs, header);
                         boolean externalIdHeader = false;
 
                         if (columnName == null && header.toLowerCase(Locale.ROOT)
@@ -1338,6 +1332,10 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             return localDateTime.toString();
         }
 
+        if (value instanceof Map<?, ?> fileValue) {
+            return String.valueOf(fileValue.get("name"));
+        }
+
         return String.valueOf(value);
     }
 
@@ -2012,6 +2010,14 @@ public class DataTableRowServiceImpl implements DataTableRowService {
         Map<Long, DataTableFileInfo> dataTableFileInfos = dataTableFileService.getFiles(
             dataTableId, environmentId, fileIds);
 
+        Map<Long, DataTableRow> currentDataTableRows = getCurrentFileCells(
+            dataTableId, fileColumnNames, dataTableRows, dataTableFileInfos.keySet(), environmentId);
+
+        Set<Long> currentFileIds = getFileIds(fileColumnNames, List.copyOf(currentDataTableRows.values()));
+
+        Map<Long, DataTableFileInfo> currentDataTableFileInfos = currentFileIds.isEmpty()
+            ? Map.of() : dataTableFileService.getFiles(dataTableId, environmentId, currentFileIds);
+
         Map<String, Integer> missingFileCounts = new LinkedHashMap<>();
         List<DataTableRow> dataTableRowsWithFiles = new ArrayList<>(dataTableRows.size());
 
@@ -2019,15 +2025,22 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             Map<String, Object> values = new HashMap<>(dataTableRow.values());
 
             for (String fileColumnName : fileColumnNames) {
-                if (values.get(fileColumnName) instanceof Number number) {
-                    DataTableFileInfo dataTableFileInfo = dataTableFileInfos.get(number.longValue());
+                Long fileId = getFileId(dataTableRow, fileColumnName);
 
-                    if (dataTableFileInfo == null) {
-                        missingFileCounts.merge(fileColumnName, 1, Integer::sum);
-                    }
-
-                    values.put(fileColumnName, dataTableFileInfo == null ? null : toFileValue(dataTableFileInfo));
+                if (fileId == null) {
+                    continue;
                 }
+
+                Long currentFileId = getFileId(currentDataTableRows.get(dataTableRow.id()), fileColumnName);
+
+                DataTableFileInfo dataTableFileInfo = getFile(
+                    fileId, currentFileId, dataTableFileInfos, currentDataTableFileInfos);
+
+                if (dataTableFileInfo == null && fileId.equals(currentFileId)) {
+                    missingFileCounts.merge(fileColumnName, 1, Integer::sum);
+                }
+
+                values.put(fileColumnName, dataTableFileInfo == null ? null : toFileValue(dataTableFileInfo));
             }
 
             dataTableRowsWithFiles.add(new DataTableRow(dataTableRow.id(), dataTableRow.externalId(), values));
@@ -2201,6 +2214,75 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             .filter(DataTableRowServiceImpl::isFileColumn)
             .map(ColumnSpec::name)
             .toList();
+    }
+
+    private Map<Long, DataTableRow> getCurrentFileCells(
+        long dataTableId, List<String> fileColumnNames, List<DataTableRow> dataTableRows, Set<Long> foundFileIds,
+        long environmentId) {
+
+        List<Long> rowIds = dataTableRows.stream()
+            .filter(dataTableRow -> !foundFileIds.containsAll(getFileIds(fileColumnNames, List.of(dataTableRow))))
+            .map(DataTableRow::id)
+            .distinct()
+            .toList();
+
+        if (rowIds.isEmpty()) {
+            return Map.of();
+        }
+
+        try {
+            return selectRowsByIds(
+                DataTablePhysicalNameUtils.getPhysicalName(environmentId, dataTableId), fileColumnNames, rowIds)
+                    .stream()
+                    .collect(Collectors.toMap(DataTableRow::id, Function.identity()));
+        } catch (BadSqlGrammarException badSqlGrammarException) {
+            log.debug(
+                "A file column of data table {} in environment {} was removed while its rows were read", dataTableId,
+                environmentId);
+
+            return Map.of();
+        }
+    }
+
+    private static @Nullable String getCsvColumnName(List<ColumnSpec> columnSpecs, String header) {
+        ColumnSpec columnSpec = findColumnSpec(columnSpecs, header).orElse(null);
+
+        if (columnSpec == null) {
+            return null;
+        }
+
+        String columnName = columnSpec.name();
+
+        if (isFileColumn(columnSpec)) {
+            throw new DataTableColumnException(
+                columnName,
+                "Column '%s' holds files and cannot be imported. Remove it from the CSV".formatted(columnName));
+        }
+
+        return columnName;
+    }
+
+    private static @Nullable DataTableFileInfo getFile(
+        Long fileId, @Nullable Long currentFileId, Map<Long, DataTableFileInfo> dataTableFileInfos,
+        Map<Long, DataTableFileInfo> currentDataTableFileInfos) {
+
+        DataTableFileInfo dataTableFileInfo = dataTableFileInfos.get(fileId);
+
+        if (dataTableFileInfo != null || currentFileId == null) {
+            return dataTableFileInfo;
+        }
+
+        return currentDataTableFileInfos.get(currentFileId);
+    }
+
+    private static @Nullable Long getFileId(@Nullable DataTableRow dataTableRow, String fileColumnName) {
+        if (dataTableRow == null) {
+            return null;
+        }
+
+        Map<String, Object> values = dataTableRow.values();
+
+        return values.get(fileColumnName) instanceof Number number ? number.longValue() : null;
     }
 
     private static Set<Long> getFileIds(List<String> fileColumnNames, List<DataTableRow> dataTableRows) {

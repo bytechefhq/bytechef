@@ -59,6 +59,7 @@ import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -69,6 +70,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.security.access.AccessDeniedException;
 
 /**
@@ -480,17 +483,43 @@ class AppApiPlatformLoopToolsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "FILE", "money"
+        "file", "FILE", "link", "money"
     })
-    void testCreateAppDataTableRefusesUnknownColumnType(String columnType) {
+    void testCreateAppDataTableRefusesATypeThatIsNotSupported(String type) {
         DataTableResult dataTableResult = appApiPlatformLoopTools.createAppDataTable(
-            "orders", List.of(new DataTableColumnInput("total", columnType)), null,
+            "products", List.of(new DataTableColumnInput("photo", type)), null,
             toolContext(Environment.DEVELOPMENT));
 
         assertThat(dataTableResult.status()).isEqualTo(AppLoopTools.STATUS_REFUSED);
-        assertThat(dataTableResult.message()).contains(columnType, "STRING");
+        assertThat(dataTableResult.message()).isEqualTo(
+            "Column photo has unsupported type %s; supported types: ".formatted(type) +
+                "STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN");
 
         verifyNoInteractions(workspaceDataTableFacade);
+    }
+
+    @Test
+    void testCreateAppDataTableDescribesOnlyTheSupportedTypes() throws Exception {
+        String description = Arrays.stream(AppApiPlatformLoopTools.class.getMethods())
+            .filter(method -> "createAppDataTable".equals(method.getName()))
+            .map(method -> method.getAnnotation(Tool.class))
+            .map(Tool::description)
+            .findFirst()
+            .orElseThrow();
+
+        String[] columnTypes = Arrays.stream(ColumnType.values())
+            .filter(columnType -> columnType != ColumnType.FILE && columnType != ColumnType.LINK)
+            .map(ColumnType::name)
+            .toArray(String[]::new);
+
+        ToolParam typeToolParam = DataTableColumnInput.class.getDeclaredConstructor(String.class, String.class)
+            .getParameters()[1]
+                .getAnnotation(ToolParam.class);
+
+        assertThat(description).contains(columnTypes)
+            .doesNotContain("FILE", "LINK");
+        assertThat(typeToolParam.description()).contains(columnTypes)
+            .doesNotContain("FILE", "LINK");
     }
 
     @ParameterizedTest

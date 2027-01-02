@@ -12,7 +12,11 @@ const hoisted = vi.hoisted(() => {
         storeState: {
             columnId: null as string | null,
             columnName: '',
-            currentDataTable: {baseName: 'TestTable', id: 'table-123'},
+            currentDataTable: {baseName: 'TestTable', id: 'table-123'} as {
+                baseName: string;
+                columns?: {id: string; name: string; type: string}[];
+                id: string;
+            },
             environmentId: 2,
             workspaceId: 1049,
         },
@@ -105,6 +109,31 @@ describe('useDeleteDataTableColumnDialog', () => {
 
             expect(result.current.open).toBe(true);
             expect(result.current.columnName).toBe('Test Column');
+        });
+    });
+
+    describe('isFileColumn', () => {
+        beforeEach(() => {
+            hoisted.storeState.currentDataTable = {
+                baseName: 'TestTable',
+                columns: [
+                    {id: 'col-1', name: 'title', type: 'STRING'},
+                    {id: 'col-2', name: 'photo', type: 'FILE'},
+                ],
+                id: 'table-123',
+            };
+        });
+
+        it.each([
+            {columnId: 'col-1', isFileColumn: false},
+            {columnId: 'col-2', isFileColumn: true},
+            {columnId: null, isFileColumn: false},
+        ])('should be $isFileColumn for column $columnId', ({columnId, isFileColumn}) => {
+            hoisted.storeState.columnId = columnId;
+
+            const {result} = renderHook(() => useDeleteDataTableColumnDialog());
+
+            expect(result.current.isFileColumn).toBe(isFileColumn);
         });
     });
 

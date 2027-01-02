@@ -44,8 +44,10 @@ public class ListDataTablesToolCallback implements ToolCallback {
     private static final String DESCRIPTION = """
         List all data tables in the current workspace. Returns a JSON array of table summaries
         including id, name, and columns (each column has name and type, a LINK column
-        also the table it links to as linksTo). Use the returned id values when calling
-        queryDataTable. Call this first when the user asks about their data tables.""";
+        also the table it links to as linksTo). A FILE column holds one uploaded file per row;
+        its value in a row is {id, name, size, type, isPicture}, or null when the cell is empty.
+        Use the returned id values when calling queryDataTable. Call this first when the user
+        asks about their data tables.""";
 
     private static final String INPUT_SCHEMA = """
         {

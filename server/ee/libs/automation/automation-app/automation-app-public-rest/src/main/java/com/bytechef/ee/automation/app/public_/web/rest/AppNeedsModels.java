@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.public_.web.rest;
 
+import com.bytechef.ee.automation.app.domain.AppColumnTypes;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppCommitDTO;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
@@ -316,9 +317,8 @@ final class AppNeedsModels {
 
                 String columnTypeName = type.toUpperCase(Locale.ROOT);
 
-                ColumnType columnType = ColumnType.availableTypes()
-                    .stream()
-                    .filter(availableType -> columnTypeName.equals(availableType.name()))
+                ColumnType columnType = AppColumnTypes.TYPES.stream()
+                    .filter(appColumnType -> columnTypeName.equals(appColumnType.name()))
                     .findFirst()
                     .orElseThrow(() -> newInvalidNeedsException(toUnknownTypeMessage.apply(column, type)));
 

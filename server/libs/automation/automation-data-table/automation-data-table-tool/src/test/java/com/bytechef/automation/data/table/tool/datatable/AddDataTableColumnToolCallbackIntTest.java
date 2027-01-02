@@ -23,6 +23,7 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -51,5 +52,38 @@ class AddDataTableColumnToolCallbackIntTest extends AbstractDataTableToolIntTest
 
         assertThat(dataTableInfo.columns()).containsExactly(
             new ColumnSpec("age", ColumnType.INTEGER), new ColumnSpec("firstname", ColumnType.STRING));
+    }
+
+    @Test
+    void testAddsAFileColumn() {
+        long dataTableId = createTable("products", List.of(new ColumnSpec("title", ColumnType.STRING)));
+
+        AddDataTableColumnToolCallback toolCallback = new AddDataTableColumnToolCallback(workspaceDataTableFacade);
+
+        toolCallback.call(
+            """
+                {"dataTableId": "%d", "columnName": "photo", "columnType": "FILE"}"""
+                .formatted(dataTableId),
+            toolContext());
+
+        DataTableInfo dataTableInfo = workspaceDataTableFacade.getTable(dataTableId, ENVIRONMENT_ID);
+
+        assertThat(dataTableInfo.columns()).containsExactly(
+            new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE));
+    }
+
+    @Test
+    void testExplainsFileColumnsAndNamesTheSameTypesEverywhere() {
+        AddDataTableColumnToolCallback toolCallback = new AddDataTableColumnToolCallback(workspaceDataTableFacade);
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        String columnTypes = "STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, FILE";
+
+        assertThat(toolDefinition.description()).contains(
+            columnTypes, "A FILE column holds one uploaded file per row",
+            "A LINK column cannot be added here; the user adds it on the data table page.");
+        assertThat(toolDefinition.inputSchema()).contains(columnTypes)
+            .doesNotContain("LINK");
     }
 }

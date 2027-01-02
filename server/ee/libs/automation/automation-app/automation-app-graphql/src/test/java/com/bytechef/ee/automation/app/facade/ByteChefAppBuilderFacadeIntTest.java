@@ -123,6 +123,7 @@ import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.execution.service.DataTableRowServiceImpl;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageService;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageServiceImpl;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
 import com.bytechef.platform.security.constant.AuthorityConstants;
@@ -4167,6 +4168,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             TagService tagService) {
 
             return new WorkspaceDataTableFacadeImpl(
+                mock(DataTableFileFacade.class), mock(DataTableFileService.class),
                 new DataTableRowFacadeImpl(dataTableRowService, dataTableStorageService), dataTableRowService,
                 dataTableService, dataTableStorageService, mock(DataTableTagService.class), dataTableWebhookService,
                 tagService);

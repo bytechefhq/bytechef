@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.Project;
@@ -40,13 +41,19 @@ import com.bytechef.ee.automation.promotion.test.config.RecordingPermissionServi
 import com.bytechef.ee.automation.promotion.test.config.RecordingPermissionService.ResourceScopeCheck;
 import com.bytechef.ee.automation.promotion.util.PromotionChangeHashes;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
+import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
+import com.bytechef.platform.data.table.file.storage.DataTableFileStorage;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -59,6 +66,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -84,6 +93,12 @@ class DataTablePromotionContributorIntTest {
     private static final long SOURCE_ENVIRONMENT_ID = Environment.DEVELOPMENT.ordinal();
     private static final long TARGET_ENVIRONMENT_ID = Environment.STAGING.ordinal();
     private static final long WORKSPACE_ID = 9301;
+
+    @Autowired
+    private DataTableFileFacade dataTableFileFacade;
+
+    @Autowired
+    private DataTableFileStorage dataTableFileStorage;
 
     @Autowired
     private EnvironmentPromotionContributor dataTablePromotionContributor;
@@ -327,6 +342,98 @@ class DataTablePromotionContributorIntTest {
                 .isEqualTo(DataTablePromotionErrorType.SCHEMA_CHANGE_FAILED.getErrorKey()));
 
         assertThat(targetColumns(dataTableId)).containsExactly(new ColumnSpec("sent", ColumnType.DATE));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "FILE, LINK", "LINK, FILE", "FILE, STRING", "STRING, FILE"
+    })
+    void testPromoteRefusesAChangeToOrFromAFileColumn(ColumnType targetType, ColumnType sourceType) {
+        long customersId = createTable(
+            "customers", SOURCE_ENVIRONMENT_ID, new ColumnSpec("name", ColumnType.STRING));
+
+        createTable("customers", TARGET_ENVIRONMENT_ID, new ColumnSpec("name", ColumnType.STRING));
+
+        long dataTableId = createTable(
+            "products", SOURCE_ENVIRONMENT_ID, new ColumnSpec("title", ColumnType.STRING),
+            photoColumn(sourceType, customersId), new ColumnSpec("added", ColumnType.STRING));
+
+        createTable(
+            "products", TARGET_ENVIRONMENT_ID, new ColumnSpec("title", ColumnType.STRING),
+            photoColumn(targetType, customersId), new ColumnSpec("legacy", ColumnType.STRING));
+
+        workspaceDataTableFacade.insertRow(
+            dataTableId,
+            Map.of("title", "Plum", "legacy", "kept", "photo", photoValue(targetType, dataTableId, customersId)),
+            TARGET_ENVIRONMENT_ID);
+
+        List<ColumnSpec> targetColumns = targetColumns(dataTableId);
+        List<DataTableRow> targetRows = workspaceDataTableFacade.listRows(dataTableId, 10, 0, TARGET_ENVIRONMENT_ID);
+
+        EnvironmentPromotionPreview preview = preview(dataTableId);
+
+        assertThat(preview.changes())
+            .filteredOn(change -> "photo".equals(change.name()))
+            .extracting(PromotionChange::kind, PromotionChange::detail, PromotionChange::destructive)
+            .containsExactly(
+                tuple(PromotionChange.Kind.UPDATE, targetType + " → " + sourceType, false));
+        assertThat(preview.warnings()).contains(
+            "Column 'photo' of data table 'products' cannot be changed from %s to %s; the promotion will fail."
+                .formatted(targetType, sourceType));
+
+        assertThatThrownBy(() -> promote(dataTableId))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage(
+                "Changing column 'photo' of data table 'products' from %s to %s failed: the conversion is not supported",
+                targetType, sourceType);
+
+        assertThat(targetColumns(dataTableId)).isEqualTo(targetColumns);
+        assertThat(workspaceDataTableFacade.listRows(dataTableId, 10, 0, TARGET_ENVIRONMENT_ID)).isEqualTo(targetRows);
+        assertThat(targetRows)
+            .hasSize(1)
+            .allSatisfy(dataTableRow -> assertThat(dataTableRow.values()
+                .get("photo")).isNotNull());
+    }
+
+    @Test
+    void testPromoteAddsAFileColumnWithoutFiles() {
+        long dataTableId = createTable(
+            "products", SOURCE_ENVIRONMENT_ID, new ColumnSpec("title", ColumnType.STRING),
+            new ColumnSpec("photo", ColumnType.FILE));
+
+        createTable("products", TARGET_ENVIRONMENT_ID, new ColumnSpec("title", ColumnType.STRING));
+
+        workspaceDataTableFacade.insertRow(
+            dataTableId, Map.of("title", "Plum", "photo", fileUpload(dataTableId, SOURCE_ENVIRONMENT_ID)),
+            SOURCE_ENVIRONMENT_ID);
+        workspaceDataTableFacade.insertRow(dataTableId, Map.of("title", "Fig"), TARGET_ENVIRONMENT_ID);
+
+        promote(dataTableId);
+
+        assertThat(targetColumns(dataTableId)).containsExactly(
+            new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE));
+        assertThat(countFileIndexes(dataTableId)).isEqualTo(1);
+        assertThat(countTargetFiles(dataTableId)).isZero();
+        assertThat(selectLong("photo", dataTableId)).isNull();
+    }
+
+    @Test
+    void testPromoteCreatesATableWithAFileColumn() {
+        long dataTableId = createTable(
+            "products", SOURCE_ENVIRONMENT_ID, new ColumnSpec("title", ColumnType.STRING),
+            new ColumnSpec("photo", ColumnType.FILE));
+
+        workspaceDataTableFacade.insertRow(
+            dataTableId, Map.of("title", "Plum", "photo", fileUpload(dataTableId, SOURCE_ENVIRONMENT_ID)),
+            SOURCE_ENVIRONMENT_ID);
+
+        promote(dataTableId);
+
+        assertThat(targetColumns(dataTableId)).containsExactly(
+            new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE));
+        assertThat(countFileIndexes(dataTableId)).isEqualTo(1);
+        assertThat(countTargetFiles(dataTableId)).isZero();
+        assertThat(countRows(dataTableId, TARGET_ENVIRONMENT_ID)).isZero();
     }
 
     @Test
@@ -923,6 +1030,23 @@ class DataTablePromotionContributorIntTest {
         return Objects.requireNonNull(count);
     }
 
+    private int countFileIndexes(long dataTableId) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ? AND " +
+                "indexname LIKE 'uk_dt_file_%'",
+            Integer.class, physicalName(dataTableId, TARGET_ENVIRONMENT_ID));
+
+        return Objects.requireNonNull(count);
+    }
+
+    private int countTargetFiles(long dataTableId) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM data_table_file WHERE data_table_id = ? AND environment_id = ?", Integer.class,
+            dataTableId, TARGET_ENVIRONMENT_ID);
+
+        return Objects.requireNonNull(count);
+    }
+
     private long createDataTableProjectDeployment(String... tableNames) {
         when(principalJobService.getJobIds(any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt()))
             .thenReturn(Page.empty());
@@ -1002,10 +1126,40 @@ class DataTablePromotionContributorIntTest {
         jdbcTemplate.update("DELETE FROM data_table WHERE workspace_id = ?", WORKSPACE_ID);
     }
 
+    private DataTableFileUpload fileUpload(long dataTableId, long environmentId) {
+        when(dataTableFileStorage.storeFile(anyString(), any())).thenReturn(new FileEntry("photo.jpg", "url"));
+
+        DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.storeUpload(
+            new NewDataTableFile(dataTableId, environmentId, "photo", "photo.jpg", "image/jpeg", true, 7, 9),
+            new byte[] {
+                1
+            });
+
+        return new DataTableFileUpload(dataTableStoredUpload.uploadId(), 7, 9);
+    }
+
     private static ColumnSpec linkColumn(
         String name, long targetDataTableId, LinkDeleteRule onDelete, String displayColumnName) {
 
         return new ColumnSpec(name, ColumnType.LINK, new LinkSpec(targetDataTableId, onDelete, displayColumnName));
+    }
+
+    private static ColumnSpec photoColumn(ColumnType columnType, long customersId) {
+        return columnType == ColumnType.LINK
+            ? linkColumn("photo", customersId, LinkDeleteRule.BLOCK, "name") : new ColumnSpec("photo", columnType);
+    }
+
+    private Object photoValue(ColumnType columnType, long dataTableId, long customersId) {
+        return switch (columnType) {
+            case FILE -> fileUpload(dataTableId, TARGET_ENVIRONMENT_ID);
+            case LINK -> {
+                DataTableRow customerRow = workspaceDataTableFacade.insertRow(
+                    customersId, Map.of("name", "Acme"), TARGET_ENVIRONMENT_ID);
+
+                yield customerRow.id();
+            }
+            default -> "photo.jpg";
+        };
     }
 
     private static String physicalName(long dataTableId, long environmentId) {

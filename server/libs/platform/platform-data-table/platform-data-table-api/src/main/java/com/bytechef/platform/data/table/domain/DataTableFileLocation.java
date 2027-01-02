@@ -16,19 +16,13 @@
 
 package com.bytechef.platform.data.table.domain;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
-import org.junit.jupiter.api.Test;
-
 /**
  * @author Ivica Cardic
  */
-class ColumnTypeTest {
+public record DataTableFileLocation(String storageName, String storageUrl) {
 
-    @Test
-    void testAvailableTypesLeaveOutFile() {
-        assertThat(ColumnType.availableTypes()).containsExactly(
-            ColumnType.STRING, ColumnType.NUMBER, ColumnType.INTEGER, ColumnType.DATE, ColumnType.DATE_TIME,
-            ColumnType.BOOLEAN, ColumnType.LINK);
+    @Override
+    public String toString() {
+        return "DataTableFileLocation[hidden]";
     }
 }

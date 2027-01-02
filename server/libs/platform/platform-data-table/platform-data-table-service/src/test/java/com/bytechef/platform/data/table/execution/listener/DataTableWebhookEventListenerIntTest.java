@@ -453,7 +453,7 @@ class DataTableWebhookEventListenerIntTest {
 
     @Test
     void testRefusedFileRemovalStopsNeitherTheDeleteNorItsWebhook(CapturedOutput capturedOutput) {
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, ordersId, DEV_ENVIRONMENT_ID, "photo");
+        dataTableService.addColumn(ordersId, new ColumnSpec("photo", ColumnType.FILE), DEV_ENVIRONMENT_ID);
 
         DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.storeUpload(
             new NewDataTableFile(

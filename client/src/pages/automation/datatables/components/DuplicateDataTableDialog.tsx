@@ -11,6 +11,7 @@ const DuplicateDataTableDialog = () => {
         handleDuplicateSubmit,
         handleDuplicateValueChange,
         handleOpenChange,
+        hasFileColumn,
         open,
     } = useDuplicateDataTableDialog();
 
@@ -26,6 +27,10 @@ const DuplicateDataTableDialog = () => {
                             onChange={(event) => handleDuplicateValueChange(event.target.value)}
                             value={duplicateValue}
                         />
+
+                        {hasFileColumn && (
+                            <p className="pt-2 text-sm text-muted-foreground">File cells are empty in the copy.</p>
+                        )}
                     </DialogBody>
 
                     <DialogFooter>

@@ -23,6 +23,7 @@ const defaultMockReturn = {
     handleDuplicateSubmit: hoisted.handleDuplicateSubmit,
     handleDuplicateValueChange: hoisted.handleDuplicateValueChange,
     handleOpen: vi.fn(),
+    hasFileColumn: false,
     open: true,
 };
 
@@ -95,6 +96,22 @@ describe('DuplicateDataTableDialog closed state', () => {
         render(<DuplicateDataTableDialog />);
 
         expect(screen.queryByText('Duplicate table')).not.toBeInTheDocument();
+    });
+});
+
+describe('DuplicateDataTableDialog file columns', () => {
+    it('should tell that file cells are empty in the copy', () => {
+        hoisted.mockUseDuplicateDataTableDialog.mockReturnValue({...defaultMockReturn, hasFileColumn: true});
+
+        render(<DuplicateDataTableDialog />);
+
+        expect(screen.getByText('File cells are empty in the copy.')).toBeInTheDocument();
+    });
+
+    it('should not mention files for a table without a file column', () => {
+        render(<DuplicateDataTableDialog />);
+
+        expect(screen.queryByText('File cells are empty in the copy.')).not.toBeInTheDocument();
     });
 });
 

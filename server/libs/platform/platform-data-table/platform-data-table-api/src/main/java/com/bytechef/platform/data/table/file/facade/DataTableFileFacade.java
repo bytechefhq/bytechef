@@ -16,10 +16,13 @@
 
 package com.bytechef.platform.data.table.file.facade;
 
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Optional;
 
 /**
  * @author Ivica Cardic
@@ -27,6 +30,8 @@ import java.util.Collection;
 public interface DataTableFileFacade {
 
     int cleanUpFiles(Instant uploadedBefore);
+
+    Optional<DataTableFileContent> fetchFileContent(long dataTableId, long environmentId, DataTableFileInfo file);
 
     void removeFiles(Collection<Long> fileIds);
 

@@ -2203,6 +2203,14 @@ export type CreateDataTableMutationVariables = Exact<{
 
 export type CreateDataTableMutation = { createDataTable: boolean };
 
+export type DataTableFileStorageUsageQueryVariables = Exact<{
+  workspaceId: string | number;
+  environmentId: string | number;
+}>;
+
+
+export type DataTableFileStorageUsageQuery = { dataTableFileStorageUsage: { limitBytes: any, percentage: number, unlimited: boolean, usedBytes: any } };
+
 export type DataTableLinkOptionsQueryVariables = Exact<{
   environmentId: string | number;
   tableId: string | number;
@@ -13080,6 +13088,36 @@ export const useCreateDataTableMutation = <
       {
     mutationKey: ['createDataTable'],
     mutationFn: (variables?: CreateDataTableMutationVariables) => fetcher<CreateDataTableMutation, CreateDataTableMutationVariables>(CreateDataTableDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DataTableFileStorageUsageDocument = new TypedDocumentString(`
+    query DataTableFileStorageUsage($workspaceId: ID!, $environmentId: ID!) {
+  dataTableFileStorageUsage(
+    workspaceId: $workspaceId
+    environmentId: $environmentId
+  ) {
+    limitBytes
+    percentage
+    unlimited
+    usedBytes
+  }
+}
+    `);
+
+export const useDataTableFileStorageUsageQuery = <
+      TData = DataTableFileStorageUsageQuery,
+      TError = unknown
+    >(
+      variables: DataTableFileStorageUsageQueryVariables,
+      options?: Omit<UseQueryOptions<DataTableFileStorageUsageQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<DataTableFileStorageUsageQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<DataTableFileStorageUsageQuery, TError, TData>(
+      {
+    queryKey: ['DataTableFileStorageUsage', variables],
+    queryFn: fetcher<DataTableFileStorageUsageQuery, DataTableFileStorageUsageQueryVariables>(DataTableFileStorageUsageDocument, variables),
     ...options
   }
     )};

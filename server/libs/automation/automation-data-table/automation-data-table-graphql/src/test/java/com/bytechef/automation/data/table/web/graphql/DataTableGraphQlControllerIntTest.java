@@ -70,6 +70,26 @@ class DataTableGraphQlControllerIntTest {
     private WorkspaceDataTableFacade workspaceDataTableFacade;
 
     @Test
+    void testAddDataTableColumnOfFileType() {
+        when(environmentService.getEnvironment(1L)).thenReturn(Environment.DEVELOPMENT);
+
+        GraphQlTester.Response response = graphQlTester
+            .document("""
+                mutation {
+                    addDataTableColumn(input: {environmentId: 1, tableId: 5, column: {name: "photo", type: FILE}})
+                }
+                """)
+            .execute();
+
+        response.path("addDataTableColumn")
+            .entity(Boolean.class)
+            .isEqualTo(true);
+
+        verify(workspaceDataTableFacade).addColumn(
+            5L, new ColumnSpec("photo", ColumnType.FILE), Environment.DEVELOPMENT.ordinal());
+    }
+
+    @Test
     void testAddDataTableColumnWithLink() {
         when(environmentService.getEnvironment(1L)).thenReturn(Environment.DEVELOPMENT);
 
@@ -163,6 +183,35 @@ class DataTableGraphQlControllerIntTest {
     }
 
     @Test
+    void testDataTablesExposeFileColumns() {
+        when(environmentService.getEnvironment(1L)).thenReturn(Environment.DEVELOPMENT);
+        when(workspaceDataTableFacade.listTables(3L, Environment.DEVELOPMENT.ordinal()))
+            .thenReturn(List.of(
+                new DataTableInfo(
+                    5L, "products", 3L, null, List.of(new ColumnSpec("photo", ColumnType.FILE)), Instant.now())));
+
+        GraphQlTester.Response response = graphQlTester
+            .document("""
+                query {
+                    dataTables(environmentId: 1, workspaceId: 3) {
+                        columns {
+                            name
+                            type
+                        }
+                    }
+                }
+                """)
+            .execute();
+
+        response.path("dataTables[0].columns[0].name")
+            .entity(String.class)
+            .isEqualTo("photo");
+        response.path("dataTables[0].columns[0].type")
+            .entity(String.class)
+            .isEqualTo("FILE");
+    }
+
+    @Test
     void testDataTablesExposeLinkColumns() {
         when(environmentService.getEnvironment(1L)).thenReturn(Environment.DEVELOPMENT);
         when(workspaceDataTableFacade.listTables(3L, Environment.DEVELOPMENT.ordinal()))
@@ -247,6 +296,29 @@ class DataTableGraphQlControllerIntTest {
             .isEqualTo(false);
 
         verify(workspaceDataTableFacade).getStorageUsage();
+    }
+
+    @Test
+    void testDataTableFileStorageUsage() {
+        when(workspaceDataTableFacade.getFileStorageUsage(7L, 1L))
+            .thenReturn(new DataTableStorageUsage(10L, 100L, 10.0, false));
+
+        GraphQlTester.Response response = graphQlTester
+            .document("""
+                query {
+                    dataTableFileStorageUsage(workspaceId: 7, environmentId: 1) {
+                        usedBytes
+                        limitBytes
+                        percentage
+                        unlimited
+                    }
+                }
+                """)
+            .execute();
+
+        response.path("dataTableFileStorageUsage")
+            .entity(DataTableStorageUsage.class)
+            .isEqualTo(new DataTableStorageUsage(10L, 100L, 10.0, false));
     }
 
     @Test

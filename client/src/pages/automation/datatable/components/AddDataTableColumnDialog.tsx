@@ -24,6 +24,7 @@ const COLUMN_TYPES: ColumnType[] = [
     ColumnType.Date,
     ColumnType.DateTime,
     ColumnType.Boolean,
+    ColumnType.File,
     ColumnType.Link,
 ];
 
@@ -43,7 +44,7 @@ const AddDataTableColumnDialog = () => {
     const displayColumns = useMemo(
         () =>
             (targetTables.find((table) => table.id === targetTableId)?.columns ?? []).filter(
-                (column) => column.type !== ColumnType.Link
+                (column) => column.type !== ColumnType.Link && column.type !== ColumnType.File
             ),
         [targetTableId, targetTables]
     );
@@ -124,6 +125,13 @@ const AddDataTableColumnDialog = () => {
                                         ))}
                                     </SelectContent>
                                 </Select>
+
+                                {columnType === ColumnType.File && (
+                                    <p className="text-sm text-muted-foreground">
+                                        Files can&apos;t be added yet; apps will add them. Here you can save and remove
+                                        them.
+                                    </p>
+                                )}
                             </div>
 
                             {isLink && (

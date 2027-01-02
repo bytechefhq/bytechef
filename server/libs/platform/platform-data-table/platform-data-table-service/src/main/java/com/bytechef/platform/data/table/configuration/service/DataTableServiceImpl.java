@@ -63,6 +63,8 @@ import org.springframework.util.Assert;
 @Service
 public class DataTableServiceImpl implements DataTableService {
 
+    private static final int MAX_COLUMN_NAME_LENGTH = 63;
+
     private final DataTableFileColumnRepository dataTableFileColumnRepository;
     private final DataTableFileService dataTableFileService;
     private final DataTableLinkColumnRepository dataTableLinkColumnRepository;
@@ -88,8 +90,7 @@ public class DataTableServiceImpl implements DataTableService {
     public void addColumn(long dataTableId, ColumnSpec columnSpec, long environmentId) {
         Assert.notNull(columnSpec, "column must not be null");
 
-        validateColumnName(columnSpec.name());
-        validateColumnTypeAvailable(columnSpec);
+        validateNewColumnName(columnSpec.name());
 
         DataTable dataTable = getDataTable(dataTableId);
 
@@ -123,6 +124,10 @@ public class DataTableServiceImpl implements DataTableService {
 
         if (dataTableLinkColumn != null) {
             addLinkConstraints(physicalName, dataTableLinkColumn);
+        }
+
+        if (columnSpec.type() == ColumnType.FILE) {
+            addFileIndex(physicalName, saveFileColumn(dataTableId, environmentId, columnSpec.name()));
         }
     }
 
@@ -234,8 +239,7 @@ public class DataTableServiceImpl implements DataTableService {
         Assert.notEmpty(columnSpecs, "columns must not be empty");
 
         for (ColumnSpec columnSpec : columnSpecs) {
-            validateColumnName(columnSpec.name());
-            validateColumnTypeAvailable(columnSpec);
+            validateNewColumnName(columnSpec.name());
         }
 
         DataTable dataTable = fetchDataTable(workspaceId, normalizedName)
@@ -525,7 +529,7 @@ public class DataTableServiceImpl implements DataTableService {
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     public void renameColumn(long dataTableId, String fromColumnName, String toColumnName, long environmentId) {
         validateColumnName(fromColumnName);
-        validateColumnName(toColumnName);
+        validateNewColumnName(toColumnName);
 
         DataTable dataTable = getDataTable(dataTableId);
 
@@ -1115,10 +1119,13 @@ public class DataTableServiceImpl implements DataTableService {
         }
     }
 
-    private static void validateColumnTypeAvailable(ColumnSpec columnSpec) {
-        if (columnSpec.type() == ColumnType.FILE) {
-            throw new IllegalArgumentException(
-                "Column '" + columnSpec.name() + "': file columns are not available yet");
+    private static void validateNewColumnName(String columnName) {
+        validateColumnName(columnName);
+
+        if (columnName.length() > MAX_COLUMN_NAME_LENGTH) {
+            throw new DataTableException(
+                "Column name must be at most " + MAX_COLUMN_NAME_LENGTH + " characters",
+                DataTableErrorType.COLUMN_NAME_INVALID);
         }
     }
 }

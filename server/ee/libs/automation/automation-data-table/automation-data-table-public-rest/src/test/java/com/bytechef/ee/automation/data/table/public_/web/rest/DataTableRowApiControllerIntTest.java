@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.data.table.public_.web.rest;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -53,8 +54,10 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRowFilter.Oper
 import com.bytechef.platform.data.table.execution.domain.ExternalIdPatch;
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.domain.UpsertResult;
+import com.bytechef.platform.data.table.execution.exception.DataTableColumnException;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -71,10 +74,12 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 /**
  * @version ee
@@ -96,6 +101,8 @@ class DataTableRowApiControllerIntTest {
     private static final String CLEAR_ROWS_PATH = BASE_PATH + "/workspaces/{workspaceId}/data-tables/{name}/rows/clear";
     private static final String EXPORT_ROWS_PATH =
         BASE_PATH + "/workspaces/{workspaceId}/data-tables/{name}/rows/export";
+    private static final Map<String, Object> FILE_VALUE = Map.of(
+        "id", 5L, "name", "photo.jpg", "size", 1024L, "type", "image/jpeg", "isPicture", true);
     private static final String IMPORT_ROWS_PATH =
         BASE_PATH + "/workspaces/{workspaceId}/data-tables/{name}/rows/import";
     private static final long PRODUCTION_ENVIRONMENT_ID = Environment.PRODUCTION.ordinal();
@@ -617,6 +624,121 @@ class DataTableRowApiControllerIntTest {
     }
 
     @Test
+    void testUpdateRowClearsAFile() throws Exception {
+        stubProductsTable();
+
+        Map<String, Object> values = new HashMap<>();
+
+        values.put("photo", null);
+
+        when(workspaceDataTableFacade.updateRow(7L, 3L, values, null, PRODUCTION_ENVIRONMENT_ID))
+            .thenReturn(new DataTableRow(3L, null, values));
+
+        mockMvc
+            .perform(
+                patch(ROW_PATH, WORKSPACE_ID, "products", 3L)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        """
+                            {"values": {"photo": null}}
+                            """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.values.photo").value(nullValue()));
+    }
+
+    @Test
+    void testUpdateRowAcceptsTheFileOfAReadRow() throws Exception {
+        stubProductsTable();
+
+        when(workspaceDataTableFacade.getRow(7L, 3L, List.of(), PRODUCTION_ENVIRONMENT_ID))
+            .thenReturn(new DataTableRow(3L, null, Map.of("photo", FILE_VALUE)));
+        when(
+            workspaceDataTableFacade.updateRow(
+                eq(7L), eq(3L), anyMap(), eq(new ExternalIdPatch(null)), eq(PRODUCTION_ENVIRONMENT_ID)))
+                    .thenReturn(new DataTableRow(3L, null, Map.of("photo", FILE_VALUE)));
+
+        MvcResult mvcResult = mockMvc
+            .perform(get(ROW_PATH, WORKSPACE_ID, "products", 3L).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.values.photo.id").value(5))
+            .andExpect(jsonPath("$.values.photo.name").value("photo.jpg"))
+            .andExpect(jsonPath("$.values.photo.size").value(1024))
+            .andExpect(jsonPath("$.values.photo.type").value("image/jpeg"))
+            .andExpect(jsonPath("$.values.photo.isPicture").value(true))
+            .andReturn();
+
+        MockHttpServletResponse response = mvcResult.getResponse();
+
+        mockMvc
+            .perform(
+                patch(ROW_PATH, WORKSPACE_ID, "products", 3L)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(response.getContentAsString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.values.photo.name").value("photo.jpg"));
+
+        verify(workspaceDataTableFacade).updateRow(
+            7L, 3L,
+            Map.of(
+                "photo", Map.of("id", 5, "name", "photo.jpg", "size", 1024, "type", "image/jpeg", "isPicture", true)),
+            new ExternalIdPatch(null), PRODUCTION_ENVIRONMENT_ID);
+    }
+
+    @Test
+    void testUpdateRowWithAnotherFileIsBadRequest() throws Exception {
+        stubProductsTable();
+
+        String message = "Column 'photo' accepts only an uploaded file, the file it already has, or nothing";
+
+        when(
+            workspaceDataTableFacade.updateRow(
+                7L, 3L, Map.of("photo", 6), null, PRODUCTION_ENVIRONMENT_ID))
+                    .thenThrow(new DataTableColumnException("photo", message));
+
+        mockMvc
+            .perform(
+                patch(ROW_PATH, WORKSPACE_ID, "products", 3L)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        """
+                            {"values": {"photo": 6}}
+                            """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value(message))
+            .andExpect(jsonPath("$.errorKey").value(DataTableErrorType.ROW_VALUE_INVALID.getErrorKey()));
+    }
+
+    @Test
+    void testListRowsShowsFiles() throws Exception {
+        stubProductsTable();
+
+        when(
+            workspaceDataTableFacade.listRows(
+                eq(7L), any(DataTableRowConditions.class), anyList(), eq(0), eq(50), anyList(),
+                eq(PRODUCTION_ENVIRONMENT_ID)))
+                    .thenReturn(new PageImpl<>(List.of(new DataTableRow(3L, null, Map.of("photo", FILE_VALUE)))));
+
+        mockMvc
+            .perform(get(ROWS_PATH, WORKSPACE_ID, "products").param("filter", "photo:NOT_EMPTY"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content[0].values.photo.id").value(5))
+            .andExpect(jsonPath("$.content[0].values.photo.name").value("photo.jpg"));
+
+        ArgumentCaptor<DataTableRowConditions> conditionsArgumentCaptor =
+            ArgumentCaptor.forClass(DataTableRowConditions.class);
+
+        verify(workspaceDataTableFacade).listRows(
+            eq(7L), conditionsArgumentCaptor.capture(), anyList(), eq(0), eq(50), anyList(),
+            eq(PRODUCTION_ENVIRONMENT_ID));
+
+        DataTableRowConditions dataTableRowConditions = conditionsArgumentCaptor.getValue();
+
+        assertEquals(
+            List.of(List.of(new DataTableRowFilter("photo", Operation.NOT_EMPTY, null))),
+            dataTableRowConditions.groups());
+    }
+
+    @Test
     void testDeleteRowReturnsNoContent() throws Exception {
         stubDataTable("orders", 7L);
         when(workspaceDataTableFacade.deleteRow(7L, 3L, PRODUCTION_ENVIRONMENT_ID)).thenReturn(true);
@@ -927,6 +1049,15 @@ class DataTableRowApiControllerIntTest {
             .thenReturn(
                 new DataTableInfo(
                     7L, "orders", WORKSPACE_ID, null, List.of(new ColumnSpec("total", ColumnType.NUMBER)),
+                    Instant.EPOCH));
+    }
+
+    private void stubProductsTable() {
+        stubDataTable("products", 7L);
+        when(workspaceDataTableFacade.getTable(7L, PRODUCTION_ENVIRONMENT_ID))
+            .thenReturn(
+                new DataTableInfo(
+                    7L, "products", WORKSPACE_ID, null, List.of(new ColumnSpec("photo", ColumnType.FILE)),
                     Instant.EPOCH));
     }
 

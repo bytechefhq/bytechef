@@ -1,3 +1,4 @@
+import {formatDataTableFile, isDataTableFile} from '@/pages/automation/datatable/utils/formatDataTableFile';
 import {twMerge} from 'tailwind-merge';
 
 import {DataTableDataI} from './extractDataTableData';
@@ -9,6 +10,10 @@ interface DataTableViewProps {
 function toCellText(value: unknown): string {
     if (value == null) {
         return '';
+    }
+
+    if (isDataTableFile(value)) {
+        return formatDataTableFile(value);
     }
 
     if (typeof value === 'object') {

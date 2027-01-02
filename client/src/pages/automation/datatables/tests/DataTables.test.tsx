@@ -50,6 +50,10 @@ vi.mock('@/pages/automation/datatables/components/DataTableList', () => ({
     ),
 }));
 
+vi.mock('@/pages/automation/datatables/components/DataTableFileUsage', () => ({
+    default: () => <p>Files: 2 KB used</p>,
+}));
+
 vi.mock('@/pages/automation/datatables/components/DataTablesFilterTitle', () => ({
     default: () => <div data-testid="filter-title">Filter Title</div>,
 }));
@@ -149,6 +153,12 @@ describe('DataTables', () => {
 
             expect(screen.getByText('Table1')).toBeInTheDocument();
             expect(screen.getByText('Table2')).toBeInTheDocument();
+        });
+
+        it('should render the space used by files', () => {
+            renderDataTables();
+
+            expect(screen.getByText('Files: 2 KB used')).toBeInTheDocument();
         });
 
         it('should render CreateDataTableDialog trigger', () => {

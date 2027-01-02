@@ -43,6 +43,18 @@ describe('ColumnHeaderCell', () => {
         });
     });
 
+    describe('file columns', () => {
+        it('shows a file icon for file columns only', () => {
+            const {rerender} = render(<ColumnHeaderCell {...defaultProps} isFileColumn />);
+
+            expect(screen.getByRole('img', {name: 'File column'})).toBeInTheDocument();
+
+            rerender(<ColumnHeaderCell {...defaultProps} />);
+
+            expect(screen.queryByRole('img', {name: 'File column'})).not.toBeInTheDocument();
+        });
+    });
+
     describe('link columns', () => {
         it('shows a link icon for link columns', async () => {
             const user = userEvent.setup();

@@ -45,8 +45,9 @@ public class AddDataTableRowToolCallback implements ToolCallback {
 
     private static final String DESCRIPTION = """
         Insert a new row into a data table. Supply the dataTableId (from listDataTables) and a
-        values object mapping column names to their values. The row is inserted immediately and
-        the new row id is returned. The dataTableId must belong to the current workspace.""";
+        values object mapping column names to their values. The file of a FILE column cannot be set;
+        leave the column out. The row is inserted immediately and the new row id is returned. The
+        dataTableId must belong to the current workspace.""";
 
     private static final String INPUT_SCHEMA =
         """

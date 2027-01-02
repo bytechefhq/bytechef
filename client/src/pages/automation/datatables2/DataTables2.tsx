@@ -2,6 +2,7 @@ import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
 import CreateDataTableDialog from '@/pages/automation/datatables/components/CreateDataTableDialog';
+import DataTableFileUsage from '@/pages/automation/datatables/components/DataTableFileUsage';
 import useDataTables from '@/pages/automation/datatables/components/hooks/useDataTables';
 import {DATA_TABLES_DOCUMENTATION_URL} from '@/pages/automation/journey/automationJourneySteps';
 import useServerList from '@/pages/automation/servers2/hooks/useServerList';
@@ -144,45 +145,52 @@ const DataTables2 = () => {
             leftSidebarWidth="64"
         >
             <PageLoader errors={[error]} loading={false}>
-                {storageUsage && !isLoading && (
-                    <StorageUsageBanner
-                        label="Data table"
-                        limitBytes={storageUsage.limitBytes}
-                        percentage={storageUsage.percentage}
-                        unlimited={storageUsage.unlimited}
-                        usedBytes={storageUsage.usedBytes}
-                    />
-                )}
+                <div className="flex size-full flex-col">
+                    {storageUsage && !isLoading && (
+                        <StorageUsageBanner
+                            label="Data table"
+                            limitBytes={storageUsage.limitBytes}
+                            percentage={storageUsage.percentage}
+                            unlimited={storageUsage.unlimited}
+                            usedBytes={storageUsage.usedBytes}
+                        />
+                    )}
 
-                {isLoading ? (
-                    <DataTableListSkeleton />
-                ) : showList ? (
-                    <DataTableList2
-                        allTags={allTags}
-                        listSearchText={listSearchText}
-                        onClearSearch={() => handleSearchTextChange('')}
-                        onColumnSortClick={handleColumnSortClick}
-                        sort={sort}
-                        tables={visibleServers.map((entry) => entry.table)}
-                        tagsByTableId={tagsByTableId}
-                    />
-                ) : hasTagFilter ? (
-                    <EmptyState
-                        description="Try a different tag."
-                        icon={<FilterXIcon />}
-                        title="No matching data tables"
-                    />
-                ) : (
-                    <EmptyState
-                        actions={
-                            <CreateDataTableDialog claimsCreateIntent={true} trigger={<Button>Create Table</Button>} />
-                        }
-                        description="A data table stores structured rows inside ByteChef, like lookup values, settings or records your workflows have already handled. Workflows can read and write it with no external database to set up."
-                        docsLink={{href: DATA_TABLES_DOCUMENTATION_URL, label: 'How data tables work'}}
-                        icon={<Table2Icon />}
-                        title="Create your first data table"
-                    />
-                )}
+                    {!isLoading && <DataTableFileUsage />}
+
+                    {isLoading ? (
+                        <DataTableListSkeleton />
+                    ) : showList ? (
+                        <DataTableList2
+                            allTags={allTags}
+                            listSearchText={listSearchText}
+                            onClearSearch={() => handleSearchTextChange('')}
+                            onColumnSortClick={handleColumnSortClick}
+                            sort={sort}
+                            tables={visibleServers.map((entry) => entry.table)}
+                            tagsByTableId={tagsByTableId}
+                        />
+                    ) : hasTagFilter ? (
+                        <EmptyState
+                            description="Try a different tag."
+                            icon={<FilterXIcon />}
+                            title="No matching data tables"
+                        />
+                    ) : (
+                        <EmptyState
+                            actions={
+                                <CreateDataTableDialog
+                                    claimsCreateIntent={true}
+                                    trigger={<Button>Create Table</Button>}
+                                />
+                            }
+                            description="A data table stores structured rows inside ByteChef, like lookup values, settings or records your workflows have already handled. Workflows can read and write it with no external database to set up."
+                            docsLink={{href: DATA_TABLES_DOCUMENTATION_URL, label: 'How data tables work'}}
+                            icon={<Table2Icon />}
+                            title="Create your first data table"
+                        />
+                    )}
+                </div>
             </PageLoader>
         </LayoutContainer>
     );

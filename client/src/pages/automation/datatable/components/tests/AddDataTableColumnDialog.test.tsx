@@ -3,6 +3,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AddDataTableColumnDialog from '../AddDataTableColumnDialog';
 
+const FILE_COLUMN_HINT = "Files can't be added yet; apps will add them. Here you can save and remove them.";
+
 const hoisted = vi.hoisted(() => {
     return {
         mockHandleAdd: vi.fn(),
@@ -14,6 +16,7 @@ const hoisted = vi.hoisted(() => {
                 columns: [
                     {id: '1', name: 'name', type: 'STRING'},
                     {id: '2', name: 'parent', type: 'LINK'},
+                    {id: '3', name: 'photo', type: 'FILE'},
                 ],
                 id: '7',
             },
@@ -173,6 +176,39 @@ describe('AddDataTableColumnDialog', () => {
             expect(screen.getByRole('combobox', {name: 'Display column'})).toBeInTheDocument();
             expect(screen.getByRole('radio', {name: 'Prevent deleting linked rows'})).toBeChecked();
             expect(screen.getByRole('radio', {name: 'Clear the link'})).not.toBeChecked();
+        });
+
+        it('explains a file column and adds it', async () => {
+            const user = userEvent.setup();
+
+            render(<AddDataTableColumnDialog />);
+
+            expect(screen.queryByText(FILE_COLUMN_HINT)).not.toBeInTheDocument();
+
+            await user.type(screen.getByRole('textbox'), 'photo');
+
+            await chooseOption(user, 'Type', 'FILE');
+
+            expect(screen.getByText(FILE_COLUMN_HINT)).toBeInTheDocument();
+
+            await user.click(screen.getByRole('button', {name: 'Add'}));
+
+            expect(hoisted.mockHandleAdd).toHaveBeenCalledWith('photo', 'FILE');
+        });
+
+        it('offers no link or file column as the display column', async () => {
+            const user = userEvent.setup();
+
+            render(<AddDataTableColumnDialog />);
+
+            await chooseOption(user, 'Type', 'LINK');
+            await chooseOption(user, 'Target table', 'customers');
+
+            await user.click(screen.getByRole('combobox', {name: 'Display column'}));
+
+            const options = await screen.findAllByRole('option');
+
+            expect(options.map((option) => option.textContent)).toEqual(['None', 'name']);
         });
 
         it('sends the link input with BLOCK by default', async () => {

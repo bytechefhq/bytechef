@@ -114,7 +114,7 @@ public class DataTableRowModel {
   }
 
   /**
-   * Column name to value. STRING→string, NUMBER→number, INTEGER→integer, BOOLEAN→boolean, DATE→YYYY-MM-DD, DATE_TIME→ISO-8601 UTC, LINK→the linked row id (or the linked row object when expanded).
+   * Column name to value. STRING→string, NUMBER→number, INTEGER→integer, BOOLEAN→boolean, DATE→YYYY-MM-DD, DATE_TIME→ISO-8601 UTC, LINK→the linked row id (or the linked row object when expanded), FILE→an object with id, name, size, type and isPicture, or null.
    * @return values
    */
   @jakarta.annotation.Nullable

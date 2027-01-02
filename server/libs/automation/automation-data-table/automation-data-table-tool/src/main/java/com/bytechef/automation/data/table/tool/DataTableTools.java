@@ -27,9 +27,11 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
@@ -42,6 +44,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class DataTableTools {
+
+    private static final String SUPPORTED_TYPES = Arrays.stream(ColumnType.values())
+        .filter(columnType -> columnType != ColumnType.LINK)
+        .map(ColumnType::name)
+        .collect(Collectors.joining(", "));
 
     private final ObjectProvider<WorkspaceDataTableFacade> workspaceDataTableFacadeProvider;
     private final WorkspaceFacade workspaceFacade;
@@ -56,7 +63,8 @@ public class DataTableTools {
 
     @Tool(
         description = "List the data tables of the workspace with their columns. A dataTable task's table property " +
-            "takes a table's name exactly as listed here.")
+            "takes a table's name exactly as listed here. The value of a FILE column is {id, name, size, type, " +
+            "isPicture} or null.")
     public List<DataTableSummary> listDataTables(
         @ToolParam(
             required = false,
@@ -143,13 +151,11 @@ public class DataTableTools {
             .strip()
             .toUpperCase(Locale.ROOT);
 
-        ColumnType columnType = ColumnType.availableTypes()
-            .stream()
-            .filter(availableType -> columnTypeName.equals(availableType.name()))
+        ColumnType columnType = Arrays.stream(ColumnType.values())
+            .filter(knownType -> columnTypeName.equals(knownType.name()))
             .findFirst()
             .orElseThrow(() -> new ExecutionException(
-                "Unknown column type '" + dataTableColumn.type() + "'. Use STRING, NUMBER, INTEGER, DATE, DATE_TIME " +
-                    "or BOOLEAN.",
+                "Unknown column type '" + dataTableColumn.type() + "'. Use " + SUPPORTED_TYPES + ".",
                 WorkspaceDataTableErrorType.CREATE_DATA_TABLE));
 
         return new ColumnSpec(dataTableColumn.name()
@@ -198,7 +204,9 @@ public class DataTableTools {
     @SuppressFBWarnings("EI")
     public record DataTableColumn(
         @JsonPropertyDescription("The column name") String name,
-        @JsonPropertyDescription("STRING, NUMBER, INTEGER, DATE, DATE_TIME or BOOLEAN; STRING when omitted") @Nullable String type) {
+        @JsonPropertyDescription("STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN or FILE; STRING when omitted. " +
+            "A FILE column holds one uploaded file per row; its cells start empty and no tool can put a file into " +
+            "them") @Nullable String type) {
     }
 
     @SuppressFBWarnings("EI")

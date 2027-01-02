@@ -7,6 +7,7 @@ import DeleteDataTableColumnDialog from '@/pages/automation/datatable/components
 import DeleteDataTableRowsDialog from '@/pages/automation/datatable/components/DeleteDataTableRowsDialog';
 import RenameDataTableColumnDialog from '@/pages/automation/datatable/components/RenameDataTableColumnDialog';
 import useDataTableHeader from '@/pages/automation/datatable/hooks/useDataTableHeader';
+import {formatDataTableFile, isDataTableFile} from '@/pages/automation/datatable/utils/formatDataTableFile';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useDataTablesQuery} from '@/shared/middleware/graphql';
@@ -30,6 +31,10 @@ const PAGE_SIZE = 100;
 export function formatDataTableCellValue(value: unknown): string {
     if (value == null) {
         return '';
+    }
+
+    if (isDataTableFile(value)) {
+        return formatDataTableFile(value);
     }
 
     if (typeof value === 'object') {

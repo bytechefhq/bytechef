@@ -16,6 +16,7 @@
 
 package com.bytechef.component.datatable.action;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,6 +30,11 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Property;
+import com.bytechef.component.definition.Property.ArrayProperty;
+import com.bytechef.component.definition.Property.ObjectProperty;
+import com.bytechef.component.definition.Property.ValueProperty;
+import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +65,21 @@ class DataTableCreateRecordsActionTest extends AbstractDataTableActionTest {
         String descriptionText = description.get();
 
         assertTrue(descriptionText.contains("{\"values\": ["), descriptionText);
+    }
+
+    @Test
+    void testFieldsLeaveOutFileColumns() throws Exception {
+        stubColumns(new ColumnSpec("title", ColumnType.STRING), new ColumnSpec("photo", ColumnType.FILE));
+
+        ArrayProperty recordsProperty = (ArrayProperty) getProperty(
+            getDynamicProperties(createActionDefinition(), "records"), "values");
+
+        List<? extends ValueProperty<?>> items = recordsProperty.getItems();
+
+        ObjectProperty recordProperty = (ObjectProperty) items.getFirst();
+
+        assertThat(recordProperty.getProperties()).extracting(Property::getName)
+            .containsExactly("title");
     }
 
     @Test

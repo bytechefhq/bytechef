@@ -761,10 +761,44 @@ which compares whole answers: a new field in an answer fails there.
 A `FILE` column of a data table holds files that people upload. The code is in `platform-data-table`, not in the Apps
 modules; what stores, marks and removes files is in the packages `com.bytechef.platform.data.table.file.*`.
 
-**Not open yet.** `createTable`, `addColumn` and a change of a column to `FILE` refuse it, and
-`ColumnType.availableTypes()` leaves it out of the types that tools offer and that the needs of an app may name. Only
-tests create such a column, with SQL. Use `availableTypes()`, not `values()`, wherever a person or an assistant chooses
-a type.
+**What works now.** People, the public API, the CLI and the tools of the assistant can create the column, with a new table
+or later. Only `createAppDataTable` refuses it, until apps can use it. Nothing calls `DataTableFileFacade.storeUpload`
+yet, so no real file can exist; only tests store one.
+
+| Who | Can | Can't yet |
+|---|---|---|
+| A person on the data table page | See name and size, save the file, clear the cell, see the space used | Add a file |
+| A workflow, the public API, the tools | Read `{id, name, size, type, isPicture}`, clear the cell of a row they update or upsert | Add a file, read its content |
+| An app | Nothing: a need or a plan with a `FILE` column is refused | |
+
+- **Creating and clearing need `DATA_TABLE_EDIT`** (a new table `DATA_TABLE_CREATE`), reading and saving `DATA_TABLE_VIEW`.
+- **Clearing is `null` in the API, GraphQL and the tools,** in an update and in an upsert, also in a batch. In
+  the action **Update Record** only `true` in the field "Remove the file from ..." clears it, because the editor stores
+  `null` for a field that looks empty.
+- **Apps take their column types from `AppColumnTypes.TYPES`** (`automation-app-api`): all but `FILE`. Use it, not
+  `ColumnType.values()`, wherever an app names a type. Data table code uses `ColumnType.values()`.
+
+**The address of a file** names the row and the column, never the id of the file:
+`GET /api/automation/internal/data-tables/{id}/rows/{rowId}/files/{columnName}/content?environmentId=`
+(`DataTableFileApiController`, module `automation-data-table-rest`).
+
+- It ends in `/content` because the MCP endpoints take every address under `/api/automation` that ends in `/mcp`, so a
+  column named `mcp` would answer 401.
+- A missing row, an empty cell, another environment and a column that holds no files get the same 404, "The file does not
+  exist". A storage that fails gives 500 `FILE_NOT_READ`.
+- The answer is always an attachment, with `nosniff`, a sandbox policy and `no-store`, because the type of the file is the
+  stored one and can be `text/html`.
+- `WorkspaceDataTableFacade.getFileContent` checks the rights and records `DATA_TABLE_FILE_DOWNLOADED`. It runs without a
+  transaction, so a slow storage holds no database connection.
+
+**What uploads for apps must bring with them:**
+
+- Limits for reads, in one class for the apps and this address: how many at once per person and per node, and how many per
+  minute. The whole file is in memory during a read.
+- Clean file names, without control characters and characters that turn the direction of the text.
+- `FILE` in `AppColumnTypes.TYPES`, which also opens `createAppDataTable` (its description names the types itself),
+  together with the client (`appNeeds.ts`, `toolApprovalArguments.ts`) and the shared examples in
+  `toolApprovalArguments.json`.
 
 **Two tables.** `data_table_file_column` marks a column as a file column, because in the data table itself it is a
 `BIGINT` with the id of a file. `data_table_file` has one row per file: name, type, size, who uploaded it and its state.

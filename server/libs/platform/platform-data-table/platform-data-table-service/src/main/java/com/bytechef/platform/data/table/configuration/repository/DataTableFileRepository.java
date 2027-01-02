@@ -17,14 +17,19 @@
 package com.bytechef.platform.data.table.configuration.repository;
 
 import com.bytechef.platform.data.table.configuration.domain.DataTableFile;
+import com.bytechef.platform.data.table.domain.DataTableFileLocation;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jdbc.repository.query.Modifying;
 import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.jdbc.core.RowMapper;
 
 /**
  * @author Ivica Cardic
@@ -63,6 +68,17 @@ public interface DataTableFileRepository extends CrudRepository<DataTableFile, L
 
     @Query("SELECT id FROM data_table_file WHERE upload_id = :uploadId")
     long findIdByUploadId(@Param("uploadId") String uploadId);
+
+    @Query(
+        value = """
+            SELECT storage_name, storage_url FROM data_table_file
+            WHERE id = :id AND data_table_id = :dataTableId AND environment_id = :environmentId AND state = :state
+            AND storage_url IS NOT NULL
+            """,
+        rowMapperClass = DataTableFileLocationRowMapper.class)
+    Optional<DataTableFileLocation> findLocation(
+        @Param("id") long id, @Param("dataTableId") long dataTableId, @Param("environmentId") long environmentId,
+        @Param("state") int state);
 
     @Query("""
         SELECT id FROM data_table_file
@@ -118,6 +134,15 @@ public interface DataTableFileRepository extends CrudRepository<DataTableFile, L
     long sumSizeBytesWithoutWorkspace(
         @Param("environmentId") long environmentId, @Param("states") Collection<Integer> states);
 
+    @Query("""
+        SELECT id FROM data_table_file
+        WHERE state = :state AND created_date < :createdBefore
+        ORDER BY id
+        FOR UPDATE SKIP LOCKED
+        """)
+    List<Long> lockUnlockedIdsByCreatedDateBefore(
+        @Param("createdBefore") Instant createdBefore, @Param("state") int state);
+
     @Modifying
     @Query("""
         UPDATE data_table_file SET column_name = :toColumnName
@@ -132,16 +157,20 @@ public interface DataTableFileRepository extends CrudRepository<DataTableFile, L
     int updateState(@Param("ids") Collection<Long> ids, @Param("state") int state);
 
     @Modifying
-    @Query("""
-        UPDATE data_table_file SET state = :toState
-        WHERE state = :fromState AND created_date < :createdBefore
-        """)
-    int updateStateByCreatedDateBefore(
-        @Param("createdBefore") Instant createdBefore, @Param("fromState") int fromState,
-        @Param("toState") int toState);
+    @Query("UPDATE data_table_file SET state = :toState WHERE id IN (:ids) AND state = :fromState")
+    int updateStateByState(
+        @Param("ids") Collection<Long> ids, @Param("fromState") int fromState, @Param("toState") int toState);
 
     @Modifying
     @Query("UPDATE data_table_file SET storage_url = :storageUrl WHERE id = :id AND state = :state")
     int updateStorageUrl(
         @Param("id") long id, @Param("storageUrl") String storageUrl, @Param("state") int state);
+
+    class DataTableFileLocationRowMapper implements RowMapper<DataTableFileLocation> {
+
+        @Override
+        public DataTableFileLocation mapRow(ResultSet resultSet, int rowNum) throws SQLException {
+            return new DataTableFileLocation(resultSet.getString("storage_name"), resultSet.getString("storage_url"));
+        }
+    }
 }

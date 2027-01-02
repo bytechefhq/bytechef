@@ -20,6 +20,8 @@ import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * @version ee
@@ -184,6 +186,32 @@ class DataTableSchemaDiffTest {
             .containsExactly(null, "title");
         assertThat(updateChanges).containsExactly(
             new DataTableSchemaChange(TABLE_NAME, "title", Kind.ADD_COLUMN, null, "STRING", false));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "FILE, LINK", "LINK, FILE", "FILE, STRING", "STRING, FILE", "FILE, INTEGER", "INTEGER, FILE"
+    })
+    void testChangeToOrFromFileIsATypeChangeThatDropsNothing(ColumnType targetType, ColumnType sourceType) {
+        List<DataTableSchemaChange> schemaChanges = DataTableSchemaDiff.diff(
+            TABLE_NAME, List.of(column("photo", targetType)), List.of(column("photo", sourceType)));
+
+        assertThat(schemaChanges).containsExactly(
+            new DataTableSchemaChange(
+                TABLE_NAME, "photo", Kind.CHANGE_COLUMN_TYPE, targetType.name(), sourceType.name(), false));
+    }
+
+    @Test
+    void testSameFileColumnIsUnchanged() {
+        List<DataTableSchemaChange> schemaChanges = DataTableSchemaDiff.diff(
+            TABLE_NAME, List.of(column("photo", ColumnType.FILE)), List.of(column("photo", ColumnType.FILE)));
+
+        assertThat(schemaChanges).isEmpty();
+    }
+
+    private static ColumnSpec column(String name, ColumnType columnType) {
+        return columnType == ColumnType.LINK
+            ? linkColumn(name, 1L, LinkDeleteRule.BLOCK, null) : new ColumnSpec(name, columnType);
     }
 
     private static ColumnSpec linkColumn(

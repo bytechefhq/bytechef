@@ -63,6 +63,10 @@ vi.mock('@/pages/automation/datatables/components/DataTableListItemTagList', () 
 
 vi.mock('@/pages/automation/datatable/components/DeleteDataTableAlertDialog', () => ({default: () => null}));
 
+vi.mock('@/pages/automation/datatables/components/DataTableFileUsage', () => ({
+    default: () => <p>Files: 2 KB used</p>,
+}));
+
 vi.mock('@/pages/automation/datatables/components/DuplicateDataTableDialog', () => ({default: () => null}));
 
 vi.mock('@/pages/automation/datatables/components/RenameDataTableDialog', () => ({default: () => null}));
@@ -150,6 +154,22 @@ describe('DataTables2', () => {
         expect(getRowIds()).toEqual(['2', '1', '3']);
         expect(screen.getByText('3 columns')).toBeInTheDocument();
         expect(screen.getByText('1 column')).toBeInTheDocument();
+    });
+
+    it('shows the space used by files once the tables are there', () => {
+        hoisted.dataTablesState.isLoading = true;
+
+        const {unmount} = renderPage();
+
+        expect(screen.queryByText('Files: 2 KB used')).not.toBeInTheDocument();
+
+        unmount();
+
+        hoisted.dataTablesState.isLoading = false;
+
+        renderPage();
+
+        expect(screen.getByText('Files: 2 KB used')).toBeInTheDocument();
     });
 
     it('sorts by the number of columns from the column header', async () => {

@@ -34,6 +34,7 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.app.domain.AppColumnTypes;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
@@ -351,7 +352,7 @@ class ByteChefAppToolsTest {
         List<Object> values = new ArrayList<>(Arrays.asList(AppDataTableOperation.values()));
 
         values.addAll(Arrays.asList(AppServerSetValueType.values()));
-        values.addAll(ColumnType.availableTypes());
+        values.addAll(AppColumnTypes.TYPES);
 
         for (Object value : values) {
             assertThat(inputSchema).contains(String.valueOf(value));

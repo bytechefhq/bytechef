@@ -34,7 +34,7 @@ const plannedTableSchema = z.strictObject({
         z.strictObject({
             linkTo: z.strictObject({dataTableId: optionalIdSchema, tableKey: optionalTextSchema}).nullish(),
             name: z.string(),
-            type: z.enum(ColumnType),
+            type: z.enum(ColumnType).exclude(['File']),
         })
     ),
     newTableName: optionalTextSchema,

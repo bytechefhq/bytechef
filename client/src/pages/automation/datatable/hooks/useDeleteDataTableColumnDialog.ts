@@ -1,4 +1,4 @@
-import {useRemoveDataTableColumnMutation} from '@/shared/middleware/graphql';
+import {ColumnType, useRemoveDataTableColumnMutation} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
 
@@ -11,6 +11,7 @@ interface UseDeleteDataTableColumnDialogI {
     handleDelete: () => void;
     handleOpen: (columnId: string, columnName: string) => void;
     handleOpenChange: (open: boolean) => void;
+    isFileColumn: boolean;
     isPending: boolean;
     open: boolean;
 }
@@ -28,6 +29,8 @@ export default function useDeleteDataTableColumnDialog(): UseDeleteDataTableColu
             clearDialog();
         },
     });
+
+    const isFileColumn = (dataTable?.columns ?? []).some(({id, type}) => id === columnId && type === ColumnType.File);
 
     const handleClose = () => {
         clearDialog();
@@ -57,6 +60,7 @@ export default function useDeleteDataTableColumnDialog(): UseDeleteDataTableColu
         handleDelete,
         handleOpen,
         handleOpenChange,
+        isFileColumn,
         isPending: removeColumnMutation.isPending,
         open: columnId !== null,
     };

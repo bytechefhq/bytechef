@@ -5,6 +5,7 @@ spring:
 bytechef:
   data-table:
     file:
+      max-size-bytes: 10485760
       removal-concurrency-limit: 4
   edition: ee
   workflow:

@@ -138,6 +138,13 @@ public class DataTableGraphQlController {
     }
 
     @QueryMapping
+    public DataTableStorageUsage dataTableFileStorageUsage(
+        @Argument Long workspaceId, @Argument Long environmentId) {
+
+        return workspaceDataTableFacade.getFileStorageUsage(workspaceId, environmentId);
+    }
+
+    @QueryMapping
     public DataTableStorageUsage dataTableStorageUsage() {
         return workspaceDataTableFacade.getStorageUsage();
     }

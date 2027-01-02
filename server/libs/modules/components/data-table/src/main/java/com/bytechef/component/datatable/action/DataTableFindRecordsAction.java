@@ -94,7 +94,8 @@ public class DataTableFindRecordsAction {
                 string(SORT_COLUMN)
                     .label("Sort Column")
                     .description("Column to sort the records by. Records are sorted by id when not set.")
-                    .options(DataTableUtils.getActionColumnOptions(dataTableService, dataTableWorkspaceResolver))
+                    .options(
+                        DataTableUtils.getActionColumnOptions(dataTableService, dataTableWorkspaceResolver, false))
                     .optionsLookupDependsOn(TABLE),
                 string(SORT_DIRECTION)
                     .label("Sort Direction")

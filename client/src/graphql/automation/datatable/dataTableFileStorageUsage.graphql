@@ -1,0 +1,8 @@
+query DataTableFileStorageUsage($workspaceId: ID!, $environmentId: ID!) {
+    dataTableFileStorageUsage(workspaceId: $workspaceId, environmentId: $environmentId) {
+        limitBytes
+        percentage
+        unlimited
+        usedBytes
+    }
+}

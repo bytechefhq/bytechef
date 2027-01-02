@@ -39,7 +39,9 @@ public enum ColumnTypeModel {
   
   BOOLEAN("BOOLEAN"),
   
-  LINK("LINK");
+  LINK("LINK"),
+  
+  FILE("FILE");
 
   private String value;
 

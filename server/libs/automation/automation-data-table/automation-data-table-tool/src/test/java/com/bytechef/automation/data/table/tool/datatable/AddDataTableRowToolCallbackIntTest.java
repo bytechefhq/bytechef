@@ -22,6 +22,7 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -45,5 +46,28 @@ class AddDataTableRowToolCallbackIntTest extends AbstractDataTableToolIntTest {
 
         assertThat(errorNode.asString()).isEqualTo("Value 'x' is not a valid integer for column 'age'");
         assertThat(listRows(dataTableId)).isEmpty();
+    }
+
+    @Test
+    void testSaysThatFilesCannotBeSet() throws Exception {
+        long dataTableId = createTable("products", List.of(new ColumnSpec("photo", ColumnType.FILE)));
+
+        AddDataTableRowToolCallback toolCallback = new AddDataTableRowToolCallback(workspaceDataTableFacade);
+
+        JsonNode resultNode = jsonMapper.readTree(
+            toolCallback.call(
+                """
+                    {"dataTableId": "%d", "values": {"photo": 5}}""".formatted(dataTableId),
+                toolContext()));
+
+        JsonNode errorNode = resultNode.get("error");
+
+        assertThat(errorNode.asString()).isEqualTo(
+            "Column 'photo' accepts only an uploaded file, the file it already has, or nothing");
+        assertThat(listRows(dataTableId)).isEmpty();
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        assertThat(toolDefinition.description()).contains("FILE column cannot be set");
     }
 }

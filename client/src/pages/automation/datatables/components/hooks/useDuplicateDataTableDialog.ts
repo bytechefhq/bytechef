@@ -1,5 +1,6 @@
 import {useDuplicateDataTableDialogStore} from '@/pages/automation/datatables/stores/useDuplicateDataTableDialogStore';
-import {useDuplicateDataTableMutation} from '@/shared/middleware/graphql';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {ColumnType, useDataTablesQuery, useDuplicateDataTableMutation} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {useMemo} from 'react';
@@ -12,6 +13,7 @@ interface UseDuplicateDataTableDialogI {
     handleDuplicateValueChange: (value: string) => void;
     handleOpen: (tableId: string, baseName: string) => void;
     handleOpenChange: (open: boolean) => void;
+    hasFileColumn: boolean;
     open: boolean;
 }
 
@@ -21,7 +23,14 @@ export default function useDuplicateDataTableDialog(): UseDuplicateDataTableDial
 
     const environmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
+    const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
     const queryClient = useQueryClient();
+
+    const {data: tablesData} = useDataTablesQuery({
+        environmentId: String(environmentId),
+        workspaceId: String(workspaceId),
+    });
 
     const duplicateMutation = useDuplicateDataTableMutation({
         onSuccess: () => {
@@ -32,6 +41,12 @@ export default function useDuplicateDataTableDialog(): UseDuplicateDataTableDial
     });
 
     const canDuplicate = useMemo(() => duplicateValue.trim().length > 0, [duplicateValue]);
+
+    const hasFileColumn = useMemo(() => {
+        const tableToDuplicate = tablesData?.dataTables.find((table) => table.id === tableIdToDuplicate);
+
+        return (tableToDuplicate?.columns ?? []).some((column) => column.type === ColumnType.File);
+    }, [tableIdToDuplicate, tablesData?.dataTables]);
 
     const handleClose = () => {
         clearTableToDuplicate();
@@ -71,6 +86,7 @@ export default function useDuplicateDataTableDialog(): UseDuplicateDataTableDial
         handleDuplicateValueChange,
         handleOpen,
         handleOpenChange,
+        hasFileColumn,
         open: tableIdToDuplicate !== null,
     };
 }

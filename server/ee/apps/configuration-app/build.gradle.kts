@@ -54,6 +54,7 @@ dependencies {
     implementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-service"))
     implementation(project(":server:libs:automation:automation-data-sync:automation-data-sync-tool"))
     implementation(project(":server:libs:automation:automation-data-table:automation-data-table-graphql"))
+    implementation(project(":server:libs:automation:automation-data-table:automation-data-table-rest"))
     implementation(project(":server:libs:automation:automation-data-table:automation-data-table-service"))
     implementation(project(":server:libs:automation:automation-data-table:automation-data-table-tool"))
     implementation(project(":server:libs:automation:automation-getting-started:automation-getting-started-graphql"))

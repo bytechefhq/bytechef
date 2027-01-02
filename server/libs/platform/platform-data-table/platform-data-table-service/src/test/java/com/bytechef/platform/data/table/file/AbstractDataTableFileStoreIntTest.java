@@ -35,6 +35,7 @@ import com.bytechef.file.storage.filesystem.service.FilesystemFileStorageService
 import com.bytechef.platform.data.table.config.DataTableIntTestConfiguration;
 import com.bytechef.platform.data.table.config.DataTableIntTestUtils;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFile;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileState;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
@@ -43,7 +44,9 @@ import com.bytechef.platform.data.table.configuration.repository.DataTableFileRe
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.DataTableFileLocation;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
@@ -57,6 +60,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -105,7 +109,7 @@ abstract class AbstractDataTableFileStoreIntTest {
     private DataTableFileRepository dataTableFileRepository;
 
     @Autowired
-    private DataTableFileService dataTableFileService;
+    DataTableFileService dataTableFileService;
 
     @Autowired
     private DataTableService dataTableService;
@@ -122,7 +126,7 @@ abstract class AbstractDataTableFileStoreIntTest {
     private long dataTableId;
     private long maxSizeBytes;
     private long maxTotalSizeBytes;
-    private TransactionTemplate transactionTemplate;
+    TransactionTemplate transactionTemplate;
 
     @BeforeEach
     void beforeEach() {
@@ -259,6 +263,55 @@ abstract class AbstractDataTableFileStoreIntTest {
         assertSpaceExceeded(firstDataTableId, ENVIRONMENT_ID, 3);
 
         storeUpload(firstDataTableId, ENVIRONMENT_ID, "photo", new byte[2]);
+    }
+
+    @Test
+    void testGetUsageCountsLiveFilesOfTheWorkspaceAndEnvironment() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        fileProperties.setMaxTotalSizeBytes(40);
+
+        long secondDataTableId = createTable(WORKSPACE_ID, "orders", ENVIRONMENT_ID);
+        long otherWorkspaceDataTableId = createTable(2, "products", ENVIRONMENT_ID);
+        long withoutWorkspaceDataTableId = createTable(WORKSPACE_ID, "without_workspace", ENVIRONMENT_ID);
+
+        createTable(WORKSPACE_ID, "products", OTHER_ENVIRONMENT_ID);
+
+        jdbcTemplate.update("UPDATE data_table SET workspace_id = NULL WHERE id = ?", withoutWorkspaceDataTableId);
+
+        assertThat(dataTableFileService.getUsage(WORKSPACE_ID, ENVIRONMENT_ID))
+            .isEqualTo(new DataTableStorageUsage(0, 40, 0.0, false));
+
+        saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.WAITING, 4);
+        saveFile(secondDataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 6);
+        saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.DELETED, 100);
+        saveFile(dataTableId, OTHER_ENVIRONMENT_ID, DataTableFileState.ATTACHED, 20);
+        saveFile(otherWorkspaceDataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 30);
+        saveFile(withoutWorkspaceDataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 50);
+
+        assertThat(dataTableFileService.getUsage(WORKSPACE_ID, ENVIRONMENT_ID))
+            .isEqualTo(new DataTableStorageUsage(10, 40, 25.0, false));
+        assertThat(dataTableFileService.getUsage(WORKSPACE_ID, OTHER_ENVIRONMENT_ID))
+            .isEqualTo(new DataTableStorageUsage(20, 40, 50.0, false));
+        assertThat(dataTableFileService.getUsage(2, ENVIRONMENT_ID))
+            .isEqualTo(new DataTableStorageUsage(30, 40, 75.0, false));
+
+        fileProperties.setMaxTotalSizeBytes(8);
+
+        assertThat(dataTableFileService.getUsage(WORKSPACE_ID, ENVIRONMENT_ID))
+            .isEqualTo(new DataTableStorageUsage(10, 8, 125.0, false));
+    }
+
+    @Test
+    void testGetUsageWithoutALimitIsUnlimited() {
+        ApplicationProperties.DataTable.File fileProperties = getFileProperties();
+
+        fileProperties.setMaxTotalSizeBytes(0);
+
+        saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 4);
+
+        assertThat(dataTableFileService.getUsage(WORKSPACE_ID, ENVIRONMENT_ID))
+            .isEqualTo(new DataTableStorageUsage(4, 0, 0.0, true));
     }
 
     @Test
@@ -476,7 +529,7 @@ abstract class AbstractDataTableFileStoreIntTest {
 
     @Test
     void testMarkColumnDeletedAndRenameColumnFollowTheColumn() {
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, dataTableId, ENVIRONMENT_ID, "manual");
+        dataTableService.addColumn(dataTableId, new ColumnSpec("manual", ColumnType.FILE), ENVIRONMENT_ID);
 
         DataTableStoredUpload photoUpload = storeUpload("photo");
         DataTableStoredUpload manualUpload = storeUpload("manual");
@@ -691,6 +744,111 @@ abstract class AbstractDataTableFileStoreIntTest {
         assertThat(getStoredNames()).hasSize(2);
     }
 
+    @Test
+    void testExpiryMarksMoreThanOneChunk() {
+        saveFiles(1001, DataTableFileState.WAITING);
+
+        dataTableFileService.markExpiredUploadsDeleted(Instant.now()
+            .plus(Duration.ofHours(1)));
+
+        assertThat(countLiveFiles()).isZero();
+        assertThat(dataTableFileRepository.count()).isEqualTo(1001);
+    }
+
+    @Test
+    void testFetchFileLocationReturnsOnlyAnAttachedFileOfTheTableAndEnvironment() {
+        long otherDataTableId = createTable(WORKSPACE_ID, "orders", ENVIRONMENT_ID);
+
+        DataTableStoredUpload dataTableStoredUpload = storeUpload("photo");
+
+        long fileId = getIdByUploadId(dataTableStoredUpload.uploadId());
+
+        assertThat(dataTableFileService.fetchFileLocation(dataTableId, ENVIRONMENT_ID, fileId)).isEmpty();
+
+        claimUpload(dataTableStoredUpload.uploadId(), "photo");
+
+        DataTableFile dataTableFile = getFile(fileId);
+        String storageUrl = jdbcTemplate.queryForObject("SELECT storage_url FROM data_table_file", String.class);
+
+        assertThat(storageUrl).isNotBlank();
+        assertThat(dataTableFileService.fetchFileLocation(dataTableId, ENVIRONMENT_ID, fileId))
+            .contains(new DataTableFileLocation(dataTableFile.getStorageName(), storageUrl))
+            .get()
+            .asString()
+            .doesNotContain(dataTableFile.getStorageName(), storageUrl);
+        assertThat(dataTableFileService.fetchFileLocation(otherDataTableId, ENVIRONMENT_ID, fileId)).isEmpty();
+        assertThat(dataTableFileService.fetchFileLocation(dataTableId, OTHER_ENVIRONMENT_ID, fileId)).isEmpty();
+        assertThat(dataTableFileService.fetchFileLocation(dataTableId, ENVIRONMENT_ID, fileId + 1)).isEmpty();
+
+        long fileIdWithoutUrl = saveFile(dataTableId, ENVIRONMENT_ID, DataTableFileState.ATTACHED, 1);
+
+        assertThat(dataTableFileService.fetchFileLocation(dataTableId, ENVIRONMENT_ID, fileIdWithoutUrl)).isEmpty();
+
+        jdbcTemplate.update("UPDATE data_table_file SET state = ?", DataTableFileState.DELETED.ordinal());
+
+        assertThat(dataTableFileService.fetchFileLocation(dataTableId, ENVIRONMENT_ID, fileId)).isEmpty();
+    }
+
+    @Test
+    void testFetchFileContentReturnsTheStoredContent() {
+        DataTableFileInfo dataTableFileInfo = getFileInfo(storeAttachedFile());
+
+        Optional<DataTableFileContent> dataTableFileContentOptional = dataTableFileFacade.fetchFileContent(
+            dataTableId, ENVIRONMENT_ID, dataTableFileInfo);
+
+        DataTableFileContent dataTableFileContent = dataTableFileContentOptional.orElseThrow();
+
+        assertThat(dataTableFileContent.file()).isEqualTo(dataTableFileInfo);
+        assertThat(dataTableFileContent.content()).isEqualTo(CONTENT);
+        assertThat(dataTableFileFacade.fetchFileContent(dataTableId, OTHER_ENVIRONMENT_ID, dataTableFileInfo))
+            .isEmpty();
+    }
+
+    @Test
+    void testFetchFileContentHidesTheErrorOfTheStorage(CapturedOutput capturedOutput) {
+        long fileId = storeAttachedFile();
+
+        DataTableFile dataTableFile = getFile(fileId);
+        DataTableFileInfo dataTableFileInfo = getFileInfo(fileId);
+        String storageUrl = jdbcTemplate.queryForObject("SELECT storage_url FROM data_table_file", String.class);
+
+        doAnswer(invocation -> {
+            FileEntry fileEntry = invocation.getArgument(1);
+
+            throw new FileStorageException("Failed to open file " + fileEntry.getUrl());
+        })
+            .when(filesystemFileStorageService)
+            .readFileToBytes(anyString(), any(FileEntry.class));
+
+        assertThatThrownBy(
+            () -> dataTableFileFacade.fetchFileContent(dataTableId, ENVIRONMENT_ID, dataTableFileInfo))
+                .isInstanceOf(DataTableException.class)
+                .hasMessage("The file could not be read")
+                .hasNoCause()
+                .hasNoSuppressedExceptions()
+                .extracting(throwable -> ((DataTableException) throwable).getErrorType())
+                .isEqualTo(DataTableErrorType.FILE_NOT_READ);
+        assertThat(capturedOutput)
+            .contains("File " + fileId + " could not be read: " + FileStorageException.class.getName())
+            .doesNotContain(dataTableFile.getStorageName(), storageUrl, DIRECTORY, "Failed to open file");
+    }
+
+    @Test
+    void testFetchFileContentOfAFileThatIsRemovedMeanwhileIsEmpty(CapturedOutput capturedOutput) {
+        DataTableFileInfo dataTableFileInfo = getFileInfo(storeAttachedFile());
+
+        doAnswer(invocation -> {
+            jdbcTemplate.update("UPDATE data_table_file SET state = ?", DataTableFileState.DELETED.ordinal());
+
+            throw new FileStorageException("Failed to open file");
+        })
+            .when(filesystemFileStorageService)
+            .readFileToBytes(anyString(), any(FileEntry.class));
+
+        assertThat(dataTableFileFacade.fetchFileContent(dataTableId, ENVIRONMENT_ID, dataTableFileInfo)).isEmpty();
+        assertThat(capturedOutput).doesNotContain("could not be read");
+    }
+
     private void assertClaimRefused(
         DataTableFileUpload dataTableFileUpload, long dataTableId, long environmentId, String columnName) {
 
@@ -706,7 +864,7 @@ abstract class AbstractDataTableFileStoreIntTest {
         assertThat(getStoredNames()).isEmpty();
     }
 
-    private static void assertRefused(
+    static void assertRefused(
         ThrowingCallable throwingCallable, DataTableErrorType dataTableErrorType, String message) {
 
         assertThatThrownBy(throwingCallable)
@@ -722,7 +880,7 @@ abstract class AbstractDataTableFileStoreIntTest {
             DataTableErrorType.FILE_SPACE_EXCEEDED, "The space for files is used up");
     }
 
-    private long claimUpload(String uploadId, String columnName) {
+    long claimUpload(String uploadId, String columnName) {
         Long fileId = transactionTemplate.execute(status -> dataTableFileService.claimUpload(
             new DataTableFileUpload(uploadId, UPLOADED_BY, APP_INSTANCE_ID), dataTableId, ENVIRONMENT_ID, columnName));
 
@@ -759,7 +917,7 @@ abstract class AbstractDataTableFileStoreIntTest {
         long id = dataTableService.createTable(
             workspaceId, name, null, List.of(new ColumnSpec("title", ColumnType.STRING)), environmentId);
 
-        DataTableIntTestUtils.addFileColumn(jdbcTemplate, id, environmentId, "photo");
+        dataTableService.addColumn(id, new ColumnSpec("photo", ColumnType.FILE), environmentId);
 
         return id;
     }
@@ -772,9 +930,16 @@ abstract class AbstractDataTableFileStoreIntTest {
             .deleteFile(anyString(), argThat(fileEntry -> hasName(fileEntry, storageName)));
     }
 
-    private DataTableFile getFile(long id) {
+    DataTableFile getFile(long id) {
         return dataTableFileRepository.findById(id)
             .orElseThrow();
+    }
+
+    private DataTableFileInfo getFileInfo(long id) {
+        Map<Long, DataTableFileInfo> dataTableFileInfos = dataTableFileService.getFiles(
+            dataTableId, ENVIRONMENT_ID, List.of(id));
+
+        return dataTableFileInfos.get(id);
     }
 
     private ApplicationProperties.DataTable.File getFileProperties() {
@@ -791,7 +956,7 @@ abstract class AbstractDataTableFileStoreIntTest {
             .toList();
     }
 
-    private long getIdByUploadId(String uploadId) {
+    long getIdByUploadId(String uploadId) {
         return dataTableFileRepository.findIdByUploadId(uploadId);
     }
 
@@ -854,7 +1019,7 @@ abstract class AbstractDataTableFileStoreIntTest {
         return fileIds;
     }
 
-    private void setCreatedDate(long fileId, Instant createdDate) {
+    void setCreatedDate(long fileId, Instant createdDate) {
         jdbcTemplate.update(
             "UPDATE data_table_file SET created_date = ? WHERE id = ?", Timestamp.from(createdDate), fileId);
     }
@@ -865,7 +1030,7 @@ abstract class AbstractDataTableFileStoreIntTest {
         return claimUpload(dataTableStoredUpload.uploadId(), "photo");
     }
 
-    private DataTableStoredUpload storeUpload(String columnName) {
+    DataTableStoredUpload storeUpload(String columnName) {
         return storeUpload(dataTableId, ENVIRONMENT_ID, columnName, CONTENT);
     }
 

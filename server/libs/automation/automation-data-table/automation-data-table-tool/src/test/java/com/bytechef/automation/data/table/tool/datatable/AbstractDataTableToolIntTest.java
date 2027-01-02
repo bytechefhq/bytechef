@@ -16,20 +16,31 @@
 
 package com.bytechef.automation.data.table.tool.datatable;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.automation.data.table.tool.config.DataTableToolIntTestConfiguration;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
+import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
+import com.bytechef.platform.data.table.file.storage.DataTableFileStorage;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -57,6 +68,12 @@ abstract class AbstractDataTableToolIntTest {
 
     @Autowired
     protected ApplicationProperties applicationProperties;
+
+    @Autowired
+    protected DataTableFileFacade dataTableFileFacade;
+
+    @Autowired
+    protected DataTableFileStorage dataTableFileStorage;
 
     @Autowired
     protected DataTableService dataTableService;
@@ -101,6 +118,21 @@ abstract class AbstractDataTableToolIntTest {
 
     protected long createTable(String name, List<ColumnSpec> columnSpecs) {
         return workspaceDataTableFacade.createTable(name, null, columnSpecs, WORKSPACE_ID, ENVIRONMENT_ID);
+    }
+
+    protected DataTableRow insertRowWithFile(long dataTableId, String columnName) {
+        when(dataTableFileStorage.deleteFile(anyString())).thenReturn(true);
+        when(dataTableFileStorage.storeFile(anyString(), any())).thenReturn(new FileEntry("photo.jpg", "url"));
+
+        DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.storeUpload(
+            new NewDataTableFile(dataTableId, ENVIRONMENT_ID, columnName, "photo.jpg", "image/jpeg", true, 7, 9),
+            new byte[] {
+                1
+            });
+
+        return workspaceDataTableFacade.insertRow(
+            dataTableId, Map.of(columnName, new DataTableFileUpload(dataTableStoredUpload.uploadId(), 7, 9)),
+            ENVIRONMENT_ID);
     }
 
     protected List<DataTableRow> listRows(long dataTableId) {

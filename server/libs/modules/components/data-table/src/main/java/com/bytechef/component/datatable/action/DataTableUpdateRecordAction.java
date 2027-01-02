@@ -28,7 +28,9 @@ import static com.bytechef.definition.BaseOutputDefinition.OutputResponse;
 import static com.bytechef.platform.configuration.domain.Environment.DEVELOPMENT;
 
 import com.bytechef.component.datatable.util.DataTableUtils;
+import com.bytechef.component.datatable.util.DataTableUtils.FileColumnField;
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.ActionDefinition.PropertiesFunction;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.definition.BaseProperty.ResourceType;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -75,6 +77,9 @@ public class DataTableUpdateRecordAction {
     }
 
     private ModifiableActionDefinition build() {
+        PropertiesFunction propertiesFunction = DataTableUtils.createDynamicProperties(
+            dataTableService, dataTableWorkspaceResolver, true, FileColumnField.REMOVE_FILE);
+
         return action("updateRecord")
             .title("Update Record")
             .description("Update values in an existing record")
@@ -87,10 +92,9 @@ public class DataTableUpdateRecordAction {
                 integer(ID)
                     .label("Record ID")
                     .required(true),
-                dynamicProperties(VALUES,
-                    DataTableUtils.createDynamicProperties(dataTableService, dataTableWorkspaceResolver, true))
-                        .propertiesLookupDependsOn(TABLE)
-                        .required(true))
+                dynamicProperties(VALUES, propertiesFunction)
+                    .propertiesLookupDependsOn(TABLE)
+                    .required(true))
             .output(this::output)
             .help("", "https://docs.bytechef.io/reference/components/data-table_v1#update-record")
             .perform(this::perform);
@@ -133,13 +137,17 @@ public class DataTableUpdateRecordAction {
 
         String name = inputParameters.getRequiredString(TABLE);
 
-        long dataTableId = DataTableUtils.resolveDataTableId(
+        DataTableInfo dataTableInfo = DataTableUtils.resolveDataTable(
             dataTableService, dataTableWorkspaceResolver, actionContext, name);
         long id = inputParameters.getRequiredLong(ID);
         Map<String, Object> values = (Map<String, Object>) inputParameters.getRequired(VALUES, Map.class);
 
+        long environmentId = Objects.requireNonNull(actionContextAware.getEnvironmentId());
+
+        Map<String, Object> updateValues = DataTableUtils.toUpdateValues(
+            dataTableInfo, values, () -> dataTableRowService.getRow(dataTableInfo.id(), id, environmentId));
+
         return DataTableUtils.flattenRow(
-            dataTableRowFacade.updateRow(
-                dataTableId, id, values, Objects.requireNonNull(actionContextAware.getEnvironmentId())));
+            dataTableRowFacade.updateRow(dataTableInfo.id(), id, updateValues, environmentId));
     }
 }

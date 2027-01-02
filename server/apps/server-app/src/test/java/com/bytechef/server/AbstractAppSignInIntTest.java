@@ -87,7 +87,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @SpringBootTest(
     properties = {
         "bytechef.oauth2.authorization-server.enabled=true", "bytechef.edition=ee",
-        "bytechef.public-url=http://localhost", "bytechef.security.two-factor-authentication.enabled=true"
+        "bytechef.public-url=http://localhost",
+        "bytechef.file-storage.filesystem.basedir=${java.io.tmpdir}/bytechef-server-app-int-test",
+        "bytechef.security.two-factor-authentication.enabled=true"
     },
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import({

@@ -5,6 +5,7 @@ import ImportDataTableCsvDialog from '../ImportDataTableCsvDialog';
 
 const hoisted = vi.hoisted(() => {
     return {
+        mockFileColumnNames: [] as string[],
         mockHandleImport: vi.fn(),
         mockHandleOpenChange: vi.fn(),
         mockIsPending: false,
@@ -15,6 +16,7 @@ const hoisted = vi.hoisted(() => {
 
 vi.mock('../../hooks/useImportDataTableCsvDialog', () => ({
     default: () => ({
+        fileColumnNames: hoisted.mockFileColumnNames,
         handleImport: hoisted.mockHandleImport,
         handleOpenChange: hoisted.mockHandleOpenChange,
         isPending: hoisted.mockIsPending,
@@ -27,6 +29,7 @@ beforeEach(() => {
     windowResizeObserver();
     hoisted.mockOpen = true;
     hoisted.mockIsPending = false;
+    hoisted.mockFileColumnNames = [];
     hoisted.mockLinkColumnNames = [];
 });
 
@@ -36,6 +39,22 @@ afterEach(() => {
 });
 
 describe('ImportDataTableCsvDialog', () => {
+    describe('file columns', () => {
+        it('should name the file columns to leave out', () => {
+            hoisted.mockFileColumnNames = ['photo', 'contract'];
+
+            render(<ImportDataTableCsvDialog />);
+
+            expect(screen.getByText('Leave out these file columns: photo, contract')).toBeInTheDocument();
+        });
+
+        it('should not mention file columns when the table has none', () => {
+            render(<ImportDataTableCsvDialog />);
+
+            expect(screen.queryByText(/file columns/)).not.toBeInTheDocument();
+        });
+    });
+
     describe('rendering', () => {
         it('should render the dialog when open is true', () => {
             render(<ImportDataTableCsvDialog />);

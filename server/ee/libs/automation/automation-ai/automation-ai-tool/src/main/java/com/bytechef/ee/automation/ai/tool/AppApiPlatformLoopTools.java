@@ -33,6 +33,7 @@ import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionVer
 import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionVersionUpdateDTO.MissingInput;
 import com.bytechef.ee.automation.apiplatform.configuration.exception.ApiCollectionErrorType;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
+import com.bytechef.ee.automation.app.domain.AppColumnTypes;
 import com.bytechef.ee.automation.app.dto.AppWorkspaceConnectionDTO;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.exception.AbstractException;
@@ -81,8 +82,10 @@ public class AppApiPlatformLoopTools {
     private static final String API_PLATFORM_COMPONENT_NAME = "apiPlatform";
     private static final String API_PLATFORM_TRIGGER_TYPE = "apiPlatform/v1/newApiRequest";
     private static final String APP_API_URL_PREFIX = "/api/app/v1/api/v";
-    private static final String COLUMN_TYPES = ColumnType.availableTypes()
-        .stream()
+    private static final List<ColumnType> COLUMN_TYPES = AppColumnTypes.TYPES.stream()
+        .filter(columnType -> columnType != ColumnType.LINK)
+        .toList();
+    private static final String COLUMN_TYPE_NAMES = COLUMN_TYPES.stream()
         .map(ColumnType::name)
         .collect(Collectors.joining(", "));
     private static final String CREATE_API_COLLECTION_PERMISSIONS =
@@ -492,7 +495,7 @@ public class AppApiPlatformLoopTools {
         for (DataTableColumnInput column : columns) {
             if (column == null || StringUtils.isBlank(column.name()) || StringUtils.isBlank(column.type())) {
                 return DataTableResult.refused("Every column needs a name and a type (one of %s)".formatted(
-                    COLUMN_TYPES));
+                    COLUMN_TYPE_NAMES));
             }
 
             ColumnType columnType = findColumnType(column.type());
@@ -500,7 +503,7 @@ public class AppApiPlatformLoopTools {
             if (columnType == null) {
                 return DataTableResult.refused(
                     "Column %s has unsupported type %s; supported types: %s".formatted(
-                        column.name(), column.type(), COLUMN_TYPES));
+                        column.name(), column.type(), COLUMN_TYPE_NAMES));
             }
 
             columnSpecs.add(new ColumnSpec(column.name(), columnType));
@@ -527,8 +530,7 @@ public class AppApiPlatformLoopTools {
     private static @Nullable ColumnType findColumnType(@Nullable String type) {
         String normalizedType = StringUtils.upperCase(StringUtils.trimToEmpty(type), Locale.ROOT);
 
-        return ColumnType.availableTypes()
-            .stream()
+        return COLUMN_TYPES.stream()
             .filter(columnType -> Objects.equals(columnType.name(), normalizedType))
             .findFirst()
             .orElse(null);

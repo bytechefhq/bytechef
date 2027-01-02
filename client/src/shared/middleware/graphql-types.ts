@@ -1903,6 +1903,7 @@ export enum ColumnType {
   Boolean = 'BOOLEAN',
   Date = 'DATE',
   DateTime = 'DATE_TIME',
+  File = 'FILE',
   Integer = 'INTEGER',
   Link = 'LINK',
   Number = 'NUMBER',
@@ -6950,6 +6951,7 @@ export type Query = {
   dataSyncDeployments: Array<DataSyncDeployment>;
   dataSyncVersions: Array<DataSyncVersion>;
   dataSyncs: Array<DataSync>;
+  dataTableFileStorageUsage: DataTableStorageUsage;
   dataTableLinkOptions: Array<DataTableLinkOption>;
   dataTableRows: Array<DataTableRow>;
   dataTableRowsPage: DataTableRowPage;
@@ -7923,6 +7925,12 @@ export type QueryDataSyncVersionsArgs = {
 
 
 export type QueryDataSyncsArgs = {
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryDataTableFileStorageUsageArgs = {
+  environmentId: Scalars['ID']['input'];
   workspaceId: Scalars['ID']['input'];
 };
 

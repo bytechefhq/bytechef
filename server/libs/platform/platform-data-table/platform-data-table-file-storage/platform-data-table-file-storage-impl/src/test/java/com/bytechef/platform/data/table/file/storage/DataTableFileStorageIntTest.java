@@ -140,6 +140,17 @@ class DataTableFileStorageIntTest {
     }
 
     @Test
+    void testReadFileReturnsTheStoredContent() {
+        FileEntry fileEntry = dataTableFileStorage.storeFile(FILENAME, CONTENT);
+
+        dataTableFileStorage.storeFile("other.png", new byte[] {
+            1
+        });
+
+        assertThat(dataTableFileStorage.readFile(fileEntry.getName(), fileEntry.getUrl())).isEqualTo(CONTENT);
+    }
+
+    @Test
     void testTenantsWithTheSameFilenameKeepTheirOwnFile() {
         byte[] secondContent = "second content".getBytes(StandardCharsets.UTF_8);
 

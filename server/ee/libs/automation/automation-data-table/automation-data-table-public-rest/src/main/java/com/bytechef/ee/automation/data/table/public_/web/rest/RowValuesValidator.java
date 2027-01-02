@@ -51,7 +51,7 @@ final class RowValuesValidator {
 
             Object value = entry.getValue();
 
-            if (value == null || ColumnValues.isCoercible(columnType, value)) {
+            if (value == null || isAccepted(columnType, value)) {
                 continue;
             }
 
@@ -67,5 +67,13 @@ final class RowValuesValidator {
                 "externalId must be 1-" + MAX_EXTERNAL_ID_LENGTH + " characters",
                 DataTableErrorType.ROW_VALUE_INVALID);
         }
+    }
+
+    private static boolean isAccepted(ColumnType columnType, Object value) {
+        if (columnType == ColumnType.FILE) {
+            return value instanceof Number || value instanceof Map<?, ?>;
+        }
+
+        return ColumnValues.isCoercible(columnType, value);
     }
 }

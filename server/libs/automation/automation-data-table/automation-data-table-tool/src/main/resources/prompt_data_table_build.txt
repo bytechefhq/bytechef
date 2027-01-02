@@ -7,9 +7,9 @@ create from CSV (`createDataTableFromCsv`), rename a table or change its descrip
 `deleteDataTableRow`), clone a table (`cloneDataTable`), and drop an entire table (`dropDataTable`).
 
 Always call `listDataTables` (and `queryDataTable` where helpful) first to ground yourself in the
-current schema and data. Before any irreversible action (delete column, delete row, drop table), state
-exactly what will be removed and get the user's explicit confirmation in the conversation before calling
-the tool.
+current schema and data. Before any irreversible action (delete column, delete row, drop table, remove a
+file by setting its cell to null), state exactly what will be removed and get the user's explicit
+confirmation in the conversation before calling the tool.
 
 `state.parameters.dataTableId` is the id of the table the user has open. "This table" means that one.
 

@@ -26,6 +26,7 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -94,5 +95,32 @@ class CreateDataTableToolCallbackTest {
             .asString()).contains("columns is required");
 
         verifyNoInteractions(workspaceDataTableFacade);
+    }
+
+    @Test
+    void testNamesTheTypesOfANewTableAndExplainsFileColumns() throws Exception {
+        CreateDataTableToolCallback toolCallback = new CreateDataTableToolCallback(workspaceDataTableFacade);
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        String columnTypes = "STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, FILE";
+
+        assertThat(toolDefinition.description()).contains(columnTypes, "A FILE column holds one uploaded file per row");
+
+        JsonNode inputSchemaNode = jsonMapper.readTree(toolDefinition.inputSchema());
+
+        assertThat(inputSchemaNode.at("/properties/columns/items/properties/type/enum")).isEqualTo(
+            jsonMapper.readTree(
+                "[\"STRING\", \"NUMBER\", \"INTEGER\", \"DATE\", \"DATE_TIME\", \"BOOLEAN\", \"FILE\"]"));
+
+        JsonNode resultNode = jsonMapper.readTree(
+            toolCallback.call(
+                """
+                    {"baseName": "products", "columns": [{"name": "photo", "type": "PICTURE"}]}""",
+                toolContextWithWorkspace()));
+
+        JsonNode errorNode = resultNode.get("error");
+
+        assertThat(errorNode.asString()).endsWith("supported types: " + columnTypes);
     }
 }

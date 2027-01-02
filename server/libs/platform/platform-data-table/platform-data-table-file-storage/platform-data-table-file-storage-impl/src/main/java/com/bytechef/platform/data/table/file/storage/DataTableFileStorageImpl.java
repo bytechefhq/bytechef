@@ -60,6 +60,11 @@ public class DataTableFileStorageImpl implements DataTableFileStorage {
     }
 
     @Override
+    public byte[] readFile(String filename, String url) {
+        return fileStorageService.readFileToBytes(DATA_TABLE_FILES_DIR, new FileEntry(filename, url));
+    }
+
+    @Override
     public FileEntry storeFile(String filename, byte[] content) {
         return fileStorageService.storeFileContent(DATA_TABLE_FILES_DIR, filename, content, false);
     }

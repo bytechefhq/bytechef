@@ -514,6 +514,31 @@ class DataTableApiControllerIntTest {
     }
 
     @Test
+    void testCreateFileColumn() throws Exception {
+        stubOrdersTable();
+
+        ColumnSpec fileColumnSpec = new ColumnSpec("photo", ColumnType.FILE);
+
+        when(workspaceDataTableFacade.getTable(7L, PRODUCTION_ENVIRONMENT_ID))
+            .thenReturn(new DataTableInfo(7L, "orders", WORKSPACE_ID, null, List.of(fileColumnSpec), Instant.EPOCH));
+        when(workspaceDataTableFacade.getTagsByTableId(eq(1L), anyLong())).thenReturn(Map.of());
+
+        mockMvc
+            .perform(
+                post(COLUMNS_PATH, WORKSPACE_ID, "orders")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        """
+                            {"name": "photo", "type": "FILE"}
+                            """))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.columns[0].name").value("photo"))
+            .andExpect(jsonPath("$.columns[0].type").value("FILE"));
+
+        verify(workspaceDataTableFacade).addColumn(7L, fileColumnSpec, PRODUCTION_ENVIRONMENT_ID);
+    }
+
+    @Test
     void testCreateLinkColumn() throws Exception {
         stubOrdersTable();
 
@@ -654,6 +679,24 @@ class DataTableApiControllerIntTest {
             .andExpect(jsonPath("$.columns[0].link.targetDataTableId").value(4))
             .andExpect(jsonPath("$.columns[0].link.onDelete").value("BLOCK"))
             .andExpect(jsonPath("$.columns[0].link.displayColumnName").value("name"));
+    }
+
+    @Test
+    void testGetTableReportsFileColumn() throws Exception {
+        stubOrdersTable();
+
+        when(workspaceDataTableFacade.getTable(7L, PRODUCTION_ENVIRONMENT_ID))
+            .thenReturn(
+                new DataTableInfo(
+                    7L, "orders", WORKSPACE_ID, null, List.of(new ColumnSpec("photo", ColumnType.FILE)),
+                    Instant.EPOCH));
+        when(workspaceDataTableFacade.getTagsByTableId(eq(1L), anyLong())).thenReturn(Map.of());
+
+        mockMvc
+            .perform(get(DATA_TABLE_PATH, WORKSPACE_ID, "orders").accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.columns[0].name").value("photo"))
+            .andExpect(jsonPath("$.columns[0].type").value("FILE"));
     }
 
     @Test

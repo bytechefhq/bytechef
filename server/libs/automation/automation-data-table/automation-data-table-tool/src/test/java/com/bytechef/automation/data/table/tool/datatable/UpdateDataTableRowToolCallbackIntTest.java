@@ -17,6 +17,9 @@
 package com.bytechef.automation.data.table.tool.datatable;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
@@ -24,6 +27,7 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -52,5 +56,40 @@ class UpdateDataTableRowToolCallbackIntTest extends AbstractDataTableToolIntTest
         assertThat(listRows(dataTableId))
             .extracting(DataTableRow::values)
             .containsExactly(Map.of("age", 30));
+    }
+
+    @Test
+    void testRemovesAFileWithNull() throws Exception {
+        long dataTableId = createTable("products", List.of(new ColumnSpec("photo", ColumnType.FILE)));
+
+        DataTableRow dataTableRow = insertRowWithFile(dataTableId, "photo");
+
+        assertThat(dataTableRow.values()).extractingByKey("photo")
+            .isNotNull();
+
+        UpdateDataTableRowToolCallback toolCallback = new UpdateDataTableRowToolCallback(workspaceDataTableFacade);
+
+        JsonNode resultNode = jsonMapper.readTree(
+            toolCallback.call(
+                """
+                    {"dataTableId": "%d", "rowId": "%d", "values": {"photo": null}}"""
+                    .formatted(dataTableId, dataTableRow.id()),
+                toolContext()));
+
+        JsonNode updatedNode = resultNode.get("updated");
+
+        assertThat(resultNode.has("error")).isFalse();
+        assertThat(updatedNode.asBoolean()).isTrue();
+
+        assertThat(listRows(dataTableId))
+            .hasSize(1)
+            .allSatisfy(row -> assertThat(row.values()).extractingByKey("photo")
+                .isNull());
+
+        verify(dataTableFileStorage, timeout(5_000).atLeastOnce()).deleteFile(anyString());
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        assertThat(toolDefinition.description()).contains("FILE column", "null removes the file");
     }
 }

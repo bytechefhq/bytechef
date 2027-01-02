@@ -6,11 +6,12 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {LinkIcon, MoreVerticalIcon} from 'lucide-react';
+import {FileIcon, LinkIcon, MoreVerticalIcon} from 'lucide-react';
 
 interface ColumnHeaderCellProps {
     columnId: string;
     columnName: string;
+    isFileColumn?: boolean;
     linkTargetTableName?: string;
     onDelete: (columnId: string, columnName: string) => void;
     onRename: (columnId: string, columnName: string) => void;
@@ -20,6 +21,7 @@ interface ColumnHeaderCellProps {
 const ColumnHeaderCell = ({
     columnId,
     columnName,
+    isFileColumn = false,
     linkTargetTableName,
     onDelete,
     onRename,
@@ -27,6 +29,12 @@ const ColumnHeaderCell = ({
 }: ColumnHeaderCellProps) => {
     return (
         <div className="relative flex items-center justify-center gap-1 pr-8">
+            {isFileColumn && (
+                <span aria-label="File column" className="flex shrink-0" role="img">
+                    <FileIcon className="size-3.5 text-muted-foreground" />
+                </span>
+            )}
+
             {linkTargetTableName && (
                 <Tooltip>
                     <TooltipTrigger asChild>

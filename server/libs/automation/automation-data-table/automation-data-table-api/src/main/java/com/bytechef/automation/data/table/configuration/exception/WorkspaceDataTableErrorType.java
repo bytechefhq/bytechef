@@ -26,6 +26,7 @@ public class WorkspaceDataTableErrorType extends AbstractErrorType {
 
     public static final WorkspaceDataTableErrorType LIST_DATA_TABLES = new WorkspaceDataTableErrorType(100);
     public static final WorkspaceDataTableErrorType CREATE_DATA_TABLE = new WorkspaceDataTableErrorType(101);
+    public static final WorkspaceDataTableErrorType FILE_NOT_FOUND = new WorkspaceDataTableErrorType(102);
 
     private WorkspaceDataTableErrorType(int errorKey) {
         super(DataTableInfo.class, errorKey);

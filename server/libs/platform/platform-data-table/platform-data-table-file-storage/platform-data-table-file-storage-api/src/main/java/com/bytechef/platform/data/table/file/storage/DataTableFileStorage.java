@@ -25,5 +25,7 @@ public interface DataTableFileStorage {
 
     boolean deleteFile(String filename);
 
+    byte[] readFile(String filename, String url);
+
     FileEntry storeFile(String filename, byte[] content);
 }

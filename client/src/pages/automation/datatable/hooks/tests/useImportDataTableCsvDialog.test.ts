@@ -29,6 +29,7 @@ vi.mock('../../stores/useCurrentDataTableStore', () => ({
             columns: [
                 {id: '1', name: 'name', type: 'STRING'},
                 {id: '2', name: 'customer', type: 'LINK'},
+                {id: '3', name: 'photo', type: 'FILE'},
             ],
             id: 'table-456',
         },
@@ -196,6 +197,14 @@ describe('useImportDataTableCsvDialog', () => {
             const {result} = renderHook(() => useImportDataTableCsvDialog());
 
             expect(result.current.isPending).toBe(true);
+        });
+    });
+
+    describe('fileColumnNames', () => {
+        it('lists the file columns of the current table', () => {
+            const {result} = renderHook(() => useImportDataTableCsvDialog());
+
+            expect(result.current.fileColumnNames).toEqual(['photo']);
         });
     });
 

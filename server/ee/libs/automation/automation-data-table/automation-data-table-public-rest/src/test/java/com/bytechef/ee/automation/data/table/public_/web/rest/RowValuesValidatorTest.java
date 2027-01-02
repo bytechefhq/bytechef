@@ -83,6 +83,25 @@ class RowValuesValidatorTest {
     }
 
     @Test
+    void testFileValuesLetTheRowServiceDecide() {
+        List<ColumnSpec> columns = List.of(new ColumnSpec("photo", ColumnType.FILE));
+        Map<String, Object> clearedValues = new HashMap<>();
+
+        clearedValues.put("photo", null);
+
+        assertDoesNotThrow(() -> RowValuesValidator.validate(clearedValues, columns));
+        assertDoesNotThrow(() -> RowValuesValidator.validate(Map.of("photo", 5), columns));
+        assertDoesNotThrow(() -> RowValuesValidator.validate(Map.of("Photo", 5L), columns));
+        assertDoesNotThrow(
+            () -> RowValuesValidator.validate(Map.of("photo", Map.of("id", 5, "name", "photo.jpg")), columns));
+
+        assertThrows(
+            DataTableException.class, () -> RowValuesValidator.validate(Map.of("photo", "photo.jpg"), columns));
+        assertThrows(DataTableException.class, () -> RowValuesValidator.validate(Map.of("photo", true), columns));
+        assertThrows(DataTableException.class, () -> RowValuesValidator.validate(Map.of("photo", List.of(5)), columns));
+    }
+
+    @Test
     void testUncoercibleValuesNameTheColumn() {
         DataTableException dataTableException = assertThrows(
             DataTableException.class, () -> RowValuesValidator.validate(Map.of("score", "ten"), COLUMNS));

@@ -1,5 +1,5 @@
 import {useCommandIntentStore} from '@/shared/command-bar/useCommandIntentStore';
-import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
+import {mockScrollIntoView, render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import CreateDataTableDialog from '../CreateDataTableDialog';
@@ -209,6 +209,41 @@ describe('CreateDataTableDialog with multiple columns', () => {
         const removeButtons = screen.getAllByRole('button').filter((button) => button.querySelector('.lucide-trash-2'));
 
         expect(removeButtons.length).toBe(2);
+    });
+});
+
+describe('CreateDataTableDialog with file columns', () => {
+    const fileColumnHint = "Files can't be added yet; apps will add them. Here you can save and remove them.";
+
+    it('should offer the FILE type', async () => {
+        Element.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);
+
+        mockScrollIntoView();
+
+        render(<CreateDataTableDialog />);
+
+        await userEvent.click(screen.getByRole('combobox'));
+        await userEvent.click(await screen.findByRole('option', {name: 'FILE'}));
+
+        expect(hoisted.handleColumnTypeChange).toHaveBeenCalledWith(0, 'FILE');
+    });
+
+    it('should explain file columns once, and only when there is one', () => {
+        const {rerender} = render(<CreateDataTableDialog />);
+
+        expect(screen.queryByText(fileColumnHint)).not.toBeInTheDocument();
+
+        hoisted.mockUseCreateDataTableDialog.mockReturnValue({
+            ...defaultMockReturn,
+            columns: [
+                {name: 'photo', type: 'FILE'},
+                {name: 'contract', type: 'FILE'},
+            ],
+        });
+
+        rerender(<CreateDataTableDialog />);
+
+        expect(screen.getAllByText(fileColumnHint)).toHaveLength(1);
     });
 });
 

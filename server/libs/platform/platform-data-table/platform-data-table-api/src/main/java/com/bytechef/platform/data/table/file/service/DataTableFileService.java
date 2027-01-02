@@ -18,12 +18,15 @@ package com.bytechef.platform.data.table.file.service;
 
 import com.bytechef.platform.data.table.configuration.domain.DataTableFile;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
+import com.bytechef.platform.data.table.domain.DataTableFileLocation;
 import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableStorageUsage;
 import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * @author Ivica Cardic
@@ -36,11 +39,15 @@ public interface DataTableFileService {
 
     void deleteFile(long id);
 
+    Optional<DataTableFileLocation> fetchFileLocation(long dataTableId, long environmentId, long fileId);
+
     List<DataTableFile> getDeletedFiles(Collection<Long> ids);
 
     List<DataTableFile> getDeletedFiles(long afterId, int limit);
 
     Map<Long, DataTableFileInfo> getFiles(long dataTableId, long environmentId, Collection<Long> ids);
+
+    DataTableStorageUsage getUsage(long workspaceId, long environmentId);
 
     void markColumnDeleted(long dataTableId, long environmentId, String columnName);
 

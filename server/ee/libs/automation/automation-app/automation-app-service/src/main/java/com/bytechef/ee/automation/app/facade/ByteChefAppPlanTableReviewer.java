@@ -12,6 +12,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.ee.automation.app.domain.AppColumnTypes;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
@@ -241,11 +242,9 @@ final class ByteChefAppPlanTableReviewer {
             return "Column '%s' is planned more than once".formatted(columnName);
         }
 
-        List<ColumnType> availableColumnTypes = ColumnType.availableTypes();
-
-        if (column.type() == null || !availableColumnTypes.contains(column.type())) {
+        if (column.type() == null || !AppColumnTypes.TYPES.contains(column.type())) {
             return "Column '%s' needs a type that an app can use, one of %s".formatted(
-                columnName, availableColumnTypes);
+                columnName, AppColumnTypes.TYPES);
         }
 
         return ByteChefAppPlanLinks.getTargetProblem(table, column, tables);
