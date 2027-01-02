@@ -23,6 +23,7 @@ const PHASE_0_ATTACKER_ORIGINS = ['127.0.0.1:8792', '127.0.0.1:8892'];
 
 export type ByteChefAppFileType =
     | 'askWorkflow'
+    | 'charts'
     | 'equipmentRequests'
     | 'evil7'
     | 'exfil'
@@ -30,6 +31,7 @@ export type ByteChefAppFileType =
     | 'floodui'
     | 'focus'
     | 'forgedRequests'
+    | 'hostileChart'
     | 'linksAndDownloads'
     | 'summaries';
 

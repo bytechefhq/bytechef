@@ -1,6 +1,8 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {MAXIMUMS, createAllowance, createBudgets, createRateLimit} from '../budgets';
+import {createTestChart} from '../charts/tests/testCharts';
+import {installTestResizeObserver} from '../charts/tests/testResizeObserver';
 import {createTestRenderer} from './testRenderer';
 
 import type {BudgetType} from '../frameProtocol';
@@ -740,6 +742,481 @@ describe('budgets', () => {
                     ]).flat(),
                 ]);
 
+                expect(frame.messages).toEqual([]);
+            });
+        });
+
+        describe('for charts', () => {
+            const TOO_MANY_CHARTS = 'The app shows too many charts at once';
+
+            let sizes: ReturnType<typeof installTestResizeObserver>;
+
+            beforeEach(() => {
+                vi.useFakeTimers();
+
+                sizes = installTestResizeObserver(600);
+            });
+
+            afterEach(() => {
+                vi.restoreAllMocks();
+                vi.unstubAllGlobals();
+            });
+
+            const describeChart = (categoryCount = 3, seriesCount = 1, title = 'Requests') =>
+                JSON.stringify(createTestChart({categoryCount, seriesCount, title}));
+
+            const createCharts = (count: number, chart = describeChart(), firstId = 1, parentId = 0) =>
+                Array.from({length: count}, (_, index) => [
+                    ['create', firstId + index, 'chart'],
+                    ['attributes', firstId + index, {chart}],
+                    ['append', parentId, firstId + index],
+                ]).flat();
+
+            const countPlots = (root: Element) => root.querySelectorAll('.chart-plot').length;
+
+            it('shows 50 charts and a sentence for the next one, until another one is removed', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(50));
+
+                expect(frame.messages).toEqual([]);
+
+                frame.draw(createCharts(1, describeChart(4, 1, 'Late'), 51));
+
+                expect(countPlots(frame.root)).toBe(50);
+                expect(frame.root.lastElementChild!.textContent).toBe(`Late${TOO_MANY_CHARTS}`);
+                expect(frame.getBudgets()).toEqual([]);
+                expect(frame.getErrors().map(({message}) => message)).toEqual([`${TOO_MANY_CHARTS}.`]);
+
+                frame.draw([['remove', 7]]);
+
+                expect(countPlots(frame.root)).toBe(50);
+                expect(frame.root.lastElementChild!.querySelectorAll('path')).toHaveLength(4);
+                expect(frame.root.textContent).not.toContain(TOO_MANY_CHARTS);
+            });
+
+            it('shows charts with 10,000 marks and a sentence for the next one, until marks come back', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(5, describeChart(500, 4)));
+
+                expect(frame.messages).toEqual([]);
+
+                frame.draw(createCharts(1, describeChart(1), 6));
+
+                expect(countPlots(frame.root)).toBe(5);
+                expect(frame.root.lastElementChild!.textContent).toContain(TOO_MANY_CHARTS);
+
+                frame.draw([['attributes', 1, {chart: describeChart(499, 4)}]]);
+
+                expect(countPlots(frame.root)).toBe(6);
+                expect(frame.getBudgets()).toEqual([]);
+            });
+
+            it('reports nothing when places come back later in the same message', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(5, describeChart(500, 3)));
+
+                const isDrawn = frame.draw([
+                    ...createCharts(5, describeChart(500, 3, 'New'), 11),
+                    ...[1, 2, 3, 4, 5].map((nodeId) => ['remove', nodeId]),
+                ]);
+
+                expect(isDrawn).toBe(true);
+                expect(frame.messages).toEqual([]);
+                expect(countPlots(frame.root)).toBe(5);
+                expect(frame.root.textContent).not.toContain(TOO_MANY_CHARTS);
+            });
+
+            it('reports a chart only in the message that brought it', () => {
+                const frame = createTestRenderer();
+
+                expect(frame.draw(createCharts(51))).toBe(false);
+                expect(frame.getErrors()).toHaveLength(1);
+
+                vi.advanceTimersByTime(61_000);
+
+                expect(frame.draw([['attributes', 1, {chart: describeChart(3, 1, 'Costs')}]])).toBe(true);
+                expect(frame.getErrors()).toHaveLength(1);
+            });
+
+            it('gives no place to a waiting chart that was removed', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(60));
+                frame.draw([...Array.from({length: 10}, (_, index) => ['remove', index + 51]), ['remove', 1]]);
+                frame.draw(createCharts(1, describeChart(), 100));
+
+                expect(countPlots(frame.root)).toBe(50);
+            });
+
+            it('keeps no place for a chart that was refused for its marks', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(5, describeChart(499, 4)));
+                frame.draw(createCharts(45, describeChart(500), 10));
+                frame.draw(createCharts(20, describeChart(1), 100));
+
+                expect(countPlots(frame.root)).toBe(25);
+            });
+
+            it('does not go back to the description that a chart had while it waited', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(51));
+                frame.draw([['remove', 1]]);
+                frame.draw([['attributes', 51, {chart: describeChart(4, 1, 'New')}]]);
+                frame.draw([['remove', 2]]);
+
+                expect(frame.root.lastElementChild!.querySelector('.chart-title')!.textContent).toBe('New');
+                expect(frame.root.lastElementChild!.querySelectorAll('path')).toHaveLength(4);
+            });
+
+            it('takes work for each sentence it draws', () => {
+                const frame = createTestRenderer();
+
+                const describeSentence = (message: string) => JSON.stringify({message, title: ''});
+
+                frame.draw(createCharts(1000, describeSentence('a')));
+
+                vi.advanceTimersByTime(2000);
+
+                for (let count = 0; count < 60 && frame.getBudgets().length === 0; count++) {
+                    frame.draw(
+                        Array.from({length: 1000}, (_, index) => [
+                            'attributes',
+                            index + 1,
+                            {chart: describeSentence(count % 2 ? 'a' : 'b')},
+                        ])
+                    );
+                }
+
+                expect(frame.getBudgets()).toEqual(['work']);
+            });
+
+            it('takes work for each waiting chart it tries again', () => {
+                const frame = createTestRenderer();
+
+                for (const firstId of [1, 1301, 2601]) {
+                    frame.draw(createCharts(1300, describeChart(1), firstId));
+
+                    vi.advanceTimersByTime(2000);
+                }
+
+                for (let count = 0; count < 290 && frame.getBudgets().length === 0; count++) {
+                    frame.draw([['attributes', 1, {chart: describeChart(1, 1, count % 2 ? 'a' : 'b')}]]);
+                }
+
+                expect(frame.getBudgets()).toEqual(['work']);
+            });
+
+            it('draws no more charts when the time is used up', () => {
+                const {createElementNS} = Document.prototype;
+
+                vi.spyOn(Document.prototype, 'createElementNS').mockImplementation(function (
+                    this: Document,
+                    namespace: string | null,
+                    name: string
+                ) {
+                    if (name === 'svg') {
+                        vi.advanceTimersByTime(3000);
+                    }
+
+                    return createElementNS.call(this, namespace, name);
+                } as typeof createElementNS);
+
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(5));
+
+                expect(frame.getBudgets()).toEqual(['time']);
+                expect(sizes.countDrawings()).toBe(2);
+            });
+
+            it('does not try waiting charts again before places come back', () => {
+                const frame = createTestRenderer();
+
+                for (const firstId of [1, 1301, 2601]) {
+                    frame.draw(createCharts(1300, describeChart(1), firstId));
+
+                    vi.advanceTimersByTime(2000);
+                }
+
+                for (let count = 0; count < 290; count++) {
+                    frame.draw([]);
+                }
+
+                expect(countPlots(frame.root)).toBe(50);
+                expect(frame.getBudgets()).toEqual([]);
+            });
+
+            it('gives the old marks of a chart back before it takes the new ones', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(5, describeChart(500, 4)));
+                frame.draw([['attributes', 1, {chart: describeChart(500, 4, 'Costs')}]]);
+
+                expect(countPlots(frame.root)).toBe(5);
+                expect(frame.messages).toEqual([]);
+            });
+
+            it('gives characters, places and marks back when charts are removed', () => {
+                const frame = createTestRenderer();
+
+                for (let round = 0; round < 12; round++) {
+                    frame.draw(createCharts(5, describeChart(500, 4), round * 10 + 1));
+
+                    expect(countPlots(frame.root)).toBe(5);
+
+                    frame.draw(Array.from({length: 5}, (_, index) => ['remove', round * 10 + index + 1]));
+
+                    vi.advanceTimersByTime(1000);
+                }
+
+                expect(frame.messages).toEqual([]);
+            });
+
+            it('counts the whole description towards the text', () => {
+                const frame = createTestRenderer();
+
+                const chart = describeChart() + ' '.repeat(150_000);
+
+                frame.draw(createCharts(3, chart));
+
+                expect(frame.messages).toEqual([]);
+
+                frame.draw(createCharts(1, chart, 4));
+
+                expect(frame.getBudgets()).toEqual(['text']);
+            });
+
+            it('counts rare characters as they are drawn, not as they are written in the description', () => {
+                const frame = createTestRenderer();
+
+                const describeRareCharacters = (firstCharacter: number) => {
+                    const text = Array.from({length: 100}, (_, index) =>
+                        String.fromCodePoint(firstCharacter + index)
+                    ).join('');
+
+                    const escapedText = text.replace(/[^]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16)}`);
+
+                    return `{"message":"${escapedText}","title":""}`;
+                };
+
+                const sendRareCharacters = (count: number) =>
+                    frame.draw(
+                        Array.from({length: count}, (_, index) => [
+                            'attributes',
+                            1,
+                            {chart: describeRareCharacters(0x20000 + index * 100)},
+                        ])
+                    );
+
+                frame.draw(createCharts(1));
+
+                sendRareCharacters(50);
+
+                expect(frame.messages).toEqual([]);
+
+                sendRareCharacters(51);
+
+                expect(frame.getBudgets()).toEqual(['text']);
+            });
+
+            it('lets five of the largest charts stand in a card in columns in columns', () => {
+                const frame = createTestRenderer();
+
+                const classNames = ['app-page', 'app-stack', 'app-columns', 'app-columns', 'app-card'];
+
+                frame.draw([
+                    ...classNames.flatMap((className, index) => [
+                        ['create', index + 100, 'div'],
+                        ['attributes', index + 100, {className}],
+                        ['append', index === 0 ? 0 : index + 99, index + 100],
+                    ]),
+                    ...createCharts(5, describeChart(500, 4), 1, 104),
+                ]);
+
+                expect(countPlots(frame.root)).toBe(5);
+                expect(frame.messages).toEqual([]);
+            });
+
+            it('counts the marks of charts for the layout and gives them back', () => {
+                const nestGrids = () =>
+                    Array.from({length: 5}, (_, index) => [
+                        ['create', index + 100, 'div'],
+                        ['attributes', index + 100, {className: 'app-columns'}],
+                        ['append', index === 0 ? 0 : index + 99, index + 100],
+                    ]).flat();
+
+                const frame = createTestRenderer();
+
+                frame.draw([...nestGrids(), ...createCharts(5, describeChart(3), 1, 104)]);
+
+                expect(frame.messages).toEqual([]);
+
+                for (let round = 0; round < 5; round++) {
+                    frame.draw([['attributes', 1, {chart: describeChart(500, 4)}]]);
+                    frame.draw([['attributes', 1, {chart: describeChart(3)}]]);
+                }
+
+                frame.draw([['attributes', 1, {chart: describeChart(500, 1)}]]);
+
+                expect(frame.messages).toEqual([]);
+
+                frame.draw([
+                    ['attributes', 1, {chart: describeChart(500, 4)}],
+                    ['attributes', 2, {chart: describeChart(500, 4)}],
+                ]);
+
+                expect(frame.getBudgets()).toEqual(['layout']);
+            });
+
+            it.each([
+                ['ends an app that sends 60 large descriptions within a second', 1000 / 60, ['work']],
+                ['lets an app send a large description every second', 1000, []],
+            ])('%s', (_, pause, budgets) => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(1, describeChart(500, 4)));
+
+                for (let count = 0; count < 60; count++) {
+                    vi.advanceTimersByTime(pause);
+
+                    frame.draw([['attributes', 1, {chart: describeChart(500, 4, `Title ${count}`)}]]);
+                }
+
+                expect(frame.getBudgets()).toEqual(budgets);
+            });
+
+            it('draws nothing after the app has ended', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(2));
+
+                sizes.setAllWidths(300);
+
+                frame.draw(Array(5001).fill([]));
+
+                expect(frame.getBudgets()).toEqual(['operations']);
+
+                vi.advanceTimersByTime(1000);
+
+                sizes.setAllWidths(900);
+
+                vi.advanceTimersByTime(1000);
+
+                expect(sizes.countDrawings()).toBe(2);
+                expect(sizes.countObserved()).toBe(0);
+                expect(vi.getTimerCount()).toBe(0);
+            });
+
+            it('draws nothing after the app was ended from outside', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(1));
+
+                sizes.setAllWidths(300);
+
+                frame.renderer.end();
+
+                vi.advanceTimersByTime(1000);
+
+                expect(sizes.countDrawings()).toBe(1);
+                expect(vi.getTimerCount()).toBe(0);
+            });
+
+            it('draws each chart once after 60 changes of the width within a second', () => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(5, describeChart(500, 4)));
+
+                for (let count = 0; count < 60; count++) {
+                    vi.advanceTimersByTime(1000 / 60);
+
+                    sizes.setAllWidths(300 + count);
+                }
+
+                vi.advanceTimersByTime(5000);
+
+                expect(sizes.countDrawings()).toBe(10);
+                expect(frame.messages).toEqual([]);
+
+                frame.draw(createCharts(1, describeChart(1), 6));
+
+                expect(frame.root.lastElementChild!.textContent).toContain(TOO_MANY_CHARTS);
+                expect(frame.getBudgets()).toEqual([]);
+            });
+
+            it.each([
+                ['every message', 1000 / 60],
+                ['every 150 ms', 150],
+            ])('draws no more than the allowance when an app switches the width in %s', (_, pause) => {
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(5, describeChart(500, 4)));
+
+                const drawingCount = sizes.countDrawings();
+
+                for (let time = 0; time < 5000; time += pause) {
+                    frame.draw([]);
+
+                    sizes.setAllWidths(sizes.countDrawings() % 2 ? 400 : 401 + (time % 50));
+
+                    vi.advanceTimersByTime(pause);
+                }
+
+                expect((sizes.countDrawings() - drawingCount) * 2050).toBeLessThanOrEqual(20_000 + 5 * 20_000);
+                expect(frame.getBudgets()).toEqual([]);
+            });
+
+            it('takes no work to draw at a new width', () => {
+                const sendDescriptions = (maximumCount: number) => {
+                    const frame = createTestRenderer();
+
+                    frame.draw(createCharts(1, describeChart(500, 4)));
+
+                    let count = 0;
+
+                    while (count < maximumCount && frame.getBudgets().length === 0) {
+                        frame.draw([['attributes', 1, {chart: describeChart(500, 4, `Title ${100 + count++}`)}]]);
+                    }
+
+                    return {count, frame};
+                };
+
+                const {count} = sendDescriptions(100);
+
+                expect(count).toBeLessThan(60);
+
+                const {frame} = sendDescriptions(count - 1);
+
+                const drawingCount = sizes.countDrawings();
+
+                sizes.setAllWidths(300);
+
+                vi.advanceTimersByTime(100);
+
+                expect(sizes.countDrawings()).toBe(drawingCount + 1);
+
+                frame.draw([]);
+
+                expect(frame.messages).toEqual([]);
+            });
+
+            it('draws hidden charts at once when they are shown, as far as the allowance goes', () => {
+                sizes.setAllWidths(0);
+
+                const frame = createTestRenderer();
+
+                frame.draw(createCharts(5, describeChart(500, 4)));
+
+                expect(sizes.countDrawings()).toBe(0);
+
+                sizes.setAllWidths(600);
+
+                expect(sizes.countDrawings()).toBe(5);
                 expect(frame.messages).toEqual([]);
             });
         });

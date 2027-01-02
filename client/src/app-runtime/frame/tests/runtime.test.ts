@@ -3,6 +3,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import * as appModule from '../../worker/appModule';
 import {createTestRuntime, readFixture, stopTestRuntime} from '../../worker/tests/testRuntime';
+import {installTestResizeObserver} from '../charts/tests/testResizeObserver';
 import {listenToEvents} from '../events';
 import {createRenderer} from '../renderer';
 
@@ -12,9 +13,11 @@ import type {RendererMessageType} from '../frameProtocol';
 const COMPONENTS_APP = `
 import {useRef, useState} from 'react';
 import {
-    Alert, Badge, Button, Card, Checkbox, Columns, Dialog, DownloadButton, Form, Input, Link, Page, Row, Select, Spinner,
-    Stack, Stat, Table, Tabs, Textarea
+    Alert, Badge, Button, Card, Chart, Checkbox, Columns, Dialog, DownloadButton, Form, Input, Link, Page, Row, Select,
+    Spinner, Stack, Stat, Table, Tabs, Textarea
 } from '@bytechef/app';
+
+const MONTHS = [{cost: 30.5, month: 'Oct', total: 3}, {cost: 20, month: 'Nov', total: 5}];
 
 export default function App() {
     const [isOpen, setIsOpen] = useState(true);
@@ -42,6 +45,13 @@ export default function App() {
                 </Form>
             </Card>
             <Columns count={3}><Stat label="Total" value={5} /><Spinner /></Columns>
+            <Columns>
+                <Card title="Bars"><Chart type="bar" title="Costs" format="EUR" data={MONTHS} x="month"
+                    series={[{key: 'cost', label: 'Cost'}]} /></Card>
+                <Chart type="line" title="Trend" data={MONTHS} x="month"
+                    series={[{key: 'cost', label: 'Cost'}, {key: 'total', label: 'Count'}]} />
+                <Chart type="pie" title="Shares" data={MONTHS} x="month" series={[{key: 'total'}]} />
+            </Columns>
             <Stack gap={4}><Alert tone="error" title="Bad">Broken</Alert><Alert>Fine</Alert></Stack>
             <Row gap={8}><Badge>n</Badge><Badge tone="info">i</Badge><Badge tone="warning">w</Badge></Row>
             <Table columns={[{align: 'right', key: 'name', title: 'Name'},
@@ -207,7 +217,11 @@ export default function App() {
 vi.mock('../personEvents', () => ({isPersonEvent: () => true}));
 
 describe('the renderer with the runtime of the worker', () => {
-    afterEach(stopTestRuntime);
+    afterEach(async () => {
+        await stopTestRuntime();
+
+        vi.unstubAllGlobals();
+    });
 
     const startRuntime = async (source: string, answer?: (call: CallMessageI) => unknown) => {
         const openedAddresses: string[] = [];
@@ -248,6 +262,8 @@ describe('the renderer with the runtime of the worker', () => {
     it('draws every component and refuses nothing', async () => {
         vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
 
+        installTestResizeObserver(600);
+
         for (const name of Object.keys(appModule).filter((exportName) => /^[A-Z]/.test(exportName))) {
             expect(COMPONENTS_APP).toContain(`<${name}`);
         }
@@ -262,6 +278,16 @@ describe('the renderer with the runtime of the worker', () => {
         expect(screen.getByText('Total').parentElement!.parentElement).toHaveStyle({
             gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
         });
+
+        const charts = ['Costs', 'Trend', 'Shares'].map((name) => screen.getByRole('group', {name}));
+
+        expect(charts.map((chart) => chart.querySelectorAll('svg path, svg rect, svg circle').length > 0)).toEqual([
+            true,
+            true,
+            true,
+        ]);
+        expect(charts.map((chart) => chart.querySelectorAll('tbody tr').length)).toEqual([2, 2, 2]);
+        expect(charts[0].querySelector('tbody')).toHaveTextContent(/Oct.*30\.50.*Nov.*20\.00/);
 
         fireEvent.click(screen.getByRole('button', {name: 'Close'}));
 

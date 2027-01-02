@@ -1,6 +1,7 @@
 import {getLayoutFactor} from './layoutCost';
 
 import type {TallyType} from './budgets';
+import type {ChartI} from './charts/createChart';
 
 interface NodeI {
     node: Node;
@@ -11,6 +12,9 @@ interface NodeI {
 
 export interface ElementNodeI extends NodeI {
     attributes: ReadonlyMap<string, string>;
+    chart?: ChartI;
+    chartMarks: number;
+    chartText?: string;
     childHeights: number[];
     childTextLength: number;
     children: Set<NodeType>;
@@ -43,6 +47,7 @@ export type NodeType = ElementNodeI | TextNodeI;
 export function createElementNode(nodeId: number, node: HTMLElement, tag: string): ElementNodeI {
     return {
         attributes: new Map(),
+        chartMarks: 0,
         childHeights: [],
         childTextLength: 0,
         children: new Set(),

@@ -134,3 +134,25 @@ list only once; copy it to send it twice.
   `Alert {tone?: 'info' | 'success' | 'warning' | 'error', title?}`
 - `Dialog {open, title, onClose, actions?}`, `Tabs {tabs: {label, value}[], value, onChange(value)}`, `Stat {label, value}`,
   `Spinner {label?}`
+- `Chart {type: 'bar' | 'line' | 'pie', summary | data, x, series: {key, label}[], splitBy?, title, format?}`: `x` is the
+  column with the categories, each `key` a measure or a column with numbers.
+
+      const perMonth = useSummary('requests', {
+          groupBy: {column: 'created', unit: 'month'},
+          measures: {total: 'count'},
+      });
+
+      <Chart type="bar" title="Requests per month" summary={perMonth} x="created"
+          series={[{key: 'total', label: 'Requests'}]} />
+
+    - Pass the whole result of `useSummary` as `summary`, unchanged. It then adds missing periods, unless sorted by
+      a measure, and says when groups are missing, it loads, fails or has no rows.
+    - `data` is your own small list, one row per `x` (and `splitBy`), `[]` until you have it; never the rows of
+      `useTable`, one page. Rows you calculate from `groups`, such as a share for `'percent'`, are `data` too: add
+      missing periods and show `isLoading`, `error` and `isTruncated` yourself.
+    - `title` is required and stands above the chart; its card needs none.
+    - `splitBy` is the other column of `groupBy`, with one series per value. With it, and in a pie, `series` has one
+      entry. A pie needs all groups; show a top list as bars.
+    - `format` is `'number'`, `'percent'` (0.25 is 25%) or a currency code like `'EUR'`.
+    - For a chart per day, or with `splitBy`, set `limit: 500`; 100 is the default.
+    - Put charts in cards or columns. A chart has no click events.

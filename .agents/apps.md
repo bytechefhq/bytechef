@@ -623,9 +623,9 @@ where `DataTableSummaryQuery` builds the SQL. In the app it is `useSummary`.
   one is sent after the answer. A write to the same table starts the summaries again but does not wait for them, unlike
   `useTable`. Both hooks set `error` and send nothing when the name of the table is missing.
 - **After a changed filter, grouping or sort** `useSummary` keeps the old groups, sets `isLoading` and drops the old
-  error until the answer for the new options. Another `limit`, `reload()` and a write leave `isLoading` false. `useTable`
-  never sets `isLoading` again for the same table: an app that replaces the page while loading would take the focus from
-  a search field on every key.
+  error until the answer for the new options. Another `limit`, `reload()` and a write leave `isLoading` false.
+  `useTable` never sets `isLoading` again for the same table: an app that replaces the page while loading would take the
+  focus from a search field on every key.
 
 **The time zone.** A date and time column holds UTC and is grouped in the zone the browser names. A plain date is
 grouped as it is. The answer always names the zone it used.
@@ -898,6 +898,99 @@ Where each check lives:
 - jsdom can't make a trusted event. `byteChefAppLinksDownloads.spec.ts` and `byteChefAppIsolation.spec.ts` prove the
   clicks, the taps, the keys, the saved bytes and the isolation in Chromium, Firefox and WebKit. Run them against the
   built client served by the server, because the Vite dev server sends no Content Security Policy.
+
+### Charts
+
+`Chart` draws bars, lines and pies from a `useSummary` result or from a small list of rows. No chart library is used.
+
+| Part | Work |
+|---|---|
+| `worker/Chart.tsx`, `worker/chart*.ts` | Shapes the data: missing periods, "Other", labels, colors, notes, mistakes |
+| `frame/charts/readChartDescription.ts` | Checks the description and cuts its texts |
+| `frame/renderer.ts`, `frame/budgets.ts` | Gives out the places and marks and counts the work |
+| `frame/charts/chartLayout.ts`, `chartScale.ts` | Plain numbers for a width, without the DOM |
+| `frame/charts/createChart.ts`, `drawChart.ts` | Draws, and draws again after a new width |
+| `frame/charts/chartValues.ts` | The box with the values, the keys and the spoken text |
+
+- **The worker shapes, the frame checks and draws.** The script of the frame is the security boundary, so it stays
+  small. The worker sends one element `chart` with one attribute, also called `chart`. The frame makes the `svg` and
+  the texts itself. An app still can't make an `svg` element, and `TAGS` doesn't list `chart`.
+- **The description is one JSON text,** because the length of a text can be checked before anything is read. An object
+  could hold the same list a thousand times or a list with four billion empty places. The price: the whole text counts
+  towards the 500,000 characters of an app, not only the labels.
+- **A description reaches the page only as text nodes and numbers.** A color is a number from 0 to 8. A format is
+  `number`, `percent` or three capital letters. Fields the frame doesn't know are ignored, every other attribute is
+  refused and reported, and so is a child. After a description that isn't valid the last valid chart stays.
+
+**Limits.** None of these ends the app; a sentence stands in place of the chart.
+
+| What | Limit | Text |
+|---|---|---|
+| One chart | 500 categories, 2,000 marks, 200,000 characters | "This chart has too many points to show" |
+| Series | 8 | "This chart has too many series to show", or "Other" |
+| All charts of an app | 50 charts, 10,000 marks | "The app shows too many charts at once" |
+
+- A mark is one place for a value: categories times series, also for a gap or a 0. A title, note or sentence is cut to
+  200 characters, a label to 100.
+- Every chart takes one of the 50 places, also one that shows a sentence of its own, such as "Nothing to show yet". A
+  chart refused with "The app shows too many charts at once" takes none and is drawn when a place becomes free. So 50
+  is no limit for elements: hundreds of refused charts can stand on a page, up to the 5,000 elements of an app.
+- A new description costs `work`: 500 and 10 per mark, or 10 for a sentence. An app that sends hundreds a second is
+  ended by `messages`, and large ones end it by `work`.
+- A new width never costs `work`, so that a person who drags the edge of the window can't end the app. The chart is
+  drawn once the width has been still for 100 ms. An allowance of 20,000 marks a second delays more than that.
+- A chart that is hidden has no width. It is drawn when it is shown.
+
+**What the worker decides**
+
+- Months, days and other periods without rows are added to a `summary`, unless it is sorted by a measure. `data` is
+  never filled. For a count or a sum they are 0, otherwise a gap. A value that may be one of the groups that were cut
+  off is a gap too, never 0. This rests on the server, which leaves out a first group that was cut in the middle
+  unless it is the only one (`DataTableSummaryQuery.dropCutValue`).
+- With more periods than fit, the newest are drawn, with "Not all groups are shown" and the range of all groups. So
+  one row with a day in the year 202 leaves a chart per day working.
+- A split of a `summary` into more than 8 values becomes the 7 largest and "Other", but only for a count or a sum:
+  eight averages can't be made into one. "Other" is a gap when one of its parts may be missing. A split of `data` into
+  more than 8 values shows a sentence.
+- A pie with more than 8 slices shows the 7 largest and "Other". It leaves out rows without a number and says "Rows
+  without a number are not shown". A pie of a summary that was cut off shows only a sentence, because its shares would
+  be wrong. It is reported as a mistake that says what to do, since the app can raise `limit` or use bars.
+- A line leaves out the group without a date and says "Rows without a date are not shown".
+- While a changed filter loads, the old chart stays with the note "Loading…", so the focus isn't lost. This works only
+  with `summary`: `data` doesn't know that it is loading.
+- A mistake in the code of the app, such as a column that doesn't exist, shows "This chart can't be shown" and is
+  reported. It isn't thrown, because an error while rendering would take away the whole page.
+
+**Colors.** 0 to 7 are given out in order, 8 is grey and only for "Other". `chartColors.ts` remembers the color of a
+value per column for the whole app, so "Open" has the same color in every chart, unless another value of that chart
+already has it. It remembers 1,000 values and forgets the ones that were away the longest, but never one of a chart on
+the page (`holdColors`). Only the shapes and the small squares beside the names have these colors, never a text.
+
+**Drawing.** The plot is 240 px high, and every scale contains 0, for lines too. Ticks are short from 1,000 on (`1K`,
+`9.5K`), because a tick doesn't know the others; the box and the table have the whole number. Numbers and dates follow
+the language of the browser, the texts of the runtime are English. Labels are HTML above the `svg`, at most 144 px
+wide, so that "Week of Oct 12, 2026" fits.
+
+In a bar chart a value that isn't 0 is at least 2 px high, also below 0. A gap is a short grey dashed line at 0, and a
+0 leaves its place empty. A gap in a line breaks the line.
+
+**Width.** `Chart` puts the class `app-chart` around the element. It fills a row, and `frame.css` gives it a smallest
+width in a table cell. Charts belong in cards, stacks and columns. A cell beside a long text is only about 38 px wide
+on a phone, too narrow for a chart. The frame allows the class like `app-card`, because the worker sets it.
+
+**Values.** The plot is one Tab stop with the role `group`. Left, Right, Home and End move between the categories, and
+the frame doesn't send these keys to the app, which could otherwise count where the person is. Escape reaches the app.
+The box with the values is hidden from screen readers. They get a hidden table with all values, and a polite region
+that is written 200 ms after the last key and never by the pointer.
+
+**To add a kind of chart:** add it to `ChartTypeType` in `worker/protocol.ts` and to `CHART_TYPES` in
+`worker/chartOptions.ts` and in `readChartDescription.ts`, each with its checks. Shape it in `chartDescription.ts`,
+lay it out in `chartLayout.ts` as plain numbers, and draw it in `drawChart.ts`. An element that isn't used yet needs a
+place in `CHART_ELEMENTS` of `byteChefAppIsolation.spec.ts`. `findCategory` in `chartValues.ts` must find the category
+under the pointer, and the table must hold every value. Then describe it in `GUIDE.md`.
+
+jsdom has no widths, so `byteChefAppCharts.spec.ts` checks the numbers, the keys, a hidden chart and a window that
+gets narrower in three browsers. `byteChefAppIsolation.spec.ts` runs an honest and a hostile app with charts.
 
 ## Building apps in AI Hub
 
@@ -2452,8 +2545,8 @@ Everything below is still true. Add a limit here, not in the section it came fro
   other tenants then wait and get 429 until a place is free.
 - A new selection waits behind a summary that is being retried, which can take more than a minute, and behind the
   summaries queued before it. `useSummary` keeps the old groups with `isLoading` true until its answer.
-- A filter that changes on every render never matches the groups on screen, so `isLoading` stays true. The app also gets
-  the error about different options.
+- A filter that changes on every render never matches the groups on screen, so `isLoading` stays true. The error about
+  different options goes only to the bar above the app and to the report of a preview, not to the app.
 - Data tables have no index on their columns except on links, so a summary usually reads the whole table.
 
 ### Execution and proxy

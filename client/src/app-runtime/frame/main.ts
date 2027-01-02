@@ -97,6 +97,8 @@ function postFromRenderer(message: RendererMessageType) {
     if (message.kind === 'budgetExceeded') {
         isEnded = true;
 
+        renderer.end();
+
         worker?.terminate();
 
         worker = undefined;

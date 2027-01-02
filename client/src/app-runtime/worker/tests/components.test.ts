@@ -1,9 +1,9 @@
 import {fireEvent, waitFor, within} from '@testing-library/dom';
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {createTestRuntime, stopTestRuntime} from './testRuntime';
 
-import type {DownloadMessageType} from '../protocol';
+import type {CallMessageI, DownloadMessageType} from '../protocol';
 
 const WRONG_ADDRESS_MESSAGE =
     'A link needs a full address that starts with https:, http: or mailto:, has at most 2,000 characters and no user ' +
@@ -306,6 +306,760 @@ describe('components', () => {
         expect(screen.getByText('Total').parentElement).toHaveTextContent('Total0');
         expect(screen.getByText('Loading…')).toBeInTheDocument();
         expect(screen.getByText('Saving…')).toBeInTheDocument();
+    });
+
+    describe('Chart', () => {
+        const DATA = `[{month: 'Oct', total: 3}, {month: 'Nov', total: 5}]`;
+        const GOOD_PROPS = `series={[{key: 'total', label: 'Total'}]} title="Good" type="bar" x="month"`;
+        const SENTENCE = "This chart can't be shown";
+
+        const readCharts = (root: HTMLElement) =>
+            [...root.querySelectorAll('chart')].map((chart) => JSON.parse(chart.getAttribute('chart')!));
+
+        const startChartApp = async (body: string, answer?: (call: CallMessageI) => unknown) => {
+            const runtime = await createTestRuntime(answer);
+
+            runtime.start(`
+                import {StrictMode, Suspense, use, useState} from 'react';
+                import {Chart, useSummary} from '@bytechef/app';
+
+                ${body}
+            `);
+
+            await waitFor(() => expect(runtime.root).not.toBeEmptyDOMElement());
+
+            const screen = within(runtime.root);
+
+            const click = (name: string) => fireEvent.click(screen.getByRole('button', {name}));
+
+            return {...runtime, click, readCharts: () => readCharts(runtime.root), screen};
+        };
+
+        const toAnswer = (keys: Record<string, unknown>[], isTruncated = false) => ({
+            groups: keys.map(({total, ...groupKeys}) => ({keys: groupKeys, values: {total}})),
+            isTruncated,
+            timeZone: 'UTC',
+        });
+
+        it('sends one description and nothing for the same numbers', async () => {
+            const {click, getErrors, getUiMessages, readCharts, root, screen} = await startChartApp(`
+                export default function App() {
+                    const [count, setCount] = useState(0);
+                    const [title, setTitle] = useState('Good');
+
+                    return (
+                        <section>
+                            <button onClick={() => setCount(count + 1)}>Again</button>
+                            <button onClick={() => setTitle('Other')}>Rename</button>
+                            <output>{count}</output>
+                            <Chart data={${DATA}} ${GOOD_PROPS} title={title} />
+                        </section>
+                    );
+                }
+            `);
+
+            const chart = root.querySelector('chart')!;
+
+            expect(root.querySelectorAll('chart')).toHaveLength(1);
+            expect(chart.getAttributeNames()).toEqual(['chart']);
+            expect(chart.parentElement!.outerHTML).toMatch(/^<div class="app-chart"><chart /);
+            expect(chart.parentElement!.childNodes).toHaveLength(1);
+            expect(readCharts()).toEqual([
+                {
+                    categories: ['Oct', 'Nov'],
+                    format: 'number',
+                    series: [{color: 0, label: 'Total', values: [3, 5]}],
+                    title: 'Good',
+                    type: 'bar',
+                },
+            ]);
+
+            click('Again');
+
+            await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('1'));
+
+            click('Rename');
+
+            await waitFor(() => expect(readCharts()[0].title).toBe('Other'));
+
+            const sentCharts = getUiMessages().flatMap(({operations}) =>
+                operations.filter((operation) => operation[0] === 'attributes' && 'chart' in operation[2])
+            );
+
+            expect(sentCharts).toHaveLength(2);
+            expect(getErrors()).toEqual([]);
+        });
+
+        it('describes the rows again only for other rows or options', async () => {
+            const {click, readCharts, screen} = await startChartApp(`
+                window.readCount = 0;
+
+                const createRows = (total) => [{
+                    cost: 7,
+                    day: 'Monday',
+                    get month() { window.readCount++; return 'Oct'; },
+                    toJSON: () => ({total}),
+                    total,
+                }];
+
+                const CHANGES = {
+                    Again: {},
+                    Column: {x: 'day'},
+                    Format: {format: 'EUR'},
+                    Label: {series: [{key: 'total', label: 'Sum'}]},
+                    Number: {series: [{key: 'cost', label: 'Cost'}]},
+                    Rows: {data: createRows(4)},
+                    Split: {splitBy: 'day'},
+                    Title: {title: 'Other'},
+                    Type: {type: 'line'},
+                };
+
+                const ROWS = createRows(3);
+
+                export default function App() {
+                    const [change, setChange] = useState('none');
+
+                    return (
+                        <section>
+                            {Object.keys(CHANGES).map((name) =>
+                                <button key={name} onClick={() => setChange(name)}>{name}</button>)}
+                            <output>{change}</output>
+                            <Chart data={ROWS} ${GOOD_PROPS} {...CHANGES[change]} />
+                        </section>
+                    );
+                }
+            `);
+
+            const getReadCount = () => (window as unknown as {readCount: number}).readCount;
+
+            const readCount = getReadCount();
+            const [chart] = readCharts();
+
+            expect(readCount).toBeGreaterThan(0);
+
+            click('Again');
+
+            await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Again'));
+
+            expect(getReadCount()).toBe(readCount);
+
+            for (const [name, difference] of Object.entries({
+                Column: {categories: ['Monday']},
+                Format: {format: 'EUR'},
+                Label: {series: [{color: 0, label: 'Sum', values: [3]}]},
+                Number: {series: [{color: 0, label: 'Cost', values: [7]}]},
+                Rows: {series: [{color: 0, label: 'Total', values: [4]}]},
+                Split: {series: [{color: 0, label: 'Monday', values: [3]}]},
+                Title: {title: 'Other'},
+                Type: {type: 'line'},
+            })) {
+                click(name);
+
+                await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(name));
+
+                expect(readCharts()).toEqual([{...chart, ...difference}]);
+
+                click('Again');
+
+                await waitFor(() => expect(readCharts()).toEqual([chart]));
+            }
+        });
+
+        it.each([
+            ['plain rows', '{}'],
+            ['rows that refer to themselves', '{self: ROWS}'],
+        ])('draws %s that were changed in place', async (name, extra) => {
+            const {click, getUiMessages, readCharts, screen} = await startChartApp(`
+                const ROWS = [];
+
+                ROWS.push({month: 'Oct', total: 3, ...${extra}});
+
+                export default function App() {
+                    const [count, setCount] = useState(0);
+
+                    const change = (changeRows) => {
+                        changeRows();
+                        setCount(count + 1);
+                    };
+
+                    return (
+                        <section>
+                            <button onClick={() => change(() => ROWS.push({month: 'Nov', total: 5}))}>Add</button>
+                            <button onClick={() => change(() => { ROWS[0].total = 9; })}>Change</button>
+                            <button onClick={() => change(() => undefined)}>Again</button>
+                            <output>{count}</output>
+                            <Chart data={ROWS} ${GOOD_PROPS} />
+                        </section>
+                    );
+                }
+            `);
+
+            click('Add');
+
+            await waitFor(() => expect(readCharts()[0]).toMatchObject({categories: ['Oct', 'Nov']}));
+
+            click('Change');
+
+            await waitFor(() => expect(readCharts()[0].series[0].values).toEqual([9, 5]));
+
+            click('Again');
+
+            await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('3'));
+
+            const sentCharts = getUiMessages().flatMap(({operations}) =>
+                operations.filter((operation) => operation[0] === 'attributes' && 'chart' in operation[2])
+            );
+
+            expect(sentCharts).toHaveLength(3);
+        });
+
+        it('says that groups are missing also in place of equal rows', async () => {
+            const {click, readCharts, screen} = await startChartApp(
+                `
+                    const ROWS = [{customer: 'Ana', total: 2}];
+
+                    export default function App() {
+                        const [isOwn, setIsOwn] = useState(true);
+
+                        const {groups} = useSummary('requests', {groupBy: 'customer', measures: {total: 'count'}});
+
+                        const isEqual = JSON.stringify(groups) === JSON.stringify(ROWS);
+
+                        return (
+                            <section>
+                                <button onClick={() => setIsOwn(false)}>Groups</button>
+                                <output>{String(isEqual)}</output>
+                                <Chart
+                                    data={isOwn ? ROWS : groups}
+                                    series={[{key: 'total'}]}
+                                    title="Costs"
+                                    type="bar"
+                                    x="customer"
+                                />
+                            </section>
+                        );
+                    }
+                `,
+                () => toAnswer([{customer: 'Ana', total: 2}], true)
+            );
+
+            await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('true'));
+
+            expect(readCharts()[0]).not.toHaveProperty('note');
+
+            click('Groups');
+
+            await waitFor(() => expect(readCharts()[0]).toHaveProperty('note'));
+        });
+
+        it('waits for rows before an empty list of series is a mistake', async () => {
+            const {click, getErrors, readCharts} = await startChartApp(`
+                export default function App() {
+                    const [rows, setRows] = useState([]);
+
+                    return (
+                        <section>
+                            <button onClick={() => setRows(${DATA})}>Load</button>
+                            <Chart data={rows} series={[]} title="Costs" type="bar" x="month" />
+                        </section>
+                    );
+                }
+            `);
+
+            expect(readCharts()).toEqual([{message: 'Nothing to show yet', title: 'Costs'}]);
+            expect(getErrors()).toEqual([]);
+
+            click('Load');
+
+            await waitFor(() => expect(readCharts()).toEqual([{message: SENTENCE, title: 'Costs'}]));
+
+            expect(getErrors()).toHaveLength(1);
+        });
+
+        it('draws a series with a label that is no text', async () => {
+            const {getErrors, readCharts} = await startChartApp(`
+                const CIRCLE = [];
+
+                CIRCLE.push(CIRCLE);
+
+                export default () =>
+                    <Chart data={${DATA}} series={[{key: 'total', label: CIRCLE}]} title="Good" type="bar" x="month" />;
+            `);
+
+            expect(readCharts()[0].series).toEqual([{color: 0, label: 'total', values: [3, 5]}]);
+            expect(getErrors()).toEqual([]);
+        });
+
+        it('reports a mistake that stays only once in an hour', async () => {
+            const {click, getErrors, screen} = await startChartApp(`
+                export default function App() {
+                    const [count, setCount] = useState(0);
+
+                    return (
+                        <section>
+                            <button onClick={() => setCount(count + 1)}>Again</button>
+                            <output>{count}</output>
+                            <Chart data={${DATA}} series={[{key: 'total'}]} type="bar" x="month" />
+                        </section>
+                    );
+                }
+            `);
+
+            await waitFor(() => expect(getErrors()).toHaveLength(1));
+
+            const startedAt = performance.now();
+
+            vi.spyOn(performance, 'now').mockReturnValue(startedAt + 3_600_000);
+
+            click('Again');
+
+            await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('1'));
+            await new Promise((resolve) => setTimeout(resolve));
+
+            expect(getErrors()).toHaveLength(1);
+        });
+
+        it.each([
+            ['no title', `data={${DATA}} series={[{key: 'total'}]} type="bar" x="month"`, "Add 'title'", ''],
+            [
+                'an element as title',
+                `data={${DATA}} series={[{key: 'total'}]} title={<b>Costs</b>} type="bar" x="month"`,
+                "Add 'title'",
+                '',
+            ],
+            ['no series', `data={${DATA}} title="Costs" type="bar" x="month"`, 'Write the numbers to show', 'Costs'],
+            ['no numbers', `series={[{key: 'total'}]} title="Costs" type="bar" x="month"`, "needs 'summary'", 'Costs'],
+            [
+                'an unknown column',
+                `data={${DATA}} series={[{key: 'sum'}]} title="Costs" type="bar" x="month"`,
+                "No row has the column 'sum'",
+                'Costs',
+            ],
+        ])('shows a sentence for %s, reports it once and leaves the rest', async (name, props, message, title) => {
+            const {click, getErrors, readCharts, screen} = await startChartApp(`
+                export default function App() {
+                    const [count, setCount] = useState(0);
+
+                    return (
+                        <StrictMode>
+                            <button onClick={() => setCount(count + 1)}>Again</button>
+                            <output>{count}</output>
+                            <Chart ${props} />
+                            <Chart ${props} />
+                            <Chart data={${DATA}} ${GOOD_PROPS} />
+                        </StrictMode>
+                    );
+                }
+            `);
+
+            const sentence = {message: SENTENCE, title};
+
+            expect(readCharts()).toEqual([sentence, sentence, expect.objectContaining({title: 'Good', type: 'bar'})]);
+
+            for (const count of ['1', '2']) {
+                click('Again');
+
+                await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(count));
+            }
+
+            await waitFor(() => expect(getErrors()).toHaveLength(1));
+
+            expect(getErrors()[0]).toMatchObject({message: expect.stringContaining(message), where: 'render'});
+            expect(getErrors()[0].message).not.toContain('could not be made');
+        });
+
+        it('reports any other error with a text of its own', async () => {
+            const {getErrors, readCharts} = await startChartApp(
+                `
+                    export default function App() {
+                        const perMonth = useSummary('requests', {
+                            groupBy: {column: 'created', unit: 'month'},
+                            measures: {total: 'count'},
+                        });
+
+                        return (
+                            <section>
+                                <Chart series={[{key: 'total'}]} summary={perMonth} title="Months" type="bar" x="created" />
+                                <Chart data={${DATA}} ${GOOD_PROPS} />
+                            </section>
+                        );
+                    }
+                `,
+                () => toAnswer([{created: 'not a date', total: 1}])
+            );
+
+            await waitFor(() => expect(getErrors()).toHaveLength(1));
+
+            expect(getErrors()[0]).toMatchObject({
+                message: 'The chart could not be made: "not a date" is not a date such as 2026-12-01.',
+                where: 'render',
+            });
+            expect(readCharts()).toEqual([
+                {message: SENTENCE, title: 'Months'},
+                expect.objectContaining({title: 'Good', type: 'bar'}),
+            ]);
+        });
+
+        it.each([
+            [
+                'points',
+                `data={Array.from({length: 501}, (_, index) => ({name: 'n' + index, total: 1}))} x="name"`,
+                'This chart has too many points to show',
+            ],
+            [
+                'series',
+                `data={Array.from({length: 9}, (_, index) => ({day: 'a', name: 'n' + index, total: 1}))} splitBy="name"
+                    x="day"`,
+                'This chart has too many series to show',
+            ],
+        ])('reports too many %s', async (name, props, message) => {
+            const {getErrors, readCharts} = await startChartApp(`
+                export default () => <Chart ${props} series={[{key: 'total'}]} title="Many" type="bar" />;
+            `);
+
+            await waitFor(() => expect(getErrors()).toHaveLength(1));
+
+            expect(getErrors()[0]).toMatchObject({message, where: 'render'});
+            expect(readCharts()).toEqual([{message, title: 'Many'}]);
+        });
+
+        const CUT_OFF_PIE_MISTAKE =
+            "A pie needs every group, and this summary was cut off. Raise 'limit', group by a column with fewer " +
+            "values, or use type: 'bar'.";
+
+        const CUSTOMERS_APP = `
+            export default function App() {
+                const customers = useSummary('requests', {groupBy: 'customer', measures: {total: 'count'}});
+
+                return (
+                    <section>
+                        <button onClick={customers.reload}>Reload</button>
+                        <output>{customers.groups.length}</output>
+                        {['pie', 'pie', 'bar'].map((type, index) => (
+                            <Chart key={index} series={[{key: 'total'}]} summary={customers} title={type} type={type}
+                                x="customer" />
+                        ))}
+                    </section>
+                );
+            }
+        `;
+
+        it('reports a pie of cut-off groups once and draws the bars of the same summary', async () => {
+            const {getErrors, readCharts} = await startChartApp(CUSTOMERS_APP, () =>
+                toAnswer([{customer: 'Acme', total: 3}], true)
+            );
+
+            await waitFor(() => expect(getErrors()).toHaveLength(1));
+
+            expect(getErrors()[0]).toMatchObject({message: CUT_OFF_PIE_MISTAKE, where: 'render'});
+
+            const sentence = {message: 'Not all groups are shown', title: 'pie'};
+
+            expect(readCharts()).toEqual([
+                sentence,
+                sentence,
+                expect.objectContaining({note: 'Not all groups are shown', type: 'bar'}),
+            ]);
+        });
+
+        it('reports a pie that is cut off because the data grew once, and the app goes on', async () => {
+            let count = 0;
+
+            const {click, getErrors, readCharts, screen} = await startChartApp(CUSTOMERS_APP, () => {
+                count++;
+
+                return toAnswer(
+                    Array.from({length: count}, (_, index) => ({customer: `Customer ${index}`, total: 1})),
+                    count > 1
+                );
+            });
+
+            await waitFor(() => expect(readCharts()[0]).toHaveProperty('type', 'pie'));
+
+            expect(getErrors()).toEqual([]);
+
+            for (const groupCount of ['2', '3', '4']) {
+                click('Reload');
+
+                await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(groupCount));
+            }
+
+            await waitFor(() => expect(getErrors()).toHaveLength(1));
+
+            expect(getErrors()[0].message).toBe(CUT_OFF_PIE_MISTAKE);
+            expect(readCharts()[0]).toEqual({message: 'Not all groups are shown', title: 'pie'});
+            expect(readCharts()[2].categories).toHaveLength(4);
+        });
+
+        it('keeps the colors of a chart on the page while other charts show 1,040 more values', async () => {
+            const {click, getErrors, readCharts} = await startChartApp(`
+                const STATUSES = [{name: 'open', total: 3}, {name: 'closed', total: 2}];
+
+                const Customers = ({first}) => {
+                    const customers = Array.from({length: 8}, (_, index) => ({name: 'c' + (first + index), total: 1}));
+
+                    return <Chart data={customers} series={[{key: 'total'}]} title="Customers" type="pie" x="name" />;
+                };
+
+                export default function App() {
+                    const [areShown, setAreShown] = useState(false);
+                    const [statuses, setStatuses] = useState(STATUSES);
+
+                    return (
+                        <section>
+                            <button onClick={() => setAreShown(true)}>Customers</button>
+                            <button onClick={() => setStatuses(STATUSES.slice(1))}>Closed</button>
+                            <Chart data={statuses} series={[{key: 'total'}]} title="Statuses" type="pie" x="name" />
+                            {areShown &&
+                                Array.from({length: 130}, (_, index) => <Customers first={index * 8} key={index} />)}
+                        </section>
+                    );
+                }
+            `);
+
+            expect(readCharts()[0].series.map(({color}: {color: number}) => color)).toEqual([0, 1]);
+
+            click('Customers');
+
+            await waitFor(() => expect(readCharts()).toHaveLength(131));
+
+            click('Closed');
+
+            await waitFor(() => expect(readCharts()[0].series).toHaveLength(1));
+
+            expect(readCharts()[0].series[0].color).toBe(1);
+            expect(getErrors()).toEqual([]);
+        });
+
+        const SELECTION_APP = `
+            export default function App() {
+                const [name, setName] = useState('requests');
+                const [status, setStatus] = useState('open');
+
+                const summary = useSummary(name, {
+                    filter: {status}, groupBy: 'customer', measures: {total: 'count'},
+                });
+
+                return (
+                    <section>
+                        <button onClick={() => setStatus('closed')}>Closed</button>
+                        <button onClick={() => setName('orders')}>Orders</button>
+                        <button onClick={() => setStatus('new')}>New</button>
+                        <button onClick={summary.reload}>Reload</button>
+                        <Chart series={[{key: 'total'}]} summary={summary} title={name + ' ' + status} type="bar"
+                            x="customer" />
+                    </section>
+                );
+            }
+        `;
+
+        const startSelectionApp = async () => {
+            const waitingAnswers: ((answer: unknown) => void)[] = [];
+
+            const runtime = await startChartApp(
+                SELECTION_APP,
+                () => new Promise((resolve) => void waitingAnswers.push(resolve))
+            );
+
+            const answerNext = async (answer: unknown) => {
+                await waitFor(() => expect(waitingAnswers).toHaveLength(1));
+
+                waitingAnswers.splice(0).forEach((resolve) => resolve(answer));
+            };
+
+            return {...runtime, answerNext};
+        };
+
+        it.each([
+            ['filter', 'Closed', 'requests closed'],
+            ['table', 'Orders', 'orders open'],
+        ])('keeps the drawn chart while another %s loads', async (name, button, title) => {
+            const {answerNext, click, getErrors, readCharts} = await startSelectionApp();
+
+            expect(readCharts()).toEqual([{message: 'Loading\u2026', title: 'requests open'}]);
+
+            await answerNext(toAnswer([{customer: 'Ana', total: 2}]));
+
+            await waitFor(() => expect(readCharts()[0]).toMatchObject({categories: ['Ana'], title: 'requests open'}));
+
+            click(button);
+
+            await waitFor(() =>
+                expect(readCharts()[0]).toMatchObject({
+                    categories: ['Ana'],
+                    note: 'Loading\u2026',
+                    title: 'requests open',
+                    type: 'bar',
+                })
+            );
+
+            await answerNext(toAnswer([{customer: 'Bo', total: 4}]));
+
+            await waitFor(() => expect(readCharts()[0]).toMatchObject({categories: ['Bo'], title}));
+
+            expect(readCharts()[0]).not.toHaveProperty('note');
+            expect(getErrors()).toEqual([]);
+        });
+
+        it('says that a summary loads in place of rows, and shows rows at once in place of a summary', async () => {
+            const waitingAnswers: ((answer: unknown) => void)[] = [];
+
+            const {click, getErrors, readCharts} = await startChartApp(
+                `
+                    export default function App() {
+                        const [name, setName] = useState('');
+
+                        const summary = useSummary(name || 'none', {groupBy: 'customer', measures: {total: 'count'}});
+
+                        const props = name ? {summary, x: 'customer'} : {data: ${DATA}, x: 'month'};
+
+                        return (
+                            <section>
+                                <button onClick={() => setName('requests')}>Requests</button>
+                                <button onClick={() => setName('orders')}>Orders</button>
+                                <button onClick={() => setName('')}>Rows</button>
+                                <Chart {...props} series={[{key: 'total'}]} title={name || 'rows'} type="bar" />
+                            </section>
+                        );
+                    }
+                `,
+                ({key}) => (key === 'none' ? toAnswer([]) : new Promise((resolve) => void waitingAnswers.push(resolve)))
+            );
+
+            const drawnRows = expect.objectContaining({categories: ['Oct', 'Nov'], title: 'rows'});
+
+            expect(readCharts()).toEqual([drawnRows]);
+
+            click('Requests');
+
+            await waitFor(() => expect(readCharts()).toEqual([{message: 'Loading\u2026', title: 'requests'}]));
+
+            await waitFor(() => expect(waitingAnswers).toHaveLength(1));
+
+            waitingAnswers[0](toAnswer([{customer: 'Ana', total: 2}]));
+
+            await waitFor(() => expect(readCharts()[0]).toMatchObject({categories: ['Ana'], title: 'requests'}));
+
+            click('Orders');
+
+            await waitFor(() =>
+                expect(readCharts()[0]).toMatchObject({
+                    categories: ['Ana'],
+                    note: 'Loading\u2026',
+                    title: 'requests',
+                })
+            );
+
+            click('Rows');
+
+            await waitFor(() => expect(readCharts()).toEqual([drawnRows]));
+
+            expect(readCharts()[0]).not.toHaveProperty('note');
+            expect(getErrors()).toEqual([]);
+        });
+
+        it('shows the numbers of a reload, and its error beside the old ones', async () => {
+            const {answerNext, click, readCharts} = await startSelectionApp();
+
+            await answerNext(toAnswer([{customer: 'Ana', total: 2}]));
+
+            await waitFor(() => expect(readCharts()[0]).toHaveProperty('type'));
+
+            click('Reload');
+
+            await answerNext(toAnswer([{customer: 'Bo', total: 4}]));
+
+            await waitFor(() => expect(readCharts()[0]).toMatchObject({categories: ['Bo']}));
+
+            expect(readCharts()[0]).not.toHaveProperty('note');
+
+            click('Reload');
+
+            await answerNext(null);
+
+            await waitFor(() =>
+                expect(readCharts()[0]).toMatchObject({
+                    categories: ['Bo'],
+                    note: 'The server sent an answer the app cannot read.',
+                })
+            );
+        });
+
+        it('forgets the chart of another table after an error', async () => {
+            const {answerNext, click, getErrors, readCharts} = await startSelectionApp();
+
+            await answerNext(toAnswer([{customer: 'Ana', total: 2}]));
+
+            await waitFor(() => expect(readCharts()[0]).toHaveProperty('type'));
+
+            click('Orders');
+
+            await waitFor(() => expect(readCharts()[0]).toHaveProperty('note'));
+
+            await answerNext(null);
+
+            await waitFor(() =>
+                expect(readCharts()).toEqual([
+                    {message: 'The server sent an answer the app cannot read.', title: 'orders open'},
+                ])
+            );
+
+            click('New');
+
+            await waitFor(() => expect(readCharts()).toEqual([{message: 'Loading\u2026', title: 'orders new'}]));
+
+            await answerNext(toAnswer([]));
+
+            await waitFor(() => expect(readCharts()).toEqual([{message: 'Nothing to show yet', title: 'orders new'}]));
+
+            expect(getErrors()).toEqual([]);
+        });
+
+        it('hides its box while something beside it waits', async () => {
+            const {click, getErrors, root, screen} = await startChartApp(`
+                const promise = new Promise((resolve) => { window.resolveWaiting = resolve; });
+
+                const Waiting = () => <i>{use(promise)}</i>;
+
+                export default function App() {
+                    const [isWaiting, setIsWaiting] = useState(false);
+
+                    return (
+                        <section>
+                            <button onClick={() => setIsWaiting(true)}>Wait</button>
+                            <Suspense fallback={<b>Waiting</b>}>
+                                <Chart data={${DATA}} ${GOOD_PROPS} />
+                                {isWaiting && <Waiting />}
+                            </Suspense>
+                        </section>
+                    );
+                }
+            `);
+
+            const chart = root.querySelector('chart')!;
+
+            click('Wait');
+
+            await screen.findByText('Waiting');
+
+            expect(chart.parentElement).toHaveStyle({display: 'none'});
+            expect(chart.getAttributeNames()).toEqual(['chart']);
+
+            (window as unknown as {resolveWaiting: (text: string) => void}).resolveWaiting('Done');
+
+            await screen.findByText('Done');
+
+            expect(root.querySelector('chart')).toBe(chart);
+            expect(chart.parentElement).not.toHaveStyle({display: 'none'});
+            expect(getErrors()).toEqual([]);
+        });
+
+        it('keeps its error class to itself', async () => {
+            const appModule = await import('../appModule');
+
+            expect(appModule).toHaveProperty('Chart');
+            expect(appModule).not.toHaveProperty('ChartMistakeError');
+        });
     });
 
     describe('Link', () => {
