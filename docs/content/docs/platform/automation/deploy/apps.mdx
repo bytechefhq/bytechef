@@ -404,6 +404,29 @@ the draft on the app page. The same holds for proposed needs that nobody has dec
 An administrator can switch the tools off under **Settings** → **MCP Server** → **Tools**, in **In-app apps**. An open
 preview asks the server for a new source every few seconds, so your session stays active while the page is visible.
 
+### See the app inside Claude
+
+Claude can show the draft of an app that runs in ByteChef in the chat itself, beside the conversation about it. The view
+is an addition to the connection to the management MCP server, which Claude still needs to change the app.
+
+1. Copy the address under **Settings** → **MCP Server** → **Connect**, in **See in-app apps inside Claude**.
+2. Add it to Claude as a second custom connector and sign in to ByteChef. Claude connects from its own servers, so
+   ByteChef must have an address that can be reached from the internet.
+3. Ask Claude to open the app, by its name.
+
+- **Sample data.** The view never calls your data tables, workflows or agents. It fills the app with made-up rows that fit
+  the needs you accepted, and nothing that you enter is saved. The result of a workflow is an example too.
+- **What doesn't work there:** files and the chat of an agent. Use **Open in ByteChef** in the bar of the view for the
+  preview with the data of Development.
+- **Changes.** Each new source starts by itself within a few seconds. When you haven't used the view for ten minutes it
+  stops asking for changes, and **Reload** starts that again.
+- **Select.** It works as in the preview, and Claude learns which part you selected. **Change this** puts a message about
+  the part in the chat.
+
+Claude reads the source and the needs of the app, and the errors that the app reports in the view. You need the same rights
+as for the preview, and an API key must be one of Development. An administrator switches the view off together with the
+other tools in **In-app apps**.
+
 ### Select a part of the app
 
 **Select** in the bar of the preview lets you show the assistant what you mean instead of describing it. The app does not
