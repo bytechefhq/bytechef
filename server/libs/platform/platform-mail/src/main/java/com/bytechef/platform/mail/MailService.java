@@ -18,6 +18,7 @@ package com.bytechef.platform.mail;
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.config.ApplicationProperties.Mail;
+import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.mail.MessagingException;
@@ -136,7 +137,21 @@ public class MailService {
             throw new MailPreparationException("Email misses for user '" + user.getLogin() + "'");
         }
 
-        deliverEmailFromTemplate(user, "mail/creationEmail", "email.invitation.title");
+        deliverEmailFromTemplate(user, user.getEmail(), "mail/creationEmail", "email.invitation.title");
+    }
+
+    public void sendEmailChangeConfirmationEmail(User user) {
+        log.debug("Sending email change confirmation to '{}'", user.getPendingEmail());
+
+        deliverEmailFromTemplate(
+            user, user.getPendingEmail(), "mail/emailChangeConfirmationEmail", "email.change.confirmation.title");
+    }
+
+    @Async
+    public void sendEmailChangeNoticeEmail(User user) {
+        log.debug("Sending email change notice to '{}'", user.getEmail());
+
+        this.sendEmailFromTemplateSync(user, "mail/emailChangeNoticeEmail", "email.change.notice.title");
     }
 
     @Async
@@ -154,14 +169,15 @@ public class MailService {
         }
 
         try {
-            deliverEmailFromTemplate(user, templateName, titleKey);
+            deliverEmailFromTemplate(user, user.getEmail(), templateName, titleKey);
         } catch (MailException mailException) {
             log.error("Email could not be sent to user '{}'", user.getEmail(), mailException);
         }
     }
 
-    private void deliverEmailFromTemplate(User user, String templateName, String titleKey) {
-        Locale locale = Locale.forLanguageTag(user.getLangKey());
+    private void deliverEmailFromTemplate(User user, String recipient, String templateName, String titleKey) {
+        Locale locale = Locale.forLanguageTag(
+            Objects.requireNonNullElse(user.getLangKey(), UserConstants.DEFAULT_LANGUAGE));
 
         Context context = new Context(locale);
 
@@ -173,7 +189,7 @@ public class MailService {
         String subject = messageSource.getMessage(titleKey, null, locale);
 
         try {
-            deliverEmail(user.getEmail(), subject, content, false, true);
+            deliverEmail(recipient, subject, content, false, true);
         } catch (MessagingException messagingException) {
             throw new MailPreparationException(messagingException);
         }

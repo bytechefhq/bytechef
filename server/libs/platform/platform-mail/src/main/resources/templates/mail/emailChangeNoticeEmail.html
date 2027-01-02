@@ -1,0 +1,18 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}" lang="en">
+  <head>
+    <title th:text="#{email.change.notice.title}">Your ByteChef email address is about to change</title>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+    <link rel="icon" th:href="@{|${baseUrl}/favicon.ico|}" />
+  </head>
+  <body>
+    <p th:text="#{email.change.greeting(${user.login})}">Dear</p>
+    <p th:text="#{email.change.notice.text1(${user.pendingEmail})}">A change of the email address of your ByteChef account was requested. This address stays in use until the new one is confirmed.</p>
+    <p th:text="#{email.change.notice.text2}">If you did not ask for this, change your password and cancel the change on your profile page.</p>
+    <p>
+      <span th:text="#{email.change.regards}">Regards, </span>
+      <br />
+      <em th:text="#{email.signature}">ByteChef.</em>
+    </p>
+  </body>
+</html>

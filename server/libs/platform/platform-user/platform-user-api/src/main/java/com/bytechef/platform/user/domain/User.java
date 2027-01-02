@@ -102,6 +102,15 @@ public class User {
     @Column("password_hash")
     private String password;
 
+    @Column("pending_email")
+    private String pendingEmail;
+
+    @Column("pending_email_date")
+    private Instant pendingEmailDate;
+
+    @Column("pending_email_key")
+    private String pendingEmailKey;
+
     @Column("provider_id")
     private String providerId;
 
@@ -230,6 +239,18 @@ public class User {
         return password;
     }
 
+    public String getPendingEmail() {
+        return pendingEmail;
+    }
+
+    public Instant getPendingEmailDate() {
+        return pendingEmailDate;
+    }
+
+    public String getPendingEmailKey() {
+        return pendingEmailKey;
+    }
+
     public String getProviderId() {
         return providerId;
     }
@@ -356,6 +377,18 @@ public class User {
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    public void setPendingEmail(String pendingEmail) {
+        this.pendingEmail = pendingEmail;
+    }
+
+    public void setPendingEmailDate(Instant pendingEmailDate) {
+        this.pendingEmailDate = pendingEmailDate;
+    }
+
+    public void setPendingEmailKey(String pendingEmailKey) {
+        this.pendingEmailKey = pendingEmailKey;
     }
 
     public void setProviderId(String providerId) {

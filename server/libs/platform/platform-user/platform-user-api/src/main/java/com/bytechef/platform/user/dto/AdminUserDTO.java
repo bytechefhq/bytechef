@@ -78,6 +78,8 @@ public class AdminUserDTO {
 
     private Set<String> authorities;
 
+    private String pendingEmail;
+
     private String uuid;
 
     @JsonCreator
@@ -100,6 +102,7 @@ public class AdminUserDTO {
         this.createdDate = user.getCreatedDate();
         this.lastModifiedBy = user.getLastModifiedBy();
         this.lastModifiedDate = user.getLastModifiedDate();
+        this.pendingEmail = user.getPendingEmail();
         this.uuid = user.getUuidAsString();
         this.authorities = user.getAuthorityIds()
             .stream()
@@ -173,6 +176,10 @@ public class AdminUserDTO {
         return authorities;
     }
 
+    public String getPendingEmail() {
+        return pendingEmail;
+    }
+
     public String getUuid() {
         return uuid;
     }
@@ -233,6 +240,10 @@ public class AdminUserDTO {
         this.authorities = authorities;
     }
 
+    public void setPendingEmail(String pendingEmail) {
+        this.pendingEmail = pendingEmail;
+    }
+
     public void setUuid(String uuid) {
         this.uuid = uuid;
     }
@@ -255,6 +266,7 @@ public class AdminUserDTO {
             ", lastModifiedBy='" + lastModifiedBy + '\'' +
             ", lastModifiedDate=" + lastModifiedDate +
             ", authorities=" + authorities +
+            ", pendingEmail='" + pendingEmail + '\'' +
             ", uuid='" + uuid + '\'' +
             "}";
     }

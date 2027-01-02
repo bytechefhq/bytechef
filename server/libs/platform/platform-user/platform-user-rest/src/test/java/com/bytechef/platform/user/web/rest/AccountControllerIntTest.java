@@ -21,9 +21,12 @@ import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -74,6 +77,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.RandomStringUtils;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -82,6 +86,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.MailSendException;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -153,6 +158,11 @@ class AccountControllerIntTest {
 
     @Autowired
     private UserService userService;
+
+    @AfterEach
+    void afterEach() {
+        setActivationRequired(true);
+    }
 
     @Test
     @WithUnauthenticatedMockUser
@@ -742,6 +752,8 @@ class AccountControllerIntTest {
     @Test
     @Transactional
     void testSessionStaysSignedInAfterAChangeOfTheOwnEmail() throws Exception {
+        setActivationRequired(false);
+
         saveSessionUser("own-email");
 
         MockHttpSession session = createSession("own-email");
@@ -767,6 +779,163 @@ class AccountControllerIntTest {
 
     @Test
     @Transactional
+    void testNewEmailIsUsedOnlyAfterItsConfirmation() throws Exception {
+        saveSessionUser("pending-email@example.com", "pending-email");
+
+        MockHttpSession session = createSession("pending-email@example.com");
+
+        String key = requestEmailChange(session, "pending-email@example.com", "pending-email-new@example.com");
+
+        verify(mailService).sendEmailChangeConfirmationEmail(
+            argThat(
+                user -> key.equals(user.getPendingEmailKey()) &&
+                    "pending-email-new@example.com".equals(user.getPendingEmail())));
+        verify(mailService).sendEmailChangeNoticeEmail(
+            argThat(user -> "pending-email@example.com".equals(user.getEmail())));
+
+        restAccountMockMvc.perform(get("/api/account").session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.email").value("pending-email@example.com"))
+            .andExpect(jsonPath("$.firstName").value("firstname"))
+            .andExpect(jsonPath("$.login").value("pending-email@example.com"))
+            .andExpect(jsonPath("$.pendingEmail").value("pending-email-new@example.com"))
+            .andExpect(jsonPath("$.pendingEmailKey").doesNotExist());
+
+        performConfirmEmailChange(session, "wrong-key")
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errorKey").value(AccountErrorType.EMAIL_CHANGE_NOT_FOUND.getErrorKey()));
+        performConfirmEmailChange(session, key)
+            .andExpect(status().isNoContent());
+
+        restAccountMockMvc.perform(get("/api/account").session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.email").value("pending-email-new@example.com"))
+            .andExpect(jsonPath("$.login").value("pending-email-new@example.com"))
+            .andExpect(jsonPath("$.pendingEmail").value(nullValue()));
+
+        performConfirmEmailChange(session, key)
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @Transactional
+    void testEmailChangeKeyOfAnotherAccountIsRefused() throws Exception {
+        saveSessionUser("key-owner@example.com", "key-owner");
+        saveSessionUser("key-visitor@example.com", "key-visitor");
+
+        String key = requestEmailChange(
+            createSession("key-owner@example.com"), "key-owner@example.com", "key-owner-new@example.com");
+
+        performConfirmEmailChange(createSession("key-visitor@example.com"), key)
+            .andExpect(status().isBadRequest());
+        restAccountMockMvc
+            .perform(
+                post("/api/account/email-change/confirm").contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsBytes(Map.of("key", key)))
+                    .with(csrf()))
+            .andExpect(status().isUnauthorized());
+
+        assertThat(userRepository.findStoredByLogin("key-owner@example.com")).isPresent();
+    }
+
+    @Test
+    @Transactional
+    void testConfirmationOfAnEmailTakenInTheMeantimeIsRefused() throws Exception {
+        saveSessionUser("late@example.com", "late");
+
+        MockHttpSession session = createSession("late@example.com");
+
+        String key = requestEmailChange(session, "late@example.com", "taken@example.com");
+
+        saveSessionUser("taken@example.com", "taken");
+
+        performConfirmEmailChange(session, key)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.entityClass").value("User"))
+            .andExpect(jsonPath("$.errorKey").value(UserErrorType.EMAIL_ALREADY_USED.getErrorKey()));
+
+        assertThat(userRepository.findStoredByLogin("late@example.com")).isPresent();
+    }
+
+    @Test
+    @Transactional
+    void testResendReplacesTheKeyAndCancelRemovesThePendingEmail() throws Exception {
+        saveSessionUser("resend@example.com", "resend");
+
+        MockHttpSession session = createSession("resend@example.com");
+
+        restAccountMockMvc.perform(
+            post("/api/account/email-change/resend").session(session)
+                .with(csrf()))
+            .andExpect(status().isBadRequest());
+
+        String firstKey = requestEmailChange(session, "resend@example.com", "resend-new@example.com");
+
+        restAccountMockMvc.perform(
+            post("/api/account/email-change/resend").session(session)
+                .with(csrf()))
+            .andExpect(status().isNoContent());
+
+        User resentUser = userRepository.findStoredByLogin("resend@example.com")
+            .orElseThrow();
+
+        verify(mailService).sendEmailChangeConfirmationEmail(
+            argThat(
+                mailedUser -> Objects.equals(mailedUser.getPendingEmailKey(), resentUser.getPendingEmailKey())));
+
+        performConfirmEmailChange(session, firstKey)
+            .andExpect(status().isBadRequest());
+
+        restAccountMockMvc.perform(
+            delete("/api/account/email-change").session(session)
+                .with(csrf()))
+            .andExpect(status().isNoContent());
+
+        performConfirmEmailChange(session, resentUser.getPendingEmailKey())
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @Transactional
+    void testEmailChangeIsCanceledWhenItsMailCannotBeSent() throws Exception {
+        saveSessionUser("no-mail@example.com", "no-mail");
+
+        doThrow(new MailSendException("refused")).when(mailService)
+            .sendEmailChangeConfirmationEmail(any(User.class));
+
+        performSaveAccount(createSession("no-mail@example.com"), "no-mail-new@example.com")
+            .andExpect(status().isInternalServerError())
+            .andExpect(jsonPath("$.errorKey").value(AccountErrorType.EMAIL_CHANGE_MAIL_NOT_SENT.getErrorKey()));
+
+        User user = userRepository.findStoredByLogin("no-mail@example.com")
+            .orElseThrow();
+
+        assertThat(user.getFirstName()).isEqualTo("firstname");
+        assertThat(user.getPendingEmail()).isNull();
+
+        verify(mailService, never()).sendEmailChangeNoticeEmail(any());
+    }
+
+    @Test
+    @Transactional
+    void testSavingTheSameEmailKeepsThePendingEmail() throws Exception {
+        saveSessionUser("keep@example.com", "keep");
+
+        MockHttpSession session = createSession("keep@example.com");
+
+        String key = requestEmailChange(session, "keep@example.com", "keep-new@example.com");
+
+        performSaveAccount(session, "keep@example.com")
+            .andExpect(status().isOk());
+
+        verify(mailService).sendEmailChangeConfirmationEmail(any(User.class));
+
+        performConfirmEmailChange(session, key)
+            .andExpect(status().isNoContent());
+    }
+
+    @Test
+    @Transactional
     void testSessionEndsAfterADeactivationWrittenToTheDatabase() throws Exception {
         long userId = saveSessionUser("deactivated-session");
 
@@ -785,6 +954,8 @@ class AccountControllerIntTest {
 
     @Test
     void testSaveAccountDuringADeactivationIsAConflictAndDoesNotUndoIt() throws Exception {
+        setActivationRequired(false);
+
         long userId = saveSessionUser("lost-race");
 
         MockHttpSession session = createSession("lost-race");
@@ -840,6 +1011,32 @@ class AccountControllerIntTest {
         return session;
     }
 
+    private void setActivationRequired(boolean activationRequired) {
+        ApplicationProperties.SignUp signUp = applicationProperties.getSignUp();
+
+        signUp.setActivationRequired(activationRequired);
+    }
+
+    private String requestEmailChange(MockHttpSession session, String currentLogin, String email) throws Exception {
+        performSaveAccount(session, email)
+            .andExpect(status().isOk());
+
+        User user = userRepository.findStoredByLogin(currentLogin)
+            .orElseThrow();
+
+        assertThat(user.getPendingEmail()).isEqualTo(email);
+
+        return user.getPendingEmailKey();
+    }
+
+    private ResultActions performConfirmEmailChange(MockHttpSession session, String key) throws Exception {
+        return restAccountMockMvc.perform(
+            post("/api/account/email-change/confirm").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(Map.of("key", key)))
+                .session(session)
+                .with(csrf()));
+    }
+
     private ResultActions performSaveAccount(MockHttpSession session, String email) throws Exception {
         AdminUserDTO userDTO = new AdminUserDTO();
 
@@ -857,6 +1054,10 @@ class AccountControllerIntTest {
     }
 
     private long saveSessionUser(String login) {
+        return saveSessionUser(login, login);
+    }
+
+    private long saveSessionUser(String login, String emailName) {
         User user = new User();
 
         user.setActivated(true);
@@ -864,7 +1065,7 @@ class AccountControllerIntTest {
             Set.of(
                 authorityRepository.findByName(AuthorityConstants.USER)
                     .orElseThrow()));
-        user.setEmail(login + "@example.com");
+        user.setEmail(emailName + "@example.com");
         user.setLogin(login);
         user.setPassword(RandomStringUtils.randomAlphanumeric(60));
 
@@ -877,6 +1078,8 @@ class AccountControllerIntTest {
     @Transactional
     @WithMockUser("save-account")
     void testSaveAccount() throws Exception {
+        setActivationRequired(false);
+
         User user = new User();
 
         user.setLogin("save-account");

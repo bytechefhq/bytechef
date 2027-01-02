@@ -36,6 +36,7 @@ import org.springframework.web.context.request.WebRequest;
 public class AccountResponseEntityExceptionHandler extends AbstractResponseEntityExceptionHandler {
 
     private static final Set<Integer> BAD_REQUEST_ERROR_KEYS = Set.of(
+        AccountErrorType.EMAIL_CHANGE_NOT_FOUND.getErrorKey(),
         AccountErrorType.EMAIL_MANAGED_BY_IDENTITY_PROVIDER.getErrorKey(),
         AccountErrorType.INVALID_PASSWORD.getErrorKey(), AccountErrorType.INVALID_TOTP_CODE.getErrorKey(),
         AccountErrorType.ORGANIZATION_ALREADY_EXISTS.getErrorKey(),

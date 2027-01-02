@@ -17,6 +17,8 @@
 package com.bytechef.platform.user.facade;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.Authority;
@@ -36,6 +38,10 @@ import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.mail.MailException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -45,20 +51,42 @@ import org.springframework.stereotype.Service;
 @ConditionalOnCoordinator
 public class UserAccountFacadeImpl implements UserAccountFacade {
 
+    private static final Logger log = LoggerFactory.getLogger(UserAccountFacadeImpl.class);
+
     private final AuthorityService authorityService;
+    private final MailService mailService;
     private final PersistentTokenService persistentTokenService;
+    private final ApplicationProperties.SignUp signUp;
     private final TenantService tenantService;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public UserAccountFacadeImpl(
-        AuthorityService authorityService, PersistentTokenService persistentTokenService, TenantService tenantService,
-        UserService userService) {
+        ApplicationProperties applicationProperties, AuthorityService authorityService, MailService mailService,
+        PersistentTokenService persistentTokenService, TenantService tenantService, UserService userService) {
 
         this.authorityService = authorityService;
+        this.mailService = mailService;
         this.persistentTokenService = persistentTokenService;
+        this.signUp = applicationProperties.getSignUp();
         this.tenantService = tenantService;
         this.userService = userService;
+    }
+
+    @Override
+    public void cancelEmailChange() {
+        userService.cancelEmailChange(Objects.requireNonNull(getCurrentUser().getId()));
+    }
+
+    @Override
+    public User confirmEmailChange(String key) {
+        User user = getStoredCurrentUser();
+
+        if (user.getPendingEmail() != null) {
+            checkEmailUnused(user.getPendingEmail(), user.getLogin());
+        }
+
+        return userService.confirmEmailChange(Objects.requireNonNull(user.getId()), key);
     }
 
     @Override
@@ -99,6 +127,23 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
                     persistentTokenService.delete(series);
                 }
             });
+    }
+
+    @Override
+    public void resendEmailChange() {
+        User user = getStoredCurrentUser();
+
+        String pendingEmail = user.getPendingEmail();
+
+        if (pendingEmail == null) {
+            throw new AccountResourceException(
+                "No pending email change was found", AccountErrorType.EMAIL_CHANGE_NOT_FOUND);
+        }
+
+        checkEmailUnused(pendingEmail, user.getLogin());
+
+        sendEmailChangeConfirmationEmail(
+            userService.requestEmailChange(Objects.requireNonNull(user.getId()), pendingEmail));
     }
 
     @Override
@@ -143,6 +188,37 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
                 "The email is managed by the identity provider", AccountErrorType.EMAIL_MANAGED_BY_IDENTITY_PROVIDER);
         }
 
+        checkEmailUnused(email, userLogin);
+
+        long userId = Objects.requireNonNull(user.getId());
+
+        boolean confirmationRequired = signUp.isActivationRequired() && email != null &&
+            !UserIdentifierUtils.isSame(email, user.getEmail());
+
+        userService.update(
+            userDTO.getFirstName(), userDTO.getLastName(), confirmationRequired ? user.getEmail() : email,
+            userDTO.getLangKey(), userDTO.getImageUrl());
+
+        if (!confirmationRequired) {
+            return userService.getUser(userId);
+        }
+
+        User changedUser = userService.requestEmailChange(userId, email);
+
+        try {
+            sendEmailChangeConfirmationEmail(changedUser);
+        } catch (AccountResourceException accountResourceException) {
+            userService.cancelEmailChange(userId);
+
+            throw accountResourceException;
+        }
+
+        mailService.sendEmailChangeNoticeEmail(changedUser);
+
+        return changedUser;
+    }
+
+    private void checkEmailUnused(@Nullable String email, String userLogin) {
         List<User> similarEmailUsers = userService.getUsersBySimilarEmail(email);
 
         if (isEmailUsedByAnotherUser(similarEmailUsers, email, userLogin)) {
@@ -152,12 +228,6 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
         if (tenantService.isMultiTenantEnabled() && isEmailUsedInAnotherTenant(similarEmailUsers, email)) {
             throw new EmailAlreadyUsedException();
         }
-
-        userService.update(
-            userDTO.getFirstName(), userDTO.getLastName(), userDTO.getEmail(), userDTO.getLangKey(),
-            userDTO.getImageUrl());
-
-        return userService.getUser(Objects.requireNonNull(user.getId()));
     }
 
     private static AccountResourceException createUserNotFoundException() {
@@ -173,6 +243,22 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
         return SecurityUtils.fetchCurrentUserLogin()
             .orElseThrow(() -> new AccountResourceException(
                 "Current user login not found", AccountErrorType.USER_NOT_FOUND));
+    }
+
+    private User getStoredCurrentUser() {
+        return userService.getUser(Objects.requireNonNull(getCurrentUser().getId()));
+    }
+
+    private void sendEmailChangeConfirmationEmail(User user) {
+        try {
+            mailService.sendEmailChangeConfirmationEmail(user);
+        } catch (MailException mailException) {
+            log.error("Email change confirmation could not be sent", mailException);
+
+            throw new AccountResourceException(
+                "The email with the confirmation link could not be sent",
+                AccountErrorType.EMAIL_CHANGE_MAIL_NOT_SENT);
+        }
     }
 
     private static boolean isEmailUsedByAnotherUser(List<User> similarEmailUsers, String email, String userLogin) {

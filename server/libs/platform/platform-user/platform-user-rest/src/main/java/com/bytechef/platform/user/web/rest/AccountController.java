@@ -171,6 +171,29 @@ public class AccountController {
         SocialAccountLink.permit(request, provider);
     }
 
+    @PostMapping("/account/email-change/confirm")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void confirmEmailChange(
+        @RequestBody EmailChangeConfirmRequest emailChangeConfirmRequest, HttpServletRequest request,
+        HttpServletResponse response) {
+
+        User user = userAccountFacade.confirmEmailChange(emailChangeConfirmRequest.key());
+
+        SessionLoginUpdater.updateLogin(request, response, user.getLogin());
+    }
+
+    @PostMapping("/account/email-change/resend")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resendEmailChange() {
+        userAccountFacade.resendEmailChange();
+    }
+
+    @DeleteMapping("/account/email-change")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelEmailChange() {
+        userAccountFacade.cancelEmailChange();
+    }
+
     @PostMapping("/account/mfa/setup")
     public MfaSetupDTO setupMfa() {
         return userMfaFacade.setupMfa();
@@ -272,6 +295,9 @@ public class AccountController {
     @PostMapping(path = "/account/reset-password/finish")
     public void finishPasswordReset(@RequestBody KeyAndPasswordVM keyAndPassword) {
         userPasswordFacade.completePasswordReset(keyAndPassword.getKey(), keyAndPassword.getNewPassword());
+    }
+
+    record EmailChangeConfirmRequest(String key) {
     }
 
     record MfaDisableRequest(String code, String password) {

@@ -1,0 +1,21 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}" lang="en">
+  <head>
+    <title th:text="#{email.change.confirmation.title}">Confirm your new ByteChef email address</title>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+    <link rel="icon" th:href="@{|${baseUrl}/favicon.ico|}" />
+  </head>
+  <body>
+    <p th:text="#{email.change.greeting(${user.pendingEmail})}">Dear</p>
+    <p th:text="#{email.change.confirmation.text1(${user.email})}">The ByteChef account is changing its email address to this one. Click the link below within 24 hours and sign in to that account to confirm it:</p>
+    <p>
+      <a th:with="url=(@{|${baseUrl}/confirm-email?key=${user.pendingEmailKey}|})" th:href="${url}" th:text="${url}">Confirmation link</a>
+    </p>
+    <p th:text="#{email.change.confirmation.text2}">If you did not ask for this, ignore this email. Nothing changes without the confirmation.</p>
+    <p>
+      <span th:text="#{email.change.regards}">Regards, </span>
+      <br />
+      <em th:text="#{email.signature}">ByteChef.</em>
+    </p>
+  </body>
+</html>

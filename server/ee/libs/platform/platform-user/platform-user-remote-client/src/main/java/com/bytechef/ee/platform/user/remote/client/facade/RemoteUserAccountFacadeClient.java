@@ -24,6 +24,16 @@ import org.springframework.stereotype.Component;
 public class RemoteUserAccountFacadeClient implements UserAccountFacade {
 
     @Override
+    public void cancelEmailChange() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public User confirmEmailChange(String key) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public AdminUserDTO getAccount() {
         throw new UnsupportedOperationException();
     }
@@ -40,6 +50,11 @@ public class RemoteUserAccountFacadeClient implements UserAccountFacade {
 
     @Override
     public void invalidateSession(String series) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void resendEmailChange() {
         throw new UnsupportedOperationException();
     }
 
