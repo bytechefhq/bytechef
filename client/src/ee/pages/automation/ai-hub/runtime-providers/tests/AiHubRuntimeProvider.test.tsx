@@ -20,6 +20,7 @@ import {render, screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {aiHubAppSelectionStore} from '../../stores/useAiHubAppSelectionStore';
 import {
     TURN_IN_FLIGHT_MESSAGE,
     buildAiHubSubscriber,
@@ -1653,6 +1654,27 @@ describe('buildStateToSend', () => {
             {id: 'wf-b', kind: 'workflow', name: 'B'},
         ]);
         expect(state.activeTab).toEqual({id: 'wf-b', kind: 'workflow', name: 'B'});
+    });
+
+    it('names the app a part of which is selected, only while its tab is active', () => {
+        aiHubAppSelectionStore.getState().setSelection('5', {instanceId: '31', label: 'Button in Card', line: 12});
+
+        aiHubTabsStore.getState().openResourceTab({kind: 'byteChefApp', name: 'Orders', resourceId: '5'});
+
+        const state = buildStateToSend({mode: MODE.BUILD, providerCatalog: undefined, workspaceId: 1});
+
+        expect(state.selectedAppId).toBe('5');
+        expect(JSON.stringify(state)).not.toContain('Button');
+
+        aiHubTabsStore
+            .getState()
+            .openWorkflowTab({name: 'A', projectId: '1', projectWorkflowId: 1, workflowId: 'wf-a'});
+
+        expect(
+            buildStateToSend({mode: MODE.BUILD, providerCatalog: undefined, workspaceId: 1}).selectedAppId
+        ).toBeUndefined();
+
+        aiHubAppSelectionStore.getState().reset();
     });
 
     it('leaves the tabs removed from the context out of the state', () => {

@@ -22,7 +22,8 @@ that), workspace members who may use an instance find the app in the App Portal 
 
 This skill is not for an app that runs inside ByteChef, which has no repository. Its page is one source file that the
 management MCP server reads and saves: use `listApps`, `getApp`, `getAppSource`, `saveAppSource` and
-`getAppPreviewErrors`, always with environment DEVELOPMENT, and follow the instructions of that server. `createApp` makes
+`getAppPreviewErrors`, always with environment DEVELOPMENT, and follow the instructions of that server. When the person
+speaks of a part they selected in the preview, `getAppSelection` says which one it is. `createApp` makes
 such an app and `proposeAppNeeds` changes what it uses. Both only propose: a person accepts the needs in ByteChef before
 the app uses them and before the source can be saved, so ask before you create an app and stop to wait for the decision.
 

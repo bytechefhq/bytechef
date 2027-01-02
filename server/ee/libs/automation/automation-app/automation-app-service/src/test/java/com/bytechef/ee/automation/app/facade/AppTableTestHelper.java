@@ -473,7 +473,8 @@ final class AppTableTestHelper {
                 new ByteChefAppCallApiController(
                     Mockito.mock(AppFacade.class), callApplicationProperties,
                     Mockito.mock(AppWorkflowExecutionFacade.class), byteChefAppCallAuthorizer,
-                    Mockito.mock(ByteChefAppPreviewReportFacade.class), Mockito.mock(ByteChefAppPublishFacade.class),
+                    Mockito.mock(ByteChefAppPreviewReportFacade.class),
+                    Mockito.mock(ByteChefAppPreviewSelectionFacade.class), Mockito.mock(ByteChefAppPublishFacade.class),
                     Mockito.mock(ByteChefAppSourceFacade.class), appTableExecutionFacade, objectMapper))
             .build();
 

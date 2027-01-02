@@ -3,11 +3,14 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
-import {act, render, screen, stubMutation, userEvent} from '@/shared/util/test-utils';
+import {act, cleanup, render, screen, stubMutation, userEvent} from '@/shared/util/test-utils';
 import {QueryClient} from '@tanstack/react-query';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {aiHubChatsStore} from '../../chats/stores/useAiHubChatsStore';
+import {aiHubRunStateStore} from '../../runtime-providers/stores/useAiHubRunStateStore';
+import {aiHubAppSelectionStore} from '../../stores/useAiHubAppSelectionStore';
 import {aiHubStore} from '../../stores/useAiHubStore';
 import AiHubByteChefAppViewer from '../AiHubByteChefAppViewer';
 
@@ -138,7 +141,44 @@ const renderViewer = () => {
     return () => rerender(newViewer());
 };
 
-const getFrame = () => screen.getByTitle('Preview of Orders');
+const fetchMock = vi.fn();
+
+const getFrame = () => screen.getByTitle<HTMLIFrameElement>('Preview of Orders');
+
+const BUTTON_PART = {column: 'title', line: 12, names: ['Button'], parents: ['Card']};
+
+const getSelection = () => aiHubAppSelectionStore.getState().selections['5'];
+
+const sendMessage = (data: unknown, init: MessageEventInit = {}) =>
+    act(() => {
+        window.dispatchEvent(
+            new MessageEvent('message', {
+                data,
+                origin: window.location.origin,
+                source: getFrame().contentWindow,
+                ...init,
+            })
+        );
+    });
+
+const selectPart = (selection: unknown = BUTTON_PART) =>
+    sendMessage({instanceId: '31', kind: 'appSelection', selection});
+
+const BUTTONS_STATE = {isRunning: true, isSelectable: true, isSelecting: false, isStartable: false};
+
+const showButtons = (state: Partial<typeof BUTTONS_STATE> = {}) =>
+    sendMessage({instanceId: '31', kind: 'appViewerButtons', state: {...BUTTONS_STATE, ...state}});
+
+const setRunning = (running: boolean, chatId = 'chat-1') =>
+    act(() => aiHubRunStateStore.getState().setChatRunning(chatId, running));
+
+const expectSelectionDeleted = () => {
+    expect(getSelection()).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('/31/preview-selection'),
+        expect.objectContaining({method: 'DELETE'})
+    );
+};
 
 const expectNoFrame = () => expect(document.querySelector('iframe')).toBeNull();
 
@@ -157,7 +197,14 @@ describe('AiHubByteChefAppViewer', () => {
         vi.clearAllMocks();
 
         aiChatToolCallStore.getState().reset();
-        aiHubStore.setState({chatId: 'chat-1'});
+        aiHubAppSelectionStore.getState().reset();
+        aiHubChatsStore.getState().reset();
+        aiHubRunStateStore.getState().reset();
+        aiHubStore.setState({chatId: 'chat-1', messages: []});
+
+        fetchMock.mockResolvedValue(new Response(null, {status: 204}));
+        vi.stubGlobal('fetch', fetchMock);
+        vi.stubGlobal('location', {...window.location, origin: 'http://localhost:3000'});
         environmentStore.setState({currentEnvironmentId: 0});
         useWorkspaceStore.setState({currentWorkspaceId: 7});
 
@@ -478,6 +525,247 @@ describe('AiHubByteChefAppViewer', () => {
         expect(screen.getByText('Switch to Development to preview this app.')).toBeInTheDocument();
         expectNoFrame();
         expectNoAppRequest();
+    });
+
+    it('shows the buttons of its frame beside Undo and sends the presses', async () => {
+        renderViewer();
+
+        expect(screen.queryByRole('button', {name: 'Select'})).not.toBeInTheDocument();
+
+        showButtons();
+
+        const postMessage = vi.spyOn(getFrame().contentWindow!, 'postMessage');
+
+        await userEvent.click(screen.getByRole('button', {name: 'Select'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Stop'}));
+
+        expect(postMessage.mock.calls).toEqual(
+            ['select', 'stop'].map((button) => [
+                {button, instanceId: '31', kind: 'pressAppViewerButton'},
+                window.location.origin,
+            ])
+        );
+
+        showButtons({isSelecting: true});
+
+        expect(screen.getByRole('button', {name: 'Select'})).toHaveAttribute('aria-pressed', 'true');
+
+        showButtons({isRunning: false, isSelectable: false, isStartable: true});
+
+        expect(screen.getByRole('button', {name: 'Start again'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Select'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Stop'})).not.toBeInTheDocument();
+    });
+
+    it('believes no buttons of other pages, frames and apps', () => {
+        renderViewer();
+
+        const data = {instanceId: '31', kind: 'appViewerButtons', state: BUTTONS_STATE};
+
+        sendMessage(data, {origin: 'null'});
+        sendMessage(data, {source: window});
+        sendMessage(data, {source: null});
+        sendMessage({...data, instanceId: '32'});
+
+        expect(screen.queryByRole('button', {name: 'Select'})).not.toBeInTheDocument();
+    });
+
+    it('takes the buttons away with the frame that they belong to', () => {
+        const rerender = renderViewer();
+
+        showButtons();
+
+        setState({acceptedSourceSha256: 'b'.repeat(64)});
+        rerender();
+
+        expect(screen.queryByRole('button', {name: 'Select'})).not.toBeInTheDocument();
+
+        showButtons();
+
+        setState({draftAccepted: false});
+        rerender();
+
+        expect(screen.queryByRole('button', {name: 'Select'})).not.toBeInTheDocument();
+    });
+
+    it('takes the focus back only while the frame has it', () => {
+        renderViewer();
+
+        showButtons();
+
+        const focusSelect = () => sendMessage({button: 'select', instanceId: '31', kind: 'focusAppViewerButton'});
+
+        focusSelect();
+
+        expect(screen.getByRole('button', {name: 'Select'})).not.toHaveFocus();
+
+        act(() => getFrame().focus());
+
+        act(() => {
+            focusSelect();
+            showButtons({isSelecting: false});
+        });
+
+        expect(screen.getByRole('button', {name: 'Select'})).toHaveFocus();
+
+        act(() => getFrame().focus());
+
+        showButtons({isSelecting: true});
+
+        expect(getFrame()).toHaveFocus();
+    });
+
+    it('takes over the part selected in its frame', () => {
+        renderViewer();
+
+        selectPart();
+
+        expect(getSelection()).toEqual({instanceId: '31', label: 'Button in Card, column "title"', line: 12});
+
+        selectPart(null);
+
+        expect(getSelection()).toBeUndefined();
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('ignores messages of other pages, frames and apps and of another shape', () => {
+        renderViewer();
+
+        const data = {instanceId: '31', kind: 'appSelection', selection: BUTTON_PART};
+
+        sendMessage(data, {origin: 'https://elsewhere.example'});
+        sendMessage(data, {source: window});
+        sendMessage(data, {source: null});
+        sendMessage({...data, instanceId: '32'});
+        sendMessage({...data, kind: 'other'});
+        selectPart({...BUTTON_PART, names: [{}]});
+        selectPart({...BUTTON_PART, column: 7});
+        selectPart('Button');
+
+        expect(getSelection()).toBeUndefined();
+    });
+
+    it('forgets the selected part when the run that could use it has settled', () => {
+        renderViewer();
+
+        const postMessage = vi.spyOn(getFrame().contentWindow!, 'postMessage');
+
+        selectPart();
+        setRunning(true);
+
+        expect(getSelection()).toBeDefined();
+
+        setRunning(false);
+
+        expectSelectionDeleted();
+        expect(postMessage).toHaveBeenLastCalledWith({kind: 'forgetAppSelection'}, window.location.origin);
+    });
+
+    it('keeps a part that was selected during the run', () => {
+        renderViewer();
+
+        selectPart();
+        setRunning(true);
+        selectPart({...BUTTON_PART, line: 20});
+        setRunning(false);
+
+        expect(getSelection()).toBeDefined();
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('keeps the selected part while a tool call waits for an approval', () => {
+        renderViewer();
+
+        selectPart();
+        setRunning(true);
+
+        act(() =>
+            aiHubStore.setState({
+                messages: [
+                    {
+                        content: [
+                            {data: {approvalId: 1, awaitingApproval: true}, type: 'data-tool-approval-request'},
+                        ] as never,
+                        role: 'assistant',
+                    },
+                ],
+            })
+        );
+
+        setRunning(false);
+
+        expect(getSelection()).toBeDefined();
+
+        act(() => aiHubStore.setState({messages: []}));
+
+        setRunning(true);
+        setRunning(false);
+
+        expectSelectionDeleted();
+    });
+
+    it('keeps the selected part while a question waits for an answer', () => {
+        renderViewer();
+
+        selectPart();
+        setRunning(true);
+
+        act(() => aiHubChatsStore.getState().setActivityState('chat-1', 'paused'));
+
+        setRunning(false);
+
+        expect(getSelection()).toBeDefined();
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('keeps the selected part when the run of another chat settles', () => {
+        renderViewer();
+
+        selectPart();
+        setRunning(true, 'chat-2');
+        setRunning(false, 'chat-2');
+
+        expect(getSelection()).toBeDefined();
+    });
+
+    it('leaves the stored selection to the frame that loads again', () => {
+        const rerender = renderViewer();
+
+        selectPart();
+        setRunning(true);
+        setState({acceptedSourceSha256: 'b'.repeat(64)});
+        rerender();
+
+        const postMessage = vi.spyOn(getFrame().contentWindow!, 'postMessage');
+
+        selectPart(null);
+
+        expect(getSelection()).toBeUndefined();
+        expect(postMessage).not.toHaveBeenCalled();
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        selectPart();
+        setRunning(false);
+
+        expectSelectionDeleted();
+    });
+
+    it('removes the selection with the tab, but not from a run that may still need it', () => {
+        renderViewer();
+
+        selectPart();
+        setRunning(true);
+        cleanup();
+
+        expect(getSelection()).toBeUndefined();
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        setRunning(false);
+        renderViewer();
+        selectPart();
+        cleanup();
+
+        expectSelectionDeleted();
     });
 
     it('shows the loading, load error and no longer exists states', () => {

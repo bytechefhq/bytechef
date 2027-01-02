@@ -29,7 +29,7 @@ describe('compileInWorker', () => {
             '}',
         ].join('\n');
 
-        const result = await compileInWorker(source, 2000, createNodeCompileWorker);
+        const result = await compileInWorker({source, withLines: false}, 2000, createNodeCompileWorker);
 
         expect(result).toEqual({code: expect.any(String)});
 
@@ -52,7 +52,7 @@ describe('compileInWorker', () => {
             '}',
         ].join('\n');
 
-        expect(await compileInWorker(source, 2000, createNodeCompileWorker)).toEqual({
+        expect(await compileInWorker({source, withLines: false}, 2000, createNodeCompileWorker)).toEqual({
             column: 23,
             error: 'Expected corresponding JSX closing tag for <b>',
             line: 4,
@@ -60,7 +60,13 @@ describe('compileInWorker', () => {
     });
 
     it('reports the line and column of other syntax errors', async () => {
-        expect(await compileInWorker('export default 1;\nconst total = ;', 2000, createNodeCompileWorker)).toEqual({
+        expect(
+            await compileInWorker(
+                {source: 'export default 1;\nconst total = ;', withLines: false},
+                2000,
+                createNodeCompileWorker
+            )
+        ).toEqual({
             column: 15,
             error: 'Unexpected token',
             line: 2,
@@ -70,7 +76,7 @@ describe('compileInWorker', () => {
     it('says in plain words that a source is nested too deeply', async () => {
         const source = `const value = ${'['.repeat(20_000)}${']'.repeat(20_000)};`;
 
-        expect(await compileInWorker(source, 2000, createNodeCompileWorker)).toEqual({
+        expect(await compileInWorker({source, withLines: false}, 2000, createNodeCompileWorker)).toEqual({
             error: 'The source has too many parts inside one another to be compiled.',
         });
     });
@@ -80,7 +86,7 @@ describe('compileInWorker', () => {
         ['const rows = [];\n  for await (const row of rows) {}', 2, 7, /./],
         ['const address =\n    import.meta.url;', 2, 5, /import\.meta/],
     ])('refuses what only a module can run: %s', async (source, line, column, message) => {
-        expect(await compileInWorker(source, 2000, createNodeCompileWorker)).toEqual({
+        expect(await compileInWorker({source, withLines: false}, 2000, createNodeCompileWorker)).toEqual({
             column,
             error: expect.stringMatching(message),
             line,
@@ -90,7 +96,9 @@ describe('compileInWorker', () => {
     it('keeps await in async functions', async () => {
         const source = 'export const load = async () => { for await (const row of await 1) {} };';
 
-        expect(await compileInWorker(source, 2000, createNodeCompileWorker)).toEqual({code: expect.any(String)});
+        expect(await compileInWorker({source, withLines: false}, 2000, createNodeCompileWorker)).toEqual({
+            code: expect.any(String),
+        });
     });
 
     it('keeps <!-- and --> as operators in a classic script and unchanged in values', async () => {
@@ -109,7 +117,7 @@ describe('compileInWorker', () => {
             '*/ exports.result = [smaller, second, steps, text, template, pattern.source, element];',
         ].join('\n');
 
-        const {code} = (await compileInWorker(source, 2000, createNodeCompileWorker)) as CompiledI;
+        const {code} = (await compileInWorker({source, withLines: false}, 2000, createNodeCompileWorker)) as CompiledI;
 
         const result = new Script(`(function (exports, React) {${code}\nreturn exports.result;})`).runInThisContext()(
             {},
@@ -138,7 +146,7 @@ describe('compileInWorker', () => {
         vi.useFakeTimers({toFake: ['clearTimeout', 'setTimeout']});
 
         try {
-            const compiled = compileInWorker('1', 2000, () => ({
+            const compiled = compileInWorker({source: '1', withLines: false}, 2000, () => ({
                 onerror: null,
                 onmessage: null,
                 postMessage: (source) => nodeWorker.postMessage(source),
@@ -184,14 +192,14 @@ describe('compileInWorker', () => {
             return worker;
         };
 
-        const compiled = compileInWorker('1', 2000, createWorker);
+        const compiled = compileInWorker({source: '1', withLines: false}, 2000, createWorker);
 
         workers[0].onmessage?.(new MessageEvent('message', {data: {code: 'x'}}));
 
         expect(await compiled).toEqual({code: 'x'});
         expect(workers[0].isTerminated).toBe(true);
 
-        const failed = compileInWorker('1', 2000, createWorker);
+        const failed = compileInWorker({source: '1', withLines: false}, 2000, createWorker);
 
         workers[1].onerror?.(new ErrorEvent('error', {cancelable: true, message: 'Script error.'}));
 

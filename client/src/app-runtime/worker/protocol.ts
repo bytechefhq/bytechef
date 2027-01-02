@@ -168,6 +168,21 @@ export interface ChatMessageI extends ChatRequestI {
 
 export type DownloadMessageType = DownloadContentType & {id: number; kind: 'download'; version: number};
 
+export interface LocateMessageI {
+    kind: 'locate';
+    nodeId: number;
+    requestId: number;
+    version: number;
+}
+
+export interface LocatedMessageI {
+    column?: string;
+    kind: 'located';
+    line?: number;
+    requestId: number;
+    version: number;
+}
+
 export type ErrorPlaceType = 'event' | 'promise' | 'render' | 'script';
 
 export interface ErrorMessageI {
@@ -223,7 +238,13 @@ export interface EventMessageI {
 }
 
 export type WorkerMessageType =
-    CallMessageI | ChatClosedMessageI | ChatMessageI | DownloadMessageType | ErrorMessageI | UiMessageI;
+    | CallMessageI
+    | ChatClosedMessageI
+    | ChatMessageI
+    | DownloadMessageType
+    | ErrorMessageI
+    | LocatedMessageI
+    | UiMessageI;
 
 function isMessage(data: unknown, kind: string): data is Record<string, unknown> {
     if (typeof data !== 'object' || data === null) {
@@ -253,6 +274,10 @@ export function isEventMessage(data: unknown): data is EventMessageI {
         EVENT_TYPES.some((type) => type === data.type) &&
         (data.type !== 'file' || isFileEventDetail(data.detail))
     );
+}
+
+export function isLocateMessage(data: unknown): data is LocateMessageI {
+    return isMessage(data, 'locate') && typeof data.nodeId === 'number' && typeof data.requestId === 'number';
 }
 
 export function isResultMessage(data: unknown): data is ResultMessageI {

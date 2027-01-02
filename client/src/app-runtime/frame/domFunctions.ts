@@ -60,6 +60,7 @@ export function captureDomFunctions() {
             CanvasRenderingContext2D.prototype,
             'drawImage'
         ),
+        elementFromPoint: captureMethod<[x: number, y: number], Element | null>(Document.prototype, 'elementFromPoint'),
         fieldSelections,
         fieldValues,
         files: captureProperty<FileList | null>(HTMLInputElement.prototype, 'files'),

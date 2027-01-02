@@ -18,7 +18,8 @@ export function listenToEvents(
     root: HTMLElement,
     renderer: RendererType,
     send: (message: EventMessageI) => void,
-    openLink: (address: string) => void
+    openLink: (address: string) => void,
+    isPaused = () => false
 ) {
     const dom = captureDomFunctions();
 
@@ -146,6 +147,12 @@ export function listenToEvents(
 
     function listen(type: EventTypeType, handle: (elementNode: ElementNodeI, event: Event) => void) {
         dom.addEventListener(root, type, (event) => {
+            if (isPaused()) {
+                event.preventDefault();
+
+                return;
+            }
+
             const elementNode = renderer.findElement(event.target);
 
             if (elementNode) {

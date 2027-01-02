@@ -6,8 +6,10 @@ import {settleRequest} from './calls';
 import {receiveChatAnswered} from './chats';
 import {reportError, setFirstAppLine} from './errors';
 import {setUser} from './hooks';
-import {isChatAnsweredMessage, isEventMessage, isResultMessage} from './protocol';
+import {locate} from './locate';
+import {isChatAnsweredMessage, isEventMessage, isLocateMessage, isResultMessage} from './protocol';
 import {dispatchEvent, renderApp} from './reconciler';
+import {createReactWithLines} from './sourceLines';
 
 import type {AppUserI} from './workerSource';
 
@@ -19,11 +21,6 @@ export type CompiledAppType = (
 
 const COMPONENT_TYPES = ['react.forward_ref', 'react.lazy', 'react.memo'].map((name) => Symbol.for(name));
 
-const MODULES: Record<string, unknown> = {
-    '@bytechef/app': appModule,
-    react: React,
-};
-
 export function receiveMessage(data: unknown) {
     if (isEventMessage(data)) {
         dispatchEvent(data);
@@ -31,10 +28,18 @@ export function receiveMessage(data: unknown) {
         settleRequest(data);
     } else if (isChatAnsweredMessage(data)) {
         receiveChatAnswered();
+    } else if (isLocateMessage(data)) {
+        locate(data);
     }
 }
 
-export function startApp(user: AppUserI, compiledApp: CompiledAppType, firstAppLine: number, hasIcon: boolean) {
+export function startApp(
+    user: AppUserI,
+    compiledApp: CompiledAppType,
+    firstAppLine: number,
+    hasIcon: boolean,
+    withLines = false
+) {
     setFirstAppLine(firstAppLine);
     setHasAppIcon(hasIcon);
     setUser(user);
@@ -42,7 +47,11 @@ export function startApp(user: AppUserI, compiledApp: CompiledAppType, firstAppL
     try {
         const exports: Record<string, unknown> = {};
 
-        compiledApp(requireModule, exports, React);
+        const appReact = withLines ? createReactWithLines() : React;
+
+        const modules = {'@bytechef/app': appModule, react: appReact};
+
+        compiledApp((name) => requireModule(modules, name), exports, appReact);
 
         const {default: App} = exports;
 
@@ -69,10 +78,10 @@ function isComponent(value: unknown): value is React.ComponentType {
     );
 }
 
-function requireModule(name: string) {
-    if (!Object.hasOwn(MODULES, name)) {
+function requireModule(modules: Record<string, unknown>, name: string) {
+    if (!Object.hasOwn(modules, name)) {
         throw new Error(`Cannot import '${name}'. Only 'react' and '@bytechef/app' are available.`);
     }
 
-    return MODULES[name];
+    return modules[name];
 }

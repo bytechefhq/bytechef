@@ -14,6 +14,7 @@ import {
 import {isRecord} from './attributes';
 import {MAXIMUMS, createRateLimit} from './budgets';
 import {createCallCheck} from './callData';
+import {captureDomFunctions} from './domFunctions';
 import {listenToEvents} from './events';
 import {createFileRequests} from './files/fileRequests';
 import {
@@ -21,11 +22,16 @@ import {
     type FrameMessageType,
     type RendererMessageType,
     isFileAnswerMessage,
+    isLocateElementMessage,
+    isMessage,
     isPingMessage,
+    isScrollMessage,
+    isSelectingMessage,
     isStartMessage,
 } from './frameProtocol';
 import {createRenderer} from './renderer';
 import {createReportFilter, cutText} from './reports';
+import {createSelecting} from './selecting';
 
 const DOWNLOAD_WINDOW_LENGTH = 10_000;
 const ERROR_PLACES: ErrorPlaceType[] = ['event', 'promise', 'render', 'script'];
@@ -49,6 +55,14 @@ const renderer = createRenderer(root, postFromRenderer, {
     sendEvent: (elementNode, detail) => sendFileEvent(elementNode, detail),
 });
 
+const selecting = createSelecting(
+    captureDomFunctions(),
+    root,
+    renderer,
+    (requestId, nodeId) => worker?.postMessage({kind: 'locate', nodeId, requestId, version: PROTOCOL_VERSION}),
+    post
+);
+
 const checkCall = createCallCheck();
 const postChat = limitChatRequests<ChatRequestI | undefined>(sendChat);
 const shouldReport = createReportFilter(MAXIMUM_ERRORS);
@@ -63,7 +77,13 @@ let worker: Worker | undefined;
 
 document.body.appendChild(root);
 
-const {sendFileEvent} = listenToEvents(root, renderer, (message) => worker?.postMessage(message), openLink);
+const {sendFileEvent} = listenToEvents(
+    root,
+    renderer,
+    (message) => worker?.postMessage(message),
+    openLink,
+    selecting.isOn
+);
 
 window.addEventListener('message', ({data, source}) => {
     if (source !== viewer || isEnded) {
@@ -80,6 +100,14 @@ window.addEventListener('message', ({data, source}) => {
         worker?.postMessage({kind: 'chatAnswered', version: PROTOCOL_VERSION});
     } else if (isFileAnswerMessage(data)) {
         fileRequests.receive(data);
+    } else if (isSelectingMessage(data)) {
+        selecting.change(data.isOn);
+
+        post({isOn: data.isOn, kind: 'selecting', version: PROTOCOL_VERSION});
+    } else if (isLocateElementMessage(data)) {
+        selecting.locate(data);
+    } else if (isScrollMessage(data)) {
+        selecting.scroll(data);
     }
 });
 
@@ -198,6 +226,10 @@ function receiveDownload(message: Record<string, unknown>, id: number) {
 
 function receiveFromWorker(event: MessageEvent) {
     if (isEnded) {
+        return;
+    }
+
+    if (selecting.isAsking() && isMessage(event.data, 'located') && selecting.receive(event.data)) {
         return;
     }
 

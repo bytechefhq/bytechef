@@ -7,12 +7,18 @@ import type {CompileWorkerI} from '../compile';
 const COMPILE_SOURCE_URL = pathToFileURL(path.join(import.meta.dirname, '..', 'compileSource.ts')).href;
 
 const WORKER_SCRIPT = `
+    const {registerHooks} = require('node:module');
     const {parentPort} = require('node:worker_threads');
 
-    parentPort.on('message', async (source) => {
+    registerHooks({
+        resolve: (specifier, context, nextResolve) =>
+            nextResolve(specifier === './sourceElements' ? './sourceElements.ts' : specifier, context),
+    });
+
+    parentPort.on('message', async (request) => {
         const {compileSource} = await import(${JSON.stringify(COMPILE_SOURCE_URL)});
 
-        parentPort.postMessage(compileSource(source));
+        parentPort.postMessage(compileSource(request));
     });
 `;
 
@@ -22,7 +28,7 @@ export function createNodeCompileWorker(): CompileWorkerI {
     const compileWorker: CompileWorkerI = {
         onerror: null,
         onmessage: null,
-        postMessage: (source) => nodeWorker.postMessage(source),
+        postMessage: (request) => nodeWorker.postMessage(request),
         terminate: () => void nodeWorker.terminate(),
     };
 

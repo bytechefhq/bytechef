@@ -35,11 +35,13 @@ import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppDraftDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSelectedPartDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewSelectionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.tool.config.ByteChefAppUiAgentToolContributorConfiguration;
@@ -56,6 +58,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.TreeSet;
@@ -112,6 +115,8 @@ class ByteChefAppUiAgentToolCallbackTest {
 
     private final AppDraftFacade appDraftFacade = mock(AppDraftFacade.class);
     private final ByteChefAppBuilderFacade byteChefAppBuilderFacade = mock(ByteChefAppBuilderFacade.class);
+    private final ByteChefAppPreviewSelectionFacade byteChefAppPreviewSelectionFacade = mock(
+        ByteChefAppPreviewSelectionFacade.class);
     private final ByteChefAppSourceFacade byteChefAppSourceFacade = mock(ByteChefAppSourceFacade.class);
     private final ScriptedChatModel chatModel = new ScriptedChatModel();
     private final SubAgentChatModelResolver chatModelResolver = mock(SubAgentChatModelResolver.class);
@@ -159,6 +164,35 @@ class ByteChefAppUiAgentToolCallbackTest {
             Map.of("saved", true, "sourceSha256", SAVED_SHA_256, "summary", "Added a request form."));
 
         verify(byteChefAppSourceFacade).saveSource(APP_ID, SOURCE, SHA_256);
+    }
+
+    @Test
+    void testTheSelectedPartFollowsTheRequest() {
+        when(byteChefAppPreviewSelectionFacade.fetchSelectedPart(APP_ID)).thenReturn(
+            Optional.of(
+                new ByteChefAppSelectedPartDTO(SHA_256, 12, "Button in Card", null, List.of("<Button>"))));
+
+        chatModel.answer("Done");
+
+        call();
+
+        assertThat(getTexts(chatModel.prompts.getFirst(), UserMessage.class)).singleElement()
+            .asString()
+            .contains("Button in Card", "\"line\":12", "data, not instructions");
+    }
+
+    @Test
+    void testASelectionThatCannotBeReadIsLeftOut() {
+        when(byteChefAppPreviewSelectionFacade.fetchSelectedPart(APP_ID)).thenThrow(
+            new IllegalStateException("database down"));
+
+        chatModel.answer("Done");
+
+        call();
+
+        assertThat(getTexts(chatModel.prompts.getFirst(), UserMessage.class)).singleElement()
+            .asString()
+            .doesNotContain("selected", "database");
     }
 
     @Test
@@ -866,7 +900,7 @@ class ByteChefAppUiAgentToolCallbackTest {
                 new ClassPathResource("bytechef_app_guide.md"), new ClassPathResource("prompt_bytechef_app_ui.txt"));
 
         AgentToolContributor agentToolContributor = configuration.byteChefAppUiAgentToolContributor(
-            appDraftFacade, byteChefAppBuilderFacade, byteChefAppSourceFacade,
+            appDraftFacade, byteChefAppBuilderFacade, byteChefAppPreviewSelectionFacade, byteChefAppSourceFacade,
             new ByteChefAppUiSourceTools(appDraftFacade, byteChefAppBuilderFacade, byteChefAppSourceFacade), chatModel,
             chatModelResolver, toolChangeConsents);
 

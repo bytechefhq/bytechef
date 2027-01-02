@@ -18,6 +18,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewSelectionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
@@ -45,7 +46,7 @@ class ByteChefAppMcpContributorConfigurationTest {
 
         assertThat(contributor.getToolArea()).isEqualTo(ManagementMcpToolArea.BYTECHEF_APPS);
         assertThat(contributor.getToolCallbacks())
-            .hasSize(8)
+            .hasSize(9)
             .allSatisfy(toolCallback -> assertThat(toolCallback.getToolDefinition()
                 .inputSchema()).contains("workspaceId", "environment"));
     }
@@ -65,7 +66,7 @@ class ByteChefAppMcpContributorConfigurationTest {
 
         assertThat(instructions).singleElement()
             .asString()
-            .contains("DEVELOPMENT", "getAppPreviewErrors", "undoAppSource")
+            .contains("DEVELOPMENT", "getAppPreviewErrors", "getAppSelection", "undoAppSource")
             .hasSizeLessThan(1000);
     }
 
@@ -75,6 +76,7 @@ class ByteChefAppMcpContributorConfigurationTest {
         return configuration.byteChefAppMcpContributor(
             newProvider(mock(AppDraftFacade.class)), new ApplicationProperties(),
             newProvider(mock(ByteChefAppBuilderFacade.class)), newProvider(mock(ByteChefAppPreviewReportFacade.class)),
+            newProvider(mock(ByteChefAppPreviewSelectionFacade.class)),
             newProvider(byteChefAppSourceFacade), mock(WorkspaceFacade.class));
     }
 

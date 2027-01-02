@@ -34,6 +34,11 @@ public class AppPreviewMessageServiceImpl implements AppPreviewMessageService {
     }
 
     @Override
+    public void deleteMessage(long appId, long userId, AppPreviewMessageType type) {
+        appPreviewMessageRepository.delete(appId, userId, type.ordinal());
+    }
+
+    @Override
     public int deleteMessages(Instant createdBefore) {
         return appPreviewMessageRepository.deleteAllByCreatedDateBefore(createdBefore);
     }

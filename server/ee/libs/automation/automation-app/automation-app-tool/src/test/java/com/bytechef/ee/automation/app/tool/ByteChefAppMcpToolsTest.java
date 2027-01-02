@@ -33,6 +33,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
+import com.bytechef.ee.automation.app.dto.ByteChefAppSelectedPartDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDiffDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.dto.WantedAppNeedsDTO;
@@ -40,6 +41,7 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewSelectionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
@@ -79,7 +81,8 @@ class ByteChefAppMcpToolsTest {
 
     private static final long APP_ID = 5;
     private static final List<String> APP_TOOL_NAMES = List.of(
-        "getApp", "getAppPreviewErrors", "getAppSource", "proposeAppNeeds", "saveAppSource", "undoAppSource");
+        "getApp", "getAppPreviewErrors", "getAppSelection", "getAppSource", "proposeAppNeeds", "saveAppSource",
+        "undoAppSource");
     private static final String GUIDE = "the guide";
     private static final long OTHER_APP_ID = 6;
     private static final long PREVIEW_INSTANCE_ID = 9;
@@ -92,6 +95,8 @@ class ByteChefAppMcpToolsTest {
     private final ByteChefAppBuilderFacade byteChefAppBuilderFacade = mock(ByteChefAppBuilderFacade.class);
     private final ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade = mock(
         ByteChefAppPreviewReportFacade.class);
+    private final ByteChefAppPreviewSelectionFacade byteChefAppPreviewSelectionFacade = mock(
+        ByteChefAppPreviewSelectionFacade.class);
     private final ByteChefAppSourceFacade byteChefAppSourceFacade = mock(ByteChefAppSourceFacade.class);
     private final WorkspaceFacade workspaceFacade = mock(WorkspaceFacade.class);
 
@@ -117,8 +122,8 @@ class ByteChefAppMcpToolsTest {
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .containsExactlyInAnyOrder(
-                "createApp", "getApp", "getAppPreviewErrors", "getAppSource", "listApps", "proposeAppNeeds",
-                "saveAppSource", "undoAppSource");
+                "createApp", "getApp", "getAppPreviewErrors", "getAppSelection", "getAppSource", "listApps",
+                "proposeAppNeeds", "saveAppSource", "undoAppSource");
     }
 
     @Test
@@ -459,6 +464,23 @@ class ByteChefAppMcpToolsTest {
             .doesNotContain("tab");
     }
 
+    @Test
+    void testTheSelectedPartIsReturned() {
+        when(byteChefAppPreviewSelectionFacade.fetchSelectedPart(APP_ID)).thenReturn(
+            Optional.of(
+                new ByteChefAppSelectedPartDTO(SHA_256, 12, "Button in Card", "status", List.of("<Button>"))));
+
+        assertThat(call("getAppSelection", Map.of()))
+            .contains("\"selected\":true", "\"line\":12", "Button in Card", "status", "<Button>", SHA_256, "data");
+    }
+
+    @Test
+    void testWithoutASelectionThePersonIsAsked() {
+        when(byteChefAppPreviewSelectionFacade.fetchSelectedPart(APP_ID)).thenReturn(Optional.empty());
+
+        assertThat(call("getAppSelection", Map.of())).contains("\"selected\":false", "press Select");
+    }
+
     private static Stream<Arguments> refusals() {
         return Stream.of(
             Arguments.of(AppErrorType.SOURCE_CHANGED, "Read it again with getAppSource."),
@@ -580,7 +602,7 @@ class ByteChefAppMcpToolsTest {
 
     private ByteChefAppMcpTools newTools(@Nullable String publicUrl) {
         return new ByteChefAppMcpTools(
-            appDraftFacade, byteChefAppBuilderFacade, byteChefAppPreviewReportFacade, byteChefAppSourceFacade, GUIDE,
-            publicUrl, Duration.ofMillis(60));
+            appDraftFacade, byteChefAppBuilderFacade, byteChefAppPreviewReportFacade,
+            byteChefAppPreviewSelectionFacade, byteChefAppSourceFacade, GUIDE, publicUrl, Duration.ofMillis(60));
     }
 }

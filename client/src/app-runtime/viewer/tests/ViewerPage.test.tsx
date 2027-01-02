@@ -27,6 +27,9 @@ const APP: LoadedAppI = {
     user: {id: 1050, login: 'ana@example.com', name: 'Ana Kovac'},
 };
 
+const getPosts = (fetchMock: ReturnType<typeof vi.fn<typeof fetch>>) =>
+    fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+
 describe('ViewerPage', () => {
     let sessions: {isStopped: boolean; options: AppSessionOptionsI}[];
 
@@ -50,7 +53,10 @@ describe('ViewerPage', () => {
             sessions.push(session);
 
             return {
+                locate: vi.fn(),
+                scroll: vi.fn(),
                 sendChatAnswered: vi.fn(),
+                setSelecting: vi.fn(),
                 stop: () => {
                     session.isStopped = true;
                 },
@@ -70,7 +76,7 @@ describe('ViewerPage', () => {
         const {options} = await waitForSession();
 
         expect(loadApp).toHaveBeenCalledWith('7', 'published');
-        expect(compileInWorker).toHaveBeenCalledWith('app source');
+        expect(compileInWorker).toHaveBeenCalledWith({source: 'app source', withLines: false});
         expect(screen.getByText('Purchase requests')).toBeInTheDocument();
         expect(screen.getByText('by Marko Horvat')).toBeInTheDocument();
         expect(screen.getByText('Production')).toBeInTheDocument();
@@ -335,7 +341,7 @@ describe('ViewerPage', () => {
             await waitForSession(2);
 
             expect(session.isStopped).toBe(true);
-            expect(compileInWorker).toHaveBeenLastCalledWith('new source');
+            expect(compileInWorker).toHaveBeenLastCalledWith({source: 'new source', withLines: true});
 
             await wait(6);
 
@@ -381,7 +387,7 @@ describe('ViewerPage', () => {
         });
 
         it('does not ask inside another page, which starts new sources itself', async () => {
-            vi.stubGlobal('parent', {});
+            vi.stubGlobal('parent', {postMessage: vi.fn()});
 
             renderPage('preview');
 
@@ -1380,7 +1386,7 @@ describe('ViewerPage', () => {
 
             expectNoBar();
             expect(screen.queryByText(/reported/)).not.toBeInTheDocument();
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(getPosts(fetchMock)).toEqual([]);
         });
     });
 
@@ -1388,7 +1394,7 @@ describe('ViewerPage', () => {
         let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
 
         const getReports = () =>
-            fetchMock.mock.calls.map(([url, init]) => {
+            getPosts(fetchMock).map(([url, init]) => {
                 expect(url).toBe('/api/automation/internal/bytechef-app-instances/7/preview-reports');
 
                 return JSON.parse(init!.body as string);
@@ -1425,7 +1431,7 @@ describe('ViewerPage', () => {
 
             const {options} = await waitForSession();
 
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(getPosts(fetchMock)).toEqual([]);
 
             act(() => options.onRendered());
 
@@ -1520,7 +1526,7 @@ describe('ViewerPage', () => {
 
             fireEvent.click(screen.getByRole('button', {name: 'Stop'}));
 
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(getPosts(fetchMock)).toEqual([]);
         });
 
         it('reports a new run of the same source afresh, without late messages of the run before', async () => {
@@ -1556,7 +1562,7 @@ describe('ViewerPage', () => {
             options.onRendered();
             options.onCallError(new Error('Too late'));
 
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(getPosts(fetchMock)).toEqual([]);
         });
 
         it('reports nothing more of a preview once another one is shown', async () => {
@@ -1570,7 +1576,7 @@ describe('ViewerPage', () => {
 
             act(() => options.onCallError(new Error('Too late')));
 
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(getPosts(fetchMock)).toEqual([]);
         });
 
         it('reports when the page is mounted twice, as in strict mode', async () => {
@@ -1626,7 +1632,7 @@ describe('ViewerPage', () => {
 
             await act(async () => session.options.onRendered());
 
-            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(getPosts(fetchMock)).toHaveLength(1);
             expect(session.isStopped).toBe(false);
             expect(screen.getByRole('button', {name: 'Stop'})).toBeInTheDocument();
             expect(screen.queryByText(/reported/)).not.toBeInTheDocument();

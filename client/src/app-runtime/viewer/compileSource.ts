@@ -1,15 +1,23 @@
-import {Parser, type Token, tokTypes} from 'acorn';
+import {Parser, type Program, type Token, tokTypes} from 'acorn';
 import jsx from 'acorn-jsx';
 import {transform} from 'sucrase';
 
+import {type SourceElementI, readElements} from './sourceElements';
+
 export interface CompiledI {
     code: string;
+    elements?: SourceElementI[];
 }
 
 export interface CompileErrorI {
     column?: number;
     error: string;
     line?: number;
+}
+
+export interface CompileRequestI {
+    source: string;
+    withLines: boolean;
 }
 
 export type CompileResultType = CompiledI | CompileErrorI;
@@ -25,7 +33,7 @@ const STACK_ERROR_NAMES = ['InternalError', 'RangeError'];
 
 const ScriptParser = Parser.extend(refuseModuleSyntax, jsx());
 
-export function compileSource(source: string): CompileResultType {
+export function compileSource({source, withLines}: CompileRequestI): CompileResultType {
     try {
         const {code: untypedCode} = transform(source, {
             filePath: FILE_PATH,
@@ -33,28 +41,31 @@ export function compileSource(source: string): CompileResultType {
             transforms: ['typescript', 'jsx'],
         });
 
-        const syntaxError = findSyntaxError(untypedCode);
+        const parsed = parseSource(untypedCode);
 
-        if (syntaxError) {
-            return syntaxError;
+        if ('error' in parsed) {
+            return parsed;
         }
 
         const {code} = transform(source, {
             filePath: FILE_PATH,
             jsxRuntime: 'classic',
-            production: true,
+            production: !withLines,
             transforms: ['typescript', 'jsx', 'imports'],
         });
 
-        return {code: separateHtmlComments(code)};
+        return {
+            code: separateHtmlComments(code),
+            ...(withLines && {elements: readElements(parsed.program, untypedCode)}),
+        };
     } catch (error) {
         return toCompileError(error, 0);
     }
 }
 
-function findSyntaxError(code: string) {
+function parseSource(code: string): CompileErrorI | {program: Program} {
     try {
-        ScriptParser.parse(code, {ecmaVersion: 'latest', locations: true, sourceType: 'module'});
+        return {program: ScriptParser.parse(code, {ecmaVersion: 'latest', locations: true, sourceType: 'module'})};
     } catch (error) {
         return toCompileError(error, 1);
     }

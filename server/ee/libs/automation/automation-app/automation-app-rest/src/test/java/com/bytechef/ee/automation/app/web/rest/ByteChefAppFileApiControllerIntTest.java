@@ -44,6 +44,7 @@ import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewSelectionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
@@ -198,6 +199,9 @@ class ByteChefAppFileApiControllerIntTest {
     private ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade;
 
     @MockitoBean
+    private ByteChefAppPreviewSelectionFacade byteChefAppPreviewSelectionFacade;
+
+    @MockitoBean
     private ByteChefAppPublishFacade byteChefAppPublishFacade;
 
     @MockitoBean
@@ -235,6 +239,7 @@ class ByteChefAppFileApiControllerIntTest {
         when(permissionService.hasResourceScope(APP_INSTANCE_ID, "AppInstance", "APP_USE")).thenReturn(true);
         when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID))
             .thenReturn(Optional.of(appInstance(APP_INSTANCE_ID, AppHostingTarget.BYTECHEF)));
+        when(userService.isUserActivated(anyString())).thenReturn(true);
         when(userService.fetchCurrentUser()).thenAnswer(
             invocation -> Optional.of(user(SecurityUtils.getCurrentUserLogin())));
         when(appTableExecutionFacade.list(anyString(), isNull(), any())).thenReturn(new AppTablePageDTO(List.of(), 0));

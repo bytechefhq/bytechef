@@ -1,4 +1,4 @@
-import {type APIRequestContext, type Page, expect, mergeTests} from '@playwright/test';
+import {type APIRequestContext, type FrameLocator, type Page, expect, mergeTests} from '@playwright/test';
 import {readFileSync} from 'fs';
 import {join} from 'path';
 
@@ -1433,6 +1433,115 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
             await expect(builderPage.app(appName).getByRole('heading', {name: 'Third greeting'})).toBeVisible({
                 timeout: 30000,
             });
+        });
+    });
+
+    test('the builder gets the part selected in the panel or in the tab of the preview', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        workspaceId,
+    }) => {
+        const {appId, appName, sourceSha256} = await buildSimpleApp(
+            builderPage,
+            {adminApi, cleanUpAfterwards, workspaceId},
+            'First greeting'
+        );
+
+        const selectHeading = async (viewer: FrameLocator | Page) => {
+            const heading = viewer.locator('iframe').contentFrame().getByRole('heading', {name: 'First greeting'});
+            const layer = viewer.getByRole('application', {name: 'Select a part of the app'});
+
+            await expect(heading).toBeVisible({timeout: 30000});
+
+            const headingBox = (await heading.boundingBox())!;
+
+            return {
+                click: async () => {
+                    await expect(layer).toBeVisible();
+
+                    const layerBox = (await layer.boundingBox())!;
+
+                    await layer.click({
+                        position: {x: headingBox.x - layerBox.x + 10, y: headingBox.y - layerBox.y + 10},
+                    });
+                },
+                layer,
+            };
+        };
+
+        const getSelectedPart = (request: string) => {
+            const buildRequest = builderPage.model
+                .agentRequests()
+                .find((agentRequest) => agentRequest.includes(request) && agentRequest.includes('"sourceLines"'));
+
+            return buildRequest?.slice(buildRequest.indexOf('{"', buildRequest.indexOf(request)));
+        };
+
+        const selectButton = page.getByRole('button', {exact: true, name: 'Select'});
+        const selectionChip = page.getByRole('button', {name: 'Remove the selected part'});
+        const viewer = builderPage.previewFrame(appName).contentFrame();
+
+        await test.step('the buttons are beside Undo and the viewer shows no bar', async () => {
+            await expect(page.getByRole('button', {exact: true, name: 'Stop'})).toBeVisible();
+            await expect(selectButton).toBeVisible();
+            await expect(viewer.getByRole('banner')).toHaveCount(0);
+        });
+
+        await test.step('Escape in the preview gives the focus back to Select', async () => {
+            const {layer} = await selectHeading(viewer);
+
+            await selectButton.focus();
+            await page.keyboard.press('Enter');
+
+            await expect(layer).toBeFocused();
+            await expect(selectButton).toHaveAttribute('aria-pressed', 'true');
+
+            await page.keyboard.press('Escape');
+
+            await expect(layer).toBeHidden();
+            await expect(selectButton).toBeFocused();
+        });
+
+        await test.step('a part selected in the panel reaches the builder', async () => {
+            const {click} = await selectHeading(viewer);
+
+            await selectButton.click();
+            await click();
+
+            await expect(selectionChip).toBeVisible();
+
+            await builderPage.buildScreen(
+                'Keep this in the panel',
+                appId,
+                simpleSource('First greeting'),
+                sourceSha256
+            );
+
+            expect(getSelectedPart('Keep this in the panel')).toContain('"line":4');
+
+            await expect(selectionChip).toBeHidden();
+        });
+
+        await test.step('a part selected in the tab of the preview reaches the builder', async () => {
+            const previewAddress = await builderPage.previewFrame(appName).getAttribute('src');
+
+            const previewPage = await page.context().newPage();
+
+            await previewPage.goto(previewAddress!);
+
+            const {click} = await selectHeading(previewPage);
+
+            await previewPage.getByRole('button', {name: 'Select'}).click();
+            await click();
+
+            await expect(previewPage.getByText('Now say in the AI Hub what should change.')).toBeVisible();
+
+            await previewPage.close();
+
+            await builderPage.buildScreen('Keep this in the tab', appId, simpleSource('First greeting'), sourceSha256);
+
+            expect(getSelectedPart('Keep this in the tab')).toContain('"line":4');
         });
     });
 

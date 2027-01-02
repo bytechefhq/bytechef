@@ -16,6 +16,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewSelectionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.tool.ByteChefAppMcpTools;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -62,6 +63,7 @@ public class ByteChefAppMcpContributorConfiguration {
         ObjectProvider<AppDraftFacade> appDraftFacadeProvider, ApplicationProperties applicationProperties,
         ObjectProvider<ByteChefAppBuilderFacade> byteChefAppBuilderFacadeProvider,
         ObjectProvider<ByteChefAppPreviewReportFacade> byteChefAppPreviewReportFacadeProvider,
+        ObjectProvider<ByteChefAppPreviewSelectionFacade> byteChefAppPreviewSelectionFacadeProvider,
         ObjectProvider<ByteChefAppSourceFacade> byteChefAppSourceFacadeProvider, WorkspaceFacade workspaceFacade) {
 
         return new McpServerToolCallbackContributor() {
@@ -82,17 +84,21 @@ public class ByteChefAppMcpContributorConfiguration {
                 ByteChefAppBuilderFacade byteChefAppBuilderFacade = byteChefAppBuilderFacadeProvider.getIfAvailable();
                 ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade =
                     byteChefAppPreviewReportFacadeProvider.getIfAvailable();
+                ByteChefAppPreviewSelectionFacade byteChefAppPreviewSelectionFacade =
+                    byteChefAppPreviewSelectionFacadeProvider.getIfAvailable();
                 ByteChefAppSourceFacade byteChefAppSourceFacade = byteChefAppSourceFacadeProvider.getIfAvailable();
 
                 if (appDraftFacade == null || byteChefAppBuilderFacade == null ||
-                    byteChefAppPreviewReportFacade == null || byteChefAppSourceFacade == null) {
+                    byteChefAppPreviewReportFacade == null || byteChefAppPreviewSelectionFacade == null ||
+                    byteChefAppSourceFacade == null) {
 
                     return List.of();
                 }
 
                 ByteChefAppMcpTools byteChefAppMcpTools = new ByteChefAppMcpTools(
-                    appDraftFacade, byteChefAppBuilderFacade, byteChefAppPreviewReportFacade, byteChefAppSourceFacade,
-                    guide, applicationProperties.getPublicUrl());
+                    appDraftFacade, byteChefAppBuilderFacade, byteChefAppPreviewReportFacade,
+                    byteChefAppPreviewSelectionFacade, byteChefAppSourceFacade, guide,
+                    applicationProperties.getPublicUrl());
 
                 List<ToolCallback> toolCallbacks = new ArrayList<>();
 

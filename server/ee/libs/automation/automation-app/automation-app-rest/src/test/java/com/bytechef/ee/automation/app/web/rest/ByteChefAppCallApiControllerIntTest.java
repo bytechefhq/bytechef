@@ -21,6 +21,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -47,6 +48,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.Place;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.PreviewError;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewSelectionDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceStateDTO;
 import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
@@ -55,6 +57,7 @@ import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
+import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewSelectionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
@@ -169,6 +172,8 @@ class ByteChefAppCallApiControllerIntTest {
         "{\"method\":\"options\",\"key\":\"requests\",\"column\":\"customer\"}";
     private static final String PREVIEW_REPORTS_PATH =
         "/api/automation/internal/bytechef-app-instances/{id}/preview-reports";
+    private static final String PREVIEW_SELECTION_PATH =
+        "/api/automation/internal/bytechef-app-instances/{id}/preview-selection";
     private static final String PUBLISHED_SOURCE_PATH =
         "/api/automation/internal/bytechef-app-instances/{id}/published-source";
     private static final String REPORT_BODY =
@@ -220,6 +225,9 @@ class ByteChefAppCallApiControllerIntTest {
     private ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade;
 
     @MockitoBean
+    private ByteChefAppPreviewSelectionFacade byteChefAppPreviewSelectionFacade;
+
+    @MockitoBean
     private ByteChefAppPublishFacade byteChefAppPublishFacade;
 
     @MockitoBean
@@ -264,6 +272,7 @@ class ByteChefAppCallApiControllerIntTest {
         when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID)).thenReturn(Optional.of(appInstance));
         when(appInstanceService.fetchAppInstanceBySecretKey(appKey)).thenReturn(Optional.of(appInstance));
         when(appService.fetchApp(1L)).thenReturn(Optional.of(app));
+        when(userService.isUserActivated(anyString())).thenReturn(true);
         when(userService.fetchCurrentUser()).thenAnswer(
             invocation -> Optional.of(user(SecurityUtils.getCurrentUserLogin())));
         when(appTableExecutionFacade.list(anyString(), isNull(), any()))
@@ -1506,6 +1515,80 @@ class ByteChefAppCallApiControllerIntTest {
             .andExpect(jsonPath("$.errorCode").value("APP_INSTANCE_NOT_FOUND"));
     }
 
+    @Test
+    void testSelectionAnswersWhatWasStored() throws Exception {
+        ByteChefAppPreviewSelectionDTO selection = new ByteChefAppPreviewSelectionDTO(
+            "abc", 4, List.of("Button"), List.of("Card"), "secret");
+
+        when(byteChefAppPreviewSelectionFacade.select(APP_INSTANCE_ID, selection)).thenReturn(
+            new ByteChefAppPreviewSelectionDTO("abc", 4, List.of("Button"), List.of("Card"), null));
+
+        select("{\"sha256\":\"abc\",\"line\":4,\"names\":[\"Button\"],\"parents\":[\"Card\"],\"column\":\"secret\"}")
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.line").value(4))
+            .andExpect(jsonPath("$.names[0]").value("Button"))
+            .andExpect(jsonPath("$.parents[0]").value("Card"))
+            .andExpect(jsonPath("$.column").isEmpty());
+    }
+
+    @Test
+    void testTheStoredSelectionIsRead() throws Exception {
+        when(byteChefAppPreviewSelectionFacade.fetchSelection(APP_INSTANCE_ID)).thenReturn(Optional.empty());
+
+        mockMvc.perform(get(PREVIEW_SELECTION_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().isNoContent());
+
+        when(byteChefAppPreviewSelectionFacade.fetchSelection(APP_INSTANCE_ID)).thenReturn(
+            Optional.of(new ByteChefAppPreviewSelectionDTO("abc", 4, List.of("Button"), List.of("Card"), null)));
+
+        mockMvc.perform(get(PREVIEW_SELECTION_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.sha256").value("abc"))
+            .andExpect(jsonPath("$.line").value(4));
+    }
+
+    @Test
+    void testSelectionIsCleared() throws Exception {
+        mockMvc.perform(withCsrf(delete(PREVIEW_SELECTION_PATH, APP_INSTANCE_ID)).session(session("viewer")))
+            .andExpect(status().isNoContent())
+            .andExpect(header().string("Cache-Control", "no-store"));
+
+        verify(byteChefAppPreviewSelectionFacade).clearSelection(APP_INSTANCE_ID);
+    }
+
+    @Test
+    void testSelectionNeedsCsrfAndASession() throws Exception {
+        mockMvc.perform(delete(PREVIEW_SELECTION_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(withCsrf(delete(PREVIEW_SELECTION_PATH, APP_INSTANCE_ID)))
+            .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(byteChefAppPreviewSelectionFacade);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", "[]", "{}", "{\"sha256\":\"a\",\"names\":[\"A\"],\"parents\":[]}",
+        "{\"sha256\":\"a\",\"line\":\"4\",\"names\":[\"A\"],\"parents\":[]}",
+        "{\"sha256\":\"a\",\"line\":9007199254740991,\"names\":[\"A\"],\"parents\":[]}",
+        "{\"sha256\":\"a\",\"line\":4,\"names\":[{\"leakedMarker\":1}],\"parents\":[]}",
+        "{\"sha256\":\"a\",\"line\":4,\"names\":[\"A\"],\"parents\":[],\"leakedMarker\":1}"
+    })
+    void testMalformedSelectionIs400(String body) throws Exception {
+        MvcResult mvcResult = select(body)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errorCode").value("APP_CALL_INVALID"))
+            .andReturn();
+
+        MockHttpServletResponse response = mvcResult.getResponse();
+
+        assertThat(response.getContentAsString()).doesNotContain(MARKER);
+
+        verifyNoInteractions(byteChefAppPreviewSelectionFacade);
+    }
+
     static Stream<Arguments> appErrors() {
         return Stream.of(
             Arguments.of(AppErrorType.APP_DISABLED, 409),
@@ -1743,6 +1826,15 @@ class ByteChefAppCallApiControllerIntTest {
             post(PREVIEW_REPORTS_PATH, appInstanceId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body));
+    }
+
+    private ResultActions select(String body) throws Exception {
+        MockHttpServletRequestBuilder requestBuilder = withCsrf(
+            post(PREVIEW_SELECTION_PATH, APP_INSTANCE_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+
+        return mockMvc.perform(requestBuilder.session(session("viewer")));
     }
 
     private static MockHttpSession session(String login) {

@@ -2,6 +2,7 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {aiHubComposerStore} from '@/ee/pages/automation/ai-hub/composer/stores/useAiHubComposerStore';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
+import {aiHubAppSelectionStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubAppSelectionStore';
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
@@ -183,6 +184,7 @@ describe('AiHubChatComposer', () => {
 
         aiHubStore.setState({chatId: 'thread-7', messages: [], mode: MODE.BUILD});
         aiHubChatsStore.setState({currentChatId: 7});
+        aiHubAppSelectionStore.getState().reset();
         aiHubRunStateStore.setState({runIdByChat: {}, runningByChat: {}});
         aiHubComposerStore.setState({resourcePickerOpen: false});
         aiHubTabsStore.getState().reset();
@@ -352,6 +354,41 @@ describe('AiHubChatComposer', () => {
 
             expect(chips).toHaveTextContent('Workflow:');
             expect(chips).toHaveTextContent('Lead Sync');
+        });
+
+        it('shows the selected part of the app in the active tab and removes it', async () => {
+            const fetchMock = vi.fn().mockResolvedValue(new Response(null, {status: 204}));
+
+            vi.stubGlobal('fetch', fetchMock);
+
+            const tabId = aiHubTabsStore
+                .getState()
+                .openResourceTab({kind: 'byteChefApp', name: 'Orders', resourceId: '5'});
+
+            aiHubTabsStore.setState({rightPanelOpen: true});
+            aiHubTabsStore.getState().clearContext();
+            aiHubAppSelectionStore.getState().setSelection('5', {instanceId: '31', label: 'Button in Card', line: 12});
+            aiHubAppSelectionStore.getState().setSelection('6', {instanceId: '32', label: 'Table', line: 3});
+
+            renderComposer();
+
+            expect(screen.getByTestId('reference-chips')).toHaveTextContent('Selected:Button in Card');
+            expect(screen.queryByText('Table')).toBeNull();
+
+            act(() => aiHubTabsStore.getState().openWorkflowTab(LEAD_SYNC_TAB));
+
+            expect(screen.queryByText('Button in Card')).toBeNull();
+
+            act(() => aiHubTabsStore.getState().setActiveTab(tabId));
+
+            fireEvent.click(screen.getByRole('button', {name: 'Remove the selected part'}));
+
+            expect(screen.queryByText('Button in Card')).toBeNull();
+            expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+                expect.stringContaining('/31/preview-selection'),
+                expect.objectContaining({method: 'DELETE'})
+            );
+            expect(aiHubAppSelectionStore.getState().selections['6']).toBeDefined();
         });
 
         it('removing the chip of a resource not yet sent closes its tab', () => {

@@ -1,3 +1,3 @@
-import {compileSource} from './compileSource';
+import {type CompileRequestI, compileSource} from './compileSource';
 
-self.onmessage = ({data}: MessageEvent<string>) => self.postMessage(compileSource(data));
+self.onmessage = ({data}: MessageEvent<CompileRequestI>) => self.postMessage(compileSource(data));
