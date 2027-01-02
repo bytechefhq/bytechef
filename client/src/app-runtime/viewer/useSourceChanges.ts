@@ -1,17 +1,17 @@
 import {useEffect, useRef} from 'react';
 
-import {type SourceStateI, loadSourceState} from './loadApp';
+import type {SourceStateI} from './loadApp';
 
 interface UseSourceChangesProps {
-    instanceId: string;
     isWatching: boolean;
+    loadSourceState: () => Promise<SourceStateI>;
     onChange: () => void;
     sha256?: string;
 }
 
 const CHECK_INTERVAL = 3000;
 
-export const useSourceChanges = ({instanceId, isWatching, onChange, sha256}: UseSourceChangesProps) => {
+export const useSourceChanges = ({isWatching, loadSourceState, onChange, sha256}: UseSourceChangesProps) => {
     const knownSha256Ref = useRef<string | null | undefined>(undefined);
 
     useEffect(() => {
@@ -31,7 +31,7 @@ export const useSourceChanges = ({instanceId, isWatching, onChange, sha256}: Use
 
             if (document.visibilityState === 'visible') {
                 try {
-                    sourceState = await loadSourceState(instanceId);
+                    sourceState = await loadSourceState();
                 } catch {
                     sourceState = {isRefused: false};
                 }
@@ -65,5 +65,5 @@ export const useSourceChanges = ({instanceId, isWatching, onChange, sha256}: Use
 
             clearTimeout(timeoutId);
         };
-    }, [instanceId, isWatching, onChange]);
+    }, [isWatching, loadSourceState, onChange]);
 };

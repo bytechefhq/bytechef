@@ -4,7 +4,7 @@ import {AppWindowIcon} from 'lucide-react';
 
 import {ViewerButtons, type ViewerButtonsProps} from './ViewerButtons';
 
-interface ViewerBarProps extends ViewerButtonsProps {
+export interface ViewerBarProps extends ViewerButtonsProps {
     appName?: string;
     environment?: string;
     isPreview?: boolean;

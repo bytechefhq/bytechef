@@ -7,12 +7,14 @@ import {useSourceChanges} from '../useSourceChanges';
 vi.mock('../loadApp', () => ({loadSourceState: vi.fn()}));
 
 describe('useSourceChanges', () => {
+    const loadFirstSourceState = () => loadSourceState('7');
+
     const onChange = vi.fn();
 
     const watch = (initialProps: {isWatching?: boolean; sha256?: string} = {}) =>
         renderHook(
             ({isWatching = true, sha256}: {isWatching?: boolean; sha256?: string}) =>
-                useSourceChanges({instanceId: '7', isWatching, onChange, sha256}),
+                useSourceChanges({isWatching, loadSourceState: loadFirstSourceState, onChange, sha256}),
             {initialProps}
         );
 
