@@ -16,14 +16,73 @@
 
 package com.bytechef.platform.component.jdbc;
 
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+
+/**
+ * @author Ivica Cardic
+ */
+@ExtendWith(ObjectMapperSetupExtension.class)
 public class DataSourceFactoryTest {
 
-    @Disabled
+    private static final String MYSQL_URL_TEMPLATE = "jdbc:mysql://{host}:{port}/{database}";
+    private static final String ORACLE_URL_TEMPLATE = "jdbc:oracle:thin:@{host}:{port}:{database}";
+
     @Test
     public void testGetDataSource() {
-        // TODO
+        SingleConnectionDataSource dataSource = getDataSource("localhost", "shop?useSSL=true");
+
+        assertThat(dataSource.getUrl()).isEqualTo("jdbc:mysql://localhost:3306/shop?useSSL=true");
+    }
+
+    @Test
+    public void testGetDataSourceRejectsDatabaseWithUnsupportedOption() {
+        assertThatThrownBy(() -> getDataSource("localhost", "shop?unsupportedOption=true"))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    public void testGetDataSourceRejectsHostWithOption() {
+        assertThatThrownBy(() -> getDataSource("localhost/shop?unsupportedOption=true&x=", "shop"))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    public void testGetDataSourceRejectsPortWithOption() {
+        assertThatThrownBy(
+            () -> getDataSource(MYSQL_URL_TEMPLATE, "localhost", "3306/shop?unsupportedOption=true&x=", "shop"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    public void testGetDataSourceWithOracleTemplate() {
+        SingleConnectionDataSource dataSource = getDataSource(ORACLE_URL_TEMPLATE, "localhost", "1521", "XE");
+
+        assertThat(dataSource.getUrl()).isEqualTo("jdbc:oracle:thin:@localhost:1521:XE");
+    }
+
+    @Test
+    public void testGetDataSourceWithoutPort() {
+        SingleConnectionDataSource dataSource = getDataSource(ORACLE_URL_TEMPLATE, "localhost", "", "XE");
+
+        assertThat(dataSource.getUrl()).isEqualTo("jdbc:oracle:thin:@localhost:XE");
+    }
+
+    private static SingleConnectionDataSource getDataSource(String host, String database) {
+        return getDataSource(MYSQL_URL_TEMPLATE, host, "3306", database);
+    }
+
+    private static SingleConnectionDataSource getDataSource(
+        String urlTemplate, String host, String port, String database) {
+
+        return DataSourceFactory.getDataSource(
+            Map.of("host", host, "port", port, "database", database, "username", "user", "password", "password"),
+            urlTemplate, "com.mysql.jdbc.Driver");
     }
 }

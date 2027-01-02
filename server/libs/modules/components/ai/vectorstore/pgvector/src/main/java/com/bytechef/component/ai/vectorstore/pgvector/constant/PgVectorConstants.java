@@ -21,10 +21,13 @@ import static com.bytechef.component.definition.Authorization.USERNAME;
 
 import com.bytechef.component.ai.vectorstore.JdbcVectorStore;
 import com.bytechef.component.ai.vectorstore.pgvector.util.AdditionalColumnsPgVectorStore;
+import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.component.jdbc.util.JdbcUrlUtils;
 import java.util.Map;
+import org.postgresql.Driver;
 import org.springframework.ai.vectorstore.pgvector.PgVectorStore;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.SimpleDriverDataSource;
 
 /**
  * @author Marko Krišković
@@ -42,13 +45,7 @@ public class PgVectorConstants {
     public static final String URL = "url";
 
     public static final JdbcVectorStore VECTOR_STORE = (inputParameters, connectionParameters, embeddingModel) -> {
-        DriverManagerDataSource dataSource = new DriverManagerDataSource();
-
-        dataSource.setUrl(connectionParameters.getRequiredString(URL));
-        dataSource.setUsername(connectionParameters.getRequiredString(USERNAME));
-        dataSource.setPassword(connectionParameters.getRequiredString(PASSWORD));
-
-        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(createDataSource(connectionParameters));
 
         PgVectorStore.PgVectorStoreBuilder builder = PgVectorStore.builder(jdbcTemplate, embeddingModel)
             .dimensions(connectionParameters.getRequiredInteger(DIMENSIONS))
@@ -73,6 +70,13 @@ public class PgVectorConstants {
 
         return vectorStore;
     };
+
+    static SimpleDriverDataSource createDataSource(Parameters connectionParameters) {
+        return new SimpleDriverDataSource(
+            new Driver(),
+            JdbcUrlUtils.validateUrl(connectionParameters.getRequiredString(URL), JdbcUrlUtils.POSTGRESQL_URL_PREFIX),
+            connectionParameters.getRequiredString(USERNAME), connectionParameters.getRequiredString(PASSWORD));
+    }
 
     private PgVectorConstants() {
     }
