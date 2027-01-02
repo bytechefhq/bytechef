@@ -38,6 +38,7 @@ import {
 import {useMemo, useState} from 'react';
 import {Link} from 'react-router-dom';
 
+import AppsInClaude from './components/AppsInClaude';
 import ManagementMcpToolGroupList from './components/ManagementMcpToolGroupList';
 import ManagementMcpToolGroupSheet from './components/ManagementMcpToolGroupSheet';
 import useManagementMcpTools from './hooks/useManagementMcpTools';
@@ -103,6 +104,8 @@ const McpServer = () => {
 
     const embedded = currentType === PlatformType.EMBEDDED;
 
+    const canonicalUrl = canonicalUrlData?.managementMcpServerCanonicalUrl;
+
     const secretUrl = showSecretUrl ? secretUrlData?.managementMcpServerUrl : undefined;
 
     const automationSection = useMemo(
@@ -141,14 +144,20 @@ const McpServer = () => {
                 </div>
 
                 <TabsContent className="space-y-8" value="connect">
-                    {canonicalUrlData?.managementMcpServerCanonicalUrl && (
+                    {canonicalUrl && (
                         <McpConnectPanel
                             apiKeyAlternative={ADMIN_SCRIPT_API_KEY_ALTERNATIVE}
                             apiKeySource={embedded ? EMBEDDED_API_KEY_SOURCE : AUTOMATION_API_KEY_SOURCE}
                             bytechefSkills={!embedded}
-                            mcpServerUrl={canonicalUrlData.managementMcpServerCanonicalUrl}
+                            mcpServerUrl={canonicalUrl}
                             sensitive={false}
                         />
+                    )}
+
+                    {canonicalUrl && !embedded && (
+                        <EEVersion hidden>
+                            <AppsInClaude mcpServerUrl={canonicalUrl} />
+                        </EEVersion>
                     )}
 
                     {secretUrl && (

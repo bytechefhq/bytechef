@@ -33,9 +33,10 @@ afterEach(() => {
 });
 
 it('should render the client id and a label for each requested scope', () => {
-    renderOAuth2Consent('?client_id=my-client&scope=mcp:automation mcp:management&state=xyz');
+    renderOAuth2Consent('?client_id=my-client&scope=mcp:apps mcp:automation mcp:management&state=xyz');
 
     expect(screen.getByText('my-client')).toBeInTheDocument();
+    expect(screen.getByText('Show your apps in Claude')).toBeInTheDocument();
     expect(screen.getByText('Access the Automation MCP server')).toBeInTheDocument();
     expect(screen.getByText('Access the Management MCP server')).toBeInTheDocument();
 });
