@@ -215,6 +215,28 @@ describe('AgentDialog with a required schedule', () => {
         expect(createAgentMock).not.toHaveBeenCalled();
     });
 
+    it('creates a second agent from the same dialog', async () => {
+        createAgentMock.mockImplementation((_variables, options) => options?.onSuccess?.({createAiAgent: {id: '42'}}));
+
+        renderRequiredDialog();
+
+        for (const [index, title] of ['Agent1', 'Agent2'].entries()) {
+            fireEvent.change(screen.getByPlaceholderText('Enter agent title'), {target: {value: title}});
+            fireEvent.change(screen.getByLabelText('Prompt'), {target: {value: 'Summarise yesterday'}});
+            fireEvent.change(screen.getByLabelText('Time'), {target: {value: '09:30'}});
+            fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+            await waitFor(() => expect(createAgentMock).toHaveBeenCalledTimes(index + 1));
+        }
+
+        expect(createAgentMock.mock.calls[1][0].input).toEqual({
+            description: '',
+            projectId: undefined,
+            title: 'Agent2',
+            workspaceId: '1',
+        });
+    });
+
     it('returns to the page it was opened from instead of the new agent', async () => {
         createAgentMock.mockImplementation((_variables, options) => options?.onSuccess?.({createAiAgent: {id: '42'}}));
 

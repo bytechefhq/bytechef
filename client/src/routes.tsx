@@ -81,6 +81,7 @@ import {Navigate, createBrowserRouter, redirect, useLocation} from 'react-router
 const App = lazy(() => import('@/App'));
 const AccountProfile = lazy(() => import('@/pages/account/settings/AccountProfile'));
 const AiHub = lazy(() => import('@/ee/pages/automation/ai-hub/AiHub'));
+const AiHubScheduledAgents = lazy(() => import('@/ee/pages/automation/ai-hub/scheduled/AiHubScheduledAgents'));
 const AiHubSettings = lazy(() => import('@/ee/pages/automation/ai-hub/settings/AiHubSettings'));
 const AiSkills = lazy(() => import('@/pages/automation/ai/skills/AiSkills'));
 const AiSkills2 = lazy(() => import('@/pages/automation/ai/skills2/AiSkills2'));
@@ -1659,6 +1660,20 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'ai-hub/chats/:chatId',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <EEVersion>
+                                                <AiHubEnabled>
+                                                    <LazyLoadWrapper>
+                                                        <AiHubScheduledAgents />
+                                                    </LazyLoadWrapper>
+                                                </AiHubEnabled>
+                                            </EEVersion>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'ai-hub/scheduled',
                                 },
                                 {
                                     element: (

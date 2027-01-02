@@ -27,11 +27,13 @@ import {
     useAiHubRunStateStore,
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {AiHubChatStatus, useAiHubChatsQuery} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {
     ArchiveIcon,
     ArchiveRestoreIcon,
+    CalendarClockIcon,
     ChevronLeftIcon,
     Loader2Icon,
     MessageCircleQuestionIcon,
@@ -300,6 +302,7 @@ const AiHubChatsSidebar = () => {
     );
 
     const isOnNewChat = pathname === '/automation/ai-hub';
+    const isOnScheduledTasks = pathname === '/automation/ai-hub/scheduled';
 
     useEffect(() => {
         setVisibleCount(CHATS_PAGE_SIZE);
@@ -319,6 +322,20 @@ const AiHubChatsSidebar = () => {
 
                     <span>New Chat</span>
                 </Link>
+
+                {currentEnvironmentId === DEVELOPMENT_ENVIRONMENT && (
+                    <Link
+                        className={twMerge(
+                            'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground',
+                            isOnScheduledTasks && 'bg-accent font-semibold text-foreground'
+                        )}
+                        to="/automation/ai-hub/scheduled"
+                    >
+                        <CalendarClockIcon className="size-4 shrink-0 text-muted-foreground" />
+
+                        <span>Scheduled Tasks</span>
+                    </Link>
+                )}
             </div>
 
             <div className="flex items-center justify-between gap-2 px-2">
@@ -371,7 +388,7 @@ const AiHubChatsSidebar = () => {
                     {visibleChats.map((chat) => (
                         <ChatItem
                             chat={chat}
-                            isCurrent={currentChatId === chat.id}
+                            isCurrent={!isOnScheduledTasks && currentChatId === chat.id}
                             isRunningOnServer={runningChatIds.has(chat.id)}
                             key={chat.id}
                             onArchive={() => chatActions.archiveChat(chat)}

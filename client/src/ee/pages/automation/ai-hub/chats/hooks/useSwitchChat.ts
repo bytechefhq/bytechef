@@ -63,7 +63,7 @@ import {fetcher} from '@/shared/middleware/graphqlFetcher';
 import {ThreadMessageLike} from '@assistant-ui/react';
 import {QueryClient, useQueryClient} from '@tanstack/react-query';
 import {useCallback} from 'react';
-import {useNavigate} from 'react-router-dom';
+import {useLocation, useNavigate} from 'react-router-dom';
 
 type AiHubChatMessageType = AiHubChatMessagesQuery['aiHubChatMessages'][number];
 
@@ -894,6 +894,7 @@ export function useSwitchChat() {
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const navigate = useNavigate();
+    const {pathname} = useLocation();
     const queryClient = useQueryClient();
 
     return useCallback(
@@ -902,17 +903,18 @@ export function useSwitchChat() {
                 return false;
             }
 
+            const chatPath = `/automation/ai-hub/chats/${chat.id}`;
+
             if (
+                pathname === chatPath &&
                 aiHubStore.getState().chatId === chat.threadId &&
                 aiHubChatsStore.getState().currentChatId === chat.id
             ) {
                 return true;
             }
 
-            return showChat(chat, currentWorkspaceId, queryClient, () =>
-                navigate(`/automation/ai-hub/chats/${chat.id}`)
-            );
+            return showChat(chat, currentWorkspaceId, queryClient, () => navigate(chatPath));
         },
-        [currentWorkspaceId, navigate, queryClient]
+        [currentWorkspaceId, navigate, pathname, queryClient]
     );
 }

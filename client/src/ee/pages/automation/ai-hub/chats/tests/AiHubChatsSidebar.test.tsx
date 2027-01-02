@@ -13,6 +13,7 @@ import AiHubChatsSidebar, {CHATS_PAGE_SIZE, getChatsPage} from '../AiHubChatsSid
 
 const {
     aiHubRunningChatIdsMock,
+    environmentIdRef,
     generateAiHubChatTitleMock,
     liveWorkflowLabelRef,
     mockChatsDataRef,
@@ -22,6 +23,7 @@ const {
     useAiHubChatsQueryMock,
 } = vi.hoisted(() => ({
     aiHubRunningChatIdsMock: vi.fn(),
+    environmentIdRef: {current: 0},
     generateAiHubChatTitleMock: vi.fn(),
     liveWorkflowLabelRef: {current: null as string | null},
     mockChatsDataRef: {current: [] as AiHubChatI[]},
@@ -44,7 +46,7 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
 }));
 vi.mock('@/shared/stores/useEnvironmentStore', () => ({
     useEnvironmentStore: (selector: (state: {currentEnvironmentId: number}) => unknown) =>
-        selector({currentEnvironmentId: 2}),
+        selector({currentEnvironmentId: environmentIdRef.current}),
 }));
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
     const {useMutation, useQuery} = await import('@tanstack/react-query');
@@ -179,13 +181,45 @@ describe('AiHubChatsSidebar', () => {
         expect(screen.getAllByRole('tooltip')).toHaveLength(1);
     });
 
-    it('renders New Chat and nothing from the dropped menus', () => {
+    it('renders New Chat, Scheduled Tasks and nothing from the dropped menus', () => {
         renderSidebar();
 
         expect(screen.getByRole('link', {name: 'New Chat'})).toHaveAttribute('href', '/automation/ai-hub');
-        expect(screen.queryByText('Scheduled')).toBeNull();
+        expect(screen.getByRole('link', {name: 'Scheduled Tasks'})).toHaveAttribute(
+            'href',
+            '/automation/ai-hub/scheduled'
+        );
         expect(screen.queryByText('More')).toBeNull();
         expect(screen.queryByText('Shared with me')).toBeNull();
+    });
+
+    it('offers Scheduled Tasks only in the Development environment', () => {
+        environmentIdRef.current = 2;
+
+        renderSidebar();
+
+        expect(screen.getByRole('link', {name: 'New Chat'})).toBeInTheDocument();
+        expect(screen.queryByRole('link', {name: 'Scheduled Tasks'})).not.toBeInTheDocument();
+
+        environmentIdRef.current = 0;
+    });
+
+    it('marks Scheduled Tasks instead of the open chat on the Scheduled Tasks page', () => {
+        mockChatsDataRef.current = [buildChat({id: 3, title: 'Open chat'})];
+
+        aiHubChatsStore.getState().setCurrentChatId(3);
+
+        const {container, unmount} = renderSidebar('/automation/ai-hub/chats/3');
+
+        expect(container.querySelectorAll('.bg-accent')).toHaveLength(1);
+        expect(screen.getByRole('link', {name: 'Scheduled Tasks'})).not.toHaveClass('bg-accent');
+
+        unmount();
+
+        const {container: scheduledContainer} = renderSidebar('/automation/ai-hub/scheduled');
+
+        expect(scheduledContainer.querySelectorAll('.bg-accent')).toHaveLength(1);
+        expect(screen.getByRole('link', {name: 'Scheduled Tasks'})).toHaveClass('bg-accent');
     });
 
     it('lists the active chats of the current workspace and environment', () => {
@@ -194,7 +228,7 @@ describe('AiHubChatsSidebar', () => {
         renderSidebar();
 
         expect(useAiHubChatsQueryMock).toHaveBeenCalledWith({
-            environment: 2,
+            environment: 0,
             status: AiHubChatStatus.Active,
             workspaceId: '1',
         });
@@ -247,7 +281,7 @@ describe('AiHubChatsSidebar', () => {
 
         expect(aiHubChatsStore.getState().activeFilter).toBe(AiHubChatStatus.Archived);
         expect(useAiHubChatsQueryMock).toHaveBeenLastCalledWith({
-            environment: 2,
+            environment: 0,
             status: AiHubChatStatus.Archived,
             workspaceId: '1',
         });
@@ -319,7 +353,7 @@ describe('AiHubChatsSidebar', () => {
 
         await waitFor(() => expect(screen.getAllByLabelText('Chat is running')).toHaveLength(2));
 
-        expect(aiHubRunningChatIdsMock).toHaveBeenCalledWith({environment: 2, workspaceId: '1'});
+        expect(aiHubRunningChatIdsMock).toHaveBeenCalledWith({environment: 0, workspaceId: '1'});
 
         aiHubRunningChatIdsMock.mockResolvedValue({aiHubRunningChatIds: ['2']});
 
