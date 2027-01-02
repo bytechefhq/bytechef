@@ -99,7 +99,7 @@ const CopyButton = ({
         <Tooltip>
             <TooltipTrigger asChild>{button}</TooltipTrigger>
 
-            <TooltipContent>{tooltip}</TooltipContent>
+            <TooltipContent>{ copied ? 'Copied!' : tooltip}</TooltipContent>
         </Tooltip>
     );
 };
