@@ -3,7 +3,13 @@ import {afterEach, describe, expect, it} from 'vitest';
 
 import {createTestRuntime, stopTestRuntime} from './testRuntime';
 
-async function renderView(view: string, state = `''`) {
+import type {DownloadMessageType} from '../protocol';
+
+const WRONG_ADDRESS_MESSAGE =
+    'A link needs a full address that starts with https:, http: or mailto:, has at most 2,000 characters and no user ' +
+    'name or password.';
+
+async function startView(view: string, state = `''`) {
     const runtime = await createTestRuntime();
 
     runtime.start(`
@@ -11,8 +17,8 @@ async function renderView(view: string, state = `''`) {
         import * as app from '@bytechef/app';
 
         const {
-            Alert, Badge, Button, Card, Checkbox, Columns, Dialog, Form, Input, Page, Row, Select, Spinner, Stack, Stat,
-            Table, Tabs, Textarea
+            Alert, Badge, Button, Card, Checkbox, Columns, Dialog, DownloadButton, Form, Input, Link, Page, Row, Select,
+            Spinner, Stack, Stat, Table, Tabs, Textarea
         } = app;
 
         export default function App() {
@@ -22,11 +28,27 @@ async function renderView(view: string, state = `''`) {
         }
     `);
 
-    await waitFor(() => expect(runtime.messages).not.toEqual([]));
+    await waitFor(() => expect(runtime.root).not.toBeEmptyDOMElement());
 
-    expect(runtime.getErrors()).toEqual([]);
+    const getDownloads = () =>
+        runtime.messages.filter((message): message is DownloadMessageType => message.kind === 'download');
 
-    return {output: runtime.root.querySelector('output')!, root: runtime.root, screen: within(runtime.root)};
+    return {
+        ...runtime,
+        answerDownload: (error?: string) =>
+            runtime.receiveMessage({error, id: getDownloads().at(-1)!.id, kind: 'result', version: 1}),
+        getDownloads,
+        output: runtime.root.querySelector('output')!,
+        screen: within(runtime.root),
+    };
+}
+
+async function renderView(view: string, state?: string) {
+    const startedView = await startView(view, state);
+
+    expect(startedView.getErrors()).toEqual([]);
+
+    return startedView;
 }
 
 describe('components', () => {
@@ -284,5 +306,235 @@ describe('components', () => {
         expect(screen.getByText('Total').parentElement).toHaveTextContent('Total0');
         expect(screen.getByText('Loading…')).toBeInTheDocument();
         expect(screen.getByText('Saving…')).toBeInTheDocument();
+    });
+
+    describe('Link', () => {
+        it('draws a link with its text or its address', async () => {
+            const {screen} = await renderView(`
+                <Link href="https://example.com/a">Read more</Link>
+                <Link href="mailto:ana@example.com" />
+            `);
+
+            const link = screen.getByRole('link', {name: 'Read more'});
+
+            expect(link.localName).toBe('a');
+            expect(link).toHaveAttribute('linkAddress', 'https://example.com/a');
+            expect(link).toHaveAttribute('tabIndex', '0');
+            expect(link).toHaveClass('app-link');
+            expect(link).not.toHaveAttribute('href');
+            expect(screen.getByRole('link', {name: 'mailto:ana@example.com'})).toBeInTheDocument();
+        });
+
+        it('shows the number 0 as its text and its address for an empty text', async () => {
+            const {screen} = await renderView(`
+                <Link href="https://example.com/zero">{0}</Link>
+                <Link href="https://example.com/empty">{''}</Link>
+            `);
+
+            expect(screen.getByRole('link', {name: '0'})).toHaveAttribute('linkAddress', 'https://example.com/zero');
+            expect(screen.getByRole('link', {name: 'https://example.com/empty'})).toBeInTheDocument();
+        });
+
+        it.each([`''`, `'  '`, 'null', 'undefined', `'n/a'`, `'www.acme.com'`])(
+            'draws only the text for the address %s',
+            async (href) => {
+                const {getErrors, root, screen} = await renderView(
+                    `<Link href={${href}}>Website</Link><Link href={${href}} /><b onClick={() => setValue('x')}>Go</b>`
+                );
+
+                expect(screen.getByText('Website', {exact: false})).toBeInTheDocument();
+                expect(root.querySelector('a')).toBeNull();
+
+                fireEvent.click(screen.getByText('Go'));
+
+                await waitFor(() => expect(root.querySelector('output')).toHaveTextContent('"x"'));
+
+                expect(getErrors()).toEqual([]);
+            }
+        );
+
+        it.each(['www.acme.com', '?', '.', '..', '...', '/', '//', '/ ', '#', '# 5', '? yes', '.5'])(
+            'shows the address "%s" as text and reports nothing',
+            async (address) => {
+                const {getErrors, root} = await renderView(`<p><Link href="${address}" /></p>`);
+
+                expect(root.querySelector('p')?.textContent).toBe(address);
+                expect(root.querySelector('a')).toBeNull();
+                expect(getErrors()).toEqual([]);
+            }
+        );
+
+        it.each(['/requests', '#top', './a', '../a', '?page=2'])(
+            'draws the text and reports the address %s once',
+            async (address) => {
+                const {getErrors, output, root, screen} = await startView(
+                    `<p><Link href="${address}">Open</Link></p><b onClick={() => setValue(value + 'x')}>Again</b>`
+                );
+
+                expect(root.querySelector('p')).toHaveTextContent('Open');
+                expect(root.querySelector('a')).toBeNull();
+
+                await waitFor(() => expect(getErrors()).toHaveLength(1));
+
+                expect(getErrors()[0]).toMatchObject({message: WRONG_ADDRESS_MESSAGE, where: 'render'});
+
+                fireEvent.click(screen.getByText('Again'));
+
+                await waitFor(() => expect(output).toHaveTextContent('"x"'));
+
+                expect(getErrors()).toHaveLength(1);
+            }
+        );
+
+        it('does not click the row of a table', async () => {
+            const {output, screen} = await renderView(`
+                <Table
+                    columns={[
+                        {key: 'name', title: 'Name'},
+                        {key: 'site', render: (row) => <Link href={row.site}>Open</Link>, title: 'Site'},
+                    ]}
+                    onRowClick={(row) => setValue(value + row.name)}
+                    rows={[{id: 1, name: 'Acme', site: 'https://example.com'}]}
+                />
+            `);
+
+            fireEvent.click(screen.getByText('Open'));
+            fireEvent.keyDown(screen.getByText('Open'), {key: 'Enter'});
+            fireEvent.click(screen.getByText('Acme'));
+
+            await waitFor(() => expect(output).toHaveTextContent(/^"Acme"$/));
+        });
+    });
+
+    describe('DownloadButton', () => {
+        const DOWNLOAD_VIEW = `
+            <DownloadButton
+                fileName="requests.csv"
+                getContent={async () => {
+                    setValue((count) => count + 1);
+
+                    return {columns: ['item'], rows: [{item: 'Desk'}]};
+                }}
+            >
+                Export
+            </DownloadButton>
+        `;
+
+        it('sends one file for two quick clicks and works again after the answer', async () => {
+            const {answerDownload, getDownloads, getErrors, output, screen} = await renderView(DOWNLOAD_VIEW, '0');
+
+            const button = screen.getByRole('button', {name: 'Export'});
+
+            expect(button).toHaveClass('app-secondary');
+            expect(button).toBeEnabled();
+            expect(button).not.toHaveAttribute('aria-busy');
+
+            fireEvent.click(button);
+            fireEvent.click(button);
+
+            await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
+
+            expect(button).toHaveAttribute('aria-busy', 'true');
+            expect(button).toBeEnabled();
+
+            await waitFor(() => expect(getDownloads()).toHaveLength(1));
+
+            expect(getDownloads()[0]).toMatchObject({
+                columns: ['item'],
+                fileName: 'requests.csv',
+                rows: [['Desk']],
+            });
+            expect(output).toHaveTextContent('1');
+
+            answerDownload();
+
+            await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'));
+
+            expect(button).not.toHaveAttribute('aria-busy');
+            expect(getDownloads()).toHaveLength(1);
+
+            fireEvent.click(button);
+
+            await waitFor(() => expect(getDownloads()).toHaveLength(2));
+
+            expect(output).toHaveTextContent('2');
+            expect(screen.queryByRole('alert')).toBeNull();
+            expect(getErrors()).toEqual([]);
+        });
+
+        it('keeps the focus and ignores clicks while it prepares', async () => {
+            const {answerDownload, getDownloads, output, screen} = await renderView(DOWNLOAD_VIEW, '0');
+
+            const button = screen.getByRole('button', {name: 'Export'});
+
+            button.focus();
+
+            fireEvent.click(button);
+
+            await waitFor(() => expect(getDownloads()).toHaveLength(1));
+
+            expect(button).toHaveFocus();
+
+            fireEvent.click(button);
+
+            answerDownload();
+
+            await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'));
+
+            expect(button).toHaveFocus();
+            expect(getDownloads()).toHaveLength(1);
+            expect(output).toHaveTextContent('1');
+        });
+
+        it('takes a variant and stays disabled', async () => {
+            const {screen} = await renderView(
+                `<DownloadButton disabled fileName="a.txt" getContent={() => ({text: 'a'})} variant="ghost">
+                    Export
+                </DownloadButton>`
+            );
+
+            expect(screen.getByRole('button', {name: 'Export'})).toBeDisabled();
+            expect(screen.getByRole('button', {name: 'Export'})).toHaveClass('app-ghost');
+        });
+
+        it('shows why the viewer refused the file until the next click', async () => {
+            const {answerDownload, getDownloads, getErrors, screen} = await renderView(DOWNLOAD_VIEW, '0');
+
+            const button = screen.getByRole('button', {name: 'Export'});
+
+            fireEvent.click(button);
+
+            await waitFor(() => expect(getDownloads()).toHaveLength(1));
+
+            answerDownload('Too many files');
+
+            await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Too many files'));
+
+            expect(button).toBeEnabled();
+            expect(getErrors()).toEqual([]);
+
+            fireEvent.click(button);
+
+            await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+        });
+
+        it.each([
+            ['throws', `() => { throw new Error('No rows'); }`, 'No rows'],
+            ['rejects', `() => Promise.reject(new Error('No rows'))`, 'No rows'],
+            ['gives something else', `() => 5`, 'getContent must return {rows, columns} or {text}.'],
+        ])('shows and reports the error when getContent %s', async (name, getContent, message) => {
+            const {getDownloads, getErrors, screen} = await renderView(
+                `<DownloadButton fileName="a.csv" getContent={${getContent}}>Export</DownloadButton>`
+            );
+
+            fireEvent.click(screen.getByRole('button', {name: 'Export'}));
+
+            await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(message));
+
+            expect(screen.getByRole('button', {name: 'Export'})).toBeEnabled();
+            expect(getErrors()).toHaveLength(1);
+            expect(getErrors()[0]).toMatchObject({message, where: 'event'});
+            expect(getDownloads()).toEqual([]);
+        });
     });
 });

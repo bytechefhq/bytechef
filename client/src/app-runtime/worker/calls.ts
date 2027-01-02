@@ -1,38 +1,52 @@
-import {type CallMessageI, type CallRequestI, PROTOCOL_VERSION, type ResultMessageI} from './protocol';
+import {
+    type CallMessageI,
+    type CallRequestI,
+    type DownloadMessageType,
+    PROTOCOL_VERSION,
+    type ResultMessageI,
+} from './protocol';
 
-interface PendingCallI {
+import type {DownloadContentType} from '../shared/download';
+
+type RequestType = (CallRequestI & {kind: 'call'}) | (DownloadContentType & {kind: 'download'});
+
+interface PendingRequestI {
     reject: (error: Error) => void;
     resolve: (value: unknown) => void;
 }
 
-const pendingCalls = new Map<number, PendingCallI>();
+const pendingRequests = new Map<number, PendingRequestI>();
 
-let lastCallId = 0;
+let lastRequestId = 0;
 
 export function callServer(request: CallRequestI): Promise<unknown> {
-    return new Promise((resolve, reject) => {
-        const id = ++lastCallId;
+    return sendRequest({...request, kind: 'call'});
+}
 
-        const message: CallMessageI = {...request, id, kind: 'call', version: PROTOCOL_VERSION};
+export function sendRequest(request: RequestType): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+        const id = ++lastRequestId;
+
+        const message: CallMessageI | DownloadMessageType = {...request, id, version: PROTOCOL_VERSION};
 
         self.postMessage(message);
 
-        pendingCalls.set(id, {reject, resolve});
+        pendingRequests.set(id, {reject, resolve});
     });
 }
 
-export function settleCall({error, id, value}: ResultMessageI) {
-    const pendingCall = pendingCalls.get(id);
+export function settleRequest({error, id, value}: ResultMessageI) {
+    const pendingRequest = pendingRequests.get(id);
 
-    if (!pendingCall) {
+    if (!pendingRequest) {
         return;
     }
 
-    pendingCalls.delete(id);
+    pendingRequests.delete(id);
 
     if (error === undefined) {
-        pendingCall.resolve(value);
+        pendingRequest.resolve(value);
     } else {
-        pendingCall.reject(new Error(error));
+        pendingRequest.reject(new Error(error));
     }
 }

@@ -26,4 +26,13 @@ describe('guide', () => {
             exportNames.filter((name) => name.startsWith('use'))
         );
     });
+
+    it('says what a link and a file accept', () => {
+        const words = guide.replace(/\s+/g, ' ');
+
+        expect(words).toContain(
+            "A link to ByteChef doesn't open; anything that isn't a full address is shown as text."
+        );
+        expect(words).toContain('`{text}`, a string such as `JSON.stringify(rows)`, for `.txt` and `.json`');
+    });
 });

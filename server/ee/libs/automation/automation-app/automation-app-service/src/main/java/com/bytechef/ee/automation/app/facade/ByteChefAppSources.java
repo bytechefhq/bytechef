@@ -29,11 +29,12 @@ final class ByteChefAppSources {
     }
 
     static ByteChefAppSourceDTO toByteChefAppSourceDTO(
-        App app, AppInstance appInstance, ByteChefAppSourceContent content, UserService userService) {
+        App app, AppInstance appInstance, ByteChefAppSourceContent content, @Nullable String publicUrl,
+        UserService userService) {
 
         return new ByteChefAppSourceDTO(
             content.toText(), content.getSha256(), app.getName(), appInstance.getEnvironment(),
-            fetchOwnerName(app, userService));
+            fetchOwnerName(app, userService), publicUrl);
     }
 
     private static @Nullable String fetchOwnerName(App app, UserService userService) {

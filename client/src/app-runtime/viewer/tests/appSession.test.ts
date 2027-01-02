@@ -1,8 +1,10 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {DOWNLOAD_TOO_LARGE_MESSAGE} from '../../shared/download';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from '../appSession';
 import {CallError} from '../callSender';
 
+import type {DownloadContentType} from '../../shared/download';
 import type {CallRequestI} from '../../worker/protocol';
 
 const WORKER_CODE = 'worker code';
@@ -14,6 +16,8 @@ describe('startAppSession', () => {
     let frame: HTMLIFrameElement;
     let frameWindow: Window;
     let isAnsweringPings: boolean;
+    let onDownload: ReturnType<typeof vi.fn<(content: DownloadContentType) => void>>;
+    let openedLinks: string[];
     let renderedCount: number;
     let reports: AppReportI[];
     let sendCall: ReturnType<typeof vi.fn<(call: CallRequestI) => Promise<unknown>>>;
@@ -39,6 +43,8 @@ describe('startAppSession', () => {
         container = document.body.appendChild(document.createElement('div'));
         ends = [];
         isAnsweringPings = true;
+        onDownload = vi.fn<(content: DownloadContentType) => void>();
+        openedLinks = [];
         renderedCount = 0;
         reports = [];
         sendCall = vi.fn(async () => ({rows: [], total: 0}));
@@ -48,7 +54,9 @@ describe('startAppSession', () => {
             container,
             frameDocument: '<!doctype html><title>app</title>',
             onCallError: (error) => callErrors.push(error),
+            onDownload,
             onEnd: (end) => ends.push(end),
+            onOpenLink: (address) => openedLinks.push(address),
             onRendered: () => renderedCount++,
             onReport: (report) => reports.push(report),
             sendCall,
@@ -169,6 +177,145 @@ describe('startAppSession', () => {
         receive({kind: 'rendered', version: 1});
 
         expect(renderedCount).toBe(0);
+    });
+
+    it('passes the address of a link on while the app runs', () => {
+        const message = {address: 'https://example.com', kind: 'openLink', version: 1};
+
+        receive(message);
+
+        expect(openedLinks).toEqual([]);
+
+        receiveReady();
+        receive(message, window);
+
+        expect(openedLinks).toEqual([]);
+
+        receive(message);
+
+        expect(openedLinks).toEqual(['https://example.com']);
+
+        session.stop();
+
+        receive(message);
+
+        expect(openedLinks).toEqual(['https://example.com']);
+    });
+
+    it.each([undefined, null, 5, {}, ['https://example.com']])(
+        'ignores the address %j of a link, which is not text',
+        (address) => {
+            receiveReady();
+            receive({address, kind: 'openLink', version: 1});
+
+            expect(openedLinks).toEqual([]);
+        }
+    );
+
+    describe('downloads', () => {
+        const createDownload = (fields: Record<string, unknown> = {}) => ({
+            fileName: 'notes.txt',
+            id: 3,
+            kind: 'download',
+            text: 'a',
+            version: 1,
+            ...fields,
+        });
+
+        it('passes on the known fields of a file and answers without an error', async () => {
+            receiveReady();
+            receive(createDownload({hidden: 'x'}));
+            receive({
+                columns: ['Item'],
+                fileName: 'requests.csv',
+                id: 4,
+                kind: 'download',
+                rows: [['Desk']],
+                version: 1,
+            });
+
+            await settle();
+
+            expect(onDownload.mock.calls).toStrictEqual([
+                [{fileName: 'notes.txt', text: 'a'}],
+                [{columns: ['Item'], fileName: 'requests.csv', rows: [['Desk']]}],
+            ]);
+            expect(getResults()).toStrictEqual([
+                {id: 3, kind: 'result', version: 1},
+                {id: 4, kind: 'result', version: 1},
+            ]);
+            expect(sendCall).not.toHaveBeenCalled();
+        });
+
+        it('answers with the error of a file that cannot be prepared', async () => {
+            onDownload.mockImplementation(() => {
+                throw new Error('This file cannot be prepared.');
+            });
+
+            receiveReady();
+            receive(createDownload());
+
+            await settle();
+
+            expect(getResults()).toEqual([{error: 'This file cannot be prepared.', id: 3, kind: 'result', version: 1}]);
+            expect(callErrors).toEqual([]);
+            expect(reports).toEqual([]);
+        });
+
+        it.each([
+            ['holds too much text', {text: 'a'.repeat(5_242_881)}],
+            ['holds no text', {text: 5}],
+            ['has no name', {fileName: ''}],
+        ])('refuses a file that %s', async (_, fields) => {
+            receiveReady();
+            receive(createDownload(fields));
+
+            await settle();
+
+            expect(onDownload).not.toHaveBeenCalled();
+            expect(getResults()).toEqual([{error: DOWNLOAD_TOO_LARGE_MESSAGE, id: 3, kind: 'result', version: 1}]);
+            expect(callErrors).toEqual([]);
+            expect(reports).toEqual([]);
+            expect(sendCall).not.toHaveBeenCalled();
+        });
+
+        it.each([undefined, '3', 1.5, 2 ** 53])('ignores a file with the id %s', async (id) => {
+            receiveReady();
+            receive(createDownload({id}));
+
+            await settle();
+
+            expect(onDownload).not.toHaveBeenCalled();
+            expect(getResults()).toEqual([]);
+        });
+
+        it('takes files only from its frame and only while the app runs', async () => {
+            receive(createDownload());
+
+            receiveReady();
+            receive(createDownload(), window);
+
+            session.stop();
+
+            receive(createDownload());
+
+            await settle();
+
+            expect(onDownload).not.toHaveBeenCalled();
+            expect(getResults()).toEqual([]);
+        });
+
+        it('sends no answer when the app is stopped while it is prepared', async () => {
+            onDownload.mockImplementation(() => session.stop());
+
+            receiveReady();
+            receive(createDownload());
+
+            await settle();
+
+            expect(onDownload).toHaveBeenCalledTimes(1);
+            expect(getResults()).toEqual([]);
+        });
     });
 
     it('sends calls with their known fields and gives the answer back unchanged', async () => {

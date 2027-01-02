@@ -10,6 +10,7 @@ export interface LoadedAppI {
     appName: string;
     environment: string;
     ownerName?: string;
+    publicUrl?: string;
     sha256: string;
     source: string;
     user: AppUserI;
@@ -26,7 +27,7 @@ export async function loadApp(instanceId: string, mode: ViewerModeType): Promise
 
     const app = await getJson(`${INSTANCES_URL}/${instanceId}/${mode === 'preview' ? 'source' : 'published-source'}`);
 
-    const {appName, environment, ownerName, sha256, source} = app;
+    const {appName, environment, ownerName, publicUrl, sha256, source} = app;
 
     if (
         typeof appName !== 'string' ||
@@ -41,7 +42,15 @@ export async function loadApp(instanceId: string, mode: ViewerModeType): Promise
         throw new Error('The source of the app does not match its checksum, so it was not started.');
     }
 
-    return {appName, environment, ...(typeof ownerName === 'string' && {ownerName}), sha256, source, user};
+    return {
+        appName,
+        environment,
+        ...(typeof ownerName === 'string' && {ownerName}),
+        ...(typeof publicUrl === 'string' && {publicUrl}),
+        sha256,
+        source,
+        user,
+    };
 }
 
 async function getJson(url: string): Promise<Record<string, unknown>> {

@@ -120,7 +120,8 @@ textarea {
 .app-ghost {
     background: none;
 }
-.app-button:disabled {
+.app-button:disabled,
+.app-button[aria-disabled='true'] {
     opacity: 0.5;
     cursor: default;
 }
@@ -146,6 +147,11 @@ th {
 }
 .app-clickable:hover {
     background: #f3f5f8;
+}
+.app-link {
+    color: #2563eb;
+    cursor: pointer;
+    text-decoration: underline;
 }
 .app-muted {
     color: #59636e;

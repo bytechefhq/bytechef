@@ -118,7 +118,9 @@ import org.springframework.transaction.support.TransactionTemplate;
     classes = {
         AppIntTestConfiguration.class, ByteChefAppSourceFacadeIntTest.AssetFileConfiguration.class
     },
-    properties = "bytechef.asset-file.enabled=true")
+    properties = {
+        "bytechef.asset-file.enabled=true", "bytechef.public-url=https://bytechef.example.com"
+    })
 @ExtendWith(OutputCaptureExtension.class)
 @Import(PostgreSQLContainerConfiguration.class)
 @RecordApplicationEvents
@@ -251,7 +253,9 @@ class ByteChefAppSourceFacadeIntTest {
         ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(appInstanceId);
 
         assertThat(runnableDraft).isEqualTo(
-            new ByteChefAppSourceDTO(SOURCE, sha256(SOURCE), "requests-app", Environment.DEVELOPMENT, null));
+            new ByteChefAppSourceDTO(
+                SOURCE, sha256(SOURCE), "requests-app", Environment.DEVELOPMENT, null,
+                "https://bytechef.example.com"));
     }
 
     @Test
