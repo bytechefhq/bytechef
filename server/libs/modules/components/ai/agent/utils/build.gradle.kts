@@ -25,6 +25,7 @@ dependencies {
     testImplementation("org.mockito:mockito-core")
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-api"))
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-service"))
+    testImplementation(project(":server:libs:core:evaluator:evaluator-api"))
     testImplementation(project(":server:libs:core:file-storage:file-storage-filesystem-impl"))
     testImplementation(project(":server:libs:platform:platform-ai:platform-ai-auto-memory:platform-ai-auto-memory-repository:platform-ai-auto-memory-repository-file-storage"))
     testImplementation(project(":server:libs:platform:platform-ai:platform-ai-auto-memory:platform-ai-auto-memory-service"))

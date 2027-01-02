@@ -138,7 +138,7 @@ class WebhookBridgeAgentTest {
         createAgent().runAgent(parametersOf(buildInput("hello")), subscriber);
 
         assertThat(captureRunError()).contains("kind mismatch");
-        verify(executor, never()).executeSync(any(), any(), any());
+        verify(executor, never()).executeSync(any(), any(), any(LongConsumer.class));
     }
 
     @Test
@@ -155,7 +155,7 @@ class WebhookBridgeAgentTest {
             .contains("Re-enable");
         verify(subscriber, timeout(2000)).onRunFinalized(any());
         verifyNoInteractions(jobFacade);
-        verify(executor, never()).executeSync(any(), any(), any());
+        verify(executor, never()).executeSync(any(), any(), any(LongConsumer.class));
         verify(executor, never()).stream(any(), any(), any(), any());
     }
 
@@ -248,7 +248,7 @@ class WebhookBridgeAgentTest {
 
         when(executor.getWebhookTriggerFlags(any(WorkflowExecutionId.class)))
             .thenReturn(new WebhookTriggerFlags(false, true, false, false, false));
-        when(executor.executeSync(any(), any(), any())).thenReturn(Map.of("message", "done"));
+        when(executor.executeSync(any(), any(), any(LongConsumer.class))).thenReturn(Map.of("message", "done"));
 
         Logger bridgeLogger = (Logger) LoggerFactory.getLogger(WebhookBridgeAgent.class);
         Level originalLevel = bridgeLogger.getLevel();
@@ -277,7 +277,7 @@ class WebhookBridgeAgentTest {
     void testSyncPathCallsExecuteSyncDirectly() throws AGUIException {
         givenSyncChat();
 
-        when(executor.executeSync(any(), any(), any())).thenReturn(Map.of("message", "done"));
+        when(executor.executeSync(any(), any(), any(LongConsumer.class))).thenReturn(Map.of("message", "done"));
 
         createAgent().runAgent(parametersOf(buildInput("hi")), subscriber);
 
@@ -291,7 +291,7 @@ class WebhookBridgeAgentTest {
     void testPersistsTheUserMessageUnderItsClientMessageId() throws AGUIException {
         givenSyncChat();
 
-        when(executor.executeSync(any(), any(), any())).thenReturn(Map.of("message", "done"));
+        when(executor.executeSync(any(), any(), any(LongConsumer.class))).thenReturn(Map.of("message", "done"));
 
         String userMessageId = "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b";
 
@@ -312,7 +312,8 @@ class WebhookBridgeAgentTest {
     void testSyncExecutionFailureEndsWithARunError() throws AGUIException {
         givenSyncChat();
 
-        when(executor.executeSync(any(), any(), any())).thenThrow(new IllegalStateException("Workflow blew up"));
+        when(executor.executeSync(any(), any(), any(LongConsumer.class)))
+            .thenThrow(new IllegalStateException("Workflow blew up"));
 
         createAgent().runAgent(parametersOf(buildInput("hi")), subscriber);
 
@@ -372,7 +373,7 @@ class WebhookBridgeAgentTest {
     void testEmptyOutputCompletesWithTheFallbackReply() throws AGUIException {
         givenSyncChat();
 
-        when(executor.executeSync(any(), any(), any())).thenReturn(Map.of());
+        when(executor.executeSync(any(), any(), any(LongConsumer.class))).thenReturn(Map.of());
 
         createAgent().runAgent(parametersOf(buildInput("hi")), subscriber);
 
@@ -399,7 +400,7 @@ class WebhookBridgeAgentTest {
         createAgent().runAgent(parametersOf(buildInput("send the email")), subscriber);
 
         verify(executor, timeout(2000)).stream(any(), any(), any(), any());
-        verify(executor, never()).executeSync(any(), any(), any());
+        verify(executor, never()).executeSync(any(), any(), any(LongConsumer.class));
     }
 
     @Test
@@ -451,7 +452,7 @@ class WebhookBridgeAgentTest {
     void testSyncPathPersistsTheWorkflowQuestionWithTheTurn() throws AGUIException {
         givenSyncChat();
 
-        when(executor.executeSync(any(), any(), any())).thenReturn(workflowQuestionOutputs());
+        when(executor.executeSync(any(), any(), any(LongConsumer.class))).thenReturn(workflowQuestionOutputs());
 
         createAgent().runAgent(parametersOf(buildInput("book a room")), subscriber);
 
@@ -603,7 +604,7 @@ class WebhookBridgeAgentTest {
 
         givenSyncChat();
 
-        when(executor.executeSync(any(), any(), any())).thenAnswer(invocation -> {
+        when(executor.executeSync(any(), any(), any(LongConsumer.class))).thenAnswer(invocation -> {
             LongConsumer jobIdListener = invocation.getArgument(2);
 
             jobIdListener.accept(77L);
@@ -701,7 +702,7 @@ class WebhookBridgeAgentTest {
     void testResumeLinkOfAnotherTenantsChatWithTheSameIdIsNotConsumed() throws AGUIException {
         givenSyncChat();
 
-        when(executor.executeSync(any(), any(), any())).thenReturn(Map.of("message", "fresh run"));
+        when(executor.executeSync(any(), any(), any(LongConsumer.class))).thenReturn(Map.of("message", "fresh run"));
 
         String otherTenantThreadId = "a1b2c3d4-0000-4000-8000-0000000000ff";
 
@@ -710,7 +711,7 @@ class WebhookBridgeAgentTest {
         createAgent().runAgent(parametersOf(buildInput("hi")), subscriber);
 
         assertThat(captureAssistantReply()).isEqualTo("fresh run");
-        verify(executor).executeSync(any(), any(), any());
+        verify(executor).executeSync(any(), any(), any(LongConsumer.class));
         assertThat(webhookResumeRegistry.consume(otherTenantThreadId)).isEqualTo("https://tenant-a.example.com/resume");
     }
 
@@ -746,7 +747,7 @@ class WebhookBridgeAgentTest {
     void testFinishedTurnReleasesTheThreadInTheRunRegistry() throws AGUIException, InterruptedException {
         givenSyncChat();
 
-        when(executor.executeSync(any(), any(), any())).thenReturn(Map.of("message", "done"));
+        when(executor.executeSync(any(), any(), any(LongConsumer.class))).thenReturn(Map.of("message", "done"));
 
         InFlightAiHubRunRegistry.InFlightRun run = inFlightAiHubRunRegistry.tryStart(THREAD_ID, RUN_ID)
             .orElseThrow();

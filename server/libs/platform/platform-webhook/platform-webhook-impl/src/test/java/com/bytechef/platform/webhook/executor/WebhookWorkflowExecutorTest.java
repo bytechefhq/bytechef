@@ -816,6 +816,44 @@ public class WebhookWorkflowExecutorTest {
     }
 
     @Test
+    public void testExecuteSyncPassesTheMetadataToTheJob() {
+        stubSyncExecution(Map.of());
+
+        webhookWorkflowExecutor.executeSync(workflowExecutionId, webhookRequest, Map.of("startedFromApp", true));
+
+        assertThat(captureJobMetadata()).isEqualTo(Map.of("startedFromApp", true));
+    }
+
+    @Test
+    public void testExecuteSyncPassesTheMetadataToTheJobOfEveryTriggerValue() {
+        stubSyncExecution(Map.of());
+
+        when(webhookWorkflowSyncExecutor.execute(any(), any()))
+            .thenReturn(new TriggerOutput(List.of(Map.of("id", 1), Map.of("id", 2)), null, false));
+
+        webhookWorkflowExecutor.executeSync(workflowExecutionId, webhookRequest, Map.of("startedFromApp", true));
+
+        ArgumentCaptor<JobParametersDTO> jobParametersDTOArgumentCaptor =
+            ArgumentCaptor.forClass(JobParametersDTO.class);
+
+        verify(jobSyncExecutor, times(2)).startJob(jobParametersDTOArgumentCaptor.capture(), any());
+
+        assertThat(jobParametersDTOArgumentCaptor.getAllValues())
+            .allSatisfy(
+                jobParametersDTO -> assertThat(jobParametersDTO.getMetadata())
+                    .isEqualTo(Map.of("startedFromApp", true)));
+    }
+
+    @Test
+    public void testExecuteSyncWithoutMetadataMarksNothing() {
+        stubSyncExecution(Map.of());
+
+        webhookWorkflowExecutor.executeSync(workflowExecutionId, webhookRequest);
+
+        assertThat(captureJobMetadata()).isEmpty();
+    }
+
+    @Test
     public void testStopSyncJobStopsTheJobOnTheSyncExecutor() {
         webhookWorkflowExecutor.stopSyncJob(JOB_ID);
 
@@ -873,6 +911,17 @@ public class WebhookWorkflowExecutorTest {
 
         assertThat(webhookWorkflowExecutor.getTriggerType(workflowExecutionId))
             .isEqualTo(new WorkflowNodeType("microsoftTeamsBot", 1, "newMessage"));
+    }
+
+    private Map<String, ?> captureJobMetadata() {
+        ArgumentCaptor<JobParametersDTO> jobParametersDTOArgumentCaptor =
+            ArgumentCaptor.forClass(JobParametersDTO.class);
+
+        verify(jobSyncExecutor).startJob(jobParametersDTOArgumentCaptor.capture(), any());
+
+        JobParametersDTO jobParametersDTO = jobParametersDTOArgumentCaptor.getValue();
+
+        return jobParametersDTO.getMetadata();
     }
 
     private void givenTrigger(String triggerName, String type, boolean disabled) {

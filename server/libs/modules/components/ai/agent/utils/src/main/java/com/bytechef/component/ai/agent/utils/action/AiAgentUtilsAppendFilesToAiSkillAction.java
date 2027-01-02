@@ -30,6 +30,8 @@ import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
 
+import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.component.ai.agent.utils.util.AppRuns;
 import com.bytechef.component.definition.ActionDefinition.PerformFunction;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Parameters;
@@ -45,7 +47,7 @@ import java.util.Map;
  */
 public class AiAgentUtilsAppendFilesToAiSkillAction {
 
-    public static ModifiableActionDefinition of(AiSkillFacade aiSkillFacade) {
+    public static ModifiableActionDefinition of(AiSkillFacade aiSkillFacade, JobService jobService) {
         return action("appendFilesToAiSkill")
             .title("Append Files to AI Skill")
             .description("Appends new files to an existing AI skill archive.")
@@ -79,8 +81,11 @@ public class AiAgentUtilsAppendFilesToAiSkillAction {
                             string(NAME),
                             string(DESCRIPTION))))
             .help("", "https://docs.bytechef.io/reference/components/ai_agent-utils_v1#append-files-to-ai-skill")
-            .perform((PerformFunction) (inputParameters, connectionParameters, context) -> perform(
-                inputParameters, aiSkillFacade));
+            .perform((PerformFunction) (inputParameters, connectionParameters, context) -> {
+                AppRuns.checkSkillWritingAllowed(context, jobService);
+
+                return perform(inputParameters, aiSkillFacade);
+            });
     }
 
     private AiAgentUtilsAppendFilesToAiSkillAction() {

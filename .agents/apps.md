@@ -2446,6 +2446,35 @@ Plan: `docs/superpowers/plans/2026-10-07-apps-workflow-bindings.md`. Code: `AppW
   the principal is the project deployment, so licence usage, variables and the Executions list behave as for any
   deployment run. No `runAsSystem` (unlike the action lane): `createJob` has no authorization check and `createdBy`
   stays honest. Inputs are the deployment workflow's inputs plus `{<triggerName>: input, __triggerName: <triggerName>}`.
+- **Whose rights the steps have.** An `AppPrincipal` has no login, so `JobPrincipalAuthenticationRunner` treats the run
+  as unattended and runs its steps as the owner of the project deployment, as it does for a webhook run. Without an
+  active owner they run as `system` with no authorities. Don't read `AppPrincipal` in code that a step reaches; read the
+  job metadata below.
+- **A run that an app starts is marked.** `AppRunMetadata.of(AppPrincipal)` puts two keys of `MetadataConstants` in the
+  job metadata: `STARTED_FROM_APP` (`true`) and, when a person is signed in, `STARTED_BY` (their login). An app starts a
+  run in two ways: `AppWorkflowExecutionFacadeImpl.executeWorkflow`, and an API collection call through
+  `AppApiEndpointController`, which hands the metadata to `WebhookWorkflowExecutor.executeSync`. The app's
+  request can't set or drop the two keys, because the server builds this metadata itself. An ordinary call of the same
+  endpoint is not marked.
+  - **Where the mark is copied.** Three places create the called runs of a deployed run, and each copies
+    `STARTED_FROM_APP`: `SubflowChildJobLauncher` (all metadata), `AgentSubflowLaunchListener` and
+    `WorkflowSubflowSyncExecutorConfiguration` (this key only). The last one refuses the call when the calling job can't
+    be found, except in an editor run, whose job is only in memory. Resume and restart keep both keys. A new place that
+    creates called runs must copy the mark too.
+  - **What reads it.** `AppRuns` (`aiAgentUtils`): the Auto Memory tool is unavailable and the five skill actions refuse,
+    also when the job cannot be read. An editor run is allowed, with or without a job. So is a call without any job,
+    from the MCP server or an AI Hub chat for example.
+    `ComponentRuleApprovalRouteResolver` reads `STARTED_BY`, see [component rules](component-rules.md).
+  - **Tools of a nested agent.** `AiAgentToolFacade` passes the run of the outer agent on to the tools that can reach a
+    skill action: an action tool, a script tool and an agent that the nested agent calls. Without it the skill actions
+    would see no job and allow the change. The Request Approval tool and the tools of the Workflow component get no job on
+    purpose: with it they would suspend the outer agent. A new kind of tool that can call component actions must be
+    added there.
+  - **Not marked, known limits.** Runs an app only sets off: a data table trigger after the app changes a row, or a
+    webhook that the app's code or an action calls. Runs that an agent of an app run starts over A2A or MCP. Runs
+    started by the **Run Workflow Now** action.
+  - **Not covered, known limit.** The script processor of a Data Stream step: `AbstractItemStreamDelegate` creates its
+    context without a job, so the code of the processor can still call a skill action in a run that an app starts.
 - **Shared result mapping.** `WorkflowCallResults` (`platform-workflow-execution-api`) holds the callable-response
   output, pending-approval and approval-form-URL helpers used by both `AutomationMcpToolFacade` and
   `AppWorkflowExecutionFacadeImpl`. Change them for both or neither. Status mapping: `CREATED`/`STARTED` -> `RUNNING`,

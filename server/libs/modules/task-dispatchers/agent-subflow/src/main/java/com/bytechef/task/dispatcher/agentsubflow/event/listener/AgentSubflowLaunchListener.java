@@ -251,7 +251,8 @@ public class AgentSubflowLaunchListener implements ApplicationEventListener {
             subflowJobId = childJobPrincipalFactory.createPrincipalLinkedJob(
                 agentJobId,
                 createJobParameters(
-                    pendingSubflowRequest, new AgentSubflowLink(agentJobId, agentJobResumeId, null), depth));
+                    agentJob, pendingSubflowRequest, new AgentSubflowLink(agentJobId, agentJobResumeId, null),
+                    depth));
         } catch (RuntimeException exception) {
             log.error(
                 "Failed to launch sub-workflow '{}' for agent job {}", pendingSubflowRequest.workflowId(), agentJobId,
@@ -328,7 +329,8 @@ public class AgentSubflowLaunchListener implements ApplicationEventListener {
                 long childJobId = childJobPrincipalFactory.createPrincipalLinkedJob(
                     agentJobId,
                     createJobParameters(
-                        pendingSubflowRequest, new AgentSubflowLink(agentJobId, agentJobResumeId, requestId), depth));
+                        agentJob, pendingSubflowRequest,
+                        new AgentSubflowLink(agentJobId, agentJobResumeId, requestId), depth));
 
                 if (log.isDebugEnabled()) {
                     log.debug(
@@ -649,7 +651,7 @@ public class AgentSubflowLaunchListener implements ApplicationEventListener {
     }
 
     private static JobParametersDTO createJobParameters(
-        PendingSubflowRequest pendingSubflowRequest, AgentSubflowLink agentSubflowLink, int depth) {
+        Job agentJob, PendingSubflowRequest pendingSubflowRequest, AgentSubflowLink agentSubflowLink, int depth) {
 
         Map<String, Object> subflowInputs = new HashMap<>();
 
@@ -659,6 +661,10 @@ public class AgentSubflowLaunchListener implements ApplicationEventListener {
         Map<String, Object> subflowMetadata = new HashMap<>(agentSubflowLink.toMetadata());
 
         subflowMetadata.put(SubflowRequestConstants.SUBFLOW_DEPTH, depth);
+
+        if (MapUtils.getBoolean(agentJob.getMetadata(), MetadataConstants.STARTED_FROM_APP, false)) {
+            subflowMetadata.put(MetadataConstants.STARTED_FROM_APP, true);
+        }
 
         return new JobParametersDTO(pendingSubflowRequest.workflowId(), subflowInputs, subflowMetadata);
     }

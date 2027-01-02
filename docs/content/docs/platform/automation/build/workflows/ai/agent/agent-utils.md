@@ -120,6 +120,8 @@ Memory is kept per owner and per environment:
 
 During editor test runs the tool is offered, but every call returns an error saying that memory works only once the workflow is deployed.
 
+A run that an [app](/platform/automation/deploy/apps#workflows-that-an-app-runs) starts has no memory: the agent can neither read nor write it, and every call returns an error that says so. This also holds for the workflows and agents that the run calls, and for a run that ByteChef cannot read.
+
 ### Skills
 
 The **Skills Tool** lets the agent consult operator-authored [skills](/platform/settings/ai/skills) on demand: packs of instructions, guidelines and process documentation. Select the skills in the tool's **Skills** property; at least one is required. See [Skills](/platform/settings/ai/skills) for authoring and the `.skill` archive format.
@@ -137,6 +139,8 @@ Five tools let the agent create and change skills during a conversation. The sam
 | **Append Files to AI Skill** | Adds files to an existing skill archive. | **ID** (required), **Additional Files** (required) |
 | **Remove File from AI Skill** | Removes one file from a skill archive. | **ID** (required), **Path** (required) |
 | **Delete AI Skill** | Deletes a skill. | **ID** (required) |
+
+In a run that an [app](/platform/automation/deploy/apps#workflows-that-an-app-runs) starts, and in the workflows and agents that it calls, these tools and actions change nothing and return an error. The agent can still use the skills selected in the **Skills Tool**.
 
 ---
 

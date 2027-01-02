@@ -26,16 +26,25 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.ai.agent.ActionToolFunction;
+import com.bytechef.component.definition.ai.agent.ToolFunction;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.exception.ErrorType;
+import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.FromAiResult;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.JobContextAware;
+import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -46,9 +55,20 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.DefaultToolCallingManager;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
@@ -397,6 +417,177 @@ class AiAgentToolFacadeTest {
             isNull(), isNull(), anyBoolean());
 
         return inputParametersArgumentCaptor.getValue();
+    }
+
+    @Test
+    void testARefusedToolReachesTheModelAsASentence() {
+        ClusterElement clusterElement = createClusterElement(Map.of());
+        ErrorType errorType = mock(ErrorType.class);
+        String sentence = "Skills can't be changed in a run that an app started.";
+
+        doReturn(ClusterElementDefinition.class).when(errorType)
+            .getErrorClass();
+
+        ExecutionException executionException = new ExecutionException(
+            new IllegalStateException(sentence), Map.of(), errorType);
+
+        when(clusterElementDefinitionService.executeTool(
+            eq("googleMail"), eq(1), eq("sendEmail"), anyMap(), any(ComponentConnection.class), isNull(), isNull(),
+            anyBoolean()))
+                .thenThrow(executionException);
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            clusterElement, mock(ComponentConnection.class), mock(ActionContext.class));
+
+        AssistantMessage.ToolCall toolCall = new AssistantMessage.ToolCall(
+            "call_1", "function", "GOOGLEMAIL_SEND_EMAIL", MODEL_TOOL_INPUT);
+
+        AssistantMessage assistantMessage = AssistantMessage.builder()
+            .toolCalls(List.of(toolCall))
+            .build();
+
+        ToolCallingChatOptions toolCallingChatOptions = ToolCallingChatOptions.builder()
+            .toolCallbacks(toolCallback)
+            .build();
+
+        ToolCallingManager toolCallingManager = DefaultToolCallingManager.builder()
+            .build();
+
+        ToolExecutionResult toolExecutionResult = toolCallingManager.executeToolCalls(
+            new Prompt("Change the skill", toolCallingChatOptions),
+            new ChatResponse(List.of(new Generation(assistantMessage))));
+
+        List<Message> messages = toolExecutionResult.conversationHistory();
+
+        ToolResponseMessage toolResponseMessage = (ToolResponseMessage) messages.getLast();
+
+        assertThat(toolResponseMessage.getResponses())
+            .singleElement()
+            .extracting(ToolResponseMessage.ToolResponse::responseData)
+            .asString()
+            .contains(sentence);
+    }
+
+    @Test
+    void testAnActionToolOfANestedAgentRunsInTheRunOfTheParent() {
+        ClusterElement clusterElement = createClusterElement(Map.of());
+        ActionContextAware parentRunContext = mock(ActionContextAware.class);
+
+        when(clusterElementDefinitionService.getClusterElement("googleMail", 1, "sendEmail"))
+            .thenReturn(mock(ActionToolFunction.class));
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            clusterElement, mock(ComponentConnection.class), createNestedAgentContext(parentRunContext));
+
+        toolCallback.call(MODEL_TOOL_INPUT);
+
+        verify(clusterElementDefinitionService).executeTool(
+            eq("googleMail"), eq(1), eq("sendEmail"), anyMap(), any(ComponentConnection.class), same(parentRunContext));
+    }
+
+    @Test
+    void testAnActionToolWithSeveralConnectionsOfANestedAgentRunsInTheRunOfTheParent() {
+        ClusterElement clusterElement = createClusterElement(Map.of());
+        ActionContextAware parentRunContext = mock(ActionContextAware.class);
+
+        when(clusterElementDefinitionService.getClusterElement("googleMail", 1, "sendEmail"))
+            .thenReturn(mock(ActionToolFunction.class));
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            clusterElement, Map.of(), null, createNestedAgentContext(parentRunContext));
+
+        toolCallback.call(MODEL_TOOL_INPUT);
+
+        verify(clusterElementDefinitionService).executeTool(
+            eq("googleMail"), eq(1), eq("sendEmail"), anyMap(), anyMap(), anyMap(), same(parentRunContext));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "aiAgent, aiAgent", "script, javaScript", "script, python"
+    })
+    void testAnAgentAndAScriptCalledByANestedAgentRunInTheRunOfTheParent(
+        String componentName, String clusterElementName) {
+
+        ActionContextAware parentRunContext = mock(ActionContextAware.class);
+
+        callToolOfANestedAgent(componentName, clusterElementName, parentRunContext);
+
+        verify(clusterElementDefinitionService).executeTool(
+            eq(componentName), eq(1), eq(clusterElementName), anyMap(), anyMap(), anyMap(), same(parentRunContext));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "approval, requestApproval", "knowledgeBase, search", "workflow, callAiAgent", "workflow, callWorkflow"
+    })
+    void testAnotherToolWithSeveralConnectionsOfANestedAgentKeepsItsOwnContext(
+        String componentName, String clusterElementName) {
+
+        ActionContextAware parentRunContext = mock(ActionContextAware.class);
+
+        callToolOfANestedAgent(componentName, clusterElementName, parentRunContext);
+
+        verify(clusterElementDefinitionService).executeTool(
+            eq(componentName), eq(1), eq(clusterElementName), anyMap(), anyMap(), anyMap(), isNull(), isNull(),
+            anyBoolean());
+        verifyNoInteractions(parentRunContext);
+    }
+
+    @Test
+    void testAnotherToolOfANestedAgentKeepsItsOwnContext() {
+        ClusterElement clusterElement = createClusterElement(Map.of());
+        ActionContextAware parentRunContext = mock(ActionContextAware.class);
+
+        when(clusterElementDefinitionService.getClusterElement("googleMail", 1, "sendEmail"))
+            .thenReturn(mock(ToolFunction.class));
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            clusterElement, mock(ComponentConnection.class), createNestedAgentContext(parentRunContext));
+
+        toolCallback.call(MODEL_TOOL_INPUT);
+
+        verify(clusterElementDefinitionService).executeTool(
+            eq("googleMail"), eq(1), eq("sendEmail"), anyMap(), any(ComponentConnection.class), isNull(), isNull(),
+            anyBoolean());
+        verifyNoInteractions(parentRunContext);
+    }
+
+    private void callToolOfANestedAgent(
+        String componentName, String clusterElementName, ActionContextAware parentRunContext) {
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+        ActionContext nestedAgentContext = mock(
+            ActionContext.class, withSettings().extraInterfaces(JobContextAware.class));
+
+        when(clusterElementDefinition.getComponentName()).thenReturn(componentName);
+        when(clusterElementDefinition.getName()).thenReturn(clusterElementName);
+        when(clusterElementDefinitionService.getClusterElementDefinition(componentName, 1, clusterElementName))
+            .thenReturn(clusterElementDefinition);
+        when(clusterElementDefinitionService.getClusterElement(componentName, 1, clusterElementName))
+            .thenReturn(mock(MultipleConnectionsToolFunction.class));
+        when(((JobContextAware) nestedAgentContext).toActionContext(
+            eq(componentName), eq(1), eq(clusterElementName), any()))
+                .thenReturn(parentRunContext);
+
+        ClusterElement clusterElement = new ClusterElement(
+            mock(com.bytechef.platform.configuration.domain.ComponentConnection.class), "A tool", Map.of(), "Tool",
+            componentName + "/v1/" + clusterElementName, Map.of(), clusterElementName + "_1");
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            clusterElement, Map.of(), null, nestedAgentContext);
+
+        toolCallback.call("{}");
+    }
+
+    private static ActionContext createNestedAgentContext(ActionContextAware parentRunContext) {
+        ActionContext nestedAgentContext = mock(
+            ActionContext.class, withSettings().extraInterfaces(JobContextAware.class));
+
+        when(((JobContextAware) nestedAgentContext).toActionContext(eq("googleMail"), eq(1), eq("sendEmail"), any()))
+            .thenReturn(parentRunContext);
+
+        return nestedAgentContext;
     }
 
     @SuppressWarnings("unchecked")

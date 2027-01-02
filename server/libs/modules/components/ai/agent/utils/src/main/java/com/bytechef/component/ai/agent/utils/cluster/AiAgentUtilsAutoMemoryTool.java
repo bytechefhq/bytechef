@@ -18,6 +18,7 @@ package com.bytechef.component.ai.agent.utils.cluster;
 
 import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -25,6 +26,7 @@ import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.component.ai.agent.utils.util.AppRuns;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Context;
@@ -69,7 +71,12 @@ public class AiAgentUtilsAutoMemoryTool {
         "this run is not a deployed workflow or integration run (for example an editor test run), so there is no "
             + "memory owner. Memory works once the workflow is deployed.";
 
+    private static final String STARTED_FROM_APP_REASON = "this run was started from an app.";
+
+    private static final String UNREADABLE_RUN_REASON = "this run could not be read.";
+
     private final AiAutoMemoryService aiAutoMemoryService;
+    private final JobService jobService;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
@@ -78,10 +85,12 @@ public class AiAgentUtilsAutoMemoryTool {
 
     @SuppressFBWarnings("EI")
     public AiAgentUtilsAutoMemoryTool(
-        AiAutoMemoryService aiAutoMemoryService, ProjectDeploymentService projectDeploymentService,
-        ProjectService projectService, ProjectWorkflowService projectWorkflowService) {
+        AiAutoMemoryService aiAutoMemoryService, JobService jobService,
+        ProjectDeploymentService projectDeploymentService, ProjectService projectService,
+        ProjectWorkflowService projectWorkflowService) {
 
         this.aiAutoMemoryService = aiAutoMemoryService;
+        this.jobService = jobService;
         this.projectDeploymentService = projectDeploymentService;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
@@ -153,6 +162,16 @@ public class AiAgentUtilsAutoMemoryTool {
 
         if (principalId == null) {
             return OwnerResolution.unavailable(NO_RUNNING_JOB_REASON);
+        }
+
+        AppRuns.Origin origin = AppRuns.getOrigin(actionContextAware, jobService);
+
+        if (origin == AppRuns.Origin.APP) {
+            return OwnerResolution.unavailable(STARTED_FROM_APP_REASON);
+        }
+
+        if (origin == AppRuns.Origin.UNKNOWN || actionContextAware.getJobId() == null) {
+            return OwnerResolution.unavailable(UNREADABLE_RUN_REASON);
         }
 
         Environment environment = toEnvironment(environmentId);

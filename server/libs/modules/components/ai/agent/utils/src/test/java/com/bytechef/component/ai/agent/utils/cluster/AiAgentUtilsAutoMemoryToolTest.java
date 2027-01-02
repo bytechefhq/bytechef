@@ -19,13 +19,17 @@ package com.bytechef.component.ai.agent.utils.cluster;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -45,35 +49,50 @@ import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.MockingDetails;
+import org.mockito.invocation.Invocation;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class AiAgentUtilsAutoMemoryToolTest {
+
+    private static final String MEMORY_TOOL_INPUT =
+        "{\"path\": \"note.md\", \"content\": \"body\", \"fileText\": \"body\", \"oldPath\": \"note.md\", " +
+            "\"newPath\": \"other.md\", \"oldStr\": \"a\", \"newStr\": \"b\", \"insertLine\": 1, " +
+            "\"insertText\": \"body\"}";
 
     private final AiAutoMemoryService aiAutoMemoryService = mock(AiAutoMemoryService.class);
     private final Parameters connectionParameters = mock(Parameters.class);
     private final Parameters inputParameters = mock(Parameters.class);
+    private final JobService jobService = mock(JobService.class);
     private final ProjectDeploymentService projectDeploymentService = mock(ProjectDeploymentService.class);
     private final ProjectService projectService = mock(ProjectService.class);
     private final ProjectWorkflowService projectWorkflowService = mock(ProjectWorkflowService.class);
 
     private final ToolCallbackProviderFunction toolCallbackProviderFunction = new AiAgentUtilsAutoMemoryTool(
-        aiAutoMemoryService, projectDeploymentService, projectService,
+        aiAutoMemoryService, jobService, projectDeploymentService, projectService,
         projectWorkflowService).clusterElementDefinition.getElement();
 
     @BeforeEach
     void beforeEach() {
         when(aiAutoMemoryService.isAvailable()).thenReturn(true);
+        when(jobService.fetchJob(anyLong())).thenReturn(Optional.of(new Job()));
     }
 
     @Test
@@ -378,6 +397,80 @@ class AiAgentUtilsAutoMemoryToolTest {
         memoryCreate.call(
             "{\"path\": \"tone.md\", \"fileText\": \"---\\ntitle: Tone\\n---\\nBe brief\"}",
             new ToolContext(Map.of()));
+    }
+
+    @Test
+    void testARunStartedFromAnAppNeitherReadsNorWritesMemory() throws Exception {
+        givenAppRunJob();
+
+        assertMemoryIsUnavailable(applyForProjectDeployment(), "this run was started from an app.");
+    }
+
+    @Test
+    void testARunWhoseJobCannotBeReadHasNoMemory() throws Exception {
+        String reason = "this run could not be read.";
+
+        when(jobService.fetchJob(anyLong())).thenReturn(Optional.empty());
+
+        assertMemoryIsUnavailable(applyForProjectDeployment(), reason);
+
+        when(jobService.fetchJob(anyLong())).thenThrow(new IllegalStateException("Connection pool exhausted"));
+
+        assertMemoryIsUnavailable(applyForProjectDeployment(), reason);
+
+        ActionContextAware actionContext = givenProjectDeploymentRun();
+
+        when(actionContext.getJobId()).thenReturn(null);
+
+        ToolCallbackProvider toolCallbackProvider = toolCallbackProviderFunction.apply(
+            inputParameters, connectionParameters, actionContext);
+
+        assertMemoryIsUnavailable(toolCallbackProvider.getToolCallbacks(), reason);
+    }
+
+    @Test
+    void testANestedAgentOfAnAppRunHasNoMemory() throws Exception {
+        givenAppRunJob();
+
+        ActionContextAware actionContext = givenProjectDeploymentRun();
+        ActionContext nestedAgentContext = mock(
+            ActionContext.class, withSettings().extraInterfaces(JobContextAware.class));
+
+        when(((JobContextAware) nestedAgentContext).toActionContext("aiAgentUtils", 1, "autoMemoryTool", null))
+            .thenReturn(actionContext);
+
+        ToolCallbackProvider toolCallbackProvider = toolCallbackProviderFunction.apply(
+            inputParameters, connectionParameters, nestedAgentContext);
+
+        assertMemoryIsUnavailable(toolCallbackProvider.getToolCallbacks(), "this run was started from an app.");
+    }
+
+    private void assertMemoryIsUnavailable(ToolCallback[] toolCallbacks, String reason) {
+        assertThat(toolCallbacks).hasSize(6);
+
+        for (ToolCallback toolCallback : toolCallbacks) {
+            assertThat(toolCallback.call(MEMORY_TOOL_INPUT, new ToolContext(Map.of())))
+                .contains("Memory is unavailable: " + reason);
+        }
+
+        verifyNoMemoryAccess();
+    }
+
+    private void verifyNoMemoryAccess() {
+        MockingDetails mockingDetails = mockingDetails(aiAutoMemoryService);
+
+        assertThat(mockingDetails.getInvocations())
+            .extracting(Invocation::getMethod)
+            .extracting(Method::getName)
+            .allMatch("isAvailable"::equals);
+    }
+
+    private void givenAppRunJob() {
+        Job job = new Job();
+
+        job.setMetadata(Map.of("startedFromApp", true));
+
+        when(jobService.fetchJob(anyLong())).thenReturn(Optional.of(job));
     }
 
     private ToolCallback[] applyForProjectDeployment() throws Exception {

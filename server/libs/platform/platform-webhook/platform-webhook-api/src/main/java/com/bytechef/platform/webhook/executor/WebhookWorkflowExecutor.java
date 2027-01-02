@@ -102,6 +102,9 @@ public interface WebhookWorkflowExecutor {
     Object executeSync(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, LongConsumer jobIdListener);
 
+    @Nullable
+    Object executeSync(WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, Map<String, ?> metadata);
+
     void stopSyncJob(long jobId);
 
     /**

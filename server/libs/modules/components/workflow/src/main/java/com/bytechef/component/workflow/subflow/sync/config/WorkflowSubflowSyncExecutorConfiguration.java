@@ -112,6 +112,8 @@ public class WorkflowSubflowSyncExecutorConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(WorkflowSubflowSyncExecutorConfiguration.class);
 
+    private static final String CALLER_NOT_FOUND_MESSAGE =
+        "The workflow can't be called because the calling run could not be read.";
     private static final String SUSPENDING_TASK_MESSAGE =
         "A sub-workflow called synchronously (in the editor, or from a workflow that returns a synchronous " +
             "response) can't pause. Step '%s' (%s) would pause it. Run the calling workflow asynchronously, or " +
@@ -168,11 +170,16 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                 String workflowUuid, String triggerName, Map<String, ?> inputs, boolean editorEnvironment,
                 @Nullable Long callerJobId, @Nullable Long environmentId) {
 
-                int depth = getSubflowDepth(jobService, callerJobId) + 1;
+                Map<String, ?> callerJobMetadata = getCallerJobMetadata(jobService, callerJobId, editorEnvironment);
+
+                int depth = MapUtils.getInteger(callerJobMetadata, SubflowRequestConstants.SUBFLOW_DEPTH, 0) + 1;
 
                 if (depth > maxSubflowDepth) {
                     throw new IllegalStateException(SubflowErrorMessages.tooDeepMessage(maxSubflowDepth));
                 }
+
+                boolean startedFromApp = MapUtils.getBoolean(
+                    callerJobMetadata, MetadataConstants.STARTED_FROM_APP, false);
 
                 Subflow subflow = subflowResolver.resolveSubflow(workflowUuid, triggerName, editorEnvironment);
 
@@ -189,7 +196,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                     job = jobSyncExecutor.execute(
                         createJobParameters(
                             childJobTarget.workflowId(), subflow.inputsName(), inputs, depth, editorEnvironment,
-                            environmentId),
+                            environmentId, startedFromApp),
                         jobParametersDTO -> principalJobFacade.createSyncJob(
                             jobParametersDTO, childJobTarget.jobPrincipalId(), PlatformType.AUTOMATION),
                         true, taskExecutionCompleteEvent -> {});
@@ -197,7 +204,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                     job = jobSyncExecutor.execute(
                         createJobParameters(
                             subflow.workflowId(), subflow.inputsName(), inputs, depth, editorEnvironment,
-                            environmentId),
+                            environmentId, startedFromApp),
                         true);
                 }
 
@@ -225,7 +232,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
 
     static JobParametersDTO createJobParameters(
         String workflowId, String inputsName, Map<String, ?> inputs, int depth, boolean editorEnvironment,
-        @Nullable Long environmentId) {
+        @Nullable Long environmentId, boolean startedFromApp) {
 
         Map<String, Object> metadata = new HashMap<>();
 
@@ -237,6 +244,10 @@ public class WorkflowSubflowSyncExecutorConfiguration {
 
         if (environmentId != null) {
             metadata.put(MetadataConstants.ENVIRONMENT_ID, environmentId);
+        }
+
+        if (startedFromApp) {
+            metadata.put(MetadataConstants.STARTED_FROM_APP, true);
         }
 
         Map<String, Object> jobInputs = new HashMap<>();
@@ -300,14 +311,21 @@ public class WorkflowSubflowSyncExecutorConfiguration {
         return agent.getMaxSubflowDepth();
     }
 
-    private static int getSubflowDepth(JobService jobService, @Nullable Long callerJobId) {
+    private static Map<String, ?> getCallerJobMetadata(
+        JobService jobService, @Nullable Long callerJobId, boolean editorEnvironment) {
+
         if (callerJobId == null) {
-            return 0;
+            return Map.of();
         }
 
-        return jobService.fetchJob(callerJobId)
-            .map(job -> MapUtils.getInteger(job.getMetadata(), SubflowRequestConstants.SUBFLOW_DEPTH, 0))
-            .orElse(0);
+        Optional<Job> jobOptional = jobService.fetchJob(callerJobId);
+
+        if (jobOptional.isEmpty() && !editorEnvironment) {
+            throw new IllegalStateException(CALLER_NOT_FOUND_MESSAGE);
+        }
+
+        return jobOptional.<Map<String, ?>>map(Job::getMetadata)
+            .orElse(Map.of());
     }
 
     private static ApplicationEventPublisher createEventPublisher(MessageBroker messageBroker) {

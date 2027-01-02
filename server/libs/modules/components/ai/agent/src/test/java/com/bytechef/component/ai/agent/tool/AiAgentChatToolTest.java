@@ -34,6 +34,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.core.read.ListAppender;
+import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -455,7 +457,7 @@ class AiAgentChatToolTest {
 
                     ActionContextAware pauseContext = pauseContexts.getFirst();
 
-                    assertThat(pauseContext.getJobId()).isNull();
+                    assertThat(pauseContext.getJobId()).isEqualTo(JOB_ID);
                     assertThat(pauseContext.getResumeUrl()).isNull();
                 }
             }
@@ -1145,7 +1147,8 @@ class AiAgentChatToolTest {
             new ClusterElementToolCallbacks(aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers),
             clusterElementDefinitionService);
         AiAgentUtilsAutoMemoryTool autoMemoryTool = new AiAgentUtilsAutoMemoryTool(
-            aiAutoMemoryService, projectDeploymentService, projectService, mock(ProjectWorkflowService.class));
+            aiAutoMemoryService, createJobService(), projectDeploymentService, projectService,
+            mock(ProjectWorkflowService.class));
         AiAgentUtilsListDirectoryTool listDirectoryTool = new AiAgentUtilsListDirectoryTool(
             new AgentWorkspaceResolver(workspaceBaseDirectory));
         AiAgentUtilsSkillsTool skillsTool = new AiAgentUtilsSkillsTool(aiSkillFacade, polyglotEngine);
@@ -1261,6 +1264,14 @@ class AiAgentChatToolTest {
 
         return createTool(
             "taskTool_1", "aiAgentUtils/v1/taskTool", Map.of(), Map.of("subagent", List.of(subagent)));
+    }
+
+    private static JobService createJobService() {
+        JobService jobService = mock(JobService.class);
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(new Job()));
+
+        return jobService;
     }
 
     private static Map<String, Object> createScriptTool(String script) {

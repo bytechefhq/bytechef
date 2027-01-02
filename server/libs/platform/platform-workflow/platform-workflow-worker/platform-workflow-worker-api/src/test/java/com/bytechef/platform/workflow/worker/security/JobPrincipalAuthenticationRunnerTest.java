@@ -30,10 +30,13 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.Order;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.User;
 
 /**
  * @author Ivica Cardic
@@ -99,6 +102,78 @@ class JobPrincipalAuthenticationRunnerTest {
         assertThat(authentication.getAuthorities()).isEmpty();
     }
 
+    @Test
+    void testRunOfACallerWithoutALoginRunsAsTheOwner() {
+        JobPrincipalAuthenticationRunner jobPrincipalAuthenticationRunner = new JobPrincipalAuthenticationRunner(
+            List.of(new ConnectedUserResolver(true)));
+
+        Authentication callerAuthentication = UsernamePasswordAuthenticationToken.authenticated(
+            new CallerWithoutLogin(5L), null, List.of(new SimpleGrantedAuthority("ROLE_APP")));
+
+        setAuthentication(callerAuthentication);
+
+        Authentication authentication = jobPrincipalAuthenticationRunner.run(
+            PlatformType.AUTOMATION, 3L, "job 1", JobPrincipalAuthenticationRunnerTest::currentAuthentication);
+
+        assertThat(authentication.getName()).isEqualTo("connected-user");
+        assertThat(currentAuthentication()).isSameAs(callerAuthentication);
+    }
+
+    @Test
+    void testRunOfACallerWithoutALoginAndWithoutAnOwnerRunsAsSystemWithoutAuthorities() {
+        JobPrincipalAuthenticationRunner jobPrincipalAuthenticationRunner = new JobPrincipalAuthenticationRunner(
+            List.of());
+
+        setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(
+                new CallerWithoutLogin(5L), null, List.of(new SimpleGrantedAuthority("ROLE_APP"))));
+
+        Authentication authentication = jobPrincipalAuthenticationRunner.run(
+            PlatformType.AUTOMATION, 3L, "job 1", JobPrincipalAuthenticationRunnerTest::currentAuthentication);
+
+        assertThat(authentication.getName()).isEqualTo(SecurityUtils.SYSTEM_LOGIN);
+        assertThat(authentication.getAuthorities()).isEmpty();
+    }
+
+    @Test
+    void testRunKeepsACallerWithALogin() {
+        JobPrincipalAuthenticationRunner jobPrincipalAuthenticationRunner = new JobPrincipalAuthenticationRunner(
+            List.of(new ConnectedUserResolver(true)));
+
+        List<Authentication> callerAuthentications = List.of(
+            authentication("jane"),
+            UsernamePasswordAuthenticationToken.authenticated(new User("jane", "", List.of()), null, List.of()));
+
+        for (Authentication callerAuthentication : callerAuthentications) {
+            setAuthentication(callerAuthentication);
+
+            Authentication authentication = jobPrincipalAuthenticationRunner.run(
+                PlatformType.AUTOMATION, 3L, "job 1", JobPrincipalAuthenticationRunnerTest::currentAuthentication);
+
+            assertThat(authentication).isSameAs(callerAuthentication);
+        }
+    }
+
+    @Test
+    void testRunOfTheSystemOrAnAnonymousCallerRunsAsTheOwner() {
+        JobPrincipalAuthenticationRunner jobPrincipalAuthenticationRunner = new JobPrincipalAuthenticationRunner(
+            List.of(new ConnectedUserResolver(true)));
+
+        List<Authentication> callerAuthentications = List.of(
+            authentication(SecurityUtils.SYSTEM_LOGIN),
+            new AnonymousAuthenticationToken(
+                "key", "anonymousUser", List.of(new SimpleGrantedAuthority("ROLE_ANONYMOUS"))));
+
+        for (Authentication callerAuthentication : callerAuthentications) {
+            setAuthentication(callerAuthentication);
+
+            Authentication authentication = jobPrincipalAuthenticationRunner.run(
+                PlatformType.AUTOMATION, 3L, "job 1", JobPrincipalAuthenticationRunnerTest::currentAuthentication);
+
+            assertThat(authentication.getName()).isEqualTo("connected-user");
+        }
+    }
+
     private static Authentication authentication(String login) {
         return UsernamePasswordAuthenticationToken.authenticated(login, null, List.of());
     }
@@ -107,6 +182,17 @@ class JobPrincipalAuthenticationRunnerTest {
         SecurityContext securityContext = SecurityContextHolder.getContext();
 
         return securityContext.getAuthentication();
+    }
+
+    private static void setAuthentication(Authentication authentication) {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(authentication);
+
+        SecurityContextHolder.setContext(securityContext);
+    }
+
+    private record CallerWithoutLogin(long id) {
     }
 
     @Order(1)

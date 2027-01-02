@@ -21,6 +21,8 @@ import static com.bytechef.component.ai.agent.utils.util.AiAgentUtilsUtils.build
 import static com.bytechef.component.definition.ComponentDsl.action;
 import static com.bytechef.component.definition.ComponentDsl.integer;
 
+import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.component.ai.agent.utils.util.AppRuns;
 import com.bytechef.component.definition.ActionDefinition.PerformFunction;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Parameters;
@@ -31,7 +33,7 @@ import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
  */
 public class AiAgentUtilsDeleteAiSkillAction {
 
-    public static ModifiableActionDefinition of(AiSkillFacade aiSkillFacade) {
+    public static ModifiableActionDefinition of(AiSkillFacade aiSkillFacade, JobService jobService) {
         return action("deleteAiSkill")
             .title("Delete AI Skill")
             .description("Deletes an existing AI skill by its ID.")
@@ -42,8 +44,11 @@ public class AiAgentUtilsDeleteAiSkillAction {
                     .options(buildSkillOptions(aiSkillFacade))
                     .required(true))
             .help("", "https://docs.bytechef.io/reference/components/ai_agent-utils_v1#delete-ai-skill")
-            .perform((PerformFunction) (inputParameters, connectionParameters, context) -> perform(
-                inputParameters, aiSkillFacade));
+            .perform((PerformFunction) (inputParameters, connectionParameters, context) -> {
+                AppRuns.checkSkillWritingAllowed(context, jobService);
+
+                return perform(inputParameters, aiSkillFacade);
+            });
     }
 
     private AiAgentUtilsDeleteAiSkillAction() {

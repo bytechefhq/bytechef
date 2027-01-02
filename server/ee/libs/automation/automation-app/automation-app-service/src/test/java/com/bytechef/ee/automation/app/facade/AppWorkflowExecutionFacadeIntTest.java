@@ -137,6 +137,10 @@ class AppWorkflowExecutionFacadeIntTest {
     private static final String PROJECT_UUID = "3c3b6a8e-0000-4000-8000-000000000003";
     private static final String LEGACY_WORKFLOW_UUID = "5d6c1e2f-7a8b-4c9d-9e0f-1a2b3c4d5e6f";
     private static final String OUTPUT_SCHEMA = "{\"type\": \"object\"}";
+    private static final String SPOOFING_INPUT_SCHEMA =
+        "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {" +
+            "\"orderId\": {\"type\": \"string\"}, \"startedBy\": {\"type\": \"string\"}, " +
+            "\"startedFromApp\": {\"type\": \"boolean\"}}}";
     private static final String TENANT_ID = "public";
     private static final String WORKFLOW_ID = "wf-2";
     private static final String WORKFLOW_KEY = "approve_refund";
@@ -750,6 +754,39 @@ class AppWorkflowExecutionFacadeIntTest {
     }
 
     @Test
+    void testRunOfASignedInPersonNamesThePerson() {
+        long appInstanceId = bindByteChefWorkflow("names-the-person");
+
+        authenticateAsUser(appInstanceId, USER_ID);
+
+        executeWorkflow(null);
+
+        assertThat(captureJobMetadata()).isEqualTo(Map.of("startedFromApp", true, "startedBy", "ada"));
+    }
+
+    @Test
+    void testRunOfAStandaloneAppWithoutAPersonNamesNobody() {
+        executeWorkflow(null);
+
+        assertThat(captureJobMetadata()).isEqualTo(Map.of("startedFromApp", true));
+    }
+
+    @Test
+    void testCallerCannotSetTheKeysThroughTheInput() {
+        long appInstanceId = bindByteChefWorkflow("spoofed-keys");
+
+        when(workflowService.fetchWorkflow(WORKFLOW_ID))
+            .thenReturn(Optional.of(workflow(SPOOFING_INPUT_SCHEMA, OUTPUT_SCHEMA)));
+
+        authenticateAsUser(appInstanceId, USER_ID);
+
+        appWorkflowExecutionFacade.executeWorkflow(
+            WORKFLOW_KEY, Map.of("orderId", "o-1", "startedBy", "eve", "startedFromApp", false), null);
+
+        assertThat(captureJobMetadata()).isEqualTo(Map.of("startedFromApp", true, "startedBy", "ada"));
+    }
+
+    @Test
     void testOtherUsersRunIs404() {
         long appInstanceId = bindByteChefWorkflow("private-runs");
 
@@ -954,6 +991,16 @@ class AppWorkflowExecutionFacadeIntTest {
         AppInstance appInstance = appInstances.getFirst();
 
         return Objects.requireNonNull(appInstance.getId());
+    }
+
+    private Map<String, ?> captureJobMetadata() {
+        ArgumentCaptor<JobParametersDTO> jobParametersDTOCaptor = ArgumentCaptor.forClass(JobParametersDTO.class);
+
+        verify(principalJobFacade).createJob(jobParametersDTOCaptor.capture(), anyLong(), any());
+
+        JobParametersDTO jobParametersDTO = jobParametersDTOCaptor.getValue();
+
+        return jobParametersDTO.getMetadata();
     }
 
     private ExternalInvocationEvent captureRecordedEvent() {

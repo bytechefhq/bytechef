@@ -677,6 +677,34 @@ The agent's equivalent of confirming is
 `bytechef automation app confirm --app-id <id> --project-deployment <id> --version <version>`. There is no command for the
 switch.
 
+### Workflows that an app runs
+
+A workflow that an app starts differs from the same workflow started in another way. It makes no difference whether the
+app calls the workflow directly or through an API collection:
+
+- **No memory.** An agent in the workflow can't read or write
+  [Auto Memory](/platform/automation/build/workflows/ai/agent/agent-utils#auto-memory).
+- **No changes of skills.** The workflow and its agents can use skills but can't create, change or delete them.
+- **Approvals of agent rules.** The person who used the app can't approve a call that an agent rule holds back in that
+  run. Another person has to. When nobody is signed in to an app on its own host, ByteChef doesn't know who started the
+  run and can't apply this.
+
+The first two also hold for the workflows and agents that the workflow calls. If ByteChef can't read the run, there is no
+memory and skills can't be changed.
+
+<Callout title="Apps that exist already">
+    If a workflow of your app used Auto Memory or changed skills, it no longer does when the app runs it. Started by a
+    schedule, a chat or another API client, it works as before.
+</Callout>
+
+These rules don't cover a run that the app only sets off or that starts another way:
+
+- a workflow that starts because the app changed a row of a data table, or because the app called its webhook
+- a workflow or agent that an agent of the run reaches over MCP or A2A
+- a workflow that the **Run Workflow Now** action starts
+
+The code of a script processor in a Data Stream step isn't covered either: it can still change skills.
+
 ### Settings of a deployed app
 
 Click the app's name to open its panel. It shows the app's address, sign-in, confirmed needs and releases, and has these

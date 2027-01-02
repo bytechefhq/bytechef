@@ -64,6 +64,7 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -809,6 +810,76 @@ public class ComponentRuleEnforcerIntTest {
 
         assertThat(enforceApproval(createRunToolCall(rootJobId)).triggeredBy()).isEqualTo("bob@example.com");
         assertThat(enforceApproval(createRunToolCall(childJobId)).triggeredBy()).isEqualTo("bob@example.com");
+    }
+
+    @Test
+    public void testAnAppRunIsTriggeredByThePersonWhoStartedIt() {
+        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        long rootJobId = saveJob("system", null);
+        long childJobId = saveJob("system", saveTaskExecution(rootJobId));
+
+        saveJobMetadata(rootJobId, Map.of("startedFromApp", true, "startedBy", "ada"));
+
+        assertThat(enforceApproval(createRunToolCall(rootJobId)).triggeredBy()).isEqualTo("ada");
+        assertThat(enforceApproval(createRunToolCall(childJobId)).triggeredBy()).isEqualTo("ada");
+    }
+
+    @Test
+    public void testAWorkflowAnAgentOfAnAppRunCallsIsTriggeredByThePersonWhoStartedTheAppRun() {
+        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        long agentJobId = saveJob("system", null);
+        long toolJobId = saveJob("system", null);
+
+        saveJobMetadata(agentJobId, Map.of("startedFromApp", true, "startedBy", "ada"));
+
+        AgentSubflowLink agentSubflowLink = new AgentSubflowLink(agentJobId, "resume-id", null);
+
+        Map<String, Object> toolJobMetadata = new HashMap<>(agentSubflowLink.toMetadata());
+
+        toolJobMetadata.put("startedFromApp", true);
+
+        saveJobMetadata(toolJobId, toolJobMetadata);
+
+        assertThat(enforceApproval(createRunToolCall(toolJobId)).triggeredBy()).isEqualTo("ada");
+    }
+
+    @Test
+    public void testARestartedAppRunIsTriggeredByWhoRestartedIt() {
+        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        long jobId = saveJob("system", null);
+
+        saveJobMetadata(
+            jobId, Map.of("startedFromApp", true, "startedBy", "ada", MetadataConstants.RESTARTED_BY, "bob"));
+
+        assertThat(enforceApproval(createRunToolCall(jobId)).triggeredBy()).isEqualTo("bob");
+    }
+
+    @Test
+    public void testACalledRunFollowsARestartOfItsRoot() {
+        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        long rootJobId = saveJob("system", null);
+        long childJobId = saveJob("system", saveTaskExecution(rootJobId));
+
+        saveJobMetadata(
+            rootJobId, Map.of("startedFromApp", true, "startedBy", "ada", MetadataConstants.RESTARTED_BY, "bob"));
+        saveJobMetadata(childJobId, Map.of("startedFromApp", true, "startedBy", "ada"));
+
+        assertThat(enforceApproval(createRunToolCall(childJobId)).triggeredBy()).isEqualTo("bob");
+    }
+
+    @Test
+    public void testAnAppRunWithoutAPersonHasNoTriggeringUser() {
+        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        long jobId = saveJob("system", null);
+
+        saveJobMetadata(jobId, Map.of("startedFromApp", true));
+
+        assertThat(enforceApproval(createRunToolCall(jobId)).triggeredBy()).isNull();
     }
 
     @Test

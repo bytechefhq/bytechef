@@ -106,7 +106,7 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         AgentWorkspaceResolver agentWorkspaceResolver = createAgentWorkspaceResolver(agentUtils);
 
         AiAgentUtilsAutoMemoryTool agentUtilsAutoMemoryTool = new AiAgentUtilsAutoMemoryTool(
-            aiAutoMemoryService, projectDeploymentService, projectService, projectWorkflowService);
+            aiAutoMemoryService, jobService, projectDeploymentService, projectService, projectWorkflowService);
         AiAgentUtilsSmartWebFetchTool agentUtilsSmartWebFetchTool = new AiAgentUtilsSmartWebFetchTool(
             clusterElementDefinitionService, allowedPrivateHosts);
         AiAgentUtilsTaskTool agentUtilsTaskTool = new AiAgentUtilsTaskTool(
@@ -136,11 +136,11 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
             AiAgentUtilsTodoWriteTool.CLUSTER_ELEMENT_DEFINITION,
             agentUtilsTaskTool.clusterElementDefinition,
             AiAgentUtilsSubagentTool.CLUSTER_ELEMENT_DEFINITION,
-            tool(AiAgentUtilsAppendFilesToAiSkillAction.of(aiSkillFacade)),
-            tool(AiAgentUtilsCreateAiSkillAction.of(aiSkillFacade)),
-            tool(AiAgentUtilsDeleteAiSkillAction.of(aiSkillFacade)),
-            tool(AiAgentUtilsRemoveFileFromAiSkillAction.of(aiSkillFacade)),
-            tool(AiAgentUtilsUpdateAiSkillAction.of(aiSkillFacade))));
+            tool(AiAgentUtilsAppendFilesToAiSkillAction.of(aiSkillFacade, jobService)),
+            tool(AiAgentUtilsCreateAiSkillAction.of(aiSkillFacade, jobService)),
+            tool(AiAgentUtilsDeleteAiSkillAction.of(aiSkillFacade, jobService)),
+            tool(AiAgentUtilsRemoveFileFromAiSkillAction.of(aiSkillFacade, jobService)),
+            tool(AiAgentUtilsUpdateAiSkillAction.of(aiSkillFacade, jobService))));
 
         ApplicationProperties.Ai.Brave brave = applicationProperties.getAi()
             .getBrave();
@@ -163,11 +163,11 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         }
 
         List<ActionDefinition> actions = List.of(
-            AiAgentUtilsAppendFilesToAiSkillAction.of(aiSkillFacade),
-            AiAgentUtilsCreateAiSkillAction.of(aiSkillFacade),
-            AiAgentUtilsDeleteAiSkillAction.of(aiSkillFacade),
-            AiAgentUtilsRemoveFileFromAiSkillAction.of(aiSkillFacade),
-            AiAgentUtilsUpdateAiSkillAction.of(aiSkillFacade));
+            AiAgentUtilsAppendFilesToAiSkillAction.of(aiSkillFacade, jobService),
+            AiAgentUtilsCreateAiSkillAction.of(aiSkillFacade, jobService),
+            AiAgentUtilsDeleteAiSkillAction.of(aiSkillFacade, jobService),
+            AiAgentUtilsRemoveFileFromAiSkillAction.of(aiSkillFacade, jobService),
+            AiAgentUtilsUpdateAiSkillAction.of(aiSkillFacade, jobService));
 
         this.componentDefinition = new AiAgentUtilsComponentDefinitionImpl(
             component("aiAgentUtils")

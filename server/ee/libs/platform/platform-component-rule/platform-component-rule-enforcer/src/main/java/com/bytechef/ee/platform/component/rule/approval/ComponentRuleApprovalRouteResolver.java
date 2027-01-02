@@ -98,7 +98,9 @@ public class ComponentRuleApprovalRouteResolver {
             Optional<Job> callerJobOptional = fetchCallerJob(job);
 
             if (callerJobOptional.isEmpty()) {
-                return toUserLogin(job.getCreatedBy());
+                Object startedBy = job.getMetadata(MetadataConstants.STARTED_BY);
+
+                return toUserLogin(startedBy == null ? job.getCreatedBy() : startedBy.toString());
             }
 
             job = callerJobOptional.get();

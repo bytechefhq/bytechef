@@ -23,12 +23,15 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppApiExecutionFacade;
 import com.bytechef.ee.automation.app.public_.web.rest.AbstractAppApiController.ErrorBody;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
+import com.bytechef.ee.automation.app.security.AppRunMetadata;
 import com.bytechef.exception.AbstractException;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
+import com.bytechef.platform.workflow.WorkflowExecutionId;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -41,6 +44,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -77,6 +81,7 @@ public class AppApiEndpointController extends AbstractApiPlatformEndpointControl
 
     private final AppApiExecutionFacade appApiExecutionFacade;
     private final String basePath;
+    private final WebhookWorkflowExecutor webhookWorkflowExecutor;
 
     @SuppressFBWarnings("EI")
     public AppApiEndpointController(
@@ -94,6 +99,7 @@ public class AppApiEndpointController extends AbstractApiPlatformEndpointControl
 
         this.appApiExecutionFacade = appApiExecutionFacade;
         this.basePath = appBasePath + "/v1/api";
+        this.webhookWorkflowExecutor = webhookWorkflowExecutor;
     }
 
     @ExceptionHandler(AccessDeniedException.class)
@@ -157,6 +163,14 @@ public class AppApiEndpointController extends AbstractApiPlatformEndpointControl
                 .value());
 
         return withoutAppErrorHeader(responseEntity);
+    }
+
+    @Override
+    protected @Nullable Object executeWorkflowSync(
+        WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest) {
+
+        return webhookWorkflowExecutor.executeSync(
+            workflowExecutionId, webhookRequest, AppRunMetadata.of(AppPrincipal.getCurrent()));
     }
 
     @Override

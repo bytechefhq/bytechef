@@ -158,7 +158,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
     @Test
     void testTheJobCarriesTheNameOfTheTriggerThatStartedIt() {
         JobParametersDTO jobParametersDTO = WorkflowSubflowSyncExecutorConfiguration.createJobParameters(
-            "workflow-1", "trigger_1", Map.of("amount", 5), 1, false, null);
+            "workflow-1", "trigger_1", Map.of("amount", 5), 1, false, null, false);
 
         assertThat(jobParametersDTO.getInputs()).isEqualTo(
             Map.of("trigger_1", Map.of("amount", 5), JobInputConstants.TRIGGER_NAME_INPUT, "trigger_1"));
@@ -167,7 +167,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
     @Test
     void testTheJobCarriesTheEnvironmentOfTheCaller() {
         JobParametersDTO jobParametersDTO = WorkflowSubflowSyncExecutorConfiguration.createJobParameters(
-            "workflow-1", "trigger_1", Map.of("amount", 5), 2, false, 1L);
+            "workflow-1", "trigger_1", Map.of("amount", 5), 2, false, 1L, false);
 
         assertThat(jobParametersDTO.getWorkflowId()).isEqualTo("workflow-1");
         assertThat(jobParametersDTO.getMetadata()).isEqualTo(
@@ -177,7 +177,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
     @Test
     void testTheJobHasNoEnvironmentWhenTheCallerHasNone() {
         JobParametersDTO jobParametersDTO = WorkflowSubflowSyncExecutorConfiguration.createJobParameters(
-            "workflow-1", "trigger_1", Map.of(), 1, false, null);
+            "workflow-1", "trigger_1", Map.of(), 1, false, null, false);
 
         assertThat(jobParametersDTO.getMetadata()).isEqualTo(Map.of(SubflowRequestConstants.SUBFLOW_DEPTH, 1));
     }
@@ -185,9 +185,18 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
     @Test
     void testTheJobOfAnEditorRunIsMarkedAsOne() {
         JobParametersDTO jobParametersDTO = WorkflowSubflowSyncExecutorConfiguration.createJobParameters(
-            "workflow-1", "trigger_1", Map.of(), 1, true, null);
+            "workflow-1", "trigger_1", Map.of(), 1, true, null, false);
 
         assertThat(jobParametersDTO.getMetadata()).containsEntry(MetadataConstants.EDITOR_ENVIRONMENT, true);
+    }
+
+    @Test
+    void testTheJobCalledByAnAppRunIsMarkedAsOne() {
+        JobParametersDTO jobParametersDTO = WorkflowSubflowSyncExecutorConfiguration.createJobParameters(
+            "workflow-1", "trigger_1", Map.of(), 1, false, null, true);
+
+        assertThat(jobParametersDTO.getMetadata()).isEqualTo(
+            Map.of(SubflowRequestConstants.SUBFLOW_DEPTH, 1, "startedFromApp", true));
     }
 
     @Test

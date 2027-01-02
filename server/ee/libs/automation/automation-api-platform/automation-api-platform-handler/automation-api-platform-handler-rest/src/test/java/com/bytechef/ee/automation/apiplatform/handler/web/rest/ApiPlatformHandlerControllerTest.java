@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.apiplatform.handler.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -137,6 +138,16 @@ class ApiPlatformHandlerControllerTest {
         assertThat(webhookRequest.parameters())
             .containsEntry("id", List.of("42"))
             .containsEntry("expand", List.of("owner"));
+    }
+
+    @Test
+    void testAnOrdinaryApiCallIsNotMarked() {
+        apiPlatformHandlerController.handleGetMethod(
+            request("GET", "/api/o/v1/crm/contacts/42"), new MockHttpServletResponse());
+
+        verify(webhookWorkflowExecutor).executeSync(any(WorkflowExecutionId.class), any(WebhookRequest.class));
+        verify(webhookWorkflowExecutor, never()).executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class), anyMap());
     }
 
     @Test

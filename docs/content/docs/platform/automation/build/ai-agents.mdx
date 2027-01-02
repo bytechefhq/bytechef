@@ -55,7 +55,8 @@ until you press **Set permissions per tool** in its settings. For an MCP Client 
 - **Stream response** sends the reply word by word instead of all at once.
 - **Chat memory** keeps the last 10 turns of the conversation, so the agent remembers what was said and which tools it
   called. Each agent has its own memory, separate per environment, and test runs never share it with deployed runs,
-  even when they use the same conversation ID. **Auto memory** lets it remember facts across conversations.
+  even when they use the same conversation ID. **Auto memory** lets it remember facts across conversations. It is not
+  available in a run that an [app](/platform/automation/deploy/apps#workflows-that-an-app-runs) starts.
 - **Ask user question** lets the agent stop and ask you something mid-conversation. In a chat, the question appears
   in the chat. An agent that a Slack, Telegram, WhatsApp, Discord or Microsoft Teams message starts asks in the same
   conversation: see [Answer a question in Slack](#answer-a-question-in-slack),
@@ -68,7 +69,8 @@ until you press **Set permissions per tool** in its settings. For an MCP Client 
   fields. Fields that depend on another choice are not checked. Anyone who gets the message or the link can answer. If nobody answers in time, the agent
   continues and is told that nobody answered. With no channel, the agent decides itself or tells you what was
   missing. An agent that another agent calls does not use the schedule's channel of its caller.
-- **Skill management** lets the agent create and update skills.
+- **Skill management** lets the agent create and update skills, except in a run that an
+  [app](/platform/automation/deploy/apps#workflows-that-an-app-runs) starts.
 - **Web search** lets the agent search the web, through Brave, Firecrawl or the model provider's own search.
 - **Thinking** and **Reasoning effort** control how much work the model does per request.
 - **Max tool calls** limits how many tool calls the agent may make in one run, across all its tools, from 1 to 1000.
