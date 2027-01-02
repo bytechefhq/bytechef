@@ -67,9 +67,9 @@ Development. Everyone else sees the published versions there.
 ## Build an app in AI Hub
 
 You can describe an app in the [AI Hub](/platform/automation/build/hub) chat, and the assistant builds it with you. It
-builds apps that **run in ByteChef**: pages with forms and lists that work with your data tables and workflows. The
-assistant can't add an [agent](#agents-that-an-app-uses) to an app yet. A person adds it on the app's page, and the
-assistant keeps it when it changes the app.
+builds apps that **run in ByteChef**: pages with forms and lists that work with your data tables and workflows. It can
+also choose an [agent](#agents-that-an-app-uses) that already exists. It doesn't build agents for the app, and the app
+cannot show a chat yet.
 
 A workspace **Admin** in Development can do all of this. With a custom role you need these scopes in Development. Every
 step needs the first two rows, and the other rows add to them:
@@ -83,6 +83,7 @@ step needs the first two rows, and the other rows add to them:
 | Use data tables you already have, or add columns to them | `DATA_TABLE_VIEW`, and `DATA_TABLE_EDIT` to add columns |
 | Build the app's workflows and deploy them for the preview | `WORKFLOW_VIEW`, `WORKFLOW_CREATE`, `WORKFLOW_EDIT`, `PROJECT_PUBLISH`, `DEPLOYMENT_CREATE`, `DEPLOYMENT_EDIT` |
 | Choose a connection for a workflow, or create one | `CONNECTION_VIEW`, and `CONNECTION_CREATE` for a new one |
+| Choose an agent for the app | `AGENT_VIEW` in the agent's project, `DEPLOYMENT_VIEW` |
 | Save the page the first time | `ASSET_FILE_VIEW`, `ASSET_FILE_CREATE` |
 | Change the page later, and use **Undo** | `ASSET_FILE_VIEW`, `ASSET_FILE_EDIT` |
 | Publish the project | `WORKFLOW_VIEW`, `WORKFLOW_EDIT`, `PROJECT_PUBLISH` |
@@ -97,12 +98,15 @@ step needs the first two rows, and the other rows add to them:
 
 3. The assistant may ask a few questions. Then a card shows the plan: the project, the pages, the data tables and
    workflows, and what the app may do with them. When the app uses files, the card also says who can open them and whether
-   people can add them. Click **Allow** to create the app, or **Deny** and say what should be different.
+   people can add them. For each agent it lists [what the agent can do](#agents-that-an-app-uses) for everyone who can open
+   the app. When that cannot be read for a new agent, the plan cannot be allowed: click **Retry**. Click **Allow** to create
+   the app, or **Deny** and say what should be different. The card stays in the chat with the names of the agents, but
+   without the list of what they could do at that time.
 4. The assistant builds the workflows and the page, and opens the app in a tab beside the chat. Try it there. The preview
    works with the real data of Development.
 5. Ask for changes in the chat, as often as you like. **Undo** above the preview takes back the last change of the page.
-   It does not change the data tables, the workflows or the plan. When a change needs another table, column or workflow, a
-   card shows the changed plan first.
+   It does not change the data tables, the workflows or the plan. When a change needs another table, column, workflow or
+   agent, a card shows the changed plan first.
 6. Ask the assistant to publish. A card shows every app of the project and the source that nobody has read yet. Read it,
    then click **Allow**. This publishes the whole project, with all its workflows.
 
@@ -114,7 +118,8 @@ asking again. If you wanted a new app, click **Deny** and say so. Another chat a
 When the plan creates a new project and new workflows, allowing it also lets the assistant publish that project once and
 deploy it in Development, so that the app can call the workflows. In a project you already had, each of these steps shows
 its own card. If a workflow still needs a connection or a value, or also starts by itself, the deployment asks again. You
-choose the connection on that card.
+choose the connection on that card. The first deployment of an agent of the project usually asks too, because its model
+needs a connection.
 
 After publishing:
 
@@ -445,7 +450,8 @@ The needs of the app's draft, one per key:
 ### Agents that an app uses
 
 An app can use the AI agents of its own project and of other projects. Click **Add agent** in the app's needs and choose
-one. An app that already uses an agent as a workflow keeps working, but agents are not offered under workflows any more.
+one, or let the assistant [choose one in AI Hub](#build-an-app-in-ai-hub). An app that already uses an
+agent as a workflow keeps working, but agents are not offered under workflows any more.
 
 **The app cannot show a chat yet.** For now you can choose the agents of an app, confirm them and see what they can do.
 
@@ -503,7 +509,8 @@ none.
   ```
 
   A file without `agents` keeps the app's agents, and the command names them. An empty `agents` object removes them. The
-  same holds for the management API.
+  same holds for the management API. The MCP tool `listAppAgents` gives the `projectUuid` and `workflowUuid` of the agents
+  and their deployments in Development. It needs `DEPLOYMENT_VIEW` there and `AGENT_VIEW` in the agent's project.
 
 ### Preview
 

@@ -25,12 +25,24 @@ import org.jspecify.annotations.Nullable;
 @SuppressFBWarnings("EI")
 public record ByteChefAppPlanDTO(
     String name, @Nullable String description, @Nullable Long projectId, List<String> screens,
-    List<PlannedTable> tables, List<PlannedWorkflow> workflows) {
+    List<PlannedTable> tables, List<PlannedWorkflow> workflows,
+    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<PlannedAgent> agents) {
 
     public ByteChefAppPlanDTO {
         screens = screens == null ? List.of() : screens;
         tables = tables == null ? List.of() : tables;
         workflows = workflows == null ? List.of() : workflows;
+        agents = agents == null ? List.of() : agents;
+    }
+
+    public ByteChefAppPlanDTO(
+        String name, @Nullable String description, @Nullable Long projectId, List<String> screens,
+        List<PlannedTable> tables, List<PlannedWorkflow> workflows) {
+
+        this(name, description, projectId, screens, tables, workflows, List.of());
+    }
+
+    public record PlannedAgent(String key, String workflowUuid, @Nullable Long projectDeploymentId) {
     }
 
     @SuppressFBWarnings("EI")

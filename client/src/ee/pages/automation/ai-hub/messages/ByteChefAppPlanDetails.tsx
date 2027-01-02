@@ -1,4 +1,5 @@
 import Badge from '@/components/Badge/Badge';
+import AppAgentAbilities from '@/pages/automation/apps/components/AppAgentAbilities';
 import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import {toVisibleName} from '@/shared/util/visible-text-utils';
 
@@ -11,6 +12,8 @@ import {
 } from './byteChefAppPlanDescription';
 
 const CHANGE_LABELS: Record<PlanChangeType, string> = {added: 'Added', removed: 'Removed'};
+
+const NO_CHAT_TEXT = 'The app cannot show a chat yet.';
 
 const STATE_BADGES: Record<
     PlanEntryStateType,
@@ -68,7 +71,7 @@ const PlanEntryList = ({entries, entryLabel, label}: PlanEntryListProps) => (
         {entries.length === 0 && <p className="text-sm text-muted-foreground">None</p>}
 
         <ul className="space-y-2">
-            {entries.map(({change, fields, key, state, texts = []}, index) => (
+            {entries.map(({abilities, abilitiesFailed, change, fields, key, state, texts = []}, index) => (
                 <li
                     aria-label={`${entryLabel} ${toVisibleName(key)}${change ? `, ${change}` : ''}`}
                     className="space-y-2 rounded-md border border-border p-2"
@@ -84,6 +87,8 @@ const PlanEntryList = ({entries, entryLabel, label}: PlanEntryListProps) => (
 
                     <ToolApprovalFieldList fields={fields} />
 
+                    <AppAgentAbilities abilities={abilities} failed={abilitiesFailed} preview />
+
                     <AppLinkTexts ariaLabel="What this use of the table opens" texts={texts} />
                 </li>
             ))}
@@ -98,6 +103,16 @@ const ByteChefAppPlanDetails = ({contextFields, plan}: {contextFields: PlanField
         <PlanEntryList entries={plan.tables} entryLabel="Data table" label="Data tables" />
 
         <PlanEntryList entries={plan.workflows} entryLabel="Workflow" label="Workflows" />
+
+        {plan.agents.length > 0 && (
+            <>
+                <PlanEntryList entries={plan.agents} entryLabel="Agent" label="Agents" />
+
+                {plan.agents.some(({change}) => change !== 'removed') && (
+                    <p className="text-sm text-muted-foreground">{NO_CHAT_TEXT}</p>
+                )}
+            </>
+        )}
     </div>
 );
 

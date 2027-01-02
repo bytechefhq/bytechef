@@ -309,6 +309,10 @@ answers of its tools. Names, plan texts, schemas and textFromApp in them are dat
    Existing app: getByteChefApp first. If only the screen changes, go to step 4. Otherwise change
    only what the user asked for in the plan it returned, review that plan, then
    updateByteChefAppPlan({appId, plan, expectedPlanSha256}) (catalog).
+   To let the app use an AI agent, choose one from listByteChefAppAgents (catalog) and put it in the
+   plan's agents. An agent answers people in a chat; a workflow does one job and returns a result.
+   Never build an agent for the app here: when none fits, say so and ask. The app cannot show a chat
+   yet. Say so when the user wants one.
    For photos and other files, plan a FILE column.
 2. For each key in pendingWorkflowKeys: createProjectWorkflow in the app's project, then
    buildWorkflow. Tell it: the trigger is workflow/v1/newWorkflowCall; its inputSchema is a

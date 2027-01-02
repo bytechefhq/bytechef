@@ -166,7 +166,7 @@ class ByteChefAppUiSourceToolsTest {
                 new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), "plan-hash", List.of(),
                 List.of(neededTable),
                 List.of(), List.of(), true, true, SHA_256,
-                false, false, null, false, false));
+                false, false, null, false, false, List.of()));
 
         AppContext appContext = byteChefAppUiSourceTools.getAppContext(newToolContext());
 
@@ -186,7 +186,7 @@ class ByteChefAppUiSourceToolsTest {
                 new ByteChefAppPlanDTO("Requests", null, 7L, null, null, null), "plan-hash", List.of(),
                 List.of(neededTable),
                 List.of(), List.of(), true, true, SHA_256,
-                false, false, null, false, false));
+                false, false, null, false, false, List.of()));
 
         AppContext appContext = byteChefAppUiSourceTools.getAppContext(newToolContext());
 
@@ -408,7 +408,7 @@ class ByteChefAppUiSourceToolsTest {
                 new NeededWorkflow("approve", "Approve", INPUT_SCHEMA, OUTPUT_SCHEMA),
                 new NeededWorkflow("broken", null, null, null)),
             List.of(), acceptedSourceSha256 != null, true, acceptedSourceSha256, false, false, false, false,
-            false);
+            false, List.of());
     }
 
     private static ToolContext newToolContext() {

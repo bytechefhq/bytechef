@@ -44,8 +44,10 @@ import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
 import com.bytechef.ee.automation.ai.tool.AppLoopTools.ConnectionChoice;
 import com.bytechef.ee.automation.ai.tool.AppLoopTools.DeployProjectResult;
 import com.bytechef.ee.automation.ai.tool.AppLoopTools.DeployedWorkflow;
+import com.bytechef.ee.automation.app.dto.AppBindableAgentDTO;
 import com.bytechef.ee.automation.app.dto.AppCallableWorkflowDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkspaceConnectionDTO;
+import com.bytechef.ee.automation.app.facade.AppAgentFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowFacade;
 import com.bytechef.exception.ConfigurationException;
@@ -75,6 +77,7 @@ class AppLoopToolsTest {
     private static final String SCHEDULED_UUID = "22222222-2222-4222-8222-222222222222";
     private static final long WORKSPACE_ID = 1049L;
 
+    private AppAgentFacade appAgentFacade;
     private AppFacade appFacade;
     private AppLoopTools appLoopTools;
     private AppWorkflowFacade appWorkflowFacade;
@@ -85,6 +88,7 @@ class AppLoopToolsTest {
 
     @BeforeEach
     void beforeEach() {
+        appAgentFacade = mock(AppAgentFacade.class);
         appFacade = mock(AppFacade.class);
         appWorkflowFacade = mock(AppWorkflowFacade.class);
         callableWorkflowChecker = mock(CallableWorkflowChecker.class);
@@ -93,8 +97,8 @@ class AppLoopToolsTest {
         projectWorkflowFacade = mock(ProjectWorkflowFacade.class);
 
         appLoopTools = new AppLoopTools(
-            appFacade, appWorkflowFacade, callableWorkflowChecker, projectDeploymentFacade, projectFacade,
-            projectWorkflowFacade);
+            appAgentFacade, appFacade, appWorkflowFacade, callableWorkflowChecker, projectDeploymentFacade,
+            projectFacade, projectWorkflowFacade);
 
         when(callableWorkflowChecker.check("wf-callable")).thenReturn(new CallableWorkflowCheck(List.of(), "{}"));
         when(callableWorkflowChecker.check("wf-scheduled"))
@@ -110,12 +114,14 @@ class AppLoopToolsTest {
         assertThat(deployProjectResult.message()).isEqualTo("The app loop runs in DEVELOPMENT only");
         assertThat(appLoopTools.listAppConnections(null, toolContext(Environment.STAGING))
             .error()).isEqualTo("The app loop runs in DEVELOPMENT only");
+        assertThat(appLoopTools.listAppAgents(null, toolContext(Environment.PRODUCTION))
+            .error()).isEqualTo("The app loop runs in DEVELOPMENT only");
         assertThat(appLoopTools.listAppCallableWorkflows(null, toolContext(Environment.PRODUCTION))
             .error()).isEqualTo("The app loop runs in DEVELOPMENT only");
 
         verifyNoInteractions(
-            appFacade, appWorkflowFacade, callableWorkflowChecker, projectDeploymentFacade, projectFacade,
-            projectWorkflowFacade);
+            appAgentFacade, appFacade, appWorkflowFacade, callableWorkflowChecker, projectDeploymentFacade,
+            projectFacade, projectWorkflowFacade);
     }
 
     @Test
@@ -401,6 +407,30 @@ class AppLoopToolsTest {
     }
 
     @Test
+    void testListAppAgentsUsesTheWorkspaceAndProject() {
+        List<AppBindableAgentDTO> agents = List.of(
+            new AppBindableAgentDTO(
+                11L, "Orders dev", PROJECT_ID, "44444444-4444-4444-8444-444444444444", "Orders", CALLABLE_UUID,
+                "Order helper"));
+
+        when(appAgentFacade.getWorkspaceAgentDeployments(WORKSPACE_ID, PROJECT_ID)).thenReturn(agents);
+        when(appAgentFacade.getWorkspaceAgentDeployments(WORKSPACE_ID, null))
+            .thenThrow(new AccessDeniedException("Access Denied"));
+
+        AppLoopTools.AgentListResult agentListResult = appLoopTools.listAppAgents(
+            PROJECT_ID, toolContext(Environment.DEVELOPMENT));
+
+        assertThat(agentListResult.error()).isNull();
+        assertThat(agentListResult.agents()).isEqualTo(agents);
+
+        AppLoopTools.AgentListResult refusedListResult = appLoopTools.listAppAgents(
+            null, toolContext(Environment.DEVELOPMENT));
+
+        assertThat(refusedListResult.error()).contains("Access Denied", "DEPLOYMENT_VIEW");
+        assertThat(refusedListResult.agents()).isEmpty();
+    }
+
+    @Test
     void testMissingWorkspaceContextIsRefused() {
         DeployProjectResult deployProjectResult = appLoopTools.deployProject(
             PROJECT_ID, null, null, null, null, new ToolContext(Map.of()));
@@ -409,8 +439,8 @@ class AppLoopToolsTest {
         assertThat(deployProjectResult.message()).contains("workspaceId");
 
         verifyNoInteractions(
-            appFacade, appWorkflowFacade, callableWorkflowChecker, projectDeploymentFacade, projectFacade,
-            projectWorkflowFacade);
+            appAgentFacade, appFacade, appWorkflowFacade, callableWorkflowChecker, projectDeploymentFacade,
+            projectFacade, projectWorkflowFacade);
     }
 
     @Test

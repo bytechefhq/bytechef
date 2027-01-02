@@ -56,7 +56,14 @@ const plannedWorkflowSchema = z.strictObject({
     workflowUuid: optionalTextSchema,
 });
 
+const plannedAgentSchema = z.strictObject({
+    key: z.string(),
+    projectDeploymentId: optionalIdSchema,
+    workflowUuid: z.string(),
+});
+
 const planSchema = z.strictObject({
+    agents: listOf(plannedAgentSchema),
     description: optionalTextSchema,
     name: z.string(),
     projectId: optionalIdSchema,
@@ -81,6 +88,8 @@ const publishArgumentsSchema = z.strictObject({
 export type AppChangeArgumentsType = z.infer<typeof appChangeArgumentsSchema>;
 
 export type ByteChefAppPlanType = z.infer<typeof planSchema>;
+
+export type PlannedAgentType = z.infer<typeof plannedAgentSchema>;
 
 export type PlannedTableType = z.infer<typeof plannedTableSchema>;
 

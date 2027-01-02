@@ -299,6 +299,11 @@ public class AppAuthorizationTestConfiguration {
     }
 
     @Bean
+    ByteChefAppPlanAgents byteChefAppPlanAgents() {
+        return resettingMock(ByteChefAppPlanAgents.class);
+    }
+
+    @Bean
     ByteChefAppPlanReviewer byteChefAppPlanReviewer() {
         return resettingMock(ByteChefAppPlanReviewer.class);
     }

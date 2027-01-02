@@ -153,6 +153,15 @@ class AppAgentFacadeIntTest {
             authenticateWithScopes("APP_VIEW");
 
             assertThat(appAgentFacade.getWorkspaceAgents(WORKSPACE_A, null)).isEmpty();
+            assertThatThrownBy(() -> appAgentFacade.getWorkspaceAgentDeployments(WORKSPACE_A, null))
+                .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void testDeploymentViewIsEnoughToGetWorkspaceAgentDeployments() {
+            authenticateWithScopes("DEPLOYMENT_VIEW");
+
+            assertThat(appAgentFacade.getWorkspaceAgentDeployments(WORKSPACE_A, null)).isEmpty();
         }
 
         @Test
@@ -250,6 +259,8 @@ class AppAgentFacadeIntTest {
             authenticate(OUTSIDER);
 
             assertThatThrownBy(() -> appAgentFacade.getWorkspaceAgents(WORKSPACE_A, null))
+                .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> appAgentFacade.getWorkspaceAgentDeployments(WORKSPACE_A, null))
                 .isInstanceOf(AccessDeniedException.class);
 
             verify(aiAgentService, never()).getAgents(anyLong());

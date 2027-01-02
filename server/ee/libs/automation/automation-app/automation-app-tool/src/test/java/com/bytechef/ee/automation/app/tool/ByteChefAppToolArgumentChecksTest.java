@@ -86,6 +86,24 @@ class ByteChefAppToolArgumentChecksTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "[]|",
+        "[{'key':'helper','workflowUuid':'1'},{'key':'sales','workflowUuid':'2','projectDeploymentId':'9'}]|",
+        "[{'key':'helper'}]|The plan is not valid at agents[0].workflowUuid: it must be text",
+        "[{'key':'helper','workflowUuid':'1','purpose':'Helps'}]|The plan has an unknown field at agents[0].purpose",
+        "[{'key':'helper','workflowUuid':'1','projectDeploymentId':'nine'}]|"
+            + "The plan is not valid at agents[0].projectDeploymentId: it must be an id",
+        "{'helper':'1'}|The plan is not valid at agents: it must be a JSON array of objects"
+    })
+    void testFindProblemChecksAgents(String agents, @Nullable String expectedProblem) {
+        String arguments = "{'plan':{'name':'A','agents':" + agents + "}}";
+
+        String problem = findProblem("createByteChefApp", arguments.replace('\'', '"'));
+
+        assertThat(problem).isEqualTo(expectedProblem == null ? null : expectedProblem + ". Call the tool again.");
+    }
+
     private static @Nullable String findProblem(String tool, String arguments) {
         Map<String, ToolArgumentCheck> argumentChecks = ByteChefAppToolArgumentChecks.getArgumentChecks(
             publishArguments -> null);

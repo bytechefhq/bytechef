@@ -10,12 +10,15 @@ package com.bytechef.ee.automation.app.web.graphql;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanNamesDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPublishSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
@@ -25,6 +28,7 @@ import com.bytechef.ee.automation.app.plan.ByteChefAppPlans;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDataTableNeedColumn;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDataTableNeedLink;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppNeedsResponse;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -67,6 +71,25 @@ class ByteChefAppBuilderGraphQlController {
     }
 
     @QueryMapping
+    public ByteChefAppPlanNamesDTO byteChefAppPlanNames(
+        @Argument long workspaceId, @Argument @Nullable Long appId, @Argument Map<String, Object> plan) {
+
+        ByteChefAppPlanDTO byteChefAppPlan = ByteChefAppPlans.parse(plan);
+
+        if (appId != null) {
+            try {
+                return byteChefAppBuilderFacade.getChangedPlanNames(workspaceId, appId, byteChefAppPlan);
+            } catch (ConfigurationException configurationException) {
+                if (configurationException.getErrorKey() != AppErrorType.APP_NOT_FOUND.getErrorKey()) {
+                    throw configurationException;
+                }
+            }
+        }
+
+        return byteChefAppBuilderFacade.getNewPlanNames(workspaceId, byteChefAppPlan);
+    }
+
+    @QueryMapping
     public ByteChefAppPlanReviewDTO byteChefAppPlanReview(
         @Argument long workspaceId, @Argument @Nullable Long appId, @Argument Map<String, Object> plan,
         @Argument @Nullable String expectedPlanSha256) {
@@ -106,7 +129,7 @@ class ByteChefAppBuilderGraphQlController {
                 .toList(),
             state.workflows(), state.missingNeeds(), state.draftAccepted(), state.needsAccepted(),
             state.acceptedSourceSha256(), state.sourceUnread(), state.sourceUndoable(), state.workflowsDeployed(),
-            state.planPublishOpen(), state.planDeploymentOpen());
+            state.planPublishOpen(), state.planDeploymentOpen(), state.neededAgents());
     }
 
     private static ByteChefAppNeededTableResponse toResponse(NeededTable table) {
@@ -135,7 +158,8 @@ class ByteChefAppBuilderGraphQlController {
         String planSha256, List<String> pendingWorkflowKeys, List<ByteChefAppNeededTableResponse> tables,
         List<NeededWorkflow> workflows, List<String> missingNeeds, boolean draftAccepted, boolean needsAccepted,
         @Nullable String acceptedSourceSha256, boolean sourceUnread, boolean sourceUndoable,
-        @Nullable Boolean workflowsDeployed, boolean planPublishOpen, boolean planDeploymentOpen) {
+        @Nullable Boolean workflowsDeployed, boolean planPublishOpen, boolean planDeploymentOpen,
+        List<NeededAgent> neededAgents) {
     }
 
     @SuppressFBWarnings("EI")

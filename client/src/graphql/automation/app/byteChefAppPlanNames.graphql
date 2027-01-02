@@ -1,0 +1,14 @@
+query byteChefAppPlanNames($workspaceId: ID!, $appId: ID, $plan: Map!) {
+    byteChefAppPlanNames(workspaceId: $workspaceId, appId: $appId, plan: $plan) {
+        appName
+        projectId
+        projectName
+        tableNames
+        workflowNames
+        agents {
+            key
+            label
+            projectName
+        }
+    }
+}

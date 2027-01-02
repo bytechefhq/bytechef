@@ -58,6 +58,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -199,31 +200,34 @@ public class AppAgentFacadeImpl implements AppAgentFacade {
     public List<AppBindableAgentDTO> getBindableAgents(long appInstanceId) {
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
-        List<AppBindableAgentDTO> bindableAgents = new ArrayList<>();
-        Map<Long, Boolean> visibilities = new HashMap<>();
+        return getBindableAgents(appInstance.getWorkspaceId(), appInstance.getEnvironment());
+    }
 
-        for (BindableWorkflow bindableWorkflow : getBindableAgentWorkflows(
-            appInstance.getWorkspaceId(), appInstance.getEnvironment())) {
+    @Override
+    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'DEPLOYMENT_VIEW', " +
+        "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    public List<AppBindableAgentDTO> getWorkspaceAgentDeployments(long workspaceId, @Nullable Long projectId) {
+        Map<List<Object>, List<AppBindableAgentDTO>> deployedAgents = getBindableAgents(
+            workspaceId, Environment.DEVELOPMENT)
+                .stream()
+                .collect(Collectors.groupingBy(AppAgentFacadeImpl::getIdentity));
 
-            Project project = bindableWorkflow.project();
-
-            if (isAgentVisible(project, visibilities)) {
-                CallableWorkflow callableWorkflow = bindableWorkflow.callableWorkflow();
-
-                bindableAgents.add(
-                    toBindableAgentDTO(
-                        project, bindableWorkflow.projectDeployment(), bindableWorkflow.workflowUuid(),
-                        callableWorkflow.label()));
-            }
-        }
-
-        return bindableAgents;
+        return getVisibleWorkspaceAgents(workspaceId, projectId)
+            .stream()
+            .flatMap(
+                workspaceAgent -> deployedAgents.getOrDefault(getIdentity(workspaceAgent), List.of(workspaceAgent))
+                    .stream())
+            .toList();
     }
 
     @Override
     @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'APP_VIEW', " +
         "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public List<AppBindableAgentDTO> getWorkspaceAgents(long workspaceId, @Nullable Long projectId) {
+        return getVisibleWorkspaceAgents(workspaceId, projectId);
+    }
+
+    private List<AppBindableAgentDTO> getVisibleWorkspaceAgents(long workspaceId, @Nullable Long projectId) {
         List<AiAgent> aiAgents = aiAgentService.getAgents(workspaceId);
 
         Map<Long, Long> projectIds = aiAgentService.getProjectIds(aiAgents);
@@ -268,6 +272,30 @@ public class AppAgentFacadeImpl implements AppAgentFacade {
         } catch (IllegalArgumentException illegalArgumentException) {
             return Optional.empty();
         }
+    }
+
+    private List<AppBindableAgentDTO> getBindableAgents(long workspaceId, Environment environment) {
+        List<AppBindableAgentDTO> bindableAgents = new ArrayList<>();
+        Map<Long, Boolean> visibilities = new HashMap<>();
+
+        for (BindableWorkflow bindableWorkflow : getBindableAgentWorkflows(workspaceId, environment)) {
+            Project project = bindableWorkflow.project();
+
+            if (isAgentVisible(project, visibilities)) {
+                CallableWorkflow callableWorkflow = bindableWorkflow.callableWorkflow();
+
+                bindableAgents.add(
+                    toBindableAgentDTO(
+                        project, bindableWorkflow.projectDeployment(), bindableWorkflow.workflowUuid(),
+                        callableWorkflow.label()));
+            }
+        }
+
+        return bindableAgents;
+    }
+
+    private static List<Object> getIdentity(AppBindableAgentDTO bindableAgent) {
+        return List.of(bindableAgent.projectId(), bindableAgent.workflowUuid());
     }
 
     private List<BindableWorkflow> getBindableAgentWorkflows(long workspaceId, Environment environment) {

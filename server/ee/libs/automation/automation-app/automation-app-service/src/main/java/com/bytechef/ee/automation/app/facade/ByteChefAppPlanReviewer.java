@@ -24,8 +24,10 @@ import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanNamesDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlanLink;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlannedAgentReview;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPlanLinks.ResolvedLink;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -77,6 +79,7 @@ class ByteChefAppPlanReviewer {
     private final AppNeedNormalizer appNeedNormalizer;
     private final AppProjectAccess appProjectAccess;
     private final AppService appService;
+    private final ByteChefAppPlanAgents byteChefAppPlanAgents;
     private final ByteChefAppPlanNeeds byteChefAppPlanNeeds;
     private final ByteChefAppPlanTableReviewer byteChefAppPlanTableReviewer;
     private final PermissionService permissionService;
@@ -88,7 +91,8 @@ class ByteChefAppPlanReviewer {
     @SuppressFBWarnings("EI")
     ByteChefAppPlanReviewer(
         AppCallableWorkflowResolver appCallableWorkflowResolver, AppNeedFillings appNeedFillings,
-        AppProjectAccess appProjectAccess, AppService appService, CallableWorkflowChecker callableWorkflowChecker,
+        AppProjectAccess appProjectAccess, AppService appService, ByteChefAppPlanAgents byteChefAppPlanAgents,
+        CallableWorkflowChecker callableWorkflowChecker,
         ObjectProvider<DataTableService> dataTableServiceProvider,
         ObjectProvider<DataTableWebhookService> dataTableWebhookServiceProvider, PermissionService permissionService,
         ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider,
@@ -102,6 +106,7 @@ class ByteChefAppPlanReviewer {
             appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService, workflowService);
         this.appProjectAccess = appProjectAccess;
         this.appService = appService;
+        this.byteChefAppPlanAgents = byteChefAppPlanAgents;
         this.byteChefAppPlanNeeds = new ByteChefAppPlanNeeds(projectDeploymentService, projectService);
         this.byteChefAppPlanTableReviewer = new ByteChefAppPlanTableReviewer(
             appProjectAccess, byteChefAppPlanNeeds, dataTableServiceProvider, dataTableWebhookServiceProvider,
@@ -113,8 +118,42 @@ class ByteChefAppPlanReviewer {
         this.projectWorkflowService = projectWorkflowService;
     }
 
+    ByteChefAppPlanNamesDTO getNames(long workspaceId, @Nullable App app, ByteChefAppPlanDTO plan) {
+        Long projectId = app == null ? plan.projectId() : app.getProjectId();
+
+        Project project = projectId == null ? null : fetchProject(workspaceId, projectId).orElse(null);
+
+        AppInstance appInstance = newAppInstance(workspaceId);
+
+        Map<String, String> workflowNames = new LinkedHashMap<>();
+
+        for (PlannedWorkflow workflow : plan.workflows()) {
+            if (workflow != null && workflow.key() != null &&
+                ByteChefAppPlanAgents.isUuid(workflow.workflowUuid()) &&
+                isWorkflowNameVisible(appInstance, project, workflow)) {
+
+                fetchCallableWorkflow(appInstance, project, workflow)
+                    .ifPresent(callableWorkflow -> workflowNames.put(workflow.key(), callableWorkflow.label()));
+            }
+        }
+
+        return new ByteChefAppPlanNamesDTO(
+            app == null || project == null ? null : app.getName(), project == null ? null : project.getId(),
+            project == null ? null : project.getName(),
+            byteChefAppPlanTableReviewer.getTableNames(appInstance, plan.tables()), workflowNames,
+            byteChefAppPlanAgents.getAgentNames(appInstance, project, plan.agents()));
+    }
+
     ByteChefAppPlanReviewDTO review(
         long workspaceId, @Nullable App existingApp, ByteChefAppCurrentPlan currentPlan, ByteChefAppPlanDTO plan) {
+
+        return review(workspaceId, existingApp, currentPlan, plan, false);
+    }
+
+    private ByteChefAppPlanReviewDTO review(
+        long workspaceId, @Nullable App existingApp, ByteChefAppCurrentPlan currentPlan, ByteChefAppPlanDTO plan,
+        boolean building) {
+
         List<String> problems = new ArrayList<>();
 
         Project project = getProject(workspaceId, existingApp, plan, problems);
@@ -147,12 +186,42 @@ class ByteChefAppPlanReviewer {
         Map<String, String> workflowNames = reviewWorkflows(
             app, appInstance, currentPlan, project, plan, problems);
 
-        List<String> changes = problems.isEmpty()
+        List<PlannedAgentReview> plannedAgentReviews = byteChefAppPlanAgents.review(
+            app, appInstance, currentPlan, project, plan, building, problems);
+
+        List<String> changes = problems.isEmpty() && !building
             ? getChanges(appInstance, currentPlan, project, plan, tableNeeds, links) : List.of();
 
         return new ByteChefAppPlanReviewDTO(
             problems, project == null ? null : project.getName(), tableNames, fileColumnNames, workflowNames,
-            triggeredWorkflowNames, changes, List.of(), false, false, getPlanLinks(tableNeeds, links));
+            triggeredWorkflowNames, changes, List.of(), false, false, getPlanLinks(tableNeeds, links),
+            plannedAgentReviews);
+    }
+
+    ByteChefAppPlanReviewDTO reviewForBuild(
+        long workspaceId, @Nullable App existingApp, ByteChefAppCurrentPlan currentPlan, ByteChefAppPlanDTO plan) {
+
+        return review(workspaceId, existingApp, currentPlan, plan, true);
+    }
+
+    private Optional<CallableWorkflow> fetchCallableWorkflow(
+        AppInstance appInstance, @Nullable Project project, PlannedWorkflow workflow) {
+
+        Long projectDeploymentId = workflow.projectDeploymentId();
+
+        if (projectDeploymentId != null) {
+            return appCallableWorkflowResolver.resolve(
+                appInstance.getWorkspaceId(), appInstance.getEnvironment(), projectDeploymentId,
+                workflow.workflowUuid());
+        }
+
+        return project == null ? Optional.empty() : fetchProjectWorkflow(project, workflow.workflowUuid());
+    }
+
+    private Optional<Project> fetchProject(long workspaceId, long projectId) {
+        return projectService.fetchProject(projectId)
+            .filter(project -> Objects.equals(project.getWorkspaceId(), workspaceId))
+            .filter(appProjectAccess::isProjectAccessible);
     }
 
     private Optional<CallableWorkflow> fetchProjectWorkflow(Project project, String workflowUuid) {
@@ -181,9 +250,7 @@ class ByteChefAppPlanReviewer {
             return null;
         }
 
-        Optional<Project> fetchedProject = projectService.fetchProject(projectId)
-            .filter(curProject -> Objects.equals(curProject.getWorkspaceId(), workspaceId))
-            .filter(appProjectAccess::isProjectAccessible);
+        Optional<Project> fetchedProject = fetchProject(workspaceId, projectId);
 
         if (fetchedProject.isEmpty()) {
             problems.add("Project %s not found".formatted(projectId));
@@ -205,7 +272,8 @@ class ByteChefAppPlanReviewer {
         return ByteChefAppPlanChanges.getChanges(
             currentPlan, plan, tableNeeds, links,
             table -> byteChefAppPlanTableReviewer.getTableName(appInstance, table),
-            workflow -> getWorkflowName(appInstance, project, workflow));
+            workflow -> getWorkflowName(appInstance, project, workflow),
+            agent -> byteChefAppPlanAgents.getAgentName(appInstance, currentPlan, project, agent));
     }
 
     private static List<PlanLink> getPlanLinks(
@@ -237,18 +305,8 @@ class ByteChefAppPlanReviewer {
     }
 
     private String getWorkflowName(AppInstance appInstance, @Nullable Project project, PlannedWorkflow workflow) {
-        Long projectDeploymentId = workflow.projectDeploymentId();
-        Optional<CallableWorkflow> callableWorkflow = Optional.empty();
-
-        if (projectDeploymentId != null) {
-            callableWorkflow = appCallableWorkflowResolver.resolve(
-                appInstance.getWorkspaceId(), appInstance.getEnvironment(), projectDeploymentId,
-                workflow.workflowUuid());
-        } else if (project != null) {
-            callableWorkflow = fetchProjectWorkflow(project, workflow.workflowUuid());
-        }
-
-        return callableWorkflow.map(CallableWorkflow::label)
+        return fetchCallableWorkflow(appInstance, project, workflow)
+            .map(CallableWorkflow::label)
             .orElse(workflow.key());
     }
 
@@ -271,6 +329,28 @@ class ByteChefAppPlanReviewer {
 
     private static boolean isNew(@Nullable PlannedWorkflow workflow) {
         return workflow != null && workflow.workflowUuid() == null && workflow.projectDeploymentId() == null;
+    }
+
+    private boolean isWorkflowNameVisible(
+        AppInstance appInstance, @Nullable Project project, PlannedWorkflow workflow) {
+
+        Long projectDeploymentId = workflow.projectDeploymentId();
+
+        Project workflowProject = projectDeploymentId == null
+            ? project : byteChefAppPlanNeeds.fetchDeployedProject(projectDeploymentId);
+
+        if (workflowProject == null ||
+            !Objects.equals(workflowProject.getWorkspaceId(), appInstance.getWorkspaceId()) ||
+            !appProjectAccess.isProjectAccessible(workflowProject)) {
+
+            return false;
+        }
+
+        boolean agent = projectDeploymentId == null
+            ? byteChefAppPlanAgents.isProjectAgent(workflowProject, workflow.workflowUuid())
+            : byteChefAppPlanAgents.isDeployedAgent(appInstance, workflow.workflowUuid(), projectDeploymentId);
+
+        return !agent || appProjectAccess.isAgentVisible(workflowProject);
     }
 
     private static App newApp(long workspaceId, @Nullable Project project) {
@@ -504,7 +584,13 @@ class ByteChefAppPlanReviewer {
                     workflow.workflowUuid());
             }
 
-            if (!currentPlan.isUnchangedWorkflow(workflow) || isInDraft(project, workflow.workflowUuid())) {
+            boolean unchanged = currentPlan.isUnchangedWorkflow(workflow);
+
+            if (!unchanged && byteChefAppPlanAgents.isProjectAgent(project, workflow.workflowUuid())) {
+                throw newAgentException(workflow.workflowUuid());
+            }
+
+            if (!unchanged || isInDraft(project, workflow.workflowUuid())) {
                 appNeedNormalizer.checkWorkflow(app, workflowNeed);
             }
 
@@ -519,10 +605,18 @@ class ByteChefAppPlanReviewer {
 
         if (!currentPlan.isUnchangedWorkflow(workflow)) {
             appNeedFillings.checkWorkflow(app, appInstance, workflowNeed, projectDeploymentId);
+
+            if (byteChefAppPlanAgents.isDeployedAgent(appInstance, workflow.workflowUuid(), projectDeploymentId)) {
+                throw newAgentException(workflow.workflowUuid());
+            }
         }
 
         return appCallableWorkflowResolver.resolve(
             appInstance.getWorkspaceId(), appInstance.getEnvironment(), projectDeploymentId, workflow.workflowUuid());
+    }
+
+    private static ConfigurationException newAgentException(String workflowUuid) {
+        return newPlanException("the workflow %s is an agent. Plan it under agents", workflowUuid);
     }
 
     private static ConfigurationException newPlanException(String message, String workflowUuid) {

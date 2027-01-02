@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -23,6 +24,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,43 +34,45 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
-import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
-import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.AddedWorkflow;
-import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.DeployedProject;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.listener.ProjectPublishOptions;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerReference;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier.CodeWorkflowInfo;
-import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
-import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
-import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacadeImpl;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.agent.AppAgentAbilitiesReader;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppBuilderPlan;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppKind;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.Source;
 import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppFileUploadDTO;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLinkTarget;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanNamesDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanNamesDTO.PlannedAgentName;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlanLink;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlannedAgentReview;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO.Outcome;
@@ -76,7 +80,6 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade.NeedsAcceptance;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
-import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
@@ -88,7 +91,6 @@ import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppUser;
-import com.bytechef.ee.automation.app.service.AppBuilderPlanService;
 import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.automation.configuration.security.scope.AppPermissionScopeProvider;
@@ -96,7 +98,6 @@ import com.bytechef.ee.automation.configuration.security.scope.DataTablePermissi
 import com.bytechef.ee.automation.configuration.security.scope.ProjectPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.service.PermissionScopeRegistry;
 import com.bytechef.exception.ConfigurationException;
-import com.bytechef.file.storage.base64.service.Base64FileStorageService;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.ConnectionDefinition;
 import com.bytechef.platform.component.domain.TriggerDefinition;
@@ -111,36 +112,14 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
-import com.bytechef.platform.data.table.configuration.repository.DataTableFileColumnRepository;
-import com.bytechef.platform.data.table.configuration.repository.DataTableFileRepository;
-import com.bytechef.platform.data.table.configuration.repository.DataTableLinkColumnRepository;
-import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
-import com.bytechef.platform.data.table.configuration.repository.DataTableWebhookRepository;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
-import com.bytechef.platform.data.table.configuration.service.DataTableServiceImpl;
-import com.bytechef.platform.data.table.configuration.service.DataTableTagService;
 import com.bytechef.platform.data.table.configuration.service.DataTableWebhookService;
-import com.bytechef.platform.data.table.configuration.service.DataTableWebhookServiceImpl;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
-import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
-import com.bytechef.platform.data.table.execution.facade.DataTableRowFacadeImpl;
-import com.bytechef.platform.data.table.execution.service.DataTableRowService;
-import com.bytechef.platform.data.table.execution.service.DataTableRowServiceImpl;
-import com.bytechef.platform.data.table.execution.service.DataTableStorageService;
-import com.bytechef.platform.data.table.execution.service.DataTableStorageServiceImpl;
-import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
-import com.bytechef.platform.data.table.file.facade.DataTableFileFacadeImpl;
-import com.bytechef.platform.data.table.file.service.DataTableFileService;
-import com.bytechef.platform.data.table.file.service.DataTableFileServiceImpl;
-import com.bytechef.platform.data.table.file.storage.DataTableFileStorageImpl;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
-import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.security.constant.AuthorityConstants;
-import com.bytechef.platform.security.domain.ResourceVisibility;
-import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.tenant.TenantContext;
@@ -160,37 +139,27 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
-import org.apache.tika.Tika;
-import org.apache.tika.mime.MimeTypes;
-import org.apache.tika.parser.EmptyParser;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -199,32 +168,15 @@ import org.springframework.transaction.support.TransactionTemplate;
  * @author Ivica Cardic
  */
 @Import({
-    ByteChefAppBuilderFacadeIntTest.DataTableConfiguration.class, PostgreSQLContainerConfiguration.class
+    AbstractByteChefAppIntTest.DataTableConfiguration.class, PostgreSQLContainerConfiguration.class
 })
-class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
-
-    private static final String APP_NAME = "Equipment \"requests\"";
-    private static final String CLOSED_OUTPUT_SCHEMA = """
-        {"type": "object", "properties": {"requestId": {"type": "string"}}}""";
-    private static final long DEVELOPMENT = Environment.DEVELOPMENT.ordinal();
-    private static final Set<AppDataTableOperation> READ = Set.of(AppDataTableOperation.READ);
-    private static final Set<AppDataTableOperation> READ_AND_CREATE = Set.of(
-        AppDataTableOperation.READ, AppDataTableOperation.CREATE);
-
-    @MockitoSpyBean
-    private AppBuilderPlanService appBuilderPlanService;
+class ByteChefAppBuilderFacadeIntTest extends AbstractByteChefAppIntTest {
 
     @Autowired
-    private AppNeedFillings appNeedFillings;
-
-    @Autowired
-    private AppPreviewFacade appPreviewFacade;
+    private AppAgentAbilitiesReader appAgentAbilitiesReader;
 
     @Autowired
     private AppTableExecutionFacade appTableExecutionFacade;
-
-    @Autowired
-    private ByteChefAppBuilderFacade byteChefAppBuilderFacade;
 
     @Autowired
     private DataTableService dataTableService;
@@ -242,12 +194,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     private ConnectionDefinitionService connectionDefinitionService;
 
     @Autowired
-    private ProjectDeploymentFacade projectDeploymentFacade;
-
-    @MockitoSpyBean
-    private ProjectOwnershipService projectOwnershipService;
-
-    @Autowired
     private ProjectWorkflowService projectWorkflowService;
 
     @Autowired
@@ -261,6 +207,15 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
     @Autowired
     private WorkspaceConnectionFacade workspaceConnectionFacade;
+
+    @BeforeEach
+    void stubAgentAbilities() {
+        reset(appAgentAbilitiesReader);
+
+        when(appAgentAbilitiesReader.fetchPublishedWorkflowId(any(), anyString())).thenReturn(Optional.of("published"));
+        when(appAgentAbilitiesReader.read(anyLong(), anyString(), any(), any()))
+            .thenAnswer(invocation -> newAbilities(invocation.getArgument(2)));
+    }
 
     @AfterEach
     void dropDataTables() {
@@ -1237,6 +1192,9 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
                 workspaceId, standaloneAppId, newPlan(), state.planSha256()),
             AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
         assertErrorType(
+            () -> byteChefAppBuilderFacade.getChangedPlanNames(createWorkspace(), state.appId(), newPlan()),
+            AppErrorType.APP_NOT_FOUND);
+        assertErrorType(
             () -> byteChefAppBuilderFacade.reviewChangedPlan(
                 createWorkspace(), state.appId(), newPlan(), state.planSha256()),
             AppErrorType.APP_NOT_FOUND);
@@ -1331,6 +1289,8 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
                 any(), eq("App"), eq("APP_MANAGE"), eq(Environment.DEVELOPMENT))).thenReturn(false);
 
         assertThatThrownBy(() -> byteChefAppBuilderFacade.getState(state.appId()))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> byteChefAppBuilderFacade.getChangedPlanNames(workspaceId, state.appId(), plan))
             .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(
             () -> byteChefAppBuilderFacade.reviewChangedPlan(
@@ -3290,6 +3250,434 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(getPublishedVersionCount(state.projectId())).isZero();
     }
 
+    @Test
+    void testCreateAppWithAgents() {
+        ProjectWorkflow ownAgent = addAgent(projectId, "Order helper");
+        DeployedAgent deployedAgent = deployAgent("Sales helper");
+
+        String agentUuid = ownAgent.getUuidAsString();
+
+        ByteChefAppPlanDTO plan = newAgentPlan(
+            projectId, new PlannedAgent("helper", agentUuid.toUpperCase(), null),
+            deployedAgent.toPlannedAgent("sales"));
+
+        ByteChefAppPlanReviewDTO review = byteChefAppBuilderFacade.reviewNewPlan(workspaceId, plan);
+
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.agents()).extracting(PlannedAgentReview::key, PlannedAgentReview::abilities)
+            .containsExactly(
+                tuple("helper", newAbilities(Source.DRAFT)), tuple("sales", newAbilities(Source.DEPLOYED)));
+        assertThat(review.agents()).extracting(PlannedAgentReview::projectName)
+            .containsExactly(getProjectName(projectId), getProjectName(deployedAgent.projectId()));
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(workspaceId, plan);
+
+        App app = appService.getApp(state.appId());
+
+        AppNeeds acceptedNeeds = Objects.requireNonNull(app.getAcceptedNeeds());
+
+        assertThat(app.areNeedsAccepted()).isTrue();
+        assertThat(acceptedNeeds.agents()).isEqualTo(
+            Map.of(
+                "helper", new AgentNeed(getProjectUuid(projectId), agentUuid, "Order helper"), "sales",
+                new AgentNeed(
+                    getProjectUuid(deployedAgent.projectId()), deployedAgent.workflowUuid(), "Sales helper")));
+        assertThat(state.missingNeeds()).isEmpty();
+        assertThat(state.plan()
+            .agents()).containsExactly(
+                new PlannedAgent("helper", agentUuid, null), deployedAgent.toPlannedAgent("sales"));
+        assertThat(state.neededAgents()).containsExactly(
+            new NeededAgent("helper", newAbilities(Source.DRAFT)),
+            new NeededAgent("sales", newAbilities(Source.DEPLOYED)));
+
+        assertUnchangedPlanChangesNothing(state.appId());
+    }
+
+    @Test
+    void testAgentThatCannotBePlannedIsRefused() {
+        ProjectWorkflow ownAgent = addAgent(projectId, "Order helper");
+        ProjectWorkflow workflow = addCallableWorkflow(projectId, "Approve", CLOSED_SCHEMA);
+        DeployedAgent deployedAgent = deployAgent("Sales helper");
+
+        String agentUuid = ownAgent.getUuidAsString();
+        String workflowUuid = workflow.getUuidAsString();
+
+        assertProblem(
+            newAgentPlan(null, new PlannedAgent("helper", agentUuid, null)), "Agent 'helper': the agent " + agentUuid,
+            "cannot be in the new project", "projectDeploymentId");
+        assertProblem(
+            newAgentPlan(projectId, new PlannedAgent("helper", workflowUuid, null)), "Agent 'helper'",
+            "there is no such agent in the project");
+        assertProblem(
+            newAgentPlan(projectId, new PlannedAgent("helper", deployedAgent.workflowUuid(), null)),
+            "there is no such agent in the project");
+        assertProblem(
+            newAgentPlan(deployedAgent.projectId(), deployedAgent.toPlannedAgent("sales")),
+            "belongs to the app's own project. Plan it without projectDeploymentId");
+        assertProblem(
+            newAgentPlan(projectId, new PlannedAgent("sales", agentUuid, deployedAgent.projectDeploymentId())),
+            "Agent 'sales'", "cannot run the agent 'sales'");
+        assertProblem(
+            newAgentPlan(projectId, new PlannedAgent("1", agentUuid, null)), "Agent '1'", "Agent key must match");
+        assertProblem(
+            newAgentPlan(projectId, new PlannedAgent("helper", agentUuid, null), new PlannedAgent(
+                "helper", agentUuid, null)),
+            "Agent 'helper': the key is planned more than once");
+
+        for (Long projectDeploymentId : Arrays.asList(null, deployedAgent.projectDeploymentId())) {
+            assertProblem(
+                newAgentPlan(projectId, new PlannedAgent("helper", "no-uuid", projectDeploymentId)),
+                "Agent 'helper': 'no-uuid' is not a workflowUuid");
+        }
+
+        hideProject(deployedAgent.projectId());
+
+        runAsUser(
+            "colleague",
+            () -> assertProblem(
+                newAgentPlan(projectId, deployedAgent.toPlannedAgent("sales")),
+                "of a project whose agents you can see"));
+    }
+
+    @Test
+    void testNewWorkflowThatIsAnAgentIsRefused() {
+        ProjectWorkflow ownAgent = addAgent(projectId, "Order helper");
+        DeployedWorkflow deployedAgent = deployCallableAgent();
+
+        String agentUuid = ownAgent.getUuidAsString();
+
+        assertProblem(
+            newPlan(projectId, List.of(), List.of(new PlannedWorkflow("approve", null, agentUuid, null))),
+            "the workflow " + agentUuid + " is an agent. Plan it under agents");
+        assertProblem(
+            newPlan(projectId, List.of(), List.of(deployedAgent.toPlannedWorkflow("notify"))),
+            "the workflow " + deployedAgent.workflowUuid() + " is an agent. Plan it under agents");
+
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+
+        String builtAgentUuid = addAgent(state.projectId(), "Approver").getUuidAsString();
+
+        assertDeployRefused(
+            state.appId(), Map.of("approve", builtAgentUuid),
+            "the workflow " + builtAgentUuid + " is an agent. Plan it under agents");
+    }
+
+    @Test
+    void testStoredWorkflowThatIsAnAgentStays() {
+        DeployedWorkflow deployedAgent = deployCallableAgent();
+        long appId = createByteChefApp("By hand");
+
+        fillNeeds(
+            appId,
+            new AppNeeds(
+                Map.of(
+                    "notify",
+                    new WorkflowNeed(
+                        getProjectUuid(deployedAgent.projectId()), deployedAgent.workflowUuid(), null, null)),
+                Map.of(), Map.of(), Map.of()),
+            new AppNeedChoices(
+                Map.of(), Map.of(), Map.of("notify", deployedAgent.projectDeploymentId()), Map.of()));
+        acceptDraft(appId);
+
+        assertUnchangedPlanChangesNothing(appId);
+    }
+
+    @Test
+    void testPlanAddsRemovesAndRedeploysAgents() {
+        ProjectWorkflow ownAgent = addAgent(projectId, "Order helper");
+        DeployedAgent deployedAgent = deployAgent("Sales helper");
+        PlannedAgent plannedAgent = new PlannedAgent("helper", ownAgent.getUuidAsString(), null);
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(workspaceId, newAgentPlan(projectId));
+
+        long appId = state.appId();
+
+        ByteChefAppPlanDTO addingPlan = withAgents(
+            state.plan(), plannedAgent, deployedAgent.toPlannedAgent("sales"));
+
+        ByteChefAppPlanReviewDTO addingReview = reviewChangedPlan(appId, addingPlan);
+
+        assertThat(addingReview.problems()).isEmpty();
+        assertThat(addingReview.changes()).containsExactly(
+            "The app can now also use the agent 'Order helper' as 'helper', with everything the agent can do",
+            "The app can now also use the agent 'Sales helper' as 'sales', with everything the agent can do");
+
+        updatePlan(appId, addingPlan);
+
+        Long confirmedProjectDeploymentId = jdbcTemplate.queryForObject(
+            "SELECT project_deployment_id FROM app_agent WHERE agent_key = 'sales'", Long.class);
+
+        assertThat(confirmedProjectDeploymentId).isEqualTo(deployedAgent.projectDeploymentId());
+
+        long otherProjectDeploymentId = deployVersion(deployedAgent.projectId(), 1);
+
+        ByteChefAppPlanDTO changedPlan = withAgents(
+            state.plan(), new PlannedAgent("sales", deployedAgent.workflowUuid(), otherProjectDeploymentId));
+
+        assertThat(reviewChangedPlan(appId, changedPlan).changes()).containsExactly(
+            "The app no longer uses the agent 'Order helper' as 'helper'",
+            "The app uses the agent 'Sales helper' as 'sales' through another deployment");
+
+        ByteChefAppBuilderStateDTO changedState = updatePlan(appId, changedPlan);
+
+        assertThat(changedState.plan()
+            .agents()).isEqualTo(changedPlan.agents());
+        assertThat(changedState.missingNeeds()).isEmpty();
+    }
+
+    @Test
+    void testPlanKeepsAHiddenAgent() {
+        DeployedAgent deployedAgent = deployAgent("Sales helper");
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
+            workspaceId, newAgentPlan(projectId, deployedAgent.toPlannedAgent("sales")));
+
+        long appId = state.appId();
+
+        jdbcTemplate.update("DELETE FROM app_agent");
+
+        ByteChefAppBuilderStateDTO hiddenState = byteChefAppBuilderFacade.getState(appId);
+
+        ByteChefAppPlanDTO hiddenPlan = hiddenState.plan();
+
+        assertThat(hiddenPlan.agents()).isEmpty();
+        assertThat(hiddenState.missingNeeds()).containsExactly("agent sales");
+        assertThat(hiddenState.neededAgents()).containsExactly(
+            new NeededAgent("sales", newAbilities(Source.PUBLISHED)));
+
+        ProjectWorkflow ownAgent = addAgent(projectId, "Order helper");
+
+        ByteChefAppPlanReviewDTO review = reviewChangedPlan(
+            appId, withAgents(hiddenPlan, new PlannedAgent("sales", ownAgent.getUuidAsString(), null)));
+
+        assertThat(review.problems()).hasSize(1);
+        assertThat(review.problems()
+            .getFirst()).contains("already uses the key 'sales'");
+
+        updatePlan(appId, withAgents(hiddenPlan, new PlannedAgent("helper", ownAgent.getUuidAsString(), null)));
+
+        App app = appService.getApp(appId);
+
+        AppNeeds acceptedNeeds = Objects.requireNonNull(app.getAcceptedNeeds());
+
+        assertThat(acceptedNeeds.agents()).containsOnlyKeys("helper", "sales");
+    }
+
+    @Test
+    void testAgentOfAProjectTheCallerCannotSeeStaysButShowsNoTools() {
+        DeployedAgent deployedAgent = deployAgent("Sales helper");
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
+            workspaceId, newAgentPlan(projectId, deployedAgent.toPlannedAgent("sales")));
+
+        long appId = state.appId();
+
+        hideProject(deployedAgent.projectId());
+
+        runAsUser("colleague", () -> {
+            ByteChefAppBuilderStateDTO colleagueState = byteChefAppBuilderFacade.getState(appId);
+
+            assertThat(colleagueState.neededAgents()).containsExactly(
+                new NeededAgent("sales", AppAgentAbilitiesDTO.hidden("Sales helper")));
+            assertThat(reviewChangedPlan(appId, colleagueState.plan()).agents()).containsExactly(
+                new PlannedAgentReview("sales", null, AppAgentAbilitiesDTO.hidden("Sales helper")));
+            assertUnchangedPlanChangesNothing(appId);
+        });
+    }
+
+    @Test
+    void testAgentCreatedMeanwhileDoesNotFillThePlannedWorkflow() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+
+        assertOpenPlanSteps(state.appId(), true, true);
+
+        addAgent(state.projectId(), "Approver");
+
+        assertOpenPlanSteps(state.appId(), false, false);
+    }
+
+    @Test
+    void testOwnAgentIsDeployedWithThePlannedWorkflow() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+        String agentUuid = addAgent(state.projectId(), "Order helper").getUuidAsString();
+
+        ByteChefAppBuilderStateDTO changedState = updatePlan(
+            state.appId(), withAgents(state.plan(), new PlannedAgent("helper", agentUuid, null)));
+
+        assertOpenPlanSteps(state.appId(), true, true);
+        assertThat(changedState.missingNeeds()).isEmpty();
+
+        String workflowUuid = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA).getUuidAsString();
+
+        ByteChefAppWorkflowDeploymentDTO deployment = byteChefAppBuilderFacade.deployWorkflows(
+            state.appId(), Map.of("approve", workflowUuid));
+
+        assertThat(deployment.message()).isNull();
+        assertThat(deployment.outcome()).isEqualTo(Outcome.DEPLOYED);
+
+        Long projectDeploymentId = getPreview(state.appId()).getWorkflowProjectDeploymentId();
+
+        assertThat(projectWorkflowService.fetchProjectWorkflowWorkflowId(projectDeploymentId, agentUuid)).isPresent();
+        assertThat(deployment.state()
+            .neededAgents()).containsExactly(new NeededAgent("helper", newAbilities(Source.DEPLOYED)));
+    }
+
+    @Test
+    void testDeletedOwnAgentIsMissingAndStopsTheDeployment() {
+        ByteChefAppBuilderStateDTO state = createAppWithNewWorkflow();
+        ProjectWorkflow ownAgent = addAgent(state.projectId(), "Order helper");
+
+        String agentUuid = ownAgent.getUuidAsString();
+
+        updatePlan(state.appId(), withAgents(state.plan(), new PlannedAgent("helper", agentUuid, null)));
+
+        jdbcTemplate.update("DELETE FROM project_workflow WHERE id = ?", ownAgent.getId());
+
+        String workflowUuid = addCallableWorkflow(state.projectId(), "Approve", CLOSED_SCHEMA).getUuidAsString();
+
+        ByteChefAppBuilderStateDTO changedState = byteChefAppBuilderFacade.getState(state.appId());
+
+        assertThat(changedState.missingNeeds()).containsExactly("agent helper");
+        assertThat(changedState.neededAgents()).containsExactly(
+            new NeededAgent("helper", AppAgentAbilitiesDTO.unavailable("Order helper")));
+        assertDeployRefused(
+            state.appId(), Map.of("approve", workflowUuid), "Agent 'helper'", "there is no such agent in the project");
+    }
+
+    @Test
+    void testReaderThatFailsStopsNeitherTheChangeNorTheState() {
+        ProjectWorkflow ownAgent = addAgent(projectId, "Order helper");
+        PlannedAgent plannedAgent = new PlannedAgent("helper", ownAgent.getUuidAsString(), null);
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
+            workspaceId, newAgentPlan(projectId, plannedAgent));
+
+        when(appAgentAbilitiesReader.read(anyLong(), anyString(), any(), any())).thenAnswer(
+            invocation -> jdbcTemplate.queryForObject("SELECT missing_column FROM project", Long.class));
+
+        long appId = state.appId();
+
+        NeededAgent unreadAgent = new NeededAgent("helper", AppAgentAbilitiesDTO.unreadable("Order helper"));
+
+        assertThat(byteChefAppBuilderFacade.getState(appId)
+            .neededAgents()).containsExactly(unreadAgent);
+
+        ByteChefAppPlanDTO changedPlan = withScreens(state.plan(), List.of("Another screen"));
+
+        assertThat(updatePlan(appId, changedPlan).neededAgents()).containsExactly(unreadAgent);
+
+        ByteChefAppBuilderStateDTO changedState = byteChefAppBuilderFacade.getState(appId);
+
+        assertThat(changedState.plan()
+            .screens()).containsExactly("Another screen");
+    }
+
+    @Test
+    void testNewAgentWhoseToolsAreNotReadIsRefused() {
+        ProjectWorkflow ownAgent = addAgent(projectId, "Order helper");
+
+        ByteChefAppPlanDTO plan = newAgentPlan(
+            projectId, new PlannedAgent("helper", ownAgent.getUuidAsString(), null));
+
+        when(appAgentAbilitiesReader.read(anyLong(), anyString(), any(), any()))
+            .thenThrow(new IllegalStateException("The registry is down"));
+
+        assertProblem(plan, "Agent 'helper': what the agent can do could not be read. Try again.");
+        assertPlanInvalid(plan, "what the agent can do could not be read");
+    }
+
+    @Test
+    void testOwnAgentCannotBePlannedWithoutTheRightToSeeAgents() {
+        ProjectWorkflow ownAgent = addAgent(projectId, "Order helper");
+
+        when(permissionService.hasWorkspaceScopeForProject(anyLong(), eq("AGENT_VIEW"))).thenReturn(false);
+
+        String problem = getProblem(
+            newAgentPlan(projectId, new PlannedAgent("helper", ownAgent.getUuidAsString(), null)));
+
+        assertThat(problem).contains("Agent 'helper'", "AGENT_VIEW")
+            .doesNotContain("Order helper");
+    }
+
+    @Test
+    void testPlanNamesStayReadableAfterTheChange() {
+        long dataTableId = createDataTable("requests", new ColumnSpec("item", ColumnType.STRING));
+        ProjectWorkflow ownAgent = addAgent(projectId, "Order helper");
+        ProjectWorkflow ownWorkflow = addCallableWorkflow(projectId, "Notify", CLOSED_SCHEMA);
+        DeployedAgent salesAgent = deployAgent("Sales helper");
+
+        ByteChefAppPlanDTO plan = new ByteChefAppPlanDTO(
+            "Requests", null, projectId, List.of(), List.of(newExistingTable(dataTableId, List.of("item"), READ)),
+            List.of(new PlannedWorkflow("notify", "Tells", ownWorkflow.getUuidAsString(), null)),
+            List.of(
+                new PlannedAgent("helper", ownAgent.getUuidAsString(), null), salesAgent.toPlannedAgent("sales")));
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(workspaceId, plan);
+
+        updatePlan(state.appId(), withScreens(state.plan(), List.of("Another screen")));
+
+        ByteChefAppPlanNamesDTO planNames = byteChefAppBuilderFacade.getChangedPlanNames(
+            workspaceId, state.appId(), plan);
+
+        assertThat(planNames.appName()).isEqualTo("Requests");
+        assertThat(planNames.projectId()).isEqualTo(projectId);
+        assertThat(planNames.projectName()).isEqualTo(getProjectName(projectId));
+        assertThat(planNames.tableNames()).containsExactly(entry("requests", "requests"));
+        assertThat(planNames.workflowNames()).containsExactly(entry("notify", "Notify"));
+        assertThat(planNames.agents()).containsExactly(
+            new PlannedAgentName("helper", "Order helper", getProjectName(projectId)),
+            new PlannedAgentName("sales", "Sales helper", getProjectName(salesAgent.projectId())));
+
+        assertThat(byteChefAppBuilderFacade.getNewPlanNames(workspaceId, plan)
+            .appName()).isNull();
+    }
+
+    @Test
+    void testPlanNamesLeaveOutWhatTheCallerMayNotSee() {
+        ProjectWorkflow ownAgent = addAgent(projectId, "Order helper");
+        ProjectWorkflow ownWorkflow = addCallableWorkflow(projectId, "Notify", CLOSED_SCHEMA);
+        DeployedAgent foreignAgent = deployAgentOfAnotherWorkspace("Foreign helper");
+
+        PlannedAgent helper = new PlannedAgent("helper", ownAgent.getUuidAsString(), null);
+
+        ByteChefAppPlanDTO plan = new ByteChefAppPlanDTO(
+            "Requests", null, projectId, List.of(), List.of(),
+            List.of(
+                new PlannedWorkflow("notify", "Tells", ownWorkflow.getUuidAsString(), null),
+                new PlannedWorkflow("disguised", "Tells", ownAgent.getUuidAsString(), null),
+                new PlannedWorkflow("broken", "Tells", "no-uuid", null)),
+            List.of(
+                helper, foreignAgent.toPlannedAgent("foreign"), new PlannedAgent("broken", "no-uuid", null),
+                new PlannedAgent("gone", UUID.randomUUID()
+                    .toString(), 987654L)));
+
+        when(permissionService.hasWorkspaceScopeForProject(anyLong(), eq("AGENT_VIEW"))).thenReturn(false);
+
+        ByteChefAppPlanNamesDTO planNames = byteChefAppBuilderFacade.getNewPlanNames(workspaceId, plan);
+
+        assertThat(planNames.workflowNames()).containsExactly(entry("notify", "Notify"));
+        assertThat(planNames.agents()).isEmpty();
+
+        when(permissionService.hasWorkspaceScopeForProject(anyLong(), eq("AGENT_VIEW"))).thenReturn(true);
+
+        assertThat(byteChefAppBuilderFacade.getNewPlanNames(workspaceId, plan)
+            .agents()).extracting(PlannedAgentName::key)
+                .containsExactly("helper");
+
+        assertThat(byteChefAppBuilderFacade.getNewPlanNames(createWorkspace(), plan)).isEqualTo(
+            new ByteChefAppPlanNamesDTO(null, null, null, Map.of(), Map.of(), List.of()));
+    }
+
+    @Test
+    void testAgentDeploymentOfAnotherWorkspaceIsRefused() {
+        DeployedAgent foreignAgent = deployAgentOfAnotherWorkspace("Foreign helper");
+
+        String problem = getProblem(newAgentPlan(projectId, foreignAgent.toPlannedAgent("sales")));
+
+        assertThat(problem).contains("Agent 'sales'", "of a project whose agents you can see")
+            .doesNotContain("Foreign helper");
+    }
+
     private void acceptScreens(long appId) {
         AssetFile assetFile = assetFileFacade.createFromUpload(
             workspaceId, Environment.DEVELOPMENT.ordinal(), "screens.jsx", "text/jsx", toInputStream(SOURCE));
@@ -3348,19 +3736,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return projectWorkflow.getUuidAsString();
     }
 
-    private void assertDeployRefused(long appId, Map<String, String> workflowUuids, String... messageParts) {
-        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
-
-        ConfigurationException configurationException = catchThrowableOfType(
-            ConfigurationException.class, () -> byteChefAppBuilderFacade.deployWorkflows(appId, workflowUuids));
-
-        assertThat(configurationException.getErrorKey()).isEqualTo(AppErrorType.APP_PLAN_INVALID.getErrorKey());
-        assertThat(configurationException.getMessage()).contains(messageParts);
-        assertThat(byteChefAppBuilderFacade.getState(appId)).isEqualTo(state);
-        assertThat(getPublishedVersionCount(state.projectId())).isEqualTo(
-            getAppBuilderPlan(appId).isPlanDeploymentDone() ? 1 : 0);
-    }
-
     private static void assertErrorType(ThrowingCallable throwingCallable, AppErrorType appErrorType) {
         assertThatThrownBy(throwingCallable)
             .isInstanceOfSatisfying(
@@ -3374,21 +3749,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         assertThat(deployment.outcome()).isEqualTo(outcome);
         assertThat(deployment.message()).contains(messageParts);
-    }
-
-    private void assertOpenPlanSteps(long appId, boolean planPublishOpen, boolean planDeploymentOpen) {
-        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
-
-        assertThat(state.planPublishOpen()).isEqualTo(planPublishOpen);
-        assertThat(state.planDeploymentOpen()).isEqualTo(planDeploymentOpen);
-        assertOpenPlanSteps(reviewChangedPlan(appId, state.plan()), planPublishOpen, planDeploymentOpen);
-    }
-
-    private static void assertOpenPlanSteps(
-        ByteChefAppPlanReviewDTO review, boolean planPublishOpen, boolean planDeploymentOpen) {
-
-        assertThat(review.planPublishOpen()).isEqualTo(planPublishOpen);
-        assertThat(review.planDeploymentOpen()).isEqualTo(planDeploymentOpen);
     }
 
     private void assertPlanStepsStayOpenWithDraft(String definition) {
@@ -3427,10 +3787,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(configurationException.getErrorKey()).isEqualTo(AppErrorType.APP_PLAN_INVALID.getErrorKey());
         assertThat(configurationException.getMessage()).contains(messageParts);
         assertThat(getCounts()).isEqualTo(counts);
-    }
-
-    private void assertProblem(ByteChefAppPlanDTO plan, String... problemParts) {
-        assertThat(getProblem(plan)).contains(problemParts);
     }
 
     private void assertPlanChanged(ThrowingCallable throwingCallable) {
@@ -3493,47 +3849,10 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             .workflowsDeployed()).isEqualTo(workflowsDeployed);
     }
 
-    private void assertUnchangedPlanChangesNothing(long appId) {
-        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
-        App app = appService.getApp(appId);
-        ConfirmedNeeds confirmedNeeds = appNeedFillings.getConfirmedNeeds(state.previewInstanceId());
-        AppInstance preview = getPreview(appId);
-        long dataTableCount = getCount("data_table");
-        Set<String> knownWorkflowUuids = getKnownWorkflowUuids(state);
-        List<AppPublishReviewDTO> publishReviews = appPublishReviewFacade.review(state.projectId());
-
-        ByteChefAppPlanDTO plan = JsonUtils.read(JsonUtils.write(state.plan()), ByteChefAppPlanDTO.class);
-
-        ByteChefAppPlanReviewDTO review = reviewChangedPlan(appId, plan);
-
-        assertThat(review.problems()).isEmpty();
-        assertThat(review.changes()).isEmpty();
-        assertThat(updatePlan(appId, plan)).isEqualTo(state);
-
-        ByteChefAppBuilderStateDTO unchangedState = byteChefAppBuilderFacade.getState(appId);
-
-        assertThat(unchangedState).isEqualTo(state);
-
-        App unchangedApp = appService.getApp(appId);
-
-        assertThat(AppNeedRules.hashWithSchemas(unchangedApp.getAcceptedNeeds()))
-            .isEqualTo(AppNeedRules.hashWithSchemas(app.getAcceptedNeeds()));
-        assertThat(unchangedApp.getAcceptedNeeds()).isEqualTo(app.getAcceptedNeeds());
-        assertThat(unchangedApp.areNeedsAccepted()).isTrue();
-        assertThat(unchangedApp.getName()).isEqualTo(app.getName());
-        assertThat(unchangedApp.getDescription()).isEqualTo(app.getDescription());
-        assertThat(unchangedApp.getAcceptedSourceHash()).isEqualTo(app.getAcceptedSourceHash());
-        assertThat(appNeedFillings.getConfirmedNeeds(state.previewInstanceId())).isEqualTo(confirmedNeeds);
-        assertThat(getPreview(appId).getWorkflowProjectDeploymentId())
-            .isEqualTo(preview.getWorkflowProjectDeploymentId());
-        assertThat(getCount("data_table")).isEqualTo(dataTableCount);
-        assertThat(getKnownWorkflowUuids(unchangedState)).isEqualTo(knownWorkflowUuids);
-        assertThat(appPublishReviewFacade.review(state.projectId())).isEqualTo(publishReviews);
-    }
-
     private void assertWorkspaceMethodsDenied(ByteChefAppPlanDTO plan) {
         List<ThrowingCallable> calls = List.of(
             () -> byteChefAppBuilderFacade.createApp(workspaceId, plan),
+            () -> byteChefAppBuilderFacade.getNewPlanNames(workspaceId, plan),
             () -> byteChefAppBuilderFacade.reviewNewPlan(workspaceId, plan),
             () -> byteChefAppBuilderFacade.getApps(workspaceId));
 
@@ -3544,11 +3863,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
     private void changeWorkflow(long workflowProjectId, String workflowUuid, String label) {
         updateWorkflow(workflowProjectId, workflowUuid, callableDefinition(label, CLOSED_SCHEMA));
-    }
-
-    private ByteChefAppBuilderStateDTO createAppWithNewWorkflow() {
-        return byteChefAppBuilderFacade.createApp(
-            workspaceId, newPlan(null, List.of(), List.of(newWorkflow("approve"))));
     }
 
     private ByteChefAppBuilderStateDTO createAppWithOpenRequests() {
@@ -3699,24 +4013,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         projectWorkflowFacade.deleteWorkflow(workflowId);
     }
 
-    private long deployProject(long deployedProjectId) {
-        return deployVersion(deployedProjectId, projectFacade.publishProject(deployedProjectId, null, false) - 1);
-    }
-
-    private long deployVersion(long deployedProjectId, int projectVersion) {
-        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
-            deployedProjectId, projectVersion, Environment.DEVELOPMENT, "Development", null);
-
-        long projectDeploymentId = deployedProject.projectDeploymentId();
-
-        jdbcTemplate.update("UPDATE project_deployment SET enabled = TRUE WHERE id = ?", projectDeploymentId);
-        jdbcTemplate.update(
-            "UPDATE project_deployment_workflow SET enabled = TRUE WHERE project_deployment_id = ?",
-            projectDeploymentId);
-
-        return projectDeploymentId;
-    }
-
     private <T> T callAsVisitor(AppInstance appInstance, Supplier<T> step) {
         SecurityContext previousSecurityContext = SecurityContextHolder.getContext();
 
@@ -3788,15 +4084,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return new DeployedWorkflow(workflowProjectId, projectDeploymentId, projectWorkflow.getUuidAsString());
     }
 
-    private void fillNeeds(long appId, AppNeeds needs, AppNeedChoices choices) {
-        appDraftFacade.updateNeeds(appId, needs);
-        appPreviewFacade.getPreview(appId);
-
-        AppInstance preview = getPreview(appId);
-
-        appPreviewFacade.setChoices(appId, choices, preview.getWorkflowProjectDeploymentId());
-    }
-
     private TableNeed getAcceptedTableNeed(long appId) {
         App app = appService.getApp(appId);
 
@@ -3817,19 +4104,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             .forEach((key, workflowNeed) -> workflowUuids.put(key, workflowNeed.workflowUuid()));
 
         return workflowUuids;
-    }
-
-    private AppBuilderPlan getAppBuilderPlan(long appId) {
-        Optional<AppBuilderPlan> appBuilderPlan = appBuilderPlanService.fetchAppBuilderPlan(appId);
-
-        return appBuilderPlan.orElseThrow();
-    }
-
-    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
-    private long getCount(String tableName) {
-        Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + tableName, Long.class);
-
-        return count == null ? 0 : count;
     }
 
     private Map<String, Long> getCounts() {
@@ -3853,23 +4127,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return dataTable.orElseThrow();
     }
 
-    private Set<String> getKnownWorkflowUuids(ByteChefAppBuilderStateDTO state) {
-        Optional<AppBuilderPlan> appBuilderPlan = appBuilderPlanService.fetchAppBuilderPlan(state.appId());
-
-        if (appBuilderPlan.isPresent()) {
-            return Set.copyOf(
-                appBuilderPlan.get()
-                    .getKnownWorkflowUuids());
-        }
-
-        return state.plan()
-            .workflows()
-            .stream()
-            .filter(workflow -> workflow.projectDeploymentId() == null)
-            .map(PlannedWorkflow::workflowUuid)
-            .collect(Collectors.toSet());
-    }
-
     private ProjectDeployment getOnlyProjectDeployment(long deployedProjectId) {
         List<ProjectDeployment> projectDeployments = projectDeploymentService.getProjectDeployments(
             deployedProjectId);
@@ -3877,22 +4134,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(projectDeployments).hasSize(1);
 
         return projectDeployments.getFirst();
-    }
-
-    private AppInstance getPreview(long appId) {
-        Optional<AppInstance> preview = appInstanceService.fetchPreview(appId);
-
-        return preview.orElseThrow();
-    }
-
-    private String getProblem(ByteChefAppPlanDTO plan) {
-        ByteChefAppPlanReviewDTO review = byteChefAppBuilderFacade.reviewNewPlan(workspaceId, plan);
-
-        List<String> problems = review.problems();
-
-        assertThat(problems).hasSize(1);
-
-        return problems.getFirst();
     }
 
     private Map<String, Long> getLinkedDataTableIds(ByteChefAppBuilderStateDTO state) {
@@ -3906,15 +4147,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         Confirmed<TableNeed> confirmed = confirmedOrders.getFirst();
 
         return confirmed.linkedDataTableIds();
-    }
-
-    private long getPublishedVersionCount(long publishedProjectId) {
-        Project project = projectService.getProject(publishedProjectId);
-
-        return project.getProjectVersions()
-            .stream()
-            .filter(projectVersion -> projectVersion.getStatus() == ProjectVersion.Status.PUBLISHED)
-            .count();
     }
 
     private List<String> getChanges(long appId, ByteChefAppPlanDTO plan) {
@@ -3953,12 +4185,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return review.triggeredWorkflowNames();
     }
 
-    private void hideProject(long hiddenProjectId) {
-        jdbcTemplate.update(
-            "UPDATE project SET visibility = ?, created_by = 'owner' WHERE id = ?",
-            ResourceVisibility.PRIVATE.ordinal(), hiddenProjectId);
-    }
-
     private void publishAndMoveDevelopment(long publishedProjectId, long projectDeploymentId, int projectVersion) {
         List<String> unreadKeys = appPublishReviewFacade.review(publishedProjectId)
             .stream()
@@ -3986,18 +4212,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     private void publishWithApps(long publishedProjectId, List<String> unreadKeys) {
         projectFacade.publishProjectWithDraftWorkflows(
             publishedProjectId, null, false, ProjectPublishOptions.of(List.of(), unreadKeys));
-    }
-
-    private ByteChefAppPlanReviewDTO reviewChangedPlan(long appId, ByteChefAppPlanDTO plan) {
-        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
-
-        return byteChefAppBuilderFacade.reviewChangedPlan(workspaceId, appId, plan, state.planSha256());
-    }
-
-    private ByteChefAppBuilderStateDTO updatePlan(long appId, ByteChefAppPlanDTO plan) {
-        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.getState(appId);
-
-        return byteChefAppBuilderFacade.updatePlan(appId, plan, state.planSha256());
     }
 
     private void updateWorkflow(long workflowProjectId, String workflowUuid, String definition) {
@@ -4128,42 +4342,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return new ByteChefAppPlanDTO(name, description, null, null, null, null);
     }
 
-    private static ByteChefAppPlanDTO newPlan(
-        @Nullable Long projectId, List<PlannedTable> tables, List<PlannedWorkflow> workflows) {
-
-        return new ByteChefAppPlanDTO(
-            APP_NAME, "Ask for equipment", projectId, List.of("My requests"), tables, workflows);
-    }
-
-    private static PlannedTable newRequestsTable() {
-        return new PlannedTable(
-            "requests", null, "equipment_requests",
-            List.of(
-                new PlannedColumn("item", ColumnType.STRING), new PlannedColumn("reason", ColumnType.STRING),
-                new PlannedColumn("status", ColumnType.STRING), new PlannedColumn("requester", ColumnType.STRING),
-                new PlannedColumn("createdat", ColumnType.DATE_TIME)),
-            null, READ_AND_CREATE, "requester", List.of("item", "reason"), newServerSetValues());
-    }
-
-    private static Map<String, AppServerSetValue> newServerSetValues() {
-        Map<String, AppServerSetValue> serverSetValues = new LinkedHashMap<>();
-
-        serverSetValues.put("status", new AppServerSetValue(AppServerSetValueType.CONSTANT, "Waiting"));
-        serverSetValues.put("createdat", new AppServerSetValue(AppServerSetValueType.NOW, null));
-
-        return serverSetValues;
-    }
-
-    private static PlannedTable newTable(
-        @Nullable String key, @Nullable String newTableName, List<PlannedColumn> newColumns) {
-
-        return new PlannedTable(key, null, newTableName, newColumns, null, READ, null, null, null);
-    }
-
-    private static PlannedWorkflow newWorkflow(String key) {
-        return new PlannedWorkflow(key, "Approves a request and tells the requester", null, null);
-    }
-
     private static String respondingDefinition(String inputSchema) {
         return JsonUtils.write(
             Map.of(
@@ -4207,24 +4385,6 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             appId, new AppNeeds(Map.of(), Map.of("requests", tableNeed), Map.of(), Map.of()));
     }
 
-    private static void runAsUser(String login, Runnable runnable) {
-        SecurityContext previousSecurityContext = SecurityContextHolder.getContext();
-
-        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
-
-        securityContext.setAuthentication(
-            new UsernamePasswordAuthenticationToken(
-                login, "n/a", List.of(new SimpleGrantedAuthority(AuthorityConstants.USER))));
-
-        SecurityContextHolder.setContext(securityContext);
-
-        try {
-            runnable.run();
-        } finally {
-            SecurityContextHolder.setContext(previousSecurityContext);
-        }
-    }
-
     private void setMaxFileSizeBytes(long maxFileSizeBytes) {
         ApplicationProperties.DataTable dataTableProperties = applicationProperties.getDataTable();
 
@@ -4252,21 +4412,11 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
                 .projectDeploymentId());
     }
 
-    private static ByteChefAppPlanDTO withScreens(ByteChefAppPlanDTO plan, List<String> screens) {
-        return new ByteChefAppPlanDTO(
-            plan.name(), plan.description(), plan.projectId(), screens, plan.tables(), plan.workflows());
-    }
-
     private static PlannedTable withCustomerLink(PlannedTable orders, @Nullable Long dataTableId) {
         return new PlannedTable(
             orders.key(), orders.dataTableId(), null, null, orders.columns(), orders.operations(),
             orders.ownerColumn(), orders.writableColumns(), orders.serverSetValues(),
             Map.of("customer", new PlannedLink(dataTableId, List.of("name", "city"), "name")));
-    }
-
-    private static ByteChefAppPlanDTO withTables(ByteChefAppPlanDTO plan, List<PlannedTable> tables) {
-        return new ByteChefAppPlanDTO(
-            plan.name(), plan.description(), plan.projectId(), plan.screens(), tables, plan.workflows());
     }
 
     private enum ReviewedLink {
@@ -4315,102 +4465,5 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
     private record StudioApp(
         long appId, PlannedTable table, String workflowUuid, DeployedWorkflow deployedWorkflow) {
-    }
-
-    private record DeployedWorkflow(long projectId, long projectDeploymentId, String workflowUuid) {
-
-        PlannedWorkflow toPlannedWorkflow(String key) {
-            return new PlannedWorkflow(key, "Tells the warehouse", workflowUuid, projectDeploymentId);
-        }
-    }
-
-    @Configuration
-    @Import({
-        AppFileBodyReader.class, AppFileUploadLimiter.class, AppTableExecutionFacadeImpl.class,
-        AppTableSummaryPlaces.class
-    })
-    static class DataTableConfiguration {
-
-        @Bean
-        DataTableFileFacade dataTableFileFacade(DataTableFileService dataTableFileService) {
-            return new DataTableFileFacadeImpl(
-                dataTableFileService, new DataTableFileStorageImpl(new Base64FileStorageService()),
-                new Tika(MimeTypes.getDefaultMimeTypes(), EmptyParser.INSTANCE));
-        }
-
-        @Bean
-        DataTableFileService dataTableFileService(
-            ApplicationEventPublisher applicationEventPublisher, ApplicationProperties applicationProperties,
-            DataTableFileColumnRepository dataTableFileColumnRepository,
-            DataTableFileRepository dataTableFileRepository, DataTableRepository dataTableRepository) {
-
-            return new DataTableFileServiceImpl(
-                applicationEventPublisher, applicationProperties, dataTableFileColumnRepository,
-                dataTableFileRepository, dataTableRepository);
-        }
-
-        @Bean
-        DataTableRowFacade dataTableRowFacade(
-            DataTableRowService dataTableRowService, DataTableStorageService dataTableStorageService) {
-
-            return new DataTableRowFacadeImpl(dataTableRowService, dataTableStorageService);
-        }
-
-        @Bean
-        DataTableRowService dataTableRowService(
-            ApplicationEventPublisher applicationEventPublisher,
-            DataTableFileColumnRepository dataTableFileColumnRepository, DataTableFileService dataTableFileService,
-            DataTableLinkColumnRepository dataTableLinkColumnRepository, DataTableRepository dataTableRepository,
-            JdbcTemplate jdbcTemplate) {
-
-            return new DataTableRowServiceImpl(
-                applicationEventPublisher, dataTableFileColumnRepository, dataTableFileService,
-                dataTableLinkColumnRepository, dataTableRepository, jdbcTemplate);
-        }
-
-        @Bean
-        DataTableService dataTableService(
-            DataTableFileColumnRepository dataTableFileColumnRepository, DataTableFileService dataTableFileService,
-            DataTableLinkColumnRepository dataTableLinkColumnRepository, DataTableRepository dataTableRepository,
-            JdbcTemplate jdbcTemplate) {
-
-            return new DataTableServiceImpl(
-                dataTableFileColumnRepository, dataTableFileService, dataTableLinkColumnRepository, dataTableRepository,
-                jdbcTemplate);
-        }
-
-        @Bean
-        DataTableStorageService dataTableStorageService(
-            ApplicationProperties applicationProperties, JdbcTemplate jdbcTemplate,
-            PlatformTransactionManager platformTransactionManager) {
-
-            return new DataTableStorageServiceImpl(applicationProperties, jdbcTemplate, platformTransactionManager);
-        }
-
-        @Bean
-        DataTableWebhookService dataTableWebhookService(
-            DataTableRepository dataTableRepository, DataTableWebhookRepository dataTableWebhookRepository) {
-
-            return new DataTableWebhookServiceImpl(dataTableRepository, dataTableWebhookRepository);
-        }
-
-        @Bean
-        ExternalInvocationRecorder externalInvocationRecorder() {
-            return mock(ExternalInvocationRecorder.class);
-        }
-
-        @Bean
-        @Primary
-        WorkspaceDataTableFacade storedWorkspaceDataTableFacade(
-            DataTableRowService dataTableRowService, DataTableService dataTableService,
-            DataTableStorageService dataTableStorageService, DataTableWebhookService dataTableWebhookService,
-            TagService tagService) {
-
-            return new WorkspaceDataTableFacadeImpl(
-                mock(DataTableFileFacade.class), mock(DataTableFileService.class),
-                new DataTableRowFacadeImpl(dataTableRowService, dataTableStorageService), dataTableRowService,
-                dataTableService, dataTableStorageService, mock(DataTableTagService.class), dataTableWebhookService,
-                tagService);
-        }
     }
 }

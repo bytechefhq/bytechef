@@ -97,6 +97,13 @@ public final class ByteChefAppToolArgumentChecks {
                 object(
                     new Field("key", TEXT), new Field("purpose", optional(TEXT)),
                     new Field("workflowUuid", optional(TEXT)), new Field("projectDeploymentId", optional(ID))),
+                "a JSON array of objects")),
+        new Field(
+            "agents",
+            list(
+                object(
+                    new Field("key", TEXT), new Field("workflowUuid", TEXT),
+                    new Field("projectDeploymentId", optional(ID))),
                 "a JSON array of objects")));
 
     private static final Rule KEYS = list(TEXT, "a JSON array such as [\"key\"]");

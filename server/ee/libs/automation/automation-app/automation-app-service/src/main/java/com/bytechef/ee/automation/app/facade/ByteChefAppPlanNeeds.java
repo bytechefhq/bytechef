@@ -12,6 +12,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLinkTarget;
@@ -20,6 +21,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPlanLinks.ResolvedLink;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
@@ -59,7 +61,8 @@ final class ByteChefAppPlanNeeds {
             .toList();
 
         return new ByteChefAppPlanDTO(
-            plan.name(), plan.description(), plan.projectId(), plan.screens(), tables, plan.workflows());
+            plan.name(), plan.description(), plan.projectId(), plan.screens(), tables, plan.workflows(),
+            plan.agents());
     }
 
     static TableNeed toTableNeed(
@@ -132,14 +135,14 @@ final class ByteChefAppPlanNeeds {
             ? tableNeedWithAcceptedNames : changedTableNeed;
     }
 
+    AgentNeed toAgentNeed(@Nullable Project appProject, PlannedAgent agent) {
+        return new AgentNeed(
+            fetchProjectUuid(appProject, agent.projectDeploymentId()), agent.workflowUuid(), null);
+    }
+
     WorkflowNeed toWorkflowNeed(@Nullable Project appProject, PlannedWorkflow workflow) {
-        Long projectDeploymentId = workflow.projectDeploymentId();
-
-        Project project = projectDeploymentId == null ? appProject : fetchDeployedProject(projectDeploymentId);
-
-        UUID projectUuid = project == null ? null : UUID.fromString(project.getUuid());
-
-        return new WorkflowNeed(projectUuid, workflow.workflowUuid(), null, null);
+        return new WorkflowNeed(
+            fetchProjectUuid(appProject, workflow.projectDeploymentId()), workflow.workflowUuid(), null, null);
     }
 
     @Nullable
@@ -149,6 +152,12 @@ final class ByteChefAppPlanNeeds {
             .flatMap(projectService::fetchProject);
 
         return project.orElse(null);
+    }
+
+    private @Nullable UUID fetchProjectUuid(@Nullable Project appProject, @Nullable Long projectDeploymentId) {
+        Project project = projectDeploymentId == null ? appProject : fetchDeployedProject(projectDeploymentId);
+
+        return project == null ? null : UUID.fromString(project.getUuid());
     }
 
     private static Map<String, PlannedLink> toBuiltLinks(PlannedTable table, Map<String, Long> dataTableIds) {

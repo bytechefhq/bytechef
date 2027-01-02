@@ -190,7 +190,7 @@ final class AppNeedNormalizer {
         }
     }
 
-    private void checkStoredAgent(Project appProject, String key, AgentNeed storedNeed) {
+    void checkStoredAgent(Project appProject, String key, AgentNeed storedNeed) {
         if (!Objects.equals(String.valueOf(storedNeed.projectUuid()), appProject.getUuid())) {
             return;
         }
@@ -435,7 +435,7 @@ final class AppNeedNormalizer {
             .orElseThrow(() -> newNotCallableException(workflowUuid, "it is not a uuid"));
     }
 
-    private static Optional<String> parseUuid(@Nullable String workflowUuid) {
+    static Optional<String> parseUuid(@Nullable String workflowUuid) {
         if (workflowUuid == null) {
             return Optional.empty();
         }

@@ -83,7 +83,7 @@ class AiHubConfigurationToolSetTest {
             "compareAiAgentEvalRuns", "getAiAgentEvalConfiguration", "getAiAgentEvalRun",
             "getAiAgentEvalTranscript", "listAiAgentEvalRuns", "listDataSyncs", "getDataSync",
             "searchDataSyncOperations", "listDataSyncFields", "listMcpServers", "listMcpProjectWorkflows",
-            "getApiCollection", "getByteChefApp", "listByteChefApps");
+            "getApiCollection", "getByteChefApp", "listByteChefAppAgents", "listByteChefApps");
     }
 
     @Test
@@ -268,6 +268,15 @@ class AiHubConfigurationToolSetTest {
 
         assertThat(StringUtils.substringBetween(appsPrompt, "1. New app", " 2. "))
             .endsWith("For photos and other files, plan a FILE column.");
+    }
+
+    @Test
+    void testAppsPromptOfBuildChoosesAgentsAndDoesNotBuildThem() throws IOException {
+        String appsPrompt = StringUtils.normalizeSpace(getAppsPrompt("prompt_ai_hub_build.txt"));
+
+        assertThat(appsPrompt).contains(
+            "choose one from listByteChefAppAgents", "Never build an agent for the app here",
+            "The app cannot show a chat yet.");
     }
 
     @Test

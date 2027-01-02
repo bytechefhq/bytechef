@@ -773,6 +773,8 @@ export type AppAgentsQuery = { appAgents: Array<{ key: string, projectUuid: stri
 
 export type AppAgentFieldsFragment = { key: string, projectUuid: string, projectName: string | null, workflowUuid: string, projectDeploymentId: string | null, usedAsWorkflow: boolean, abilities: { state: Types.AppAgentState, source: Types.AppAgentSource | null, label: string | null, chatMemory: boolean, mayAskByItself: boolean, notesAndSkillChangesOff: boolean, rulesRead: boolean, tools: Array<{ kind: Types.AppAgentToolKind, label: string, componentName: string | null, name: string | null, approval: Types.AppAgentApproval, block: Types.AppAgentBlock, viaAgent: string | null, depth: number, state: Types.AppAgentState }> } };
 
+export type AppAgentAbilitiesFieldsFragment = { state: Types.AppAgentState, source: Types.AppAgentSource | null, label: string | null, chatMemory: boolean, mayAskByItself: boolean, notesAndSkillChangesOff: boolean, rulesRead: boolean, tools: Array<{ kind: Types.AppAgentToolKind, label: string, componentName: string | null, name: string | null, approval: Types.AppAgentApproval, block: Types.AppAgentBlock, viaAgent: string | null, depth: number, state: Types.AppAgentState }> };
+
 export type AppBindableAgentsQueryVariables = Exact<{
   appInstanceId: string | number;
 }>;
@@ -924,7 +926,16 @@ export type ByteChefAppBuilderStateQueryVariables = Exact<{
 }>;
 
 
-export type ByteChefAppBuilderStateQuery = { byteChefAppBuilderState: { appId: string, previewInstanceId: string, projectId: string, name: string, plan: any, planSha256: string, pendingWorkflowKeys: Array<string>, missingNeeds: Array<string>, draftAccepted: boolean, needsAccepted: boolean, acceptedSourceSha256: string | null, sourceUnread: boolean, sourceUndoable: boolean, workflowsDeployed: boolean | null, planPublishOpen: boolean, planDeploymentOpen: boolean, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, serverSetColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, links: Array<{ column: string, tableName: string, labelColumn: string, columns: Array<{ name: string, type: Types.ColumnType }> }> }>, workflows: Array<{ key: string, name: string | null, inputSchema: string | null, outputSchema: string | null }> } };
+export type ByteChefAppBuilderStateQuery = { byteChefAppBuilderState: { appId: string, previewInstanceId: string, projectId: string, name: string, plan: any, planSha256: string, pendingWorkflowKeys: Array<string>, missingNeeds: Array<string>, draftAccepted: boolean, needsAccepted: boolean, acceptedSourceSha256: string | null, sourceUnread: boolean, sourceUndoable: boolean, workflowsDeployed: boolean | null, planPublishOpen: boolean, planDeploymentOpen: boolean, tables: Array<{ key: string, tableName: string, operations: Array<Types.AppDataTableOperation>, ownerColumn: string | null, writableColumns: Array<string>, serverSetColumns: Array<string>, columns: Array<{ name: string, type: Types.ColumnType }>, links: Array<{ column: string, tableName: string, labelColumn: string, columns: Array<{ name: string, type: Types.ColumnType }> }> }>, workflows: Array<{ key: string, name: string | null, inputSchema: string | null, outputSchema: string | null }>, neededAgents: Array<{ key: string, abilities: { state: Types.AppAgentState, source: Types.AppAgentSource | null, label: string | null, chatMemory: boolean, mayAskByItself: boolean, notesAndSkillChangesOff: boolean, rulesRead: boolean, tools: Array<{ kind: Types.AppAgentToolKind, label: string, componentName: string | null, name: string | null, approval: Types.AppAgentApproval, block: Types.AppAgentBlock, viaAgent: string | null, depth: number, state: Types.AppAgentState }> } }> } };
+
+export type ByteChefAppPlanNamesQueryVariables = Exact<{
+  workspaceId: string | number;
+  appId?: string | number | null | undefined;
+  plan: any;
+}>;
+
+
+export type ByteChefAppPlanNamesQuery = { byteChefAppPlanNames: { appName: string | null, projectId: string | null, projectName: string | null, tableNames: any, workflowNames: any, agents: Array<{ key: string, label: string, projectName: string }> } };
 
 export type ByteChefAppPlanReviewQueryVariables = Exact<{
   workspaceId: string | number;
@@ -934,7 +945,7 @@ export type ByteChefAppPlanReviewQueryVariables = Exact<{
 }>;
 
 
-export type ByteChefAppPlanReviewQuery = { byteChefAppPlanReview: { problems: Array<string>, projectName: string | null, tableNames: any, fileColumnNames: any, workflowNames: any, triggeredWorkflowNames: any, changes: Array<string>, builtWorkflowKeys: Array<string>, planPublishOpen: boolean, planDeploymentOpen: boolean, links: Array<{ key: string, column: string, tableName: string, columns: Array<string>, labelColumn: string, writable: boolean, blocksDeletes: boolean }> } };
+export type ByteChefAppPlanReviewQuery = { byteChefAppPlanReview: { problems: Array<string>, projectName: string | null, tableNames: any, fileColumnNames: any, workflowNames: any, triggeredWorkflowNames: any, changes: Array<string>, builtWorkflowKeys: Array<string>, planPublishOpen: boolean, planDeploymentOpen: boolean, links: Array<{ key: string, column: string, tableName: string, columns: Array<string>, labelColumn: string, writable: boolean, blocksDeletes: boolean }>, agents: Array<{ key: string, projectName: string | null, abilities: { state: Types.AppAgentState, source: Types.AppAgentSource | null, label: string | null, chatMemory: boolean, mayAskByItself: boolean, notesAndSkillChangesOff: boolean, rulesRead: boolean, tools: Array<{ kind: Types.AppAgentToolKind, label: string, componentName: string | null, name: string | null, approval: Types.AppAgentApproval, block: Types.AppAgentBlock, viaAgent: string | null, depth: number, state: Types.AppAgentState }> } }> } };
 
 export type ByteChefAppPublishSourceQueryVariables = Exact<{
   appId: string | number;
@@ -4815,6 +4826,28 @@ export class TypedDocumentString<TResult, TVariables>
     return this.value;
   }
 }
+export const AppAgentAbilitiesFieldsFragmentDoc = new TypedDocumentString(`
+    fragment AppAgentAbilitiesFields on AppAgentAbilities {
+  state
+  source
+  label
+  chatMemory
+  mayAskByItself
+  notesAndSkillChangesOff
+  rulesRead
+  tools {
+    kind
+    label
+    componentName
+    name
+    approval
+    block
+    viaAgent
+    depth
+    state
+  }
+}
+    `, {"fragmentName":"AppAgentAbilitiesFields"});
 export const AppAgentFieldsFragmentDoc = new TypedDocumentString(`
     fragment AppAgentFields on AppAgent {
   key
@@ -4824,27 +4857,29 @@ export const AppAgentFieldsFragmentDoc = new TypedDocumentString(`
   projectDeploymentId
   usedAsWorkflow
   abilities {
-    state
-    source
-    label
-    chatMemory
-    mayAskByItself
-    notesAndSkillChangesOff
-    rulesRead
-    tools {
-      kind
-      label
-      componentName
-      name
-      approval
-      block
-      viaAgent
-      depth
-      state
-    }
+    ...AppAgentAbilitiesFields
   }
 }
-    `, {"fragmentName":"AppAgentFields"});
+    fragment AppAgentAbilitiesFields on AppAgentAbilities {
+  state
+  source
+  label
+  chatMemory
+  mayAskByItself
+  notesAndSkillChangesOff
+  rulesRead
+  tools {
+    kind
+    label
+    componentName
+    name
+    approval
+    block
+    viaAgent
+    depth
+    state
+  }
+}`, {"fragmentName":"AppAgentFields"});
 export const AppConfirmedNeedsFieldsFragmentDoc = new TypedDocumentString(`
     fragment AppConfirmedNeedsFields on AppConfirmedNeeds {
   appInstanceId
@@ -7688,24 +7723,27 @@ export const AppAgentsDocument = new TypedDocumentString(`
   projectDeploymentId
   usedAsWorkflow
   abilities {
-    state
-    source
+    ...AppAgentAbilitiesFields
+  }
+}
+fragment AppAgentAbilitiesFields on AppAgentAbilities {
+  state
+  source
+  label
+  chatMemory
+  mayAskByItself
+  notesAndSkillChangesOff
+  rulesRead
+  tools {
+    kind
     label
-    chatMemory
-    mayAskByItself
-    notesAndSkillChangesOff
-    rulesRead
-    tools {
-      kind
-      label
-      componentName
-      name
-      approval
-      block
-      viaAgent
-      depth
-      state
-    }
+    componentName
+    name
+    approval
+    block
+    viaAgent
+    depth
+    state
   }
 }`);
 
@@ -8038,24 +8076,27 @@ export const AppInstanceAgentsDocument = new TypedDocumentString(`
   projectDeploymentId
   usedAsWorkflow
   abilities {
-    state
-    source
+    ...AppAgentAbilitiesFields
+  }
+}
+fragment AppAgentAbilitiesFields on AppAgentAbilities {
+  state
+  source
+  label
+  chatMemory
+  mayAskByItself
+  notesAndSkillChangesOff
+  rulesRead
+  tools {
+    kind
     label
-    chatMemory
-    mayAskByItself
-    notesAndSkillChangesOff
-    rulesRead
-    tools {
-      kind
-      label
-      componentName
-      name
-      approval
-      block
-      viaAgent
-      depth
-      state
-    }
+    componentName
+    name
+    approval
+    block
+    viaAgent
+    depth
+    state
   }
 }`);
 
@@ -8489,6 +8530,12 @@ export const ByteChefAppBuilderStateDocument = new TypedDocumentString(`
       inputSchema
       outputSchema
     }
+    neededAgents {
+      key
+      abilities {
+        ...AppAgentAbilitiesFields
+      }
+    }
     missingNeeds
     draftAccepted
     needsAccepted
@@ -8500,7 +8547,26 @@ export const ByteChefAppBuilderStateDocument = new TypedDocumentString(`
     planDeploymentOpen
   }
 }
-    `);
+    fragment AppAgentAbilitiesFields on AppAgentAbilities {
+  state
+  source
+  label
+  chatMemory
+  mayAskByItself
+  notesAndSkillChangesOff
+  rulesRead
+  tools {
+    kind
+    label
+    componentName
+    name
+    approval
+    block
+    viaAgent
+    depth
+    state
+  }
+}`);
 
 export const useByteChefAppBuilderStateQuery = <
       TData = ByteChefAppBuilderStateQuery,
@@ -8514,6 +8580,39 @@ export const useByteChefAppBuilderStateQuery = <
       {
     queryKey: ['byteChefAppBuilderState', variables],
     queryFn: fetcher<ByteChefAppBuilderStateQuery, ByteChefAppBuilderStateQueryVariables>(ByteChefAppBuilderStateDocument, variables),
+    ...options
+  }
+    )};
+
+export const ByteChefAppPlanNamesDocument = new TypedDocumentString(`
+    query byteChefAppPlanNames($workspaceId: ID!, $appId: ID, $plan: Map!) {
+  byteChefAppPlanNames(workspaceId: $workspaceId, appId: $appId, plan: $plan) {
+    appName
+    projectId
+    projectName
+    tableNames
+    workflowNames
+    agents {
+      key
+      label
+      projectName
+    }
+  }
+}
+    `);
+
+export const useByteChefAppPlanNamesQuery = <
+      TData = ByteChefAppPlanNamesQuery,
+      TError = unknown
+    >(
+      variables: ByteChefAppPlanNamesQueryVariables,
+      options?: Omit<UseQueryOptions<ByteChefAppPlanNamesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ByteChefAppPlanNamesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ByteChefAppPlanNamesQuery, TError, TData>(
+      {
+    queryKey: ['byteChefAppPlanNames', variables],
+    queryFn: fetcher<ByteChefAppPlanNamesQuery, ByteChefAppPlanNamesQueryVariables>(ByteChefAppPlanNamesDocument, variables),
     ...options
   }
     )};
@@ -8542,12 +8641,38 @@ export const ByteChefAppPlanReviewDocument = new TypedDocumentString(`
       writable
       blocksDeletes
     }
+    agents {
+      key
+      projectName
+      abilities {
+        ...AppAgentAbilitiesFields
+      }
+    }
     builtWorkflowKeys
     planPublishOpen
     planDeploymentOpen
   }
 }
-    `);
+    fragment AppAgentAbilitiesFields on AppAgentAbilities {
+  state
+  source
+  label
+  chatMemory
+  mayAskByItself
+  notesAndSkillChangesOff
+  rulesRead
+  tools {
+    kind
+    label
+    componentName
+    name
+    approval
+    block
+    viaAgent
+    depth
+    state
+  }
+}`);
 
 export const useByteChefAppPlanReviewQuery = <
       TData = ByteChefAppPlanReviewQuery,

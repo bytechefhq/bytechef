@@ -1,3 +1,4 @@
+import {type AppAgentAbilitiesType} from '@/pages/automation/apps/components/AppAgentAbilities';
 import {
     APP_COLUMN_TYPE_LABELS,
     APP_DATA_TABLE_OPERATION_LABELS,
@@ -7,7 +8,12 @@ import {type AppLinkTextI, describeLinkTexts, isColumnWritable} from '@/pages/au
 import {getTableVisitorTexts} from '@/pages/automation/apps/utils/appTableVisitorTexts';
 import {AppDataTableOperation, AppServerSetValueType, ColumnType} from '@/shared/middleware/graphql';
 
-import {type ByteChefAppPlanType, type PlannedTableType, type PlannedWorkflowType} from './toolApprovalArguments';
+import {
+    type ByteChefAppPlanType,
+    type PlannedAgentType,
+    type PlannedTableType,
+    type PlannedWorkflowType,
+} from './toolApprovalArguments';
 
 interface OpenPlanStepsI {
     planDeploymentOpen: boolean;
@@ -48,6 +54,8 @@ export interface PlanFieldI {
 export type PlanEntryStateType = 'existing' | 'missing' | 'new';
 
 export interface PlanEntryI {
+    abilities?: AppAgentAbilitiesType;
+    abilitiesFailed?: boolean;
     change?: PlanChangeType;
     fields: PlanFieldI[];
     key: string;
@@ -56,6 +64,7 @@ export interface PlanEntryI {
 }
 
 export interface PlanDescriptionI {
+    agents: PlanEntryI[];
     fields: PlanFieldI[];
     tables: PlanEntryI[];
     workflows: PlanEntryI[];
@@ -71,7 +80,17 @@ export interface PlanLinkI {
     writable?: boolean;
 }
 
+export interface PlanAgentI {
+    abilities?: AppAgentAbilitiesType;
+    key: string;
+    label?: string;
+    projectName?: string | null;
+}
+
 export interface PlanNamesI {
+    abilitiesFailed?: boolean;
+    abilitiesShown?: boolean;
+    agents?: PlanAgentI[];
     builtWorkflowKeys?: string[];
     builtWorkflowUuids?: Record<string, string>;
     fileColumnNames?: Record<string, string[]>;
@@ -299,6 +318,37 @@ const getWorkflowState = (workflow: PlannedWorkflowType, built: boolean, missing
     return missing ? 'missing' : 'existing';
 };
 
+const describeProjectDeployment = (projectDeploymentId: string | null | undefined): PlanFieldI[] =>
+    projectDeploymentId == null
+        ? []
+        : [
+              toField('Project deployment', [
+                  {id: projectDeploymentId, text: `${projectDeploymentId}, in another project`},
+              ]),
+          ];
+
+const describeAgent = (
+    {key, projectDeploymentId, workflowUuid}: PlannedAgentType,
+    {abilitiesFailed, abilitiesShown, agents}: PlanNamesI
+): PlanEntryI => {
+    const agent = agents?.find((currentAgent) => currentAgent.key === key);
+
+    const agentName = agent?.label || agent?.abilities?.label || workflowUuid;
+
+    const projectText = projectDeploymentId == null ? 'this project' : agent?.projectName || 'another project';
+
+    return {
+        abilities: abilitiesShown ? agent?.abilities : undefined,
+        abilitiesFailed,
+        fields: [
+            toField('Agent', [{id: workflowUuid, text: `${agentName} (${projectText})`}]),
+            ...describeProjectDeployment(projectDeploymentId),
+        ],
+        key,
+        state: 'existing',
+    };
+};
+
 const describeWorkflow = (workflow: PlannedWorkflowType, names: PlanNamesI): PlanEntryI => {
     const {key, projectDeploymentId, purpose} = workflow;
 
@@ -329,13 +379,7 @@ const describeWorkflow = (workflow: PlannedWorkflowType, names: PlanNamesI): Pla
                           built ? 'Built for this app' : 'Not given'
                       ),
                   ]),
-            ...(projectDeploymentId == null
-                ? []
-                : [
-                      toField('Project deployment', [
-                          {id: projectDeploymentId, text: `${projectDeploymentId}, in another project`},
-                      ]),
-                  ]),
+            ...describeProjectDeployment(projectDeploymentId),
         ],
         key,
         state,
@@ -343,6 +387,7 @@ const describeWorkflow = (workflow: PlannedWorkflowType, names: PlanNamesI): Pla
 };
 
 export const describePlan = (plan: ByteChefAppPlanType, names: PlanNamesI = {}): PlanDescriptionI => ({
+    agents: plan.agents.map((agent) => describeAgent(agent, names)),
     fields: [
         toField('Name', toItems([plan.name])),
         toField('Description', toItems([plan.description]), 'None'),
@@ -395,6 +440,7 @@ const compareEntries = (before: PlanEntryI[], after: PlanEntryI[]): PlanEntryI[]
 ];
 
 export const comparePlans = (before: PlanDescriptionI, after: PlanDescriptionI): PlanDescriptionI => ({
+    agents: compareEntries(before.agents, after.agents),
     fields: compareFields(before.fields, after.fields),
     tables: compareEntries(before.tables, after.tables),
     workflows: compareEntries(before.workflows, after.workflows),

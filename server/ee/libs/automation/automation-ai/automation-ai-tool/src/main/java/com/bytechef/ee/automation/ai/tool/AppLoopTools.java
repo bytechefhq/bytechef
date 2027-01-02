@@ -22,8 +22,10 @@ import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowCheck;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowChecker;
+import com.bytechef.ee.automation.app.dto.AppBindableAgentDTO;
 import com.bytechef.ee.automation.app.dto.AppCallableWorkflowDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkspaceConnectionDTO;
+import com.bytechef.ee.automation.app.facade.AppAgentFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowFacade;
 import com.bytechef.exception.AbstractException;
@@ -78,6 +80,7 @@ public class AppLoopTools {
             "unresolved slot, chosen from its candidates) and inputs for the missing ones, then call deployProject " +
             "again.";
 
+    private final AppAgentFacade appAgentFacade;
     private final AppFacade appFacade;
     private final AppWorkflowFacade appWorkflowFacade;
     private final CallableWorkflowChecker callableWorkflowChecker;
@@ -87,10 +90,11 @@ public class AppLoopTools {
 
     @SuppressFBWarnings("EI")
     public AppLoopTools(
-        AppFacade appFacade, AppWorkflowFacade appWorkflowFacade, CallableWorkflowChecker callableWorkflowChecker,
-        ProjectDeploymentFacade projectDeploymentFacade, ProjectFacade projectFacade,
-        ProjectWorkflowFacade projectWorkflowFacade) {
+        AppAgentFacade appAgentFacade, AppFacade appFacade, AppWorkflowFacade appWorkflowFacade,
+        CallableWorkflowChecker callableWorkflowChecker, ProjectDeploymentFacade projectDeploymentFacade,
+        ProjectFacade projectFacade, ProjectWorkflowFacade projectWorkflowFacade) {
 
+        this.appAgentFacade = appAgentFacade;
         this.appFacade = appFacade;
         this.appWorkflowFacade = appWorkflowFacade;
         this.callableWorkflowChecker = callableWorkflowChecker;
@@ -281,7 +285,7 @@ public class AppLoopTools {
             "enabled deployments of the workspace, optionally of one project. Each: projectDeploymentId, " +
             "workflowUuid, workflowName, projectId, projectUuid, projectName, inputSchema. A workflow need in the " +
             "app's needs file takes projectUuid and workflowUuid. The app can call the workflow once " +
-            ACCEPT_AND_FILL_NEEDS + ".")
+            ACCEPT_AND_FILL_NEEDS + ". Agents are not in this list; use listAppAgents.")
     public CallableWorkflowListResult listAppCallableWorkflows(
         @ToolParam(required = false, description = "Only workflows of this project") @Nullable Long projectId,
         ToolContext toolContext) {
@@ -297,6 +301,33 @@ public class AppLoopTools {
                 null, appWorkflowFacade.getCallableWorkflows(toolScope.workspaceId(), projectId));
         } catch (AccessDeniedException accessDeniedException) {
             return new CallableWorkflowListResult(
+                getAccessDeniedMessage(accessDeniedException, "DEPLOYMENT_VIEW in DEVELOPMENT"), List.of());
+        }
+    }
+
+    @Tool(
+        description = "List the AI agents an app can use in DEVELOPMENT: workflowUuid, label, projectId, " +
+            "projectUuid, projectName, projectDeploymentId, projectDeploymentName. An agent answers people in a chat. "
+            +
+            "An agent need in the app's needs file takes projectUuid and workflowUuid. An agent without a " +
+            "projectDeploymentId is not switched on in DEVELOPMENT and can only be used by an app of its own " +
+            "project. The app can use the agent once " + ACCEPT_AND_FILL_NEEDS + ". What an agent can do is shown " +
+            "in the app's settings in ByteChef, not here. The app cannot show a chat yet.")
+    public AgentListResult listAppAgents(
+        @ToolParam(required = false, description = "Only agents of this project") @Nullable Long projectId,
+        ToolContext toolContext) {
+
+        ToolScope toolScope = ToolScope.of(toolContext);
+
+        if (toolScope.refusal() != null) {
+            return new AgentListResult(toolScope.refusal(), List.of());
+        }
+
+        try {
+            return new AgentListResult(
+                null, appAgentFacade.getWorkspaceAgentDeployments(toolScope.workspaceId(), projectId));
+        } catch (AccessDeniedException accessDeniedException) {
+            return new AgentListResult(
                 getAccessDeniedMessage(accessDeniedException, "DEPLOYMENT_VIEW in DEVELOPMENT"), List.of());
         }
     }
@@ -479,6 +510,10 @@ public class AppLoopTools {
         @ToolParam(required = true, description = "The workflow node of the slot") @Nullable String workflowNodeName,
         @ToolParam(required = true, description = "The connection key of the slot") @Nullable String key,
         @ToolParam(required = true, description = "The connection to put in the slot") @Nullable Long connectionId) {
+    }
+
+    @SuppressFBWarnings("EI")
+    public record AgentListResult(@Nullable String error, List<AppBindableAgentDTO> agents) {
     }
 
     @SuppressFBWarnings("EI")

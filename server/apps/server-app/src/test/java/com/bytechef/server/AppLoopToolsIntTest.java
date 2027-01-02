@@ -55,6 +55,7 @@ import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowBindingDTO;
+import com.bytechef.ee.automation.app.facade.AppAgentFacade;
 import com.bytechef.ee.automation.app.facade.AppConfirmedNeedsFacade;
 import com.bytechef.ee.automation.app.facade.AppDraftFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
@@ -189,6 +190,9 @@ class AppLoopToolsIntTest {
     private AppDraftFacade appDraftFacade;
 
     @Autowired
+    private AppAgentFacade appAgentFacade;
+
+    @Autowired
     private AppFacade appFacade;
 
     @Autowired
@@ -282,8 +286,8 @@ class AppLoopToolsIntTest {
         projectFacade.publishProject(projectId, "v1", false);
 
         AppLoopTools appLoopTools = new AppLoopTools(
-            appFacade, appWorkflowFacade, callableWorkflowChecker, projectDeploymentFacade, projectFacade,
-            projectWorkflowFacade);
+            appAgentFacade, appFacade, appWorkflowFacade, callableWorkflowChecker, projectDeploymentFacade,
+            projectFacade, projectWorkflowFacade);
 
         DeployProjectResult firstDeployment = appLoopTools.deployProject(
             projectId, null, null, null, null, developmentToolContext());
@@ -453,8 +457,9 @@ class AppLoopToolsIntTest {
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .containsExactlyInAnyOrder(
-                "deployProject", "listAppConnections", "listAppCallableWorkflows", "createAppApiCollection",
-                "createAppApiEndpoint", "updateAppApiCollectionVersion", "listAppApiCollections",
+                "deployProject", "listAppAgents", "listAppConnections", "listAppCallableWorkflows",
+                "createAppApiCollection", "createAppApiEndpoint", "updateAppApiCollectionVersion",
+                "listAppApiCollections",
                 "createAppDataTable");
     }
 
@@ -637,7 +642,8 @@ class AppLoopToolsIntTest {
 
     private AppLoopTools newAppLoopTools() {
         return new AppLoopTools(
-            appFacade, appWorkflowFacade, callableWorkflowChecker, projectDeploymentFacade, projectFacade,
+            appAgentFacade, appFacade, appWorkflowFacade, callableWorkflowChecker, projectDeploymentFacade,
+            projectFacade,
             projectWorkflowFacade);
     }
 

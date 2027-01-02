@@ -1,10 +1,13 @@
 import useAppManagePermission from '@/pages/automation/apps/hooks/useAppManagePermission';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {
+    AppAgentState,
     ByteChefAppBuilderStateQuery,
+    ByteChefAppPlanNamesQuery,
     ByteChefAppPlanReviewQuery,
     ColumnType,
     useByteChefAppBuilderStateQuery,
+    useByteChefAppPlanNamesQuery,
     useByteChefAppPlanReviewQuery,
 } from '@/shared/middleware/graphql';
 import {toVisibleName} from '@/shared/util/visible-text-utils';
@@ -35,6 +38,8 @@ import {type ToolApprovalBodyProps} from './toolApprovalBodies';
 
 type BuilderStateType = ByteChefAppBuilderStateQuery['byteChefAppBuilderState'];
 
+type PlanNamesType = ByteChefAppPlanNamesQuery['byteChefAppPlanNames'];
+
 type PlanReviewType = ByteChefAppPlanReviewQuery['byteChefAppPlanReview'];
 
 const DEPLOYS_SENTENCE =
@@ -48,22 +53,33 @@ const CHANGED_AFTER_CARD: ToolApprovalBlockI = {
 
 const CHECKING_PLAN: ToolApprovalBlockI = {pending: true, reason: 'Checking the plan.'};
 
+const CHECKING_PLAN_AGAIN: ToolApprovalBlockI = {pending: true, reason: 'Checking the plan again.'};
+
+const TOOLS_NOT_KEPT_SENTENCE = 'What the agents could do at the time of the decision is not kept here.';
+
+const isUnread = ({abilities}: PlanReviewType['agents'][number]) =>
+    abilities.state === AppAgentState.Unavailable || abilities.state === AppAgentState.Unreadable;
+
 const describeProject = (
     {appId, plan}: ByteChefAppPlanArgumentsI,
     builderState?: BuilderStateType,
+    planNames?: PlanNamesType,
     planReview?: PlanReviewType
 ) => {
-    const projectId = plan.projectId ?? builderState?.projectId;
+    const projectId = plan.projectId ?? builderState?.projectId ?? planNames?.projectId;
 
     if (projectId == null) {
         return appId ? undefined : 'New project with the name of the app';
     }
 
-    return planReview?.projectName ? `${planReview.projectName} (project ${projectId})` : `Project ${projectId}`;
+    const projectName = planReview?.projectName ?? planNames?.projectName;
+
+    return projectName ? `${projectName} (project ${projectId})` : `Project ${projectId}`;
 };
 
 const toBeforeDescription = (currentPlan: ByteChefAppPlanType, builderState: BuilderStateType) =>
     describePlan(currentPlan, {
+        agents: builderState.neededAgents,
         fileColumnNames: Object.fromEntries(
             builderState.tables.map(({columns, key}) => [
                 key,
@@ -86,14 +102,26 @@ const toBeforeDescription = (currentPlan: ByteChefAppPlanType, builderState: Bui
     });
 
 interface PlanViewProps {
+    agentsCurrent?: boolean;
     builderState?: BuilderStateType;
     currentPlan?: ByteChefAppPlanType;
     planArguments: ByteChefAppPlanArgumentsI;
+    planNames?: PlanNamesType;
     planReview?: PlanReviewType;
     planReviewCurrent?: boolean;
+    planReviewFailed?: boolean;
 }
 
-const PlanView = ({builderState, currentPlan, planArguments, planReview, planReviewCurrent = false}: PlanViewProps) => {
+const PlanView = ({
+    agentsCurrent = false,
+    builderState,
+    currentPlan,
+    planArguments,
+    planNames,
+    planReview,
+    planReviewCurrent = false,
+    planReviewFailed = false,
+}: PlanViewProps) => {
     const {appId, plan} = planArguments;
 
     const builtWorkflowUuids = Object.fromEntries(
@@ -104,17 +132,20 @@ const PlanView = ({builderState, currentPlan, planArguments, planReview, planRev
 
     const description = describePlan(plan, {
         ...planReview,
+        ...planNames,
+        abilitiesFailed: planReviewFailed,
+        abilitiesShown: agentsCurrent,
+        agents: planNames?.agents ?? (agentsCurrent ? planReview?.agents : undefined),
         builtWorkflowUuids,
         fileColumnNames: planReviewCurrent ? planReview?.fileColumnNames : undefined,
         links: planReviewCurrent ? planReview?.links : undefined,
     });
 
-    const project = describeProject(planArguments, builderState, planReview);
+    const project = describeProject(planArguments, builderState, planNames, planReview);
+    const appName = builderState?.name ?? planNames?.appName;
 
     const contextFields = [
-        ...(appId
-            ? [toContextField('App', builderState ? `${builderState.name} (app ${appId})` : `App ${appId}`)]
-            : []),
+        ...(appId ? [toContextField('App', appName ? `${appName} (app ${appId})` : `App ${appId}`)] : []),
         ...(project ? [toContextField('Project', project)] : []),
     ];
 
@@ -225,7 +256,7 @@ const PendingPlan = ({args, blockedReasonId, onBlockedChange, planArguments}: Pe
         }
 
         if (planReviewFetching || builderStateFetching) {
-            return CHECKING_PLAN;
+            return planReview && (!appId || builderState) ? CHECKING_PLAN_AGAIN : CHECKING_PLAN;
         }
 
         if (planReplaced) {
@@ -237,7 +268,10 @@ const PendingPlan = ({args, blockedReasonId, onBlockedChange, planArguments}: Pe
         }
 
         if (problems.length > 0) {
-            return {reason: 'The plan has problems. Ask the assistant to solve them.'};
+            return {
+                reason: 'The plan has problems. Ask the assistant to solve them.',
+                ...(planReview.agents.some(isUnread) ? {retry: () => void refetchPlanReview()} : {}),
+            };
         }
 
         if (appId && !currentPlan) {
@@ -255,11 +289,13 @@ const PendingPlan = ({args, blockedReasonId, onBlockedChange, planArguments}: Pe
     return (
         <>
             <PlanView
+                agentsCurrent={!planReviewFailed && !planReplaced}
                 builderState={builderState}
                 currentPlan={currentPlan}
                 planArguments={planArguments}
                 planReview={planReview}
                 planReviewCurrent={!planReviewFailed && !planReviewFetching && !planReplaced}
+                planReviewFailed={planReviewFailed}
             />
 
             {problems.length > 0 && (
@@ -277,6 +313,27 @@ const PendingPlan = ({args, blockedReasonId, onBlockedChange, planArguments}: Pe
     );
 };
 
+const ResolvedPlan = ({args, planArguments}: Pick<PendingPlanProps, 'args' | 'planArguments'>) => {
+    const {appId, plan} = planArguments;
+
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const {canManage} = useAppManagePermission(currentWorkspaceId);
+
+    const {data: planNamesData} = useByteChefAppPlanNamesQuery(
+        {plan: args.plan, workspaceId: String(currentWorkspaceId), ...(appId ? {appId} : {})},
+        {enabled: canManage, staleTime: Infinity}
+    );
+
+    return (
+        <>
+            <PlanView planArguments={planArguments} planNames={planNamesData?.byteChefAppPlanNames} />
+
+            {plan.agents.length > 0 && <p className="text-sm">{TOOLS_NOT_KEPT_SENTENCE}</p>}
+        </>
+    );
+};
+
 const renderPlan = (props: ToolApprovalBodyProps, planArguments: ByteChefAppPlanArgumentsI | undefined) => {
     const {resolved, ...pendingProps} = props;
 
@@ -285,7 +342,7 @@ const renderPlan = (props: ToolApprovalBodyProps, planArguments: ByteChefAppPlan
     }
 
     return resolved ? (
-        <PlanView planArguments={planArguments} />
+        <ResolvedPlan args={props.args} planArguments={planArguments} />
     ) : (
         <PendingPlan {...pendingProps} planArguments={planArguments} />
     );
