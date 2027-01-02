@@ -65,6 +65,8 @@ public class AdminUserDTO {
 
     private boolean activated = false;
 
+    private boolean activationPending = false;
+
     @Size(min = 2, max = 10)
     private String langKey;
 
@@ -94,6 +96,7 @@ public class AdminUserDTO {
         this.emailManaged = user.getIdentityProviderId() != null;
         this.externalId = user.getExternalId();
         this.activated = user.isActivated();
+        this.activationPending = !user.isActivated() && user.getActivationKey() != null;
         this.imageUrl = user.getImageUrl();
         this.langKey = user.getLangKey();
         this.createdBy = user.getCreatedBy();
@@ -181,6 +184,10 @@ public class AdminUserDTO {
         return activated;
     }
 
+    public boolean isActivationPending() {
+        return activationPending;
+    }
+
     public void setFirstName(String firstName) {
         this.firstName = firstName;
     }
@@ -207,6 +214,10 @@ public class AdminUserDTO {
 
     public void setActivated(boolean activated) {
         this.activated = activated;
+    }
+
+    public void setActivationPending(boolean activationPending) {
+        this.activationPending = activationPending;
     }
 
     public void setLangKey(String langKey) {
@@ -249,6 +260,7 @@ public class AdminUserDTO {
             ", externalId='" + externalId + '\'' +
             ", imageUrl='" + imageUrl + '\'' +
             ", activated=" + activated +
+            ", activationPending=" + activationPending +
             ", langKey='" + langKey + '\'' +
             ", createdBy=" + createdBy +
             ", createdDate=" + createdDate +

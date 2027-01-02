@@ -8,6 +8,7 @@ query users($pageNumber: Int, $pageSize: Int) {
             firstName
             lastName
             activated
+            activationPending
             authorities
         }
         number

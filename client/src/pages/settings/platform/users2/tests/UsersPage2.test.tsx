@@ -6,6 +6,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import UsersPage2 from '../UsersPage2';
 
 const hoisted = vi.hoisted(() => ({
+    handleActivate: vi.fn(),
+    handleDeactivateOpen: vi.fn(),
     handleDeleteOpen: vi.fn(),
     handleEditOpen: vi.fn(),
     handleInviteOpen: vi.fn(),
@@ -24,6 +26,14 @@ vi.mock('@/pages/settings/platform/users/components/hooks/useUsersTable', () => 
     default: () => hoisted.usersTableState,
 }));
 
+vi.mock('@/pages/settings/platform/users/components/hooks/useActivateUser', () => ({
+    default: () => ({handleActivate: hoisted.handleActivate, isPending: false}),
+}));
+
+vi.mock('@/pages/settings/platform/users/components/hooks/useDeactivateUserAlertDialog', () => ({
+    default: () => ({handleOpen: hoisted.handleDeactivateOpen}),
+}));
+
 vi.mock('@/pages/settings/platform/users/components/hooks/useDeleteUserAlertDialog', () => ({
     default: () => ({handleClose: vi.fn(), handleDelete: vi.fn(), handleOpen: hoisted.handleDeleteOpen, open: false}),
 }));
@@ -35,6 +45,8 @@ vi.mock('@/pages/settings/platform/users/components/hooks/useEditUserDialog', ()
 vi.mock('@/pages/settings/platform/users/components/hooks/useInviteUserDialog', () => ({
     default: () => ({handleOpen: hoisted.handleInviteOpen}),
 }));
+
+vi.mock('@/pages/settings/platform/users/components/DeactivateUserAlertDialog', () => ({default: () => null}));
 
 vi.mock('@/pages/settings/platform/users/components/DeleteUserAlertDialog', () => ({default: () => null}));
 
@@ -55,6 +67,7 @@ const USERS = [
     },
     {
         activated: false,
+        activationPending: true,
         authorities: ['ROLE_ADMIN'],
         email: 'adam@test.com',
         externalId: null,
@@ -173,6 +186,43 @@ describe('UsersPage2', () => {
         await userEvent.click(await screen.findByRole('menuitem', {name: 'Delete'}));
 
         await waitFor(() => expect(hoisted.handleDeleteOpen).toHaveBeenCalledWith('zoe'));
+    });
+
+    it('opens the deactivate dialog from the menu of an active user', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByRole('button', {name: 'More actions for Zoe Adams'}));
+
+        await userEvent.click(await screen.findByRole('menuitem', {name: 'Deactivate'}));
+
+        await waitFor(() => expect(hoisted.handleDeactivateOpen).toHaveBeenCalledWith('zoe'));
+    });
+
+    it('activates a deactivated user from the row menu', async () => {
+        hoisted.usersTableState = {
+            ...hoisted.usersTableState,
+            users: [USERS[0], {...USERS[1], activationPending: false}],
+        };
+
+        renderPage();
+
+        expect(screen.getByText('Deactivated')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'More actions for Adam Young'}));
+
+        await userEvent.click(await screen.findByRole('menuitem', {name: 'Activate'}));
+
+        await waitFor(() => expect(hoisted.handleActivate).toHaveBeenCalledWith('adam'));
+    });
+
+    it('offers neither activation nor deactivation for a pending user', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByRole('button', {name: 'More actions for Adam Young'}));
+
+        expect(await screen.findByRole('menuitem', {name: 'Delete'})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'Activate'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'Deactivate'})).not.toBeInTheDocument();
     });
 
     it('opens the edit dialog when the user name is clicked', async () => {

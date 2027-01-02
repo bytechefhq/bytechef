@@ -47,8 +47,10 @@ const IGNORED_TOKEN_PATTERN = /"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|#[^\n]*/g;
 const OPERATION_HEADER_PATTERN = /^\s*(?:query|mutation|subscription)\s+(\w+)/;
 
 export const USER_GRAPHQL_OPERATION_NAMES: ReadonlySet<string> = new Set([
+    'activateUser',
     'authorities',
     'createIdentityProvider',
+    'deactivateUser',
     'deleteIdentityProvider',
     'deleteUser',
     'generateIdentityProviderScimKey',

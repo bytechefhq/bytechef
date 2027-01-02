@@ -33,6 +33,10 @@ import org.springframework.data.domain.Page;
  */
 public interface UserManagementFacade {
 
+    void activateUser(String login);
+
+    void deactivateUser(String login);
+
     void deleteUser(String login);
 
     void inviteUser(String email, String role);

@@ -102,6 +102,7 @@ export type AddColumnInput = {
 export type AdminUser = {
   __typename?: 'AdminUser';
   activated?: Maybe<Scalars['Boolean']['output']>;
+  activationPending?: Maybe<Scalars['Boolean']['output']>;
   authorities?: Maybe<Array<Maybe<Scalars['String']['output']>>>;
   createdBy?: Maybe<Scalars['String']['output']>;
   createdDate?: Maybe<Scalars['Long']['output']>;
@@ -3047,6 +3048,7 @@ export type McpToolInputForComponent = {
 export type Mutation = {
   __typename?: 'Mutation';
   _placeholder?: Maybe<Scalars['Boolean']['output']>;
+  activateUser: Scalars['Boolean']['output'];
   addAiAgentChannel: AiAgentChannel;
   addAiAgentElement: AiAgentElement;
   addDataTableColumn: Scalars['Boolean']['output'];
@@ -3111,6 +3113,7 @@ export type Mutation = {
   createWorkflowChatAiHubChat: AiHubChat;
   createWorkspaceApiKey: Scalars['String']['output'];
   createWorkspaceMcpServer?: Maybe<McpServer>;
+  deactivateUser: Scalars['Boolean']['output'];
   /**
    * Submits the decision on an approval a deployed workflow or agent asked for in a workflow chat. {@code data} holds
    * the comment or the form values sent along. Leave {@code approved} out to answer a form or a question. Returns the AG-UI run id that streams the rest of the run into the chat.
@@ -3418,6 +3421,11 @@ export type Mutation = {
   updateWorkspaceApiKey: Scalars['Boolean']['output'];
   updateWorkspaceMcpToolEnabled?: Maybe<McpTool>;
   upgradeAutomationProjectConfigurationConnectedUsers: ConfigurationMoveResult;
+};
+
+
+export type MutationActivateUserArgs = {
+  login: Scalars['String']['input'];
 };
 
 
@@ -3735,6 +3743,11 @@ export type MutationCreateWorkspaceApiKeyArgs = {
 
 export type MutationCreateWorkspaceMcpServerArgs = {
   input: CreateWorkspaceMcpServerInput;
+};
+
+
+export type MutationDeactivateUserArgs = {
+  login: Scalars['String']['input'];
 };
 
 

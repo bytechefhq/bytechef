@@ -3843,6 +3843,13 @@ export type RevokeRegisteredClientGrantsMutationVariables = Exact<{
 
 export type RevokeRegisteredClientGrantsMutation = { revokeRegisteredClientGrants: boolean };
 
+export type ActivateUserMutationVariables = Exact<{
+  login: string;
+}>;
+
+
+export type ActivateUserMutation = { activateUser: boolean };
+
 export type AuthoritiesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -3854,6 +3861,13 @@ export type CreateIdentityProviderMutationVariables = Exact<{
 
 
 export type CreateIdentityProviderMutation = { createIdentityProvider: { autoProvision: boolean, clientId: string | null, createdBy: string | null, createdDate: any, defaultAuthority: string, domains: Array<string>, enabled: boolean, enforced: boolean, id: string, issuerUri: string | null, lastModifiedBy: string | null, lastModifiedDate: any, metadataUri: string | null, mfaMethod: string | null, mfaRequired: boolean, name: string, nameIdFormat: string | null, scopes: string | null, signingCertificate: string | null, type: string } };
+
+export type DeactivateUserMutationVariables = Exact<{
+  login: string;
+}>;
+
+
+export type DeactivateUserMutation = { deactivateUser: boolean };
 
 export type DeleteIdentityProviderMutationVariables = Exact<{
   id: string | number;
@@ -3925,7 +3939,7 @@ export type UsersQueryVariables = Exact<{
 }>;
 
 
-export type UsersQuery = { users: { number: number, size: number, totalElements: number, totalPages: number, content: Array<{ id: string | null, login: string | null, email: string | null, externalId: string | null, firstName: string | null, lastName: string | null, activated: boolean | null, authorities: Array<string | null> | null } | null> } | null };
+export type UsersQuery = { users: { number: number, size: number, totalElements: number, totalPages: number, content: Array<{ id: string | null, login: string | null, email: string | null, externalId: string | null, firstName: string | null, lastName: string | null, activated: boolean | null, activationPending: boolean | null, authorities: Array<string | null> | null } | null> } | null };
 
 export type DeleteWebSearchProviderMutationVariables = Exact<{
   environment: string | number;
@@ -17928,6 +17942,25 @@ export const useRevokeRegisteredClientGrantsMutation = <
   }
     )};
 
+export const ActivateUserDocument = new TypedDocumentString(`
+    mutation activateUser($login: String!) {
+  activateUser(login: $login)
+}
+    `);
+
+export const useActivateUserMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<ActivateUserMutation, TError, ActivateUserMutationVariables, TContext>) => {
+    
+    return useMutation<ActivateUserMutation, TError, ActivateUserMutationVariables, TContext>(
+      {
+    mutationKey: ['activateUser'],
+    mutationFn: (variables?: ActivateUserMutationVariables) => fetcher<ActivateUserMutation, ActivateUserMutationVariables>(ActivateUserDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const AuthoritiesDocument = new TypedDocumentString(`
     query authorities {
   authorities
@@ -17986,6 +18019,25 @@ export const useCreateIdentityProviderMutation = <
       {
     mutationKey: ['createIdentityProvider'],
     mutationFn: (variables?: CreateIdentityProviderMutationVariables) => fetcher<CreateIdentityProviderMutation, CreateIdentityProviderMutationVariables>(CreateIdentityProviderDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DeactivateUserDocument = new TypedDocumentString(`
+    mutation deactivateUser($login: String!) {
+  deactivateUser(login: $login)
+}
+    `);
+
+export const useDeactivateUserMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeactivateUserMutation, TError, DeactivateUserMutationVariables, TContext>) => {
+    
+    return useMutation<DeactivateUserMutation, TError, DeactivateUserMutationVariables, TContext>(
+      {
+    mutationKey: ['deactivateUser'],
+    mutationFn: (variables?: DeactivateUserMutationVariables) => fetcher<DeactivateUserMutation, DeactivateUserMutationVariables>(DeactivateUserDocument, variables)(),
     ...options
   }
     )};
@@ -18253,6 +18305,7 @@ export const UsersDocument = new TypedDocumentString(`
       firstName
       lastName
       activated
+      activationPending
       authorities
     }
     number

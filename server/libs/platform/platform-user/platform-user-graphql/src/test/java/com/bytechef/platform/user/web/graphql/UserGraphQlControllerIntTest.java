@@ -64,6 +64,38 @@ public class UserGraphQlControllerIntTest {
     private UserManagementFacade userManagementFacade;
 
     @Test
+    void testActivateUser() {
+        this.graphQlTester
+            .document("""
+                mutation {
+                    activateUser(login: "testuser")
+                }
+                """)
+            .execute()
+            .path("activateUser")
+            .entity(Boolean.class)
+            .isEqualTo(true);
+
+        verify(userManagementFacade).activateUser("testuser");
+    }
+
+    @Test
+    void testDeactivateUser() {
+        this.graphQlTester
+            .document("""
+                mutation {
+                    deactivateUser(login: "testuser")
+                }
+                """)
+            .execute()
+            .path("deactivateUser")
+            .entity(Boolean.class)
+            .isEqualTo(true);
+
+        verify(userManagementFacade).deactivateUser("testuser");
+    }
+
+    @Test
     void testDeleteUser() {
         // Given
         doNothing().when(userManagementFacade)
@@ -281,6 +313,42 @@ public class UserGraphQlControllerIntTest {
             .isEqualTo(10);
 
         verify(userManagementFacade).getUsers(1, 10);
+    }
+
+    @Test
+    void testGetUsersTellsPendingUsersFromDeactivatedOnes() {
+        User activeUser = createMockUser(1L, "active", "active@example.com");
+        User pendingUser = createMockUser(2L, "pending", "pending@example.com");
+        User deactivatedUser = createMockUser(3L, "deactivated", "deactivated@example.com");
+
+        pendingUser.setActivated(false);
+        pendingUser.setActivationKey("key");
+        deactivatedUser.setActivated(false);
+
+        Page<User> userPage = new PageImpl<>(
+            List.of(activeUser, pendingUser, deactivatedUser), PageRequest.of(0, 20), 3);
+
+        when(userManagementFacade.getUsers(null, null))
+            .thenReturn(new UsersWithAuthorities(userPage, List.of()));
+
+        this.graphQlTester
+            .document("""
+                query {
+                    users {
+                        content {
+                            activated
+                            activationPending
+                        }
+                    }
+                }
+                """)
+            .execute()
+            .path("users.content[*].activated")
+            .entityList(Boolean.class)
+            .containsExactly(true, false, false)
+            .path("users.content[*].activationPending")
+            .entityList(Boolean.class)
+            .containsExactly(false, true, false);
     }
 
     @Test

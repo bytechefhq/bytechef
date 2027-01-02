@@ -1,5 +1,6 @@
 import PrimaryButton from '@/components/Button/Button';
 import TablePagination from '@/components/TablePagination';
+import DeactivateUserAlertDialog from '@/pages/settings/platform/users/components/DeactivateUserAlertDialog';
 import DeleteUserAlertDialog from '@/pages/settings/platform/users/components/DeleteUserAlertDialog';
 import EditUserDialog from '@/pages/settings/platform/users/components/EditUserDialog';
 import InviteUserDialog from '@/pages/settings/platform/users/components/InviteUserDialog';
@@ -39,7 +40,7 @@ export default function UsersPage() {
             header={
                 <Header
                     centerTitle
-                    description="Manage organization users: invite or delete users."
+                    description="Manage organization users: invite, deactivate or delete users."
                     position="main"
                     right={
                         <PrimaryButton disabled={isLoading} onClick={handleOpenInvite}>
@@ -54,6 +55,8 @@ export default function UsersPage() {
             <div className="w-full space-y-4 self-start p-4 pt-0 text-sm 3xl:mx-auto 3xl:w-4/5">
                 <UsersTable pageNumber={pageNumber} />
             </div>
+
+            <DeactivateUserAlertDialog />
 
             <DeleteUserAlertDialog />
 

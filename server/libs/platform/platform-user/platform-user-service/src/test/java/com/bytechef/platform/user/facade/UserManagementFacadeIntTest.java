@@ -24,6 +24,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.cache.config.CacheConfiguration;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.config.UserIntTestConfiguration;
@@ -31,6 +32,7 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
+import com.bytechef.platform.user.exception.UserNotFoundException;
 import com.bytechef.platform.user.facade.UserManagementFacade.UserWithAuthorities;
 import com.bytechef.platform.user.facade.UserManagementFacade.UsersWithAuthorities;
 import com.bytechef.platform.user.repository.AuthorityRepository;
@@ -179,6 +181,80 @@ class UserManagementFacadeIntTest {
     }
 
     @Test
+    void testDeactivateUserAndActivateUserRequireAdmin() {
+        User user = saveUser("switched", "switched@example.com");
+
+        authenticateAs(AuthorityConstants.USER);
+
+        assertThatThrownBy(() -> userManagementFacade.deactivateUser("switched"))
+            .isInstanceOf(AuthorizationDeniedException.class);
+        assertThat(isActivated(user)).isTrue();
+
+        authenticateAs(AuthorityConstants.ADMIN);
+
+        userManagementFacade.deactivateUser("switched");
+
+        assertThat(isActivated(user)).isFalse();
+
+        authenticateAs(AuthorityConstants.USER);
+
+        assertThatThrownBy(() -> userManagementFacade.activateUser("switched"))
+            .isInstanceOf(AuthorizationDeniedException.class);
+        assertThat(isActivated(user)).isFalse();
+
+        authenticateAs(AuthorityConstants.ADMIN);
+
+        userManagementFacade.activateUser("switched");
+
+        assertThat(isActivated(user)).isTrue();
+        assertThat(getAuthorityNames("switched")).containsExactly(AuthorityConstants.USER);
+    }
+
+    @Test
+    void testPendingUserIsNeitherActivatedNorDeactivated() {
+        userManagementFacade.inviteUser("pending@example.com", AuthorityConstants.USER);
+
+        User user = userService.fetchUserByEmail("pending@example.com")
+            .orElseThrow();
+
+        assertThatThrownBy(() -> userManagementFacade.activateUser(user.getLogin()))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("Only a deactivated user can be activated");
+        assertThatThrownBy(() -> userManagementFacade.deactivateUser(user.getLogin()))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("Only an active user can be deactivated");
+
+        assertThat(userRepository.findById(Objects.requireNonNull(user.getId())))
+            .hasValueSatisfying(storedUser -> {
+                assertThat(storedUser.isActivated()).isFalse();
+                assertThat(storedUser.getActivationKey()).isNotNull();
+            });
+    }
+
+    @Test
+    void testActivateUserAndDeactivateUserRefuseARepeatedRequest() {
+        User user = saveUser("repeated", "repeated@example.com");
+
+        assertThatThrownBy(() -> userManagementFacade.activateUser("repeated"))
+            .isInstanceOf(ConfigurationException.class);
+        assertThat(isActivated(user)).isTrue();
+
+        userManagementFacade.deactivateUser("repeated");
+
+        assertThatThrownBy(() -> userManagementFacade.deactivateUser("repeated"))
+            .isInstanceOf(ConfigurationException.class);
+        assertThat(isActivated(user)).isFalse();
+    }
+
+    @Test
+    void testActivateUserAndDeactivateUserOfAnUnknownLogin() {
+        assertThatThrownBy(() -> userManagementFacade.activateUser("missing"))
+            .isInstanceOf(UserNotFoundException.class);
+        assertThatThrownBy(() -> userManagementFacade.deactivateUser("missing"))
+            .isInstanceOf(UserNotFoundException.class);
+    }
+
+    @Test
     void testDeleteUserRequiresAdmin() {
         saveUser("deleted", "deleted@example.com");
 
@@ -304,6 +380,12 @@ class UserManagementFacadeIntTest {
                 .map(Authority::getName)
                 .orElseThrow())
             .toList();
+    }
+
+    private boolean isActivated(User user) {
+        return userRepository.findById(Objects.requireNonNull(user.getId()))
+            .map(User::isActivated)
+            .orElseThrow();
     }
 
     private User saveUser(String login, String email) {

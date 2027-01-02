@@ -48,6 +48,11 @@ public class RemoteUserServiceClient implements UserService {
     }
 
     @Override
+    public Optional<User> activate(long id) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public Optional<User> activateInvitation(String key, String newPassword) {
         throw new UnsupportedOperationException();
     }

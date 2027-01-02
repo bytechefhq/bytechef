@@ -1,11 +1,14 @@
 import Button from '@/components/Button/Button';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import UsersTableSkeleton from '@/pages/settings/platform/users/components/UsersTableSkeleton';
+import useActivateUser from '@/pages/settings/platform/users/components/hooks/useActivateUser';
+import useDeactivateUserAlertDialog from '@/pages/settings/platform/users/components/hooks/useDeactivateUserAlertDialog';
 import useDeleteUserAlertDialog from '@/pages/settings/platform/users/components/hooks/useDeleteUserAlertDialog';
 import useEditUserDialog from '@/pages/settings/platform/users/components/hooks/useEditUserDialog';
+import {USER_STATUS_LABELS, getUserStatus} from '@/pages/settings/platform/users/utils/userStatus';
 import useCeEdition from '@/shared/edition/useCeEdition';
 import {getRoleLabel} from '@/shared/util/role-utils';
-import {EditIcon, Trash2Icon} from 'lucide-react';
+import {EditIcon, Trash2Icon, UserCheckIcon, UserXIcon} from 'lucide-react';
 
 import useUsersTable from './hooks/useUsersTable';
 
@@ -15,6 +18,8 @@ interface UsersTableProps {
 
 const UsersTable = ({pageNumber}: UsersTableProps) => {
     const {error, isLoading, users} = useUsersTable({pageNumber});
+    const {handleActivate, isPending: activatePending} = useActivateUser();
+    const {handleOpen: handleOpenDeactivate} = useDeactivateUserAlertDialog();
     const {handleOpen: handleOpenDelete} = useDeleteUserAlertDialog();
     const {handleOpen: handleOpenEdit} = useEditUserDialog();
     const ceEdition = useCeEdition();
@@ -71,7 +76,7 @@ const UsersTable = ({pageNumber}: UsersTableProps) => {
                                 </TableCell>
 
                                 <TableCell className="whitespace-nowrap">
-                                    {user?.activated ? 'Active' : 'Pending'}
+                                    {USER_STATUS_LABELS[getUserStatus(user ?? {})]}
                                 </TableCell>
 
                                 <TableCell className="flex justify-end whitespace-nowrap">
@@ -79,6 +84,27 @@ const UsersTable = ({pageNumber}: UsersTableProps) => {
                                         <Button
                                             icon={<EditIcon className="size-4" />}
                                             onClick={() => handleOpenEdit(user?.login ?? '')}
+                                            size="icon"
+                                            variant="ghost"
+                                        />
+                                    )}
+
+                                    {getUserStatus(user ?? {}) === 'active' && (
+                                        <Button
+                                            aria-label={`Deactivate ${user?.email}`}
+                                            icon={<UserXIcon className="size-4" />}
+                                            onClick={() => handleOpenDeactivate(user?.login ?? null)}
+                                            size="icon"
+                                            variant="ghost"
+                                        />
+                                    )}
+
+                                    {getUserStatus(user ?? {}) === 'deactivated' && (
+                                        <Button
+                                            aria-label={`Activate ${user?.email}`}
+                                            disabled={activatePending}
+                                            icon={<UserCheckIcon className="size-4" />}
+                                            onClick={() => handleActivate(user?.login ?? '')}
                                             size="icon"
                                             variant="ghost"
                                         />

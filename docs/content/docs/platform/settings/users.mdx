@@ -3,10 +3,10 @@ title: Users
 description: Organization members - invite people, remove access, and, in Enterprise Edition, assign roles.
 ---
 
-Organization membership is managed from **Settings → Users**. From this page an administrator invites new people by email and removes people who should no longer have access. In Enterprise Edition the same page assigns each account an organization role and changes it later.
+Organization membership is managed from **Settings → Users**. From this page an administrator invites new people by email and deactivates or removes people who should no longer have access. In Enterprise Edition the same page assigns each account an organization role and changes it later.
 
 <Callout title="Availability">
-    The page is available in both editions and requires the `ADMIN` authority, so non-admins cannot open it. Listing, inviting and removing users work the same either way. **Roles are Enterprise Edition only**: Community Edition has a single level of access, so every account is an administrator and the role controls described below are not rendered there.
+    The page is available in both editions and requires the `ADMIN` authority, so non-admins cannot open it. Listing, inviting, deactivating and removing users work the same either way. **Roles are Enterprise Edition only**: Community Edition has a single level of access, so every account is an administrator and the role controls described below are not rendered there.
 </Callout>
 
 ---
@@ -15,7 +15,7 @@ Organization membership is managed from **Settings → Users**. From this page a
 
 ## The Users page
 
-The header reads **Users**, described as "Manage organization users: invite or delete users.", with an **Invite User** button on the right. Below it, existing users are listed:
+The header reads **Users**, described as "Manage organization users: invite, deactivate or delete users.", with an **Invite User** button on the right. Below it, existing users are listed:
 
 | Column | Description |
 |---|---|
@@ -23,8 +23,8 @@ The header reads **Users**, described as "Manage organization users: invite or d
 | **Name** | First and last name, when set. |
 | **External ID** | The ID the identity provider sent over SCIM, or a dash for users not provisioned through SCIM. |
 | **Role** | The organization authority without its `ROLE_` prefix: **Admin** for `ROLE_ADMIN`, **User** for `ROLE_USER`. Every Community Edition account reads **Admin**. |
-| **Status** | **Active** when the account is activated, **Pending** otherwise. |
-| *(actions)* | Per-row **edit** (pencil) and **delete** (trash) buttons. The edit button is Enterprise Edition only, because it only changes a role. |
+| **Status** | **Active** when the account can sign in, **Pending** while an invitation or registration waits for its first sign-in, **Deactivated** after an administrator or [SCIM](/platform/settings/identity-providers#provision-users-with-scim) deactivated the account. |
+| *(actions)* | Per-row **edit** (pencil), **deactivate** or **activate**, and **delete** (trash) buttons. The edit button is Enterprise Edition only, because it only changes a role. |
 
 When there are more users than fit on one page, pagination controls appear in the footer. If no users match, the table shows **No users found.**
 
@@ -57,13 +57,23 @@ Only the organization role is editable here. Email and name are not. Workspace r
 
 The last active administrator cannot be changed to another role.
 
+## Deactivate or activate a user
+
+Deactivate a user to end their access without deleting the account. Click **Deactivate** on the row and confirm. The account keeps its role and its workspace memberships. See [When access ends](#when-access-ends).
+
+Click **Activate** on the row of a deactivated user to give the access back. The user signs in again the way they did before.
+
+- The last active administrator cannot be deactivated.
+- A **Pending** user can be neither activated nor deactivated. Delete the user to withdraw the invitation.
+- You can deactivate and activate users who are managed through SCIM too. The identity provider is not told, and its next change to the active state of that user applies in ByteChef again.
+
 ## Remove a user
 
 Click the **delete** (trash) icon on the row and confirm. The deletion cannot be undone. Removing a user revokes their access to the organization. The last active administrator cannot be removed.
 
 ## When access ends
 
-When an account is removed, or deactivated through [SCIM](/platform/settings/identity-providers#provision-users-with-scim), ByteChef checks it on the next request, whichever way the user signed in:
+When an account is removed, or deactivated on this page or through [SCIM](/platform/settings/identity-providers#provision-users-with-scim), ByteChef checks it on the next request, whichever way the user signed in:
 
 - Every open browser session ends and the user is sent to the login page.
 - "Remember me" tokens are deleted, so a browser cannot sign the user back in.
@@ -77,7 +87,7 @@ Community Edition has one level of access. There is nothing to assign, so the co
 
 | | Community Edition | Enterprise Edition |
 |---|---|---|
-| List, invite, remove users | Yes | Yes |
+| List, invite, deactivate, remove users | Yes | Yes |
 | **Role** field in the invite dialog | Not shown - invites as administrator | Choose from the configured authorities |
 | **Role** column in the table | Always **Admin** | The account's authority |
 | **edit** action / **Edit User** dialog | Not shown | Change the role |
@@ -164,7 +174,7 @@ Users who sign in through an external identity provider are matched to accounts 
 
 <EEBadge />
 
-Membership and role changes are recorded in the [audit log](/platform/settings/audit-events) as `WORKSPACE_USER_ADDED`, `WORKSPACE_USER_REMOVED`, and `WORKSPACE_USER_ROLE_UPDATED`. Changes made on this page are recorded as `USER_INVITED`, `USER_ROLE_UPDATED`, and `USER_DELETED`.
+Membership and role changes are recorded in the [audit log](/platform/settings/audit-events) as `WORKSPACE_USER_ADDED`, `WORKSPACE_USER_REMOVED`, and `WORKSPACE_USER_ROLE_UPDATED`. Changes made on this page are recorded as `USER_INVITED`, `USER_ROLE_UPDATED`, `USER_DEACTIVATED`, `USER_ACTIVATED`, and `USER_DELETED`.
 
 ## See also
 

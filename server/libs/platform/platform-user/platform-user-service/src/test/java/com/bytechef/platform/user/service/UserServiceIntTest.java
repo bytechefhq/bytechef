@@ -2059,6 +2059,45 @@ class UserServiceIntTest {
     }
 
     @Test
+    void testActivateRestoresADeactivatedUser() {
+        long userId = Objects.requireNonNull(saveCachedUser().getId());
+
+        userService.deactivate(userId);
+
+        assertThat(userService.activate(userId)).hasValueSatisfying(
+            activatedUser -> assertThat(activatedUser.isActivated()).isTrue());
+
+        assertThat(userService.fetchUserByLogin(DEFAULT_LOGIN)).hasValueSatisfying(
+            cachedUser -> assertThat(cachedUser.isActivated()).isTrue());
+        assertThat(userService.isUserActivated(DEFAULT_LOGIN)).isTrue();
+    }
+
+    @Test
+    void testActivateKeepsAPendingUserPending() {
+        user.setActivated(false);
+        user.setActivationKey("activation-key");
+
+        long userId = Objects.requireNonNull(userRepository.save(user)
+            .getId());
+
+        assertThat(userService.activate(userId)).isEmpty();
+        assertThat(userService.isUserActivated(DEFAULT_LOGIN)).isFalse();
+    }
+
+    @Test
+    void testActivateOfAnActiveUserReturnsNothing() {
+        long userId = Objects.requireNonNull(saveCachedUser().getId());
+
+        assertThat(userService.activate(userId)).isEmpty();
+        assertThat(userService.isUserActivated(DEFAULT_LOGIN)).isTrue();
+    }
+
+    @Test
+    void testActivateOfAMissingUserReturnsNothing() {
+        assertThat(userService.activate(-1)).isEmpty();
+    }
+
+    @Test
     void testDeactivateOfAMissingUserReturnsNothing() {
         assertThat(userService.deactivate(-1)).isEmpty();
     }

@@ -30,6 +30,8 @@ import org.springframework.data.domain.Pageable;
  */
 public interface UserService {
 
+    Optional<User> activate(long id);
+
     Optional<User> activateInvitation(String key, String newPassword);
 
     Optional<User> activatePendingUser(long id);
