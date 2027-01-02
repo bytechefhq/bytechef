@@ -135,7 +135,7 @@ A few instance-wide switches shape the whole deployment:
 | `BYTECHEF_AUTOMATION_ENABLED` | Set to `false` to offer only Embedded (`EE`): Automation's pages and public API are turned off, and its triggers no longer start workflows. Cannot be `false` together with `BYTECHEF_EMBEDDED_ENABLED`. | `true` |
 | `BYTECHEF_EMBEDDED_ENABLED` | Set to `false` to offer only Automation: Embedded's (`EE`) pages and API are turned off, and its triggers, including those of connected users, no longer start workflows. | `true` |
 | `BYTECHEF_SIGN_UP_ENABLED` | Whether visitors can register, with an email address or with [Google or GitHub](/platform/settings/identity-providers#register). | `true` |
-| `BYTECHEF_SIGN_UP_ACTIVATION_REQUIRED` | Whether new accounts must confirm via email before logging in (requires mail to be configured). | `false` |
+| `BYTECHEF_SIGN_UP_ACTIVATION_REQUIRED` | Whether new accounts must confirm via email before logging in, and whether a new email set on the profile page must be confirmed before it is used (requires mail to be configured). | `false` |
 
 ## Verifying the resolved configuration
 

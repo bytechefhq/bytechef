@@ -42,6 +42,12 @@ public interface UserService {
 
     void changePassword(String currentClearTextPassword, String newPassword);
 
+    void cancelEmailChange(long id);
+
+    void cancelEmailChange(long id, String key);
+
+    User confirmEmailChange(long id, String key);
+
     Optional<User> completePasswordReset(String newPassword, String key);
 
     long countActiveUsers();
@@ -101,6 +107,11 @@ public interface UserService {
     void removeNotActivatedUsers();
 
     void removeOldPersistentTokens();
+
+    void renewEmailChange(long id, String key);
+
+    User requestEmailChange(
+        long id, String firstName, String lastName, String email, String langKey, String imageUrl);
 
     Optional<User> requestPasswordReset(String email);
 

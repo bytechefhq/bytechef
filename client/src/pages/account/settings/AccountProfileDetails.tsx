@@ -1,6 +1,7 @@
 import Button from '@/components/Button/Button';
 import {Input} from '@/components/Input/Input';
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
+import AccountProfilePendingEmail from '@/pages/account/settings/AccountProfilePendingEmail';
 import {useAccountStore} from '@/pages/account/settings/stores/useAccountStore';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {zodResolver} from '@hookform/resolvers/zod';
@@ -17,10 +18,11 @@ export const formSchema = z.object({
 });
 
 const AccountProfileDetails = () => {
-    const {reset, updateAccount, updateSuccess} = useAccountStore(
+    const {reset, updateAccount, updateFailure, updateSuccess} = useAccountStore(
         useShallow((state) => ({
             reset: state.reset,
             updateAccount: state.updateAccount,
+            updateFailure: state.updateFailure,
             updateSuccess: state.updateSuccess,
         }))
     );
@@ -40,10 +42,26 @@ const AccountProfileDetails = () => {
         resolver: zodResolver(formSchema),
     });
 
-    const handleSubmit = ({email, firstName, lastName}: z.infer<typeof formSchema>) => {
+    const {dirtyFields} = form.formState;
+
+    const handleSubmit = async ({email, firstName, lastName}: z.infer<typeof formSchema>) => {
+        let currentEmail: string | undefined = email;
+
+        if (!dirtyFields.email) {
+            try {
+                const currentAccount = await getAccount();
+
+                currentEmail = currentAccount?.email ?? email;
+            } catch {
+                toast.error('Failed to save your account. Try again.');
+
+                return;
+            }
+        }
+
         updateAccount({
             ...account,
-            email,
+            email: currentEmail,
             firstName,
             lastName,
         });
@@ -61,11 +79,25 @@ const AccountProfileDetails = () => {
         if (updateSuccess) {
             toast('Account has been updated.');
 
-            void getAccount();
+            getAccount()
+                .then((updatedAccount) => {
+                    if (updatedAccount?.email) {
+                        form.resetField('email', {defaultValue: updatedAccount.email});
+                    }
+                })
+                .catch(() => toast.error('Failed to load your account. Reload the page.'));
         }
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [updateSuccess]);
+
+    useEffect(() => {
+        if (updateFailure) {
+            getAccount().catch(() => undefined);
+        }
+
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [updateFailure]);
 
     return (
         <div className="pb-12">
@@ -130,6 +162,8 @@ const AccountProfileDetails = () => {
                                 </FormItem>
                             )}
                         />
+
+                        {account.pendingEmail && <AccountProfilePendingEmail pendingEmail={account.pendingEmail} />}
 
                         <div className="flex justify-end">
                             <Button label="Save" type="submit" />

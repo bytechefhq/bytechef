@@ -19,11 +19,15 @@ package com.bytechef.platform.user.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
@@ -44,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mail.MailSendException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -57,7 +62,9 @@ class UserAccountFacadeTest {
     private static final String LOGIN = "user";
     private static final String SERIES = "series";
 
+    private MailService mailService;
     private PersistentTokenService persistentTokenService;
+    private ApplicationProperties.SignUp signUp;
     private TenantService tenantService;
     private User user;
     private UserAccountFacade userAccountFacade;
@@ -65,6 +72,7 @@ class UserAccountFacadeTest {
 
     @BeforeEach
     void setUp() {
+        mailService = mock(MailService.class);
         persistentTokenService = mock(PersistentTokenService.class);
         tenantService = mock(TenantService.class);
         userService = mock(UserService.class);
@@ -83,8 +91,13 @@ class UserAccountFacadeTest {
 
         SecurityContextHolder.setContext(securityContext);
 
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        signUp = applicationProperties.getSignUp();
+
         userAccountFacade = new UserAccountFacadeImpl(
-            mock(AuthorityService.class), persistentTokenService, tenantService, userService);
+            applicationProperties, mock(AuthorityService.class), mailService, persistentTokenService, tenantService,
+            userService);
     }
 
     @AfterEach
@@ -217,6 +230,81 @@ class UserAccountFacadeTest {
         userAccountFacade.updateAccount(userDTO);
 
         verify(userService).update(null, null, "other@example.com", null, null);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "other@example.com, true", "User@Example.com, false"
+    })
+    void testUpdateAccountWithRequiredActivation(String email, boolean confirmationRequired) {
+        signUp.setActivationRequired(true);
+
+        user.setEmail(EMAIL);
+
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail(email);
+        userDTO.setFirstName("Jane");
+
+        when(userService.getUser(1L)).thenReturn(user);
+        when(userService.requestEmailChange(1L, "Jane", null, email, null, null)).thenReturn(user);
+
+        userAccountFacade.updateAccount(userDTO);
+
+        if (confirmationRequired) {
+            verify(userService, never()).update(any(), any(), any(), any(), any());
+            verify(mailService).sendEmailChangeConfirmationEmail(user);
+            verify(mailService).sendEmailChangeNoticeEmail(user);
+        } else {
+            verify(userService, never()).requestEmailChange(anyLong(), any(), any(), any(), any(), any());
+            verify(userService).update("Jane", null, email, null, null);
+            verify(mailService, never()).sendEmailChangeConfirmationEmail(any());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testUpdateAccountCancelsOnlyItsOwnChangeWhenTheMailFails(boolean mailException) {
+        signUp.setActivationRequired(true);
+
+        user.setEmail(EMAIL);
+        user.setPendingEmailKey("key");
+
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail("other@example.com");
+
+        when(userService.requestEmailChange(1L, null, null, "other@example.com", null, null)).thenReturn(user);
+        doThrow(mailException ? new MailSendException("refused") : new IllegalStateException("template"))
+            .when(mailService)
+            .sendEmailChangeConfirmationEmail(user);
+
+        assertThatThrownBy(() -> userAccountFacade.updateAccount(userDTO))
+            .isInstanceOf(mailException ? AccountResourceException.class : IllegalStateException.class);
+
+        verify(userService).cancelEmailChange(1L, "key");
+        verify(userService, never()).cancelEmailChange(anyLong());
+        verify(mailService, never()).sendEmailChangeNoticeEmail(any());
+    }
+
+    @Test
+    void testConfirmAndResendRefuseAnEmailOfAnotherTenant() {
+        user.setEmail(EMAIL);
+        user.setPendingEmail("other@example.com");
+
+        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
+        when(tenantService.tenantIdsByUserEmailExist("other@example.com")).thenReturn(true);
+        when(userService.getUser(1L)).thenReturn(user);
+
+        assertThatThrownBy(() -> userAccountFacade.confirmEmailChange("key"))
+            .isInstanceOf(EmailAlreadyUsedException.class);
+        assertThatThrownBy(() -> userAccountFacade.resendEmailChange())
+            .isInstanceOf(EmailAlreadyUsedException.class);
+
+        verify(userService, never()).confirmEmailChange(anyLong(), any());
+        verify(mailService, never()).sendEmailChangeConfirmationEmail(any());
     }
 
     @Test

@@ -23,6 +23,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -47,6 +48,7 @@ import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -291,6 +293,57 @@ class MailServiceIntTest {
         DataHandler dataHandler = message.getDataHandler();
 
         assertThat(dataHandler.getContentType()).isEqualTo("text/html;charset=UTF-8");
+    }
+
+    @Test
+    void testEmailChangeEmails() throws Exception {
+        when(javaMailSender.createMimeMessage()).thenAnswer(invocation -> new MimeMessage((Session) null));
+
+        User user = new User();
+
+        user.setLangKey(UserConstants.DEFAULT_LANGUAGE);
+        user.setLogin("john.doe@example.com");
+        user.setEmail("john.doe@example.com");
+        user.setPendingEmail("john.new@example.com");
+        user.setPendingEmailKey("email-change-key");
+
+        mailService.sendEmailChangeConfirmationEmail(user);
+        mailService.sendEmailChangeNoticeEmail(user);
+
+        verify(javaMailSender, times(2)).send(messageCaptor.capture());
+
+        List<MimeMessage> messages = messageCaptor.getAllValues();
+
+        MimeMessage confirmationMessage = messages.getFirst();
+        MimeMessage noticeMessage = messages.getLast();
+
+        String confirmationContent = String.valueOf(confirmationMessage.getContent());
+        String noticeContent = String.valueOf(noticeMessage.getContent());
+
+        assertThat(confirmationMessage.getAllRecipients()).hasSize(1);
+        assertThat(confirmationMessage.getAllRecipients()[0]).hasToString("john.new@example.com");
+        assertThat(confirmationContent).contains("/confirm-email?key=email-change-key", "john.doe@example.com");
+        assertThat(noticeMessage.getAllRecipients()).hasSize(1);
+        assertThat(noticeMessage.getAllRecipients()[0]).hasToString("john.doe@example.com");
+        assertThat(noticeContent).contains("john.new@example.com")
+            .doesNotContain("email-change-key");
+    }
+
+    @Test
+    void testEmailChangeConfirmationEmailThrowsWhenDeliveryFails() {
+        doThrow(MailSendException.class).when(javaMailSender)
+            .send(any(MimeMessage.class));
+
+        User user = new User();
+
+        user.setLangKey(UserConstants.DEFAULT_LANGUAGE);
+        user.setLogin("john.doe@example.com");
+        user.setEmail("john.doe@example.com");
+        user.setPendingEmail("john.new@example.com");
+        user.setPendingEmailKey("email-change-key");
+
+        assertThatThrownBy(() -> mailService.sendEmailChangeConfirmationEmail(user))
+            .isInstanceOf(MailSendException.class);
     }
 
     @Test

@@ -35,9 +35,11 @@ import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.dto.ProviderLinkStatus;
 import com.bytechef.platform.user.dto.SocialUserStatus;
 import com.bytechef.platform.user.event.UserDeletingEvent;
+import com.bytechef.platform.user.exception.AccountErrorType;
 import com.bytechef.platform.user.exception.AccountResourceException;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
+import com.bytechef.platform.user.exception.InvalidEmailException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
 import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.exception.UserDeactivatedException;
@@ -1773,6 +1775,261 @@ class UserServiceIntTest {
             assertThat(storedUser.getFirstName()).isEqualTo("Jane");
             assertThat(storedUser.getLogin()).isEqualTo(expectedLogin);
         });
+    }
+
+    @Test
+    void testConfirmEmailChangeSwitchesTheEmailAndTheLogin() {
+        user.setResetDate(Instant.now());
+        user.setResetKey("reset-key");
+
+        long userId = Objects.requireNonNull(userRepository.save(user)
+            .getId());
+
+        User pendingUser = requestEmailChange(userId, "New@Example.com");
+
+        assertThat(pendingUser.getEmail()).isEqualTo(DEFAULT_EMAIL);
+        assertThat(pendingUser.getFirstName()).isEqualTo("Jane");
+        assertThat(pendingUser.getLogin()).isEqualTo(DEFAULT_LOGIN);
+        assertThat(pendingUser.getPendingEmail()).isEqualTo("new@example.com");
+
+        User confirmedUser = userService.confirmEmailChange(userId, pendingUser.getPendingEmailKey());
+
+        assertThat(confirmedUser.getEmail()).isEqualTo("new@example.com");
+        assertThat(confirmedUser.getLogin()).isEqualTo("new@example.com");
+        assertThat(confirmedUser.getPendingEmail()).isNull();
+        assertThat(confirmedUser.getPendingEmailKey()).isNull();
+        assertThat(confirmedUser.getResetKey()).isNull();
+        assertThat(userService.fetchUserByEmail(DEFAULT_EMAIL)).isEmpty();
+        assertThat(userService.fetchUserByLogin("new@example.com")).isPresent();
+    }
+
+    @Test
+    void testConfirmEmailChangeAcceptsAKeyForOneDay() {
+        long userId = savePendingEmail(Duration.ofHours(25));
+
+        assertEmailChangeNotFound(userId, "pending-key");
+
+        jdbcTemplate.update(
+            "UPDATE \"user\" SET pending_email_date = pending_email_date + INTERVAL '2 hours' WHERE id = ?", userId);
+
+        assertThat(userService.confirmEmailChange(userId, "pending-key")
+            .getEmail()).isEqualTo("pending@example.com");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testAnotherEmailChangeCancelsThePendingEmail(boolean administrator) {
+        long userId = savePendingEmail(Duration.ZERO);
+
+        if (administrator) {
+            User storedUser = userRepository.findById(userId)
+                .orElseThrow();
+
+            AdminUserDTO userDTO = new AdminUserDTO(storedUser, List.of());
+
+            userDTO.setEmail("new@example.com");
+
+            userService.update(userDTO);
+        } else {
+            updateOwnAccount("new@example.com");
+        }
+
+        assertThat(userRepository.findById(userId)).hasValueSatisfying(storedUser -> {
+            assertThat(storedUser.getEmail()).isEqualTo("new@example.com");
+            assertThat(storedUser.getPendingEmail()).isNull();
+        });
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = DEFAULT_EMAIL)
+    void testUpdateOfTheAccountAcceptsAnUnchangedEmail(String email) {
+        user.setEmail(email);
+
+        long userId = savePendingEmail(Duration.ZERO);
+
+        updateOwnAccount(email);
+
+        assertThat(userRepository.findById(userId)).hasValueSatisfying(storedUser -> {
+            assertThat(storedUser.getFirstName()).isEqualTo("Jane");
+            assertThat(storedUser.getEmail()).isEqualTo(email);
+            assertThat(storedUser.getLogin()).isEqualTo(email == null ? DEFAULT_LOGIN : email);
+            assertThat(storedUser.getPendingEmail()).isEqualTo("pending@example.com");
+        });
+    }
+
+    @Test
+    void testConfirmEmailChangeRefusesAMissingKeyWithoutAPendingEmail() {
+        long userId = Objects.requireNonNull(userRepository.save(user)
+            .getId());
+
+        assertEmailChangeNotFound(userId, null);
+    }
+
+    @Test
+    void testConfirmEmailChangeRefusesAnEmailOrLoginTakenInTheMeantime() {
+        long userId = Objects.requireNonNull(userRepository.save(user)
+            .getId());
+
+        User pendingUser = requestEmailChange(userId, SISTER_EMAIL);
+
+        User otherUser = new User();
+
+        otherUser.setActivated(true);
+        otherUser.setEmail("another@example.com");
+        otherUser.setLogin(SISTER_EMAIL);
+        otherUser.setPassword(RandomStringUtils.randomAlphanumeric(60));
+
+        otherUser = userRepository.save(otherUser);
+
+        assertThatThrownBy(() -> userService.confirmEmailChange(userId, pendingUser.getPendingEmailKey()))
+            .isInstanceOf(EmailAlreadyUsedException.class);
+
+        otherUser.setEmail(SISTER_EMAIL);
+        otherUser.setLogin("another");
+
+        userRepository.save(otherUser);
+
+        assertThatThrownBy(() -> userService.confirmEmailChange(userId, pendingUser.getPendingEmailKey()))
+            .isInstanceOf(EmailAlreadyUsedException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "not-an-email", "a-very-long-email-address-that-is-not-a-login@example.com"
+    })
+    void testRequestEmailChangeRefusesAnEmailThatCannotBeUsed(String email) {
+        long userId = Objects.requireNonNull(userRepository.save(user)
+            .getId());
+
+        assertThatThrownBy(() -> requestEmailChange(userId, email))
+            .isInstanceOf(InvalidEmailException.class);
+    }
+
+    @Test
+    void testPasswordResetAndIdentityProviderCancelThePendingEmail() {
+        long userId = Objects.requireNonNull(userRepository.save(user)
+            .getId());
+
+        User pendingUser = requestEmailChange(userId, "new@example.com");
+
+        pendingUser.setResetDate(Instant.now());
+        pendingUser.setResetKey("reset-key");
+
+        userRepository.save(pendingUser);
+
+        assertThat(userService.completePasswordReset(NEW_PASSWORD, "reset-key")).hasValueSatisfying(
+            resetUser -> assertThat(resetUser.getPendingEmail()).isNull());
+
+        requestEmailChange(userId, "new@example.com");
+
+        assertThat(userService.bindIdentityProvider(userId, 5L, DEFAULT_LOGIN, true)
+            .getPendingEmail()).isNull();
+    }
+
+    @Test
+    void testCancelEmailChangeOfAReplacedKeyKeepsTheNewerOne() {
+        long userId = savePendingEmail(Duration.ZERO);
+
+        userService.cancelEmailChange(userId, "replaced-key");
+
+        assertThat(userService.getUser(userId)
+            .getPendingEmailKey()).isEqualTo("pending-key");
+
+        userService.cancelEmailChange(userId, "pending-key");
+
+        assertThat(userService.getUser(userId)
+            .getPendingEmail()).isNull();
+    }
+
+    @Test
+    void testRenewEmailChangeOfAReplacedKeyIsRefused() {
+        long userId = savePendingEmail(Duration.ofHours(25));
+
+        assertThatThrownBy(() -> userService.renewEmailChange(userId, "replaced-key"))
+            .isInstanceOfSatisfying(
+                AccountResourceException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AccountErrorType.EMAIL_CHANGE_NOT_FOUND.getErrorKey()));
+
+        assertEmailChangeNotFound(userId, "pending-key");
+
+        userService.renewEmailChange(userId, "pending-key");
+
+        assertThat(userService.confirmEmailChange(userId, "pending-key")
+            .getEmail()).isEqualTo("pending@example.com");
+    }
+
+    @Test
+    void testEmailChangeIsNotHiddenByTheCaches() {
+        long userId = Objects.requireNonNull(userRepository.save(user)
+            .getId());
+
+        assertThat(getCachedPendingEmail()).isNull();
+
+        requestEmailChange(userId, "new@example.com");
+
+        assertThat(getCachedPendingEmail()).isEqualTo("new@example.com");
+
+        userService.cancelEmailChange(userId);
+
+        assertThat(getCachedPendingEmail()).isNull();
+
+        User pendingUser = requestEmailChange(userId, "new@example.com");
+
+        assertThat(getCachedPendingEmail()).isEqualTo("new@example.com");
+        assertThat(userRepository.findAllByEmailIgnoreCase(DEFAULT_EMAIL)).hasSize(1);
+
+        userService.confirmEmailChange(userId, pendingUser.getPendingEmailKey());
+
+        assertThat(userRepository.findByLogin(DEFAULT_LOGIN)).isEmpty();
+        assertThat(userRepository.findAllByEmailIgnoreCase(DEFAULT_EMAIL)).isEmpty();
+    }
+
+    private String getCachedPendingEmail() {
+        return userRepository.findByLogin(DEFAULT_LOGIN)
+            .orElseThrow()
+            .getPendingEmail();
+    }
+
+    private User requestEmailChange(long userId, String email) {
+        return userService.requestEmailChange(userId, "Jane", "Smith", email, "en", null);
+    }
+
+    private long savePendingEmail(Duration age) {
+        user.setPendingEmail("pending@example.com");
+        user.setPendingEmailDate(
+            Instant.now()
+                .minus(age));
+        user.setPendingEmailKey("pending-key");
+
+        return Objects.requireNonNull(userRepository.save(user)
+            .getId());
+    }
+
+    private void updateOwnAccount(String email) {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(user.getLogin(), null, List.of()));
+
+        SecurityContextHolder.setContext(securityContext);
+
+        try {
+            userService.update("Jane", "Smith", email, "en", null);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private void assertEmailChangeNotFound(long userId, String key) {
+        assertThatThrownBy(() -> userService.confirmEmailChange(userId, key))
+            .isInstanceOfSatisfying(
+                AccountResourceException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AccountErrorType.EMAIL_CHANGE_NOT_FOUND.getErrorKey()));
     }
 
     @Test

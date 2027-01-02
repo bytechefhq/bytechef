@@ -94,6 +94,7 @@ public class UserServiceImpl implements UserService {
     private static final Logger log = LoggerFactory.getLogger(UserServiceImpl.class);
 
     private static final EmailValidator EMAIL_VALIDATOR = EmailValidator.getInstance();
+    private static final int EMAIL_CHANGE_VALIDITY_DAYS = 1;
     private static final int NOT_ACTIVATED_USER_RETENTION_DAYS = 3;
 
     private final ApplicationEventPublisher applicationEventPublisher;
@@ -211,6 +212,8 @@ public class UserServiceImpl implements UserService {
             throw new IdentityProviderConflictException();
         }
 
+        clearPendingEmail(user);
+
         user.setIdentityProviderId(identityProviderId);
         user.setScimUserName(scimUserName);
 
@@ -234,6 +237,75 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public void cancelEmailChange(long id) {
+        User user = userRepository.findLockedById(id)
+            .orElseThrow(UserNotFoundException::new);
+
+        clearPendingEmail(user);
+
+        clearUserCaches(userRepository.save(user));
+    }
+
+    @Override
+    public void cancelEmailChange(long id, String key) {
+        User user = userRepository.findLockedById(id)
+            .orElseThrow(UserNotFoundException::new);
+
+        if (!Objects.equals(user.getPendingEmailKey(), key)) {
+            return;
+        }
+
+        clearPendingEmail(user);
+
+        clearUserCaches(userRepository.save(user));
+    }
+
+    @Override
+    public User confirmEmailChange(long id, String key) {
+        User unlockedUser = userRepository.findById(id)
+            .orElseThrow(UserNotFoundException::new);
+
+        checkEmailChangeKey(unlockedUser, key);
+
+        String email = unlockedUser.getPendingEmail();
+
+        try {
+            reserveIdentity(email);
+        } catch (IdentityProviderConflictException identityProviderConflictException) {
+            throw new EmailAlreadyUsedException();
+        }
+
+        User user = userRepository.findLockedById(id)
+            .orElseThrow(UserNotFoundException::new);
+
+        checkEmailChangeKey(user, key);
+        checkEmailChange(user, email);
+
+        boolean loginUsed = userRepository.findStoredByLogin(email)
+            .filter(loginUser -> !Objects.equals(loginUser.getId(), id))
+            .isPresent();
+
+        if (loginUsed) {
+            throw new EmailAlreadyUsedException();
+        }
+
+        clearUserCaches(user);
+
+        clearPendingEmail(user);
+
+        user.setEmail(email);
+        user.setLogin(email);
+        user.setResetDate(null);
+        user.setResetKey(null);
+
+        User savedUser = userRepository.save(user);
+
+        clearUserCaches(savedUser);
+
+        return savedUser;
+    }
+
+    @Override
     public Optional<User> completePasswordReset(String newPassword, String key) {
         log.debug("Reset user password for reset key {}", key);
 
@@ -248,6 +320,8 @@ public class UserServiceImpl implements UserService {
                 user.setPassword(passwordEncoder.encode(newPassword));
                 user.setResetKey(null);
                 user.setResetDate(null);
+
+                clearPendingEmail(user);
 
                 user = userRepository.save(user);
 
@@ -659,6 +733,49 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public void renewEmailChange(long id, String key) {
+        User user = userRepository.findLockedById(id)
+            .orElseThrow(UserNotFoundException::new);
+
+        if (user.getPendingEmail() == null || !Objects.equals(user.getPendingEmailKey(), key)) {
+            throw new AccountResourceException(
+                "No pending email change was found for this key", AccountErrorType.EMAIL_CHANGE_NOT_FOUND);
+        }
+
+        user.setPendingEmailDate(Instant.now());
+
+        clearUserCaches(userRepository.save(user));
+    }
+
+    @Override
+    public User requestEmailChange(
+        long id, String firstName, String lastName, String email, String langKey, String imageUrl) {
+
+        String pendingEmail = UserIdentifierUtils.normalize(email);
+
+        if (!EMAIL_VALIDATOR.isValid(pendingEmail) || pendingEmail.length() > UserConstants.LOGIN_MAX_LENGTH) {
+            throw new InvalidEmailException(email);
+        }
+
+        User user = userRepository.findLockedById(id)
+            .orElseThrow(UserNotFoundException::new);
+
+        user.setFirstName(firstName);
+        user.setImageUrl(imageUrl);
+        user.setLangKey(langKey);
+        user.setLastName(lastName);
+        user.setPendingEmail(pendingEmail);
+        user.setPendingEmailDate(Instant.now());
+        user.setPendingEmailKey(RandomUtils.generateActivationKey());
+
+        User savedUser = userRepository.save(user);
+
+        clearUserCaches(savedUser);
+
+        return savedUser;
+    }
+
+    @Override
     public Optional<User> requestPasswordReset(String email) {
         return fetchSameEmailUser(getUsersBySimilarEmail(email), email)
             .filter(User::isActivated)
@@ -814,6 +931,10 @@ public class UserServiceImpl implements UserService {
 
                     checkEmailChange(user, email);
 
+                    if (!UserIdentifierUtils.isSame(user.getEmail(), email)) {
+                        clearPendingEmail(user);
+                    }
+
                     user.setEmail(UserIdentifierUtils.normalize(email));
                 }
 
@@ -865,20 +986,27 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public void update(String firstName, String lastName, String email, String langKey, String imageUrl) {
-        if (!EMAIL_VALIDATOR.isValid(email)) {
-            throw new InvalidEmailException(email);
-        }
-
         SecurityUtils.fetchCurrentUserLogin()
             .flatMap(userRepository::findStoredByLogin)
             .ifPresent(user -> {
-                if (user.getIdentityProviderId() != null && !UserIdentifierUtils.isSame(email, user.getEmail())) {
+                boolean emailChanged = !Objects.equals(email, user.getEmail()) &&
+                    !UserIdentifierUtils.isSame(email, user.getEmail());
+
+                if (emailChanged && !EMAIL_VALIDATOR.isValid(email)) {
+                    throw new InvalidEmailException(email);
+                }
+
+                if (emailChanged && user.getIdentityProviderId() != null) {
                     throw new AccountResourceException(
                         "The email is managed by the identity provider",
                         AccountErrorType.EMAIL_MANAGED_BY_IDENTITY_PROVIDER);
                 }
 
                 clearUserCaches(user);
+
+                if (emailChanged) {
+                    clearPendingEmail(user);
+                }
 
                 user.setFirstName(firstName);
                 user.setLastName(lastName);
@@ -887,7 +1015,7 @@ public class UserServiceImpl implements UserService {
                     user.setEmail(UserIdentifierUtils.normalize(email));
                 }
 
-                if (user.getIdentityProviderId() == null) {
+                if (user.getIdentityProviderId() == null && user.getEmail() != null) {
                     user.setLogin(user.getEmail());
                 }
 
@@ -1097,6 +1225,27 @@ public class UserServiceImpl implements UserService {
         log.debug("Activated user: {}", savedUser);
 
         return savedUser;
+    }
+
+    private static void checkEmailChangeKey(User user, String key) {
+        Instant pendingEmailDate = user.getPendingEmailDate();
+
+        boolean valid = user.getIdentityProviderId() == null && user.getPendingEmail() != null &&
+            Objects.equals(user.getPendingEmailKey(), key) && pendingEmailDate != null &&
+            pendingEmailDate.isAfter(
+                Instant.now()
+                    .minus(EMAIL_CHANGE_VALIDITY_DAYS, ChronoUnit.DAYS));
+
+        if (!valid) {
+            throw new AccountResourceException(
+                "No pending email change was found for this key", AccountErrorType.EMAIL_CHANGE_NOT_FOUND);
+        }
+    }
+
+    private static void clearPendingEmail(User user) {
+        user.setPendingEmail(null);
+        user.setPendingEmailDate(null);
+        user.setPendingEmailKey(null);
     }
 
     private void checkEmailChange(User user, String email) {

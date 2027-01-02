@@ -52,6 +52,7 @@ function handlesErrorInline(url: string): boolean {
         url.includes('/approval-form/') ||
         url.includes('/job/resume/') ||
         url.includes('/component-operations/') ||
+        url.includes('/api/account/email-change') ||
         isInlineTestOutputUrl(url) ||
         isTestRunResumeUrl(url) ||
         isTestRunStopUrl(url) ||

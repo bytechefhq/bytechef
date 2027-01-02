@@ -27,6 +27,10 @@ import java.util.List;
  */
 public interface UserAccountFacade {
 
+    void cancelEmailChange();
+
+    User confirmEmailChange(String key);
+
     AdminUserDTO getAccount();
 
     LinkedAccountDTO getLinkedAccount();
@@ -34,6 +38,8 @@ public interface UserAccountFacade {
     List<PersistentToken> getSessions();
 
     void invalidateSession(String series);
+
+    void resendEmailChange();
 
     void unlinkProvider(String provider);
 

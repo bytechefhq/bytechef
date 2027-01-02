@@ -13,6 +13,7 @@ import IntegrationListSkeleton from '@/ee/pages/embedded/integrations2/component
 import TriggerSubscriptionListSkeleton from '@/ee/pages/embedded/trigger-subscriptions2/components/TriggerSubscriptionListSkeleton';
 import AcceptInvitation from '@/pages/account/public/AcceptInvitation';
 import AccountErrorPage from '@/pages/account/public/AccountErrorPage';
+import ConfirmEmail from '@/pages/account/public/ConfirmEmail';
 import Login from '@/pages/account/public/Login';
 import OAuth2Consent from '@/pages/account/public/OAuth2Consent';
 import OAuth2Redirect from '@/pages/account/public/OAuth2Redirect';
@@ -955,6 +956,14 @@ export const getRouter = (queryClient: QueryClient) =>
                 </AccessControl>
             ),
             path: '/accept-invitation',
+        },
+        {
+            element: (
+                <AccessControl requiresKey>
+                    <ConfirmEmail />
+                </AccessControl>
+            ),
+            path: '/confirm-email',
         },
         {
             element: (

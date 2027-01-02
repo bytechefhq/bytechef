@@ -18,6 +18,7 @@ package com.bytechef.platform.user.web.rest;
 
 import static com.bytechef.platform.user.web.rest.MultiTenantAccountControllerIntTest.MultiTenantAccountControllerConfiguration;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -28,8 +29,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.tenant.multi.sql.MultiTenantDataSource;
 import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
@@ -37,6 +40,7 @@ import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
 import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.platform.user.scheduler.UserCleanupScheduler;
@@ -59,6 +63,7 @@ import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -91,6 +96,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.containers.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
 
@@ -109,6 +115,9 @@ import tools.jackson.databind.ObjectMapper;
 @UserIntTestConfigurationSharedMocks
 @SuppressFBWarnings("HARD_CODE_PASSWORD")
 class MultiTenantAccountControllerIntTest {
+
+    @Autowired
+    private ApplicationProperties applicationProperties;
 
     @MockitoBean
     private MailService mailService;
@@ -144,6 +153,8 @@ class MultiTenantAccountControllerIntTest {
 
     @BeforeEach
     void beforeEach() {
+        setActivationRequired(true);
+
         List<String> tenantIds = tenantService.getTenantIds();
 
         for (String tenantId : tenantIds) {
@@ -1082,6 +1093,8 @@ class MultiTenantAccountControllerIntTest {
 
     @Test
     void testSessionOfATenantUserFollowsAnEmailChangeAndEndsWithADeactivation() throws Exception {
+        setActivationRequired(false);
+
         String firstTenantId = tenantService.createTenant();
         String secondTenantId = tenantService.createTenant();
 
@@ -1132,6 +1145,73 @@ class MultiTenantAccountControllerIntTest {
             .andExpect(status().isOk());
 
         assertThat(session.isInvalid()).isTrue();
+    }
+
+    @Test
+    void testConfirmationOfATenantUserChecksTheOtherTenants() throws Exception {
+        String firstTenantId = tenantService.createTenant();
+        String secondTenantId = tenantService.createTenant();
+
+        saveTenantUser(firstTenantId, "tenant-pending");
+
+        MockHttpSession session = createTenantSession(firstTenantId, "tenant-pending");
+
+        performSaveAccount(session, "tenant-pending-new@example.com")
+            .andExpect(status().isOk());
+
+        User pendingUser = TenantContext.callWithTenantId(
+            firstTenantId, () -> userRepository.findAllByEmailIgnoreCaseOrderById("tenant-pending@example.com")
+                .getFirst());
+
+        String key = pendingUser.getPendingEmailKey();
+
+        saveTenantUser(secondTenantId, "tenant-pending-new");
+
+        TenantContext.runWithTenantId(
+            firstTenantId,
+            () -> assertThatThrownBy(() -> userService.confirmEmailChange(pendingUser.getId(), key))
+                .isInstanceOf(EmailAlreadyUsedException.class));
+
+        performConfirmEmailChange(session, key)
+            .andExpect(status().isBadRequest());
+
+        TenantContext.runWithTenantId(
+            secondTenantId, () -> userRepository.deleteAll());
+
+        performConfirmEmailChange(session, key)
+            .andExpect(status().isNoContent());
+
+        restAccountMockMvc.perform(get("/api/account").session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.email").value("tenant-pending-new@example.com"));
+    }
+
+    private ResultActions performConfirmEmailChange(MockHttpSession session, String key) throws Exception {
+        return restAccountMockMvc.perform(
+            post("/api/account/email-change/confirm").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(Map.of("key", key)))
+                .session(session)
+                .with(csrf()));
+    }
+
+    private ResultActions performSaveAccount(MockHttpSession session, String email) throws Exception {
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail(email);
+        userDTO.setLangKey(UserConstants.DEFAULT_LANGUAGE);
+        userDTO.setLogin("not-used");
+
+        return restAccountMockMvc.perform(
+            post("/api/account").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(userDTO))
+                .session(session)
+                .with(csrf()));
+    }
+
+    private void setActivationRequired(boolean activationRequired) {
+        ApplicationProperties.SignUp signUp = applicationProperties.getSignUp();
+
+        signUp.setActivationRequired(activationRequired);
     }
 
     private static MockHttpSession createTenantSession(String tenantId, String login) {

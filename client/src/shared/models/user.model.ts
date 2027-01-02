@@ -14,4 +14,5 @@ export interface UserI {
     lastModifiedBy?: string;
     lastModifiedDate?: Date | null;
     password?: string;
+    pendingEmail?: string | null;
 }
