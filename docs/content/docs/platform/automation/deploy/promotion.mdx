@@ -208,8 +208,9 @@ in the target.
 ## Data tables and knowledge bases used by a deployment
 
 When you promote a project deployment, the data tables and knowledge bases its workflows use are promoted first. They
-are found in triggers, actions, and the tools and other elements of AI agents. Those that already match in the target
-are skipped. Their changes appear on the **Review changes** step, and destructive ones need the same confirmation.
+are found in triggers, actions, and the tools and other elements of AI agents. The data tables of the project's
+[apps](/platform/automation/deploy/apps) are promoted too. Those that already match in the target are skipped. Their
+changes appear on the **Review changes** step, and destructive ones need the same confirmation.
 
 - One that is chosen by an expression, for example `${trigger_1.table}`, is not detected. Promote it yourself.
 - If you may not edit one that already exists in the target, it stays as it is and a warning tells you. If it does not
