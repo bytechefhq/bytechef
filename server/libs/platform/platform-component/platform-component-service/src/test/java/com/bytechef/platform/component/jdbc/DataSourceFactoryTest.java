@@ -16,14 +16,45 @@
 
 package com.bytechef.platform.component.jdbc;
 
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+
+/**
+ * @author Ivica Cardic
+ */
+@ExtendWith(ObjectMapperSetupExtension.class)
 public class DataSourceFactoryTest {
 
-    @Disabled
+    private static final String MYSQL_URL_TEMPLATE = "jdbc:mysql://{host}:{port}/{database}";
+
     @Test
     public void testGetDataSource() {
-        // TODO
+        SingleConnectionDataSource dataSource = getDataSource("localhost", "shop?useSSL=true");
+
+        assertThat(dataSource.getUrl()).isEqualTo("jdbc:mysql://localhost:3306/shop?useSSL=true");
+    }
+
+    @Test
+    public void testGetDataSourceRejectsDatabaseWithUnsupportedOption() {
+        assertThatThrownBy(() -> getDataSource("localhost", "shop?allowLoadLocalInfile=true"))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    public void testGetDataSourceRejectsHostWithOption() {
+        assertThatThrownBy(() -> getDataSource("localhost/shop?allowLoadLocalInfile=true&x=", "shop"))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static SingleConnectionDataSource getDataSource(String host, String database) {
+        return DataSourceFactory.getDataSource(
+            Map.of("host", host, "port", 3306, "database", database, "username", "user", "password", "password"),
+            MYSQL_URL_TEMPLATE, "com.mysql.jdbc.Driver");
     }
 }

@@ -22,10 +22,13 @@ import static com.bytechef.component.definition.Authorization.USERNAME;
 import com.bytechef.component.ai.vectorstore.JdbcVectorStore;
 import com.bytechef.component.ai.vectorstore.mariadb.util.AdditionalColumnsMariaDBVectorStore;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.component.jdbc.util.JdbcUrlUtils;
 import java.util.Map;
+import java.util.Properties;
+import org.mariadb.jdbc.Driver;
 import org.springframework.ai.vectorstore.mariadb.MariaDBVectorStore;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.SimpleDriverDataSource;
 
 /**
  * @author Marko Krišković
@@ -41,7 +44,7 @@ public class MariaDBVectorStoreConstants {
     public static final String URL = "url";
 
     public static final JdbcVectorStore VECTOR_STORE = (inputParameters, connectionParameters, embeddingModel) -> {
-        JdbcTemplate jdbcTemplate = createJdbcTemplate(connectionParameters);
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(createDataSource(connectionParameters));
 
         String tableName = connectionParameters.getString(TABLE_NAME, MariaDBVectorStore.DEFAULT_TABLE_NAME);
         String schemaName = connectionParameters.getString(SCHEMA_NAME, null);
@@ -70,15 +73,19 @@ public class MariaDBVectorStoreConstants {
         return vectorStore;
     };
 
-    private static JdbcTemplate createJdbcTemplate(Parameters connectionParameters) {
-        DriverManagerDataSource dataSource = new DriverManagerDataSource();
+    static SimpleDriverDataSource createDataSource(Parameters connectionParameters) {
+        SimpleDriverDataSource dataSource = new SimpleDriverDataSource(
+            new Driver(),
+            JdbcUrlUtils.validateUrl(connectionParameters.getRequiredString(URL), JdbcUrlUtils.MARIADB_URL_PREFIX),
+            connectionParameters.getRequiredString(USERNAME), connectionParameters.getRequiredString(PASSWORD));
 
-        dataSource.setDriverClassName("org.mariadb.jdbc.Driver");
-        dataSource.setUrl(connectionParameters.getRequiredString(URL));
-        dataSource.setUsername(connectionParameters.getRequiredString(USERNAME));
-        dataSource.setPassword(connectionParameters.getRequiredString(PASSWORD));
+        Properties connectionProperties = new Properties();
 
-        return new JdbcTemplate(dataSource);
+        connectionProperties.setProperty("allowLocalInfile", "false");
+
+        dataSource.setConnectionProperties(connectionProperties);
+
+        return dataSource;
     }
 
     private MariaDBVectorStoreConstants() {

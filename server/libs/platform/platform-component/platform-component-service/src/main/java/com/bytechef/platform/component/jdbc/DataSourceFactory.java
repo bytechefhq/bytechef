@@ -18,6 +18,7 @@ package com.bytechef.platform.component.jdbc;
 
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.component.jdbc.constant.JdbcConstants;
+import com.bytechef.platform.component.jdbc.util.JdbcUrlUtils;
 import java.util.Map;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.util.Assert;
@@ -49,6 +50,6 @@ public class DataSourceFactory {
         String username = MapUtils.getString(connectionParameters, JdbcConstants.USERNAME);
         String password = MapUtils.getString(connectionParameters, JdbcConstants.PASSWORD);
 
-        return new SingleConnectionDataSource(url, username, password, false);
+        return new SingleConnectionDataSource(JdbcUrlUtils.validateUrl(url), username, password, false);
     }
 }

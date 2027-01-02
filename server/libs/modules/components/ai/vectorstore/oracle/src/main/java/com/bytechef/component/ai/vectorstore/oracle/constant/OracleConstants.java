@@ -22,10 +22,12 @@ import static com.bytechef.component.definition.Authorization.USERNAME;
 import com.bytechef.component.ai.vectorstore.JdbcVectorStore;
 import com.bytechef.component.ai.vectorstore.oracle.util.AdditionalColumnsOracleVectorStore;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.component.jdbc.util.JdbcUrlUtils;
 import java.util.Map;
+import oracle.jdbc.OracleDriver;
 import org.springframework.ai.vectorstore.oracle.OracleVectorStore;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.SimpleDriverDataSource;
 
 /**
  * @author Marko Krišković
@@ -41,7 +43,7 @@ public class OracleConstants {
     public static final String URL = "url";
 
     public static final JdbcVectorStore VECTOR_STORE = (inputParameters, connectionParameters, embeddingModel) -> {
-        JdbcTemplate jdbcTemplate = createJdbcTemplate(connectionParameters);
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(createDataSource(connectionParameters));
 
         String tableName = connectionParameters.getString(TABLE_NAME, OracleVectorStore.DEFAULT_TABLE_NAME);
 
@@ -71,15 +73,11 @@ public class OracleConstants {
         return vectorStore;
     };
 
-    private static JdbcTemplate createJdbcTemplate(Parameters connectionParameters) {
-        DriverManagerDataSource dataSource = new DriverManagerDataSource();
-
-        dataSource.setDriverClassName("oracle.jdbc.OracleDriver");
-        dataSource.setUrl(connectionParameters.getRequiredString(URL));
-        dataSource.setUsername(connectionParameters.getRequiredString(USERNAME));
-        dataSource.setPassword(connectionParameters.getRequiredString(PASSWORD));
-
-        return new JdbcTemplate(dataSource);
+    static SimpleDriverDataSource createDataSource(Parameters connectionParameters) {
+        return new SimpleDriverDataSource(
+            new OracleDriver(),
+            JdbcUrlUtils.validateUrl(connectionParameters.getRequiredString(URL), JdbcUrlUtils.ORACLE_URL_PREFIX),
+            connectionParameters.getRequiredString(USERNAME), connectionParameters.getRequiredString(PASSWORD));
     }
 
     private OracleConstants() {
