@@ -7,24 +7,6 @@ springBoot {
 }
 
 // =============================================================================
-// FAST STARTUP CONFIGURATION FOR INTELLIJ
-// =============================================================================
-// When useComponentJars=true, use pre-built JARs instead of project dependencies
-// for component modules. This significantly speeds up IntelliJ startup because
-// ServiceLoader reads from JAR manifests (fast) instead of scanning directories (slow).
-//
-// Usage:
-//   1. Build all component JARs first: ./gradlew jar --parallel
-//   2. Refresh Gradle in IntelliJ
-//   3. Run the application - it will use the pre-built JARs
-//
-// To switch back to project dependencies (for active component development):
-//   Set useComponentJars=false in gradle.properties or remove the property
-// =============================================================================
-
-val useComponentJars = project.findProperty("useComponentJars")?.toString()?.toBoolean() ?: false
-
-// =============================================================================
 // COMPONENT FILTERING - Include/exclude specific components at build time
 // =============================================================================
 // includeComponents: Comma-separated whitelist. If set, ONLY these are loaded.
@@ -273,24 +255,12 @@ dependencies {
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-worker:platform-workflow-worker-impl"))
 
     // CE Components - filtered by includeComponents/excludeComponents properties
-    // Use pre-built JARs when useComponentJars=true for faster IntelliJ startup
-    if (useComponentJars) {
-        rootProject.subprojects
-            .asSequence()
-            .filter { it.path.startsWith(":server:libs:modules:components") }
-            .filter { shouldIncludeComponent(it.path) }
-            .sortedBy { it.path }
-            .forEach {
-                implementation(files(it.tasks.named<Jar>("jar").flatMap { jar -> jar.archiveFile }))
-            }
-    } else {
-        rootProject.subprojects
-            .asSequence()
-            .filter { it.path.startsWith(":server:libs:modules:components") }
-            .filter { shouldIncludeComponent(it.path) }
-            .sortedBy { it.path }
-            .forEach { implementation(project(it.path)) }
-    }
+    rootProject.subprojects
+        .asSequence()
+        .filter { it.path.startsWith(":server:libs:modules:components") }
+        .filter { shouldIncludeComponent(it.path) }
+        .sortedBy { it.path }
+        .forEach { implementation(project(it.path)) }
 
     implementation(project(":server:libs:modules:task-dispatchers:agent-subflow"))
     implementation(project(":server:libs:modules:task-dispatchers:approval"))
@@ -434,24 +404,12 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-user:platform-user-service"))
 
     // EE Components - filtered by includeComponents/excludeComponents properties
-    // Use pre-built JARs when useComponentJars=true for faster IntelliJ startup
-    if (useComponentJars) {
-        rootProject.subprojects
-            .asSequence()
-            .filter { it.path.startsWith(":server:ee:libs:modules:components") }
-            .filter { shouldIncludeComponent(it.path) }
-            .sortedBy { it.path }
-            .forEach {
-                implementation(files(it.tasks.named<Jar>("jar").flatMap { jar -> jar.archiveFile }))
-            }
-    } else {
-        rootProject.subprojects
-            .asSequence()
-            .filter { it.path.startsWith(":server:ee:libs:modules:components") }
-            .filter { shouldIncludeComponent(it.path) }
-            .sortedBy { it.path }
-            .forEach { implementation(project(it.path)) }
-    }
+    rootProject.subprojects
+        .asSequence()
+        .filter { it.path.startsWith(":server:ee:libs:modules:components") }
+        .filter { shouldIncludeComponent(it.path) }
+        .sortedBy { it.path }
+        .forEach { implementation(project(it.path)) }
 
     runtimeOnly("com.h2database:h2")
     runtimeOnly("com.zaxxer:HikariCP")
@@ -493,37 +451,6 @@ configure<com.gorylenko.GitPropertiesPluginExtension> {
 
 tasks.named<Test>("testIntegration") {
     maxHeapSize = "2g"
-}
-
-// Task to build component JARs for the fast IntelliJ startup (respects includeComponents/excludeComponents)
-val buildComponentJars by tasks.registering {
-    group = "build"
-    description = "Build component JARs for fast IntelliJ startup (respects includeComponents/excludeComponents filters)"
-
-    val filteredComponents = rootProject.subprojects
-        .filter { it.path.startsWith(":server:libs:modules:components") || it.path.startsWith(":server:ee:libs:modules:components") }
-        .filter { shouldIncludeComponent(it.path) }
-
-    dependsOn(filteredComponents.map { "${it.path}:jar" })
-
-    doLast {
-        val totalComponents = rootProject.subprojects
-            .filter { it.path.startsWith(":server:libs:modules:components") || it.path.startsWith(":server:ee:libs:modules:components") }
-            .filterNot { it.path.contains("example") || it.path.contains("deepgram") }
-            .count()
-
-        println("\n✅ Built ${filteredComponents.size} / $totalComponents component JARs")
-
-        if (includeComponents.isNotEmpty()) {
-            println("📋 Whitelist (includeComponents): ${includeComponents.joinToString(", ")}")
-        }
-
-        if (excludeComponents.isNotEmpty()) {
-            println("🚫 Blacklist (excludeComponents): ${excludeComponents.joinToString(", ")}")
-        }
-
-        println("📝 Now set useComponentJars=true in gradle.properties and refresh Gradle in IntelliJ")
-    }
 }
 
 val generateComponentIndex by tasks.registering(JavaExec::class) {
