@@ -1,4 +1,4 @@
-export type ViewerButtonType = 'app' | 'chat' | 'select' | 'start' | 'stop';
+export type ViewerButtonType = 'app' | 'chat' | 'reload' | 'select' | 'start' | 'stop';
 
 export interface ChatButtonsStateI {
     hasNewAnswer: boolean;

@@ -403,6 +403,8 @@ export const Viewer = ({
             showApp();
         } else if (button === 'chat') {
             showChat();
+        } else if (button === 'reload') {
+            void open();
         } else if (button === 'select') {
             pressSelect();
         } else if (button === 'start' && isStopped) {
