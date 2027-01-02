@@ -110,7 +110,8 @@ public class RemoteActionDefinitionServiceClient implements ActionDefinitionServ
         Long jobId, @Nullable Long taskExecutionId, String workflowId, Map<String, ?> inputParameters,
         Map<String, ComponentConnection> componentConnections, Map<String, ?> extensions, Long environmentId,
         boolean editorEnvironment, PlatformType type, Map<String, ?> continueParameters,
-        Map<String, ?> resumeData, Instant suspendExpiresAt) {
+        Map<String, ?> resumeData, Instant suspendExpiresAt, boolean pausableTestRun,
+        @Nullable String idempotencyKey) {
 
         throw new UnsupportedOperationException();
     }

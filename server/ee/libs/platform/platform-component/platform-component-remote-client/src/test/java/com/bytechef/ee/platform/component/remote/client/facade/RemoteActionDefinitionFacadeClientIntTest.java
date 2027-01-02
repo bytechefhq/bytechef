@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.component.remote.client.facade;
 
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.COMPONENT_NAME;
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.ECHO_ACTION;
+import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.IDEMPOTENCY_KEY_ACTION;
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.SLOW_ECHO_ACTION;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,6 +38,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -204,6 +206,14 @@ class RemoteActionDefinitionFacadeClientIntTest {
     }
 
     @Test
+    void testExecutePerformCarriesTheIdempotencyKeyToTheAction() {
+        assertThat(executeIdempotencyKeyAction("step-key")).isEqualTo("step-key");
+        assertThat(executeIdempotencyKeyAction(null))
+            .asInstanceOf(InstanceOfAssertFactories.STRING)
+            .matches("[0-9a-f]{32}");
+    }
+
+    @Test
     void testExecutePerformIsNotCutOffByTheLookupDeadline() {
         RemoteActionDefinitionFacadeClient deadlineRemoteActionDefinitionFacadeClient =
             new RemoteActionDefinitionFacadeClient(
@@ -252,6 +262,12 @@ class RemoteActionDefinitionFacadeClientIntTest {
                         "The Source element 'mysql_1' of this step uses the component 'mysql', which is disabled by an "
                             +
                             "administrator.");
+    }
+
+    private Object executeIdempotencyKeyAction(@Nullable String idempotencyKey) {
+        return remoteActionDefinitionFacadeClient.executePerform(
+            COMPONENT_NAME, 1, IDEMPOTENCY_KEY_ACTION, null, null, null, null, null, Map.of(), Map.of(), Map.of(), null,
+            null, false, null, null, null, false, idempotencyKey);
     }
 
     private long createConnection(String region) {

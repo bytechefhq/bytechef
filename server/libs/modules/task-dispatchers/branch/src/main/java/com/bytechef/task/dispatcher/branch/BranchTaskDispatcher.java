@@ -37,6 +37,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -111,6 +112,9 @@ public class BranchTaskDispatcher extends ErrorHandlingTaskDispatcher implements
                 WorkflowTask subWorkflowTask = subWorkflowTasks.getFirst();
 
                 TaskExecution subTaskExecution = TaskExecution.builder()
+                    .idempotencyKey(
+                        IdempotencyKeys.step(
+                            taskExecution.getIdempotencyKey(), subWorkflowTask.getName(), 1, selectedCase.get(KEY)))
                     .jobId(taskExecution.getJobId())
                     .maxRetries(subWorkflowTask.getMaxRetries())
                     .parentId(taskExecution.getId())

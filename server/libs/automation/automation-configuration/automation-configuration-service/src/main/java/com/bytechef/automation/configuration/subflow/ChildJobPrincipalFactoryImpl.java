@@ -167,10 +167,7 @@ class ChildJobPrincipalFactoryImpl implements ChildJobPrincipalFactory {
                 return jobParametersDTO;
             }
 
-            return new JobParametersDTO(
-                workflowId, jobParametersDTO.getParentTaskExecutionId(), jobParametersDTO.getInputs(),
-                jobParametersDTO.getLabel(), jobParametersDTO.getPriority(), jobParametersDTO.getWebhooks(),
-                jobParametersDTO.getMetadata());
+            return jobParametersDTO.withWorkflowId(workflowId);
         }
     }
 }

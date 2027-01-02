@@ -50,6 +50,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -4976,6 +4978,8 @@ public final class ComponentDsl {
     private static class ActionContextAdapater implements ActionContext {
 
         private final ClusterElementContext context;
+        private final String idempotencyKey = createIdempotencyKey();
+        private final Map<String, String> operationIdempotencyKeys = new ConcurrentHashMap<>();
 
         private ActionContextAdapater(ClusterElementContext context) {
             this.context = context;
@@ -5052,6 +5056,20 @@ public final class ComponentDsl {
         }
 
         @Override
+        public String getIdempotencyKey() {
+            return idempotencyKey;
+        }
+
+        @Override
+        public String getIdempotencyKey(String operation) {
+            if (operation.isBlank()) {
+                throw new IllegalArgumentException("Operation must not be blank");
+            }
+
+            return operationIdempotencyKeys.computeIfAbsent(operation, key -> createIdempotencyKey());
+        }
+
+        @Override
         public String getTraceId() {
             throw new UnsupportedOperationException();
         }
@@ -5059,6 +5077,14 @@ public final class ComponentDsl {
         @Override
         public <R> R xml(ContextFunction<Xml, R> xmlFunction) {
             return context.xml(xmlFunction);
+        }
+
+        private static String createIdempotencyKey() {
+            UUID uuid = UUID.randomUUID();
+
+            String uuidString = uuid.toString();
+
+            return uuidString.replace("-", "");
         }
     }
 }

@@ -16,6 +16,8 @@
 
 package com.bytechef.task.dispatcher.loop;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
 import com.bytechef.atlas.execution.domain.Job;
@@ -24,6 +26,7 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.atlas.worker.task.handler.TaskHandler;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
@@ -39,8 +42,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.awaitility.Awaitility;
@@ -288,6 +293,71 @@ public class LoopTaskDispatcherIntTest {
 
         Assertions.assertNotNull(parent.getEndDate(), "Loop parent must have endDate");
         Assertions.assertEquals(TaskExecution.Status.COMPLETED, parent.getStatus());
+    }
+
+    @Test
+    @Timeout(60)
+    void testARetriedStepKeepsTheContextOfItsIteration() {
+        List<Object> middleInputs = new CopyOnWriteArrayList<>();
+        List<Object> lastInputs = new CopyOnWriteArrayList<>();
+
+        executeRetryWorkflow(
+            "loop_v1_retry", createFailingTaskHandler(middleInputs, 1), createFailingTaskHandler(lastInputs, 1));
+
+        assertThat(middleInputs).containsExactly("a_0_firstA", "a_0_firstA", "b_1_firstB");
+        assertThat(lastInputs).containsExactly("a_0_firstA", "a_0_firstA", "b_1_firstB");
+    }
+
+    @Test
+    @Timeout(60)
+    void testAStepThatIsRetriedTwiceKeepsTheContextOfItsIteration() {
+        List<Object> middleInputs = new CopyOnWriteArrayList<>();
+        List<Object> lastInputs = new CopyOnWriteArrayList<>();
+
+        executeRetryWorkflow(
+            "loop_v1_retry_twice", createFailingTaskHandler(middleInputs, 2), createFailingTaskHandler(lastInputs, 0));
+
+        assertThat(middleInputs).containsExactly("a_0_firstA", "a_0_firstA", "a_0_firstA", "b_1_firstB");
+        assertThat(lastInputs).containsExactly("a_0_firstA", "b_1_firstB");
+    }
+
+    private void executeRetryWorkflow(
+        String workflowId, TaskHandler<Object> middleTaskHandler, TaskHandler<Object> lastTaskHandler) {
+
+        TaskHandler<Object> firstTaskHandler = taskExecution -> {
+            String item = (String) getValue(taskExecution);
+
+            return "first" + item.toUpperCase(Locale.ROOT);
+        };
+
+        taskDispatcherJobExecution = taskDispatcherJobTestExecutor.execute(
+            EncodingUtils.base64EncodeToString(workflowId), this::getTaskCompletionHandlerFactories,
+            this::getTaskDispatcherResolverFactories,
+            () -> Map.of(
+                "test/v1/first", firstTaskHandler, "test/v1/middle", middleTaskHandler,
+                "test/v1/last", lastTaskHandler));
+
+        Job job = taskDispatcherJobExecution.job();
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.COMPLETED);
+    }
+
+    private static TaskHandler<Object> createFailingTaskHandler(List<Object> inputs, int failureCount) {
+        return taskExecution -> {
+            inputs.add(getValue(taskExecution));
+
+            if (inputs.size() <= failureCount) {
+                throw new IllegalStateException("Call " + inputs.size() + " fails");
+            }
+
+            return "done";
+        };
+    }
+
+    private static Object getValue(TaskExecution taskExecution) {
+        Map<String, ?> parameters = taskExecution.getParameters();
+
+        return parameters.get("value");
     }
 
     private void assertNoTaskErrors(TaskDispatcherJobExecution jobExecution) {

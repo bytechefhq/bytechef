@@ -511,9 +511,7 @@ public class JobSyncExecutor {
 
         metadata.put(MetadataConstants.SYNC_EXECUTION, true);
 
-        return new JobParametersDTO(
-            jobParametersDTO.getWorkflowId(), jobParametersDTO.getParentTaskExecutionId(), jobParametersDTO.getInputs(),
-            jobParametersDTO.getLabel(), jobParametersDTO.getPriority(), jobParametersDTO.getWebhooks(), metadata);
+        return jobParametersDTO.withMetadata(metadata);
     }
 
     private ApplicationEventPublisher createCoordinatorEventPublisher(ApplicationEventPublisher eventPublisher) {

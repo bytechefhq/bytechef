@@ -17,6 +17,7 @@
 package com.bytechef.platform.component.context;
 
 import com.bytechef.atlas.coordinator.event.TaskProgressedApplicationEvent;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Approval.Links;
 import com.bytechef.component.definition.ClusterElementContext;
@@ -68,6 +69,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     private final Event event;
     private final ApplicationEventPublisher eventPublisher;
     private final HttpClientExecutor httpClientExecutor;
+    private final String idempotencyKey;
     private final @Nullable Long jobPrincipalId;
     private final @Nullable Long jobPrincipalWorkflowId;
     private final @Nullable Long jobId;
@@ -104,6 +106,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         this.editorEnvironment = builder.editorEnvironment;
         this.eventPublisher = builder.eventPublisher;
         this.httpClientExecutor = builder.httpClientExecutor;
+        this.idempotencyKey = builder.idempotencyKey == null ? IdempotencyKeys.random() : builder.idempotencyKey;
         this.logFileStorageWriter = builder.logFileStorageWriter;
         this.pausableTestRun = builder.pausableTestRun;
         this.runControlDisabled = builder.runControlDisabled;
@@ -206,6 +209,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         private @Nullable Long environmentId;
         private final ApplicationEventPublisher eventPublisher;
         private final HttpClientExecutor httpClientExecutor;
+        private @Nullable String idempotencyKey;
         private @Nullable Long jobId;
         private @Nullable Long jobPrincipalId;
         private @Nullable Long jobPrincipalWorkflowId;
@@ -253,6 +257,12 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
 
         Builder environmentId(@Nullable Long environmentId) {
             this.environmentId = environmentId;
+
+            return this;
+        }
+
+        Builder idempotencyKey(@Nullable String idempotencyKey) {
+            this.idempotencyKey = idempotencyKey;
 
             return this;
         }
@@ -332,6 +342,16 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         ActionContextImpl build() {
             return new ActionContextImpl(this);
         }
+    }
+
+    @Override
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    @Override
+    public String getIdempotencyKey(String operation) {
+        return IdempotencyKeys.operation(idempotencyKey, operation);
     }
 
     @Override
@@ -584,6 +604,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
             httpClientExecutor, tempFileStorage, approvalTokens)
                 .componentConnection(componentConnection)
                 .environmentId(environmentId)
+                .idempotencyKey(idempotencyKey)
                 .jobId(jobId)
                 .jobPrincipalId(jobPrincipalId)
                 .jobPrincipalWorkflowId(jobPrincipalWorkflowId)

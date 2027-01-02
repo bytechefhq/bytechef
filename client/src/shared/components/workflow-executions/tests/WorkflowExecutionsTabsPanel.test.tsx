@@ -1,6 +1,7 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {Job, TaskExecution, TriggerExecution} from '@/shared/middleware/automation/workflow/execution';
-import {render as testingLibraryRender, screen} from '@testing-library/react';
+import {render as testingLibraryRender, screen, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {ReactElement} from 'react';
 import {describe, expect, it, vi} from 'vitest';
 
@@ -265,6 +266,46 @@ describe('WorkflowExecutionsTabsPanel', () => {
         expect(screen.getByRole('button', {name: 'Copy to clipboard'})).toBeInTheDocument();
         expect(screen.getAllByRole('button')).toHaveLength(1);
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    describe('idempotency key', () => {
+        const idempotencyKey = '5f1d7a84-0c3e-8b52-9d6a-2e4b7c901f33';
+
+        const keyedTaskExecution = {...taskExecution, idempotencyKey} as TaskExecution;
+
+        it('shows the key of a step with a button that copies it', async () => {
+            const user = userEvent.setup();
+            const writeTextSpy = vi.spyOn(navigator.clipboard, 'writeText');
+
+            renderPanel({activeTab: 'output', job, selectedItem: keyedTaskExecution});
+
+            const idempotencyKeyGroup = screen.getByRole('group', {name: 'Idempotency key'});
+
+            expect(within(idempotencyKeyGroup).getByText('Idempotency key')).toBeInTheDocument();
+            expect(within(idempotencyKeyGroup).getByText(idempotencyKey)).toBeInTheDocument();
+
+            await user.click(within(idempotencyKeyGroup).getByRole('button', {name: 'Copy to clipboard'}));
+
+            expect(writeTextSpy).toHaveBeenCalledWith(idempotencyKey);
+        });
+
+        it.each<[string, TaskExecution | TriggerExecution]>([
+            ['a trigger', {...triggerExecution, idempotencyKey} as TriggerExecution],
+            [
+                'a cluster element call',
+                {
+                    ...keyedTaskExecution,
+                    clusterElementCallId: 'a',
+                    id: '10:a',
+                    parentTaskExecutionId: '10',
+                } as TaskExecution,
+            ],
+            ['a step without a key', taskExecution],
+        ])('shows no key for %s', (_description, selectedItem) => {
+            renderPanel({activeTab: 'output', job, selectedItem});
+
+            expect(screen.queryByText('Idempotency key')).not.toBeInTheDocument();
+        });
     });
 
     describe('cluster element call rows', () => {

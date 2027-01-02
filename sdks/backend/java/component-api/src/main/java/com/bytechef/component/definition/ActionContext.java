@@ -30,6 +30,44 @@ import java.util.function.Function;
 public interface ActionContext extends Context {
 
     /**
+     * Returns the key to send to an API that recognizes repeated requests by an idempotency key, so that running the
+     * step again does not repeat its write.
+     * <p>
+     * When the action runs as a step of a workflow, a retry of the step and a resume after a pause always keep the key.
+     * A restart of the run keeps it too, except when the item of the loop, map or each step around it has changed, or
+     * when a graph around it reaches the step after another number of transitions.
+     * <p>
+     * In every other case the key is random, for example in a script, a code workflow, an AI agent tool, a pre, post or
+     * finalize task, a test of a single action in the editor or a direct call through the API. The steps of a workflow
+     * that an AI agent calls as a tool get new keys with each call, also when a restart of the run makes the agent call
+     * it again.
+     * <p>
+     * The key does not depend on the input of the action or on the request it builds. When the action runs again, after
+     * a restart or with a time or random value in the request, the same key can go out with other values. Some APIs
+     * then reject the request or return their first answer.
+     * <p>
+     * An action that makes several writes needs a key for each of them, see {@link #getIdempotencyKey(String)}.
+     *
+     * @return the idempotency key, never {@code null}
+     */
+    String getIdempotencyKey();
+
+    /**
+     * Returns the idempotency key of one of several writes of the action. It is stable or random under the same
+     * conditions as {@link #getIdempotencyKey()}, and differs from that key and from the key of every other operation.
+     * <p>
+     * {@code perform} and {@code resumePerform} of one step get the same key, so a write after a resume is another
+     * write and needs its own operation. An action that writes once per record must put the identity of the record in
+     * the operation, for example {@code "createInvoice:" + orderId}, not its position in a list that can change.
+     *
+     * @param operation the name of the write, which must be the same each time the action runs, such as
+     *                  {@code "createInvoice"}
+     * @return the idempotency key of the operation, never {@code null}
+     * @throws IllegalArgumentException if the operation is blank
+     */
+    String getIdempotencyKey(String operation);
+
+    /**
      * Returns trace id which originates from micro meter
      *
      * @return traceId

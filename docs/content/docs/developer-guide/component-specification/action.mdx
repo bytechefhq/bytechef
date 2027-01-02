@@ -22,6 +22,7 @@ The action definition is used to specify the behavior and UI of an action inside
     - `json` - JSON read/write helpers.
     - `http` - HTTP client for external calls.
     - `event` - Publish platform events (e.g. action progress) when needed.
+    - `getIdempotencyKey` - Key that lets an API recognize a repeated write. See [Idempotency key](#idempotency-key).
 - `help(String body)` / `help(String body, String learnMoreUrl)` - Adds help text (and optional *Learn more* link) displayed in the UI.
 - `properties(P... properties)` - Lists the properties that the action needs to perform its task. Properties are shown in the Properties tab. See [Property](/developer-guide/component-specification/property).
 
@@ -34,6 +35,60 @@ There are several ways to describe what the action returns. The Output tab in th
 - `output(Placeholder placeholder)` - Defines a structure that will be shown in the dialog for uploading sample output data.
 - `output(OutputSchema<P> outputSchema, SampleOutput sampleOutput)` - Declares both schema and sample. The Output tab shows the declared fields populated with the provided sample values.
 - `output(BaseOutputFunction output)` / `output(OutputFunction output)` - Advanced: compute the output schema and/or sample dynamically based on current inputs or connection parameters. Use these when the output shape depends on user selections.
+
+### Idempotency key
+
+A step can run more than once: after an automatic retry, after a restart of the run, or when its task is delivered again. An action that writes to an API that supports idempotency keys should send one, so that the API does not repeat the write.
+
+`ActionContext` has two methods. Both return 32 hexadecimal characters and never `null`:
+
+- `getIdempotencyKey()` - The key of the step. Use it when the action makes one write.
+- `getIdempotencyKey(String operation)` - The key of one write of the step. Use it when the action makes several writes. A blank operation throws an `IllegalArgumentException`.
+
+```java
+protected static Object perform(
+    Parameters inputParameters, Parameters connectionParameters, ActionContext context) {
+
+    return context.http(http -> http.post("/invoices"))
+        .header("Idempotency-Key", context.getIdempotencyKey())
+        .body(Body.of("amount", inputParameters.getRequiredInteger("amount")))
+        .configuration(responseType(ResponseType.JSON))
+        .execute()
+        .getBody();
+}
+```
+
+**Never send the same key with two different writes.** The API can drop the second one and answer as if it had succeeded. Give each write its own operation:
+
+```java
+String customerKey = context.getIdempotencyKey("createCustomer");
+String invoiceKey = context.getIdempotencyKey("createInvoice");
+```
+
+The operation must be the same each time the action runs, so do not put a time or a random value in it. If the action writes once per record, put the identity of the record in the operation, for example `"createInvoice:" + orderId`, not its position in a list that can change. `perform` and `resumePerform` of one step get the same key, so a write after a resume is another write and needs its own operation.
+
+#### When the key is stable
+
+When the action runs as a step of a workflow, an automatic retry, a repeated delivery and a resume after a pause always keep the key. A restart of the run keeps it too, with two exceptions:
+
+- The item of the loop, map or each step around it changed, or moved to another position in the list.
+- A graph around it reaches the step after another number of transitions.
+
+In every other case the key is random, and it does not protect the write. This includes an action called from a script, a code workflow or an AI agent tool, a `pre`, `post` or `finalize` task, a test of a single action in the editor, and a direct call through the API. The steps of a workflow that an AI agent calls get new keys with each call.
+
+**The key does not depend on the input of the action or on the request it builds.** When the action runs again, after a restart or with a time or random value in the request, the same key can go out with other values. Some APIs then reject the request, and others return their first answer without writing the new values.
+
+The execution detail shows the key of the step, not the keys of its operations.
+
+Only components written in Java can read the key. The `context` of a [custom component in JavaScript or Python](/platform/settings/components/custom-components#contexthttp) has no method for it.
+
+#### Choose how to protect a write
+
+Use the first option that the API supports:
+
+1. **Idempotency key.** Send `getIdempotencyKey()` in the header or field that the API documents.
+2. **An ID that the caller supplies, or an upsert.** If the API accepts your own ID for the new record, build it from the idempotency key. If it can create or update by a unique field, such as an email address, use that operation.
+3. **Neither.** Say in the action's description that a retry or a restart can create a duplicate.
 
 ### Example
 

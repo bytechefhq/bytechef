@@ -24,6 +24,7 @@ import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE_PROPE
 import static com.bytechef.component.ai.llm.constant.LLMConstants.SYSTEM_PROMPT_PROPERTY;
 import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ClusterElementContext;
@@ -102,6 +103,7 @@ public class AiAgentChatTool {
     private static class ActionContextAdapter implements ActionContext {
 
         private final ClusterElementContext context;
+        private final String idempotencyKey = IdempotencyKeys.random();
 
         public ActionContextAdapter(ClusterElementContext context) {
             this.context = context;
@@ -175,6 +177,16 @@ public class AiAgentChatTool {
         @Override
         public void suspend(Suspend suspend) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public String getIdempotencyKey() {
+            return idempotencyKey;
+        }
+
+        @Override
+        public String getIdempotencyKey(String operation) {
+            return IdempotencyKeys.operation(idempotencyKey, operation);
         }
 
         @Override

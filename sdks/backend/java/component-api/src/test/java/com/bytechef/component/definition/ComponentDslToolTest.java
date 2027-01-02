@@ -20,14 +20,17 @@ import static com.bytechef.component.definition.ComponentDsl.action;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.tool;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.component.definition.ActionDefinition.PerformFunction;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.component.definition.ComponentDsl.ModifiableClusterElementDefinition;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -129,5 +132,37 @@ class ComponentDslToolTest {
 
         assertNotNull(clusterElementType);
         assertEquals("TOOLS", clusterElementType.name());
+    }
+
+    @Test
+    void testEveryToolCallHasItsOwnIdempotencyKey() throws Exception {
+        List<ActionContext> actionContexts = new ArrayList<>();
+
+        ActionDefinition actionDefinition = action("testAction")
+            .perform((PerformFunction) (inputParameters, connectionParameters, context) -> actionContexts.add(context));
+
+        ModifiableClusterElementDefinition<ToolFunction> toolDefinition = tool(actionDefinition);
+
+        ToolFunction toolFunction = toolDefinition.getElement();
+
+        toolFunction.apply(null, null, null);
+        toolFunction.apply(null, null, null);
+
+        ActionContext firstActionContext = actionContexts.getFirst();
+        ActionContext secondActionContext = actionContexts.getLast();
+
+        String idempotencyKey = firstActionContext.getIdempotencyKey();
+        String operationIdempotencyKey = firstActionContext.getIdempotencyKey("a");
+
+        assertTrue(idempotencyKey.matches("[0-9a-f]{32}"));
+        assertEquals(idempotencyKey, firstActionContext.getIdempotencyKey());
+        assertNotEquals(idempotencyKey, secondActionContext.getIdempotencyKey());
+
+        assertTrue(operationIdempotencyKey.matches("[0-9a-f]{32}"));
+        assertEquals(operationIdempotencyKey, firstActionContext.getIdempotencyKey("a"));
+        assertNotEquals(operationIdempotencyKey, idempotencyKey);
+        assertNotEquals(operationIdempotencyKey, firstActionContext.getIdempotencyKey("b"));
+        assertNotEquals(operationIdempotencyKey, secondActionContext.getIdempotencyKey("a"));
+        assertThrows(IllegalArgumentException.class, () -> firstActionContext.getIdempotencyKey(" "));
     }
 }

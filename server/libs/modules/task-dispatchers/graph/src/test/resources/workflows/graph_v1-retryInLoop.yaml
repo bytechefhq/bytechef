@@ -1,0 +1,27 @@
+---
+label: "Graph Retry In Loop"
+tasks:
+- name: "loop_1"
+  type: "loop/v1"
+  parameters:
+    items:
+    - "a"
+    - "b"
+    iteratee:
+    - name: "graph_1"
+      type: "graph/v1"
+      maxRetries: 1
+      parameters:
+        nodes:
+        - name: "route"
+          type: "test/v1/route"
+          parameters:
+            item: "${loop_1.item}"
+            previousRoute: "${route}"
+        - name: "finish"
+          type: "var/v1/set"
+          parameters:
+            value: "${loop_1.item}"
+        transitions:
+        - from: "route"
+          to: "=route"

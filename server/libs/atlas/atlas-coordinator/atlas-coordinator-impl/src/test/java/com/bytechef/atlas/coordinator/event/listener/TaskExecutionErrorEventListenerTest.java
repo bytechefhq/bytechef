@@ -20,6 +20,7 @@ package com.bytechef.atlas.coordinator.event.listener;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -35,6 +36,7 @@ import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcher;
+import com.bytechef.atlas.execution.domain.Context;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.ContextService;
@@ -43,6 +45,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.error.ExecutionError;
+import com.bytechef.file.storage.domain.FileEntry;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -217,6 +220,75 @@ public class TaskExecutionErrorEventListenerTest {
     }
 
     @Test
+    public void testRetryKeepsTheStoredIdempotencyKey() {
+        TaskExecution erroredTaskExecution = createTaskExecution(
+            11L, null, "firecrawl/v1/scrape", TaskExecution.Status.STARTED);
+
+        erroredTaskExecution.setError(new ExecutionError("something bad happened", List.of()));
+        erroredTaskExecution.setMaxRetries(1);
+
+        TaskExecution storedTaskExecution = createTaskExecution(
+            11L, null, "firecrawl/v1/scrape", TaskExecution.Status.FAILED);
+
+        storedTaskExecution.setIdempotencyKey("storedKey");
+        storedTaskExecution.setMaxRetries(1);
+
+        when(taskExecutionService.update(any(TaskExecution.class))).thenReturn(storedTaskExecution);
+        when(taskExecutionService.create(any(TaskExecution.class)))
+            .thenAnswer(invocation -> {
+                TaskExecution created = invocation.getArgument(0);
+
+                created.setId(12L);
+
+                return created;
+            });
+
+        TaskExecutionErrorEventListener taskExecutionErrorEventListener = new TaskExecutionErrorEventListener(
+            eventPublisher, contextService, jobService, taskDispatcher, taskExecutionService, taskFileStorage);
+
+        taskExecutionErrorEventListener.onErrorEvent(new TaskExecutionErrorEvent(erroredTaskExecution));
+
+        ArgumentCaptor<TaskExecution> retryCaptor = ArgumentCaptor.forClass(TaskExecution.class);
+
+        verify(taskExecutionService).create(retryCaptor.capture());
+
+        TaskExecution retryTaskExecution = retryCaptor.getValue();
+
+        assertThat(retryTaskExecution.getIdempotencyKey()).isEqualTo("storedKey");
+    }
+
+    @Test
+    public void testRetryUsesTheContextTheExecutionStartedWith() {
+        FileEntry firstFileEntry = new FileEntry("first", "http://localhost/first");
+        FileEntry newestFileEntry = new FileEntry("newest", "http://localhost/newest");
+        Map<String, Object> firstContext = Map.of("loop_1", Map.of("item", "a", "index", 0));
+
+        when(contextService.fetchFirst(11L, Context.Classname.TASK_EXECUTION))
+            .thenReturn(Optional.of(firstFileEntry));
+        when(contextService.peek(11L, Context.Classname.TASK_EXECUTION))
+            .thenReturn(newestFileEntry);
+        when(taskFileStorage.readContextValue(firstFileEntry))
+            .thenAnswer(invocation -> firstContext);
+
+        assertRetryContext(firstContext);
+    }
+
+    @Test
+    public void testRetryOfAnExecutionWithoutAContextUsesTheContextOfTheJob() {
+        FileEntry jobFileEntry = new FileEntry("job", "http://localhost/job");
+        Map<String, Object> jobContext = Map.of("trigger_1", "value");
+
+        when(contextService.fetchFirst(11L, Context.Classname.TASK_EXECUTION))
+            .thenReturn(Optional.empty());
+        when(contextService.peek(4567L, Context.Classname.JOB))
+            .thenReturn(jobFileEntry);
+        when(taskFileStorage.readContextValue(jobFileEntry))
+            .thenAnswer(invocation -> jobContext);
+
+        assertRetryContext(jobContext);
+    }
+
+    @Test
     public void testFailingJobCancelsUnfinishedSiblingTaskExecutions() {
         TaskExecutionErrorEventListener taskExecutionErrorEventListener = new TaskExecutionErrorEventListener(
             eventPublisher, contextService, jobService, taskDispatcher, taskExecutionService, taskFileStorage);
@@ -299,6 +371,43 @@ public class TaskExecutionErrorEventListenerTest {
         taskExecutionErrorEventListener.onErrorEvent(new TaskExecutionErrorEvent(erroredTaskExecution));
 
         verify(taskDispatcher, never()).dispatch(any());
+    }
+
+    private void assertRetryContext(Map<String, ?> expectedContext) {
+        FileEntry retryFileEntry = new FileEntry("retry", "http://localhost/retry");
+
+        when(taskExecutionService.update(any(TaskExecution.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+        when(taskExecutionService.create(any(TaskExecution.class)))
+            .thenAnswer(invocation -> {
+                TaskExecution created = invocation.getArgument(0);
+
+                created.setId(12L);
+
+                return created;
+            });
+        when(taskFileStorage.storeContextValue(eq(12L), eq(Context.Classname.TASK_EXECUTION), any()))
+            .thenReturn(retryFileEntry);
+
+        TaskExecution erroredTaskExecution = createTaskExecution(
+            11L, 10L, "firecrawl/v1/scrape", TaskExecution.Status.STARTED);
+
+        erroredTaskExecution.setError(new ExecutionError("something bad happened", List.of()));
+        erroredTaskExecution.setMaxRetries(1);
+
+        TaskExecutionErrorEventListener taskExecutionErrorEventListener = new TaskExecutionErrorEventListener(
+            eventPublisher, contextService, jobService, taskDispatcher, taskExecutionService, taskFileStorage);
+
+        taskExecutionErrorEventListener.onErrorEvent(new TaskExecutionErrorEvent(erroredTaskExecution));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, ?>> contextCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(taskFileStorage).storeContextValue(
+            eq(12L), eq(Context.Classname.TASK_EXECUTION), contextCaptor.capture());
+        verify(contextService).push(12L, Context.Classname.TASK_EXECUTION, retryFileEntry);
+
+        assertThat(contextCaptor.getValue()).isEqualTo(expectedContext);
     }
 
     private static TaskExecution createTaskExecution(

@@ -34,6 +34,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -99,6 +100,10 @@ public class LoopTaskDispatcher extends ErrorHandlingTaskDispatcher implements T
             WorkflowTask iterateeWorkflowTask = iterateeWorkflowTasks.getFirst();
 
             TaskExecution subTaskExecution = TaskExecution.builder()
+                .idempotencyKey(
+                    IdempotencyKeys.step(
+                        taskExecution.getIdempotencyKey(), iterateeWorkflowTask.getName(), 0, 0,
+                        items.isEmpty() ? null : items.getFirst()))
                 .maxRetries(iterateeWorkflowTask.getMaxRetries())
                 .jobId(taskExecution.getJobId())
                 .parentId(taskExecution.getId())

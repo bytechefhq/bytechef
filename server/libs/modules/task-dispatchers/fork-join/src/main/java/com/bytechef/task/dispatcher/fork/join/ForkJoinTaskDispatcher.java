@@ -31,6 +31,7 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.task.dispatcher.fork.join.constant.ForkJoinTaskDispatcherConstants;
@@ -146,6 +147,9 @@ public class ForkJoinTaskDispatcher extends ErrorHandlingTaskDispatcher implemen
                 WorkflowTask branchWorkflowTask = branchWorkflowTasks.getFirst();
 
                 TaskExecution branchTaskExecution = TaskExecution.builder()
+                    .idempotencyKey(
+                        IdempotencyKeys.step(
+                            taskExecution.getIdempotencyKey(), branchWorkflowTask.getName(), 1, i))
                     .jobId(taskExecutionJobId)
                     .maxRetries(branchWorkflowTask.getMaxRetries())
                     .parentId(taskExecution.getId())

@@ -35,6 +35,7 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.task.dispatcher.each.constant.EachTaskDispatcherConstants;
@@ -107,6 +108,9 @@ public class EachTaskDispatcher extends ErrorHandlingTaskDispatcher implements T
             for (int i = 0; i < items.size(); i++) {
                 Object item = items.get(i);
                 TaskExecution iterateeTaskExecution = TaskExecution.builder()
+                    .idempotencyKey(
+                        IdempotencyKeys.step(
+                            taskExecution.getIdempotencyKey(), iteratee.getName(), i + 1, i, item))
                     .jobId(taskExecution.getJobId())
                     .maxRetries(iteratee.getMaxRetries())
                     .parentId(taskExecution.getId())

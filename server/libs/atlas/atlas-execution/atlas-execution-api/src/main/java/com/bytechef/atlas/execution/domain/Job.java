@@ -32,6 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
@@ -41,6 +42,7 @@ import org.springframework.data.annotation.Version;
 import org.springframework.data.domain.Persistable;
 import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.InsertOnlyProperty;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
@@ -77,6 +79,10 @@ public final class Job implements Errorable, Persistable<Long>, Prioritizable {
 
     @Id
     private Long id;
+
+    @Column("idempotency_seed")
+    @InsertOnlyProperty
+    private @Nullable String idempotencySeed;
 
     @Column
     private MapWrapper inputs = new MapWrapper();
@@ -170,6 +176,14 @@ public final class Job implements Errorable, Persistable<Long>, Prioritizable {
     /** Return the ID of the job. */
     public Long getId() {
         return id;
+    }
+
+    /**
+     * Return the seed that the idempotency keys of the job's steps are derived from. It is written once, when the job
+     * is created, and is <code>null</code> for a job created before seeds existed.
+     */
+    public @Nullable String getIdempotencySeed() {
+        return idempotencySeed;
     }
 
     /**
@@ -305,6 +319,10 @@ public final class Job implements Errorable, Persistable<Long>, Prioritizable {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public void setIdempotencySeed(@Nullable String idempotencySeed) {
+        this.idempotencySeed = idempotencySeed;
     }
 
     public void setInputs(Map<String, ?> inputs) {

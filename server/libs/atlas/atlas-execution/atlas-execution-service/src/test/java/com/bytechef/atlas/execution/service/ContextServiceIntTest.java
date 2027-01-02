@@ -16,24 +16,56 @@
 
 package com.bytechef.atlas.execution.service;
 
-import org.junit.jupiter.api.Disabled;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bytechef.atlas.execution.config.AtlasExecutionServiceIntTestConfiguration;
+import com.bytechef.atlas.execution.domain.Context;
+import com.bytechef.file.storage.domain.FileEntry;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 /**
  * @author Ivica Cardic
  */
-@Disabled
-@SpringBootTest
+@SpringBootTest(classes = AtlasExecutionServiceIntTestConfiguration.class)
 public class ContextServiceIntTest {
 
-    @Test
-    public void testPush() {
-        // TODO
+    private static final long STACK_ID = 4_810L;
+
+    @Autowired
+    private ContextService contextService;
+
+    @AfterEach
+    void afterEach() {
+        contextService.deleteStackContexts(STACK_ID, Context.Classname.TASK_EXECUTION);
     }
 
     @Test
-    public void testPeek() {
-        // TODO
+    void testFetchFirstReturnsTheContextThatWasPushedFirst() {
+        FileEntry firstFileEntry = new FileEntry("first", "http://localhost/first");
+        FileEntry newestFileEntry = new FileEntry("newest", "http://localhost/newest");
+
+        contextService.push(STACK_ID, Context.Classname.TASK_EXECUTION, firstFileEntry);
+        contextService.push(
+            STACK_ID, 0, Context.Classname.TASK_EXECUTION, new FileEntry("subStack", "http://localhost/subStack"));
+        contextService.push(STACK_ID, Context.Classname.TASK_EXECUTION, newestFileEntry);
+
+        assertThat(contextService.fetchFirst(STACK_ID, Context.Classname.TASK_EXECUTION)).contains(firstFileEntry);
+        assertThat(contextService.peek(STACK_ID, Context.Classname.TASK_EXECUTION)).isEqualTo(newestFileEntry);
+    }
+
+    @Test
+    void testFetchFirstIgnoresSubStacks() {
+        contextService.push(
+            STACK_ID, 0, Context.Classname.TASK_EXECUTION, new FileEntry("subStack", "http://localhost/subStack"));
+
+        assertThat(contextService.fetchFirst(STACK_ID, Context.Classname.TASK_EXECUTION)).isEmpty();
+    }
+
+    @Test
+    void testFetchFirstOfAnUnknownStackIsEmpty() {
+        assertThat(contextService.fetchFirst(STACK_ID, Context.Classname.TASK_EXECUTION)).isEmpty();
     }
 }

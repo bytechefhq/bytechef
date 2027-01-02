@@ -55,6 +55,7 @@ service TaskExecutionLockedUpdatesRemoteService {
 }
 
 service ContextRemoteService {
+  rpc FetchFirst(ContextKeyRequest) returns (FileEntryResult);
   rpc Peek(ContextKeyRequest) returns (RemoteFileEntry);
   rpc Push(PushContextRequest) returns (google.protobuf.Empty);
 }
@@ -128,6 +129,10 @@ message PushContextRequest {
   RemoteFileEntry value = 2;
 }
 
+message FileEntryResult {
+  optional RemoteFileEntry file_entry = 1;
+}
+
 message SetCounterRequest {
   int64 id = 1;
   int64 value = 2;
@@ -161,6 +166,7 @@ message RemoteJob {
   optional int32 version = 17;
   repeated RemoteWebhook webhooks = 18;
   optional string workflow_id = 19;
+  optional string idempotency_seed = 20;
 }
 
 message RemoteJobs {
@@ -175,6 +181,7 @@ message RemoteJobParameters {
   optional int32 priority = 5;
   repeated RemoteWebhook webhooks = 6;
   optional string workflow_id = 7;
+  optional string idempotency_seed = 8;
 }
 
 message RemoteWebhook {
@@ -225,6 +232,7 @@ message RemoteTaskExecution {
   optional google.protobuf.Timestamp created_date = 23;
   optional string last_modified_by = 24;
   optional google.protobuf.Timestamp last_modified_date = 25;
+  optional string idempotency_key = 26;
 }
 
 message RemoteExecutionError {

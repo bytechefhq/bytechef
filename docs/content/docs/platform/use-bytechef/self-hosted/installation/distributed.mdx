@@ -240,8 +240,20 @@ Kubernetes HPA on the Micrometer metrics described in
 
 At-least-once delivery means a task can be delivered more than once under failure, and auto-resume
 after a crash re-runs the interrupted task from the last completed node. Components that write to
-external systems should therefore be safe to re-run: every task execution carries a stable job and
-task execution id you can use as an idempotency key for the downstream API.
+external systems should therefore be safe to re-run.
+
+Each step has an idempotency key for this. It stays the same when the task is delivered again and when
+the step is retried. A restart of the run keeps it in most cases. The key helps only when the component
+sends it and the downstream API supports it:
+
+- In a workflow, HTTP Client version 2 sends the key when you turn on **Send Idempotency Key**. See
+  [Protect a write against duplicates](/platform/embedded/monitor/failures-and-retries#protect-a-write-against-duplicates)
+  for the exceptions and for what is not protected.
+- In your own component, read the key from the action context. See
+  [Idempotency key](/developer-guide/component-specification/action#idempotency-key).
+
+Do not use the task execution id as an idempotency key. A retry and a restart create a new task
+execution with another id.
 
 ### Suspended state survives the hop
 

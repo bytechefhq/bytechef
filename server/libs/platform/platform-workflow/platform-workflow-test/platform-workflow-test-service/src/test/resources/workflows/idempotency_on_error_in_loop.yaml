@@ -1,0 +1,34 @@
+---
+label: "On error dispatcher before a failing step"
+tasks:
+- name: "loop_1"
+  type: "loop/v1"
+  parameters:
+    items:
+    - "x"
+    iteratee:
+    - name: "on_error_1"
+      type: "on-error/v1"
+      parameters:
+        main-branch:
+        - name: "write"
+          type: "test/v1/step"
+          parameters:
+            value: "main_0"
+        - name: "write"
+          type: "test/v1/step"
+          parameters:
+            value: "main_1"
+        on-error-branch:
+        - name: "write"
+          type: "test/v1/step"
+          parameters:
+            value: "error_0"
+        - name: "write"
+          type: "test/v1/step"
+          parameters:
+            value: "error_1"
+    - name: "last"
+      type: "test/v1/step"
+      parameters:
+        value: "0"

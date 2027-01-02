@@ -29,11 +29,15 @@ import java.time.Instant;
 import java.util.Map;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * @author Ivica Cardic
  */
 public abstract class AbstractTaskHandler implements TaskHandler<Object> {
+
+    private static final Logger log = LoggerFactory.getLogger(AbstractTaskHandler.class);
 
     private final String componentName;
     private final int componentVersion;
@@ -59,6 +63,13 @@ public abstract class AbstractTaskHandler implements TaskHandler<Object> {
         Map<String, ?> resumeData = extractResumeData(taskExecution);
         Instant suspendExpiresAt = extractSuspendExpiresAt(taskExecution);
 
+        if (taskExecution.getId() != null && taskExecution.getIdempotencyKey() == null) {
+            log.warn(
+                "Task execution id={}, jobId={}, name='{}' has no idempotency key. The action gets a random one, so " +
+                    "a retry can repeat its writes",
+                taskExecution.getId(), taskExecution.getJobId(), taskExecution.getName());
+        }
+
         try {
             WorkflowTask workflowTask = taskExecution.getWorkflowTask();
 
@@ -74,7 +85,8 @@ public abstract class AbstractTaskHandler implements TaskHandler<Object> {
                 MapUtils.get(taskExecution.getMetadata(), MetadataConstants.TYPE, PlatformType.class),
                 MapUtils.getBoolean(taskExecution.getMetadata(), MetadataConstants.EDITOR_ENVIRONMENT, false),
                 continueParameters, resumeData, suspendExpiresAt,
-                MapUtils.getBoolean(taskExecution.getMetadata(), MetadataConstants.PAUSABLE_TEST_RUN, false));
+                MapUtils.getBoolean(taskExecution.getMetadata(), MetadataConstants.PAUSABLE_TEST_RUN, false),
+                taskExecution.getIdempotencyKey());
         } catch (Exception e) {
             throw new TaskExecutionException(e.getMessage(), e);
         }

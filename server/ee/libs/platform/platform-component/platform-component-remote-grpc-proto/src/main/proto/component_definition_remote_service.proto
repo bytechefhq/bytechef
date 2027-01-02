@@ -543,6 +543,7 @@ message ActionExecutePerformRequest {
   optional bytes resume_data = 16;
   optional google.protobuf.Timestamp suspend_expires_at = 17;
   optional bytes ai_usage_context = 18;
+  optional string idempotency_key = 19;
 }
 
 message TriggerExecuteDynamicPropertiesRequest {

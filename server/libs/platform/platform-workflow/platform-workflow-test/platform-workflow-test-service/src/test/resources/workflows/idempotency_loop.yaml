@@ -1,0 +1,19 @@
+---
+label: "Loop with two steps"
+tasks:
+- name: "loop_1"
+  type: "loop/v1"
+  parameters:
+    items:
+    - "a"
+    - "a"
+    - "b"
+    iteratee:
+    - name: "first"
+      type: "test/v1/step"
+      parameters:
+        value: "${loop_1.index}_${loop_1.item}"
+    - name: "second"
+      type: "test/v1/step"
+      parameters:
+        value: "${loop_1.index}_${loop_1.item}"

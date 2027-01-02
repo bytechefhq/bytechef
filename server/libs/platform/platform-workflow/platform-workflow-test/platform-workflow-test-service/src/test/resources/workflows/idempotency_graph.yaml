@@ -1,0 +1,24 @@
+---
+label: "Graph with a node that runs twice"
+inputs:
+- name: "counter"
+  type: "integer"
+tasks:
+- name: "graph_1"
+  type: "graph/v1"
+  parameters:
+    nodes:
+    - name: "counter"
+      type: "test/v1/step"
+      parameters:
+        value: "=counter + 1"
+    - name: "last"
+      type: "test/v1/step"
+      parameters:
+        value: "0"
+    transitions:
+    - from: "counter"
+      to: "counter"
+      condition: "=counter < 2"
+    - from: "counter"
+      to: "last"

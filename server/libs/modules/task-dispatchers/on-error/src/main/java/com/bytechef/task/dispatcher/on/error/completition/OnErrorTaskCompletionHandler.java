@@ -29,6 +29,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -91,20 +92,19 @@ public class OnErrorTaskCompletionHandler implements TaskCompletionHandler {
                 taskFileStorage.storeContextValue(id, Context.Classname.TASK_EXECUTION, newContext));
         }
 
-        List<WorkflowTask> subWorkflowTasks;
+        String branch = onErrorTaskExecution.getError() == null ? MAIN_BRANCH : ON_ERROR_BRANCH;
 
-        if (onErrorTaskExecution.getError() == null) {
-            subWorkflowTasks = MapUtils.getList(
-                onErrorTaskExecution.getParameters(), MAIN_BRANCH, WorkflowTask.class, Collections.emptyList());
-        } else {
-            subWorkflowTasks = MapUtils.getList(
-                onErrorTaskExecution.getParameters(), ON_ERROR_BRANCH, WorkflowTask.class, Collections.emptyList());
-        }
+        List<WorkflowTask> subWorkflowTasks = MapUtils.getList(
+            onErrorTaskExecution.getParameters(), branch, WorkflowTask.class, Collections.emptyList());
 
         if (taskExecution.getTaskNumber() < subWorkflowTasks.size()) {
             WorkflowTask subWorkflowTask = subWorkflowTasks.get(taskExecution.getTaskNumber());
 
             TaskExecution subTaskExecution = TaskExecution.builder()
+                .idempotencyKey(
+                    IdempotencyKeys.step(
+                        onErrorTaskExecution.getIdempotencyKey(), subWorkflowTask.getName(),
+                        taskExecution.getTaskNumber() + 1, branch))
                 .jobId(onErrorTaskExecution.getJobId())
                 .maxRetries(subWorkflowTask.getMaxRetries())
                 .parentId(onErrorTaskExecution.getId())

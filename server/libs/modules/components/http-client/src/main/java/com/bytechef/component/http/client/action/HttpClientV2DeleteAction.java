@@ -34,7 +34,8 @@ public class HttpClientV2DeleteAction {
         .properties(
             HttpClientActionUtils.toArray(
                 HttpClientConstants.COMMON_PROPERTIESV2,
-                HttpClientActionUtils.options(false)))
+                HttpClientActionUtils.options(false),
+                HttpClientActionUtils.idempotencyOptions()))
         .output()
         .help("", "https://docs.bytechef.io/reference/components/http-client_v1#delete")
         .perform(HttpClientActionUtils.getPerformV2(RequestMethod.DELETE));

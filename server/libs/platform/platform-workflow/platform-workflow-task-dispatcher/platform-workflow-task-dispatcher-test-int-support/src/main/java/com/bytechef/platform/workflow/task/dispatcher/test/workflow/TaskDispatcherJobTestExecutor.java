@@ -19,12 +19,14 @@ package com.bytechef.platform.workflow.task.dispatcher.test.workflow;
 import static com.bytechef.tenant.constant.TenantConstants.CURRENT_TENANT_ID;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
+import com.bytechef.atlas.execution.repository.JobRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryContextRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryCounterRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryJobRepository;
@@ -44,8 +46,10 @@ import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.message.broker.memory.AsyncMessageBroker;
 import com.bytechef.message.event.MessageEvent;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.job.sync.executor.JobSyncExecutor.JobFactoryFunction;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,6 +60,8 @@ import org.springframework.core.task.TaskExecutor;
 import tools.jackson.databind.ObjectMapper;
 
 public class TaskDispatcherJobTestExecutor {
+
+    private static final Duration RESTART_TIMEOUT = Duration.ofSeconds(30);
 
     private final Environment environment;
     private final ObjectMapper objectMapper;
@@ -116,13 +122,104 @@ public class TaskDispatcherJobTestExecutor {
         TaskDispatcherResolverFactoriesFunction taskDispatcherResolverFactoriesFunction,
         TaskHandlerMapSupplier taskHandlerMapSupplier) {
 
+        JobTestRun jobTestRun = createJobTestRun(
+            taskCompletionHandlerFactoriesFunction, taskDispatcherResolverFactoriesFunction, taskHandlerMapSupplier);
+
+        JobSyncExecutor jobSyncExecutor = jobTestRun.jobSyncExecutor();
+
+        return jobTestRun.toJobExecution(jobSyncExecutor.execute(new JobParametersDTO(workflowId, inputs), true));
+    }
+
+    /**
+     * Runs the job that the function creates. The function does not have to store it.
+     */
+    public TaskDispatcherJobExecution execute(
+        String workflowId, Map<String, Object> inputs, JobFactoryFunction jobFactoryFunction,
+        EventPublishingTaskCompletionHandlerFactoriesFunction taskCompletionHandlerFactoriesFunction,
+        TaskDispatcherResolverFactoriesFunction taskDispatcherResolverFactoriesFunction,
+        TaskHandlerMapSupplier taskHandlerMapSupplier) {
+
+        JobTestRun jobTestRun = createJobTestRun(
+            taskCompletionHandlerFactoriesFunction, taskDispatcherResolverFactoriesFunction, taskHandlerMapSupplier);
+
+        JobRepository jobRepository = jobTestRun.jobRepository();
+        JobSyncExecutor jobSyncExecutor = jobTestRun.jobSyncExecutor();
+
+        long jobId = jobSyncExecutor.startJob(
+            new JobParametersDTO(workflowId, inputs),
+            jobParametersDTO -> jobRepository.save(jobFactoryFunction.apply(jobParametersDTO)));
+
+        return jobTestRun.toJobExecution(jobSyncExecutor.awaitJob(jobId, true));
+    }
+
+    /**
+     * Runs a job that must fail and restarts it. The result has the task executions of both attempts. Throws when the
+     * restarted job does not end in time.
+     */
+    public TaskDispatcherJobExecution executeAndRestart(
+        String workflowId, Map<String, Object> inputs,
+        EventPublishingTaskCompletionHandlerFactoriesFunction taskCompletionHandlerFactoriesFunction,
+        TaskDispatcherResolverFactoriesFunction taskDispatcherResolverFactoriesFunction,
+        TaskHandlerMapSupplier taskHandlerMapSupplier) {
+
+        JobTestRun jobTestRun = createJobTestRun(
+            taskCompletionHandlerFactoriesFunction, taskDispatcherResolverFactoriesFunction, taskHandlerMapSupplier);
+
+        JobSyncExecutor jobSyncExecutor = jobTestRun.jobSyncExecutor();
+
+        Job job = jobSyncExecutor.execute(new JobParametersDTO(workflowId, inputs), false);
+
+        if (job.getStatus() != Job.Status.FAILED) {
+            throw new IllegalStateException("The first attempt must fail, but the job is " + job.getStatus());
+        }
+
+        long jobId = Objects.requireNonNull(job.getId());
+
+        JobService jobService = jobTestRun.jobService();
+
+        jobService.restartToStatusStarted(jobId);
+
+        ApplicationEventPublisher eventPublisher = jobTestRun.eventPublisher();
+
+        eventPublisher.publishEvent(ResumeJobEvent.ofStartedJob(jobId));
+
+        return jobTestRun.toJobExecution(awaitRestartedJob(jobId, jobSyncExecutor));
+    }
+
+    private static Job awaitRestartedJob(long jobId, JobSyncExecutor jobSyncExecutor) {
+        long deadline = System.nanoTime() + RESTART_TIMEOUT.toNanos();
+        Duration remainingTime = RESTART_TIMEOUT;
+
+        // The status event of the first attempt can still arrive here and end the wait too early
+        while (remainingTime.toMillis() > 0) {
+            Job job = jobSyncExecutor.awaitJob(jobId, false, taskExecutionCompleteEvent -> {}, remainingTime);
+
+            remainingTime = Duration.ofNanos(deadline - System.nanoTime());
+
+            // The executor marks a job that runs out of time as failed, so the status alone does not show it
+            if (job.getStatus() != Job.Status.STARTED && remainingTime.toMillis() > 0) {
+                return job;
+            }
+        }
+
+        throw new IllegalStateException(
+            "The restarted job " + jobId + " did not end within " + RESTART_TIMEOUT.toSeconds() + " seconds");
+    }
+
+    private JobTestRun createJobTestRun(
+        EventPublishingTaskCompletionHandlerFactoriesFunction taskCompletionHandlerFactoriesFunction,
+        TaskDispatcherResolverFactoriesFunction taskDispatcherResolverFactoriesFunction,
+        TaskHandlerMapSupplier taskHandlerMapSupplier) {
+
         ContextService contextService = new ContextServiceImpl(new InMemoryContextRepository());
         CounterService counterService = new CounterServiceImpl(new InMemoryCounterRepository());
         AsyncMessageBroker asyncMessageBroker = new AsyncMessageBroker(environment);
 
         InMemoryTaskExecutionRepository taskExecutionRepository = new InMemoryTaskExecutionRepository();
 
-        JobService jobService = new JobServiceImpl(new InMemoryJobRepository(taskExecutionRepository, objectMapper));
+        JobRepository jobRepository = new InMemoryJobRepository(taskExecutionRepository, objectMapper);
+
+        JobService jobService = new JobServiceImpl(jobRepository);
         TaskExecutionService taskExecutionService = new TaskExecutionServiceImpl(taskExecutionRepository);
 
         ApplicationEventPublisher coordinatorEventPublisher = createEventPublisher(asyncMessageBroker);
@@ -138,11 +235,9 @@ public class TaskDispatcherJobTestExecutor {
             taskExecutionService, taskExecutor, taskHandlerMapSupplier.get()::get, taskFileStorage, -1,
             workflowService);
 
-        Job job = jobSyncExecutor.execute(new JobParametersDTO(workflowId, inputs), true);
-
-        return new TaskDispatcherJobExecution(
-            job, taskExecutionService.getJobTaskExecutions(Objects.requireNonNull(job.getId())),
-            taskExecutionRepository.findAll());
+        return new JobTestRun(
+            coordinatorEventPublisher, jobRepository, jobService, jobSyncExecutor, taskExecutionRepository,
+            taskExecutionService);
     }
 
     private static ApplicationEventPublisher createEventPublisher(AsyncMessageBroker messageBroker) {
@@ -201,5 +296,17 @@ public class TaskDispatcherJobTestExecutor {
     public interface TaskHandlerMapSupplier {
 
         Map<String, TaskHandler<?>> get();
+    }
+
+    private record JobTestRun(
+        ApplicationEventPublisher eventPublisher, JobRepository jobRepository, JobService jobService,
+        JobSyncExecutor jobSyncExecutor, InMemoryTaskExecutionRepository taskExecutionRepository,
+        TaskExecutionService taskExecutionService) {
+
+        TaskDispatcherJobExecution toJobExecution(Job job) {
+            return new TaskDispatcherJobExecution(
+                job, taskExecutionService.getJobTaskExecutions(Objects.requireNonNull(job.getId())),
+                taskExecutionRepository.findAll());
+        }
     }
 }

@@ -62,6 +62,26 @@ public class ComponentTaskHandlerTest {
 
         verify(actionDefinitionFacade).executePerform(
             eq("example"), eq(1), eq("perform"), any(), any(), eq(1L), any(), any(), any(), any(), any(), any(),
-            any(), anyBoolean(), any(), any(), any(), eq(true));
+            any(), anyBoolean(), any(), any(), any(), eq(true), any());
+    }
+
+    @Test
+    void testIdempotencyKeyIsPassedToExecutePerform() throws TaskExecutionException {
+        ActionDefinitionFacade actionDefinitionFacade = mock(ActionDefinitionFacade.class);
+
+        ComponentTaskHandler componentTaskHandler = new ComponentTaskHandler(
+            "example", 1, "perform", actionDefinitionFacade);
+
+        TaskExecution taskExecution = TaskExecution.builder()
+            .idempotencyKey("step-key")
+            .jobId(1L)
+            .workflowTask(mock(WorkflowTask.class))
+            .build();
+
+        componentTaskHandler.handle(taskExecution);
+
+        verify(actionDefinitionFacade).executePerform(
+            eq("example"), eq(1), eq("perform"), any(), any(), eq(1L), any(), any(), any(), any(), any(), any(),
+            any(), anyBoolean(), any(), any(), any(), eq(false), eq("step-key"));
     }
 }

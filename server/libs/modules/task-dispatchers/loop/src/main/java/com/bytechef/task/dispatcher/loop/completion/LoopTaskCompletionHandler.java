@@ -32,6 +32,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.file.storage.domain.FileEntry;
@@ -43,6 +44,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.apache.commons.lang3.Validate;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.core.type.TypeReference;
 
 /**
@@ -50,6 +54,8 @@ import tools.jackson.core.type.TypeReference;
  * @author Igor Beslic
  */
 public class LoopTaskCompletionHandler implements TaskCompletionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(LoopTaskCompletionHandler.class);
 
     private final ContextService contextService;
     private final Evaluator evaluator;
@@ -148,6 +154,7 @@ public class LoopTaskCompletionHandler implements TaskCompletionHandler {
         WorkflowTask iterateeWorkflowTask = iterateeWorkflowTasks.getFirst();
 
         TaskExecution firstChildTaskExecution = TaskExecution.builder()
+            .idempotencyKey(getIdempotencyKey(parentTaskExecution, iterateeWorkflowTask, 0, items, index))
             .jobId(parentTaskExecution.getJobId())
             .maxRetries(iterateeWorkflowTask.getMaxRetries())
             .parentId(parentTaskExecution.getId())
@@ -190,7 +197,17 @@ public class LoopTaskCompletionHandler implements TaskCompletionHandler {
         TaskExecution previousChildTaskExecution, TaskExecution parentTaskExecution, int nextTaskIndex,
         WorkflowTask nextIterateeWorkflowTask, Map<String, Object> parentContextValue) {
 
+        Map<String, Object> nextChildContextValue = new HashMap<>(
+            taskFileStorage.readContextValue(
+                contextService.peek(
+                    Validate.notNull(previousChildTaskExecution.getId(), "id"), Classname.TASK_EXECUTION)));
+
+        List<?> items = MapUtils.getList(parentTaskExecution.getParameters(), ITEMS, Collections.emptyList());
+        Integer index = fetchIndex(nextChildContextValue, parentTaskExecution);
+
         TaskExecution nextChildTaskExecution = TaskExecution.builder()
+            .idempotencyKey(
+                getIdempotencyKey(parentTaskExecution, nextIterateeWorkflowTask, nextTaskIndex, items, index))
             .jobId(parentTaskExecution.getJobId())
             .maxRetries(nextIterateeWorkflowTask.getMaxRetries())
             .parentId(parentTaskExecution.getId())
@@ -198,11 +215,6 @@ public class LoopTaskCompletionHandler implements TaskCompletionHandler {
             .taskNumber(nextTaskIndex)
             .workflowTask(nextIterateeWorkflowTask)
             .build();
-
-        Map<String, Object> nextChildContextValue = new HashMap<>(
-            taskFileStorage.readContextValue(
-                contextService.peek(
-                    Validate.notNull(previousChildTaskExecution.getId(), "id"), Classname.TASK_EXECUTION)));
 
         if (parentContextValue.containsKey(previousChildTaskExecution.getName())) {
             nextChildContextValue.put(previousChildTaskExecution.getName(),
@@ -219,6 +231,40 @@ public class LoopTaskCompletionHandler implements TaskCompletionHandler {
                 nextChildContextValue));
 
         taskDispatcher.dispatch(nextChildTaskExecution);
+    }
+
+    private static @Nullable Integer fetchIndex(Map<String, ?> contextValue, TaskExecution loopTaskExecution) {
+        WorkflowTask loopWorkflowTask = loopTaskExecution.getWorkflowTask();
+
+        if (contextValue.get(loopWorkflowTask.getName()) instanceof Map<?, ?> loopContextValue &&
+            loopContextValue.get(INDEX) instanceof Integer index) {
+
+            return index;
+        }
+
+        return null;
+    }
+
+    /**
+     * Returns null when the index is unknown, because two iterations would share a key then. With "loop forever" the
+     * index can be past the end of the list.
+     */
+    private static @Nullable String getIdempotencyKey(
+        TaskExecution loopTaskExecution, WorkflowTask iterateeWorkflowTask, int taskNumber, List<?> items,
+        @Nullable Integer index) {
+
+        if (index == null) {
+            log.warn(
+                "Loop task execution id={}, jobId={} has no index in its context. The key of its step '{}' is " +
+                    "random, so a restart can repeat the writes of the step",
+                loopTaskExecution.getId(), loopTaskExecution.getJobId(), iterateeWorkflowTask.getName());
+
+            return null;
+        }
+
+        return IdempotencyKeys.step(
+            loopTaskExecution.getIdempotencyKey(), iterateeWorkflowTask.getName(), taskNumber, index,
+            index < items.size() ? items.get(index) : null);
     }
 
     private Map<String, Object> updateParentContextValue(

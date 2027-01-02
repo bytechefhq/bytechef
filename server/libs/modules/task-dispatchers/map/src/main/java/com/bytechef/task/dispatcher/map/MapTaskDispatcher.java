@@ -37,6 +37,7 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.task.dispatcher.map.constant.MapTaskDispatcherConstants;
@@ -111,6 +112,9 @@ public class MapTaskDispatcher extends ErrorHandlingTaskDispatcher implements Ta
                 WorkflowTask iterateeWorkflowTask = iterateeWorkflowTasks.getFirst();
 
                 TaskExecution iterateeTaskExecution = TaskExecution.builder()
+                    .idempotencyKey(
+                        IdempotencyKeys.step(
+                            taskExecution.getIdempotencyKey(), iterateeWorkflowTask.getName(), 1, i, item))
                     .jobId(taskExecutionJobId)
                     .maxRetries(iterateeWorkflowTask.getMaxRetries())
                     .parentId(taskExecution.getId())

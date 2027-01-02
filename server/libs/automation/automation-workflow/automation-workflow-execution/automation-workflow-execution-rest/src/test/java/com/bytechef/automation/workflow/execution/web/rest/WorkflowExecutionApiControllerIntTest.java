@@ -206,7 +206,7 @@ class WorkflowExecutionApiControllerIntTest {
 
         job.setStatus(Job.Status.FAILED);
 
-        JobDTO jobDTO = new JobDTO(job, Map.of(), List.of(createTaskExecutionDTO(1L, 2, null)));
+        JobDTO jobDTO = new JobDTO(job, Map.of(), List.of(createTaskExecutionDTO(1L, 2, null, "stepKey")));
 
         List<FocusPathElementDTO> focusPath = List.of(
             new FocusPathElementDTO(1L, null, null), new FocusPathElementDTO(7L, 3, null));
@@ -225,16 +225,23 @@ class WorkflowExecutionApiControllerIntTest {
             .andExpect(jsonPath("$.focusPath[1].taskExecutionId").value("7"))
             .andExpect(jsonPath("$.focusPath[1].iterationIndex").value(3))
             .andExpect(jsonPath("$.job.taskExecutions[0].id").value(1))
-            .andExpect(jsonPath("$.job.taskExecutions[0].childCount").value(2));
+            .andExpect(jsonPath("$.job.taskExecutions[0].childCount").value(2))
+            .andExpect(jsonPath("$.job.taskExecutions[0].idempotencyKey").value("stepKey"));
     }
 
     private static TaskExecutionDTO createTaskExecutionDTO(long id, int childCount, @Nullable JobDTO childJob) {
+        return createTaskExecutionDTO(id, childCount, childJob, null);
+    }
+
+    private static TaskExecutionDTO createTaskExecutionDTO(
+        long id, int childCount, @Nullable JobDTO childJob, @Nullable String idempotencyKey) {
+
         return new TaskExecutionDTO(
             null, null, null, null, 0, "<svg>myComponent</svg>", id, null, 5L, null, null, 0, null, 9L, 0, 0, 0, null,
             0, 0,
             null,
             TaskExecution.Status.COMPLETED, 0, "Title", "myComponent/v1/myAction", null, List.of(), List.of(),
-            childJob, childCount, List.of(), List.of());
+            childJob, childCount, List.of(), List.of(), idempotencyKey);
     }
 
     @Test

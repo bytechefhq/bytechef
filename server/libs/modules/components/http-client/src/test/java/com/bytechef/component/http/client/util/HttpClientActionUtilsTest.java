@@ -23,9 +23,13 @@ import static com.bytechef.component.http.client.constant.HttpClientConstants.BO
 import static com.bytechef.component.http.client.constant.HttpClientConstants.BODY_CONTENT_MIME_TYPE;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.BODY_CONTENT_TYPE;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.FULL_RESPONSE;
+import static com.bytechef.component.http.client.constant.HttpClientConstants.HEADERS;
+import static com.bytechef.component.http.client.constant.HttpClientConstants.IDEMPOTENCY_KEY_HEADER;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.IGNORE_RESPONSE_CODE;
+import static com.bytechef.component.http.client.constant.HttpClientConstants.SEND_IDEMPOTENCY_KEY;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.URI;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -33,9 +37,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.component.definition.Context;
+import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.Context.ContextFunction;
 import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Context.Http.Body;
@@ -47,6 +54,18 @@ import com.bytechef.component.definition.Context.Http.Response;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property;
 import com.bytechef.component.exception.ProviderException;
+import com.bytechef.component.http.client.action.HttpClientDeleteAction;
+import com.bytechef.component.http.client.action.HttpClientGetAction;
+import com.bytechef.component.http.client.action.HttpClientHeadAction;
+import com.bytechef.component.http.client.action.HttpClientPatchAction;
+import com.bytechef.component.http.client.action.HttpClientPostAction;
+import com.bytechef.component.http.client.action.HttpClientPutAction;
+import com.bytechef.component.http.client.action.HttpClientV2DeleteAction;
+import com.bytechef.component.http.client.action.HttpClientV2GetAction;
+import com.bytechef.component.http.client.action.HttpClientV2HeadAction;
+import com.bytechef.component.http.client.action.HttpClientV2PatchAction;
+import com.bytechef.component.http.client.action.HttpClientV2PostAction;
+import com.bytechef.component.http.client.action.HttpClientV2PutAction;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import java.time.Duration;
 import java.util.HashMap;
@@ -54,6 +73,9 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 /**
@@ -67,7 +89,7 @@ class HttpClientActionUtilsTest {
     private final ArgumentCaptor<ContextFunction<Http, Executor>> contextFunctionArgumentCaptor =
         forClass(ContextFunction.class);
     private final ArgumentCaptor<Map<String, List<String>>> mapArgumentCaptor = forClass(Map.class);
-    private final Context mockedContext = mock(Context.class);
+    private final ActionContext mockedContext = mock(ActionContext.class);
     private final Executor mockedExecutor = mock(Executor.class);
     private final Http mockedHttp = mock(Http.class);
     private final Response mockedResponse = mock(Response.class);
@@ -349,6 +371,121 @@ class HttpClientActionUtilsTest {
     }
 
     @Test
+    void testExecuteV2DoesNotSendIdempotencyKeyByDefault() {
+        Map<String, List<String>> headers = executeV2WithHeaders(Map.of(HEADERS, Map.of("X-Test", "1")));
+
+        assertEquals(Map.of("X-Test", List.of("1")), headers);
+
+        verify(mockedContext, never()).getIdempotencyKey();
+    }
+
+    @Test
+    void testExecuteV2IgnoresIdempotencyKeyHeaderWhenSendIdempotencyKeyIsOff() {
+        Map<String, List<String>> headers = executeV2WithHeaders(
+            Map.of(
+                HEADERS, Map.of("idempotency-key", "mine"), IDEMPOTENCY_KEY_HEADER, "Idempotency-Key",
+                SEND_IDEMPOTENCY_KEY, false));
+
+        assertEquals(Map.of("idempotency-key", List.of("mine")), headers);
+
+        verify(mockedContext, never()).getIdempotencyKey();
+    }
+
+    @Test
+    void testExecuteV2SendsIdempotencyKeyWithOtherHeaders() {
+        Map<String, List<String>> headers = executeV2WithHeaders(
+            Map.of(HEADERS, Map.of("X-Test", "1"), SEND_IDEMPOTENCY_KEY, true));
+
+        assertEquals(Map.of("Idempotency-Key", List.of("step-key"), "X-Test", List.of("1")), headers);
+    }
+
+    @Test
+    void testExecuteV2SendsIdempotencyKeyInCustomHeader() {
+        Map<String, List<String>> headers = executeV2WithHeaders(
+            Map.of(
+                HEADERS, Map.of("Idempotency-Key", "mine"), IDEMPOTENCY_KEY_HEADER, "X-Request-Id",
+                SEND_IDEMPOTENCY_KEY, true));
+
+        assertEquals(Map.of("Idempotency-Key", List.of("mine"), "X-Request-Id", List.of("step-key")), headers);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", "  "
+    })
+    void testExecuteV2SendsIdempotencyKeyInDefaultHeaderWhenNameIsBlank(String headerName) {
+        Map<String, List<String>> headers = executeV2WithHeaders(
+            Map.of(IDEMPOTENCY_KEY_HEADER, headerName, SEND_IDEMPOTENCY_KEY, true));
+
+        assertEquals(Map.of("Idempotency-Key", List.of("step-key")), headers);
+    }
+
+    @Test
+    void testExecuteV2StripsIdempotencyKeyHeaderName() {
+        Map<String, List<String>> headers = executeV2WithHeaders(
+            Map.of(IDEMPOTENCY_KEY_HEADER, " X-Request-Id ", SEND_IDEMPOTENCY_KEY, true));
+
+        assertEquals(Map.of("X-Request-Id", List.of("step-key")), headers);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "Idempotency-Key, idempotency-key", "Idempotency-Key, IDEMPOTENCY-KEY", "X-Request-Id, x-request-id",
+        "' X-Request-Id ', x-request-id"
+    })
+    void testExecuteV2FailsWhenIdempotencyKeyHeaderIsAlreadySet(String headerName, String userHeaderName) {
+        Map<String, Object> inputParameters = Map.of(
+            HEADERS, Map.of(userHeaderName, "mine"), IDEMPOTENCY_KEY_HEADER, headerName, SEND_IDEMPOTENCY_KEY, true);
+
+        IllegalArgumentException illegalArgumentException = assertThrows(
+            IllegalArgumentException.class, () -> executeV2WithHeaders(inputParameters));
+
+        assertEquals(
+            "The header '%s' is already set. Remove it, or turn off Send Idempotency Key.".formatted(
+                headerName.strip()),
+            illegalArgumentException.getMessage());
+
+        verify(mockedExecutor, never()).execute();
+    }
+
+    @Test
+    void testExecuteDoesNotSendIdempotencyKey() {
+        stubExchange(200, null, Map.of());
+
+        HttpClientActionUtils.execute(
+            MockParametersFactory.create(Map.of(SEND_IDEMPOTENCY_KEY, true, URI, "http://example.com")),
+            RequestMethod.POST, mockedContext);
+
+        assertEquals(List.of(Map.of(), Map.of()), mapArgumentCaptor.getAllValues());
+
+        verify(mockedContext, never()).getIdempotencyKey();
+    }
+
+    @Test
+    void testOnlyWritingActionsOfVersion2HaveIdempotencyProperties() {
+        for (ActionDefinition actionDefinition : List.of(
+            HttpClientV2DeleteAction.ACTION_DEFINITION, HttpClientV2PatchAction.ACTION_DEFINITION,
+            HttpClientV2PostAction.ACTION_DEFINITION, HttpClientV2PutAction.ACTION_DEFINITION)) {
+
+            List<String> propertyNames = getPropertyNames(actionDefinition);
+
+            assertTrue(propertyNames.containsAll(List.of(SEND_IDEMPOTENCY_KEY, IDEMPOTENCY_KEY_HEADER)));
+        }
+
+        for (ActionDefinition actionDefinition : List.of(
+            HttpClientDeleteAction.ACTION_DEFINITION, HttpClientGetAction.ACTION_DEFINITION,
+            HttpClientHeadAction.ACTION_DEFINITION, HttpClientPatchAction.ACTION_DEFINITION,
+            HttpClientPostAction.ACTION_DEFINITION, HttpClientPutAction.ACTION_DEFINITION,
+            HttpClientV2GetAction.ACTION_DEFINITION, HttpClientV2HeadAction.ACTION_DEFINITION)) {
+
+            List<String> propertyNames = getPropertyNames(actionDefinition);
+
+            assertFalse(propertyNames.contains(SEND_IDEMPOTENCY_KEY));
+            assertFalse(propertyNames.contains(IDEMPOTENCY_KEY_HEADER));
+        }
+    }
+
+    @Test
     void testToArrayMergesLists() {
         List<Property> list1 = List.of(string("a"));
         List<Property> list2 = List.of(integer("b"));
@@ -358,6 +495,31 @@ class HttpClientActionUtilsTest {
         assertEquals(2, merged.length);
         assertEquals("a", merged[0].getName());
         assertEquals("b", merged[1].getName());
+    }
+
+    private Map<String, List<String>> executeV2WithHeaders(Map<String, Object> inputParameters) {
+        Map<String, Object> parameters = new HashMap<>(inputParameters);
+
+        parameters.put(URI, "http://example.com");
+
+        when(mockedContext.getIdempotencyKey())
+            .thenReturn("step-key");
+
+        stubExchange(200, null, Map.of());
+
+        HttpClientActionUtils.executeV2(MockParametersFactory.create(parameters), RequestMethod.POST, mockedContext);
+
+        List<Map<String, List<String>>> capturedMaps = mapArgumentCaptor.getAllValues();
+
+        return capturedMaps.getFirst();
+    }
+
+    private static List<String> getPropertyNames(ActionDefinition actionDefinition) {
+        List<? extends Property> properties = actionDefinition.getProperties();
+
+        return properties.stream()
+            .map(Property::getName)
+            .toList();
     }
 
     private void stubExchange(int statusCode, Object body, Map<String, List<String>> headers) {

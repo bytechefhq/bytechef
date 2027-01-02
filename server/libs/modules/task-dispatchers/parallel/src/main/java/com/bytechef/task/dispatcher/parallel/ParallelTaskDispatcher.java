@@ -33,6 +33,7 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
@@ -101,8 +102,13 @@ public class ParallelTaskDispatcher extends ErrorHandlingTaskDispatcher implemen
 
             counterService.set(Validate.notNull(taskExecution.getId(), "id"), workflowTasks.size());
 
-            for (WorkflowTask workflowTask : workflowTasks) {
+            for (int i = 0; i < workflowTasks.size(); i++) {
+                WorkflowTask workflowTask = workflowTasks.get(i);
+
                 TaskExecution parallelTaskExecution = TaskExecution.builder()
+                    .idempotencyKey(
+                        IdempotencyKeys.step(
+                            taskExecution.getIdempotencyKey(), workflowTask.getName(), -1, i))
                     .jobId(taskExecution.getJobId())
                     .maxRetries(workflowTask.getMaxRetries())
                     .parentId(taskExecution.getId())

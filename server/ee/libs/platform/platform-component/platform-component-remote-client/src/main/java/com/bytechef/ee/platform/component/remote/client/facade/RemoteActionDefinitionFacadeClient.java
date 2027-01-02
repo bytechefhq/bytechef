@@ -31,6 +31,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -160,7 +161,8 @@ public class RemoteActionDefinitionFacadeClient implements ActionDefinitionFacad
         Long jobPrincipalWorkflowId, Long jobId, Long taskExecutionId, String workflowId,
         Map<String, ?> inputParameters, Map<String, Long> connectionIds, Map<String, ?> extensions,
         Long environmentId, PlatformType type, boolean editorEnvironment, Map<String, ?> continueParameters,
-        Map<String, ?> resumeData, Instant suspendExpiresAt) {
+        Map<String, ?> resumeData, Instant suspendExpiresAt, boolean pausableTestRun,
+        @Nullable String idempotencyKey) {
 
         ActionExecutePerformRequest.Builder builder = ActionExecutePerformRequest.newBuilder()
             .setComponentName(componentName)
@@ -225,6 +227,10 @@ public class RemoteActionDefinitionFacadeClient implements ActionDefinitionFacad
                     .setSeconds(suspendExpiresAt.getEpochSecond())
                     .setNanos(suspendExpiresAt.getNano())
                     .build());
+        }
+
+        if (idempotencyKey != null) {
+            builder.setIdempotencyKey(idempotencyKey);
         }
 
         ValueResponse valueResponse = getStub(componentName).executePerform(builder.build());

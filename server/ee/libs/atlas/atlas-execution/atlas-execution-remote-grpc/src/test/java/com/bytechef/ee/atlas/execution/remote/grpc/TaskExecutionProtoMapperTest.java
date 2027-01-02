@@ -75,6 +75,7 @@ class TaskExecutionProtoMapperTest {
         taskExecution.setError(new ExecutionError("Bad input", List.of("line 1", "line 2")));
         taskExecution.setExecutionTime(5000);
         taskExecution.setId(1L);
+        taskExecution.setIdempotencyKey("0123456789abcdef0123456789abcdef");
         taskExecution.setJobId(2L);
         taskExecution.setMaxRetries(3);
         taskExecution.setMetadata(Map.of("tenant", "public"));

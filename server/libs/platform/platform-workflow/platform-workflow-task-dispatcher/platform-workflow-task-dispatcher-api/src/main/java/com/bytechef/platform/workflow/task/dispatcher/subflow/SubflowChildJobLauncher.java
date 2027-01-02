@@ -20,6 +20,7 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
@@ -78,6 +79,8 @@ public final class SubflowChildJobLauncher {
         JobParametersDTO jobParametersDTO = new JobParametersDTO(
             workflowId, taskExecution.getId(), inputs, null, null, List.of(), childMetadata);
 
-        childJobPrincipalFactory.createChildJob(Objects.requireNonNull(job.getId()), jobParametersDTO);
+        childJobPrincipalFactory.createChildJob(
+            Objects.requireNonNull(job.getId()),
+            jobParametersDTO.withIdempotencySeed(IdempotencyKeys.subflowSeed(taskExecution.getIdempotencyKey())));
     }
 }

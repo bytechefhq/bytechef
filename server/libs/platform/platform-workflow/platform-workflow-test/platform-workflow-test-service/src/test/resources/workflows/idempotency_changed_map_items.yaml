@@ -1,0 +1,28 @@
+---
+label: "Map over the output of a step"
+tasks:
+- name: "loop_1"
+  type: "loop/v1"
+  parameters:
+    items:
+    - "x"
+    iteratee:
+    - name: "source"
+      type: "test/v1/source"
+    - name: "map_1"
+      type: "map/v1"
+      parameters:
+        items: "${source}"
+        iteratee:
+        - name: "first"
+          type: "test/v1/step"
+          parameters:
+            value: "${map_1.index}_${map_1.item}"
+        - name: "second"
+          type: "test/v1/step"
+          parameters:
+            value: "${map_1.index}_${map_1.item}"
+    - name: "last"
+      type: "test/v1/step"
+      parameters:
+        value: "0"

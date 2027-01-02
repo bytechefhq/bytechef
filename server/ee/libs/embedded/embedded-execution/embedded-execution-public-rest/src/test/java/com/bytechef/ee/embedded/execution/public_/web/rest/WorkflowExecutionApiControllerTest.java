@@ -311,7 +311,7 @@ class WorkflowExecutionApiControllerTest {
             null, null, END_DATE, new ExecutionError("Task failed", List.of("line1", "line2")), 0, null, 2000L,
             Map.of("url", "https://example.com"), null, null, null, 0, Map.of("body", "ok"), null, 0, 0, 0, null, 0, 0,
             START_DATE, TaskExecution.Status.COMPLETED, 0, "HTTP Request", "httpClient/v1/get", workflowTask, List.of(),
-            List.of(), null, null, List.of(), List.of());
+            List.of(), null, null, List.of(), List.of(), null);
 
         return new JobDTO(
             null, null, 0, END_DATE, new ExecutionError("Job failed", List.of()), 3000L,

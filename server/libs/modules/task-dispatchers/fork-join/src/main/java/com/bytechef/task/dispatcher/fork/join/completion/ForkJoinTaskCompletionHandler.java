@@ -34,6 +34,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskExecutionLockedUpdates;
 import com.bytechef.atlas.file.storage.TaskExecutionLockedUpdatesImpl;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.task.dispatcher.fork.join.constant.ForkJoinTaskDispatcherConstants;
@@ -153,6 +154,10 @@ public class ForkJoinTaskCompletionHandler implements TaskCompletionHandler {
             long taskExecutionJobId = Objects.requireNonNull(taskExecution.getJobId());
 
             TaskExecution branchTaskExecution = TaskExecution.builder()
+                .idempotencyKey(
+                    IdempotencyKeys.step(
+                        forkJoinTaskExecution.getIdempotencyKey(), branchWorkflowTask.getName(),
+                        taskExecution.getTaskNumber() + 1, branch))
                 .jobId(taskExecutionJobId)
                 .maxRetries(branchWorkflowTask.getMaxRetries())
                 .parentId(taskExecution.getParentId())

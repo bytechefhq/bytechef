@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
@@ -51,6 +52,7 @@ import org.springframework.data.annotation.Transient;
 import org.springframework.data.domain.Persistable;
 import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.InsertOnlyProperty;
 import org.springframework.data.relational.core.mapping.Table;
 import org.springframework.util.Assert;
 
@@ -117,6 +119,10 @@ public final class TaskExecution
 
     @Id
     private Long id;
+
+    @Column("idempotency_key")
+    @InsertOnlyProperty
+    private @Nullable String idempotencyKey;
 
     @Column("job_id")
     private AggregateReference<Job, Long> jobId;
@@ -337,6 +343,14 @@ public final class TaskExecution
     }
 
     /**
+     * Get the key that identifies this step to external systems. It is written once, when the task execution is
+     * created, and is <code>null</code> for a task execution created before keys existed.
+     */
+    public @Nullable String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    /**
      * Get the id of the job for which this task belongs to.
      *
      * @return String the id of the job
@@ -522,6 +536,10 @@ public final class TaskExecution
         this.id = id;
     }
 
+    public void setIdempotencyKey(@Nullable String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
+    }
+
     public void setJobId(Long jobId) {
         if (jobId != null) {
             this.jobId = AggregateReference.to(jobId);
@@ -627,6 +645,7 @@ public final class TaskExecution
         private Instant endDate;
         private ExecutionError error;
         private Long id;
+        private @Nullable String idempotencyKey;
         private Long jobId;
         private FileEntry output;
         private Long parentId;
@@ -657,6 +676,11 @@ public final class TaskExecution
 
         public Builder id(Long id) {
             this.id = id;
+            return this;
+        }
+
+        public Builder idempotencyKey(@Nullable String idempotencyKey) {
+            this.idempotencyKey = idempotencyKey;
             return this;
         }
 
@@ -738,6 +762,7 @@ public final class TaskExecution
             taskExecution.setEndDate(endDate);
             taskExecution.setError(error);
             taskExecution.setId(id);
+            taskExecution.setIdempotencyKey(idempotencyKey);
             taskExecution.setJobId(jobId);
             taskExecution.setMaxRetries(maxRetries);
             taskExecution.setMetadata(metadata);

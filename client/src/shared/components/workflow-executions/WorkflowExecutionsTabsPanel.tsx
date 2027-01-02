@@ -108,6 +108,9 @@ const WorkflowExecutionsTabsPanel = ({
 
     const isTriggerExecution = isSameExecution(selectedItem, triggerExecution);
 
+    const idempotencyKey =
+        isTriggerExecution || callExecution ? undefined : (selectedItem as TaskExecution | undefined)?.idempotencyKey;
+
     const itemLabel = isTriggerExecution
         ? triggerExecution?.workflowTrigger?.label
         : selectedItem && 'workflowTask' in selectedItem
@@ -199,6 +202,22 @@ const WorkflowExecutionsTabsPanel = ({
                     </span>
                 </div>
             </div>
+
+            {idempotencyKey && (
+                <div
+                    aria-label="Idempotency key"
+                    className="flex min-w-0 items-center gap-2 px-3 pb-2 text-xs"
+                    role="group"
+                >
+                    <span className="shrink-0 text-muted-foreground">Idempotency key</span>
+
+                    <span className="truncate font-mono" title={idempotencyKey}>
+                        {idempotencyKey}
+                    </span>
+
+                    <WorkflowExecutionContentClipboardButton value={idempotencyKey} />
+                </div>
+            )}
 
             <div className="flex items-center justify-between px-3">
                 <TabsList>

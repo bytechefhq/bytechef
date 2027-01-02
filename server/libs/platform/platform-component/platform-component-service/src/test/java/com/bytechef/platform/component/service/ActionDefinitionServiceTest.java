@@ -30,24 +30,33 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Suspend;
+import com.bytechef.component.definition.ActionDefinition.BasePerformFunction;
+import com.bytechef.component.definition.ActionDefinition.BaseResumePerformFunction;
 import com.bytechef.component.definition.ActionDefinition.BeforeSuspendConsumer;
 import com.bytechef.component.definition.ActionDefinition.OptionsFunction;
 import com.bytechef.component.definition.ActionDefinition.OutputFunction;
+import com.bytechef.component.definition.ActionDefinition.PerformFunction;
+import com.bytechef.component.definition.ActionDefinition.ResumePerformFunction;
 import com.bytechef.component.definition.ActionDefinition.SseEmitterHandler.SseEmitter;
+import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.DynamicOptionsProperty;
 import com.bytechef.component.definition.OptionsDataSource;
 import com.bytechef.component.definition.OutputDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property;
+import com.bytechef.component.exception.ProviderException;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.ComponentDefinitionRegistry;
+import com.bytechef.platform.component.aspect.TokenRefreshAspect;
+import com.bytechef.platform.component.aspect.TokenRefreshHandler;
 import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.LogEntryBufferAware;
@@ -57,14 +66,17 @@ import com.bytechef.platform.component.definition.MultipleConnectionsSseStreamRe
 import com.bytechef.platform.component.definition.SuspendAwareSseEmitterHandler;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 /**
  * @author Ivica Cardic
@@ -95,7 +107,7 @@ public class ActionDefinitionServiceTest {
         when(
             contextFactory.createActionContext(
                 any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(),
-                anyBoolean()))
+                anyBoolean(), any()))
                     .thenReturn(actionContext);
     }
 
@@ -124,7 +136,110 @@ public class ActionDefinitionServiceTest {
             null, null, null, null, true);
 
         verify(contextFactory).createActionContext(
-            "example", 1, "perform", null, null, 1L, 10L, "workflow1", null, null, null, true, true);
+            "example", 1, "perform", null, null, 1L, 10L, "workflow1", null, null, null, true, true, null);
+    }
+
+    @Test
+    void testExecutePerformPassesTheIdempotencyKeyToThePerformFunction() {
+        stubActionContextWithIdempotencyKey();
+
+        PerformFunction performFunction =
+            (inputParameters, connectionParameters, context) -> context.getIdempotencyKey();
+        MultipleConnectionsPerformFunction multipleConnectionsPerformFunction =
+            (inputParameters, componentConnections, extensions, context) -> context.getIdempotencyKey();
+
+        for (BasePerformFunction basePerformFunction : List.of(performFunction, multipleConnectionsPerformFunction)) {
+            doReturn(Optional.of(basePerformFunction)).when(actionDefinition)
+                .getPerform();
+
+            assertThat(executePerform(null, "step-key")).isEqualTo("step-key");
+        }
+    }
+
+    @Test
+    void testExecutePerformPassesTheIdempotencyKeyToTheResumePerformFunction() {
+        stubActionContextWithIdempotencyKey();
+
+        List<String> idempotencyKeys = new ArrayList<>();
+
+        ResumePerformFunction resumePerformFunction =
+            (inputParameters, connectionParameters, continueParameters, data, context) -> {
+                idempotencyKeys.add(context.getIdempotencyKey());
+
+                return null;
+            };
+        MultipleConnectionsResumePerformFunction multipleConnectionsResumePerformFunction =
+            (inputParameters, connections, extensions, continueParameters, data, context) -> {
+                idempotencyKeys.add(context.getIdempotencyKey());
+
+                return null;
+            };
+
+        for (BaseResumePerformFunction baseResumePerformFunction : List.of(
+            resumePerformFunction, multipleConnectionsResumePerformFunction)) {
+
+            doReturn(Optional.of(baseResumePerformFunction)).when(actionDefinition)
+                .getResumePerform();
+
+            executePerform(Map.of("key", "value"), "step-key");
+        }
+
+        assertThat(idempotencyKeys).containsExactly("step-key", "step-key");
+    }
+
+    @Test
+    void testEveryExecutePerformOverloadRefreshesTheToken() {
+        ComponentConnection expiredComponentConnection = new ComponentConnection(
+            "example", 1, 1L, Map.of("token", "expired"), AuthorizationType.OAUTH2_AUTHORIZATION_CODE);
+        ComponentConnection refreshedComponentConnection = new ComponentConnection(
+            "example", 1, 1L, Map.of("token", "refreshed"), AuthorizationType.OAUTH2_AUTHORIZATION_CODE);
+        TokenRefreshHandler tokenRefreshHandler = mock(TokenRefreshHandler.class);
+
+        when(tokenRefreshHandler.shouldRefresh(any(), any(), any())).thenReturn(true);
+        when(tokenRefreshHandler.refreshCredentials(same(expiredComponentConnection), any()))
+            .thenReturn(refreshedComponentConnection);
+
+        stubActionContextWithIdempotencyKey();
+
+        List<String> idempotencyKeys = new ArrayList<>();
+
+        PerformFunction performFunction = (inputParameters, connectionParameters, context) -> {
+            idempotencyKeys.add(context.getIdempotencyKey());
+
+            if ("expired".equals(connectionParameters.getString("token"))) {
+                throw new ProviderException(401, "Unauthorized");
+            }
+
+            return "ok";
+        };
+
+        doReturn(Optional.of(performFunction)).when(actionDefinition)
+            .getPerform();
+
+        AspectJProxyFactory aspectJProxyFactory = new AspectJProxyFactory(actionDefinitionService);
+
+        aspectJProxyFactory.setProxyTargetClass(true);
+        aspectJProxyFactory.addAspect(new TokenRefreshAspect(contextFactory, tokenRefreshHandler));
+
+        ActionDefinitionService proxiedActionDefinitionService = aspectJProxyFactory.getProxy();
+        Map<String, ComponentConnection> componentConnections = Map.of("example", expiredComponentConnection);
+
+        assertThat(
+            proxiedActionDefinitionService.executePerform(
+                "example", 1, "perform", null, null, 1L, 10L, "workflow1", Map.of(), componentConnections, Map.of(),
+                null, false, null, null, null, null)).isEqualTo("ok");
+        assertThat(
+            proxiedActionDefinitionService.executePerform(
+                "example", 1, "perform", null, null, 1L, 10L, "workflow1", Map.of(), componentConnections, Map.of(),
+                null, false, null, null, null, null, true)).isEqualTo("ok");
+        assertThat(
+            proxiedActionDefinitionService.executePerform(
+                "example", 1, "perform", null, null, 1L, 10L, "workflow1", Map.of(), componentConnections, Map.of(),
+                null, false, null, null, null, null, false, "step-key")).isEqualTo("ok");
+
+        verify(tokenRefreshHandler, times(3)).refreshCredentials(any(), any());
+
+        assertThat(idempotencyKeys).containsExactly(null, null, null, null, "step-key", "step-key");
     }
 
     @Test
@@ -204,7 +319,7 @@ public class ActionDefinitionServiceTest {
         when(
             contextFactory.createActionContext(
                 any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(),
-                anyBoolean()))
+                anyBoolean(), any()))
                     .thenReturn(actionContextAware);
 
         MultipleConnectionsResumePerformFunction resumePerformFunction =
@@ -343,6 +458,27 @@ public class ActionDefinitionServiceTest {
             .get("pendingToolCallId")).isEqualTo("call_1");
     }
 
+    private Object executePerform(@Nullable Map<String, ?> continueParameters, String idempotencyKey) {
+        return actionDefinitionService.executePerform(
+            "example", 1, "perform", null, null, 1L, 10L, "workflow1", Map.of(), Map.of(), Map.of(), null, false,
+            null, continueParameters, Map.of(), null, false, idempotencyKey);
+    }
+
+    private void stubActionContextWithIdempotencyKey() {
+        when(
+            contextFactory.createActionContext(
+                any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(),
+                anyBoolean(), any()))
+                    .thenAnswer(invocation -> {
+                        ActionContext actionContextWithIdempotencyKey = mock(ActionContext.class);
+                        String idempotencyKey = invocation.getArgument(13);
+
+                        when(actionContextWithIdempotencyKey.getIdempotencyKey()).thenReturn(idempotencyKey);
+
+                        return actionContextWithIdempotencyKey;
+                    });
+    }
+
     private ActionContextAware mockSuspendingActionContext() {
         ActionContextAware actionContextAware = mock(ActionContextAware.class);
         AtomicReference<Suspend> suspendReference = new AtomicReference<>();
@@ -358,7 +494,7 @@ public class ActionDefinitionServiceTest {
         when(
             contextFactory.createActionContext(
                 any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(),
-                anyBoolean()))
+                anyBoolean(), any()))
                     .thenReturn(actionContextAware);
 
         return actionContextAware;

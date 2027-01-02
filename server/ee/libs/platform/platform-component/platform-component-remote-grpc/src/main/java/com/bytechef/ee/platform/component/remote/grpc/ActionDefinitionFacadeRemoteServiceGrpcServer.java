@@ -131,7 +131,8 @@ public class ActionDefinitionFacadeRemoteServiceGrpcServer
             request.getEditorEnvironment(),
             request.hasContinueParameters() ? componentProtoMapper.toMap(request.getContinueParameters()) : null,
             request.hasResumeData() ? componentProtoMapper.toMap(request.getResumeData()) : null,
-            request.hasSuspendExpiresAt() ? toInstant(request.getSuspendExpiresAt()) : null);
+            request.hasSuspendExpiresAt() ? toInstant(request.getSuspendExpiresAt()) : null, false,
+            request.hasIdempotencyKey() ? request.getIdempotencyKey() : null);
     }
 
     private static Instant toInstant(Timestamp timestamp) {

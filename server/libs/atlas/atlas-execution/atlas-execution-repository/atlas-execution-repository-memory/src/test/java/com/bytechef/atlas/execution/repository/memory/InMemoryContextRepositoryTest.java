@@ -254,6 +254,29 @@ class InMemoryContextRepositoryTest {
     }
 
     @Test
+    void testFindFirstReturnsTheContextThatWasSavedFirst() {
+        int taskExecutionClassnameId = Context.Classname.TASK_EXECUTION.ordinal();
+        FileEntry firstFileEntry = new FileEntry("first", "http://a/first");
+        FileEntry newestFileEntry = new FileEntry("newest", "http://a/newest");
+
+        repository.save(
+            new Context(5L, 0, Context.Classname.TASK_EXECUTION, new FileEntry("subStack0", "http://a/subStack0")));
+        repository.save(new Context(5L, Context.Classname.TASK_EXECUTION, firstFileEntry));
+        repository.save(new Context(5L, Context.Classname.TASK_EXECUTION, newestFileEntry));
+
+        assertThat(
+            repository.findFirstByStackIdAndSubStackIdIsNullAndClassnameIdOrderByIdAsc(5L, taskExecutionClassnameId))
+                .map(Context::getValue)
+                .contains(firstFileEntry);
+        assertThat(repository.findTop1ByStackIdAndClassnameIdOrderByCreatedDateDesc(5L, taskExecutionClassnameId))
+            .map(Context::getValue)
+            .contains(newestFileEntry);
+        assertThat(
+            repository.findFirstByStackIdAndSubStackIdIsNullAndClassnameIdOrderByIdAsc(6L, taskExecutionClassnameId))
+                .isEmpty();
+    }
+
+    @Test
     void testDeleteAllByStackIdAndClassnameIdRemovesEverySubStack() {
         TenantContext.runWithTenantId("A", () -> {
             repository.save(new Context(5L, Context.Classname.TASK_EXECUTION, new FileEntry("stack", "http://a/s")));

@@ -18,6 +18,7 @@
 
 package com.bytechef.task.dispatcher.map.completion;
 
+import static com.bytechef.task.dispatcher.map.constant.MapTaskDispatcherConstants.ITEMS;
 import static com.bytechef.task.dispatcher.map.constant.MapTaskDispatcherConstants.ITERATEE;
 import static com.bytechef.task.dispatcher.map.constant.MapTaskDispatcherConstants.ITERATION;
 import static com.bytechef.task.dispatcher.map.constant.MapTaskDispatcherConstants.MAP;
@@ -32,6 +33,7 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -129,7 +131,14 @@ public class MapTaskCompletionHandler implements TaskCompletionHandler {
 
             long taskExecutionJobId = Objects.requireNonNull(taskExecution.getJobId());
 
+            List<?> items = MapUtils.getList(mapTaskExecution.getParameters(), ITEMS, List.of());
+
             TaskExecution iterationTaskExecution = TaskExecution.builder()
+                .idempotencyKey(
+                    IdempotencyKeys.step(
+                        mapTaskExecution.getIdempotencyKey(), iterationWorkflowTask.getName(),
+                        taskExecution.getTaskNumber() + 1, iterationIndex,
+                        iterationIndex < items.size() ? items.get(iterationIndex) : null))
                 .jobId(taskExecutionJobId)
                 .maxRetries(iterationWorkflowTask.getMaxRetries())
                 .parentId(taskExecution.getParentId())

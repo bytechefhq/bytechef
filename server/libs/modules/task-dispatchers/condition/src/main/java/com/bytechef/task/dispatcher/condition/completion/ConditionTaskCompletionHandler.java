@@ -29,6 +29,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.task.dispatcher.condition.util.ConditionTaskUtils;
@@ -108,18 +109,18 @@ public class ConditionTaskCompletionHandler implements TaskCompletionHandler {
                 taskFileStorage.storeContextValue(id, Context.Classname.TASK_EXECUTION, newContext));
         }
 
-        List<WorkflowTask> subWorkflowTasks;
+        String caseName = ConditionTaskUtils.resolveCase(conditionTaskExecution) ? CASE_TRUE : CASE_FALSE;
 
-        if (ConditionTaskUtils.resolveCase(conditionTaskExecution)) {
-            subWorkflowTasks = getSubWorkflowTasks(conditionTaskExecution, CASE_TRUE);
-        } else {
-            subWorkflowTasks = getSubWorkflowTasks(conditionTaskExecution, CASE_FALSE);
-        }
+        List<WorkflowTask> subWorkflowTasks = getSubWorkflowTasks(conditionTaskExecution, caseName);
 
         if (taskExecution.getTaskNumber() < subWorkflowTasks.size()) {
             WorkflowTask subWorkflowTask = subWorkflowTasks.get(taskExecution.getTaskNumber());
 
             TaskExecution subTaskExecution = TaskExecution.builder()
+                .idempotencyKey(
+                    IdempotencyKeys.step(
+                        conditionTaskExecution.getIdempotencyKey(), subWorkflowTask.getName(),
+                        taskExecution.getTaskNumber() + 1, caseName))
                 .jobId(conditionTaskExecution.getJobId())
                 .maxRetries(subWorkflowTask.getMaxRetries())
                 .parentId(conditionTaskExecution.getId())

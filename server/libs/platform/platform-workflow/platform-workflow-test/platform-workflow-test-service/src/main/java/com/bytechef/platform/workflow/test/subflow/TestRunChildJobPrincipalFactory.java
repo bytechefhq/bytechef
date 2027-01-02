@@ -74,10 +74,8 @@ public class TestRunChildJobPrincipalFactory implements ChildJobPrincipalFactory
 
         metadata.put(MetadataConstants.TEST_RUN_ROOT_JOB_ID, rootJobId == null ? referenceJobId : rootJobId);
 
-        return jobFacade.createJob(
-            new JobParametersDTO(
-                jobParametersDTO.getWorkflowId(), suspendedTaskExecutionId, jobParametersDTO.getInputs(),
-                jobParametersDTO.getLabel(), jobParametersDTO.getPriority(), jobParametersDTO.getWebhooks(),
-                metadata));
+        JobParametersDTO childJobParametersDTO = jobParametersDTO.withMetadata(metadata);
+
+        return jobFacade.createJob(childJobParametersDTO.withParentTaskExecutionId(suspendedTaskExecutionId));
     }
 }

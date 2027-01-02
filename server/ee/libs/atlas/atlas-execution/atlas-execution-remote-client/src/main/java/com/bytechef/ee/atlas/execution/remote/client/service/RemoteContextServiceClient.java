@@ -12,10 +12,12 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.ContextKeyRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.ContextRemoteServiceGrpc;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.FileEntryResult;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.PushContextRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.file.storage.domain.FileEntry;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -41,6 +43,17 @@ public class RemoteContextServiceClient implements ContextService {
     @Override
     public void deleteStackContexts(long stackId, Classname classname) {
         throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Optional<FileEntry> fetchFirst(long stackId, Classname classname) {
+        FileEntryResult fileEntryResult = getStub().fetchFirst(toContextKeyRequest(stackId, null, classname));
+
+        if (!fileEntryResult.hasFileEntry()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(atlasExecutionProtoMapper.toFileEntry(fileEntryResult.getFileEntry()));
     }
 
     @Override

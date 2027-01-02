@@ -267,6 +267,7 @@ class RemoteProjectWorkflowExecutionFacadeClientIntTest {
                 getId(job), taskExecutionId);
 
         assertThat(taskExecutionDTO.id()).isEqualTo(taskExecutionId);
+        assertThat(taskExecutionDTO.idempotencyKey()).isEqualTo("idempotency-key");
         assertThat(taskExecutionDTO.status()).isEqualTo(TaskExecution.Status.COMPLETED);
     }
 
@@ -460,6 +461,7 @@ class RemoteProjectWorkflowExecutionFacadeClientIntTest {
     private TaskExecution saveTaskExecution(Job job) {
         TaskExecution taskExecution = TaskExecution.builder()
             .jobId(job.getId())
+            .idempotencyKey("idempotency-key")
             .status(TaskExecution.Status.COMPLETED)
             .workflowTask(
                 new WorkflowTask(
