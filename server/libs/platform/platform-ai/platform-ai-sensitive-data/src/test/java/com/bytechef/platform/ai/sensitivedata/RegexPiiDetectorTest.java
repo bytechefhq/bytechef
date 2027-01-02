@@ -368,6 +368,19 @@ class RegexPiiDetectorTest {
             .doesNotContain("SG_NRIC", "FI_PIC");
     }
 
+    @Test
+    void testDetectsNanoAddress() {
+        assertDetectsType(
+            "Pay to nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3 in XNO", "CRYPTO");
+    }
+
+    @Test
+    void testDoesNotDetectTruncatedNanoAddress() {
+        assertThat(detector.detect("nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr"))
+            .extracting(SensitiveSpan::category)
+            .doesNotContain("CRYPTO");
+    }
+
     private void assertDetectsType(String content, String expectedType) {
         assertThat(detector.detect(content))
             .as("Expected PII type %s to be detected in: %s", expectedType, content)
