@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.user.service;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.repository.IdentityProviderRepository;
+import com.bytechef.ee.platform.user.util.SamlCertificateUtils;
 import com.bytechef.ee.platform.user.util.ScimKeyUtils;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -162,6 +163,12 @@ public class IdentityProviderServiceImpl implements IdentityProviderService {
     private static void validate(IdentityProvider identityProvider) {
         if (UserConstants.AUTH_PROVIDER_SAML.equals(identityProvider.getType())) {
             checkRequired(identityProvider.getMetadataUri(), "metadataUri", SAML_IDENTITY_PROVIDER);
+
+            String signingCertificate = identityProvider.getSigningCertificate();
+
+            if (StringUtils.isNotBlank(signingCertificate)) {
+                SamlCertificateUtils.parse(signingCertificate);
+            }
 
             return;
         }

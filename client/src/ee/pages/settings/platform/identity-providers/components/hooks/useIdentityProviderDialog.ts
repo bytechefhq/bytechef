@@ -26,10 +26,8 @@ interface UseIdentityProviderDialogI {
     isEditing: boolean;
     isEnabled: boolean;
     isEnforced: boolean;
-    isMfaRequired: boolean;
     issuerUri: string;
     metadataUri: string;
-    mfaMethod: string;
     name: string;
     nameIdFormat: string;
     open: boolean;
@@ -42,10 +40,8 @@ interface UseIdentityProviderDialogI {
     setIsAutoProvision: (value: boolean) => void;
     setIsEnabled: (value: boolean) => void;
     setIsEnforced: (value: boolean) => void;
-    setIsMfaRequired: (value: boolean) => void;
     setIssuerUri: (value: string) => void;
     setMetadataUri: (value: string) => void;
-    setMfaMethod: (value: string) => void;
     setName: (value: string) => void;
     setNameIdFormat: (value: string) => void;
     setProviderType: (value: string) => void;
@@ -72,8 +68,6 @@ export default function useIdentityProviderDialog(): UseIdentityProviderDialogI 
     const [defaultAuthority, setDefaultAuthority] = useState('ROLE_USER');
     const [isEnforced, setIsEnforced] = useState(false);
     const [isEnabled, setIsEnabled] = useState(true);
-    const [isMfaRequired, setIsMfaRequired] = useState(false);
-    const [mfaMethod, setMfaMethod] = useState('TOTP');
     const [formIdentityProvider, setFormIdentityProvider] = useState<IdentityProviderType | null>(null);
 
     const queryClient = useQueryClient();
@@ -110,8 +104,6 @@ export default function useIdentityProviderDialog(): UseIdentityProviderDialogI 
         setDefaultAuthority('ROLE_USER');
         setIsEnforced(false);
         setIsEnabled(true);
-        setIsMfaRequired(false);
-        setMfaMethod('TOTP');
     };
 
     const populateForm = (provider: IdentityProviderType) => {
@@ -130,8 +122,6 @@ export default function useIdentityProviderDialog(): UseIdentityProviderDialogI 
         setDefaultAuthority(provider.defaultAuthority);
         setIsEnforced(provider.enforced);
         setIsEnabled(provider.enabled);
-        setIsMfaRequired(provider.mfaRequired);
-        setMfaMethod(provider.mfaMethod || 'TOTP');
     };
 
     if (identityProvider !== formIdentityProvider) {
@@ -190,8 +180,6 @@ export default function useIdentityProviderDialog(): UseIdentityProviderDialogI 
             enforced: isEnforced,
             issuerUri: providerType === 'OIDC' ? issuerUri : undefined,
             metadataUri: providerType === 'SAML' ? metadataUri : undefined,
-            mfaMethod: isMfaRequired ? mfaMethod : undefined,
-            mfaRequired: isMfaRequired,
             name,
             nameIdFormat: providerType === 'SAML' ? nameIdFormat || undefined : undefined,
             scopes: providerType === 'OIDC' ? scopes : undefined,
@@ -224,10 +212,8 @@ export default function useIdentityProviderDialog(): UseIdentityProviderDialogI 
         isEditing,
         isEnabled,
         isEnforced,
-        isMfaRequired,
         issuerUri,
         metadataUri,
-        mfaMethod,
         name,
         nameIdFormat,
         open,
@@ -240,10 +226,8 @@ export default function useIdentityProviderDialog(): UseIdentityProviderDialogI 
         setIsAutoProvision,
         setIsEnabled,
         setIsEnforced,
-        setIsMfaRequired,
         setIssuerUri,
         setMetadataUri,
-        setMfaMethod,
         setName,
         setNameIdFormat,
         setProviderType,

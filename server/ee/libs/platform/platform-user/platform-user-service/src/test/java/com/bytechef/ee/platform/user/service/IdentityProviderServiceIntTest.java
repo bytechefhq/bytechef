@@ -320,7 +320,10 @@ class IdentityProviderServiceIntTest {
                 newOidcIdentityProvider(identityProvider -> identityProvider.setIssuerUri(null))),
             Arguments.of(
                 "metadataUri is required for a SAML identity provider",
-                newSamlIdentityProvider(identityProvider -> identityProvider.setMetadataUri(null))));
+                newSamlIdentityProvider(identityProvider -> identityProvider.setMetadataUri(null))),
+            Arguments.of(
+                "signingCertificate is not a valid X.509 certificate",
+                newSamlIdentityProvider(identityProvider -> identityProvider.setSigningCertificate("certificate"))));
     }
 
     private static IdentityProvider newOidcIdentityProvider() {

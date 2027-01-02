@@ -97,6 +97,8 @@ final class TestIdentityProviderServer implements AutoCloseable {
     private final HttpServer httpServer;
     private volatile String idToken;
     private final KeyPair keyPair;
+    private volatile String metadataKeyDescriptors;
+    private volatile String otherMetadataDescriptors = "";
 
     TestIdentityProviderServer() throws GeneralSecurityException, IOException {
         KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
@@ -105,6 +107,7 @@ final class TestIdentityProviderServer implements AutoCloseable {
 
         this.keyPair = keyPairGenerator.generateKeyPair();
         this.certificate = createCertificate(keyPair);
+        this.metadataKeyDescriptors = createKeyDescriptor("signing");
         this.httpServer = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 
         httpServer.createContext("/.well-known/openid-configuration", exchange -> respond(exchange, getDiscovery()));
@@ -188,14 +191,51 @@ final class TestIdentityProviderServer implements AutoCloseable {
         return responseXml.getBytes(StandardCharsets.UTF_8);
     }
 
+    static String createOtherCertificate() throws GeneralSecurityException, IOException {
+        KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
+
+        keyPairGenerator.initialize(2048);
+
+        return encodeCertificate(createCertificate(keyPairGenerator.generateKeyPair()));
+    }
+
+    String getCertificate() throws GeneralSecurityException {
+        return encodeCertificate(certificate);
+    }
+
     String getIssuer() {
         InetSocketAddress address = httpServer.getAddress();
 
         return "http://localhost:" + address.getPort();
     }
 
+    static String getNameIdFormat(String samlRequest) throws Exception {
+        Element authnRequestElement = parse(inflate(samlRequest)).getDocumentElement();
+
+        Element nameIdPolicyElement = (Element) authnRequestElement.getElementsByTagNameNS("*", "NameIDPolicy")
+            .item(0);
+
+        return nameIdPolicyElement == null ? "" : nameIdPolicyElement.getAttribute("Format");
+    }
+
     String getMetadataUri() {
         return getIssuer() + "/metadata";
+    }
+
+    void publishMetadataWithAnotherDescriptorWithoutCertificate() {
+        this.otherMetadataDescriptors = """
+            <md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:1.1:protocol"
+                ><md:SingleSignOnService Binding="urn:mace:shibboleth:1.0:profiles:AuthnRequest" Location="%s/saml1"
+                /></md:IDPSSODescriptor>"""
+            .formatted(getIssuer());
+    }
+
+    void publishMetadataWithoutCertificate() {
+        this.metadataKeyDescriptors = "";
+    }
+
+    void publishMetadataWithOnlyAnEncryptionCertificate() throws GeneralSecurityException {
+        this.metadataKeyDescriptors = createKeyDescriptor("encryption");
     }
 
     void issueIdToken(String nonce, String subject, String email) throws JOSEException {
@@ -296,27 +336,28 @@ final class TestIdentityProviderServer implements AutoCloseable {
         return jwkSet.toString();
     }
 
+    private String createKeyDescriptor(String use) throws GeneralSecurityException {
+        return """
+            <md:KeyDescriptor use="%s"><ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:X509Data
+                ><ds:X509Certificate>%s</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>"""
+            .formatted(use, encodeCertificate(certificate));
+    }
+
+    private static String encodeCertificate(X509Certificate certificate) throws GeneralSecurityException {
+        Base64.Encoder encoder = Base64.getEncoder();
+
+        return encoder.encodeToString(certificate.getEncoded());
+    }
+
     private String getMetadata() {
-        String encodedCertificate;
-
-        try {
-            Base64.Encoder encoder = Base64.getEncoder();
-
-            encodedCertificate = encoder.encodeToString(certificate.getEncoded());
-        } catch (GeneralSecurityException generalSecurityException) {
-            throw new IllegalStateException(generalSecurityException);
-        }
-
         return """
             <md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" entityID="%1$s"><md:IDPSSODescriptor
                 WantAuthnRequestsSigned="true"
-                protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol"><md:KeyDescriptor use="signing"
-                ><ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:X509Data><ds:X509Certificate
-                >%2$s</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor><md:SingleSignOnService
+                protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">%2$s<md:SingleSignOnService
                 Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="%1$s/saml"
-                /></md:IDPSSODescriptor></md:EntityDescriptor>
+                /></md:IDPSSODescriptor>%3$s</md:EntityDescriptor>
             """
-            .formatted(getIssuer(), encodedCertificate);
+            .formatted(getIssuer(), metadataKeyDescriptors, otherMetadataDescriptors);
     }
 
     private String getTokenResponse() {

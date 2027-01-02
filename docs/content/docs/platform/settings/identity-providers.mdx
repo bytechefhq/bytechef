@@ -44,19 +44,20 @@ The dialog is titled **Add Identity Provider** (or **Edit Identity Provider**) a
 | **Client ID** / **Client Secret** | OIDC | OAuth client credentials. The secret can be left blank on edit to keep the current one. |
 | **Scopes** | OIDC | Requested scopes, e.g. `openid,profile,email`. |
 | **Metadata URI** | SAML | IdP metadata URL used to auto-configure endpoints and certificates. |
-| **Signing Certificate (optional)** | SAML | PEM certificate, when the metadata does not carry one. |
-| **NameID Format (optional)** | SAML | Email Address, Unspecified, Persistent, Transient, or **Default (from metadata)**. |
+| **Signing Certificate (optional)** | SAML | X.509 certificate that verifies the SAML response, for metadata that does not contain one. When the metadata contains a signing certificate, ByteChef uses that one. |
+| **NameID Format (optional)** | SAML | Email Address, Unspecified, Persistent, Transient, or **Default**. The sign-in request asks the IdP for this format. With **Default**, the IdP chooses. When the NameID is not an email address, the IdP has to send the email as the attribute `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress`. |
 | **Email Domains** | Both | Domains that route users to this provider at login, added and removed as chips. Only users whose email address is in one of these domains can sign in through the provider, so a provider without domains lets nobody in. |
 | **Default Role** | Both | `ROLE_USER` or `ROLE_ADMIN`, granted to users created through this provider. |
 
-Four checkboxes control behavior:
+Three checkboxes control behavior:
 
 | Checkbox | Description |
 |---|---|
 | **Auto-provision users on first SSO login** | Creates a ByteChef account, with the **Default Role**, the first time an unknown user signs in through the provider. |
 | **Enforce SSO (block password login for matching domains)** | Users whose email domain is listed in **Email Domains** cannot sign in with a password. |
 | **Enabled** | Turns the provider on or off without deleting it. |
-| **Require MFA (policy only)** | Stores an MFA policy flag. The **MFA Method** selector (TOTP or Email) is disabled, and the flag is not enforced. |
+
+To ask for a second factor at SSO sign-in, turn on multi-factor authentication in your IdP. ByteChef does not ask for a second factor of its own after an SSO sign-in.
 
 ### Addresses for your IdP
 
