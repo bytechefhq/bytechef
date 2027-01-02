@@ -123,7 +123,8 @@ docker exec bytechef env | grep BYTECHEF_MAIL
 `BYTECHEF_MAIL_HOST` defaults to `localhost` on port `25`, so an instance with no mail settings tries
 to deliver to a mail server inside its own container and the send fails in the log. When the host is
 set to an empty value, the server skips sending and logs `Mail server is not configured, not sending
-mails`; the user sees no error in either case. See [Environment Variables](/platform/use-bytechef/self-hosted/configuration/environment-variables#mail-configuration)
+mails`. The user sees no error in either case, except that an invitation or a change of the profile
+email reports a failed send. See [Environment Variables](/platform/use-bytechef/self-hosted/configuration/environment-variables#mail-configuration)
 for the full set.
 
 ### OAuth2 callbacks fail

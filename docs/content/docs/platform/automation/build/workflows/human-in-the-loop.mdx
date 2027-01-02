@@ -389,7 +389,7 @@ The **Ask User Question Tool** never fails the run. The agent is told that the q
 
 ### What to know before you rely on the list
 
-- **List only emails that have an account.** Users can change the email of their own account to any address that no account uses. If you list an address without an account, another user could take it.
+- **List only emails that have an account.** Users can change the email of their own account to any address that no account uses. If you list an address without an account, another user could take it. When the deployment requires email activation, that user first has to open a link sent to the address.
 - **Do not replace the connection of a channel while a request waits.** ByteChef accepts a press in Slack, Telegram, WhatsApp and Microsoft Teams Bot only through the connection that sent the request. After a swap, the presses are refused. People with a ByteChef entry can still answer on the page.
 - **Whoever can edit the connection of a channel is trusted.** Such a person can change which app or bot the answers come from.
 - **An empty list in the JSON of a workflow does not last.** If you write `respondents: []` by hand, the step fails as described above. But the empty list is removed the next time someone edits the step in the editor, and then anyone can answer.
