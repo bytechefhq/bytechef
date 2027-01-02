@@ -12,4 +12,8 @@ export default function invalidateSkillQueries(queryClient: QueryClient) {
     void queryClient.invalidateQueries({queryKey: ['aiSkillTags']});
     void queryClient.invalidateQueries({queryKey: ['aiSkillFilePaths']});
     void queryClient.invalidateQueries({queryKey: ['aiSkillFileContent']});
+    void queryClient.invalidateQueries({queryKey: ['aiSkillVersions']});
+    void queryClient.invalidateQueries({queryKey: ['aiSkillVersionFiles']});
+    void queryClient.invalidateQueries({queryKey: ['aiSkillVersionFileContent']});
+    void queryClient.invalidateQueries({queryKey: ['aiSkillUsages']});
 }

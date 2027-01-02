@@ -76,6 +76,11 @@ public class ProjectWorkflowServiceImpl implements ProjectWorkflowService {
     }
 
     @Override
+    public List<String> getDraftWorkflowIds() {
+        return projectWorkflowRepository.findAllDraftWorkflowIds();
+    }
+
+    @Override
     public ProjectWorkflow getLastProjectWorkflow(long projectId, String workflowUuid) {
         return projectWorkflowRepository.findLastByProjectIdAndUuid(projectId, UUID.fromString(workflowUuid))
             .orElseThrow(() -> new IllegalArgumentException("No workflow found for project id " + projectId));

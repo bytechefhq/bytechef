@@ -67,7 +67,7 @@ Click any skill to open the **detail view**. The detail view contains:
 
 - A **Files** tree on the left showing every file and folder in the skill archive. The **Add file** button adds a file by **File Path** (for example `scripts/extract.py`), and each file has a remove action that asks for confirmation.
 - A content viewer and editor on the right, with syntax highlighting for code files and a rendered preview for `.md` files. Markdown files show their YAML frontmatter as a metadata table above the rendered body.
-- A page-header toolbar with the **Preview / Source** toggle, **Save**, **Open Copilot**, and a **⋮** menu containing **Download Skill** and **Delete Skill**.
+- A page-header toolbar with the **Preview / Source** toggle, **Save**, **Open Copilot**, and a **⋮** menu containing **Download Skill**, **Version history** and **Delete Skill**.
 
 ![Skill detail view showing file tree, rendered markdown, and the page-header toolbar](skills/skills-detail-view.png)
 
@@ -105,6 +105,24 @@ To move a published workflow to the new text, publish the project again and chan
 
 Code workflows have one exception. A skill that is named inside the code of a code workflow always follows its latest version, also after you publish.
 
+### Version History
+
+Every change to the files, the name or the description of a skill creates a new version. Tags are not part of a version. Choose **Version history** in the **⋮** menu of a skill, in the list or on the detail page, to see its versions with their author and date, the newest first.
+
+![Version history of a skill, with one version expanded and the workflows that use the skill](skills/skills-version-history.png)
+
+Expand a version to see which files changed since the version before it, and click a file to see the difference. The **⋮** menu of a version has these actions:
+
+| Action | Description |
+|---|---|
+| **Compare with latest** | Shows the added, removed and changed files side by side. You can choose any two versions in the dialog. A binary file, or a file over 10 MB, is only marked as changed. |
+| **Restore** | Creates a new latest version with the files, name and description of the chosen version. No version is lost. If another skill uses the old name by now, the skill keeps its current name. |
+| **Delete** | Deletes one version. Published workflows that use it keep working. The latest version cannot be deleted. |
+
+![Compare versions dialog showing the changed files and the difference in SKILL.md](skills/skills-version-compare.png)
+
+**Used by**, below the versions, lists the published workflows and drafts that use the skill, and the version each one runs. **Behind the latest** marks a published workflow that runs an older version. Publish its project again and change its deployment to the new version to move to the latest one. Older published versions of the project stay in the list, because a deployment can still run them. Workflows you have no access to are only counted.
+
 ### Skill Actions
 
 Each skill in the list has a **⋮ menu** with the following actions:
@@ -113,13 +131,14 @@ Each skill in the list has a **⋮ menu** with the following actions:
 |---|---|
 | **Download** | Download the skill as a `.skill` file (ZIP archive). |
 | **Edit** | Change the skill's name and description through a dialog. |
+| **Version history** | See, compare and restore the versions of the skill, and see where it is used. See [Version history](#version-history). |
 | **Delete** | Remove the skill from the list (confirmation dialog). Published workflows that use it keep working. See [Deleting a skill](#deleting-a-skill). |
 
-The same actions are available on the detail page header - **Download** and **Delete** live under the **⋮ menu** next to **Save** and **Open Copilot**.
+The same actions are available on the detail page header - **Download**, **Version history** and **Delete** live under the **⋮ menu** next to **Save** and **Open Copilot**.
 
 ### Deleting a Skill
 
-You cannot bring a deleted skill back, and its name becomes free for a new skill. What happens to a workflow that uses the skill depends on its state:
+You cannot bring a deleted skill back, and its name becomes free for a new skill. The confirmation dialog lists the workflows that use the skill. What happens to such a workflow depends on its state:
 
 - **Published workflows** keep running with the version they were published with.
 - **Drafts** fail when you test them, with an error that says the skill was not found. You cannot publish the project until you remove the skill from the step named in the error message.
@@ -180,7 +199,7 @@ The same AI Copilot you use in the workflow editor is available on the Skills pa
 
 ### Ask Mode
 
-Read-only. The Ask agent exposes only the four read methods of the Skills toolset (`getAiSkill`, `getAiSkills`, `getAiSkillFilePaths`, `getAiSkillFileContent`) and is scoped to *explaining* and *auditing* skills:
+Read-only. The Ask agent exposes only the five read methods of the Skills toolset (`getAiSkill`, `getAiSkills`, `getAiSkillFilePaths`, `getAiSkillFileContent`, `getAiSkillVersions`) and is scoped to *explaining* and *auditing* skills:
 
 - Summarize what a skill does.
 - Diff an attached SKILL.md against the agentskills.io format.
@@ -191,7 +210,7 @@ Ask mode refuses mutations and directs you to BUILD mode when you ask it to chan
 
 ### Build Mode
 
-Full read/write. The Build agent has the entire Skills toolset - create, update content, update metadata, delete - plus the read methods. Build mode is what powers **Create With AI** and what opens when you click the **Open Copilot** button from a skill's detail page.
+Full read/write. The Build agent has the entire Skills toolset - create, update content, update metadata, restore a version, delete - plus the read methods. Build mode is what powers **Create With AI** and what opens when you click the **Open Copilot** button from a skill's detail page.
 
 Both agents are **context-aware**: when you have a skill open in the detail view, the client injects `currentSelectedSkillId` and `currentSelectedSkillName` into every chat turn. Saying "explain this skill" or "tighten the description" works without naming the skill - the Copilot resolves "this" against the currently-viewed skill.
 
@@ -334,7 +353,7 @@ Each skill should cover a single domain or topic. Smaller, focused skills are ea
 
 ### Edit Inline, Download for Backup
 
-For day-to-day tweaks, edit the SKILL.md directly in the detail view. Frontmatter changes are saved to the skill metadata on save. Use **Download Skill** to take a snapshot before risky edits or to store an offline backup in version control.
+For day-to-day tweaks, edit the SKILL.md directly in the detail view. Frontmatter changes are saved to the skill metadata on save. ByteChef keeps every version, so you can [restore an earlier one](#version-history) after a bad edit. Use **Download Skill** to store an offline backup in version control.
 
 ### Update Regularly
 

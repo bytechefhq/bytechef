@@ -35,6 +35,9 @@ import org.springframework.core.io.ByteArrayResource;
  */
 public final class AiSkillReferenceCollector {
 
+    private static final String CLAUDE_CODE = "claudeCode";
+    private static final String SKILLS_TOOL = "skillsTool";
+
     private AiSkillReferenceCollector() {
     }
 
@@ -59,6 +62,10 @@ public final class AiSkillReferenceCollector {
         } catch (Exception exception) {
             throw new IllegalStateException("Unable to read the workflow definition", exception);
         }
+    }
+
+    public static boolean mayContainReferences(String definition) {
+        return definition.contains(SKILLS_TOOL) || definition.contains(CLAUDE_CODE);
     }
 
     private static void collectFromValue(
@@ -102,8 +109,8 @@ public final class AiSkillReferenceCollector {
         String componentName = typeParts[0];
         String operationName = typeParts[2];
 
-        return (componentName.equals("aiAgentUtils") && operationName.equals("skillsTool")) ||
-            (componentName.equals("claudeCode") && operationName.equals("chat"));
+        return (componentName.equals("aiAgentUtils") && operationName.equals(SKILLS_TOOL)) ||
+            (componentName.equals(CLAUDE_CODE) && operationName.equals("chat"));
     }
 
     private static void collectFromSkillUser(

@@ -19,6 +19,12 @@ vi.mock('@/pages/automation/ai/skills/components/AiSkillListItemTagList', () => 
     default: () => <div data-testid="tag-list" />,
 }));
 
+vi.mock('@/pages/automation/ai/skills/components/AiSkillVersionHistorySheet', () => ({
+    default: ({skillId, unsavedChanges}: {skillId: string; unsavedChanges?: boolean}) => (
+        <div data-testid="version-history">{`${skillId}|${!!unsavedChanges}`}</div>
+    ),
+}));
+
 vi.mock('react-router-dom', async (importOriginal) => ({
     ...(await importOriginal<typeof import('react-router-dom')>()),
     useNavigate: () => navigateMock,
@@ -112,6 +118,17 @@ describe('AiSkillListItem', () => {
         await userEvent.click(screen.getByRole('menuitem', {name: 'Delete'}));
 
         expect(screen.getByTestId('delete-dialog')).toBeInTheDocument();
+    });
+
+    it('opens the version history when Version history is clicked', async () => {
+        renderListItem();
+
+        await openRowMenu();
+
+        await userEvent.click(screen.getByRole('menuitem', {name: 'Version history'}));
+
+        expect(screen.getByTestId('version-history')).toHaveTextContent('7|false');
+        expect(navigateMock).not.toHaveBeenCalled();
     });
 
     it('does not open the skill detail when a menu row is clicked', async () => {

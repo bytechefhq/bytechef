@@ -117,6 +117,11 @@ public class RemoteProjectWorkflowServiceClient implements ProjectWorkflowServic
     }
 
     @Override
+    public List<String> getDraftWorkflowIds() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public ProjectWorkflow getLastProjectWorkflow(long projectId, String workflowUuid) {
         throw new UnsupportedOperationException();
     }

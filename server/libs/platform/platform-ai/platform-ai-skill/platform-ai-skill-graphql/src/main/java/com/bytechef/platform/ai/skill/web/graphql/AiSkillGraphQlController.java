@@ -17,9 +17,15 @@
 package com.bytechef.platform.ai.skill.web.graphql;
 
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
+import com.bytechef.platform.ai.skill.dto.AiSkillUsagesDTO;
+import com.bytechef.platform.ai.skill.dto.AiSkillVersionFileDTO;
 import com.bytechef.platform.ai.skill.facade.AiSkillApiFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionFacade.RestoreResult;
 import com.bytechef.platform.tag.domain.Tag;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +67,36 @@ class AiSkillGraphQlController {
     @QueryMapping
     String aiSkillFileContent(@Argument long id, @Argument String path) {
         return aiSkillApiFacade.getAiSkillFileContent(id, path);
+    }
+
+    @QueryMapping
+    AiSkillUsagesDTO aiSkillUsages(@Argument long id, @Argument @Nullable Integer version) {
+        return aiSkillApiFacade.getAiSkillUsages(id, version);
+    }
+
+    @QueryMapping
+    String aiSkillVersionFileContent(@Argument long id, @Argument int version, @Argument String path) {
+        return aiSkillApiFacade.getAiSkillVersionFileContent(id, version, path);
+    }
+
+    @QueryMapping
+    List<AiSkillVersionFileDTO> aiSkillVersionFiles(@Argument long id, @Argument int version) {
+        return aiSkillApiFacade.getAiSkillVersionFiles(id, version);
+    }
+
+    @QueryMapping
+    List<AiSkillVersionModel> aiSkillVersions(@Argument long id) {
+        List<AiSkillVersionModel> aiSkillVersionModels = new ArrayList<>();
+
+        for (AiSkillVersion aiSkillVersion : aiSkillApiFacade.getAiSkillVersions(id)) {
+            aiSkillVersionModels.add(
+                new AiSkillVersionModel(
+                    aiSkillVersion.getVersion(), aiSkillVersion.getName(), aiSkillVersion.getDescription(),
+                    aiSkillVersion.getRestoredFromVersion(), aiSkillVersion.getCreatedBy(),
+                    aiSkillVersion.getCreatedDate(), aiSkillVersionModels.isEmpty()));
+        }
+
+        return aiSkillVersionModels;
     }
 
     @MutationMapping
@@ -118,6 +154,18 @@ class AiSkillGraphQlController {
         return true;
     }
 
+    @MutationMapping
+    boolean deleteAiSkillVersion(@Argument long id, @Argument int version) {
+        aiSkillApiFacade.deleteAiSkillVersion(id, version);
+
+        return true;
+    }
+
+    @MutationMapping
+    RestoreResult restoreAiSkillVersion(@Argument long id, @Argument int version) {
+        return aiSkillApiFacade.restoreAiSkillVersion(id, version);
+    }
+
     @QueryMapping
     List<Tag> aiSkillTags() {
         return aiSkillApiFacade.getAiSkillTags();
@@ -147,6 +195,11 @@ class AiSkillGraphQlController {
         // The parent skill was already authorized by whichever query produced it; resolving its tag ids
         // needs no additional per-skill check.
         return aiSkillApiFacade.getTags(aiSkill.getTagIds());
+    }
+
+    record AiSkillVersionModel(
+        int version, String name, @Nullable String description, @Nullable Integer restoredFromVersion, String createdBy,
+        Instant createdDate, boolean latest) {
     }
 
     record TagInput(@Nullable Long id, String name) {

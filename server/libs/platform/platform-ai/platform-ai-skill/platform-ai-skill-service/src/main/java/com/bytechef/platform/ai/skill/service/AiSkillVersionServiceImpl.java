@@ -138,6 +138,12 @@ class AiSkillVersionServiceImpl implements AiSkillVersionService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<WorkflowAiSkillVersion> getWorkflowVersions(long aiSkillId) {
+        return workflowAiSkillVersionRepository.findAllByAiSkillId(aiSkillId);
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public AiSkill lockAiSkill(long id) {
         return aiSkillRepository.findIdForUpdate(id)
@@ -158,6 +164,17 @@ class AiSkillVersionServiceImpl implements AiSkillVersionService {
         }
 
         return existingIds;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void markVersionDeleted(long id) {
+        AiSkillVersion aiSkillVersion = aiSkillVersionRepository.findById(id)
+            .orElseThrow(() -> new IllegalArgumentException("AiSkillVersion not found with id: " + id));
+
+        aiSkillVersion.setDeleted(true);
+
+        aiSkillVersionRepository.save(aiSkillVersion);
     }
 
     @Override

@@ -26,6 +26,23 @@ describe('invalidateSkillQueries', () => {
         );
     });
 
+    it('invalidates the versions and usages of a skill', () => {
+        const queryClient = new QueryClient();
+
+        const queryKeys = [
+            ['aiSkillVersions', {id: '1'}],
+            ['aiSkillVersionFiles', {id: '1', version: 1}],
+            ['aiSkillVersionFileContent', {id: '1', path: 'SKILL.md', version: 1}],
+            ['aiSkillUsages', {id: '1'}],
+        ];
+
+        queryKeys.forEach((queryKey) => queryClient.setQueryData(queryKey, {}));
+
+        invalidateSkillQueries(queryClient);
+
+        queryKeys.forEach((queryKey) => expect(queryClient.getQueryState(queryKey)?.isInvalidated).toBe(true));
+    });
+
     it('does not invalidate unrelated queries', () => {
         const queryClient = new QueryClient();
 

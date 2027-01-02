@@ -77,6 +77,11 @@ public class IntegrationWorkflowServiceImpl implements IntegrationWorkflowServic
     }
 
     @Override
+    public List<String> getDraftWorkflowIds() {
+        return integrationWorkflowRepository.findAllDraftWorkflowIds();
+    }
+
+    @Override
     public IntegrationWorkflow getIntegrationWorkflow(long id) {
         return integrationWorkflowRepository.findById(id)
             .orElseThrow(() -> new IllegalArgumentException("IntegrationWorkflow not found for id: " + id));
@@ -150,6 +155,15 @@ public class IntegrationWorkflowServiceImpl implements IntegrationWorkflowServic
     public IntegrationWorkflow getWorkflowIntegrationWorkflow(String workflowId) {
         return integrationWorkflowRepository.findByWorkflowId(workflowId)
             .orElseThrow(() -> new IllegalArgumentException("Workflow not found for id: " + workflowId));
+    }
+
+    @Override
+    public List<IntegrationWorkflow> getWorkflowIntegrationWorkflows(List<String> workflowIds) {
+        if (workflowIds.isEmpty()) {
+            return List.of();
+        }
+
+        return integrationWorkflowRepository.findAllByWorkflowIdIn(workflowIds);
     }
 
     @Override

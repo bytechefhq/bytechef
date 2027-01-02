@@ -19,6 +19,7 @@ package com.bytechef.platform.ai.skill.service;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
+import com.bytechef.platform.ai.skill.domain.WorkflowAiSkillVersion;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -41,9 +42,13 @@ public interface AiSkillVersionService {
 
     List<AiSkillVersion> getVersions(long aiSkillId);
 
+    List<WorkflowAiSkillVersion> getWorkflowVersions(long aiSkillId);
+
     AiSkill lockAiSkill(long id);
 
     Set<Long> lockExistingAiSkills(Collection<Long> ids);
+
+    void markVersionDeleted(long id);
 
     void recordVersion(String workflowId, long aiSkillId, @Nullable Integer pinnedVersion);
 }

@@ -10,6 +10,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import AiSkillDeleteAlertDialog from '@/pages/automation/ai/skills/components/AiSkillDeleteAlertDialog';
 import AiSkillEditDialog from '@/pages/automation/ai/skills/components/AiSkillEditDialog';
 import AiSkillListItemTagList from '@/pages/automation/ai/skills/components/AiSkillListItemTagList';
+import AiSkillVersionHistorySheet from '@/pages/automation/ai/skills/components/AiSkillVersionHistorySheet';
 import useAiSkillListItem from '@/pages/automation/ai/skills/hooks/useAiSkillListItem';
 import {
     LIST_ROW_CLASS_NAME,
@@ -23,7 +24,7 @@ import isCollapsibleRowClick, {
 } from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
 import {AiSkill} from '@/shared/middleware/graphql';
 import {format} from 'date-fns';
-import {DownloadIcon, EllipsisVerticalIcon, PencilIcon, Trash2Icon} from 'lucide-react';
+import {DownloadIcon, EllipsisVerticalIcon, HistoryIcon, PencilIcon, Trash2Icon} from 'lucide-react';
 import {twMerge} from 'tailwind-merge';
 
 import {AI_SKILL_ROW_AREA_CLASS_NAMES, AI_SKILL_ROW_GRID_CLASS_NAME} from './aiSkillRowGrid';
@@ -46,8 +47,10 @@ const AiSkillRow2 = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillRow2Prop
         isDeletePending,
         setShowDeleteDialog,
         setShowEditDialog,
+        setShowVersionHistory,
         showDeleteDialog,
         showEditDialog,
+        showVersionHistory,
     } = useAiSkillListItem({deleteSkill, onDownload, onUpdate, skill});
 
     const modifiedDate = skill.lastModifiedDate ? new Date(skill.lastModifiedDate) : undefined;
@@ -124,6 +127,12 @@ const AiSkillRow2 = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillRow2Prop
                                 onClick={() => setShowEditDialog(true)}
                             />
 
+                            <DropdownMenuItem
+                                icon={<HistoryIcon />}
+                                label="Version history"
+                                onClick={() => setShowVersionHistory(true)}
+                            />
+
                             <DropdownMenuSeparator />
 
                             <DropdownMenuItem
@@ -142,6 +151,7 @@ const AiSkillRow2 = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillRow2Prop
                     isPending={isDeletePending}
                     onClose={() => setShowDeleteDialog(false)}
                     onDelete={handleDeleteClick}
+                    skillId={skill.id}
                 />
             )}
 
@@ -151,6 +161,14 @@ const AiSkillRow2 = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillRow2Prop
                     currentName={skill.name}
                     onClose={() => setShowEditDialog(false)}
                     onSave={handleEditSave}
+                />
+            )}
+
+            {showVersionHistory && (
+                <AiSkillVersionHistorySheet
+                    onClose={() => setShowVersionHistory(false)}
+                    skillId={skill.id}
+                    skillName={skill.name}
                 />
             )}
         </li>

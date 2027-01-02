@@ -50,3 +50,18 @@ it('keeps the draft when it is not known whether the draft has unpublished chang
 
     expect(screen.getByText('V5')).toBeInTheDocument();
 });
+
+it('shows the given summary instead of the status', () => {
+    render(
+        <VersionHistoryTimeline
+            ariaLabel="Skill versions"
+            items={[publishedItem]}
+            renderChanges={() => null}
+            renderSummary={({version}) => <span>{`Summary of ${version}`}</span>}
+        />
+    );
+
+    expect(screen.getByText('Summary of 4')).toBeInTheDocument();
+    expect(screen.queryByText('Published')).not.toBeInTheDocument();
+    expect(screen.getByText('First release')).toBeInTheDocument();
+});

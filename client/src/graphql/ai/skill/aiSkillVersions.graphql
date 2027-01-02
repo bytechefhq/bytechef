@@ -1,0 +1,11 @@
+query aiSkillVersions($id: ID!) {
+    aiSkillVersions(id: $id) {
+        version
+        name
+        description
+        restoredFromVersion
+        createdBy
+        createdDate
+        latest
+    }
+}

@@ -193,9 +193,12 @@ describe('AiSkills', () => {
         const onDelete = vi.fn();
         const onDownload = vi.fn();
         const onSave = vi.fn();
+        const onVersionHistory = vi.fn();
 
         const openMoreActionsMenu = async () => {
-            useAiSkillDetailToolbarStore.setState({handlers: {onCopilot, onDelete, onDownload, onSave}});
+            useAiSkillDetailToolbarStore.setState({
+                handlers: {onCopilot, onDelete, onDownload, onSave, onVersionHistory},
+            });
             useAiSkillsStore.setState({selectedSkillId: '42', skillsView: 'detail'});
 
             renderPage(`${LIST_PATH}/42`);
@@ -219,6 +222,14 @@ describe('AiSkills', () => {
             await userEvent.click(screen.getByRole('menuitem', {name: 'Download Skill'}));
 
             expect(onDownload).toHaveBeenCalledTimes(1);
+        });
+
+        it('opens the version history when Version history is clicked', async () => {
+            await openMoreActionsMenu();
+
+            await userEvent.click(screen.getByRole('menuitem', {name: 'Version history'}));
+
+            expect(onVersionHistory).toHaveBeenCalledTimes(1);
         });
 
         it('deletes the skill when Delete Skill is clicked', async () => {

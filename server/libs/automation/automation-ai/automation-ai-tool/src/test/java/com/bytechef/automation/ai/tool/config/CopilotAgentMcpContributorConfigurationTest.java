@@ -101,7 +101,8 @@ class CopilotAgentMcpContributorConfigurationTest {
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .containsExactlyInAnyOrder(
-                "getAiSkills", "getAiSkill", "getAiSkillFilePaths", "getAiSkillFileContent", "authorSkill");
+                "getAiSkills", "getAiSkill", "getAiSkillFilePaths", "getAiSkillFileContent", "getAiSkillVersions",
+                "authorSkill");
     }
 
     @Test

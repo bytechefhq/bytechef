@@ -10,10 +10,11 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import AiSkillDeleteAlertDialog from '@/pages/automation/ai/skills/components/AiSkillDeleteAlertDialog';
 import AiSkillEditDialog from '@/pages/automation/ai/skills/components/AiSkillEditDialog';
 import AiSkillListItemTagList from '@/pages/automation/ai/skills/components/AiSkillListItemTagList';
+import AiSkillVersionHistorySheet from '@/pages/automation/ai/skills/components/AiSkillVersionHistorySheet';
 import useAiSkillListItem from '@/pages/automation/ai/skills/hooks/useAiSkillListItem';
 import {AiSkill} from '@/shared/middleware/graphql';
 import {handleActivationKeyDown} from '@/shared/util/keyboard-utils';
-import {DownloadIcon, EllipsisVerticalIcon, PencilIcon, TrashIcon} from 'lucide-react';
+import {DownloadIcon, EllipsisVerticalIcon, HistoryIcon, PencilIcon, TrashIcon} from 'lucide-react';
 
 interface AiSkillListItemProps {
     deleteSkill: (id: string) => Promise<void>;
@@ -31,8 +32,10 @@ const AiSkillListItem = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillList
         isDeletePending,
         setShowDeleteDialog,
         setShowEditDialog,
+        setShowVersionHistory,
         showDeleteDialog,
         showEditDialog,
+        showVersionHistory,
     } = useAiSkillListItem({deleteSkill, onDownload, onUpdate, skill});
 
     return (
@@ -96,6 +99,12 @@ const AiSkillListItem = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillList
                                 onClick={() => setShowEditDialog(true)}
                             />
 
+                            <DropdownMenuItem
+                                icon={<HistoryIcon />}
+                                label="Version history"
+                                onClick={() => setShowVersionHistory(true)}
+                            />
+
                             <DropdownMenuSeparator />
 
                             <DropdownMenuItem
@@ -114,6 +123,7 @@ const AiSkillListItem = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillList
                     isPending={isDeletePending}
                     onClose={() => setShowDeleteDialog(false)}
                     onDelete={handleDeleteClick}
+                    skillId={skill.id}
                 />
             )}
 
@@ -123,6 +133,14 @@ const AiSkillListItem = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillList
                     currentName={skill.name}
                     onClose={() => setShowEditDialog(false)}
                     onSave={handleEditSave}
+                />
+            )}
+
+            {showVersionHistory && (
+                <AiSkillVersionHistorySheet
+                    onClose={() => setShowVersionHistory(false)}
+                    skillId={skill.id}
+                    skillName={skill.name}
                 />
             )}
         </>

@@ -5,6 +5,7 @@ interface ToolbarHandlersI {
     onDelete: () => void;
     onDownload: () => void;
     onSave: () => Promise<void>;
+    onVersionHistory: () => void;
 }
 
 export type ViewModeType = 'preview' | 'source';

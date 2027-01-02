@@ -3,6 +3,7 @@ import Button from '@/components/Button/Button';
 import LoadingIcon from '@/components/LoadingIcon';
 import AiSkillDeleteAlertDialog from '@/pages/automation/ai/skills/components/AiSkillDeleteAlertDialog';
 import AiSkillFileAddDialog from '@/pages/automation/ai/skills/components/AiSkillFileAddDialog';
+import AiSkillVersionHistorySheet from '@/pages/automation/ai/skills/components/AiSkillVersionHistorySheet';
 import useAiSkillDetail, {
     type FileTreeNodeI,
     buildFileTree,
@@ -248,6 +249,7 @@ export const AiSkillFileContent = ({selectedFilePath, ...props}: AiSkillFileCont
 const AiSkillDetailRoute = () => {
     const [showAddFileDialog, setShowAddFileDialog] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+    const [showVersionHistory, setShowVersionHistory] = useState(false);
     const [fileToRemove, setFileToRemove] = useState<string | null>(null);
     const [isContentDirty, setIsContentDirty] = useState(false);
 
@@ -275,6 +277,7 @@ const AiSkillDetailRoute = () => {
         handleDownload,
         handleFileSelect,
         handleRemoveFile,
+        handleRestored,
         handleSaveContent,
         isFileContentLoading,
         isMarkdown,
@@ -312,6 +315,7 @@ const AiSkillDetailRoute = () => {
             onDelete: () => setShowDeleteDialog(true),
             onDownload: handleDownload,
             onSave: save,
+            onVersionHistory: () => setShowVersionHistory(true),
         });
     }, [handleDownload, handleSaveContent, setCopilotPanelOpen, setContext, setHandlers]);
 
@@ -397,6 +401,17 @@ const AiSkillDetailRoute = () => {
 
                         await handleDelete();
                     }}
+                    skillId={skill.id}
+                />
+            )}
+
+            {showVersionHistory && (
+                <AiSkillVersionHistorySheet
+                    onClose={() => setShowVersionHistory(false)}
+                    onRestored={handleRestored}
+                    skillId={skill.id}
+                    skillName={skill.name}
+                    unsavedChanges={isContentDirty}
                 />
             )}
 

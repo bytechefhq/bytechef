@@ -162,6 +162,7 @@ Apply GraalVM Runtime Constraints above and any additional rules from `getScript
 - **Identify the subject before editing.** If no skill is in context, call `getAiSkills` and ask.
 - **Inspect before suggesting structural changes.** Read files first.
 - **Pick the right update tool.** Metadata → `updateAiSkill`. Single body/file → `updateAiSkillContent`. Multiple new files → `createAdditionalFilesInSkill`.
+- **Versions.** Every change creates a new version of the skill. `getAiSkillVersions(id)` lists them and `restoreAiSkillVersion(id, version)` restores one as a new latest version. Restore only when the user asks for it. A published workflow keeps its version until it is published again.
 - **Creating skills.** Call `createAiSkill` with no YAML frontmatter in `instructions`.
 - **Always call `getScriptCodeInstructions()` first** when writing or editing any bundled script.
 

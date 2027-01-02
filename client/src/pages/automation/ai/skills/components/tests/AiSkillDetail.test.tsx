@@ -24,6 +24,7 @@ const aiSkillDetailHookMock = vi.fn(() => ({
     handleDownload: vi.fn(),
     handleFileSelect: vi.fn(),
     handleRemoveFile,
+    handleRestored: vi.fn(),
     handleSaveContent: vi.fn(),
     isFileContentLoading: false,
     isMarkdown: false,
@@ -62,8 +63,18 @@ vi.mock('@/shared/middleware/graphql', async () => {
         useAiSkillFileContentQuery: vi.fn(() => ({data: undefined, isLoading: false})),
         useAiSkillFilePathsQuery: vi.fn(() => ({data: {aiSkillFilePaths: []}})),
         useAiSkillQuery: vi.fn(() => ({data: {aiSkill: {description: null, id: '7', name: 'Test skill'}}})),
+        useAiSkillUsagesQuery: vi.fn(() => ({
+            data: {aiSkillUsages: {drafts: [], hiddenDraftCount: 0, hiddenPublishedCount: 0, published: []}},
+            isFetching: false,
+        })),
     };
 });
+
+vi.mock('@/pages/automation/ai/skills/components/AiSkillVersionHistorySheet', () => ({
+    default: ({skillId, unsavedChanges}: {skillId: string; unsavedChanges?: boolean}) => (
+        <div data-testid="version-history">{`${skillId}|${!!unsavedChanges}`}</div>
+    ),
+}));
 
 describe('AiSkillDetail', () => {
     beforeEach(() => {
@@ -104,6 +115,18 @@ describe('AiSkillDetail', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('opens the version history from the toolbar', () => {
+        mockLoadedSkill();
+
+        render(<AiSkillDetail />);
+
+        expect(screen.queryByTestId('version-history')).not.toBeInTheDocument();
+
+        act(() => useAiSkillDetailToolbarStore.getState().handlers?.onVersionHistory());
+
+        expect(screen.getByTestId('version-history')).toHaveTextContent('7|false');
     });
 
     it('leaves the Copilot sidebar closed when a skill page opens', () => {

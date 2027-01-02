@@ -4,6 +4,10 @@ extend type Query {
     aiSkillFilePaths(id: ID!): [String!]!
     aiSkillFileContent(id: ID!, path: String!): String!
     aiSkillTags: [Tag!]!
+    aiSkillUsages(id: ID!, "Limits the usages to one version of the skill" version: Int): AiSkillUsages!
+    aiSkillVersionFileContent(id: ID!, version: Int!, path: String!): String!
+    aiSkillVersionFiles(id: ID!, version: Int!): [AiSkillVersionFile!]!
+    aiSkillVersions(id: ID!): [AiSkillVersion!]!
 }
 
 extend type Mutation {
@@ -14,6 +18,8 @@ extend type Mutation {
     createAdditionalFilesInSkill(id: ID!, additionalFiles: Map!): AiSkill!
     removeFileInSkill(id: ID!, path: String!): AiSkill!
     deleteAiSkill(id: ID!): Boolean!
+    deleteAiSkillVersion(id: ID!, version: Int!): Boolean!
+    restoreAiSkillVersion(id: ID!, version: Int!): AiSkillRestoreResult!
     updateAiSkillTags(id: ID!, tags: [AiSkillTagInput!]): AiSkill!
 }
 
@@ -31,4 +37,47 @@ type AiSkill {
     createdDate: Long
     "Epoch milliseconds (UTC)"
     lastModifiedDate: Long
+}
+
+type AiSkillRestoreResult {
+    aiSkill: AiSkill!
+    "The latest version after the restore"
+    version: Int!
+    "True when another skill uses the name of the restored version"
+    nameKept: Boolean!
+}
+
+type AiSkillUsage {
+    workflowId: ID!
+    workflowLabel: String!
+    ownerType: String!
+    ownerName: String!
+    ownerVersion: Int!
+    aiSkillVersion: Int!
+    pinned: Boolean!
+    behind: Boolean!
+}
+
+type AiSkillUsages {
+    published: [AiSkillUsage!]!
+    hiddenPublishedCount: Int!
+    drafts: [AiSkillUsage!]!
+    hiddenDraftCount: Int!
+}
+
+type AiSkillVersion {
+    version: Int!
+    name: String!
+    description: String
+    restoredFromVersion: Int
+    createdBy: String!
+    "Epoch milliseconds (UTC)"
+    createdDate: Long!
+    latest: Boolean!
+}
+
+type AiSkillVersionFile {
+    path: String!
+    contentHash: String!
+    binary: Boolean!
 }

@@ -30,6 +30,16 @@ public interface IntegrationWorkflowRepository extends ListCrudRepository<Integr
 
     List<IntegrationWorkflow> findAllByIntegrationIdAndIntegrationVersion(long integrationId, int integrationVersion);
 
+    List<IntegrationWorkflow> findAllByWorkflowIdIn(List<String> workflowIds);
+
+    @Query("""
+        SELECT integration_workflow.workflow_id FROM integration_workflow
+        JOIN integration_version ON integration_version.integration_id = integration_workflow.integration_id
+        AND integration_version.version = integration_workflow.integration_version
+        WHERE integration_version.status = 0
+        """)
+    List<String> findAllDraftWorkflowIds();
+
     Optional<IntegrationWorkflow> findByIntegrationIdAndIntegrationVersionAndWorkflowId(
         long integrationId, int integrationVersion, String workflowId);
 

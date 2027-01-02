@@ -348,7 +348,7 @@ const AgentSettingsCard = ({
                         />
                     }
                     controlId="agent-settings-skill-management"
-                    description="Lets the agent create, update, and delete its own skills."
+                    description="Lets the agent create, update, and delete skills. A published agent uses its changes after you publish it again."
                     label="Skill management"
                 />
 

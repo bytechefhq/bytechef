@@ -46,6 +46,8 @@ public interface ProjectWorkflowService {
 
     Optional<String> fetchProjectWorkflowWorkflowId(long projectDeploymentId, String workflowUuid);
 
+    List<String> getDraftWorkflowIds();
+
     ProjectWorkflow getLastProjectWorkflow(long projectId, String workflowUuid);
 
     String getLastPublishedWorkflowId(String workflowUuid);

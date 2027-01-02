@@ -1,0 +1,7 @@
+query aiSkillVersionFiles($id: ID!, $version: Int!) {
+    aiSkillVersionFiles(id: $id, version: $version) {
+        path
+        contentHash
+        binary
+    }
+}

@@ -27,6 +27,7 @@ import {
     CodeIcon,
     DownloadIcon,
     EyeIcon,
+    HistoryIcon,
     MoreVerticalIcon,
     SaveIcon,
     SearchIcon,
@@ -153,6 +154,12 @@ const AiSkills = () => {
                             icon={<DownloadIcon />}
                             label="Download Skill"
                             onClick={handlers.onDownload}
+                        />
+
+                        <DropdownMenuItem
+                            icon={<HistoryIcon />}
+                            label="Version history"
+                            onClick={handlers.onVersionHistory}
                         />
 
                         <DropdownMenuSeparator />

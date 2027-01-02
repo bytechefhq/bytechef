@@ -90,6 +90,11 @@ public class RemoteIntegrationWorkflowServiceClient implements IntegrationWorkfl
     }
 
     @Override
+    public List<String> getDraftWorkflowIds() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public IntegrationWorkflow getIntegrationWorkflow(long id) {
         throw new UnsupportedOperationException();
     }
@@ -175,6 +180,11 @@ public class RemoteIntegrationWorkflowServiceClient implements IntegrationWorkfl
                     .build()));
 
         return embeddedConfigurationProtoMapper.toIntegrationWorkflow(remoteIntegrationWorkflow);
+    }
+
+    @Override
+    public List<IntegrationWorkflow> getWorkflowIntegrationWorkflows(List<String> workflowIds) {
+        throw new UnsupportedOperationException();
     }
 
     @Override
