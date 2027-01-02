@@ -4,6 +4,7 @@ import ProjectAppPublishReview, {
     SOURCE_REVIEW_POPOVER_CLASS_NAME,
 } from '@/pages/automation/apps/components/ProjectAppPublishReview';
 import useProjectAppPublishReview from '@/pages/automation/apps/hooks/useProjectAppPublishReview';
+import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
 import invalidateDataSyncQueries from '@/pages/automation/data-syncs/utils/invalidateDataSyncQueries';
 import useOpenSavedProjectDeployment from '@/pages/automation/project-deployments/hooks/useOpenSavedProjectDeployment';
 import ProjectDeploymentsSheet, {
@@ -62,7 +63,7 @@ const ProjectPublishDeployButtons = ({onBeforePublish, project}: ProjectPublishD
             void queryClient.invalidateQueries({queryKey: ProjectKeys.project(project.id!)});
             void queryClient.invalidateQueries({queryKey: ProjectVersionKeys.projectProjectVersions(project.id!)});
             void queryClient.invalidateQueries({queryKey: ['projectApps']});
-            void queryClient.invalidateQueries({queryKey: ['projectAppPublishReview']});
+            void invalidateAppDraftQueries(queryClient);
 
             toast.success('The project has been published.');
         },

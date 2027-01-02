@@ -70,6 +70,10 @@ vi.mock('@/pages/automation/project/components/project-header/components/Project
     ),
 }));
 
+vi.mock('@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons', () => ({
+    default: ({project}: {project: {name: string}}) => <div>{`Publish and deploy ${project.name}`}</div>,
+}));
+
 vi.mock('@/pages/automation/apps/components/AppStatusSwitch', () => ({
     default: () => <div>Status switch</div>,
 }));
@@ -140,6 +144,12 @@ describe('AppDetail', () => {
         expect(screen.getByText('Switcher at app 5: Invoice approvals')).toBeInTheDocument();
     });
 
+    it('publishes and deploys the project of the app from the header', () => {
+        renderPage();
+
+        expect(screen.getByText('Publish and deploy Billing')).toBeInTheDocument();
+    });
+
     it('shows the draft first, and the needs, preview, versions and activity on their tabs', async () => {
         renderPage();
 
@@ -186,6 +196,7 @@ describe('AppDetail', () => {
         expect(screen.queryByRole('tab', {name: 'Needs'})).not.toBeInTheDocument();
         expect(screen.queryByRole('tab', {name: 'Preview'})).not.toBeInTheDocument();
         expect(screen.queryByText(/Draft panel/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Publish and deploy/)).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'App actions'})).not.toBeInTheDocument();
         expect(vi.mocked(useAppPreviewQuery)).not.toHaveBeenCalledWith({appId: '5'}, {enabled: true});
     });

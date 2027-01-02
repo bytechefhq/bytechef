@@ -20,6 +20,7 @@ import AppVersionsTab from '@/pages/automation/apps/components/AppVersionsTab';
 import {APP_DEPLOY_SCOPE, APP_KIND_LABELS, APP_MANAGE_SCOPE} from '@/pages/automation/apps/constants';
 import ProjectBreadcrumb from '@/pages/automation/project/components/project-header/components/ProjectBreadcrumb';
 import ProjectItemSelect from '@/pages/automation/project/components/project-header/components/ProjectItemSelect';
+import ProjectPublishDeployButtons from '@/pages/automation/project/components/project-header/components/ProjectPublishDeployButtons';
 import ProjectsLeftSidebar from '@/pages/automation/project/components/projects-sidebar/ProjectsLeftSidebar';
 import useProjectOfItem from '@/pages/automation/project/hooks/useProjectOfItem';
 import useProjectsLeftSidebarStore from '@/pages/automation/project/stores/useProjectsLeftSidebarStore';
@@ -142,8 +143,10 @@ const AppDetail = () => {
                     </div>
 
                     {app && canManage && (
-                        <div className="flex items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-2">
                             <AppStatusSwitch app={app} />
+
+                            {project && <ProjectPublishDeployButtons project={project} />}
 
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
