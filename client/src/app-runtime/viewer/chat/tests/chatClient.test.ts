@@ -396,7 +396,7 @@ describe('createChatClient', () => {
         const client = createChatClient('7');
 
         await client.getChat('helper');
-        await client.sendMessage('helper', CONVERSATION_ID, 'c1', 'Hello');
+        await client.sendMessage('helper', CONVERSATION_ID, {fileIds: ['f1'], id: 'c1', text: 'Hello'});
         await client.stopAnswer(CONVERSATION_ID);
 
         const base = '/api/automation/internal/bytechef-app-instances/7';
@@ -407,7 +407,7 @@ describe('createChatClient', () => {
             `${base}/conversations/${CONVERSATION_ID}/stop`,
         ]);
         expect(server.fetchMock.mock.calls[1][1]).toMatchObject({
-            body: '{"clientMessageId":"c1","text":"Hello"}',
+            body: '{"clientMessageId":"c1","fileIds":["f1"],"text":"Hello"}',
             headers: {'X-XSRF-TOKEN': 'token1'},
             method: 'POST',
         });

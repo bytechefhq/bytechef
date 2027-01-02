@@ -1076,11 +1076,19 @@ public class ApplicationProperties implements InitializingBean {
 
             private int maxAnswerLength;
 
+            private int maxFilesPerMessage;
+
             private int maxMessageLength;
 
             private int maxOpenStreams;
 
+            private long maxPictureSizeBytes;
+
             private int maxRunningAnswers;
+
+            private long maxTextSizeBytes;
+
+            private long maxTotalFileSizeBytes;
 
             private int messagesPerDay;
 
@@ -1108,6 +1116,10 @@ public class ApplicationProperties implements InitializingBean {
                 return maxAnswerLength;
             }
 
+            public int getMaxFilesPerMessage() {
+                return maxFilesPerMessage;
+            }
+
             public int getMaxMessageLength() {
                 return maxMessageLength;
             }
@@ -1116,8 +1128,20 @@ public class ApplicationProperties implements InitializingBean {
                 return maxOpenStreams;
             }
 
+            public long getMaxPictureSizeBytes() {
+                return maxPictureSizeBytes;
+            }
+
             public int getMaxRunningAnswers() {
                 return maxRunningAnswers;
+            }
+
+            public long getMaxTextSizeBytes() {
+                return maxTextSizeBytes;
+            }
+
+            public long getMaxTotalFileSizeBytes() {
+                return maxTotalFileSizeBytes;
             }
 
             public int getMessagesPerDay() {
@@ -1160,6 +1184,10 @@ public class ApplicationProperties implements InitializingBean {
                 this.maxAnswerLength = maxAnswerLength;
             }
 
+            public void setMaxFilesPerMessage(int maxFilesPerMessage) {
+                this.maxFilesPerMessage = maxFilesPerMessage;
+            }
+
             public void setMaxMessageLength(int maxMessageLength) {
                 this.maxMessageLength = maxMessageLength;
             }
@@ -1168,8 +1196,20 @@ public class ApplicationProperties implements InitializingBean {
                 this.maxOpenStreams = maxOpenStreams;
             }
 
+            public void setMaxPictureSizeBytes(long maxPictureSizeBytes) {
+                this.maxPictureSizeBytes = maxPictureSizeBytes;
+            }
+
             public void setMaxRunningAnswers(int maxRunningAnswers) {
                 this.maxRunningAnswers = maxRunningAnswers;
+            }
+
+            public void setMaxTextSizeBytes(long maxTextSizeBytes) {
+                this.maxTextSizeBytes = maxTextSizeBytes;
+            }
+
+            public void setMaxTotalFileSizeBytes(long maxTotalFileSizeBytes) {
+                this.maxTotalFileSizeBytes = maxTotalFileSizeBytes;
             }
 
             public void setMessagesPerDay(int messagesPerDay) {

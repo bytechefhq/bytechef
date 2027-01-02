@@ -15,5 +15,6 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public record AppChatDTO(
-    String agentLabel, boolean remembers, @Nullable AppConversationDTO conversation, int maxMessageLength) {
+    String agentLabel, boolean remembers, @Nullable AppConversationDTO conversation, int maxMessageLength,
+    AppChatFileLimitsDTO files) {
 }

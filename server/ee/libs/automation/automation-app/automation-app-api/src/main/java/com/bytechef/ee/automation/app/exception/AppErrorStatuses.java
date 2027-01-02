@@ -129,6 +129,10 @@ public final class AppErrorStatuses {
             return HttpStatus.TOO_MANY_REQUESTS;
         }
 
+        if (errorKey == AppErrorType.APP_CHAT_FILE_TYPE_NOT_SUPPORTED.getErrorKey()) {
+            return HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+        }
+
         return HttpStatus.BAD_REQUEST;
     }
 }

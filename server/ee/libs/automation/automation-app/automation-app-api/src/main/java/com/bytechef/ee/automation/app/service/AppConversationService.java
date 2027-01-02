@@ -58,6 +58,8 @@ public interface AppConversationService {
 
     List<AppConversation> getPartlyDeletedConversations();
 
+    long getQuestionId(AppConversationMessage answer);
+
     List<AppConversationMessage> getRunningAnswers();
 
     void linkJob(long answerId, long jobId);

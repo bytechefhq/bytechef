@@ -241,7 +241,7 @@ describe('ChatPane', () => {
         await open();
 
         expect(
-            screen.getByText("People who can see this project's executions can read these messages.")
+            screen.getByText("People who can see this project's executions can read these messages and files.")
         ).toBeInTheDocument();
     });
 

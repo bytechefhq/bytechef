@@ -536,6 +536,16 @@ them. A dot on **Chat** means that an answer ended while the chat was closed.
 An app can open the chat with a suggested text, for example from a button in a row. The text is marked **Suggestion**, and
 nothing is sent until the person sends it.
 
+**Attach files** below the message adds up to 5 pictures, text files or CSV files, for example a photo of a delivery note.
+The agent reads them with the message. They stay under the message, and only the person who sent them can download them in
+the app.
+
+- **Pictures** are JPEG, PNG or WebP. The browser makes a large picture smaller and removes what the camera stored with
+  it, such as the place. The agent needs a model that can read pictures; with another model the answer fails.
+- **Text files** are `.txt`, `.md` and `.csv` in UTF-8. Save a file in another encoding, such as UTF-16, as UTF-8 first. An
+  agent with memory remembers the text, so it is sent to the model again with later messages of the conversation.
+- **Other files**, such as PDF or Excel, can't be sent.
+
 - **An agent without memory** doesn't know the earlier messages of the conversation. The empty chat says so. Add
   [memory](/platform/automation/build/ai-agents) to the agent when people should be able to ask further questions.
 - **An agent that needs a person** is stopped. When a tool **asks first**, or the agent asks a question, the answer ends
@@ -553,21 +563,28 @@ nothing is sent until the person sends it.
 | Messages of all people in one app | 2,000 a day |
 | Answers of one person that run at the same time | 3 |
 | Length of a message | 8,000 characters |
+| Files in a message | 5 |
+| Size of a picture | 4 MB, after the browser made it smaller |
+| Size of the text and CSV files of a message | 128 KB together |
+| Files of all chats in a workspace, for each environment | 1 GB |
 | Length of an answer | 200,000 characters |
 | Time for an answer | 10 minutes |
 
 A day starts at midnight UTC. Who runs the server can change these values under `bytechef.app.chat`.
 
-**Who can read the messages.** In the app, each person sees only their own conversation, and an administrator doesn't see
+**Who can read the messages and files.** In the app, each person sees only their own conversation, and an administrator doesn't see
 the conversations of others there. Each message also runs the agent as a workflow execution, so **people who can see the
-project's executions can read these messages**. The chat says this below the box. People who build workflows with the
+project's executions can read these messages and files**. The chat says this below the box. People who build workflows with the
 [Chat Memory](/reference/components/chat-memory_v2) component can read what an agent remembers there.
 
-**How long messages are kept.** Conversations are deleted 90 days after the last message, or when the person deletes
+**How long messages and files are kept.** Conversations are deleted with their files 90 days after the last message, or when the person deletes
 them, together with what the agent remembers of them. A conversation that a person deletes disappears for them at once,
-and a running answer is stopped within about a minute. The rest is removed shortly after. The workflow executions of
-these messages are not deleted with them. They follow the retention of your executions. Two things are not reached: what
+and a running answer is stopped within about a minute. The rest is removed shortly after. A file that was added but not sent is deleted after a day, or
+earlier when the person adds more than 10 of them in an app. The workflow executions of
+these messages are not deleted with them, and the text of a file can stand in an execution. They follow the retention of your executions. Two things are not reached: what
 an agent that the agent calls keeps in its own memory, and a memory other than the Chat Memory component.
+
+The files are in the file storage of the server. When that is the database, each file makes the database larger.
 
 ### Preview
 

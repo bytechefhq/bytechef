@@ -17,6 +17,7 @@ describe('ChatText', () => {
             <EarlyInputGuardContext.Provider value={OPEN_GUARD}>
                 <ChatLinkContext.Provider value={{onOpenLink, publicUrl: PUBLIC_URL}}>
                     <ChatThread
+                        instanceId="7"
                         isConnecting={false}
                         isWorking={false}
                         messages={[{endReason: null, id: 'm2', role: 'ASSISTANT', state: 'COMPLETED', text}]}

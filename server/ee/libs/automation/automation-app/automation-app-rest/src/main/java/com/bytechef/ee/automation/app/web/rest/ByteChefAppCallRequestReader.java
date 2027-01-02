@@ -125,9 +125,10 @@ class ByteChefAppCallRequestReader {
     ByteChefAppMessageRequest readMessageRequest(InputStream inputStream) {
         JsonNode bodyJsonNode = appTableCallReader.readBody(inputStream, MAX_SMALL_BODY_BYTES);
 
-        requireFields(bodyJsonNode, Set.of("clientMessageId", "text"));
+        requireFields(bodyJsonNode, Set.of("clientMessageId", "text", "fileIds"));
 
-        return new ByteChefAppMessageRequest(readText(bodyJsonNode, "clientMessageId"), readText(bodyJsonNode, "text"));
+        return new ByteChefAppMessageRequest(
+            readText(bodyJsonNode, "clientMessageId"), readText(bodyJsonNode, "text"), readFileIds(bodyJsonNode));
     }
 
     ByteChefAppPreviewReportDTO readPreviewReport(InputStream inputStream) {
@@ -157,6 +158,20 @@ class ByteChefAppCallRequestReader {
         ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
 
         return appTableCallReader.readBody(inputStream, bytechefHosting.getMaxRequestBytes());
+    }
+
+    private static List<String> readFileIds(JsonNode bodyJsonNode) {
+        List<String> fileIds = new ArrayList<>();
+
+        for (JsonNode fileIdJsonNode : readElements(bodyJsonNode.get("fileIds"), "fileIds")) {
+            if (!fileIdJsonNode.isString()) {
+                throw invalid("'fileIds' must be an array of texts");
+            }
+
+            fileIds.add(fileIdJsonNode.asString());
+        }
+
+        return fileIds;
     }
 
     private static @Nullable Integer readPosition(JsonNode jsonNode, String name) {

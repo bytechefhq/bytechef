@@ -1,9 +1,11 @@
 import {type Locator, type Page, expect} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
 
 import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
 import {type ByteChefAppChatI, byteChefAppChatTest} from '../../fixtures/byteChefAppChat';
 import {clickButton} from '../../utils/appFileUtils';
+import {createPlainPng} from '../../utils/pictureFiles';
 import {heardReply} from '../../utils/scriptedModel';
 
 const FOCUS_GUARD_TIME = 500;
@@ -374,6 +376,64 @@ test.describe('The chat of an app run by ByteChef', () => {
         await open();
 
         await expect(divider).toHaveAttribute('aria-valuenow', '52');
+    });
+
+    test('sends a text file and a picture and gives them back', async ({chatApp}) => {
+        const {chat, open} = chatApp;
+
+        const page = chat.page();
+
+        const list = Buffer.from('item;count\ndesk;3\n');
+
+        const chooseFiles = async (files: {buffer: Buffer; mimeType: string; name: string}[]) => {
+            await waitForGuard(page);
+
+            const fileChooserPromise = page.waitForEvent('filechooser');
+
+            await chat.getByRole('button', {name: 'Attach files'}).click();
+
+            const fileChooser = await fileChooserPromise;
+
+            await fileChooser.setFiles(files);
+        };
+
+        await chooseFiles([{buffer: Buffer.from('%PDF-1.7'), mimeType: 'application/pdf', name: 'manual.pdf'}]);
+
+        await expect(chat.getByText('Only JPEG and PNG pictures, text files and CSV files can be sent.')).toBeVisible();
+
+        await waitForGuard(page);
+
+        await chat.getByRole('button', {name: 'Remove manual.pdf'}).click();
+
+        await chooseFiles([
+            {buffer: list, mimeType: 'text/csv', name: 'list.csv'},
+            {buffer: createPlainPng({height: 20, width: 20}), mimeType: 'image/png', name: 'desk.png'},
+        ]);
+
+        await sendMessage(chatApp, 'What is in the files?');
+
+        await expect(chat.getByText(/I heard: What is in the files\?.*desk;3.*\(pictures: 1\)/s)).toBeVisible({
+            timeout: 60000,
+        });
+
+        await expect(chat.getByRole('list', {name: 'Files of this message'})).toHaveCount(0);
+
+        await open();
+
+        const sentFiles = chat.getByRole('list', {name: 'Files'});
+
+        await expect(sentFiles.getByRole('listitem')).toHaveCount(2);
+
+        await waitForGuard(page);
+
+        const downloadPromise = page.waitForEvent('download');
+
+        await sentFiles.getByRole('button', {name: /^list\.csv/}).click();
+
+        const download = await downloadPromise;
+
+        expect(download.suggestedFilename()).toBe('list.csv');
+        expect(await readFile(await download.path())).toEqual(list);
     });
 
     test('opens and deletes earlier chats', async ({chatApp}) => {

@@ -22,15 +22,30 @@ export interface ChatSummaryI {
     title: string;
 }
 
+export interface ChatFileI {
+    id: string;
+    name: string;
+    size: number;
+    type: 'CSV' | 'JPEG' | 'PNG' | 'TEXT';
+}
+
+export interface ChatFileLimitsI {
+    maxCount: number;
+    maxPictureSizeBytes: number;
+    maxTextSizeBytes: number;
+}
+
 export interface ChatI {
     agentLabel: string;
     conversation: ChatConversationI | null;
+    files: ChatFileLimitsI;
     maxMessageLength: number;
     remembers: boolean;
 }
 
 export interface ChatMessageI {
     endReason: ChatEndReasonType | null;
+    files?: ChatFileI[];
     id: string;
     role: 'ASSISTANT' | 'USER';
     state: 'COMPLETED' | 'FAILED' | 'RUNNING' | 'STOPPED';
@@ -87,10 +102,14 @@ export function createChatClient(instanceId: string) {
         getChat: (agentKey: string) => getJson<ChatI>(`${getAgentUrl(agentKey)}/chat`),
         getConversation,
         getConversations: (agentKey: string) => getJson<ChatSummaryI[]>(`${getAgentUrl(agentKey)}/conversations`),
-        sendMessage: async (agentKey: string, conversationId: string, clientMessageId: string, text: string) => {
+        sendMessage: async (
+            agentKey: string,
+            conversationId: string,
+            {fileIds, id, text}: {fileIds: string[]; id: string; text: string}
+        ) => {
             const url = `${getAgentUrl(agentKey)}/conversations/${encodeURIComponent(conversationId)}/messages`;
 
-            const response = await postJson(url, JSON.stringify({clientMessageId, text}));
+            const response = await postJson(url, JSON.stringify({clientMessageId: id, fileIds, text}));
 
             return await readJson<ChatMessageI>(response);
         },

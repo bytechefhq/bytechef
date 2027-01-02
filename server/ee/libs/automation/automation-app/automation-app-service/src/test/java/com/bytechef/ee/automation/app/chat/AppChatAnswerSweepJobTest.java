@@ -66,6 +66,7 @@ class AppChatAnswerSweepJobTest {
     private final AppChatJobStopper appChatJobStopper = mock(AppChatJobStopper.class);
     private final AppChatPauseHandler appChatPauseHandler = mock(AppChatPauseHandler.class);
     private final AppConversationRemover appConversationRemover = mock(AppConversationRemover.class);
+    private final AppChatFileStore appChatFileStore = mock(AppChatFileStore.class);
     private final AppConversationService appConversationService = mock(AppConversationService.class);
     private final JobService jobService = mock(JobService.class);
 
@@ -85,7 +86,7 @@ class AppChatAnswerSweepJobTest {
         chat.setAnswerTimeLimit(Duration.ofMinutes(10));
 
         appChatAnswerSweepJob = new AppChatAnswerSweepJob(
-            appChatAnswerFinisher, appChatAnswerRegistry, appChatJobStopper, appChatPauseHandler,
+            appChatAnswerFinisher, appChatAnswerRegistry, appChatFileStore, appChatJobStopper, appChatPauseHandler,
             appConversationRemover,
             appConversationService, applicationProperties, Clock.fixed(NOW, ZoneOffset.UTC), jobService,
             tenantServiceObjectProvider);
@@ -107,6 +108,7 @@ class AppChatAnswerSweepJobTest {
         appChatAnswerSweepJob.sweepAnswers();
 
         verify(appChatAnswerFinisher).finish(answer, job);
+        verify(appChatFileStore).sweep(NOW);
         verifyNoInteractions(appChatJobStopper);
     }
 

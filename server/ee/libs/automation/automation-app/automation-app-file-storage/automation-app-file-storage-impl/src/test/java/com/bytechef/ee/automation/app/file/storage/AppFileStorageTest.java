@@ -36,6 +36,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class AppFileStorageTest {
 
+    private static final String APP_CHAT_FILES_DIR = "app_chat_files";
     private static final String APP_ICONS_DIR = "app_icons";
     private static final String APP_SOURCES_DIR = "app_sources";
 
@@ -47,6 +48,25 @@ class AppFileStorageTest {
     @BeforeEach
     void beforeEach() {
         appFileStorage = new AppFileStorageImpl(fileStorageService);
+    }
+
+    @Test
+    void testChatFilesHaveTheirOwnDirectory() {
+        byte[] content = {
+            1, 2, 3
+        };
+        FileEntry fileEntry = new FileEntry("notes.txt", "base64:///app_chat_files/notes.txt");
+
+        when(fileStorageService.storeFileContent(APP_CHAT_FILES_DIR, "notes.txt", content, true))
+            .thenReturn(fileEntry);
+        when(fileStorageService.readFileToBytes(APP_CHAT_FILES_DIR, fileEntry)).thenReturn(content);
+
+        assertThat(appFileStorage.storeChatFile("notes.txt", content)).isSameAs(fileEntry);
+        assertThat(appFileStorage.readChatFile(fileEntry)).isEqualTo(content);
+
+        appFileStorage.deleteChatFile(fileEntry);
+
+        verify(fileStorageService).deleteFile(APP_CHAT_FILES_DIR, fileEntry);
     }
 
     @Test

@@ -15,17 +15,22 @@ import com.bytechef.ee.automation.app.chat.AppChatAgentReader.BuiltInMemory;
 import com.bytechef.ee.automation.app.chat.AppChatAgentReader.ChatMemory;
 import com.bytechef.ee.automation.app.chat.AppChatAnswerFinisher;
 import com.bytechef.ee.automation.app.chat.AppChatAnswerRegistry;
+import com.bytechef.ee.automation.app.chat.AppChatFileStore;
 import com.bytechef.ee.automation.app.chat.AppChatJobStopper;
 import com.bytechef.ee.automation.app.chat.AppChatListener;
 import com.bytechef.ee.automation.app.chat.AppChatTexts;
 import com.bytechef.ee.automation.app.domain.AppConversation;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
+import com.bytechef.ee.automation.app.domain.AppConversationFileInfo;
+import com.bytechef.ee.automation.app.domain.AppConversationFileType;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
 import com.bytechef.ee.automation.app.domain.AppConversationSummary;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
+import com.bytechef.ee.automation.app.dto.AppChatFileDTO;
+import com.bytechef.ee.automation.app.dto.AppChatFileLimitsDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationSummaryDTO;
@@ -39,10 +44,12 @@ import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppRunMetadata;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppChatUsageService;
+import com.bytechef.ee.automation.app.service.AppConversationFileService;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
@@ -58,11 +65,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.apache.commons.lang3.StringUtils;
@@ -96,9 +106,11 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     private final AppChatAgentReader appChatAgentReader;
     private final AppChatAnswerFinisher appChatAnswerFinisher;
     private final AppChatAnswerRegistry appChatAnswerRegistry;
+    private final AppChatFileStore appChatFileStore;
     private final AppChatJobStopper appChatJobStopper;
     private final AppChatRateLimiter appChatRateLimiter;
     private final AppChatUsageService appChatUsageService;
+    private final AppConversationFileService appConversationFileService;
     private final AppConversationService appConversationService;
     private final AppInstanceService appInstanceService;
     private final ApplicationProperties applicationProperties;
@@ -114,16 +126,18 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     public AppConversationFacadeImpl(
         AppAgentResolver appAgentResolver, AppChatAgentReader appChatAgentReader,
         AppChatAnswerFinisher appChatAnswerFinisher, AppChatAnswerRegistry appChatAnswerRegistry,
-        AppChatJobStopper appChatJobStopper,
+        AppChatFileStore appChatFileStore, AppChatJobStopper appChatJobStopper,
         AppChatRateLimiter appChatRateLimiter, AppChatUsageService appChatUsageService,
-        AppConversationService appConversationService, AppInstanceService appInstanceService,
+        AppConversationFileService appConversationFileService, AppConversationService appConversationService,
+        AppInstanceService appInstanceService,
         ApplicationProperties applicationProperties, AppReachResolver appReachResolver, AppService appService,
         ExternalInvocationRecorder externalInvocationRecorder, PlatformTransactionManager platformTransactionManager,
         WebhookWorkflowExecutor webhookWorkflowExecutor) {
 
         this(
-            appAgentResolver, appChatAgentReader, appChatAnswerFinisher, appChatAnswerRegistry, appChatJobStopper,
-            appChatRateLimiter, appChatUsageService, appConversationService, appInstanceService, applicationProperties,
+            appAgentResolver, appChatAgentReader, appChatAnswerFinisher, appChatAnswerRegistry, appChatFileStore,
+            appChatJobStopper, appChatRateLimiter, appChatUsageService, appConversationFileService,
+            appConversationService, appInstanceService, applicationProperties,
             appReachResolver,
             appService,
             Clock.systemUTC(), externalInvocationRecorder, platformTransactionManager, webhookWorkflowExecutor);
@@ -133,9 +147,10 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     AppConversationFacadeImpl(
         AppAgentResolver appAgentResolver, AppChatAgentReader appChatAgentReader,
         AppChatAnswerFinisher appChatAnswerFinisher, AppChatAnswerRegistry appChatAnswerRegistry,
-        AppChatJobStopper appChatJobStopper,
+        AppChatFileStore appChatFileStore, AppChatJobStopper appChatJobStopper,
         AppChatRateLimiter appChatRateLimiter, AppChatUsageService appChatUsageService,
-        AppConversationService appConversationService, AppInstanceService appInstanceService,
+        AppConversationFileService appConversationFileService, AppConversationService appConversationService,
+        AppInstanceService appInstanceService,
         ApplicationProperties applicationProperties, AppReachResolver appReachResolver, AppService appService,
         Clock clock, ExternalInvocationRecorder externalInvocationRecorder,
         PlatformTransactionManager platformTransactionManager, WebhookWorkflowExecutor webhookWorkflowExecutor) {
@@ -144,9 +159,11 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         this.appChatAgentReader = appChatAgentReader;
         this.appChatAnswerFinisher = appChatAnswerFinisher;
         this.appChatAnswerRegistry = appChatAnswerRegistry;
+        this.appChatFileStore = appChatFileStore;
         this.appChatJobStopper = appChatJobStopper;
         this.appChatRateLimiter = appChatRateLimiter;
         this.appChatUsageService = appChatUsageService;
+        this.appConversationFileService = appConversationFileService;
         this.appConversationService = appConversationService;
         this.appInstanceService = appInstanceService;
         this.applicationProperties = applicationProperties;
@@ -196,7 +213,9 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         ApplicationProperties.App.Chat chat = getChatProperties();
 
         return new AppChatDTO(
-            resolvedAgent.label(), chatMemory.remembers(), conversation, chat.getMaxMessageLength());
+            resolvedAgent.label(), chatMemory.remembers(), conversation, chat.getMaxMessageLength(),
+            new AppChatFileLimitsDTO(
+                chat.getMaxFilesPerMessage(), chat.getMaxPictureSizeBytes(), chat.getMaxTextSizeBytes()));
     }
 
     @Override
@@ -230,11 +249,12 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
 
     @Override
     public AppConversationMessageDTO sendMessage(
-        String agentKey, String conversationId, String clientMessageId, String text) {
+        String agentKey, String conversationId, String clientMessageId, String text, List<String> fileIds) {
 
         Caller caller = getCaller();
 
         checkMessage(conversationId, clientMessageId, text);
+        checkFileIds(fileIds);
 
         Optional<AppConversationMessage> storedAnswerOptional = fetchStoredAnswer(
             caller, agentKey, conversationId, clientMessageId);
@@ -255,7 +275,7 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
             caller,
             newConversation(
                 caller, agentKey, conversationId, reachedAgent.workflowUuid(), chatMemory.builtInMemory()),
-            clientMessageId, text);
+            clientMessageId, text, fileIds);
 
         StoredMessage storedMessage;
 
@@ -273,7 +293,7 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
             return new AppConversationMessageDTO(answer);
         }
 
-        startRun(caller, agentKey, resolvedAgent, storedMessage.memoryId(), answer.getId(), text);
+        startRun(caller, agentKey, resolvedAgent, storedMessage.memoryId(), answer, text, !fileIds.isEmpty());
 
         return appConversationService.fetchAnswer(answer.getId())
             .map(AppConversationMessageDTO::new)
@@ -291,6 +311,27 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         }
 
         stop(answerId);
+    }
+
+    private void checkFileIds(List<String> fileIds) {
+        ApplicationProperties.App.Chat chat = getChatProperties();
+
+        if (fileIds.size() > chat.getMaxFilesPerMessage()) {
+            throw newInvalidMessageException(
+                "A message can have at most %s files".formatted(chat.getMaxFilesPerMessage()));
+        }
+
+        Set<String> uniqueFileIds = new HashSet<>(fileIds);
+
+        if (uniqueFileIds.size() < fileIds.size()) {
+            throw newInvalidMessageException("A file is named twice");
+        }
+
+        if (!fileIds.stream()
+            .allMatch(AppConversationFacadeImpl::isUuid)) {
+
+            throw newInvalidMessageException("The ids of the files must be UUIDs");
+        }
     }
 
     private void checkMessage(String conversationId, String clientMessageId, String text) {
@@ -504,14 +545,48 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         record(builder);
     }
 
+    private void sendFiles(Caller caller, AppConversationMessage answer, List<String> fileIds) {
+        if (fileIds.isEmpty()) {
+            return;
+        }
+
+        long questionId = appConversationService.getQuestionId(answer);
+
+        int sentFileCount = appConversationFileService.send(
+            fileIds, questionId, caller.appInstanceId(), caller.userId());
+
+        if (sentFileCount != fileIds.size()) {
+            throw new ConfigurationException(
+                "A file of the message was not found. Remove it and add it again.", AppErrorType.APP_FILE_NOT_FOUND);
+        }
+
+        ApplicationProperties.App.Chat chat = getChatProperties();
+
+        long textSize = 0;
+
+        for (AppConversationFileInfo fileInfo : appConversationFileService.getFileInfos(List.of(questionId))) {
+            AppConversationFileType fileType = fileInfo.getFileType();
+
+            if (!fileType.isPicture()) {
+                textSize += fileInfo.size();
+            }
+        }
+
+        if (textSize > chat.getMaxTextSizeBytes()) {
+            throw new ConfigurationException(
+                "The text files of one message can have %s KB together".formatted(chat.getMaxTextSizeBytes() / 1024),
+                AppErrorType.APP_FILE_TOO_LARGE);
+        }
+    }
+
     private void startRun(
-        Caller caller, String agentKey, ResolvedAgent resolvedAgent, String memoryId, long answerId, String text) {
+        Caller caller, String agentKey, ResolvedAgent resolvedAgent, String memoryId, AppConversationMessage answer,
+        String text, boolean hasFiles) {
+
+        long answerId = answer.getId();
 
         Map<String, Object> inputs = new HashMap<>(resolvedAgent.deploymentInputs());
 
-        inputs.put(
-            resolvedAgent.triggerName(),
-            Map.of("attachments", List.of(), "conversationId", memoryId, "message", text));
         inputs.put(JobInputConstants.TRIGGER_NAME_INPUT, resolvedAgent.triggerName());
 
         long startNanoTime = System.nanoTime();
@@ -519,6 +594,13 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         RuntimeException failure = null;
 
         try {
+            List<FileEntry> attachments = hasFiles
+                ? appChatFileStore.copyForRun(appConversationService.getQuestionId(answer)) : List.of();
+
+            inputs.put(
+                resolvedAgent.triggerName(),
+                Map.of("attachments", attachments, "conversationId", memoryId, "message", text));
+
             jobId = webhookWorkflowExecutor.executeStreamed(
                 resolvedAgent.workflowId(), resolvedAgent.projectDeploymentId(), PlatformType.AUTOMATION, inputs,
                 AppRunMetadata.of(caller.appPrincipal()), appChatAnswerRegistry.open(answerId),
@@ -544,17 +626,18 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     }
 
     private StoredMessage storeMessage(
-        Caller caller, AppConversation newConversation, String clientMessageId, String text) {
+        Caller caller, AppConversation newConversation, String clientMessageId, String text,
+        List<String> fileIds) {
 
         return Objects.requireNonNull(
             transactionTemplate.execute(
                 transactionStatus -> storeMessage(
-                    caller, newConversation, clientMessageId, text, transactionStatus)));
+                    caller, newConversation, clientMessageId, text, fileIds, transactionStatus)));
     }
 
     private StoredMessage storeMessage(
         Caller caller, AppConversation newConversation, String clientMessageId, String text,
-        TransactionStatus transactionStatus) {
+        List<String> fileIds, TransactionStatus transactionStatus) {
 
         ApplicationProperties.App.Chat chat = getChatProperties();
         LocalDate today = LocalDate.ofInstant(Instant.now(clock), ZoneOffset.UTC);
@@ -590,6 +673,8 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         AppConversationMessage answer = appConversationService.startAnswer(
             appConversation.getId(), clientMessageId, text);
 
+        sendFiles(caller, answer, fileIds);
+
         return new StoredMessage(answer, appConversation.getMemoryId(), true);
     }
 
@@ -606,9 +691,24 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         List<AppConversationMessage> messages = appConversationService.getMessages(
             appConversation.getId(), MAX_MESSAGES);
 
+        List<Long> questionIds = messages.stream()
+            .filter(message -> message.getRole() == AppConversationMessageRole.USER)
+            .map(AppConversationMessage::getId)
+            .toList();
+
+        Map<Long, List<AppChatFileDTO>> files = new HashMap<>();
+
+        for (AppConversationFileInfo fileInfo : appConversationFileService.getFileInfos(questionIds)) {
+            List<AppChatFileDTO> messageFiles = files.computeIfAbsent(
+                fileInfo.messageId(), messageId -> new ArrayList<>());
+
+            messageFiles.add(new AppChatFileDTO(fileInfo));
+        }
+
         return new AppConversationDTO(
             appConversation.getPublicId(), messages.stream()
-                .map(AppConversationMessageDTO::new)
+                .map(message -> new AppConversationMessageDTO(
+                    message, files.getOrDefault(message.getId(), List.of())))
                 .toList());
     }
 

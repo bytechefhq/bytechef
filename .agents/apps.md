@@ -620,13 +620,15 @@ text counts as one call, however long it stays open. A message and a stop do not
 
 | Route under `/api/automation/internal/bytechef-app-instances/{id}` | Answer |
 |---|---|
-| `GET /agents/{agentKey}/chat` | the agent's label, whether it remembers, the person's latest conversation, the longest message |
-| `POST /agents/{agentKey}/conversations/{conversationId}/messages` | body `{clientMessageId, text}`; 202 with the row of the answer |
+| `GET /agents/{agentKey}/chat` | the agent's label, whether it remembers, the person's latest conversation, the longest message, the limits of files |
+| `POST /agents/{agentKey}/conversations/{conversationId}/messages` | body `{clientMessageId, text, fileIds?}`; 202 with the row of the answer |
 | `GET /conversations/{conversationId}` | the conversation with its last 200 messages |
 | `GET /conversations/{conversationId}/events` | the live text of the running answer (**Live text**) |
 | `POST /conversations/{conversationId}/stop` | 204 |
 | `GET /agents/{agentKey}/conversations` | the last 50 conversations `{id, title, lastMessageDate, isRunning}` |
 | `DELETE /conversations/{conversationId}` | 204; does not count as a call |
+| `POST /agents/{agentKey}/chat-files` | the bytes, as for `/uploads`; 201 and `{id, name, size, type}` (**Files of messages**) |
+| `GET /chat-files/{fileId}`, `DELETE /chat-files/{fileId}` | the bytes as an attachment; 204, only before the file is sent |
 
 **Flow of a message** (`AppConversationFacadeImpl.sendMessage`):
 
@@ -711,7 +713,7 @@ answer ended, without its text. `openChat({draft})` travels in the same request 
 arrive before the chat. The app never gets a message and cannot press anything: `useEarlyInputGuard` ignores
 clicks and Enter in the chat for 500 ms after each change that the app can cause, so every button there is a
 `ChatButton`. `chatClient.ts` sends and reads, `useAppChat.ts` follows the live text and falls back to reading every 5
-seconds after three gaps, and `ChatText.tsx` shows pictures as links and HTML as text.
+seconds after three gaps, `useChatFiles.ts` uploads chosen files one after the other, and `ChatText.tsx` shows pictures as links and HTML as text.
 
 **Moving the chat.** The iframe must never move in the page, because a moved iframe loads again. The chat is a portal into
 one `div` (`chatHost.ts`) that `ChatSlot` puts before or after the frame, and the host keeps the focus and the scroll
@@ -725,11 +727,26 @@ Whether a stopped job closed its approval is `JobSuspends.isStoppedWhileWaiting`
 
 **Limits** (`bytechef.app.chat.*`): 10 messages per person and app in a minute (each node counts for itself), 200 per
 person, app and day, 2000 per app and day, 3 running answers per person over all apps, 8000 characters in a message, 200000 in an
-answer, 10 minutes for an answer, 5 open streams per person on a server, 90 days without a message until a conversation is deleted. A body has at most 64 KB.
+answer, 5 files in a message (`max-files-per-message`), 4 MB for a picture, 128 KB for the text files of a message together, 10 minutes for an answer, 5 open streams per person on a server, 90 days without a message until a conversation is deleted. A body has at most 64 KB, except a file.
 
 **Tables.** `app_conversation` belongs to one person, one instance, one agent key and one agent workflow: a key that is
 bound to another agent starts a new conversation. `app_conversation_message` holds both sides; `client_message_id` stands
 on the row of the answer. `app_chat_usage` counts messages per day.
+
+**Files of messages.** A person uploads a file first (`AppChatFileFacadeImpl`) and sends its id with the message.
+`AppChatFileTypes` decides the type from the bytes, never from the name alone: JPEG, PNG, and UTF-8 text with the ending
+`.txt`, `.md` or `.csv`. The viewer redraws pictures (`prepareFile`), so WebP never reaches the server.
+
+- `app_conversation_file` holds a file: without `message_id` it is unsent, at most 10 per person and app; the next upload deletes the oldest. `sendFiles` claims
+  the files in the transaction of the message, so a file belongs to one message only. An unsent file is deleted
+  after a day by `AppChatAnswerSweepJob`: the row first, then the bytes, in one transaction that rolls back when the storage
+  fails.
+- The bytes are in `app_chat_files` of the app file storage. For the run, `AppChatFileStore.copyForRun` puts a copy into the
+  temporary file storage, whose address the agent gets as an attachment, and keeps it in `run_file`. The finisher deletes
+  the copies after the end is written; the sweep deletes what is left. A copy stays while the run waits for a called
+  workflow. The original never gets an address that opens without the session.
+- A list of messages reads only id, name, size and type (`AppConversationFileInfo`), in one query.
+- `max-total-file-size-bytes` (1 GB) limits all chat files of a workspace in one environment.
 
 **Memory.** The agent gets a random `memory_id` as its conversation id, never the public id. For the built-in Chat Memory
 (any version) with the conversation id that the agent builder sets, `memory_key` keeps the key that the component uses

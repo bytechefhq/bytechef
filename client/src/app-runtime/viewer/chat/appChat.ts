@@ -1,10 +1,17 @@
 import {generateUuid} from '@/shared/util/random-utils';
 
 import {CallError, SessionEndedError} from '../callSender';
-import {type ChatMessageI, type ChatSummaryI, createChatClient} from './chatClient';
+import {
+    type ChatFileI,
+    type ChatFileLimitsI,
+    type ChatMessageI,
+    type ChatSummaryI,
+    createChatClient,
+} from './chatClient';
 import {getErrorText, getTooLongText} from './chatMessages';
 
 export interface ChatAgentI {
+    fileLimits: ChatFileLimitsI;
     label: string;
     maxMessageLength: number;
     remembers: boolean;
@@ -29,6 +36,7 @@ export interface AppChatOptionsI {
     isPreview: boolean;
     onAnswered: () => void;
     onChange: (state: AppChatStateI) => void;
+    onFilesMissing: () => void;
     onSessionEnded: () => void;
 }
 
@@ -48,6 +56,7 @@ export function createAppChat({
     isPreview,
     onAnswered,
     onChange,
+    onFilesMissing,
     onSessionEnded,
 }: AppChatOptionsI) {
     const client = createChatClient(instanceId);
@@ -59,7 +68,7 @@ export function createAppChat({
     let lastOpening = 0;
     let state = INITIAL_CHAT_STATE;
     let stopFollowing: (() => void) | undefined;
-    let unsentMessage: {id: string; text: string} | undefined;
+    let unsentMessage: {fileIds: string[]; id: string; text: string} | undefined;
 
     const change = (newState: Partial<AppChatStateI>) => {
         if (!isClosed) {
@@ -135,14 +144,14 @@ export function createAppChat({
         change({error: undefined, isLoading: true});
 
         try {
-            const {agentLabel, conversation, maxMessageLength, remembers} = await client.getChat(agentKey);
+            const {agentLabel, conversation, files, maxMessageLength, remembers} = await client.getChat(agentKey);
 
             if (conversation) {
                 conversationId = conversation.id;
             }
 
             change({
-                agent: {label: agentLabel, maxMessageLength, remembers},
+                agent: {fileLimits: files, label: agentLabel, maxMessageLength, remembers},
                 conversationId,
                 messages: conversation?.messages ?? [],
             });
@@ -301,14 +310,16 @@ export function createAppChat({
         return true;
     };
 
-    const post = async (text: string): Promise<void> => {
-        if (unsentMessage?.text !== text) {
-            unsentMessage = {id: generateUuid(), text};
+    const post = async (text: string, files: ChatFileI[]): Promise<void> => {
+        const fileIds = files.map(({id}) => id);
+
+        if (unsentMessage?.text !== text || unsentMessage.fileIds.join() !== fileIds.join()) {
+            unsentMessage = {fileIds, id: generateUuid(), text};
         }
 
         const {id} = unsentMessage;
 
-        const answer = await client.sendMessage(agentKey, conversationId, id, text);
+        const answer = await client.sendMessage(agentKey, conversationId, unsentMessage);
 
         unsentMessage = undefined;
 
@@ -316,7 +327,7 @@ export function createAppChat({
             return;
         }
 
-        const question: ChatMessageI = {endReason: null, id, role: 'USER', state: 'COMPLETED', text};
+        const question: ChatMessageI = {endReason: null, files, id, role: 'USER', state: 'COMPLETED', text};
 
         change({
             messages: [...state.messages.filter((message) => message.id !== answer.id), question, answer],
@@ -329,9 +340,9 @@ export function createAppChat({
         }
     };
 
-    const postAgainWhenGone = async (text: string) => {
+    const postAgainWhenGone = async (text: string, files: ChatFileI[]) => {
         try {
-            await post(text);
+            await post(text, files);
         } catch (error) {
             if (!isConversationGone(error)) {
                 throw error;
@@ -339,11 +350,11 @@ export function createAppChat({
 
             startConversation();
 
-            await post(text);
+            await post(text, files);
         }
     };
 
-    const send = async (text: string) => {
+    const send = async (text: string, files: ChatFileI[] = []) => {
         const {agent, isSending} = state;
 
         if (!agent || isSending || isWorking() || text.trim() === '') {
@@ -359,12 +370,16 @@ export function createAppChat({
         change({error: undefined, isSending: true});
 
         try {
-            await postAgainWhenGone(text);
+            await postAgainWhenGone(text, files);
 
             return true;
         } catch (error) {
             if (error instanceof CallError) {
                 unsentMessage = undefined;
+            }
+
+            if (error instanceof CallError && error.code === 'APP_FILE_NOT_FOUND') {
+                onFilesMissing();
             }
 
             if (error instanceof CallError && error.code === 'APP_CHAT_ANSWER_RUNNING') {

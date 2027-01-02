@@ -142,12 +142,20 @@ bytechef:
       event-concurrency-limit: 8
       # Longest answer that is stored, in characters; a longer one is cut.
       max-answer-length: 200000
+      # Files a person can send with one message.
+      max-files-per-message: 5
       # Longest message a person can send, in characters.
       max-message-length: 8000
       # Open streams of live text of one person at the same time, on each server.
       max-open-streams: 5
+      # Largest picture a person can send, in bytes.
+      max-picture-size-bytes: 4194304
       # Answers of one person that can run at the same time.
       max-running-answers: 3
+      # Text of all text files of one message together, in bytes; it is part of the prompt.
+      max-text-size-bytes: 131072
+      # Files of all chats of a workspace and environment together, in bytes; 0 for unlimited.
+      max-total-file-size-bytes: 1073741824
       # Messages of one person in one app per day (UTC).
       messages-per-day: 200
       # Messages of all people in one app per day (UTC).

@@ -6,8 +6,9 @@ import {
     useAuiState,
     useExternalStoreRuntime,
 } from '@assistant-ui/react';
-import {type ReactNode, createContext, useContext} from 'react';
+import {type ReactNode, createContext, useContext, useMemo} from 'react';
 
+import {SentFiles} from './ChatFileList';
 import {ChatText} from './ChatText';
 import {CONNECTING_TEXT, WORKING_TEXT, getEndText} from './chatMessages';
 
@@ -15,19 +16,20 @@ import type {ChatMessageI} from './chatClient';
 
 interface ChatThreadProps {
     children?: ReactNode;
+    instanceId: string;
     isConnecting: boolean;
     isWorking: boolean;
     messages: ChatMessageI[];
 }
 
-const ConnectingContext = createContext(false);
+const ThreadContext = createContext({instanceId: '', isConnecting: false});
 
 const MESSAGE_PARTS = {Text: ChatText};
 
 const ChatMessage = () => {
     const {custom} = useAuiState(({message}) => message.metadata);
 
-    const isConnecting = useContext(ConnectingContext);
+    const {instanceId, isConnecting} = useContext(ThreadContext);
 
     const chatMessage = custom.chatMessage as ChatMessageI | undefined;
 
@@ -35,7 +37,7 @@ const ChatMessage = () => {
         return null;
     }
 
-    const {role, state, text} = chatMessage;
+    const {files, role, state, text} = chatMessage;
 
     if (role === 'USER') {
         return (
@@ -43,6 +45,8 @@ const ChatMessage = () => {
                 <span className="sr-only">You: </span>
 
                 <span className="break-words whitespace-pre-wrap">{text}</span>
+
+                {files && files.length > 0 && <SentFiles files={files} instanceId={instanceId} />}
             </MessagePrimitive.Root>
         );
     }
@@ -66,7 +70,9 @@ const ChatMessage = () => {
     );
 };
 
-export const ChatThread = ({children, isConnecting, isWorking, messages}: ChatThreadProps) => {
+export const ChatThread = ({children, instanceId, isConnecting, isWorking, messages}: ChatThreadProps) => {
+    const threadContext = useMemo(() => ({instanceId, isConnecting}), [instanceId, isConnecting]);
+
     const runtime = useExternalStoreRuntime({
         convertMessage,
         isRunning: isWorking,
@@ -76,7 +82,7 @@ export const ChatThread = ({children, isConnecting, isWorking, messages}: ChatTh
 
     return (
         <AssistantRuntimeProvider runtime={runtime}>
-            <ConnectingContext.Provider value={isConnecting}>
+            <ThreadContext.Provider value={threadContext}>
                 <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
                     <ThreadPrimitive.Viewport className="flex min-h-0 flex-1 flex-col overflow-y-auto">
                         <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 p-4">
@@ -86,7 +92,7 @@ export const ChatThread = ({children, isConnecting, isWorking, messages}: ChatTh
                         </div>
                     </ThreadPrimitive.Viewport>
                 </ThreadPrimitive.Root>
-            </ConnectingContext.Provider>
+            </ThreadContext.Provider>
         </AssistantRuntimeProvider>
     );
 };

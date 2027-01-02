@@ -66,8 +66,11 @@ class AppChatAnswerFinisherTest {
     private static final Instant NOW = Instant.parse("2026-12-30T10:00:00Z");
     private static final String REPLY = "The sum is 42.";
 
+    private static final long CONVERSATION_ID = 40L;
+
     private final AppConversationMessage answer = new AppConversationMessage();
     private final AppChatAnswerRegistry appChatAnswerRegistry = mock(AppChatAnswerRegistry.class);
+    private final AppChatFileStore appChatFileStore = mock(AppChatFileStore.class);
     private final AppConversationService appConversationService = mock(AppConversationService.class);
     private final TaskExecutionService taskExecutionService = mock(TaskExecutionService.class);
     private final TaskFileStorage taskFileStorage = mock(TaskFileStorage.class);
@@ -86,10 +89,12 @@ class AppChatAnswerFinisherTest {
         chat.setMaxAnswerLength(20);
 
         appChatAnswerFinisher = new AppChatAnswerFinisher(
-            appChatAnswerRegistry, appConversationService, applicationProperties, taskExecutionService,
+            appChatAnswerRegistry, appChatFileStore, appConversationService, applicationProperties,
+            taskExecutionService,
             taskFileStorage);
 
         answer.setId(ANSWER_ID);
+        answer.setConversationId(CONVERSATION_ID);
         answer.setText("written so far");
     }
 
@@ -114,7 +119,12 @@ class AppChatAnswerFinisherTest {
                 .finishAnswer(ANSWER_ID, state);
         }
 
-        verify(appConversationService).finishAnswer(ANSWER_ID, state);
+        InOrder endOrder = inOrder(appConversationService, appChatFileStore);
+
+        endOrder.verify(appConversationService)
+            .finishAnswer(ANSWER_ID, state);
+        endOrder.verify(appChatFileStore)
+            .deleteRunFiles(CONVERSATION_ID, ANSWER_ID);
         verifyNoInteractions(taskFileStorage);
     }
 
@@ -125,7 +135,7 @@ class AppChatAnswerFinisherTest {
     void testOpenJobEndsNothing(Job.Status status) {
         appChatAnswerFinisher.finish(answer, newJob(status));
 
-        verifyNoInteractions(appConversationService);
+        verifyNoInteractions(appChatFileStore, appConversationService);
     }
 
     @ParameterizedTest
@@ -333,7 +343,8 @@ class AppChatAnswerFinisherTest {
 
     private AppChatAnswerFinisher newFinisher(AppChatAnswerRegistry registry, AppChatAnswerTable appChatAnswerTable) {
         return new AppChatAnswerFinisher(
-            registry, appChatAnswerTable.getAppConversationService(), applicationProperties, taskExecutionService,
+            registry, appChatFileStore, appChatAnswerTable.getAppConversationService(), applicationProperties,
+            taskExecutionService,
             taskFileStorage);
     }
 

@@ -39,6 +39,7 @@ public class AppChatAnswerFinisher {
     private static final String MESSAGE = "message";
 
     private final AppChatAnswerRegistry appChatAnswerRegistry;
+    private final AppChatFileStore appChatFileStore;
     private final AppConversationService appConversationService;
     private final ApplicationProperties applicationProperties;
     private final TaskExecutionService taskExecutionService;
@@ -46,11 +47,12 @@ public class AppChatAnswerFinisher {
 
     @SuppressFBWarnings("EI")
     public AppChatAnswerFinisher(
-        AppChatAnswerRegistry appChatAnswerRegistry, AppConversationService appConversationService,
-        ApplicationProperties applicationProperties,
+        AppChatAnswerRegistry appChatAnswerRegistry, AppChatFileStore appChatFileStore,
+        AppConversationService appConversationService, ApplicationProperties applicationProperties,
         TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage) {
 
         this.appChatAnswerRegistry = appChatAnswerRegistry;
+        this.appChatFileStore = appChatFileStore;
         this.appConversationService = appConversationService;
         this.applicationProperties = applicationProperties;
         this.taskExecutionService = taskExecutionService;
@@ -111,6 +113,8 @@ public class AppChatAnswerFinisher {
         appConversationService.finishAnswer(answerId, AppConversationMessageState.COMPLETED, text);
 
         appChatAnswerRegistry.end(answerId);
+
+        appChatFileStore.deleteRunFiles(answer.getConversationId(), answerId);
     }
 
     private void end(AppConversationMessage answer, AppConversationMessageState state) {
@@ -121,6 +125,8 @@ public class AppChatAnswerFinisher {
         appConversationService.finishAnswer(answerId, state);
 
         appChatAnswerRegistry.end(answerId);
+
+        appChatFileStore.deleteRunFiles(answer.getConversationId(), answerId);
     }
 
     private String readLiveText(long answerId) {

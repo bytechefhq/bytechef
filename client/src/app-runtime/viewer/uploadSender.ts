@@ -11,6 +11,13 @@ export interface UploadI {
     tableKey: string;
 }
 
+interface FileSendingI<AnswerType> {
+    file: File;
+    maxFileSizeBytes: number;
+    readAnswer: (response: Response) => Promise<AnswerType | undefined>;
+    url: string;
+}
+
 export type SendUploadType = (
     upload: UploadI,
     onProgress: (percent: number) => void,
@@ -26,75 +33,87 @@ export function createUploadSender(instanceId: string, maxFileSizeBytes: number)
     const uploadsUrl = `${getInstanceUrl(instanceId)}/uploads`;
 
     return async ({column, file, tableKey}, onProgress, signal) => {
-        const problem = getFileProblem(file.size, maxFileSizeBytes);
-
-        if (problem) {
-            throw new FileError(problem, false);
-        }
-
         const parameters = new URLSearchParams([
             ['key', tableKey],
             ['column', column],
         ]);
 
-        let progressTime = 0;
-        let startTime = 0;
-
-        const send = () => {
-            let sentPercent = 0;
-
-            progressTime = 0;
-            startTime = performance.now();
-
-            onProgress(sentPercent);
-
-            const receiveProgress = ({loaded, total}: ProgressEvent) => {
-                const percent = total > 0 ? Math.floor((loaded / total) * 100) : 0;
-
-                progressTime = performance.now();
-
-                if (percent !== sentPercent) {
-                    sentPercent = percent;
-
-                    onProgress(percent);
-                }
-            };
-
-            return postFile(`${uploadsUrl}?${parameters}`, file, receiveProgress, signal);
-        };
-
-        const createNotReceivedError = (code?: string) => {
-            const now = performance.now();
-
-            const isTooSlow = now - startTime >= SLOW_SENDING_TIME && now - progressTime <= RECENT_PROGRESS_TIME;
-
-            return new FileError(isTooSlow ? TOO_SLOW_MESSAGE : NOT_RECEIVED_MESSAGE, true, code);
-        };
-
-        let response: Response;
-
-        try {
-            response = await repeatWhileBusy(send, {signal});
-        } catch (error) {
-            throw error instanceof UnreachableError ? createNotReceivedError() : error;
-        }
-
-        if (!response.ok) {
-            const error = await readFileError(response);
-
-            const code = error instanceof FileError ? error.code : undefined;
-
-            throw isNotReceived(response.status, code) ? createNotReceivedError(code) : error;
-        }
-
-        const uploadedFile = await readUploadedFile(response);
-
-        if (!uploadedFile) {
-            throw createNotReceivedError();
-        }
-
-        return uploadedFile;
+        return await sendFile(
+            {file, maxFileSizeBytes, readAnswer: readUploadedFile, url: `${uploadsUrl}?${parameters}`},
+            onProgress,
+            signal
+        );
     };
+}
+
+export async function sendFile<AnswerType>(
+    {file, maxFileSizeBytes, readAnswer, url}: FileSendingI<AnswerType>,
+    onProgress: (percent: number) => void,
+    signal: AbortSignal
+): Promise<AnswerType> {
+    const problem = getFileProblem(file.size, maxFileSizeBytes);
+
+    if (problem) {
+        throw new FileError(problem, false);
+    }
+
+    let progressTime = 0;
+    let startTime = 0;
+
+    const send = () => {
+        let sentPercent = 0;
+
+        progressTime = 0;
+        startTime = performance.now();
+
+        onProgress(sentPercent);
+
+        const receiveProgress = ({loaded, total}: ProgressEvent) => {
+            const percent = total > 0 ? Math.floor((loaded / total) * 100) : 0;
+
+            progressTime = performance.now();
+
+            if (percent !== sentPercent) {
+                sentPercent = percent;
+
+                onProgress(percent);
+            }
+        };
+
+        return postFile(url, file, receiveProgress, signal);
+    };
+
+    const createNotReceivedError = (code?: string) => {
+        const now = performance.now();
+
+        const isTooSlow = now - startTime >= SLOW_SENDING_TIME && now - progressTime <= RECENT_PROGRESS_TIME;
+
+        return new FileError(isTooSlow ? TOO_SLOW_MESSAGE : NOT_RECEIVED_MESSAGE, true, code);
+    };
+
+    let response: Response;
+
+    try {
+        response = await repeatWhileBusy(send, {signal});
+    } catch (error) {
+        throw error instanceof UnreachableError ? createNotReceivedError() : error;
+    }
+
+    if (!response.ok) {
+        const error = await readFileError(response);
+
+        const code = error instanceof FileError ? error.code : undefined;
+
+        throw isNotReceived(response.status, code) ? createNotReceivedError(code) : error;
+    }
+
+    const answer = await readAnswer(response);
+
+    if (!answer) {
+        throw createNotReceivedError();
+    }
+
+    return answer;
 }
 
 function encodeName(name: string) {

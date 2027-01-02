@@ -1,8 +1,12 @@
-import {ArrowUpIcon, SquareIcon} from 'lucide-react';
-import {type KeyboardEvent, useContext} from 'react';
+import {ArrowUpIcon, PaperclipIcon, SquareIcon} from 'lucide-react';
+import {type ChangeEvent, type KeyboardEvent, useContext, useRef} from 'react';
 
 import {ChatButton} from './ChatButton';
+import {AddedFiles} from './ChatFileList';
+import {ACCEPTED_FILES} from './chatFiles';
 import {EarlyInputGuardContext} from './earlyInputGuardContext';
+
+import type {AddedFileI} from './useChatFiles';
 
 export interface ChatDraftI {
     isEdited?: boolean;
@@ -12,20 +16,55 @@ export interface ChatDraftI {
 
 interface ChatBoxProps {
     draft: ChatDraftI;
+    fileError?: string;
+    files: AddedFileI[];
     isDisabled: boolean;
+    isSending: boolean;
     isWorking: boolean;
+    onAddFiles: (files: File[]) => void;
     onChange: (draft: ChatDraftI) => void;
+    onRemoveFile: (file: AddedFileI) => void;
     onSend: () => void;
     onStop: () => void;
 }
 
 const INPUT_METHOD_KEY_CODE = 229;
-const READERS_TEXT = "People who can see this project's executions can read these messages.";
+const READERS_TEXT = "People who can see this project's executions can read these messages and files.";
 
-export const ChatBox = ({draft, isDisabled, isWorking, onChange, onSend, onStop}: ChatBoxProps) => {
+export const ChatBox = ({
+    draft,
+    fileError,
+    files,
+    isDisabled,
+    isSending,
+    isWorking,
+    onAddFiles,
+    onChange,
+    onRemoveFile,
+    onSend,
+    onStop,
+}: ChatBoxProps) => {
     const guard = useContext(EarlyInputGuardContext);
 
-    const isSendDisabled = isDisabled || draft.text.trim() === '';
+    const attachButtonRef = useRef<HTMLButtonElement>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
+    const isSendDisabled =
+        isDisabled || draft.text.trim() === '' || files.some(({error, storedFile}) => error || !storedFile);
+
+    const addedFileCount = files.filter(({error, storedFile}) => !error && storedFile).length;
+
+    const removeFile = (file: AddedFileI) => {
+        onRemoveFile(file);
+
+        attachButtonRef.current?.focus();
+    };
+
+    const addChosenFiles = ({target}: ChangeEvent<HTMLInputElement>) => {
+        onAddFiles([...(target.files ?? [])]);
+
+        target.value = '';
+    };
 
     const sendWithEnter = (event: KeyboardEvent) => {
         const {key, keyCode, nativeEvent, repeat, shiftKey} = event;
@@ -67,7 +106,41 @@ export const ChatBox = ({draft, isDisabled, isWorking, onChange, onSend, onStop}
                     value={draft.text}
                 />
 
-                <div className="flex justify-end">
+                {files.length > 0 && <AddedFiles files={files} isDisabled={isSending} onRemove={removeFile} />}
+
+                <span aria-live="polite" className="sr-only">
+                    {addedFileCount > 0 ? `Files added: ${addedFileCount}` : ''}
+                </span>
+
+                {fileError && (
+                    <p className="px-1 text-xs text-content-destructive-primary" role="alert">
+                        {fileError}
+                    </p>
+                )}
+
+                <input
+                    accept={ACCEPTED_FILES}
+                    aria-hidden
+                    className="hidden"
+                    multiple
+                    onChange={addChosenFiles}
+                    ref={fileInputRef}
+                    tabIndex={-1}
+                    type="file"
+                />
+
+                <div className="flex justify-between">
+                    <ChatButton
+                        aria-label="Attach files"
+                        disabled={isDisabled}
+                        icon={<PaperclipIcon />}
+                        onClick={() => fileInputRef.current?.click()}
+                        ref={attachButtonRef}
+                        size="iconSm"
+                        title="Attach files"
+                        variant="ghost"
+                    />
+
                     {isWorking ? (
                         <ChatButton
                             icon={<SquareIcon />}

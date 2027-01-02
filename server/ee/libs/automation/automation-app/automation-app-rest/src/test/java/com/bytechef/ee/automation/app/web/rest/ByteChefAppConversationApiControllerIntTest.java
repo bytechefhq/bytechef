@@ -35,17 +35,21 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.chat.AppChatListener;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
+import com.bytechef.ee.automation.app.domain.AppConversationFileType;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
+import com.bytechef.ee.automation.app.dto.AppChatFileDTO;
+import com.bytechef.ee.automation.app.dto.AppChatFileLimitsDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationSummaryDTO;
 import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppChatFileFacade;
 import com.bytechef.ee.automation.app.facade.AppConversationFacade;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
@@ -128,6 +132,7 @@ import tools.jackson.databind.node.ObjectNode;
 class ByteChefAppConversationApiControllerIntTest {
 
     private static final long APP_INSTANCE_ID = 11L;
+    private static final AppChatFileLimitsDTO FILE_LIMITS = new AppChatFileLimitsDTO(5, 4000, 100);
     private static final String CLIENT_MESSAGE_ID = "b3f0c1d2-0000-4000-8000-000000000002";
     private static final String CONVERSATION_ID = "b3f0c1d2-0000-4000-8000-000000000001";
     private static final String CSRF_TOKEN = "7b0c0f6e-2f0e-4a53-9d7c-1f6f6c9f3c55";
@@ -146,6 +151,9 @@ class ByteChefAppConversationApiControllerIntTest {
 
     private final Runnable closeListener = mock(Runnable.class);
     private final String appKey = String.valueOf(TenantKey.of());
+
+    @MockitoBean
+    private AppChatFileFacade appChatFileFacade;
 
     @MockitoBean
     private ApiKeyService apiKeyService;
@@ -216,14 +224,16 @@ class ByteChefAppConversationApiControllerIntTest {
         when(appInstanceService.fetchAppInstance(APP_INSTANCE_ID)).thenReturn(Optional.of(appInstance));
         when(appInstanceService.fetchAppInstanceBySecretKey(appKey)).thenReturn(Optional.of(appInstance));
         when(appService.fetchApp(1L)).thenReturn(Optional.of(app));
+        when(userService.isUserActivated(anyString())).thenReturn(true);
         when(userService.fetchCurrentUser()).thenAnswer(
             invocation -> Optional.of(user(SecurityUtils.getCurrentUserLogin())));
         when(appConversationFacade.getChat("support")).thenReturn(
-            new AppChatDTO("Support", true, null, 8000));
+            new AppChatDTO("Support", true, null, 8000, FILE_LIMITS));
         when(appConversationFacade.getConversation(CONVERSATION_ID)).thenReturn(
             new AppConversationDTO(CONVERSATION_ID, List.of()));
-        when(appConversationFacade.sendMessage("support", CONVERSATION_ID, CLIENT_MESSAGE_ID, "Hello")).thenReturn(
-            runningAnswer());
+        when(appConversationFacade.sendMessage("support", CONVERSATION_ID, CLIENT_MESSAGE_ID, "Hello", List.of()))
+            .thenReturn(
+                runningAnswer());
         when(appConversationFacade.listen(any(), any())).thenReturn(closeListener);
     }
 
@@ -241,11 +251,12 @@ class ByteChefAppConversationApiControllerIntTest {
                     List.of(
                         new AppConversationMessageDTO(
                             "m1", AppConversationMessageRole.USER, AppConversationMessageState.COMPLETED, null,
-                            "Hello"),
+                            "Hello", List.of(
+                                new AppChatFileDTO("f1", "notes.txt", 5, AppConversationFileType.TEXT))),
                         new AppConversationMessageDTO(
                             "m2", AppConversationMessageRole.ASSISTANT, AppConversationMessageState.STOPPED,
-                            AppConversationEndReason.APPROVAL, ""))),
-                8000);
+                            AppConversationEndReason.APPROVAL, "", List.of()))),
+                8000, FILE_LIMITS);
         });
 
         mockMvc.perform(get(CHAT_PATH, APP_INSTANCE_ID).session(session()))
@@ -253,10 +264,13 @@ class ByteChefAppConversationApiControllerIntTest {
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(
                 content().json(
-                    "{\"agentLabel\":\"Support\",\"remembers\":true,\"maxMessageLength\":8000," +
+                    "{\"agentLabel\":\"Support\",\"remembers\":true,\"maxMessageLength\":8000,\"files\":" +
+                        "{\"maxCount\":5,\"maxPictureSizeBytes\":4000,\"maxTextSizeBytes\":100}," +
                         "\"conversation\":{\"id\":\"" + CONVERSATION_ID + "\",\"messages\":[" +
                         "{\"id\":\"m1\",\"role\":\"USER\",\"state\":\"COMPLETED\",\"endReason\":null," +
-                        "\"text\":\"Hello\"}," +
+                        "\"text\":\"Hello\"," +
+                        "\"files\":[{\"id\":\"f1\",\"name\":\"notes.txt\",\"size\":5," +
+                        "\"type\":\"TEXT\"}]}," +
                         "{\"id\":\"m2\",\"role\":\"ASSISTANT\",\"state\":\"STOPPED\"," +
                         "\"endReason\":\"APPROVAL\",\"text\":\"\"}]}}",
                     JsonCompareMode.STRICT));
@@ -297,7 +311,7 @@ class ByteChefAppConversationApiControllerIntTest {
     void testRefusedMessageAnswersItsStatus(
         AppErrorType appErrorType, int expectedStatus, String errorCode) throws Exception {
 
-        when(appConversationFacade.sendMessage(anyString(), anyString(), anyString(), anyString())).thenThrow(
+        when(appConversationFacade.sendMessage(anyString(), anyString(), anyString(), anyString(), any())).thenThrow(
             new ConfigurationException("Told to the viewer", appErrorType));
 
         assertProblem(messageRequest(MESSAGE_BODY), expectedStatus, errorCode);
@@ -305,7 +319,7 @@ class ByteChefAppConversationApiControllerIntTest {
 
     @Test
     void testTooManyMessagesTellWhenToTryAgain() throws Exception {
-        when(appConversationFacade.sendMessage(anyString(), anyString(), anyString(), anyString())).thenThrow(
+        when(appConversationFacade.sendMessage(anyString(), anyString(), anyString(), anyString(), any())).thenThrow(
             new AppCallLimitExceededException(42));
 
         mockMvc.perform(messageRequest(MESSAGE_BODY).session(session()))
@@ -322,7 +336,7 @@ class ByteChefAppConversationApiControllerIntTest {
                     "{\"id\":\"m2\",\"role\":\"ASSISTANT\",\"state\":\"RUNNING\",\"endReason\":null,\"text\":\"\"}",
                     JsonCompareMode.STRICT));
 
-        verify(appConversationFacade).sendMessage("support", CONVERSATION_ID, CLIENT_MESSAGE_ID, "Hello");
+        verify(appConversationFacade).sendMessage("support", CONVERSATION_ID, CLIENT_MESSAGE_ID, "Hello", List.of());
     }
 
     @ParameterizedTest
@@ -350,7 +364,7 @@ class ByteChefAppConversationApiControllerIntTest {
 
         assertProblem(messageRequest(longBody + " "), 413, "APP_CALL_TOO_LARGE");
 
-        verify(appConversationFacade, times(1)).sendMessage(anyString(), anyString(), anyString(), anyString());
+        verify(appConversationFacade, times(1)).sendMessage(anyString(), anyString(), anyString(), anyString(), any());
     }
 
     @Test
@@ -779,7 +793,7 @@ class ByteChefAppConversationApiControllerIntTest {
 
     private static AppConversationMessageDTO runningAnswer() {
         return new AppConversationMessageDTO(
-            "m2", AppConversationMessageRole.ASSISTANT, AppConversationMessageState.RUNNING, null, "");
+            "m2", AppConversationMessageRole.ASSISTANT, AppConversationMessageState.RUNNING, null, "", List.of());
     }
 
     private static MockHttpSession session() {

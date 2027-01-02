@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -18,6 +19,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -27,12 +30,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.app.domain.AppConversationFileType;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.dto.AppChatFileContentDTO;
+import com.bytechef.ee.automation.app.dto.AppChatFileDTO;
 import com.bytechef.ee.automation.app.dto.AppFileUploadDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppChatFileFacade;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
@@ -142,8 +149,14 @@ class ByteChefAppFileApiControllerIntTest {
     private static final String READ_BODY =
         "{\"key\":\"requests\",\"rowId\":7,\"column\":\"photo\",\"purpose\":\"SHOW\"}";
     private static final String UPLOADS_PATH = "/api/automation/internal/bytechef-app-instances/{id}/uploads";
+    private static final String CHAT_FILE_PATH = "/api/automation/internal/bytechef-app-instances/{id}/chat-files/f1";
+    private static final String CHAT_UPLOADS_PATH =
+        "/api/automation/internal/bytechef-app-instances/{id}/agents/support/chat-files";
     private static final AppPrincipal VIEWER_PRINCIPAL = new AppPrincipal(
         "public", 1L, APP_INSTANCE_ID, 7L, Environment.PRODUCTION, new AppUser(5L, "viewer"));
+
+    @MockitoBean
+    private AppChatFileFacade appChatFileFacade;
 
     @MockitoBean
     private ApiKeyService apiKeyService;
@@ -229,6 +242,80 @@ class ByteChefAppFileApiControllerIntTest {
             .thenReturn(new AppFileUploadDTO("upload-1", "cat.png", 3, "image/png", true));
 
         stubFile("cat.png", CONTENT);
+    }
+
+    @Test
+    void testChatFileIsUploadedAsTheApp() throws Exception {
+        AtomicReference<AppPrincipal> appPrincipalReference = new AtomicReference<>();
+
+        when(appChatFileFacade.uploadFile(eq("support"), eq("\u017daba 1.png"), eq(OptionalLong.of(3)), any()))
+            .thenAnswer(invocation -> {
+                appPrincipalReference.set(AppPrincipal.getCurrent());
+
+                return new AppChatFileDTO("f1", "\u017daba 1.png", 3, AppConversationFileType.PNG);
+            });
+
+        mockMvc.perform(
+            withCsrf(
+                post(CHAT_UPLOADS_PATH, APP_INSTANCE_ID)
+                    .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                    .header("X-ByteChef-File-Name", "%C5%BDaba%201.png")
+                    .content(CONTENT)
+                    .session(session("viewer"))))
+            .andExpect(status().isCreated())
+            .andExpect(header().stringValues("Cache-Control", "no-store"))
+            .andExpect(
+                content().json(
+                    "{\"id\":\"f1\",\"name\":\"\u017daba 1.png\",\"size\":3,\"type\":\"PNG\"}",
+                    JsonCompareMode.STRICT));
+
+        assertThat(appPrincipalReference).hasValue(VIEWER_PRINCIPAL);
+    }
+
+    @Test
+    void testChatFileIsRefusedInAnotherContentType() throws Exception {
+        mockMvc.perform(
+            withCsrf(
+                post(CHAT_UPLOADS_PATH, APP_INSTANCE_ID)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .header("X-ByteChef-File-Name", "a.txt")
+                    .content(CONTENT)
+                    .session(session("viewer"))))
+            .andExpect(status().isUnsupportedMediaType());
+
+        verifyNoInteractions(appChatFileFacade);
+    }
+
+    @Test
+    void testChatFileIsADownload() throws Exception {
+        when(appChatFileFacade.getFile("f1")).thenReturn(
+            new AppChatFileContentDTO("\u017daba \"1\".csv", AppConversationFileType.CSV, CONTENT));
+
+        mockMvc.perform(get(CHAT_FILE_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().isOk())
+            .andExpect(content().bytes(CONTENT))
+            .andExpect(header().stringValues("Content-Type", "text/csv"))
+            .andExpect(header().stringValues("Cache-Control", "no-store"))
+            .andExpect(header().stringValues("X-Content-Type-Options", "nosniff"))
+            .andExpect(header().stringValues("Content-Security-Policy", "sandbox"))
+            .andExpect(header().string("Content-Disposition", startsWith("attachment; ")));
+    }
+
+    @Test
+    void testChatFileIsRemoved() throws Exception {
+        mockMvc.perform(withCsrf(delete(CHAT_FILE_PATH, APP_INSTANCE_ID).session(session("viewer"))))
+            .andExpect(status().isNoContent());
+
+        verify(appChatFileFacade).deleteFile("f1");
+    }
+
+    @Test
+    void testUnknownChatFileIsNotFound() throws Exception {
+        when(appChatFileFacade.getFile("f1")).thenThrow(
+            new ConfigurationException("File not found", AppErrorType.APP_FILE_NOT_FOUND));
+
+        mockMvc.perform(get(CHAT_FILE_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().isNotFound());
     }
 
     @Test
