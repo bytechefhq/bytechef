@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -47,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mail.MailSendException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -258,6 +260,33 @@ class UserAccountFacadeTest {
             verify(userService).update("Jane", null, email, null, null);
             verify(mailService, never()).sendEmailChangeConfirmationEmail(any());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testUpdateAccountCancelsOnlyItsOwnChangeWhenTheMailFails(boolean mailException) {
+        signUp.setActivationRequired(true);
+
+        user.setEmail(EMAIL);
+        user.setPendingEmailKey("key");
+
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail("other@example.com");
+
+        when(userService.requestEmailChange(1L, null, null, "other@example.com", null, null)).thenReturn(user);
+        doThrow(mailException ? new MailSendException("refused") : new IllegalStateException("template"))
+            .when(mailService)
+            .sendEmailChangeConfirmationEmail(user);
+
+        assertThatThrownBy(() -> userAccountFacade.updateAccount(userDTO))
+            .isInstanceOf(mailException ? AccountResourceException.class : IllegalStateException.class);
+
+        verify(userService).cancelEmailChange(1L, "key");
+        verify(userService, never()).cancelEmailChange(anyLong());
+        verify(mailService, never()).sendEmailChangeNoticeEmail(any());
     }
 
     @Test

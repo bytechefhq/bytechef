@@ -917,24 +917,64 @@ class AccountControllerIntTest {
     }
 
     @Test
-    @Transactional
     void testEmailChangeIsCanceledWhenItsMailCannotBeSent() throws Exception {
-        saveSessionUser("no-mail@example.com", "no-mail");
+        long userId = saveSessionUser("no-mail");
+
+        MockHttpSession session = createSession("no-mail");
 
         doThrow(new MailSendException("refused")).when(mailService)
             .sendEmailChangeConfirmationEmail(any(User.class));
 
-        performSaveAccount(createSession("no-mail@example.com"), "no-mail-new@example.com")
-            .andExpect(status().isInternalServerError())
-            .andExpect(jsonPath("$.errorKey").value(AccountErrorType.EMAIL_CHANGE_MAIL_NOT_SENT.getErrorKey()));
+        try {
+            performSaveAccount(session, "no-mail-new@example.com")
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.errorKey").value(AccountErrorType.EMAIL_CHANGE_MAIL_NOT_SENT.getErrorKey()));
 
-        User user = userRepository.findStoredByLogin("no-mail@example.com")
-            .orElseThrow();
+            restAccountMockMvc.perform(get("/api/account").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("no-mail@example.com"))
+                .andExpect(jsonPath("$.firstName").value("firstname"))
+                .andExpect(jsonPath("$.login").value("no-mail"))
+                .andExpect(jsonPath("$.pendingEmail").value(nullValue()));
 
-        assertThat(user.getFirstName()).isEqualTo("firstname");
-        assertThat(user.getPendingEmail()).isNull();
+            verify(mailService, never()).sendEmailChangeNoticeEmail(any());
+        } finally {
+            userRepository.deleteById(userId);
+        }
+    }
 
-        verify(mailService, never()).sendEmailChangeNoticeEmail(any());
+    @Test
+    void testConfirmationDuringACancellationIsRefused() throws Exception {
+        long userId = saveSessionUser("canceled@example.com", "canceled");
+
+        MockHttpSession session = createSession("canceled@example.com");
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            String key = requestEmailChange(session, "canceled@example.com", "canceled-new@example.com");
+
+            Future<Integer> statusFuture = transactionTemplate.execute(transactionStatus -> {
+                userService.cancelEmailChange(userId);
+
+                Future<Integer> future = executorService.submit(
+                    () -> performConfirmEmailChange(session, key).andReturn()
+                        .getResponse()
+                        .getStatus());
+
+                await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(countBlockedBackends()).isPositive());
+
+                return future;
+            });
+
+            assertThat(statusFuture.get(60, TimeUnit.SECONDS)).isEqualTo(400);
+
+            assertThat(userRepository.findById(userId)).hasValueSatisfying(
+                user -> assertThat(user.getEmail()).isEqualTo("canceled@example.com"));
+        } finally {
+            userRepository.deleteById(userId);
+        }
     }
 
     @Test

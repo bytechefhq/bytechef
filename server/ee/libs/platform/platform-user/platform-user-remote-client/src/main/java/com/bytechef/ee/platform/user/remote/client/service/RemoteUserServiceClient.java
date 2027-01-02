@@ -288,11 +288,6 @@ public class RemoteUserServiceClient implements UserService {
     }
 
     @Override
-    public User requestEmailChange(long id, String email) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
     public Optional<User> requestPasswordReset(String email) {
         throw new UnsupportedOperationException();
     }

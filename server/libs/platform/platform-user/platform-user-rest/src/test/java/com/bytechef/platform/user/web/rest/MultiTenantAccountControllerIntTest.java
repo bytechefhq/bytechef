@@ -18,6 +18,7 @@ package com.bytechef.platform.user.web.rest;
 
 import static com.bytechef.platform.user.web.rest.MultiTenantAccountControllerIntTest.MultiTenantAccountControllerConfiguration;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -39,6 +40,7 @@ import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
 import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.platform.user.scheduler.UserCleanupScheduler;
@@ -1157,12 +1159,18 @@ class MultiTenantAccountControllerIntTest {
         performSaveAccount(session, "tenant-pending-new@example.com")
             .andExpect(status().isOk());
 
-        String key = TenantContext.callWithTenantId(
-            firstTenantId, () -> userRepository.findByLogin("tenant-pending@example.com")
-                .orElseThrow()
-                .getPendingEmailKey());
+        User pendingUser = TenantContext.callWithTenantId(
+            firstTenantId, () -> userRepository.findAllByEmailIgnoreCaseOrderById("tenant-pending@example.com")
+                .getFirst());
+
+        String key = pendingUser.getPendingEmailKey();
 
         saveTenantUser(secondTenantId, "tenant-pending-new");
+
+        TenantContext.runWithTenantId(
+            firstTenantId,
+            () -> assertThatThrownBy(() -> userService.confirmEmailChange(pendingUser.getId(), key))
+                .isInstanceOf(EmailAlreadyUsedException.class));
 
         performConfirmEmailChange(session, key)
             .andExpect(status().isBadRequest());

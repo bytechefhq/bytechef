@@ -110,8 +110,6 @@ public interface UserService {
 
     void renewEmailChange(long id, String key);
 
-    User requestEmailChange(long id, String email);
-
     User requestEmailChange(
         long id, String firstName, String lastName, String email, String langKey, String imageUrl);
 

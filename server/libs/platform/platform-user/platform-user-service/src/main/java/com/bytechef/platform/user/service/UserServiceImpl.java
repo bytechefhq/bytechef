@@ -748,7 +748,9 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public User requestEmailChange(long id, String email) {
+    public User requestEmailChange(
+        long id, String firstName, String lastName, String email, String langKey, String imageUrl) {
+
         String pendingEmail = UserIdentifierUtils.normalize(email);
 
         if (!EMAIL_VALIDATOR.isValid(pendingEmail) || pendingEmail.length() > UserConstants.LOGIN_MAX_LENGTH) {
@@ -758,6 +760,10 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findLockedById(id)
             .orElseThrow(UserNotFoundException::new);
 
+        user.setFirstName(firstName);
+        user.setImageUrl(imageUrl);
+        user.setLangKey(langKey);
+        user.setLastName(lastName);
         user.setPendingEmail(pendingEmail);
         user.setPendingEmailDate(Instant.now());
         user.setPendingEmailKey(RandomUtils.generateActivationKey());
@@ -767,18 +773,6 @@ public class UserServiceImpl implements UserService {
         clearUserCaches(savedUser);
 
         return savedUser;
-    }
-
-    @Override
-    public User requestEmailChange(
-        long id, String firstName, String lastName, String email, String langKey, String imageUrl) {
-
-        User user = userRepository.findById(id)
-            .orElseThrow(UserNotFoundException::new);
-
-        update(firstName, lastName, user.getEmail(), langKey, imageUrl);
-
-        return requestEmailChange(id, email);
     }
 
     @Override

@@ -184,7 +184,9 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
 
         String email = userDTO.getEmail();
 
-        if (user.getIdentityProviderId() != null && !UserIdentifierUtils.isSame(email, user.getEmail())) {
+        boolean emailChanged = !UserIdentifierUtils.isSame(email, user.getEmail());
+
+        if (user.getIdentityProviderId() != null && emailChanged) {
             throw new AccountResourceException(
                 "The email is managed by the identity provider", AccountErrorType.EMAIL_MANAGED_BY_IDENTITY_PROVIDER);
         }
@@ -193,10 +195,7 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
 
         long userId = Objects.requireNonNull(user.getId());
 
-        boolean confirmationRequired = signUp.isActivationRequired() && email != null &&
-            !UserIdentifierUtils.isSame(email, user.getEmail());
-
-        if (!confirmationRequired) {
+        if (!signUp.isActivationRequired() || email == null || !emailChanged) {
             userService.update(
                 userDTO.getFirstName(), userDTO.getLastName(), email, userDTO.getLangKey(), userDTO.getImageUrl());
 
@@ -209,10 +208,10 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
 
         try {
             sendEmailChangeConfirmationEmail(changedUser);
-        } catch (AccountResourceException accountResourceException) {
+        } catch (RuntimeException runtimeException) {
             userService.cancelEmailChange(userId, changedUser.getPendingEmailKey());
 
-            throw accountResourceException;
+            throw runtimeException;
         }
 
         mailService.sendEmailChangeNoticeEmail(changedUser);
