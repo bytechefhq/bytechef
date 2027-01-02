@@ -1,0 +1,11 @@
+query userBuildingRuleGroup {
+    userBuildingRuleGroup {
+        scope
+        editable
+        buildingRules {
+            id
+            scope
+            text
+        }
+    }
+}

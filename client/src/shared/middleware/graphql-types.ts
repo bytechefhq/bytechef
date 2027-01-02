@@ -5742,6 +5742,7 @@ export type Query = {
   myWorkspaceRole?: Maybe<Scalars['String']['output']>;
   myWorkspaceScopes: Array<Scalars['String']['output']>;
   oauth2ConsentClient?: Maybe<OAuth2ConsentClient>;
+  organizationBuildingRuleGroup: BuildingRuleGroup;
   pendingApprovals?: Maybe<Array<Maybe<PendingApproval>>>;
   preBuiltProjectTemplates: Array<ProjectTemplate>;
   preBuiltWorkflowTemplates: Array<WorkflowTemplate>;
@@ -5777,6 +5778,7 @@ export type Query = {
   triggerSubscriptions: ConnectedUserTriggerSubscriptionPage;
   unifiedApiComponentDefinitions: Array<ComponentDefinition>;
   user?: Maybe<AdminUser>;
+  userBuildingRuleGroup: BuildingRuleGroup;
   users?: Maybe<AdminUserPage>;
   validateWorkflow: WorkflowValidationResult;
   validateWorkflowById: WorkflowValidationResult;
