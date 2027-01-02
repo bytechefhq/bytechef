@@ -83,6 +83,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -685,6 +686,21 @@ public class WebhookWorkflowExecutorTest {
             givenCalledWorkflow("called-uuid", workflowTask("approve", "approval/v1/requestApproval"));
 
             assertThat(webhookWorkflowExecutor.hasSuspendingTask(workflowExecutionId)).isTrue();
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "subflow/v1, workflowUuid, ${loop_1.item}", "subflow/v1, workflowUuid, =loop_1.item",
+            "callAiAgent/v1, agentUuid, ${loop_1.item}"
+        })
+        void testHasSuspendingTaskIsTrueWhenTheCalledWorkflowIsOnlyKnownAtRunTime(
+            String type, String parameterName, String uuid) {
+
+            givenWorkflow(call(type, parameterName, uuid));
+
+            assertThat(webhookWorkflowExecutor.hasSuspendingTask(workflowExecutionId)).isTrue();
+
+            verifyNoInteractions(subflowAiAgentDataSource, subflowResolver);
         }
 
         @Test
