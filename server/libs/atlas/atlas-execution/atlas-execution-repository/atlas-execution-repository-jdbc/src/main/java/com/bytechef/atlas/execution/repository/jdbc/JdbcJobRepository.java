@@ -89,6 +89,11 @@ public interface JdbcJobRepository
     List<Long> findAllIdsByParentJobId(@Param("parentJobId") Long parentJobId);
 
     @Override
+    @Query("SELECT j.* FROM job j WHERE j.status IN (0, 1, 7) AND j.parent_task_execution_id IN "
+        + "(SELECT te.id FROM task_execution te WHERE te.job_id=:parentJobId) ORDER BY j.id LIMIT :limit")
+    List<Job> findAllUnfinishedByParentJobId(@Param("parentJobId") Long parentJobId, @Param("limit") int limit);
+
+    @Override
     default List<Job> findAllByParentTaskExecutionIdIn(List<Long> parentTaskExecutionIds) {
         if (parentTaskExecutionIds.isEmpty()) {
             return List.of();

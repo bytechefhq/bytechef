@@ -51,6 +51,8 @@ public interface JobRepository {
 
     List<Job> findAllByParentTaskExecutionIdIn(List<Long> parentTaskExecutionIds);
 
+    List<Job> findAllUnfinishedByParentJobId(Long parentJobId, int limit);
+
     List<Job> findAllByWorkflowId(String workflowId);
 
     List<Job> findAllByStatusAndLastModifiedDateBefore(int status, Instant lastModifiedDate);

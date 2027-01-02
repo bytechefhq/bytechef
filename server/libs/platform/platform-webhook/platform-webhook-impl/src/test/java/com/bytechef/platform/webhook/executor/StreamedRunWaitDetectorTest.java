@@ -17,7 +17,7 @@
 package com.bytechef.platform.webhook.executor;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -61,12 +61,15 @@ class StreamedRunWaitDetectorTest {
         jobService = mock(JobService.class);
         taskExecutionService = mock(TaskExecutionService.class);
 
-        when(jobService.getJobs(anyList())).thenAnswer(invocation -> {
-            List<Long> jobIds = invocation.getArgument(0);
+        when(jobService.getUnfinishedChildJobs(anyLong(), anyInt())).thenAnswer(invocation -> {
+            List<Long> childJobIds = jobService.getChildJobIds(invocation.getArgument(0));
+            int limit = invocation.getArgument(1);
 
-            return jobIds.stream()
+            return childJobIds.stream()
                 .map(jobService::fetchJob)
                 .flatMap(Optional::stream)
+                .filter(StreamedRunWaitDetectorTest::isUnfinished)
+                .limit(limit)
                 .toList();
         });
 
@@ -352,5 +355,12 @@ class StreamedRunWaitDetectorTest {
         taskExecution.setStatus(status);
 
         return taskExecution;
+    }
+
+    private static boolean isUnfinished(Job job) {
+        return switch (job.getStatus()) {
+            case CREATED, STARTED, WAITING -> true;
+            case CANCELLED, COMPLETED, FAILED, PAYMENT_REQUIRED, STOPPED -> false;
+        };
     }
 }

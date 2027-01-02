@@ -39,13 +39,13 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -270,13 +270,8 @@ public class WorkflowChatRequestFollower {
                 waitingJobs.add(currentJob);
             }
 
-            Set<Long> calledJobIds = new LinkedHashSet<>(
-                jobService.getChildJobIds(Objects.requireNonNull(currentJob.getId())));
-
-            calledJobIds.addAll(JobSuspends.fetchRunningSubflowJobIds(currentJob));
-
-            for (Long calledJobId : calledJobIds) {
-                if (seenJobIds.contains(calledJobId)) {
+            for (Job calledJob : getUnfinishedCalledJobs(currentJob)) {
+                if (seenJobIds.contains(calledJob.getId())) {
                     continue;
                 }
 
@@ -286,21 +281,37 @@ public class WorkflowChatRequestFollower {
                     break;
                 }
 
-                seenJobIds.add(calledJobId);
-
-                jobService.fetchJob(calledJobId)
-                    .filter(calledJob -> !isEnded(calledJob))
-                    .ifPresent(remainingJobs::add);
+                seenJobIds.add(calledJob.getId());
+                remainingJobs.add(calledJob);
             }
         }
 
         if (limitReached) {
             log.warn(
-                "Run {} called more than {} workflows, so a request may be missing in its chat", job.getId(),
+                "Run {} has more than {} unfinished workflows, so a request may be missing in its chat", job.getId(),
                 MAX_LOOKED_AT_JOBS);
         }
 
         return waitingJobs;
+    }
+
+    private List<Job> getUnfinishedCalledJobs(Job job) {
+        List<Job> calledJobs = new ArrayList<>(
+            jobService.getUnfinishedChildJobs(Objects.requireNonNull(job.getId()), MAX_LOOKED_AT_JOBS));
+
+        Set<Long> calledJobIds = calledJobs.stream()
+            .map(Job::getId)
+            .collect(Collectors.toSet());
+
+        for (long subflowJobId : JobSuspends.fetchRunningSubflowJobIds(job)) {
+            if (calledJobIds.add(subflowJobId)) {
+                jobService.fetchJob(subflowJobId)
+                    .filter(subflowJob -> !isEnded(subflowJob))
+                    .ifPresent(calledJobs::add);
+            }
+        }
+
+        return calledJobs;
     }
 
     private boolean isAlreadyInChat(String jobResumeId, List<OpenRequest> openRequests) {

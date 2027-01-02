@@ -30,7 +30,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * Tells whether a streamed run, with the workflows it called, can only go on after a person answers.
@@ -43,7 +42,6 @@ final class StreamedRunWaitDetector {
         ALSO_PEOPLE, NOBODY, ONLY_PEOPLE
     }
 
-    private static final int JOBS_PER_QUERY = 200;
     private static final int MAX_OPEN_JOBS = 200;
 
     private final JobService jobService;
@@ -118,24 +116,23 @@ final class StreamedRunWaitDetector {
     }
 
     private List<Job> getOpenCalledJobs(Job job, Set<Long> visitedJobIds) {
-        List<Long> calledJobIds = Stream.concat(
-            jobService.getChildJobIds(Objects.requireNonNull(job.getId()))
-                .stream(),
-            JobSuspends.fetchRunningSubflowJobIds(job)
-                .stream())
-            .filter(visitedJobIds::add)
-            .toList();
+        List<Job> unfinishedChildJobs = jobService.getUnfinishedChildJobs(
+            Objects.requireNonNull(job.getId()), MAX_OPEN_JOBS);
 
         List<Job> openCalledJobs = new ArrayList<>();
 
-        for (int index = 0; index < calledJobIds.size(); index += JOBS_PER_QUERY) {
-            List<Long> queriedJobIds = calledJobIds.subList(
-                index, Math.min(index + JOBS_PER_QUERY, calledJobIds.size()));
+        for (Job unfinishedChildJob : unfinishedChildJobs) {
+            if (visitedJobIds.add(unfinishedChildJob.getId())) {
+                openCalledJobs.add(unfinishedChildJob);
+            }
+        }
 
-            jobService.getJobs(queriedJobIds)
-                .stream()
-                .filter(StreamedRunWaitDetector::isOpen)
-                .forEach(openCalledJobs::add);
+        for (long subflowJobId : JobSuspends.fetchRunningSubflowJobIds(job)) {
+            if (visitedJobIds.add(subflowJobId)) {
+                jobService.fetchJob(subflowJobId)
+                    .filter(StreamedRunWaitDetector::isOpen)
+                    .ifPresent(openCalledJobs::add);
+            }
         }
 
         return openCalledJobs;

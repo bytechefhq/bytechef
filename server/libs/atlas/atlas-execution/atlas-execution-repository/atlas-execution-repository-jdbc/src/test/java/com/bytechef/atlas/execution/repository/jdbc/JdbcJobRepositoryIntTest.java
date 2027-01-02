@@ -27,6 +27,7 @@ import com.bytechef.atlas.execution.repository.JobRepository;
 import com.bytechef.atlas.execution.repository.jdbc.config.WorkflowExecutionRepositoryIntTestConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -94,6 +95,28 @@ public class JdbcJobRepositoryIntTest {
     public void testFindAllByParentTaskExecutionIdInReturnsEmptyListForEmptyInput() {
         Assertions.assertTrue(jobRepository.findAllByParentTaskExecutionIdIn(List.of())
             .isEmpty());
+    }
+
+    @Test
+    public void testFindAllUnfinishedByParentJobId() {
+        Job parentJob = jobRepository.save(getJob(Job.Status.STARTED));
+
+        long parentJobId = Validate.notNull(parentJob.getId(), "id");
+
+        long taskExecutionId = saveTaskExecutionId(parentJobId);
+
+        List<Long> unfinishedJobIds = new ArrayList<>();
+
+        for (Job.Status status : Job.Status.values()) {
+            long childJobId = saveChildJobId(taskExecutionId, status);
+
+            if (status == Job.Status.CREATED || status == Job.Status.STARTED || status == Job.Status.WAITING) {
+                unfinishedJobIds.add(childJobId);
+            }
+        }
+
+        Assertions.assertEquals(unfinishedJobIds, getUnfinishedChildJobIds(parentJobId, 10));
+        Assertions.assertEquals(unfinishedJobIds.subList(0, 2), getUnfinishedChildJobIds(parentJobId, 2));
     }
 
     @Test
@@ -251,8 +274,19 @@ public class JdbcJobRepositoryIntTest {
         Assertions.assertEquals(countCompletedJobsYesterday + 5, yesterdayJobs);
     }
 
+    private List<Long> getUnfinishedChildJobIds(long parentJobId, int limit) {
+        return jobRepository.findAllUnfinishedByParentJobId(parentJobId, limit)
+            .stream()
+            .map(Job::getId)
+            .toList();
+    }
+
     private long saveChildJobId(long parentTaskExecutionId) {
-        Job childJob = getJob(Job.Status.COMPLETED);
+        return saveChildJobId(parentTaskExecutionId, Job.Status.COMPLETED);
+    }
+
+    private long saveChildJobId(long parentTaskExecutionId, Job.Status status) {
+        Job childJob = getJob(status);
 
         childJob.setParentTaskExecutionId(parentTaskExecutionId);
 

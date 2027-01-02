@@ -33,6 +33,11 @@ public record JobServiceWrapper(JobSyncExecutor.JobFactoryFunction jobFactoryFun
     }
 
     @Override
+    public List<Job> getUnfinishedChildJobs(long parentJobId, int limit) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public List<Job> getChildJobs(List<Long> parentTaskExecutionIds) {
         throw new UnsupportedOperationException();
     }

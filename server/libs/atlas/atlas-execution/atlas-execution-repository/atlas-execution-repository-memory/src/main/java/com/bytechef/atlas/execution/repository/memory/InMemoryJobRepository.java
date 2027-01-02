@@ -23,6 +23,7 @@ import com.bytechef.commons.util.RandomUtils;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -142,6 +143,20 @@ public class InMemoryJobRepository implements JobRepository {
             })
             .map(Job::getId)
             .filter(Objects::nonNull)
+            .toList();
+    }
+
+    @Override
+    public List<Job> findAllUnfinishedByParentJobId(Long parentJobId, int limit) {
+        List<Job> childJobs = findAllByIdIn(findAllIdsByParentJobId(parentJobId));
+
+        return childJobs.stream()
+            .filter(job -> switch (job.getStatus()) {
+                case CREATED, STARTED, WAITING -> true;
+                case CANCELLED, COMPLETED, FAILED, PAYMENT_REQUIRED, STOPPED -> false;
+            })
+            .sorted(Comparator.comparing(Job::getId))
+            .limit(limit)
             .toList();
     }
 

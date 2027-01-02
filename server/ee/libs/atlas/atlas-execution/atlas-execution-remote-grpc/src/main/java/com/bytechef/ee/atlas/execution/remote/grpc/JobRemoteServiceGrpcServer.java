@@ -12,13 +12,13 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.Int64ListResponse;
-import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobIdsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobResult;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJob;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJobs;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.SetStatusToStartedResponse;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.StaleJobsRequest;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.UnfinishedChildJobsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.WorkflowIdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.WorkflowIdsRequest;
 import com.google.protobuf.Timestamp;
@@ -74,8 +74,11 @@ public class JobRemoteServiceGrpcServer extends JobRemoteServiceGrpc.JobRemoteSe
     }
 
     @Override
-    public void getJobs(JobIdsRequest request, StreamObserver<RemoteJobs> responseObserver) {
-        responseObserver.onNext(toRemoteJobs(jobService.getJobs(request.getIdsList())));
+    public void getUnfinishedChildJobs(
+        UnfinishedChildJobsRequest request, StreamObserver<RemoteJobs> responseObserver) {
+
+        responseObserver.onNext(
+            toRemoteJobs(jobService.getUnfinishedChildJobs(request.getParentJobId(), request.getLimit())));
         responseObserver.onCompleted();
     }
 

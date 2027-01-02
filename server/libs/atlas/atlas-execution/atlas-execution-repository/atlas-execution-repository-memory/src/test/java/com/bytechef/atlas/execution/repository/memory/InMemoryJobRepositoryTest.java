@@ -20,30 +20,39 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.dao.OptimisticLockingFailureException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class InMemoryJobRepositoryTest {
 
     private InMemoryJobRepository inMemoryJobRepository;
+    private InMemoryTaskExecutionRepository inMemoryTaskExecutionRepository;
 
     @BeforeEach
     void beforeEach() {
         TenantContext.resetCurrentTenantId();
 
+        inMemoryTaskExecutionRepository = new InMemoryTaskExecutionRepository();
+
         inMemoryJobRepository = new InMemoryJobRepository(
-            new InMemoryTaskExecutionRepository(), JsonMapper.builder()
+            inMemoryTaskExecutionRepository, JsonMapper.builder()
                 .build());
 
         TenantContext.setCurrentTenantId("T");
@@ -75,6 +84,35 @@ class InMemoryJobRepositoryTest {
 
         assertTrue(inMemoryJobRepository.findAllByParentTaskExecutionIdIn(List.of())
             .isEmpty());
+    }
+
+    @Test
+    void testFindAllUnfinishedByParentJobId() {
+        long parentJobId = saveJob(null);
+
+        TaskExecution taskExecution = inMemoryTaskExecutionRepository.save(
+            TaskExecution.builder()
+                .jobId(parentJobId)
+                .workflowTask(new WorkflowTask(Map.of("name", "subflow", "type", "subflow/v1")))
+                .build());
+
+        saveJob(taskExecution.getId(), Job.Status.COMPLETED);
+
+        List<Long> unfinishedJobIds = List.of(
+            saveJob(taskExecution.getId(), Job.Status.CREATED), saveJob(taskExecution.getId(), Job.Status.STARTED),
+            saveJob(taskExecution.getId(), Job.Status.WAITING));
+
+        List<Job> allJobs = inMemoryJobRepository.findAllUnfinishedByParentJobId(parentJobId, 10);
+        List<Job> limitedJobs = inMemoryJobRepository.findAllUnfinishedByParentJobId(parentJobId, 2);
+
+        assertEquals(
+            unfinishedJobIds.stream()
+                .sorted()
+                .toList(),
+            allJobs.stream()
+                .map(Job::getId)
+                .toList());
+        assertEquals(2, limitedJobs.size());
     }
 
     @Test
