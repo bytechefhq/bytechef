@@ -32,6 +32,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 public class DataSourceFactoryTest {
 
     private static final String MYSQL_URL_TEMPLATE = "jdbc:mysql://{host}:{port}/{database}";
+    private static final String ORACLE_URL_TEMPLATE = "jdbc:oracle:thin:@{host}:{port}:{database}";
 
     @Test
     public void testGetDataSource() {
@@ -42,19 +43,46 @@ public class DataSourceFactoryTest {
 
     @Test
     public void testGetDataSourceRejectsDatabaseWithUnsupportedOption() {
-        assertThatThrownBy(() -> getDataSource("localhost", "shop?allowLoadLocalInfile=true"))
+        assertThatThrownBy(() -> getDataSource("localhost", "shop?unsupportedOption=true"))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     public void testGetDataSourceRejectsHostWithOption() {
-        assertThatThrownBy(() -> getDataSource("localhost/shop?allowLoadLocalInfile=true&x=", "shop"))
+        assertThatThrownBy(() -> getDataSource("localhost/shop?unsupportedOption=true&x=", "shop"))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    public void testGetDataSourceRejectsPortWithOption() {
+        assertThatThrownBy(
+            () -> getDataSource(MYSQL_URL_TEMPLATE, "localhost", "3306/shop?unsupportedOption=true&x=", "shop"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    public void testGetDataSourceWithOracleTemplate() {
+        SingleConnectionDataSource dataSource = getDataSource(ORACLE_URL_TEMPLATE, "localhost", "1521", "XE");
+
+        assertThat(dataSource.getUrl()).isEqualTo("jdbc:oracle:thin:@localhost:1521:XE");
+    }
+
+    @Test
+    public void testGetDataSourceWithoutPort() {
+        SingleConnectionDataSource dataSource = getDataSource(ORACLE_URL_TEMPLATE, "localhost", "", "XE");
+
+        assertThat(dataSource.getUrl()).isEqualTo("jdbc:oracle:thin:@localhost:XE");
+    }
+
     private static SingleConnectionDataSource getDataSource(String host, String database) {
+        return getDataSource(MYSQL_URL_TEMPLATE, host, "3306", database);
+    }
+
+    private static SingleConnectionDataSource getDataSource(
+        String urlTemplate, String host, String port, String database) {
+
         return DataSourceFactory.getDataSource(
-            Map.of("host", host, "port", 3306, "database", database, "username", "user", "password", "password"),
-            MYSQL_URL_TEMPLATE, "com.mysql.jdbc.Driver");
+            Map.of("host", host, "port", port, "database", database, "username", "user", "password", "password"),
+            urlTemplate, "com.mysql.jdbc.Driver");
     }
 }

@@ -210,6 +210,8 @@ public class JdbcChatMemoryUtils {
                         return ((DataSourceFunction) dataSourceFn).apply(
                             elementInputParams, elementConnectionParams,
                             ParametersFactory.create(Map.of()), Map.of());
+                    } catch (IllegalArgumentException illegalArgumentException) {
+                        throw illegalArgumentException;
                     } catch (Exception exception) {
                         return null;
                     }

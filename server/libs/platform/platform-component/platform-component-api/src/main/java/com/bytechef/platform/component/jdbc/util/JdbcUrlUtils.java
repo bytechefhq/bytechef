@@ -22,6 +22,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 /**
  * @author Ivica Cardic
@@ -36,40 +38,51 @@ public class JdbcUrlUtils {
     private static final Map<String, Set<String>> ALLOWED_OPTIONS = Map.of(
         MARIADB_URL_PREFIX,
         Set.of(
-            "allowmultiqueries", "allowpublickeyretrieval", "connectiontimezone", "connecttimeout",
-            "createdatabaseifnotexist", "forceconnectiontimezonetosession", "rewritebatchedstatements",
-            "sockettimeout", "sslmode", "tcpkeepalive", "timezone", "tinyint1isbit", "trustservercertificate",
-            "usebulkstmts", "useserverprepstmts", "usessl"),
+            "allowmultiqueries", "allowpublickeyretrieval", "autoreconnect", "characterencoding",
+            "connectiontimezone", "connecttimeout", "createdatabaseifnotexist", "forceconnectiontimezonetosession",
+            "password", "rewritebatchedstatements", "servertimezone", "sessionvariables", "sockettimeout", "sslmode",
+            "tcpkeepalive", "timezone", "tinyint1isbit", "trustservercertificate", "usebulkstmts", "user",
+            "useserverprepstmts", "usessl", "useunicode"),
         MYSQL_URL_PREFIX,
         Set.of(
-            "allowmultiqueries", "allowpublickeyretrieval", "autoreconnect", "cacheprepstmts", "characterencoding",
-            "connectioncollation", "connectiontimezone", "connecttimeout", "createdatabaseifnotexist",
-            "defaultfetchsize", "forceconnectiontimezonetosession", "noaccesstoprocedurebodies",
-            "nullcatalogmeanscurrent", "prepstmtcachesize", "prepstmtcachesqllimit", "requiressl",
-            "rewritebatchedstatements", "servertimezone", "sockettimeout", "sslmode", "tcpkeepalive",
-            "tinyint1isbit", "tlsversions", "usecursorfetch", "useinformationschema", "uselegacydatetimecode",
-            "useserverprepstmts", "usessl", "useunicode", "verifyservercertificate", "zerodatetimebehavior"),
+            "allowmultiqueries", "allowpublickeyretrieval", "autoreconnect", "cacheprepstmts",
+            "cacheserverconfiguration", "characterencoding", "connectioncollation", "connectiontimezone",
+            "connecttimeout", "createdatabaseifnotexist", "defaultfetchsize", "enabledtlsprotocols",
+            "forceconnectiontimezonetosession", "maxreconnects", "noaccesstoprocedurebodies",
+            "nullcatalogmeanscurrent", "password", "prepstmtcachesize", "prepstmtcachesqllimit", "requiressl",
+            "rewritebatchedstatements", "servertimezone", "sessionvariables", "sockettimeout", "sslmode",
+            "tcpkeepalive", "tinyint1isbit", "tlsversions", "useaffectedrows", "usecursorfetch",
+            "useinformationschema", "uselegacydatetimecode", "user", "useserverprepstmts", "usessl", "useunicode",
+            "verifyservercertificate", "zerodatetimebehavior"),
         POSTGRESQL_URL_PREFIX,
         Set.of(
-            "applicationname", "binarytransfer", "channel_binding", "channelbinding", "connecttimeout",
-            "currentschema", "defaultrowfetchsize", "gssencmode", "loggerlevel", "logintimeout", "options",
+            "applicationname", "assumeminserverversion", "autosave", "binarytransfer", "channel_binding",
+            "channelbinding", "connecttimeout", "currentschema", "defaultrowfetchsize", "gssencmode",
+            "hostrecheckseconds", "loadbalancehosts", "loggerlevel", "logintimeout", "options", "password",
             "preferquerymode", "preparedstatementcachequeries", "preparethreshold", "readonly",
-            "rewritebatchedinserts", "sockettimeout", "ssl", "sslmode", "stringtype", "targetservertype",
-            "tcpkeepalive"));
+            "rewritebatchedinserts", "sockettimeout", "ssl", "sslmode", "sslnegotiation", "sslrootcert", "stringtype",
+            "targetservertype", "tcpkeepalive", "user"));
 
     private static final Set<String> ALLOWED_ORACLE_DESCRIPTOR_KEYS = Set.of(
-        "address", "address_list", "connect_data", "connect_timeout", "description", "description_list", "failover",
-        "host", "load_balance", "port", "protocol", "retry_count", "retry_delay", "security", "server",
-        "service_name", "sid", "ssl_server_cert_dn", "ssl_server_dn_match", "transport_connect_timeout");
+        "address", "address_list", "connect_data", "connect_timeout", "description", "description_list", "enable",
+        "expire_time", "failover", "failover_mode", "host", "instance_name", "load_balance", "method", "port",
+        "protocol", "retry_count", "retry_delay", "sdu", "security", "server", "service_name", "sid",
+        "ssl_server_cert_dn", "ssl_server_dn_match", "transport_connect_timeout", "type", "ur");
 
+    private static final Pattern CERTIFICATE_PATH_PATTERN = Pattern.compile("[\\w./-]+\\.(pem|crt|cer)");
     private static final Pattern DATABASE_PATTERN = Pattern.compile("[^/?&#;()=\\\\\\p{Cntrl}]*");
-    private static final Pattern HOSTS_PATTERN = Pattern.compile("[\\w.:,\\[\\]-]+");
-    private static final Pattern OPTIONS_PATTERN = Pattern.compile("[^#;\\p{Cntrl}]*");
+    private static final Pattern HOSTS_PATTERN = Pattern.compile("[\\w\\[][\\w.:,\\[\\]-]*");
+    private static final Pattern OPTION_NAME_PATTERN = Pattern.compile("\\w+");
+    private static final Pattern OPTIONS_PATTERN = Pattern.compile("[^#;()\\p{Cntrl}]*");
     private static final Pattern ORACLE_ADDRESS_PATTERN = Pattern.compile(
-        "(?:(?:tcps?:)?//)?(?!(?:ldaps?|config-\\w+):)[\\w.,\\[\\]-]+(?::[\\w.$#-]+){0,2}(?:/[\\w.$#-]+(?::\\w+)?)?",
+        "(?:(?:tcps?:)?//)?(?!(?:ldaps?|config-\\w+):)[\\w.:,\\[\\]$#-]+(?:/[\\w.:$#-]+){0,2}",
         Pattern.CASE_INSENSITIVE);
     private static final Pattern ORACLE_DESCRIPTOR_TOKEN_PATTERN = Pattern.compile(
-        "\\G\\s*(?:\\)|\\(\\s*(\\w+)\\s*=\\s*(\"[^\"]*+\"|[^()\"=]*+))");
+        "\\G\\s*(?:\\)|\\(\\s*(\\w+)\\s*=\\s*(\"[^()\"'\\\\?#]*+\"|[^()\"'\\\\?#=]*+))");
+
+    private static final String PERMIT_MYSQL_SCHEME = "permitMysqlScheme";
+
+    private static final String SSL_ROOT_CERT = "sslrootcert";
 
     private static final List<String> URL_PREFIXES = List.of(
         MARIADB_URL_PREFIX, MYSQL_URL_PREFIX, ORACLE_URL_PREFIX, POSTGRESQL_URL_PREFIX);
@@ -100,13 +113,21 @@ public class JdbcUrlUtils {
     }
 
     private static void validateAddress(String address, Set<String> allowedOptions) {
+        if (Strings.CI.contains(address, PERMIT_MYSQL_SCHEME)) {
+            throw new IllegalArgumentException("The JDBC URL must not contain " + PERMIT_MYSQL_SCHEME);
+        }
+
         int optionsIndex = address.indexOf('?');
 
         String location = optionsIndex < 0 ? address : address.substring(0, optionsIndex);
         String options = optionsIndex < 0 ? "" : address.substring(optionsIndex + 1);
 
-        if (!isValidLocation(location) || !matches(OPTIONS_PATTERN, options)) {
+        if (!isValidLocation(location)) {
             throw new IllegalArgumentException("The JDBC URL has an invalid host, port or database");
+        }
+
+        if (!matches(OPTIONS_PATTERN, options)) {
+            throw new IllegalArgumentException("The JDBC URL has invalid options");
         }
 
         for (String option : options.split("&")) {
@@ -114,11 +135,28 @@ public class JdbcUrlUtils {
                 continue;
             }
 
-            String name = option.split("=", 2)[0];
+            validateOption(option, allowedOptions);
+        }
+    }
 
-            if (!allowedOptions.contains(name.toLowerCase(Locale.ROOT))) {
-                throw new IllegalArgumentException("The JDBC URL option '" + name + "' is not supported");
-            }
+    private static void validateOption(String option, Set<String> allowedOptions) {
+        String name = StringUtils.substringBefore(option, "=");
+
+        if (!matches(OPTION_NAME_PATTERN, name)) {
+            throw new IllegalArgumentException("The JDBC URL has an invalid option");
+        }
+
+        String lowerCaseName = name.toLowerCase(Locale.ROOT);
+
+        if (!allowedOptions.contains(lowerCaseName)) {
+            throw new IllegalArgumentException("The JDBC URL option '" + name + "' is not supported");
+        }
+
+        if (lowerCaseName.equals(SSL_ROOT_CERT) &&
+            !matches(CERTIFICATE_PATH_PATTERN, StringUtils.substringAfter(option, "="))) {
+
+            throw new IllegalArgumentException(
+                "The JDBC URL option '" + name + "' must be the path of a .pem, .crt or .cer file");
         }
     }
 

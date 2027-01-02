@@ -25,6 +25,8 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.datasource.SimpleDriverDataSource;
 
 /**
@@ -43,9 +45,14 @@ class MariaDBVectorStoreConstantsTest {
         assertThat(dataSource.getConnectionProperties()).containsEntry("allowLocalInfile", "false");
     }
 
-    @Test
-    void testCreateDataSourceRejectsOtherDatabase() {
-        Parameters connectionParameters = getConnectionParameters("jdbc:h2:mem:test");
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "jdbc:h2:mem:test",
+        "jdbc:mysql://localhost/shop",
+        "jdbc:mariadb://localhost/mydb?unsupportedOption=true"
+    })
+    void testCreateDataSourceRejectsUrl(String url) {
+        Parameters connectionParameters = getConnectionParameters(url);
 
         assertThatThrownBy(() -> MariaDBVectorStoreConstants.createDataSource(connectionParameters))
             .isInstanceOf(IllegalArgumentException.class);
