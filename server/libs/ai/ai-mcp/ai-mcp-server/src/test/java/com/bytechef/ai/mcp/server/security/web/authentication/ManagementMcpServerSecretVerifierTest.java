@@ -26,6 +26,7 @@ import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.tenant.domain.TenantKey;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -105,6 +106,28 @@ class ManagementMcpServerSecretVerifierTest {
         verifyNoInteractions(propertyService);
     }
 
+    @Test
+    void testOnlyTheGivenPathsAreClaimed() {
+        mockProperty(MCP_SERVER_SECRET_KEY);
+
+        ManagementMcpServerSecretVerifier appsMcpServerSecretVerifier = new ManagementMcpServerSecretVerifier(
+            propertyService, "/api/management/mcp/apps", Pattern.compile("/api/management/([^/]+)/mcp/apps"));
+
+        assertThat(appsMcpServerSecretVerifier.verifyMcpServerSecret(request("/api/management/mcp/apps")))
+            .contains(true);
+        assertThat(
+            appsMcpServerSecretVerifier.verifyMcpServerSecret(
+                request("/api/management/" + MCP_SERVER_SECRET_KEY + "/mcp/apps"))).contains(true);
+        assertThat(appsMcpServerSecretVerifier.verifyMcpServerSecret(request("/api/management/other/mcp/apps")))
+            .contains(false);
+        assertThat(appsMcpServerSecretVerifier.verifyMcpServerSecret(canonicalRequest())).isEmpty();
+        assertThat(appsMcpServerSecretVerifier.verifyMcpServerSecret(managementRequest(MCP_SERVER_SECRET_KEY)))
+            .isEmpty();
+        assertThat(
+            managementMcpServerSecretVerifier.verifyMcpServerSecret(
+                request("/api/management/" + MCP_SERVER_SECRET_KEY + "/mcp/apps"))).isEmpty();
+    }
+
     private void mockProperty(String secretKey) {
         Property property = mock(Property.class);
 
@@ -114,16 +137,14 @@ class ManagementMcpServerSecretVerifierTest {
     }
 
     private static MockHttpServletRequest canonicalRequest() {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/management/mcp");
-
-        request.setServletPath("/api/management/mcp");
-
-        return request;
+        return request("/api/management/mcp");
     }
 
     private static MockHttpServletRequest managementRequest(String mcpServerSecretKey) {
-        String path = "/api/management/%s/mcp".formatted(mcpServerSecretKey);
+        return request("/api/management/%s/mcp".formatted(mcpServerSecretKey));
+    }
 
+    private static MockHttpServletRequest request(String path) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
 
         request.setServletPath(path);

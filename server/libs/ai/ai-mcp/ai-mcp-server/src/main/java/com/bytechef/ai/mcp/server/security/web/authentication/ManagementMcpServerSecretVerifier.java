@@ -35,22 +35,33 @@ public class ManagementMcpServerSecretVerifier implements McpServerSecretVerifie
     private static final String CANONICAL_PATH = "/api/management/mcp";
     private static final Pattern SECRET_KEY_PATH_PATTERN = Pattern.compile("/api/management/(.+)/mcp");
 
+    private final String canonicalPath;
     private final PropertyService propertyService;
+    private final Pattern secretKeyPathPattern;
 
     @SuppressFBWarnings("EI2")
     public ManagementMcpServerSecretVerifier(PropertyService propertyService) {
+        this(propertyService, CANONICAL_PATH, SECRET_KEY_PATH_PATTERN);
+    }
+
+    @SuppressFBWarnings("EI2")
+    public ManagementMcpServerSecretVerifier(
+        PropertyService propertyService, String canonicalPath, Pattern secretKeyPathPattern) {
+
+        this.canonicalPath = canonicalPath;
         this.propertyService = propertyService;
+        this.secretKeyPathPattern = secretKeyPathPattern;
     }
 
     @Override
     public Optional<Boolean> verifyMcpServerSecret(HttpServletRequest request) {
         String servletPath = request.getServletPath();
 
-        if (CANONICAL_PATH.equals(servletPath)) {
+        if (canonicalPath.equals(servletPath)) {
             return Optional.of(true);
         }
 
-        Matcher matcher = SECRET_KEY_PATH_PATTERN.matcher(servletPath);
+        Matcher matcher = secretKeyPathPattern.matcher(servletPath);
 
         if (!matcher.matches()) {
             return Optional.empty();
